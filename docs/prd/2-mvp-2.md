@@ -155,7 +155,7 @@ Bu senaryo MVP 2'nin kabul testidir. [MVP senaryosunun](1-mvp.md#senaryo) devam�
 2. **Üretim kontrolleri.**
    - Yeni bir poz için eski zırh çizimini seçer. Üretim ekranında çizimin sürümünü ve “karakterler 3/4 açıdan çizilir” kuralını görür. Kuralı yalnız bu işten çıkarır. Bağlamadığı hikâye notu listeye girmez. Üretimden sonra sonucu yeniden açtığında kayıtta kullandığı çizimin sürümü görünür. Projedeki açı kuralı sonraki işler için kullanılabilir.
    - Prompt iyileştirme tarifini zenginleştirir. "Kask olmasın" gibi istenmeyen öğeleri belirtir.
-   - "Hızlı taslak" kalitesini seçer ve üretimi aşama aşama izler.
+   - PRD 0 kalite seçimini doğruladıysa “Hızlı taslak” seviyesini seçer. Ara görsel desteği doğrulandıysa üretimi aşama aşama izler.
    - 32×32 şövalyenin miğferini seçip yeniden üretir. Yüz, kalkan ve seçim dışındaki tüm piksellerin renk ve saydamlık değerleri kaynak PNG ile aynıdır. Miğferi onayladıktan sonra kontur ve gölge ekler.
 3. **Karakteri genişletme.**
    - Saldırı pozu için onaylı şövalyeyi karakter referansı, ikinci bir çizimi poz referansı olarak seçer. Tek görsel desteklenen durumda, üretimden önce gönderilecek görselin varsayılan olarak şövalye olduğunu görür. Seçimi değiştirebilir. Şövalyeyi tutar, pozu metinle tarif eder ve çıkan adayı karakterin görünümü ve saldırı pozu açısından inceler.

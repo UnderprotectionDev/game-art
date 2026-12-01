@@ -5,7 +5,10 @@
 | Konu | Karar | Aşama |
 | --- | --- | --- |
 | Aşamalar | Ürün üç aşamada geliştirilir: [PRD 0 — AI erişim doğrulaması](0-ai-access.md), [PRD 1 — MVP](1-mvp.md) ve [PRD 2 — MVP 2](2-mvp-2.md). Her aşama bir öncekinin kabul ölçütleri karşılandıktan sonra başlar. MVP yalnız PRD 1'dir. | Tümü |
-| Platform | Uygulama yalnız macOS'ta çalışır. | Tümü |
+| Platform | Bu aşamalarda yalnızca macOS sürümü yayımlanır ve desteklenir. Windows’ta taşınabilirlik testleri yapılabilir. | Tümü |
+| Masaüstü mimarisi | Electron ile paketlenen React editörü, ince TypeScript katmanı ve ayrı işçi sürecinde çalışan Rust çekirdeği kullanılır. Üretim işleri, kurtarma ve dışa aktarma Rust’ın sorumluluğundadır. [Teknoloji yığını](../tech-stack.md) | MVP ve MVP 2 |
+| Yerel veritabanı | Uygulama veri dizininde gömülü SQLite kullanılır. Proje dosyalarından yeniden oluşturulabilen galeri kataloğu ve cihazdaki kalıcı iş günlüğü ayrı veritabanlarında tutulur. | MVP ve MVP 2 |
+| Üretim kaydı biçimi | Proje klasöründe küçük bir manifest bulunur. Her görselin üretim bilgisi yanında sürümlü bir JSON dosyasında saklanır. Görsel ve kaydı proje klasörüyle birlikte taşınabilir. | MVP ve MVP 2 |
 | Veri | Projeler, etiketler, stil profilleri, üretim geçmişi ve görseller kullanıcının Mac'inde durur. | Tümü |
 | Proje klasörü | Proje, kullanıcının seçtiği klasörde gerçek dosyalarla tutulur (örneğin `~/Games/Ormanci/art/`). Üretim bilgileri görsellerin yanında saklanır. Proje klasörü olarak mevcut bir klasör seçilebilir; yapısı bozulmaz. | Tümü |
 | Hesap | GameArtCraft hesabı yoktur. AI bağlantısı kullanıcının ChatGPT hesabıyla Codex CLI üzerinden kurulur. | Tümü |
@@ -14,7 +17,7 @@
 | Stil | Stil zorunlu değildir. Bir stil profili yazılı kurallar, palet ve referans görsellerden oluşur; her üretimde seçilebilir veya kapatılabilir. | MVP |
 | Çoklu stil profili | Bir projede birden fazla stil profili olabilir (örneğin "Alevli" ve "Buz"). Profil bir temaya veya koleksiyona varsayılan olarak atanabilir. | MVP 2 |
 | Asset listesi | Tasarım dokümanından çıkarılan asset listesi, her asset'in durumunu (yapılacak, üretildi, onaylandı) izleyen bir iş listesidir. | MVP 2 |
-| Kalite seviyesi | Kalite seçimi GPT Image'ın kendi seviyeleri arasında yapılır; başka bir model seçilmez. | MVP 2 |
+| Kalite seviyesi | PRD 0 kalite seçimi desteğini doğrularsa kullanıcı GPT Image’ın sunduğu seviyeler arasından seçim yapar. Tüm seviyeler aynı modeli kullanır. | MVP 2 |
 | İstenmeyen öğeler | GPT Image'da negatif prompt parametresi olmadığı için istenmeyen öğeler, GameArtCraft tarafından prompta dönüştürülerek uygulanır. | MVP 2 |
 | Saydamlık eşiği | Eşik değişikliği aynı adayın yerel, eşik öncesi görselinden uygulanır. Kullanıcı sonucu hedef ölçüde görür. [SpriteCook ayarlanabilir alpha eşiği](https://www.spritecook.ai/openapi.json) | MVP |
 | Karakter ve poz referansı | Kullanıcı hangi görselin gönderileceğini üretimden önce görür. Tek görsel desteklendiğinde onaylı karakter varsayılandır, seçim değiştirilebilir ve poz metinle tarif edilebilir. Layer tek görsel alabilen modellerde setin ilk görselini kullanır. [Layer referans setleri](https://help.layer.ai/articles/2227626565-reference-sets) | MVP 2 |

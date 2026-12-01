@@ -1,11 +1,9 @@
 # Açık kararlar
 
-Burada yazanlar henüz karara bağlanmamıştır.
+Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Kesinleşen seçimler [ürün kararlarında](decisions.md), uygulama ayrıntıları [teknoloji yığınında](../tech-stack.md) tutulur.
 
 ## Teknik
 
-- **Masaüstü teknolojisi:** SwiftUI, Tauri, Electron veya başka bir seçenek.
-- **Yerel veritabanı:** Örneğin SQLite.
 - **Codex entegrasyon yolu ve erişilebilen kontroller:** [PRD 0](0-ai-access.md)'da belirlenecek.
 - **İstenmeyen öğeler:** İstenmeyen öğelerin prompta nasıl dönüştürüleceği (GEN-024).
 - **Animasyon kareleri:** Karelerin tek tek mi, tek bir sheet hâlinde mi üretileceği; kareler arası tutarlılığın nasıl sağlanacağı.
@@ -39,12 +37,11 @@ Burada yazanlar henüz karara bağlanmamıştır.
 - **Klasörden iş eşleştirme (LIB-014, CTX-009):** Benzer adlara sahip farklı kliplerde işin yalnız kullanıcının oynatıp onayladığı dosyayla tamamlandığı, eşleşmeyen saldırı işinin açık kaldığı denenecek.
 - **Arşivden alınan sürüm (LIB-014):** Aynı adlı iki klipten seçilenin projeye alındığı, diğerinin kaynak yoluyla ayırt edildiği ve harici disk çıkarılıp proje yeniden açıldığında seçilen klibin oynadığı macOS’ta doğrulanacak.
 - **Codex iş girdileri:** İş öncesinde gösterilen dosya sürümleri ve metinler, seçilen programatik yola sağlanan gerçek girdiler ve üretim kaydıyla karşılaştırılacak. Çıkarılan stil kuralının ve bağlanmayan hikâye notunun Codex’e proje bağlamı olarak verilmediği sınanacak.
-- **Kayıt dosyaları:** Üretim bilgilerinin görsellerin yanında hangi biçimde saklanacağı.
 - **Yazısız panel (GEN-007, EDIT-012, EXP-005):** Seçilen Codex yoluyla üretilen panelde yazı veya harf kalıntısı olup olmadığı incelenecek. Godot 4’te aynı PNG ve dilim sınırlarıyla iki başlık ve iki genişlik denenerek köşeler önizlemeyle karşılaştırılacak.
 - **Yarı saydam VFX (GEN-008, EDIT-026):** Efekt rengi chroma arka planına yakın bir klipte yerel temizleme denenecek. Dışa aktarılan sheet kar ve mağara üzerinde oynatılırken halkanın kendi rengini ve kademeli saydamlığını koruduğu, kenarda arka plan renginin kalmadığı kontrol edilecek.
 - **Godot parallax sahnesi (EDIT-015, EXP-005):** Teslim edilen `Parallax2D` sahnesinde kaydırma oranlarının uygulama önizlemesiyle aynı kamera hareketinde aynı görüntüyü verdiği ve katman değişiminden sonra sahnenin korunduğu denenecek.
 - **Parallax katmanı (EDIT-006, EDIT-015):** Yerel katman değişiminde aynı kamera hareketi tekrarlanacak ve diğer iki PNG’nin içeriği karşılaştırılacak. Ağacın arkasında kalan dağ dokusunun komşu piksellerle uyumlu biçimde tamamlanabilmesi ayrıca seçilen Codex yoluyla denenmeli.
-- **Yerel işleme gerektiren özellikler:** Tileset, arazi geçişleri, pixel font, giysi katmanları, katmanlara ayırma ve PSD için gereken altyapı.
+- **Yerel işleme gerektiren özellikler:** Rust çekirdeğinde tileset, arazi geçişleri, piksel font ve giysi katmanları için kullanılacak algoritmalar; katmanlara ayırmanın örnek görsellerdeki doğruluğu ve PSD yazıcısının katmanları koruduğunun doğrulanması.
 
 ## Kapsam
 

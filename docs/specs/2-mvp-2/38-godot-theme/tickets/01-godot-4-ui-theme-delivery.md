@@ -1,0 +1,20 @@
+# 01 — Godot 4 UI Theme Delivery
+
+**What to build:** Theme dosyasında dilim sınırları, normal ve devre dışı görünümler hazırdır. Beklemede durumu ayrı PNG ve manifest kaydıyla gelir, tek durum yeniden teslim edildiğinde diğer bağlantılar korunur.
+
+**Blocked by:**
+
+- [36.01 Nine-Slice Panel and Title Preview](../../36-nine-slice/tickets/01-nine-slice-panel-and-title-preview.md) — panelin sınanmış dilim sınırları.
+- [37.01 Asset Manifest](../../37-asset-manifest/tickets/01-asset-manifest.md) — durumları güncel teslim yollarıyla eşleyen manifest.
+- [26.01 Godot 4 Animation Delivery](../../26-godot-clip/tickets/01-godot-4-animation-delivery.md) — motor kabulünde kullanılacak doğrulanmış Godot 4 sürümü.
+
+**Status:** ready-for-agent
+
+**Start condition:** MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Acceptance Record](../../../1-mvp/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md) Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [34.02 Verify Character Consistency Across Views and Motion](../../34-animation-reskin/tickets/02-verify-character-consistency-across-views-and-motion.md)
+
+- [ ] Godot 4'te aynı panel görseli ile iki başlık ve genişlik denenir.
+- [ ] Hazır durum düğmenin normal görünümüne, kullanılamaz durum devre dışı görünümüne bağlıdır.
+- [ ] Beklemede görseli aynı res:// yoluna yeniden teslim edilince mevcut üç durum bağlantısı korunur.
+- [ ] Manuel kanıt: Theme içindeki 9-slice kenar payları uygulama önizlemesiyle eşleşir.
+
+[Phase Specification](../spec.md)

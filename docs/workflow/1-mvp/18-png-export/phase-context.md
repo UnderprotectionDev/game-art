@@ -6,7 +6,7 @@ Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan 
 
 Bu teslim MVP’nin bütünleşik kabul senaryosundaki ilk oyunda kullanılabilir şeffaf PNG sonucudur.
 
-Paketlenmiş uygulamada ilk açılıştan şeffaf PNG teslimine kadar uçtan uca akış sınanır. macOS için gerçek native eklenti yüklemesi ve imzalı/notarize uygulama dağıtımının açılışı doğrulanır; Windows bir yayımlama taahhüdü değildir.
+Paketlenmiş uygulamada ilk açılıştan şeffaf PNG teslimine kadar uçtan uca akış sınanır. Bu PNG teslimi paketlenmiş uygulamada sınanır. Gerçek native eklenti ve imzalı/notarize macOS dağıtımının son açılış kanıtı Faz 21’deki bütünleşik MVP kabulünde kaydedilir; Windows bir yayımlama taahhüdü değildir.
 
 ## Alt Fazlar
 

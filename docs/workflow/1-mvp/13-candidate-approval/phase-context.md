@@ -26,7 +26,7 @@ Poz veya renk varyantının onayı kaynağından türetilmiş ayrı Asset oluşt
 
 ## Tamamlanma Ölçütleri
 
-- Yeni şövalye onayı ilk Revision’ı oluşturur. Hedef ölçüde grid ayarı düzeltilen aday onaylandığında aynı Asset’e yeni Revision eklenir. Başarısız kayıt ve onaysız değişiklik aktif revizyonu veya kaynakları değiştirmez.
+- Yeni şövalye onayı ilk Revision’ı oluşturur. İlk onaydan sonra şövalyenin onaylı Revision’ından açılan düzeltme adayının grid ayarı değiştirilip onaylandığında aynı Asset’e yeni Revision eklenir. Başarısız kayıt ve onaysız değişiklik aktif revizyonu veya kaynakları değiştirmez.
 - Ayşe dört üretim adayını hedef ölçüde karşılaştırır, şövalyeyi onaylar ve bu Revision’ı referans olarak seçip yeni bir poz üretir. Poz onaylandığında ayrı Asset oluşur ve şövalyenin ilk Revision’ı korunur.
 
 ## Kapsam Sınırları

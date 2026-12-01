@@ -1,0 +1,247 @@
+# structure.md
+
+```text
+.
+├── .github/
+│   └── workflows/
+│       ├── ci.yml
+│       ├── codeql.yml
+│       ├── dependency-audit.yml
+│       ├── fallow.yml
+│       ├── performance.yml
+│       ├── react-doctor.yml
+│       ├── release.yml
+│       └── web-release.yml
+├── apps/
+│   ├── desktop/
+│   │   ├── src/
+│   │   │   ├── main/
+│   │   │   │   ├── ipc/
+│   │   │   │   └── workers/
+│   │   │   ├── preload/
+│   │   │   ├── renderer/
+│   │   │   │   ├── features/
+│   │   │   │   │   ├── ai-connection/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── animations/
+│   │   │   │   │   │   ├── store/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── asset-tasks/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── assistant/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── candidates/
+│   │   │   │   │   │   ├── store/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── characters/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── design-documents/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── editor/
+│   │   │   │   │   │   ├── canvas/
+│   │   │   │   │   │   ├── store/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── exports/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       └── forms/
+│   │   │   │   │   ├── fonts/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── generation/
+│   │   │   │   │   │   ├── presets/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       └── forms/
+│   │   │   │   │   ├── jobs/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── library/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── parallax/
+│   │   │   │   │   │   ├── store/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── project-canvas/
+│   │   │   │   │   │   ├── store/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── project-memory/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       └── forms/
+│   │   │   │   │   ├── projects/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       └── forms/
+│   │   │   │   │   ├── recipes/
+│   │   │   │   │   │   ├── store/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       └── forms/
+│   │   │   │   │   ├── references/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── styles/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       └── forms/
+│   │   │   │   │   ├── tilesets/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   ├── ui-kits/
+│   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       └── components/
+│   │   │   │   │   └── vfx/
+│   │   │   │   │       └── ui/
+│   │   │   │   │           └── components/
+│   │   │   │   ├── ipc/
+│   │   │   │   ├── index.html
+│   │   │   │   └── main.tsx
+│   │   │   └── worker/
+│   │   │       ├── ipc/
+│   │   │       └── native/
+│   │   ├── tests/
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   └── vite.config.ts
+│   └── web/
+│       ├── src/
+│       │   ├── features/
+│       │   │   ├── downloads/
+│       │   │   │   └── ui/
+│       │   │   │       └── views/
+│       │   │   ├── product/
+│       │   │   │   └── ui/
+│       │   │   │       └── views/
+│       │   │   └── release-notes/
+│       │   │       └── ui/
+│       │   │           └── views/
+│       │   ├── routes/
+│       │   │   ├── __root.tsx
+│       │   │   ├── downloads.tsx
+│       │   │   ├── index.tsx
+│       │   │   └── release-notes.tsx
+│       │   ├── router.tsx
+│       │   └── routeTree.gen.ts
+│       ├── tests/
+│       ├── package.json
+│       ├── tsconfig.json
+│       └── vite.config.ts
+├── crates/
+│   ├── cli/
+│   │   ├── src/
+│   │   │   └── main.rs
+│   │   └── Cargo.toml
+│   ├── core/
+│   │   ├── src/
+│   │   │   ├── animations/
+│   │   │   ├── asset_tasks/
+│   │   │   ├── assets/
+│   │   │   ├── assistant/
+│   │   │   ├── characters/
+│   │   │   ├── design_documents/
+│   │   │   ├── editing/
+│   │   │   ├── exports/
+│   │   │   ├── fonts/
+│   │   │   ├── generation/
+│   │   │   │   ├── presets/
+│   │   │   │   └── providers/
+│   │   │   ├── jobs/
+│   │   │   ├── library/
+│   │   │   ├── parallax/
+│   │   │   ├── project_canvas/
+│   │   │   ├── project_memory/
+│   │   │   ├── projects/
+│   │   │   ├── recipes/
+│   │   │   ├── references/
+│   │   │   ├── storage/
+│   │   │   │   ├── catalog/
+│   │   │   │   │   └── migrations/
+│   │   │   │   ├── job_journal/
+│   │   │   │   │   └── migrations/
+│   │   │   │   └── project_files/
+│   │   │   │       └── migrations/
+│   │   │   ├── styles/
+│   │   │   ├── tilesets/
+│   │   │   ├── ui_kits/
+│   │   │   ├── vfx/
+│   │   │   └── lib.rs
+│   │   ├── tests/
+│   │   │   └── fixtures/
+│   │   └── Cargo.toml
+│   └── node/
+│       ├── src/
+│       │   └── lib.rs
+│       ├── build.rs
+│       ├── Cargo.toml
+│       └── package.json
+├── docs/
+│   ├── prd/
+│   │   ├── 0-ai-access.md
+│   │   ├── 1-mvp.md
+│   │   ├── 2-mvp-2.md
+│   │   ├── decisions.md
+│   │   ├── open-decisions.md
+│   │   ├── out-of-scope.md
+│   │   └── vision.md
+│   ├── references/
+│   │   ├── feature-catalog.md
+│   │   ├── README.md
+│   │   └── research.md
+│   └── tech-stack.md
+├── packages/
+│   ├── contracts/
+│   │   ├── src/
+│   │   │   ├── ai-connection/
+│   │   │   ├── animations/
+│   │   │   ├── asset-tasks/
+│   │   │   ├── assets/
+│   │   │   ├── assistant/
+│   │   │   ├── characters/
+│   │   │   ├── design-documents/
+│   │   │   ├── editing/
+│   │   │   ├── errors/
+│   │   │   ├── exports/
+│   │   │   ├── fonts/
+│   │   │   ├── generation/
+│   │   │   │   └── presets/
+│   │   │   ├── jobs/
+│   │   │   ├── library/
+│   │   │   ├── parallax/
+│   │   │   ├── project-canvas/
+│   │   │   ├── project-memory/
+│   │   │   ├── projects/
+│   │   │   ├── recipes/
+│   │   │   ├── references/
+│   │   │   ├── styles/
+│   │   │   ├── tilesets/
+│   │   │   ├── ui-kits/
+│   │   │   └── vfx/
+│   │   ├── tests/
+│   │   └── package.json
+│   └── ui/
+│       ├── src/
+│       │   ├── components/
+│       │   └── styles/
+│       └── package.json
+├── AGENTS.md
+├── bun.lock
+├── bunfig.toml
+├── Cargo.lock
+├── Cargo.toml
+├── GLOSSARY.md
+├── package.json
+├── README.md
+├── rust-toolchain.toml
+└── structure.md
+```

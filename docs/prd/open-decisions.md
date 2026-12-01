@@ -5,6 +5,8 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 ## Teknik
 
 - **Codex entegrasyon yolu ve erişilebilen kontroller:** [PRD 0](0-ai-access.md)'da belirlenecek.
+- **Yazma sahipliği:** MVP’de tek yazma sahibini güvenli biçimde edinme, bırakma ve çökme sonrasında geri kazanma mekanizması gerçek süreçlerle sınanacak. MVP 2’de masaüstü, CLI ve diğer dış erişim yolları için aynı garantinin nasıl korunacağı (mevcut yürütücüye yönlendirme veya ikinci yazanı engelleme) EXP-007 geliştirilmeden seçilecek. İkinci yazanın engellenmesi ve sonucu belirsiz AI isteğinin otomatik tekrarlanmaması zaten kabul koşuludur.
+- **MVP 2 dış erişim sınırları (EXP-007):** CLI doğrudan Rust çekirdeğini kullanır; HTTP/OpenAPI host’unun çalışma zamanı ve konumu, SDK paket sınırı ve MCP adaptörünün yerleşimi bu özellik geliştirilirken seçilecek. [Hedef depo ağacında](../../structure.md) bu henüz kararlaştırılmamış deployable/paketler yer almaz. Bu karar CLI, REST, SDK veya MCP kapsamını kaldırmaz.
 - **İstenmeyen öğeler:** İstenmeyen öğelerin prompta nasıl dönüştürüleceği (GEN-024).
 - **Animasyon kareleri:** Karelerin tek tek mi, tek bir sheet hâlinde mi üretileceği; kareler arası tutarlılığın nasıl sağlanacağı.
 - **Arka plan kaldırma:** GPT Image ile mi, yerel bir araçla mı yapılacağı (EDIT-005).
@@ -24,7 +26,7 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 - **Asistanın form doldurması (JOB-019, JOB-004):** Sohbet isteğinden doğru reçetenin ve alanların seçildiği, Ayşe "Başlat"a basmadan Codex’e üretim isteği gönderilmediği iş kayıtlarından doğrulanacak. Uygun reçete olmayan istekte üretim ekranının tarif, referans ve kurallarla doğru doldurulduğu denenecek.
 - **Reçeteye devam:** Referans, palet veya ara dosya değiştiğinde etkilenen adımların belirlenmesi, silinmiş bir ara çıktının saptanması ve geçerli karelerden paketleme sırasında yeni AI işi açılmaması denenmeli.
 - **Renk varyantı:** Tıpa ile sıvının aynı tonu paylaştığı bir iksirde önizleme ile PNG karşılaştırılacak. Saydamlık ve eşlenmemiş renkler değişmemeli.
-- **Maske ve yön üretimi:** Codex yolunda miğfer adayının 32×32 kaynağa kaymadan oturması ve yerel birleştirmede maske dışı piksellerin birebir korunması denenecek. Kuzeybatı yürüyüşü yenilenirken kamera ve kılıcın tutulduğu el ayrıca incelenecek.
+- **Maske ve yön üretimi:** Maskeli düzenleme PRD 0’da doğrulanırsa Codex yolunda miğfer adayının 32×32 kaynağa kaymadan oturması ve yerel birleştirmede maske dışı piksellerin birebir korunması denenecek. Kuzeybatı yürüyüşü yenilenirken kamera ve kılıcın tutulduğu el ayrıca incelenecek.
 - **Hareketli pelerin:** Her karede omuz hizası ve öne geçen kolun doğru görünmesi, gövdeyi yeniden üretmeden ayrı pelerin sheet’iyle sınanacak.
 - **BMFont teslimi (GEN-011):** Harf başına genişlik ve aralığın Godot 4’te uygulama önizlemesiyle aynı satır uzunluğunu verdiği denenecek.
 - **Font teslimi:** Eksik Türkçe glifleri mevcut çizgi kalınlığında tamamlama ve Godot 4’te harf kodu, aralık ve atlas hücresi eşlemesi doğrulanacak.
@@ -47,11 +49,11 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 
 - **MVP 2'nin beşinci ve sonraki dilimleri:** İlk dört dilim karara bağlandı. UI ve VFX diliminden sonra proje hafızası, otomasyon ve diğer grupların sırası.
 - **Diğer oyun motorları:** Godot 4'ten sonra desteklenecek motorlar (EXP-005).
-- **Başarı ölçütlerinin hedef değerleri:** İlk denemelerden sonra belirlenecek.
+- **Başarı ölçütlerinin hedef değerleri:** [MVP’de tanımlanan](1-mvp.md#başarı-ölçütleri) ilk PNG süresi, harici araçsız kabul, AI isteği sayısı, yerel düzeltme süresi ve kabul oranlarının hedef değerleri ilk denemelerden sonra belirlenecek.
 
 ## Kullanıcı deneyimi
 
-- Ekranlar, akışlar ve etkileşimler.
+- Ekranlar, akışlar ve etkileşimler: masaüstü navigasyonu, proje seçimi/değiştirme, editör ve aday karşılaştırması, ayrı panel veya ekran seçimi, klavye davranışları. Renderer’ın route/view bileşimi bu kararla belirlenir; domain modülleri ayrı ekran taahhüdü değildir.
 
 ## İş modeli
 

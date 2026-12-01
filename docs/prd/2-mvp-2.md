@@ -4,7 +4,7 @@
 
 MVP'nin üret, düzelt ve dışa aktar döngüsünü bütün 2D sanat türlerine, animasyona, proje hafızasına, otomasyona ve oyun motoru çıktılarına genişletmek.
 
-Önkoşul: [PRD 1 — MVP](1-mvp.md) tamamlanmış olmalıdır. Geliştirme teslim dilimleriyle ilerler ([karar](decisions.md)). İlk dilimin sonunda Ayşe şövalyenin yürüyüşünü üretir, oynatıp hizalar, sprite sheet alır ve Godot 4’te klibi elle kurmadan oynatır. İkinci dilimde tileset, dikiş önizlemesi ve arazi geçişleri gelir. Üçüncü dilim karakteri genişletme ve tutarlılıktır: referans setleri, karakter kartı, aynı stilde goblin, 4/8 yön ve yürüyüşü gobline aktarma. Dördüncü dilim UI ve VFX’tir. Proje hafızası, otomasyon ve diğer gruplar sonraki dilimlerdedir.
+Önkoşul: [PRD 1 — MVP](1-mvp.md) tamamlanmış olmalıdır. Geliştirme teslim dilimleriyle ilerler ([karar](decisions.md)). İlk dilimin sonunda Ayşe şövalyenin yürüyüşünü üretir, oynatıp hizalar, sprite sheet alır ve Godot 4’te klibi elle kurmadan oynatır. İkinci dilimde tileset, dikiş önizlemesi ve arazi geçişleri gelir. Üçüncü dilim karakteri genişletme ve tutarlılıktır: referans setleri, karakter kartı, aynı stilde goblin, 4/8 yön ve şövalyenin görsel kareleriyle goblin yürüyüşünü yeniden üretme. Dördüncü dilim UI ve VFX’tir. Proje hafızası, otomasyon ve diğer gruplar sonraki dilimlerdedir.
 
 "Yerel işleme" notu, özelliğin GPT Image'a ek olarak yerel bir işleme altyapısı gerektirdiğini ve teknik fizibilitesinin doğrulanacağını belirtir.
 
@@ -59,7 +59,7 @@ Kimlikler [özellik havuzundaki](../references/feature-catalog.md) maddelere kar
 | Sprite sheet | ANI-012 |
 | Hareket paketleri | ANI-017 |
 | Videodan sprite sheet | ANI-018 |
-| Animasyon reskin | ANI-019 |
+| Animasyon reskin (mevcut görsel kareler ve hareket tarifiyle yeniden üretim) | ANI-019 |
 | UI animasyonu | ANI-020 |
 
 ### Düzenleme
@@ -87,7 +87,7 @@ Kimlikler [özellik havuzundaki](../references/feature-catalog.md) maddelere kar
 | İki proje zemini üzerinde yarı saydam efekt ve renk saçağı kontrolü | EDIT-026 |
 | Parallax önizlemesinde tek katmanı değiştirme | EDIT-015 |
 | Kalite kontrolü | EDIT-016 |
-| Çevrimdışı araçlar | EDIT-017 |
+| MVP 2’de eklenen yerel araçların çevrimdışı çalışması (MVP’de temel araçlar zaten çevrimdışı) | EDIT-017 |
 | Kontur, gölge ve dithering | EDIT-024 |
 
 ### Second Brain
@@ -113,7 +113,7 @@ Kimlikler [özellik havuzundaki](../references/feature-catalog.md) maddelere kar
 | Çöp kutusu | LIB-008 |
 | Teslim durumu | LIB-012 |
 | Saklama ve temizlik | LIB-013 |
-| Projeye ek klasör ekleme | LIB-014 |
+| Projeye ek klasör bağlama ve kataloglama (MVP’de tekil PNG içe aktarma) | LIB-014 |
 
 ### Otomasyon
 
@@ -156,7 +156,7 @@ Bu senaryo MVP 2'nin kabul testidir. [MVP senaryosunun](1-mvp.md#senaryo) devam�
    - Yeni bir poz için eski zırh çizimini seçer. Üretim ekranında çizimin sürümünü ve “karakterler 3/4 açıdan çizilir” kuralını görür. Kuralı yalnız bu işten çıkarır. Bağlamadığı hikâye notu listeye girmez. Üretimden sonra sonucu yeniden açtığında kayıtta kullandığı çizimin sürümü görünür. Projedeki açı kuralı sonraki işler için kullanılabilir.
    - Prompt iyileştirme tarifini zenginleştirir. "Kask olmasın" gibi istenmeyen öğeleri belirtir.
    - PRD 0 kalite seçimini doğruladıysa “Hızlı taslak” seviyesini seçer. Ara görsel desteği doğrulandıysa üretimi aşama aşama izler.
-   - 32×32 şövalyenin miğferini seçip yeniden üretir. Yüz, kalkan ve seçim dışındaki tüm piksellerin renk ve saydamlık değerleri kaynak PNG ile aynıdır. Miğferi onayladıktan sonra kontur ve gölge ekler.
+   - PRD 0 maskeli düzenleme desteğini doğruladıysa 32×32 şövalyenin miğferini seçip yeniden üretir. Yüz, kalkan ve seçim dışındaki tüm piksellerin renk ve saydamlık değerleri kaynak PNG ile aynıdır. Destek doğrulanmadıysa maskeli düzenleme kullanılamaz olarak gösterilir; tam görseli prompt ile düzenleme seçeneği, maske dışını koruma garantisi olmadan ayrı bir işlem olarak sunulur. Ayşe düzenlenmiş adayı onayladıktan sonra yerel kontur ve gölge ekler.
 3. **Karakteri genişletme.**
    - Saldırı pozu için onaylı şövalyeyi karakter referansı, ikinci bir çizimi poz referansı olarak seçer. Tek görsel desteklenen durumda, üretimden önce gönderilecek görselin varsayılan olarak şövalye olduğunu görür. Seçimi değiştirebilir. Şövalyeyi tutar, pozu metinle tarif eder ve çıkan adayı karakterin görünümü ve saldırı pozu açısından inceler.
    - Aynı stilde bir goblin ve kâğıt eskizinden bir köylü üretir.
@@ -171,7 +171,7 @@ Bu senaryo MVP 2'nin kabul testidir. [MVP senaryosunun](1-mvp.md#senaryo) devam�
    - Üç yürüyüş adayında olası takılma işaretlerini inceler, son kare ile ilk kareyi yan yana karşılaştırıp geçişi oynatır ve oyuna alacağı adayı kendisi seçer.
    - Kareleri siler ve sıralar. Zaman çizelgesinde süreleri ayarlar, onion skin ile komşu kareleri görür.
    - Bozuk bir kareyi gizler, ayağın yere bastığı kareyi komşu karenin iki katı süreyle gösterir. Döngüde oynatır, pivot ile ayak hizasını sabitler, sprite sheet oluşturur.
-   - Yürüyüş ve saldırıyı art arda izler. Saldırıda şövalyenin gövdesi büyüdüğü için o klibin ölçeğini ve ayak hizasını yürüyüşle karşılaştırarak düzeltir. İki klibi ortak hücre ölçüsüyle "şövalye paketi"nde toplar, yürüyüşü goblin'e aktarır.
+   - Yürüyüş ve saldırıyı art arda izler. Saldırıda şövalyenin gövdesi büyüdüğü için o klibin ölçeğini ve ayak hizasını yürüyüşle karşılaştırarak düzeltir. İki klibi ortak hücre ölçüsüyle "şövalye paketi"nde toplar, şövalyenin yürüyüş karelerini görsel referans, hareketini de metin tarifi olarak kullanıp goblin için ayrı bir animasyon oluşturur (ANI-019). Birden fazla görsel girdi desteklenmiyorsa gönderilecek tek referansı seçer ve hareketi metinle tarif eder. İskelet veya özel hareket aktarımı modeli kullanılmaz; sonucu oynatıp kendisi değerlendirir.
    - Kendi çektiği bir videoyu sprite sheet'e çevirir. Altın ikonuna parlama animasyonu ekler.
 5. **Dünya.**
    - Konsept art ve orman arka planı üretir. Orman arka planını ağaç, dağ ve gökyüzü katmanlarına ayırır. Kamerayı sağa kaydırınca ağacın arkasından dağdaki boşluk görünür. Ayşe o konumda yalnız dağ katmanını düzeltilmiş sürümüyle değiştirir. Aynı kaydırmayı aynı hızlarla tekrarladığında boşluğun kapandığını görür. Teslimde ağaç ve gökyüzü PNG’leri onayladığı dosyalarla birebir aynıdır. Teslimde üç katmanı, katman sırasını ve önizlemedeki kaydırma oranlarını taşıyan bir Godot `Parallax2D` sahnesi gelir. Ayşe sahneyi seviyesine ekler; kamera kaydığında hızları yeniden ayarlamadan önizlemedeki görüntüyü görür. Dağ katmanı değiştiğinde sahne korunur.
@@ -199,7 +199,7 @@ Bu senaryo MVP 2'nin kabul testidir. [MVP senaryosunun](1-mvp.md#senaryo) devam�
 8. **Kütüphane.**
    - Stil panosundaki zırh çizimini aynı dosya yolunda değiştirip projeyi yeniden açar. Eski şövalyenin üretim kaydında o gün kullanılan çizimi ve kuralları görür. Yeni poz için eski sürümlerle devam edebilir veya güncel girdileri seçebilir.
    - Bir düzenlemeyi sürüm geçmişinden geri alır, silineni çöp kutusundan geri getirir.
-   - Kırmızı iksirin onaylı sürümünü ikinci oyununa kopyalamadan bağlar. İlk oyun mavi sürüme geçtiğinde ikinci oyunu yeniden açar ve kırmızı iksiri görür. Yeni sürümü inceleyip ikinci oyunu da istediği zaman maviye geçirebilir. Oyuna eklenenleri "teslim edildi" diye işaretler.
+   - Kırmızı iksirin onaylı revizyonunu ikinci oyununa kopyalamadan bağlar. İlk oyunda kırmızı iksirin kenarındaki bir kalıntıyı temizleyip aynı Asset için yeni bir revizyon onaylar. İkinci oyunu yeniden açtığında önceki kırmızı iksir revizyonunu görür. Temizlenmiş revizyonu inceleyip ikinci oyunu da istediği zaman bu revizyona geçirebilir. Mavi iksir bağımsız bir Asset olarak kalır. Oyuna eklenenleri "teslim edildi" diye işaretler.
    - Aday ve geçici dosyaların ne kadar saklanacağını ayarlar.
 9. **Dışa aktarım.**
    - Uygulama önce boyut, saydamlık ve döngü kontrolü yapar.
@@ -212,12 +212,14 @@ Bu senaryo MVP 2'nin kabul testidir. [MVP senaryosunun](1-mvp.md#senaryo) devam�
    - Büyü düğmesinin yalnız beklemede görselini değiştirir ve aynı durum için yeniden teslim eder. Yeni PNG aynı `res://` yoluna yazılır. Godot 4’te kayıtlı sahneyi yeniden açar. Düğmeyi yeniden bağlamadan yeni beklemede görselini görür. Hazır ve kullanılamaz durumları önceki PNG’leri kullanır.
    - Ayşe'nin Codex ajanı CLI üzerinden GameArtCraft'ı kullanır.
 10. **Çevrimdışı.**
-    - İnternet kesilir. Ayşe mevcut projeyi açar, galeride gezinir ve kayıtlı bir PNG'yi dışa aktarır.
+    - MVP’deki çevrimdışı davranış korunur. İnternet kesilir. Ayşe mevcut projeyi açar, galeride gezinir ve kayıtlı bir PNG'yi dışa aktarır.
     - Grid düzeltme, ölçekleme, palet, dilimleme ve kalite kontrolü çalışmaya devam eder.
 
 ## Ek kabul ölçütleri
 
 | Konu | Ölçüt |
 | --- | --- |
+| Koşullu AI özellikleri | PRD 0’da kalite seviyesi, maskeli düzenleme ve ara görsel desteği ayrı ayrı kaydedilir. Doğrulanmayan yetenekler kullanılamaz olarak gösterilir ve yalnız o yeteneğe bağlı kabul testi uygulanmaz; yerel düzenleme ve diğer koşulsuz MVP 2 ölçütleri geçerliliğini korur. |
 | WebP ve video | Bir animasyon WebP ve video olarak dışa aktarılır, döngüsü korunur. |
-| REST ve SDK | Senaryodaki CLI erişimine ek olarak aynı üretim ve dışa aktarım işlemleri REST ve SDK üzerinden de yapılabilir. |
+| MCP, REST ve SDK | Senaryodaki CLI erişimine ek olarak bir MCP istemcisi, REST istemcisi ve SDK ile aynı ürün komutlarından üretim ve dışa aktarım tamamlanır. CLI dahil bütün erişim yolları aynı Rust ürün davranışını kullanır. |
+| Eşzamanlı erişim | Masaüstü aynı projede bir üretim işi yürütürken CLI veya dış erişim istemcisi aynı işi yeniden başlatamaz ve aynı projeye kontrolsüz ikinci yazma sahibi olamaz. İstek mevcut yetkili yürütme yoluna iletilir veya veri/AI isteği oluşturmadan açıklanabilir bir yazma engeliyle durur. Tamamlanan adaylar ve onaylı revizyonlar korunur. |

@@ -4,19 +4,28 @@
 
 | Konu | Karar | Aşama |
 | --- | --- | --- |
-| Aşamalar | Ürün üç aşamada geliştirilir: [PRD 0 — AI erişim doğrulaması](0-ai-access.md), [PRD 1 — MVP](1-mvp.md) ve [PRD 2 — MVP 2](2-mvp-2.md). Her aşama bir öncekinin kabul ölçütleri karşılandıktan sonra başlar. MVP yalnız PRD 1'dir. | Tümü |
+| Aşamalar | Ürün üç aşamada geliştirilir: [PRD 0 — AI erişim doğrulaması](0-ai-access.md), [PRD 1 — MVP](1-mvp.md) ve [PRD 2 — MVP 2](2-mvp-2.md). Her aşama bir öncekinin kabul ölçütleri karşılandıktan sonra başlar. MVP yalnız PRD 1'dir. Hedef depo ağacı sonraki aşamaların onaylı sınırlarını da gösterebilir; uygulama kodu ve bağımlılıklar ilgili teslim dilimi başladığında eklenir. | Tümü |
 | Platform | Bu aşamalarda yalnızca macOS sürümü yayımlanır ve desteklenir. Windows’ta taşınabilirlik testleri yapılabilir. | Tümü |
 | Masaüstü mimarisi | Electron ile paketlenen React editörü, ince TypeScript katmanı ve ayrı işçi sürecinde çalışan Rust çekirdeği kullanılır. Üretim işleri, kurtarma ve dışa aktarma Rust’ın sorumluluğundadır. [Teknoloji yığını](../tech-stack.md) | MVP ve MVP 2 |
+| Proje yazma sahipliği | Aynı projeye ve işlerine aynı anda yalnız tek bir yürütme sahibi değişiklik yapabilir. Yazma sahipliği alınamıyorsa mevcut veri değişmez, kullanıcıya açıklanabilir bir durum gösterilir. CLI ve dış erişim yolları için bu garanti MVP 2’de de korunur. | MVP ve MVP 2 |
 | Yerel veritabanı | Uygulama veri dizininde gömülü SQLite kullanılır. Proje dosyalarından yeniden oluşturulabilen galeri kataloğu ve cihazdaki kalıcı iş günlüğü ayrı veritabanlarında tutulur. | MVP ve MVP 2 |
 | Üretim kaydı biçimi | Proje klasöründe küçük bir manifest bulunur. Her görselin üretim bilgisi yanında sürümlü bir JSON dosyasında saklanır. Görsel ve kaydı proje klasörüyle birlikte taşınabilir. | MVP ve MVP 2 |
 | Veri | Projeler, etiketler, stil profilleri, üretim geçmişi ve görseller kullanıcının Mac'inde durur. | Tümü |
+| Domain dili | Ürün nesnelerinin ortak anlamı [GLOSSARY.md](../../GLOSSARY.md) dosyasında tutulur. | Tümü |
+| Asset kimliği | Bağımsız kullanılacak poz ve renk varyantları ayrı Asset’tir. Aynı asset’in onaylanan düzeltmesi yeni Revision oluşturur; önceki revizyon korunur. | MVP ve MVP 2 |
+| Kaynak ve aday | AI çıktısı veya içe alınan özgün PNG değişmez Source olarak korunur. Üretilen, içe alınan veya düzenlenen Candidate onay bekler. Yeni adayın onayı ilk revizyonuyla Asset oluşturur; mevcut asset’i düzeltmek için hazırlanan adayın onayı aynı asset’e yeni revizyon ekler. Yalnız onaylanmış revizyon aktif hâle gelir. | MVP ve MVP 2 |
+| Üretim denemesi | Generation Job, istenen aday sıralarını kapsar. Yeniden deneme, başarısız sıraya bağlı yeni Generation Attempt’tir; başarılı adaylar tekrarlanmaz. | MVP ve MVP 2 |
+| PNG içe aktarma | Tekil PNG yerel düzenleme için içe alınabilir; özgün harici dosya değişmez, kaynak proje içinde korunur. Ek arşiv klasörleri MVP 2’de bağlanır. | MVP ve MVP 2 |
+| Çevrimdışı kullanım | Mevcut projelerin açılması, galeri, tekil PNG içe aktarma, onay, yerel piksel ve renk araçları, PNG dışa aktarımı Codex oturumu veya internet gerektirmez. MVP 2’de yeni yerel araçlar aynı koşulu korur. | MVP ve MVP 2 |
+| Dışa aktarım | Export belirli bir onaylı Revision’dan, bileşik teslimlerde seçilen onaylı revizyonlardan üretilir; sonradan başka revizyon onaylanması mevcut dışa aktarılmış dosyaları değiştirmez. Yeniden teslimi kullanıcı başlatır. | MVP ve MVP 2 |
+| HD üretim | HD modunda pixel art grid’i, palet veya tam sayı piksel blokları kendiliğinden zorlanmaz. Seçilen hedef ölçü ve saydamlık doğrulanır. | MVP ve MVP 2 |
 | Proje klasörü | Proje, kullanıcının seçtiği klasörde gerçek dosyalarla tutulur (örneğin `~/Games/Ormanci/art/`). Üretim bilgileri görsellerin yanında saklanır. Proje klasörü olarak mevcut bir klasör seçilebilir; yapısı bozulmaz. | Tümü |
 | Hesap | GameArtCraft hesabı yoktur. AI bağlantısı kullanıcının ChatGPT hesabıyla Codex CLI üzerinden kurulur. | Tümü |
 | Fiyat | Uygulama ücretsizdir. AI kullanımı, kullanıcının ChatGPT planındaki Codex kullanım limitlerinden ve varsa kredilerinden karşılanır. | Tümü |
 | Görsel boyutu | Üretim boyutu ile teslim edilen asset boyutu ayrıdır. GPT Image büyük görsel üretir; hedef ölçü (örneğin 32×32), piksel grid'i ve palet yerel araçlarla sağlanır. | Tümü |
 | Stil | Stil zorunlu değildir. Bir stil profili yazılı kurallar, palet ve referans görsellerden oluşur; her üretimde seçilebilir veya kapatılabilir. | MVP |
 | Çoklu stil profili | Bir projede birden fazla stil profili olabilir (örneğin "Alevli" ve "Buz"). Profil bir temaya veya koleksiyona varsayılan olarak atanabilir. | MVP 2 |
-| Asset listesi | Tasarım dokümanından çıkarılan asset listesi, her asset'in durumunu (yapılacak, üretildi, onaylandı) izleyen bir iş listesidir. | MVP 2 |
+| Asset listesi | Tasarım dokümanından çıkarılan asset ihtiyaç listesi (Asset Task List), her ihtiyacın durumunu (yapılacak, üretildi, onaylandı) izler. Üretim işi ve onaylı Asset kimliği bu ihtiyaçtan ayrıdır; mevcut bir onaylı revizyon da ihtiyacı karşılayabilir. | MVP 2 |
 | Kalite seviyesi | PRD 0 kalite seçimi desteğini doğrularsa kullanıcı GPT Image’ın sunduğu seviyeler arasından seçim yapar. Tüm seviyeler aynı modeli kullanır. | MVP 2 |
 | İstenmeyen öğeler | GPT Image'da negatif prompt parametresi olmadığı için istenmeyen öğeler, GameArtCraft tarafından prompta dönüştürülerek uygulanır. | MVP 2 |
 | Saydamlık eşiği | Eşik değişikliği aynı adayın yerel, eşik öncesi görselinden uygulanır. Kullanıcı sonucu hedef ölçüde görür. [SpriteCook ayarlanabilir alpha eşiği](https://www.spritecook.ai/openapi.json) | MVP |
@@ -33,8 +42,9 @@
 | Yarı saydam efekt | Ayşe kenardaki renk bulaşmasını ve efektin saydamlığını iki proje zemini üzerinde değerlendirir. İki sahne aynı şeffaf sheet’i kullanır. [Gamelabs videodan sprite sheet kontrolleri](https://gamelabstudio.co/docs/api) | MVP 2 |
 | Parallax katmanını düzeltme | Ayşe kaydırma sırasında kusuru gördüğü konumda tek katmanı değiştirebilir ve aynı kamera hareketini tekrarlayabilir. Diğer onaylı katmanlar teslimde korunur. [Gamelabs parallax rehberi](https://gamelabstudio.co/docs/asset-workflows/freeform/parallax-and-extension) | MVP 2 |
 | Yerel renk varyantı | Seçilen kaynak renkler hedef tonlarla eşlenir. Değişecek pikseller önizlenir ve varyant ayrı PNG olarak kaydedilir. [Ludo renk araçları](https://ludo.ai/developers/toolbox) | MVP |
-| Maskeli miğfer düzenlemesi | Kabul edilen düzenlemede seçim dışındaki RGBA değerleri özgün sprite’tan korunur. [SpriteLab EDIT](https://spritelab.dev/docs/api-edit) | MVP 2 |
+| Maskeli miğfer düzenlemesi | PRD 0 desteği doğrularsa kabul edilen düzenlemede seçim dışındaki RGBA değerleri özgün sprite’tan korunur. [SpriteLab EDIT](https://spritelab.dev/docs/api-edit) | MVP 2 |
 | Yön bazında onay | Kamera açısı ile bakış yönü ayrı izlenir. Kullanıcı yalnız reddettiği yönü yeniler. [Gamelabs yön galerisi](https://gamelabstudio.co/docs/asset-workflows/freeform/orientation-palettes-views) | MVP 2 |
+| Animasyon reskin | Mevcut klibin görsel kareleri ve hareket tarifiyle hedef karakter için yeni animasyon üretilir (ANI-019); gerçek motion transfer veya iskelet yönlendirmesi kapsam dışıdır. | MVP 2 |
 | Hareketli ekipman | Pelerin, yürüyüş sırasında açılıp kapanabilen ayrı ve hizalı bir sheet olarak teslim edilir. [SpriteLab Wardrobe (erken erişim)](https://spritelab.dev/guides/best-ai-pixel-art-generators) | MVP 2 |
 | Font kapsamı | Kullanıcı oyun metnini kendi fontuyla dener ve eksik harfleri tamamlayabilir. [PixelLab font atlası](https://api.pixellab.ai/mcp/docs) | MVP 2 |
 | Üretim girdilerinin sürümü | Üretimde kullanılan referans ve kuralların sürümleri kaydedilir. Sonraki işte eski veya güncel sürüm seçilebilir. [Open Game Studio](https://github.com/GrinZero/open-game-studio) | MVP 2 |

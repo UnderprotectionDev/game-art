@@ -7,7 +7,7 @@ PRD 0, MVP ve MVP 2 kapsamında olmayan maddeler.
 | Özellik | Kimlik | Not |
 | --- | --- | --- |
 | Görselden video | ANI-003 | Video modeli gerekir. |
-| Hareket aktarımı | ANI-004 | Uzman model veya iskelet sistemi gerekir. |
+| Uzman hareket aktarımı | ANI-004 | Animasyon/video hareketini özel bir model veya iskelet sistemiyle aktarma kapsam dışıdır. Mevcut görsel kare ve hareket tarifiyle yeni karakter animasyonu üretme, ANI-019 kapsamında MVP 2’de yer alır. |
 | Gövde şablonu ve iskelet | ANI-006 | Uzman model veya iskelet sistemi gerekir. |
 | Dudak senkronu | ANI-014 | Uzman model gerekir. |
 | Ara kare üretimi | ANI-021 | Uzman model gerekir. |

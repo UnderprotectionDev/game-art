@@ -10,7 +10,7 @@ GPT Image yaratıcı üretimi yapar. Tam ölçü, piksel grid'i, palet ve şeffa
 
 ## Kapsam
 
-Kimlikler [özellik havuzundaki](../references/feature-catalog.md) maddelere karşılık gelir.
+Kimlikler [özellik havuzundaki](../references/feature-catalog.md) maddelere karşılık gelir. Ortak domain terimleri [GLOSSARY.md](../../GLOSSARY.md) dosyasında tanımlıdır.
 
 | Alan | Özellik | Kimlik |
 | --- | --- | --- |
@@ -34,10 +34,12 @@ Kimlikler [özellik havuzundaki](../references/feature-catalog.md) maddelere kar
 | Düzenleme | Tam sayı ölçekleme | EDIT-027 |
 | Düzenleme | Palet ve renk araçları | EDIT-010 |
 | Düzenleme | Elle temizlik (silgi, geri al) | EDIT-018 |
+| Düzenleme | Mevcut yerel araçların çevrimdışı çalışması (MVP 2 araçları kendi aşamasında) | EDIT-017 |
 | İşler | Arka plan kuyruğu ve durum bildirimi | JOB-001 |
 | İşler | İptal, tekrar deneme ve log | JOB-002 |
 | Kütüphane | Proje klasöründe yerel dosyalar ve üretim kayıtları | LIB-007 |
 | Kütüphane | Aday ve onaylı asset ayrımı | LIB-010 |
+| Kütüphane | Tekil PNG dosyasını içe aktarma (klasör bağlantısı MVP 2) | LIB-014 |
 | Kütüphane | Galeri | LIB-001 |
 | Kütüphane | Arama, etiket ve filtre | LIB-002 |
 | Kütüphane | Üretim bilgisi ve soy ağacı | LIB-004 |
@@ -51,19 +53,26 @@ Bu senaryo MVP'nin kabul testidir. Ayşe, tek başına 2D bir platformer gelişt
 2. **Proje.** "Ormancı Platformer" projesini oluşturur, proje klasörü olarak `~/Games/Ormanci/art/` klasörünü seçer.
 3. **Stil (isteğe bağlı).** "Alevli" adında bir stil profili oluşturur, 16 renklik paletini kaydedip kilitler, sanat türü olarak pixel art'ı seçer. Bir üretimi bu profille, bir üretimi stil kapalıyken yapar.
 4. **İlk karakter.** "Kılıçlı şövalye" yazar. Yetenek listesinden oturumunda desteklenen seçenekleri görür, hedef ölçü olarak 32×32 ve piksel grid'ini seçer, 4 aday ister. Üretim arka planda çalışır, ilerleme görünür. Bir aday hata verir; diğer üçü korunur, yalnız eksik aday yeniden üretilir. Aday ızgarasında her aday özgün görselin yanında otomatik grid düzeltmesiyle 32×32 hâliyle, 1:1 ve büyütülmüş olarak görünür. Bir adayda kılıcın ucu 32×32’de kaybolmuştur. Başka bir adayın önizlemesi bulanık çıkar ve aday "grid belirsiz" olarak işaretlenir. Ayşe yalnız o adayın piksel ölçüsünü ve grid kaymasını değiştirir; önizleme hemen yenilenir. Ayşe adayları bu hâlleriyle karşılaştırır. Karşılaştırma için yeni AI işi açılmaz.
-5. **Seçme ve düzeltme.** Kılıcı 32×32’de okunan adayı onaylar. Bu adayın 32×32 düzeltmesi düzenlemenin başlangıç noktası olur. Ayşe adayı "kılıcı mavi yap" diye yazarak düzenler. Arka planı kaldırıp grid’i düzeltir. Ayşe uygulamada “Gerçek boyut (1:1)” görünümünü açar. Önizlenen görselden okunan ölçüyü 32×32 piksel olarak görür. Bu görünümde saydamlık eşiğini yükseltince kılıcın ince ucu kaybolur. Eşiği geri çekince uygulama temizliği eşik öncesi kaynaktan yeniden uygular. Ayşe aynı adayda kılıcın ucunu tekrar görür ve yeni üretim işi açılmadığını kontrol eder. Renkleri palete eşitler, kalan kalıntıları silgiyle temizler ve görseli 64×64’e büyütür.
-6. **Referansla üretim.** Onaylı şövalyeyi referans vererek aynı karakteri farklı bir pozda üretir. Sandık ve kırmızı iksir üretir. İksirin üç kırmızı tonunu üç mavi tonuyla eşler. Önizlemede aynı tonları taşıyan tıpa piksellerinin de seçildiğini görür ve eşlemeyi ayarlayabilir. Yeni AI işi açmadan mavi iksiri ayrı PNG olarak kaydeder. Özgün iksir, eşleme dışındaki renkler ve saydamlık korunur.
+5. **Seçme ve düzeltme.** Kılıcı 32×32’de okunan adayı onaylar. Onayla birlikte bir Asset ve ilk Revision oluşur. Bu adayın 32×32 düzeltmesi düzenlemenin başlangıç noktası olur; sonraki düzeltmeler onaylı revizyonu değiştirmez, yeni bir aday oluşturur. Ayşe adayı "kılıcı mavi yap" diye yazarak düzenler. Arka planı kaldırıp grid’i düzeltir. Ayşe uygulamada “Gerçek boyut (1:1)” görünümünü açar. Önizlenen görselden okunan ölçüyü 32×32 piksel olarak görür. Bu görünümde saydamlık eşiğini yükseltince kılıcın ince ucu kaybolur. Eşiği geri çekince uygulama temizliği eşik öncesi kaynaktan yeniden uygular. Ayşe aynı adayda kılıcın ucunu tekrar görür ve yeni üretim işi açılmadığını kontrol eder. Renkleri palete eşitler, kalan kalıntıları silgiyle temizler ve görseli 64×64’e büyütür. Sonucu onayladığında aynı Asset için yeni bir Revision oluşur; ilk revizyon ve özgün kaynak korunur.
+6. **Referansla üretim.** Onaylı şövalyeyi referans vererek aynı karakteri farklı bir pozda üretir ve adayı ayrı bir Asset olarak onaylar. Sandık ve kırmızı iksir üretip onaylar. Kırmızı iksirin üç kırmızı tonunu üç mavi tonuyla eşler. Önizlemede aynı tonları taşıyan tıpa piksellerinin de seçildiğini görür ve eşlemeyi ayarlayabilir. Yeni AI işi açmadan mavi iksiri onaylar; kırmızı iksirden türetilmiş ayrı bir Asset oluşur. Mavi iksiri ayrı PNG olarak dışa aktarır. Özgün iksir, eşleme dışındaki renkler ve saydamlık korunur.
 7. **Kütüphane.** Projeyi kapatıp yeniden açar. Onaylı şövalyeyi galeride bulur, arar ve etiketle filtreler, prompt, ayar ve kaynağını görür. Görseli ve yanındaki üretim kaydını Finder'da proje klasöründe görür.
-8. **Dışa aktarım.** Uygulama son PNG'de ölçüyü, piksel bloklarını, paleti ve saydamlığı kontrol eder. Ayşe şövalyeyi şeffaf PNG olarak dışa aktarır ve oyununa ekler. Kılıcın ucu 64×64 PNG’de de görünür.
+8. **HD üretim ve dışa aktarım.** Ayşe stil profilini kapatır, sanat türünü HD seçip bir karakter üretir. Saydam arka plan oluşturur ve yerel silgiyle bir kenarı temizler. Pixel art grid düzeltmesi, tam sayı piksel blokları veya önceki pixel art palet kilidi kendiliğinden uygulanmaz. Düzenleme boyunca hedef ve kaynak ölçüleri ayrı görünür; Ayşe bu örnekte kaynak ölçüsünü hedef seçer. Onayladığı HD asset’i PNG olarak dışa aktarır, dosyanın seçilen ölçüde ve saydam olduğunu kontrol eder.
+9. **Dışa aktarım.** Uygulama son PNG'de ölçüyü, piksel bloklarını, paleti ve saydamlığı kontrol eder. Ayşe şövalyeyi şeffaf PNG olarak dışa aktarır ve oyununa ekler. Kılıcın ucu 64×64 PNG’de de görünür. Ayşe onaylı şövalyeyi daha sonra düzenleyip yeni bir revizyon oluşturduğunda oyundaki teslim PNG’si değişmez; ancak yeniden dışa aktarmayı seçerse güncellenir.
+10. **İçe aktarma ve çevrimdışı.** İnternet kesikken veya Codex oturumu kapalıyken Ayşe mevcut projesini açar, galeride arama yapar ve harici bir klasörden kendi PNG’sini içe aktarır. Özgün dosyaya dokunulmaz; içe aktarılan kaynak projede korunur. Yerel grid, chroma-key, saydamlık eşiği, renk eşleme, silgi/geri alma ve tam sayı ölçekleme araçlarını kullanır, sonucu onaylar ve PNG olarak dışa aktarır. Uygulama kapanıp yeniden açılınca kaynak ve onaylı asset erişilebilirdir. Bu akış için AI işi açılmaz; AI gerektiren işlemler bağlantı yokken kullanılamadığını açıkça bildirir.
 
 ## Ek kabul ölçütleri
 
 | Konu | Ölçüt |
 | --- | --- |
 | Hedef ölçü | Ölçü, teslim edilen dosyada aranır. Düzeltilmiş 32×32 sprite 64×64'e büyütüldüğünde her kaynak piksel, aynı renk ve saydamlıkta 2×2 bir blok oluşturur. |
-| Hedef ölçüde aday karşılaştırması | Her aday, onaydan önce hedef ölçüdeki otomatik grid düzeltmesiyle özgün görselinin yanında gösterilir. Grid tespiti belirsiz olan aday işaretlenir; kullanıcı o adayın piksel ölçüsünü ve kaymasını elle ayarlayıp önizlemeyi yeniler. Bu önizleme ve ayar yeni AI işi açmaz. Onaylanan adayın düzeltmesi, Ayşe’nin sonradan ayarlayabileceği başlangıç sonucudur. |
+| Hedef ölçüde aday karşılaştırması | Pixel art üretimindeki her aday, onaydan önce hedef ölçüdeki otomatik grid düzeltmesiyle özgün görselinin yanında gösterilir. Grid tespiti belirsiz olan aday işaretlenir; kullanıcı o adayın piksel ölçüsünü ve kaymasını elle ayarlayıp önizlemeyi yeniler. Bu önizleme ve ayar yeni AI işi açmaz. Onaylanan adayın düzeltmesi, Ayşe’nin sonradan ayarlayabileceği başlangıç sonucudur. |
 | Gerçek boyut | 1:1 görünümde bir görsel pikseli, çizim yüzeyinin bir pikselini kaplar. Ayşe yakınlaştırıp 1:1’e dönebilir. 32×32 hedefiyle hazırlanan teslim PNG’si uygulamada yeniden açıldığında gerçek dosya ölçüsü 32×32 görünür. 64×64 sürüm açıldığında ölçü 64×64 olur. |
-| Yeniden deneme | Çoklu adayda başarılı adaylar korunur, yalnız başarısız olanlar yeniden üretilir. İptal veya uygulamanın kapanması tamamlanmış sonuçları kaybettirmez. |
+| Yeniden deneme | Dört aday istenen tek Generation Job’da dört aday sırası izlenir. Başarısız sıra için yeniden deneme (kullanıcı başlattığında veya otomatik yeniden denemeye izin verildiğinde), aynı işte yalnız o sıraya bağlı yeni bir Generation Attempt açar; diğer başarılı sonuçlar korunur. Sağlayıcıya ulaşmış ancak sonucu belirsiz istek otomatik tekrarlanmaz. İptal veya uygulamanın kapanması tamamlanmış sonuçları kaybettirmez. |
+| Asset yaşam döngüsü | Onaylanmamış aday kütüphanede onaylı asset olarak görünmez. Yeni adayın onayı ilk revizyonuyla yeni Asset oluşturur; mevcut asset’i düzeltmek için açılan adayın onayı aynı Asset’te yeni revizyon, bağımsız varyantın onayı ayrı Asset oluşturur. Özgün kaynak ve önceki onaylı revizyon korunur; onaylanmamış bir düzenleme veya başarısız kayıt aktif revizyonu değiştiremez. |
+| İçe aktarma ve çevrimdışı | Tekil PNG içe aktarma, proje açma, galeri, yerel grid düzeltme, chroma-key, saydamlık eşiği, renk eşleme, silgi/geri alma, tam sayı ölçekleme, onay ve PNG dışa aktarımı internet veya Codex oturumu gerektirmez. Orijinal harici PNG ve kopyası ayrıdır; kaynak harici dosya taşındıktan sonra da projede erişilebilir. AI gerektiren işlemler açıkça ayrılır. |
+| HD görsel | Seçilen HD hedef ölçüsündeki PNG, pixel art grid ve palet dönüşümleri açıkça istenmediği sürece bunlardan etkilenmez. Saydamlık ve seçilen ölçü teslim dosyasında doğrulanır. |
+| Proje yazma sahipliği | Aynı projeye ikinci bir yazan süreç erişmeye çalıştığında ona yazma izni verilmez; mevcut onaylı dosyalar ve iş günlüğü bozulmaz, aynı aday için ikinci AI işi başlamaz. Kullanıcıya mevcut kullanım veya yazma engeli açıklanır. |
+| Bağımsız dışa aktarım | Yeni revizyon onayı önceki teslimi değiştirmez. Dışa aktarımın kaynak revizyonu bilinir; kullanıcı açıkça dışa aktarmayı veya yeniden teslimi seçer. |
 | Stil kapalı üretim | Stil profili kapalıyken yapılan üretime hiçbir profil kuralı veya paleti uygulanmaz. |
 | Codex durumları | Codex kurulu değil, sürüm eski, oturum API anahtarıyla açık, giriş süresi dolmuş veya görsel aracı yok durumlarının her birinde kullanıcı ne yapacağını söyleyen bir mesaj görür. |
 | Kullanım limiti | Çoklu aday üretilirken ChatGPT planının limiti dolarsa biten adaylar korunur, otomatik yeniden deneme durur ve varsa limitin sıfırlanma zamanı gösterilir. |
@@ -73,7 +82,13 @@ Bu senaryo MVP'nin kabul testidir. Ayşe, tek başına 2D bir platformer gelişt
 Hedef değerler ilk denemelerden sonra belirlenir ([açık karar](open-decisions.md#kapsam)).
 
 - **İlk PNG'ye kadar geçen süre:** İlk açılıştan oyunda kullanılan ilk şeffaf PNG'ye kadar geçen süre.
-- **Düzeltmesiz kabul oranı:** Harici bir araçla düzeltilmeden oyuna alınan adayların oranı.
+- **Harici araçsız kabul oranı:** Harici bir araçla düzeltilmeden oyuna alınan adayların değerlendirilen adaylara oranı. GameArtCraft içindeki yerel düzenlemeler bu ölçüte engel değildir.
+- **Onaylı asset başına AI isteği:** Deneme süresindeki sağlayıcıya gönderilen toplam üretim ve AI düzenleme isteği (yeniden denemeler dahil) / AI üretiminden onaylanan yeni asset sayısı; salt yerel içe aktarımlar paydaya alınmaz.
+- **Onaylı asset başına yerel düzeltme süresi:** Onaylanan asset’leri hazırlamak için harcanan etkin yerel düzenleme süresinin ortalaması; sağlayıcı bekleme süresi hariç.
+- **İlk üretimde kabul oranı:** Her yeni asset ihtiyacı için kullanıcının başlattığı ilk Generation Job’lardan, başka bir AI üretim veya düzenleme işi gerekmeden en az bir adayın onaylandığı işlerin değerlendirilen tamamlanmış ilk Generation Job’lara oranı. Aynı işte başarısız aday sırasını yeniden denemek bu ölçütte yeni üretim işi sayılmaz (AI istek sayısı metriğinde sayılır).
+- **Yerel düzeltmeyle çözüm oranı:** Düzeltme gerektiren ve değerlendirilen adaylar içinde yalnız GameArtCraft’ın yerel araçlarıyla onaylanabilir hâle gelenlerin oranı.
+
+Ölçümler ilk deneme senaryolarında yerel iş kayıtları ve kullanıcı gözlemiyle yapılır; telemetri bu ölçütlerin önkoşulu değildir. Ölçüm kümesi boşsa oran raporlanmaz.
 
 ## Sonraki aşama
 

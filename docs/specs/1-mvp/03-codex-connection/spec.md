@@ -16,15 +16,15 @@ Uygulama macOS’ta Codex kurulumunu, sürümünü, ChatGPT oturumunu ve görsel
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
+AI erişim başlangıç koşulu [Ürün kararları](../../../prd/decisions.md) belgesindedir.
 
-MVP’ye geçildiğinde ilk masaüstü akışı, kabul edilen Electron ile paketlenen React/TypeScript editörü, ayrı çalışan utilityProcess ve Rust çekirdeği sınırlarını kurar. Rust çekirdeği seçilen Codex erişim yolunun ve ürün işlerinin sahibi kalır; SDK seçilirse ince TypeScript işçi köprüsünden çağrılır. Renderer sandbox/context isolation, izinli preload ve oRPC/Zod/MessagePort ürün komutları üzerinden yerel süreç iletişimi korunur. İlgili Bun ve Cargo workspace, bağımlılık kilitleri, temel test ve macOS paket açılışı yalnız ihtiyaçları doğdukça hazırlanır; sonraki MVP 2 modülleri başlangıçta oluşturulmaz.
+MVP’ye geçildiğinde ilk masaüstü akışı, kabul edilen Electron ile paketlenen React/TypeScript editörü, ayrı çalışan utilityProcess ve Rust çekirdeği sınırlarını kurar. Rust çekirdeği yerel stdio App-server sürecinin, JSON-RPC protokolünün ve ürün işlerinin sahibi kalır; SDK bağımlılığı veya ayrı ağ sunucusu gerekmez. Renderer sandbox/context isolation, izinli preload ve oRPC/Zod/MessagePort ürün komutları üzerinden yerel süreç iletişimi korunur. İlgili Bun ve Cargo workspace, bağımlılık kilitleri, temel test ve macOS paket açılışı yalnız ihtiyaçları doğdukça hazırlanır; sonraki MVP 2 modülleri başlangıçta oluşturulmaz.
 
 ### Diagnose Installation, Version, and Session Issues
 
 Mac'te kurulu CLI'nin sürümü ve erişilebilir konumu tanılanır; Finder'dan açılışta bulunmayan kurulum için kullanıcı yol seçebilir.
 
-Kurulu değil, eski sürüm, API anahtarlı oturum ve süresi dolmuş giriş durumlarının her biri uygulanabilir mesajla ayrılır.
+Kurulu değil, uyumsuz sürüm/protokol, API anahtarlı oturum ve süresi dolmuş giriş durumlarının her biri uygulanabilir mesajla ayrılır.
 
 ### Sign In with ChatGPT
 
@@ -41,6 +41,12 @@ Araç durumu önceden sorgulanabiliyorsa oturumda doğrulanır. Sorgulanamıyors
 ### Desktop Walking Skeleton
 
 Depo henüz boş olduğu için ilk MVP dilimi uçtan uca iskelettir: Electron main, sandbox renderer ve preload, utilityProcess işçisi, napi-rs ile Rust çekirdeği ve oRPC MessagePort üzerinden tek bir gidiş-dönüş komutu. `verify` komutu, ana CI işleri ve imzasız paket duman testi bu dilimde kurulur; imzalı/notarize dağıtım 21.03’te doğrulanır. Diğer bütün MVP ticket’ları bu iskeletin üzerine kurulur.
+
+### Uygulama kuralları
+
+Rust sağlayıcı adaptörü, kurulu macOS Codex binary’sinden belgelenmiş yerel App-server stdio sürecini açar. JSON-RPC satırları istek kimliğiyle eşlenir, bildirimler ayrı işlenir; stderr tanılama için ayrı tutulur. İlk bağlantıda initialize/initialized, account/read (ChatGPT hesap türü) ve modelProvider/capabilities/read çalışır. Genel imageGeneration kabiliyeti turn içinde aracın mevcut olacağını garanti etmez; gerçek araç sonucu bağlantı durumunu günceller. Kurulum, desteklenmeyen sürüm/protokol, başlatma, oturumsuz/API-key, limit ve araç yokluğu ayrılır. Üyelik kullanım limitleri için belgelenmiş account/rateLimits/read ve account/rateLimits/updated kullanılır; 05 davranışın sahibidir. Metin turn’ü ile yapılandırılmış outputSchema kabiliyeti görsel araçtan bağımsızdır; MVP 2 font aşamasında geçerli şema ve gerçek sonuçla doğrulanır, native görsel kontrolü değildir. Finder başlatmasında kullanıcı binary yolunu seçebilir.
+
+Kimlik doğrulama ve yenileme Codex'e bırakılır; anahtar/token okunmaz, dış erişime açık listener, özel endpoint, API-key fallback veya SDK bağımlılığı eklenmez. Sağlayıcıya gönderimde ChatGPT hesap türü doğrulanır, ayrı API-key/base URL ortam değişkenleri alt sürece taşınmaz. Kullanıcı dosyaları yalnız seçilen ve sabitlenen girdiler olarak iletilir. 03.01 uygulanırken o günkü kararlı Codex sürümleri arasından projeye uygun olanı seç, belgelenmiş şema ve desteklenen davranışları test ederek uyumluluk kararını, denenen binary sürümünü ve şema fixture’larını kaydet. Bugünden sabit bir minimum sürüm şartı yoktur. Çalışma anında sürüm bilgisi tanılama içindir; uyumluluk kararı gerçek initialize, gerekli yöntem/olay ve şema sözleşmesine dayanır. Paket kabulü seçilmiş sözleşmeyi yeniden doğrular; ilk kez sürüm seçmez. Desteklenmeyen şema fail-closed davranır, sessiz downgrade veya özel arayüz denemez.
 
 ## Testing Decisions
 
@@ -61,13 +67,12 @@ Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değ
 
 ## Out of Scope
 
-- PRD 0 olumlu geçilmeden geliştirilmez. API anahtarlı oturum kabul edilmez; ayrı hesap, kredi sistemi veya model sağlayıcı seçimi yoktur; AI kullanımı kullanıcının ChatGPT planındaki Codex limitlerinden ve varsa kredilerinden karşılanır.
+- API anahtarlı oturum kabul edilmez; ayrı hesap, kredi sistemi veya model sağlayıcı seçimi yoktur; AI kullanımı kullanıcının ChatGPT planındaki Codex limitlerinden ve varsa kredilerinden karşılanır.
 
 ## Further Notes
 
 - [Phase Context](../../../workflow/1-mvp/03-codex-connection/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

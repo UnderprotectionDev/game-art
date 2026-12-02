@@ -1,6 +1,6 @@
 # Godot 4 Parallax2D Teslimi
 
-Parallax2D sahnesi katman sırasını ve önizlemedeki kaydırma oranlarını taşır; yalnız değişen katman yeniden teslim edilince sahne ve diğer onaylı katmanlar korunur. Desteklenecek Godot alt sürümü deneyle seçilir (Parallax2D en az 4.3).
+Parallax2D sahnesi katman sırasını ve önizlemedeki kaydırma oranlarını taşır; yalnız değişen katman yeniden teslim edilince sahne ve diğer onaylı katmanlar korunur. 25.01 hedef uyumluluk matrisinde Parallax2D destekleyen sürüm kullanılır (en az 4.3); gerçek sürüm ve import sonucu kaydedilir.
 
 Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır.
 
@@ -10,4 +10,4 @@ Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır
 
 ## Kapsam Sınırları
 
-- Godot 4 alt sürümü açık; Parallax2D için en az 4.3 gerekir. Eklenti veya başka motor teslimleri yoktur.
+- 25.01 hedef uyumluluk matrisi esas alınır; Parallax2D için en az 4.3 gerekir. Eklenti veya başka motor teslimleri yoktur.

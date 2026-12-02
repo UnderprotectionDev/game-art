@@ -14,5 +14,6 @@
 - [ ] Teslimler seçilen projede sabit klasöre yazılır; aday ve geçici dosyalar içe aktarmaya girmez.
 - [ ] Godot proje kökü projede bir kez seçilir ve sonraki teslimler aynı sabit klasöre yazılır.
 - [ ] Manuel kanıt: Gerçek Godot 4 projesinde aday ve geçici klasörlerin içe aktarmaya girmediği (örneğin `.gdignore`) ve proje klasörü Godot kökünün dışındayken davranış denenip kaydedilir.
+- [ ] Gerçek import için uygun kararlı Godot 4 sürümü seçilir ve gerekçesi/desteklenen hedef matrisi kabul kaydına yazılır; yalnız test edilen sürüm ve özellikler destekli gösterilir. Sonraki Godot teslimleri kendi özellik sınırlarını ekler.
 
 [Phase Specification](../spec.md)

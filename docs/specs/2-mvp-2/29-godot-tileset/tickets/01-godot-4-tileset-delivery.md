@@ -6,7 +6,7 @@
 
 - [28.02 Flag Atlases with Changed Sources](../../28-terrain-transitions/tickets/02-flag-atlases-with-changed-sources.md) — güncellenmiş kaynaktan yeniden hazırlanan atlas.
 - [25.02 Redeliver to the Same Path](../../25-godot-delivery/tickets/02-redeliver-to-the-same-path.md) — kararlı yola yeniden teslim ve korunmuş sahne bağlantıları.
-- [26.01 Godot 4 Animation Delivery](../../26-godot-clip/tickets/01-godot-4-animation-delivery.md) — motor kabulünde kullanılacak doğrulanmış Godot 4 sürümü.
+- [25.01 Deliver to a Fixed Location in the Godot Project](../../25-godot-delivery/tickets/01-deliver-to-a-fixed-location-in-the-godot-project.md) — hedef Godot uyumluluk matrisi; ilgili format kendi gerçek import testinde doğrulanır.
 
 **Status:** ready-for-agent
 

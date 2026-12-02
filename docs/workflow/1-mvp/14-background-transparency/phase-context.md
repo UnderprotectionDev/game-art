@@ -2,8 +2,6 @@
 
 Arka plan kaldırılır, chroma-key temizliği ve saydamlık eşiği aynı adayın eşik öncesi kaynağından yeniden uygulanarak hedef ölçüde ince ayrıntı korunur.
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 ## Alt Fazlar
 
 ### Arka Plan Kaldırma
@@ -17,6 +15,10 @@ Adayın arka planı kaldırılarak saydam görsel elde edilir.
 Eşik her değiştiğinde korunmuş eşik öncesi yerel görselden hesaplanır; kesilmiş ince kılıç ucunu geri görmek için AI'ya yeniden başvurulmaz.
 
 Eşik geri çekildiğinde kaybolan ince ayrıntı yeni üretim işi açmadan geri gelir.
+
+## Uygulama kuralları
+
+Önce gerçek alfa kanalı decode edilir; RGBA adı tek başına şeffaflık değildir. Gerçek alfa varsa özgün eşik öncesi kaynak tutulur. Opak fon için yerel border-connected ayırma; tek nesne için görünür çekirdek ve alfa çevre gürültüsü temizliği tercih edilir. Birden çok anlamlı ayrık öğe veya belirsiz eşik durumunda otomatik silme reddedilir. Kullanıcı eşik değiştirince aynı korunmuş kaynaktan tekrar hesaplanır. VFX/glow/parıltıya binary-alpha ve tek nesne varsayımı uygulanmaz.
 
 ## Tamamlanma Ölçütleri
 

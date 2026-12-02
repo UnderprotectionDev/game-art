@@ -11,10 +11,10 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
 - [ ] Profil kapalıyken HD karakter üretilip saydamlaştırılır, silgiyle düzeltilir ve seçilen hedef ölçüde şeffaf PNG alınır.
 - [ ] Önceki pixel art palet kilidi veya tam sayı blokları görünmez.
 - [ ] Kaynak ölçüsü hedef olarak seçildiğinde teslim edilen şeffaf PNG özgün genişlik ve yükseklikte yeniden açılır.
+- [ ] HD kaynak ölçüsünü teslim ölçüsünden ayrı göster; en-boy oranı, alfa ve tam hedef ölçüyü doğrula. Büyütme kullanılmışsa yerel işlem olarak işaretle, native detay garantisi verme.
+- [ ] 2048×2048 ve 3840×2160 teslim profilleri exact PNG ölçüsü, kaynak ölçüsü, oran ve alpha açısından doğrulanır; yerel büyütme kaynak üretim çözünürlüğü olarak raporlanmaz.
 
 [Phase Specification](../spec.md)

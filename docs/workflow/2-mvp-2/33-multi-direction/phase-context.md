@@ -18,6 +18,10 @@ Teslim edilen SpriteFrames tek dosyada yön adlarını taşır; kullanıcı bir 
 
 Sekiz yön tek SpriteFrames'te `walk_n` … `walk_nw` adlarıyla gelir; yeniden teslim yalnız değişen yönü günceller.
 
+## Uygulama kuralları
+
+Dört/sekiz yönün ayrı görüntü ve klip kimliği, referansı, ölçüsü, paleti ve hizası kayıtlıdır. 64×64 sekiz yönlü yürüyüş/zıplama doğrulama örneğinde her yön için 3 kaynak hareket fazı ve varsa onaylı neutral tekrarından oynatma sırası hazırlanır; tüm klipler için sabit üç faz sınırı yoktur. Root offset ve ortak canvas korunur, tekrarlanan kare yeni AI çizimi sayılmaz. Hatalı yüz/ekipman/yön kullanıcı incelemesine gider; sadece reddedilen yön yenilenir. Godot’ta yön adları, hücre ve süreler korunur.
+
 ## Tamamlanma Ölçütleri
 
 - Kuzeybatı yürüyüşü yanlış kamera açısıyla geldiğinde yalnız o yön yenilenir. Godot'da aynı SpriteFrames içinde sekiz yön adı korunur; yeniden teslim yalnız walk_nw klibini değiştirir.

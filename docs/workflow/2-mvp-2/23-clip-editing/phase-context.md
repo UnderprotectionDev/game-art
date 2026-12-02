@@ -32,6 +32,10 @@ Frame pivot ve hizalama ayarlarıyla ayak hattı ve konum tutarlı hâle getiril
 
 Pivot ile ayak çizgisi bütün karelerde sabitlenir.
 
+## Uygulama kuralları
+
+Kare sırası, görünürlük, süre, pivot, ayak baseline ve açık root height bağımsız düzenlenir. Yere basan kareler aynı taban, hava karesi seçilen root offset; clip canvas tüm kareleri kesmeden kapsar. Önceki neutral frame bitişte aynı PNG olarak kullanılabilir; yeni AI karesi sayılmaz. Loop ölçümü görsel takılmayı işaretler fakat otomatik doğal hareket onayı değildir.
+
 ## Tamamlanma Ölçütleri
 
 - Klipte bir kare gizlenir, basış süresi iki kat yapılır, kare sırası ve pivot değiştirilir; döngüde görülen ayak çizgisi ve süreler beklenen görünümü verir. Döngü uyarısı kasıtlı bekleme ile gerçek sıçrama örneklerinde sınanır.

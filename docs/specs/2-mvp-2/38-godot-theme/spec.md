@@ -19,6 +19,10 @@ Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır
 
 Panel sınırları ve desteklenen düğme durumları Theme’e taşınır. Beklemede durumu ayrı PNG ve manifest girdisiyle izlenir.
 
+### Uygulama kuralları
+
+Onaylı UI nine-slice sınırları StyleBoxTexture ve Theme kaynaklarına aktarılır. Motorun tanımadığı durum ayrı PNG/manifest; yalnız seçilen durumun yeniden teslimi diğer dosya/resource yollarını değiştirmez. Gerçek Godot import ile iki boyutta köşe/kenar korunumu ve durum eşlemesi sınanır.
+
 ## Testing Decisions
 
 Godot’ta Theme’i uygula ve tek durum güncellendiğinde diğer sahne bağlantılarını kontrol et.

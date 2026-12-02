@@ -14,5 +14,6 @@
 
 - [ ] Aynı sheet kar ve mağara zemininde renk saçağı olmadan, halkanın içinden zemin seçilerek oynar.
 - [ ] Kaydedilmiş parçalardan büyü efekti oluşturulur; chroma rengine yakın dış halka iki arka planda kontrol edilip kenar rengi temizlenir. Tek şeffaf sheet kar ve mağarada halkanın rengini ve kademeli saydamlığı korur.
+- [ ] Yarı saydam glow/ring’de kısmi alfa aralığı ve iki farklı zeminde matte renk kalıntısı doğrulanır; temizleme glow’u silmez.
 
 [Phase Specification](../spec.md)

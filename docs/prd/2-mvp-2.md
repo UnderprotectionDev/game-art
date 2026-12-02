@@ -6,7 +6,7 @@ MVP'nin üret, düzelt ve dışa aktar döngüsünü bütün 2D sanat türlerine
 
 Önkoşul: [PRD 1 — MVP](1-mvp.md) tamamlanmış olmalıdır. Geliştirme teslim dilimleriyle ilerler ([karar](decisions.md)). İlk dilimin sonunda Ayşe şövalyenin yürüyüşünü üretir, oynatıp hizalar, sprite sheet alır ve Godot 4’te klibi elle kurmadan oynatır. İkinci dilimde tileset, dikiş önizlemesi ve arazi geçişleri gelir. Üçüncü dilim karakteri genişletme ve tutarlılıktır: referans setleri, karakter kartı, aynı stilde goblin, 4/8 yön ve şövalyenin görsel kareleriyle goblin yürüyüşünü yeniden üretme. Dördüncü dilim UI ve VFX’tir. Proje hafızası, otomasyon ve diğer gruplar sonraki dilimlerdedir.
 
-"Yerel işleme" notu, özelliğin GPT Image'a ek olarak yerel bir işleme altyapısı gerektirdiğini ve teknik fizibilitesinin doğrulanacağını belirtir.
+"Yerel işleme" notu, özelliğin GPT Image'a ek olarak yerel bir işleme altyapısı gerektirdiğini belirtir. [2D teknik sonuçları](0-ai-access.md#kalıcı-teknik-sonuçlar) örnek teknik yöntemleri kanıtladı; ürün kabulü bu aşamada yapılır. 64×64 öncelikli pixel art için native 2K/4K gerekmez, HD kapsamı korunur.
 
 ## Kapsam
 
@@ -40,9 +40,9 @@ Kimlikler [özellik havuzundaki](../references/feature-catalog.md) maddelere kar
 | Varyant ve reskin | GEN-014 | |
 | Paket üretimi | GEN-015 | |
 | Prompt iyileştirme ve istenmeyen öğeler | GEN-024 | İstenmeyen öğeler [prompta dönüştürülür](decisions.md) |
-| Kalite seviyesi | GEN-025 | [PRD 0](0-ai-access.md)'da doğrulanan desteğe bağlı |
+| Kalite seviyesi | GEN-025 | Native seçici kapalı; ayrı yerel iyileştirme |
 | Eşya ve karakter birleştirme | GEN-027 | |
-| Aşamalı üretim | GEN-028 | [PRD 0](0-ai-access.md)'da doğrulanan desteğe bağlı |
+| Aşamalı üretim | GEN-028 | Native partial kapalı; gerçek iş/araç olayları ve final |
 
 ### Animasyon
 
@@ -68,7 +68,7 @@ Kimlikler [özellik havuzundaki](../references/feature-catalog.md) maddelere kar
 
 | Özellik | Kimlik | Not |
 | --- | --- | --- |
-| Maskeli bölge düzenleme | EDIT-002 | [PRD 0](0-ai-access.md)'da doğrulanan desteğe bağlı |
+| Maskeli bölge düzenleme | EDIT-002 | Yerel birleştirme; native mask kapalı |
 | Tuval genişletme | EDIT-004 | |
 | Katmanlara ayırma | EDIT-006 | Yerel işleme |
 | AI ile büyütme | EDIT-009 | |
@@ -155,8 +155,8 @@ Bu senaryo MVP 2'nin kabul testidir. [MVP senaryosunun](1-mvp.md#senaryo) devam�
 2. **Üretim kontrolleri.**
    - Yeni bir poz için eski zırh çizimini seçer. Üretim ekranında çizimin sürümünü ve “karakterler 3/4 açıdan çizilir” kuralını görür. Kuralı yalnız bu işten çıkarır. Bağlamadığı hikâye notu listeye girmez. Üretimden sonra sonucu yeniden açtığında kayıtta kullandığı çizimin sürümü görünür. Projedeki açı kuralı sonraki işler için kullanılabilir.
    - Prompt iyileştirme tarifini zenginleştirir. "Kask olmasın" gibi istenmeyen öğeleri belirtir.
-   - PRD 0 kalite seçimini doğruladıysa “Hızlı taslak” seviyesini seçer. Ara görsel desteği doğrulandıysa üretimi aşama aşama izler.
-   - PRD 0 maskeli düzenleme desteğini doğruladıysa 32×32 şövalyenin miğferini seçip yeniden üretir. Yüz, kalkan ve seçim dışındaki tüm piksellerin renk ve saydamlık değerleri kaynak PNG ile aynıdır. Destek doğrulanmadıysa maskeli düzenleme kullanılamaz olarak gösterilir; tam görseli prompt ile düzenleme seçeneği, maske dışını koruma garantisi olmadan ayrı bir işlem olarak sunulur. Ayşe düzenlenmiş adayı onayladıktan sonra yerel kontur ve gölge ekler.
+   - Mevcut App-server yolunda native kalite ve ara görseller kullanılamaz; Ayşe normal üretimi başlatır, gerçek iş/araç durumunu ve hazır final PNG’yi görür. İsterse ayrı taslak/refine işini kendisi açar; native kalite veya partial olarak gösterilmez.
+   - Ayşe 32×32 şövalyenin miğferini seçer. Mevcut App-server’da native maske kullanılamazdır; destek gelecekte doğrulanırsa native yeniden üretim aynı RGBA koruma ölçütüne tabi olur. Tam görseli prompt ile düzenleme ayrı işlemdir; yerel maskeli birleştirme hizalanmış adayın seçili piksellerini kullanır, seçim dışı RGBA korunur. RGB-only profilde alfa değişmez, aday uyumsuzsa işlem reddedilir. Ayşe düzenlenmiş adayı onayladıktan sonra yerel kontur ve gölge ekler.
 3. **Karakteri genişletme.**
    - Saldırı pozu için onaylı şövalyeyi karakter referansı, ikinci bir çizimi poz referansı olarak seçer. Tek görsel desteklenen durumda, üretimden önce gönderilecek görselin varsayılan olarak şövalye olduğunu görür. Seçimi değiştirebilir. Şövalyeyi tutar, pozu metinle tarif eder ve çıkan adayı karakterin görünümü ve saldırı pozu açısından inceler.
    - Aynı stilde bir goblin ve kâğıt eskizinden bir köylü üretir.
@@ -219,7 +219,8 @@ Bu senaryo MVP 2'nin kabul testidir. [MVP senaryosunun](1-mvp.md#senaryo) devam�
 
 | Konu | Ölçüt |
 | --- | --- |
-| Koşullu AI özellikleri | PRD 0’da kalite seviyesi, maskeli düzenleme ve ara görsel desteği ayrı ayrı kaydedilir. Doğrulanmayan yetenekler kullanılamaz olarak gösterilir ve yalnız o yeteneğe bağlı kabul testi uygulanmaz; yerel düzenleme ve diğer koşulsuz MVP 2 ölçütleri geçerliliğini korur. |
+| Koşullu AI özellikleri | Native kalite, ara görsel ve maske seçicileri mevcut App-server yolunda kullanılamaz. Yalnız ileride desteklenen native dala ait olumlu test koşulludur; kapalı davranış, yerel kalite iyileştirmesi, gerçek iş olayları, açıkça istenen ayrı taslak/refine ve seçim dışı RGBA’yı koruyan yerel maske zorunlu kabul ölçütleridir. Native seed ve kesin üretim ölçüsü vaat edilmez. |
+| 2D çıktı doğruluğu | 64×64 sekiz yönlü yürüyüş ve özel hareket Godot 4’te oynatılır; tek kare/direction güncellemesi diğerlerini değiştirmez. Katman ve temas eden sprite ayırmada belirsiz sınırlar düzenlenebilir, görünür RGBA yeniden birleşir. ASCII+Türkçe glif, terrain seam, 9-slice, VFX alfa ve kesin yerel HD ölçüsü ayrı doğrulanır. Belirsiz semantik sonuç kullanıcı tarafından onaylanır veya reddedilir. |
 | WebP ve video | Bir animasyon WebP ve video olarak dışa aktarılır, döngüsü korunur. |
 | MCP, REST ve SDK | Senaryodaki CLI erişimine ek olarak bir MCP istemcisi, REST istemcisi ve SDK ile aynı ürün komutlarından üretim ve dışa aktarım tamamlanır. CLI dahil bütün erişim yolları aynı Rust ürün davranışını kullanır. |
 | Eşzamanlı erişim | Masaüstü aynı projede bir üretim işi yürütürken CLI veya dış erişim istemcisi aynı işi yeniden başlatamaz ve aynı projeye kontrolsüz ikinci yazma sahibi olamaz. İstek mevcut yetkili yürütme yoluna iletilir veya veri/AI isteği oluşturmadan açıklanabilir bir yazma engeliyle durur. Tamamlanan adaylar ve onaylı revizyonlar korunur. |

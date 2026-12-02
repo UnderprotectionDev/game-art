@@ -15,9 +15,11 @@ HD sanat türünde üretim, saydamlaştırma, temizlik ve teslim boyunca pixel a
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Sanat türü, kaynak çözünürlüğü ve Target Size ayrı tutulur. HD işine pixel art tercihleri ancak kullanıcı seçerse uygulanır.
+
+### Uygulama kuralları
+
+Kesin HD Target Size, Source ölçüsü ayrı kalacak şekilde oran korumalı yerel örnekleme (contain şeffaf padding veya açık cover crop; otomatik germe yok) ile elde edilir. 2K ve 4K teslim desteklenecek, native 2K/4K vaat edilmez. HD’ye pixel-grid/binary alpha/palet zorlanmaz. MVP’nin HD teslimi klasik yerel yeniden örnekleme ile tamamlanır; öğrenilmiş super-resolution zorunlu MVP bağımlılığı değildir. Tahmini yeni detay üreten ücretsiz yerel SR ve kaynak-sadakati düzeltmesi MVP 2, 59 kapsamında seçenek olarak doğrulanır.
 
 ## Testing Decisions
 
@@ -42,7 +44,6 @@ Profil kapalıyken üretimden silgi ve şeffaf PNG teslimine kadar aynı HD çiz
 
 - [Phase Context](../../../workflow/1-mvp/20-hd-art/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

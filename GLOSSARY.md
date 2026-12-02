@@ -100,12 +100,16 @@ Bir Generation Job içinde istenen adaylardan birinin sonuç hedefi; başarısı
 _Avoid_: Candidate (henüz sonuç oluşmamışken)
 
 **Generation Attempt** (Üretim denemesi):
-Bir aday sırasına ait AI üretim denemesi; başarısız sonuç yeniden denendiğinde aynı Generation Job ve aday sırasına bağlı ayrı deneme oluşur. Tek sağlayıcı isteği birden fazla aday sırasına karşılık gelirse bu denemeler aynı isteğe bağlı olabilir.
+Bir Candidate Slot’a ait tek AI üretim denemesi; yeniden deneme aynı Generation Job ve slota bağlı yeni bir denemedir. Doğrulanmış görsel çıktısının bulunması ile denemenin başarıyla sonlanması ayrı sonuçlardır.
 _Avoid_: Generation Job, Retry (işin kimliği anlamında)
 
 **Generation Record** (Üretim kaydı):
-Bir sonucun hangi girdiler, prompt, ayarlar ve üretim denemesiyle elde edildiğini açıklayan geçmiş kaydı.
+Bir sonucun hangi girdiler, prompt, ayarlar ve Generation Attempt ile elde edildiğini açıklayan geçmiş kaydı. İstenen ayarlar ve gerçekten doğrulanan sonuçlar birbirinden ayrıdır; bilinmeyen sağlayıcı değerleri tahmin edilmez.
 _Avoid_: Job State
+
+**Local Seed** (Yerel seed):
+Aynı kayıtlı kaynak, seçim ve yerel işlem tarifiyle tekrar edilebilir renk veya malzeme varyasyonu oluşturan başlangıç değeridir; yeni AI çiziminin kimliğini veya sonucunu belirlemez.
+_Avoid_: AI Seed, Model Seed
 
 **Recipe** (Reçete):
 Tekrar kullanılabilir üretim ve düzenleme adımları, bağımlılıkları ve değiştirilebilir girdilerinin tanımı.

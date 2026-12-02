@@ -8,10 +8,11 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
 - [ ] Kenarları yumuşamış 32×32 hedefli adayda her grid hücresi tek bir renge indirilir ve sonuç 32×32 olarak okunur.
 - [ ] Düzeltme yereldir ve çevrimdışı çalışır; Source değişmez.
 - [ ] React Strict Mode altında canvas açılıp kapatılır ve yeniden bağlanır. Aynı etkileşim için tek çizim döngüsü çalışır.
+- [ ] 32 ve 64 hedeflerinde grid tespitini temiz ve belirsiz gerçek adaylarda dene; belirsiz sonuç otomatik doğrulanmış sayılmaz.
+- [ ] Aynı gerçek kaynak 16×16, 32×32, 64×64, 128×128 hedefleri için hazırlanır; yeniden açılan PNG her hedefi tam karşılar. Native provider size alanı gönderilmez.
+- [ ] Grid pitch/phase belirsiz ise aday uyarılır; elle grid ölçüsü/kayma ve pad/crop seçimi özgün Source’u değiştirmez.
 
 [Phase Specification](../spec.md)

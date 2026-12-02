@@ -16,5 +16,7 @@
 - [ ] Sonuç yeni Candidate olarak gelir ve özgün görselin yanında incelenir; Source ve önceki onaylı Revision kullanıcı onayı olmadan değişmez.
 - [ ] Bağlantı veya Codex oturumu yokken işlem AI gerektirdiğini bildirerek başlatılamaz.
 - [ ] Gerçek Codex oturumunda bu düzenleme için kullanılan kaynak, kullanıcı tarifi ve elde edilen yeni aday karşılaştırılır. Sonuç ve gözlenen görsel değişiklik kabul kaydına işlenir.
+- [ ] Kaynak ve teslim ölçüsünü, alfa ve en-boy oranını doğrula; yerel SR yeni AI sağlayıcı isteği değildir ve native çözünürlük gibi gösterilmez.
+- [ ] Klasik örnekleme, saf SR, düşük güçlü hibrit ve kaynak-sadakati düzeltmesi bilinen küçültülmüş gerçek ikon ve sahne üzerinde karşılaştırılır; referans hata ölçüsü, süre, alfa ve kaynak roundtrip sadakati ayrı kaydedilir. Uygun olmayan SR sonucu otomatik onaylanmaz.
 
 [Phase Specification](../spec.md)

@@ -13,9 +13,8 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
 - [ ] İçe aktarılan PNG yerel araçlarla düzeltilip onaylanır ve dışa aktarılır; yeniden açılışta erişilebilir kalır.
 - [ ] Bağlantı kesikken proje açılır, galeri kullanılır, harici PNG içe alınır; grid, chroma-key, eşik, renk, silgi/geri alma, tam sayı ölçek, onay ve dışa aktarım tamamlanır. Yeniden açıldığında kaynak ve sonuç erişilir, AI iş günlüğünde yeni gönderim yoktur.
+- [ ] Önceden kaydedilmiş kaynak, seçim, açık renk eşlemesi ve algoritma sürümüyle önceki renk tarifini seed’siz ve bağlantısız uygula; ayrı malzeme varyasyonu seçilmişse kayıtlı seed de kullanılır. Aynı RGBA, kaynak hash’i, seçim dışı ve alfa korunur, AI işi oluşmaz.
 
 [Phase Specification](../spec.md)

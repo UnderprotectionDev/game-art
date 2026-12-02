@@ -21,7 +21,11 @@ Yerel ayırma algoritması örnek görüntü üzerinde değerlendirilir. Sonraki
 
 ### Evaluate Layer Separation Methods
 
-Katmanlara ayırma yöntemi açık karardır; 54.02 yöntemi örnek sahnelerle seçer ve 54.01 bu karara bağlıdır.
+Öncelik baştan ayrı parça üretmek veya marker/core-guided görünür sahiplik ve düzenlenebilir sınırdır. 54.02 özellikle ağaç/dağ/gökyüzü örneklerinde yöntem ve hatalı sınırları doğrular; 54.01 bu kabul kaydına bağlıdır.
+
+### Uygulama kuralları
+
+Yeni asset mümkünse baştan ayrı parça atlası/katman olarak üretilir; her kaynak PNG, rolü ve konumu korunur. Düz görselde görünür alpha bileşeni ve semantik rol önerilerinden işaretli çekirdekler çıkar; renk farkı, mesafe ve bağlı komşuluğu dikkate alan marker tabanlı en kısa yol ile belirsiz sınır paylaştırılır. Onaylı çekirdekler sabit tutulur. Kullanıcı label fırçası/maske ile sınırı düzeltebilir. Eşik/temizleme ancak açık profil ve önizleme ile uygulanır; korunan görünür her RGBA pikseli tek katmana atanır ve aynı koordinatta birebir yeniden birleştirilir. Atılan düşük alfa/noise sayısı raporlanır, özgün Source korunur. Örtülü orijinal pikseller geri getirilemez, doldurma gerekiyorsa yeni tahmini aday ayrı onaylanır. Parallax/PSD downstream tüketici, otomatik kusursuz katman garantisi yok.
 
 ## Testing Decisions
 

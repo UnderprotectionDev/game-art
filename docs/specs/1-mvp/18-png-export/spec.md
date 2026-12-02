@@ -15,8 +15,6 @@ Belirli bir onaylı revizyondan teslim PNG'si üretilir; ölçü, piksel bloklar
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Bu teslim MVP’nin bütünleşik kabul senaryosundaki ilk oyunda kullanılabilir şeffaf PNG sonucudur.
 
 Bu faz paketlenmiş uygulamadan alınan şeffaf PNG teslimini doğrular. Aynı teslim akışının imzalı/notarize macOS dağıtımındaki native yükleme ve açılış kanıtı 21.03 bütünleşik kabulünde kaydedilir.
@@ -58,7 +56,6 @@ Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değ
 
 - [Phase Context](../../../workflow/1-mvp/18-png-export/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

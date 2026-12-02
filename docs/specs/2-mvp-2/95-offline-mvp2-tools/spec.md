@@ -36,6 +36,8 @@ Yeni yerel araçlar MVP’deki çevrimdışı proje akışını kullanır. Sheet
 - E2E (Playwright): paketlenmiş uygulamada ağ kapalıyken MVP ve MVP 2 yerel akışı.
 - Önceki altyapı: Faz 04’ün proje klasörü fixture’ları.
 
+- Paket kabulünde native kontrollerin kapalı davranışı ile yerel alternatiflerin başarı koşulları ayrı doğrulanır: gerçek final/turn, yerel maskeli RGBA koruma, sekiz yön, görünür ownership, BMFont, seam/nine-slice, VFX alfa, yerel büyütme ve kaydedilmiş reçete tekrarında 0 yeni AI isteği. Semantik onay kullanıcıdadır.
+
 ## Out of Scope
 
 - AI gerektiren işlemler bağlantı gerektirir; yerel araçların çevrimdışı garantisi bulut eşitlemesi veya bağlantısız AI üretimi değildir.

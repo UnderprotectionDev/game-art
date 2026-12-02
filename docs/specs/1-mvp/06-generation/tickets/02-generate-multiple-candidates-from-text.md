@@ -9,11 +9,10 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
 - [ ] Tarif, hedef ölçü, grid ve sanat türüyle istenen aday sayısı karşılanır; dört aday ayrı sağlayıcı istekleriyle üretilebilir.
 - [ ] Her adayın Source’u ve üretimi açıklayan sürümlü Generation Record proje klasöründe saklanır. Kayıttan prompt, ayarlar, kullanılan referans ve Generation Attempt bulunabilir.
 - [ ] Yaratık ve NPC tarifleri de bağımsız Candidate üretir. Gerçek Codex çıktısının Source ve Generation Record kimlikleri aynı iş günlüğündeki aday sırası ve denemeyle eşleşir.
 - [ ] Araç önceden sorgulanamıyorsa gerçek Codex yolunda sabit bir tarifle ilk iş çalıştırılır. Gözlenen sonuç bağlantı ekranındaki araç durumuna yansır.
+- [ ] Dört aday ayrı App-server turn’leriyle izlenir; gerçek PNG ve turn durumu ayrı kaydedilir.
 
 [Phase Specification](../spec.md)

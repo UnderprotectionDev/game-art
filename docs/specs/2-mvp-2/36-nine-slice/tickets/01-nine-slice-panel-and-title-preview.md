@@ -12,5 +12,6 @@
 
 - [ ] Aynı yazısız PNG için dilim sınırları ayarlanarak dar Eşyalar ve geniş Görev eşyaları başlığı denenir.
 - [ ] Her iki örnekte metin sığar ve köşeler biçimini korur.
+- [ ] İki ölçüde dört köşe piksel eşitliği ve gerçek başlık genişliği sınanır.
 
 [Phase Specification](../spec.md)

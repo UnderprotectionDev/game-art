@@ -15,8 +15,6 @@ Yerel araçlar pixel art görselini hedef piksel grid'ine oturtur ve tam sayı k
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Piksel işlemlerini Rust image/png ve ürüne özgü doğrulanmış algoritmalar yürütür. RGBA değerleri yerel çekirdekte korunur; sonuç dosyasını yeniden okuyarak test edilir. Editör etkileşimi Canvas 2D ve Pointer Events üzerinde, açık editörün durumu TanStack Store ile sahiplenilir.
 
 ### Correct the Pixel Grid
@@ -30,6 +28,10 @@ Görsel hedef ölçüde tutarlı piksel bloklarına düzeltilir.
 Tam sayı büyütme yeni detay üretmez; her kaynak pikselin rengi ve alpha değeri çoğaltılır, ölçeklenmiş yerel PNG yeniden okunarak ölçüsü ve RGBA blokları doğrulanır. Aynı kontrol PNG dışa aktarımı hazır olduğunda teslim dosyasında tekrarlanır.
 
 32×32 sprite 64×64'e büyütüldüğünde her kaynak piksel aynı renk ve saydamlıkta 2×2 blok olur.
+
+### Uygulama kuralları
+
+Özgün AI PNG ve hedef sprite ayrı tutulur. Önce varsa onaylı logical grid örneği, sonra görünür alanın X/Y pitch ve phase tahmini kullanılır; iki eksen ve blok tutarlılığı zayıfsa sonuç güvenilmez işaretlenir, kullanıcı grid ölçüsü/kaymasını düzeltir. Grid örnekleme sırasında görünür renkler alfa ağırlıklı değerlendirilir; grid uygunsa hücre merkezi/median, bozuk gride alan örnekleme adayı kullanılır. İsteğe bağlı palet ve alfa eşiği ile 16×16, 32×32, 64×64, 128×128 exact hedef hazırlanır; oran korunur, saydam padding veya açıkça seçilen kırpma gösterilir; anlamlı siluet kesiliyorsa otomatik onay yoktur. Tam sayı büyütme nearest ile RGBA bloklarını çoğaltır; HD’de grid/palet zorlanmaz. Aynı kaynak ve ayarlarla yerel tekrar deterministiktir.
 
 ## Testing Decisions
 
@@ -54,7 +56,6 @@ Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değ
 
 - [Phase Context](../../../workflow/1-mvp/10-pixel-grid-scaling/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

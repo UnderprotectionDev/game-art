@@ -2,8 +2,6 @@
 
 Kullanıcının onayı adayı Asset ve Revision'a dönüştürür; özgün kaynak ve önceki onaylı revizyon korunur, onaylanmamış aday onaylı asset gibi görünmez.
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 ## Alt Fazlar
 
 ### Yeni Asset Onayı
@@ -23,6 +21,10 @@ Mevcut asset için hazırlanan adayın onayı aynı Asset'e yeni revizyon ekler,
 Ayrı poz veya farklı kullanılacak renk varyantı, kaynakla soy ilişkisini koruyarak kendi Asset kimliğini kazanır.
 
 Poz veya renk varyantının onayı kaynağından türetilmiş ayrı Asset oluşturur.
+
+### Uygulama kuralları
+
+Doğrulanmış Candidate, bağlı Generation Attempt terminal başarısı olmasa bile 05’in aday mevcut durumlarında onaylanabilir; bozuk/eksik PNG onaylanamaz. Onay işin durumunu değiştirmez, Source korunur ve soy kaydı gerçek Attempt ile bağlı kalır. Kullanıcının seçtiği aday dışında başka aday onaylanmaz.
 
 ## Tamamlanma Ölçütleri
 

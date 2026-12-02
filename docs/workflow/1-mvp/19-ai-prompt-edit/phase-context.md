@@ -2,7 +2,9 @@
 
 Kullanıcı onaylı görseli yazılı bir istekle AI'a düzenletir; sonuç onaylı revizyonu değiştirmeden yeni aday olur.
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
+## Uygulama kuralları
+
+App-server referanslı tam görsel düzenlemesi doğrulandı. Kaynak korunur, seçim dışı eşitliği native AI’dan beklenmez; MVP 2 yerel maske ayrı işlem.
 
 ## Tamamlanma Ölçütleri
 

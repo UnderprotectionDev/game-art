@@ -6,7 +6,7 @@
 
 - [36.01 Nine-Slice Panel and Title Preview](../../36-nine-slice/tickets/01-nine-slice-panel-and-title-preview.md) — panelin sınanmış dilim sınırları.
 - [37.01 Asset Manifest](../../37-asset-manifest/tickets/01-asset-manifest.md) — durumları güncel teslim yollarıyla eşleyen manifest.
-- [26.01 Godot 4 Animation Delivery](../../26-godot-clip/tickets/01-godot-4-animation-delivery.md) — motor kabulünde kullanılacak doğrulanmış Godot 4 sürümü.
+- [25.01 Deliver to a Fixed Location in the Godot Project](../../25-godot-delivery/tickets/01-deliver-to-a-fixed-location-in-the-godot-project.md) — hedef Godot uyumluluk matrisi; ilgili format kendi gerçek import testinde doğrulanır.
 
 **Status:** ready-for-agent
 
@@ -16,5 +16,6 @@
 - [ ] Hazır durum düğmenin normal görünümüne, kullanılamaz durum devre dışı görünümüne bağlıdır.
 - [ ] Beklemede görseli aynı res:// yoluna yeniden teslim edilince mevcut üç durum bağlantısı korunur.
 - [ ] Manuel kanıt: Theme içindeki 9-slice kenar payları uygulama önizlemesiyle eşleşir.
+- [ ] Godot’ta Theme yeniden içe alınır, iki genişlikte köşe ölçüsü ve yalnız değiştirilen durumun dosyası doğrulanır.
 
 [Phase Specification](../spec.md)

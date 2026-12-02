@@ -2,8 +2,6 @@
 
 Pixel art adayları onaydan önce özgün görselin yanında otomatik grid düzeltmeli hedef ölçü hâliyle karşılaştırılır; belirsiz tespit işaretlenir ve elle ayarlanır.
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 ## Alt Fazlar
 
 ### Hedef Ölçü Önizlemesi
@@ -17,6 +15,10 @@ Her aday özgün, hedef ölçülü 1:1 ve büyütülmüş hâliyle yeni AI işi 
 Belirsiz adayda piksel ölçüsü ve kayma elle değiştirilir; sadece ilgili adayın yerel önizlemesi yenilenir ve diğerleri korunur.
 
 Grid belirsiz aday işaretlenir ve kullanıcı o adayın piksel ölçüsü ile kaymasını değiştirince önizleme yenilenir.
+
+## Uygulama kuralları
+
+Her aday özgün Source yanında, seçilen 16/32/64/128 px hedefinde hazırlanıp 1:1 ve gerektiğinde nearest büyütülmüş önizleme ile gösterilir. Grid pitch/phase, palet, alfa ve ölçü denetlenir; yanlış grid veya siluet belirsizliğinde manuel düzeltilir. Özgün kaynak yeniden kullanılabilir, önizleme değişikliği yeni AI işine dönüşmez. Aday seçimi hedef oyundaki okunabilirlikten yapılır; native quality seçimi veya otomatik estetik skor vaat edilmez.
 
 ## Tamamlanma Ölçütleri
 

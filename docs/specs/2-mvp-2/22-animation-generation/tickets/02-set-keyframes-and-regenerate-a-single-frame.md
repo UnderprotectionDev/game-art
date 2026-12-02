@@ -12,5 +12,6 @@
 
 - [ ] Anahtar kareler belirlenir ve klipteki tek bir kare yeniden üretilir.
 - [ ] Onaylı şövalyeden yürüyüş preseti ve özel hareket tarifiyle ayrı klip adayları elde edilir; anahtar kare ve tek kare yenileme ile hareket değerlendirilebilir.
+- [ ] Tek kare yenilemede diğer karelerin decode RGBA değerleri değişmez; yeni karenin kimlik/poz onayı ayrı gerekir.
 
 [Phase Specification](../spec.md)

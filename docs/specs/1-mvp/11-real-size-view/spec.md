@@ -15,8 +15,6 @@ Uygulama görselin piksel ölçüsünü okur ve bir görsel pikselini bir çizim
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 ### View at 1:1 While Editing
 
 Kullanıcı yakınlaştırma yaparken gerçek dosya ölçüsünü görebilir ve bir görsel pikseline karşılık bir çizim yüzeyi pikseline dönebilir.
@@ -53,7 +51,6 @@ Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değ
 
 - [Phase Context](../../../workflow/1-mvp/11-real-size-view/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

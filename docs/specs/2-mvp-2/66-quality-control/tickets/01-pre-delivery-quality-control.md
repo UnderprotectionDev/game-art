@@ -17,5 +17,6 @@
 - [ ] Örnek sprite/klip teslim öncesinde ölçü, şeffaflık, grid, döngü ve hedef teslim açısından denetlenir.
 - [ ] Eksik durumlar görünür.
 - [ ] İnternet kesikken yerel kontrol aynı çalışır.
+- [ ] 64px örnekte exact ölçü, alfa, palet/grid ve loop durumunu denetle; şüpheli kimlik/katman sonucunu otomatik onaylama.
 
 [Phase Specification](../spec.md)

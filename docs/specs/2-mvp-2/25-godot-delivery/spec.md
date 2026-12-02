@@ -29,6 +29,10 @@ Kullanıcı yeniden teslimi açıkça başlatır; aynı res:// yolunda güncel P
 
 Yeniden teslim aynı `res://` yolunu kullanır ve mevcut sahne bağlantıları korunur.
 
+### Uygulama kuralları
+
+25.01 uygulamasında o günkü kararlı Godot 4 sürümlerinden projeye uygun hedef sürüm/uyum matrisi seçilip gerçek import ile kanıtlanır. MVP’de 21.03’te kullanılan gerçek sürüm kayıtlı örnektir, otomatik ürün sürüm garantisi değildir. SpriteFrames/TileSet/Theme/BMFont/Parallax2D gibi format ve özellikler için desteklenen sürüm veya gerekli özellik sınırı ilgili teslim ticket’ında doğrulanır; tek sürüm test edildiyse tüm 4.x vaat edilmez. Sonraki Godot kabul kayıtları seçilen matrisi ve gerçek motor sürümünü kaydeder; uyumsuz hedefte açıklanabilir engel, sessiz format değişimi yoktur.
+
 ## Testing Decisions
 
 Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değerlendirilir. Örnek girdiler ve beklenen sonuçlar fazın kabul senaryosundan alınır.

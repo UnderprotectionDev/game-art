@@ -6,7 +6,7 @@ Oturum desteklemediği hâlde kalite seçeneği sunulursa işin sonucu yanıltı
 
 ## Solution
 
-PRD 0 kalite seçimini doğruladıysa kullanıcı GPT Image’ın sunduğu seviyelerden seçim yapar; doğrulanmadıysa kalite kontrolü kullanılamaz gösterilir ve yalnız bu yeteneğe bağlı kabul testi uygulanmaz.
+Mevcut App-server kaliteyi otomatik seçer. Native kalite kontrolü kullanılamaz gösterilir; normal üretim, ayrıntı tarifi ve yerel kalite iyileştirme ayrı kullanılabilir. Gelecekte belgelenmiş native seviyeler doğrulanırsa seçici açılır.
 
 ## User Stories
 
@@ -17,13 +17,13 @@ PRD 0 kalite seçimini doğruladıysa kullanıcı GPT Image’ın sunduğu seviy
 
 Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır.
 
-Kalite seçicisi yalnız deneyde doğrulanan seviyeleri sunar. Destek bulunmadığında seçici kullanılamaz durumdadır.
+Mevcut App-server native quality parametresi sunmuyor (auto). Seçici kapalı ve normal üretim devam eder; ayrıntı prompt’u, taslak/final tarifi ve mevcut grid/palet/HD yerel iyileştirmeleri gerçek model kalite düzeyi olarak etiketlenmez. Önizleme ve kaynak korunur; ayrı SR yalnız 59’daki yöntem kullanılabilir olduğunda sunulur. Bu faz ikinci bir kalite motoru kurmaz.
 
 ## Testing Decisions
 
-Destekli durumda seçimin gerçek üretim girdisine ulaştığını, diğer durumda kontrolün kullanılamadığını doğrula.
+Mevcut native seçicinin kapalı davranışını ve bağımsız yerel iyileştirmeyi doğrula; gelecekte destek eklenirse gerçekten iletilen native değer ayrı doğrulanır.
 
-- PRD 0 kalite desteğini doğruladıysa doğrulanmış seviyelerden Hızlı taslak seçilip ilgili üretim girdisinde kullanıldığı görülür; doğrulanmadıysa kontrol kullanılamaz gösterilir.
+- Güncel App-server’da native kalite kapalı, normal üretim çalışır ve quality alanı gönderilmez. Ayrıntı tarifi ve yerel iyileştirme ayrı; yerel işlem 0 yeni AI isteği.
 
 ### Test Seams
 
@@ -35,7 +35,7 @@ Destekli durumda seçimin gerçek üretim girdisine ulaştığını, diğer duru
 
 ## Out of Scope
 
-- Aynı GPT Image modeli kullanılır; kalite desteğinin yokluğu diğer özellikleri engellemez, yalnız ilgili kabul testi atlanır.
+- Aynı GPT Image modeli kullanılır; native kalite desteğinin yokluğu yerel kalite iyileştirme ve normal üretim kabulünü engellemez; yalnız gelecekte desteklenen native seçimin olumlu testi koşulludur.
 
 ## Further Notes
 

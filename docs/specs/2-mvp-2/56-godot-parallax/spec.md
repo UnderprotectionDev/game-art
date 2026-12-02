@@ -6,7 +6,7 @@ Editördeki parallax etkisinin Godot sahnesinde de aynı görünmesi gerekiyor.
 
 ## Solution
 
-Parallax2D sahnesi katman sırasını ve önizlemedeki kaydırma oranlarını taşır; yalnız değişen katman yeniden teslim edilince sahne ve diğer onaylı katmanlar korunur. Teslim, 26.01’de kaydedilen Godot sürümünde gerçek bir Parallax2D sahnesiyle doğrulanır.
+Parallax2D sahnesi katman sırasını ve önizlemedeki kaydırma oranlarını taşır; yalnız değişen katman yeniden teslim edilince sahne ve diğer onaylı katmanlar korunur. Teslim, 25.01 hedef uyumluluk matrisinden uygun Godot sürümünde gerçek bir Parallax2D sahnesiyle doğrulanır.
 
 ## User Stories
 
@@ -17,7 +17,7 @@ Parallax2D sahnesi katman sırasını ve önizlemedeki kaydırma oranlarını ta
 
 Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır.
 
-Parallax2D için en az Godot 4.3 gerekir. 26.01’deki sürüm kaydı ve gerçek import sonucu birlikte belgelenir. Yeniden teslim yalnız değişen katmanı günceller.
+Parallax2D için en az Godot 4.3 gerekir. 25.01 uyumluluk matrisi, kullanılan gerçek test sürümü ve import sonucu birlikte belgelenir. Yeniden teslim yalnız değişen katmanı günceller.
 
 ## Testing Decisions
 
@@ -36,7 +36,7 @@ Godot sahnesini aynı kamera hareketiyle oynatıp sıra, hız ve tek katman gün
 
 ## Out of Scope
 
-- Ortak alt sürüm 26.01 deneyiyle belirlenir. Parallax2D için en az 4.3 gerekir. Eklenti veya başka motor teslimleri yoktur.
+- Hedef sürüm 25.01 uyumluluk matrisine göre seçilir. Parallax2D için en az 4.3 gerekir. Eklenti veya başka motor teslimleri yoktur.
 
 ## Further Notes
 

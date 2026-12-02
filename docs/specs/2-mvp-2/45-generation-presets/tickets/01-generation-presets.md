@@ -14,5 +14,6 @@
 
 - [ ] 32px kahraman preset'i kaydedilir, sonraki üretimde aynı ayarlar yüklenip kullanıcı yeni aday üretimini başlatabilir.
 - [ ] Preset yeniden yüklendiğinde kayıtlı hedef ölçü ve üretim seçenekleri formda görünür.
+- [ ] Desteksiz native seçenek içeren eski preset yüklenirse uyumsuz alanlar görünür ve gönderilmez.
 
 [Phase Specification](../spec.md)

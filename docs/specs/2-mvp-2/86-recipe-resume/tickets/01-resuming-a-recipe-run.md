@@ -16,5 +16,6 @@
 - [ ] Goblin kareleri hazırken paketleme hatası oluşturulur.
 - [ ] Yeniden açılışta sadece paketleme çalışıp ayrı goblin_attack.png teslimi oluşur.
 - [ ] Değişen referans, palet veya eksik ara dosya etkilediği adımları geçersiz kılar.
+- [ ] Aynı geçerli tarifi yeniden açtığında artifact SHA eşit ve AI çağrısı sıfır; bozuk/belirsiz kayıt açık kullanıcı kararı ister.
 
 [Phase Specification](../spec.md)

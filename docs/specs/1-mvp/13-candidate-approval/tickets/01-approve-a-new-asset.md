@@ -8,10 +8,9 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
 - [ ] Seçilen aday ilk Revision’ıyla yeni Asset olur; pixel art adayı için hedef ölçüde düzeltilmiş önizleme sonraki düzenlemenin başlangıcıdır.
 - [ ] Onaydan önce proje kayıtlarında yalnız Candidate bulunur. Başarılı onayla bir Asset ve ona bağlı ilk Revision oluşur.
 - [ ] Başarısız kayıt Asset veya Revision oluşturmaz.
+- [ ] Doğrulanmış PNG/turn tamamlanamadı durumundaki aday onaylanır; Source, gerçek Attempt durumu ve ilk Revision saklanır. Eksik/bozuk PNG onayı reddedilir.
 
 [Phase Specification](../spec.md)

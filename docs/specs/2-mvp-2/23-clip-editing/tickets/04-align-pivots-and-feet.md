@@ -14,5 +14,6 @@
 - [ ] Pivot ile ayak çizgisi bütün karelerde sabitlenir.
 - [ ] Klipte bir kare gizlenir, basış süresi iki kat yapılır, kare sırası ve pivot değiştirilir; döngüde görülen ayak çizgisi ve süreler beklenen görünümü verir. Döngü uyarısı kasıtlı bekleme ile gerçek sıçrama örneklerinde sınanır.
 - [ ] Kullanıcı düzenlenmiş klibi onaylar. Görünür kareler, sıra, süre ve pivotlar onaylı Revision ile yeniden açılır. Sonraki düzenlemeler yeniden onaya kadar bu Revision’ı korur.
+- [ ] 64px yürüyüş/zıplamada yere basan karelerin ortak baseline’ını, havadaki root offset’ini ve clipping olmamasını karşılaştır.
 
 [Phase Specification](../spec.md)

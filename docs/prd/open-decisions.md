@@ -4,16 +4,16 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 
 ## Teknik
 
-- **Codex entegrasyon yolu ve erişilebilen kontroller:** [PRD 0](0-ai-access.md)'da belirlenecek.
+- **Codex entegrasyonu:** Teknik tercih stdio App-server; yetenek matrisi [Sağlayıcı sözleşmesi](0-ai-access.md#sağlayıcı-sözleşmesi). Ürün izni ve gerçek paket kabulü açık. 03.01 uygulanırken güncel uygun kararlı binary/sözleşme seçilir; tarihsel minimum sürüm sabitlenmez.
 - **Yazma sahipliği:** MVP’de tek yazma sahibini güvenli biçimde edinme, bırakma ve çökme sonrasında geri kazanma mekanizması gerçek süreçlerle sınanacak. MVP 2’de masaüstü, CLI ve diğer dış erişim yolları için aynı garantinin nasıl korunacağı (mevcut yürütücüye yönlendirme veya ikinci yazanı engelleme) EXP-007 geliştirilmeden seçilecek. İkinci yazanın engellenmesi ve sonucu belirsiz AI isteğinin otomatik tekrarlanmaması zaten kabul koşuludur.
 - **MVP 2 dış erişim sınırları (EXP-007):** CLI doğrudan Rust çekirdeğini kullanır; HTTP/OpenAPI host’unun çalışma zamanı ve konumu, SDK paket sınırı ve MCP adaptörünün yerleşimi bu özellik geliştirilirken seçilecek. [Hedef depo ağacında](../../structure.md) bu henüz kararlaştırılmamış deployable/paketler yer almaz. Bu karar CLI, REST, SDK veya MCP kapsamını kaldırmaz.
 - **İstenmeyen öğeler:** İstenmeyen öğelerin prompta nasıl dönüştürüleceği (GEN-024).
-- **Animasyon kareleri:** Karelerin tek tek mi, tek bir sheet hâlinde mi üretileceği; kareler arası tutarlılığın nasıl sağlanacağı.
-- **Arka plan kaldırma:** GPT Image ile mi, yerel bir araçla mı yapılacağı (EDIT-005).
+- **Animasyon kareleri:** Öncelikli yöntem sheet-first, yalnız bozuk kare/yön için ayrı referanslı istek ve isteğe bağlı yerel piksel kilidi. Ürün kabulünde ölçek, yön, hareket ve kimlik doğrulanacak; her serbest hareket otomatik garanti değil.
+- **Arka plan kaldırma (EDIT-005):** Native alfa varsa korunur; tek nesne yerel temizleme/fon ayırma aday yöntemdir. İnce ayrıntı, ayrık öğe ve VFX gibi profillerde yöntem ve eşik öncesi kaynak [14.03 ürün kabulünde](../specs/1-mvp/14-background-transparency/tickets/03-decide-the-background-removal-method.md) doğrulanacak.
 - **Hedef ölçüde aday önizlemesi (EDIT-008, GEN-026):** Codex yolundan gelen GPT Image adaylarında otomatik grid tespitinin doğru piksel ölçüsünü bulduğu, yumuşatılmış kenarlı adaylarda önizlemenin ne kadar güvenilir olduğu ve 4 adayın önizlemesinin yeni AI işi açmadan hazırlandığı denenecek. Belirsiz tespitin işaretlenme ölçütü ve elle girilen piksel ölçüsüyle önizlemenin yenilenmesi örnek adaylarla sınanacak.
 - **Saydamlık eşiği (EDIT-026):** Seçilen arka plan kaldırma yolunun ince ayrıntıyı koruyan bir eşik öncesi görsel sağlayıp sağlamadığı denenmeli. Aynı adayda eşiği yükseltip geri çekerek 32×32 önizleme ve 64×64 teslim karşılaştırılacak.
-- **Karakter ve poz referansı (GEN-002, CTX-003):** Seçilen Codex yolunun ayrı görselleri iletmesi ve üretilen adayda kimlikle pozu birlikte koruması [PRD 0 deneyiyle](0-ai-access.md) doğrulanacak. Tek referans durumundaki kullanıcı seçimi karara bağlandı.
-- **Animasyonun motorda oynatılması (EXP-005):** Desteklenecek Godot 4 alt sürümü belirlenecek; `Parallax2D` için en az 4.3 gerekir. Sekiz yönlü yürüyüşte tek `SpriteFrames` içindeki yön adları ve yalnız bir yön güncellendiğinde diğerlerinin değişmediği denenecek. `SpriteFrames` ve kırpılmış kareler için `AtlasTexture` kenar payı gerçek bir içe aktarma ile denenecek. Gizlenen kare, göreli kare süresi ve ayak hizası için sonuç editör önizlemesiyle karşılaştırılacak.
+- **Karakter ve poz referansı (GEN-002, CTX-003):** İki ayrı girdi App-server’da doğrulandı; tek örnekte kimlik ve poz birlikte gözlendi. Genel doğruluk ve paketlenmiş ürün kabulü açık; tek referans yedeği korunur.
+- **Animasyonun motorda oynatılması (EXP-005):** Spike Godot 4.7.2-stable ile gerçek import/playback doğruladı; ürünün güncel hedef uyumluluk matrisi [25.01](../specs/2-mvp-2/25-godot-delivery/tickets/01-deliver-to-a-fixed-location-in-the-godot-project.md) uygulanırken seçilecek; `Parallax2D` için en az 4.3 gerekir. Ürün kabulünde spike’ta gözlenen sekiz yön playback yeniden sınanacak; sekiz yönlü yürüyüşte tek `SpriteFrames` içindeki yön adları ve yalnız bir yön güncellendiğinde diğerlerinin değişmediği denenecek. `SpriteFrames` ve kırpılmış kareler için `AtlasTexture` kenar payı gerçek bir içe aktarma ile denenecek. Gizlenen kare, göreli kare süresi ve ayak hizası için sonuç editör önizlemesiyle karşılaştırılacak.
 - **Geçiş atlası bağımlılıkları (EDIT-020):** Yerel prototipte aynı yoldaki PNG değişimi ve proje yeniden açılışı sonrasında yalnız bağlı atlasların eski olarak gösterildiği doğrulanacak. Yeniden hazırlanan platformer geçişinin görsel uyumu ayrıca incelenecek. PixelLab’ın ortak taban örneği üstten görünümlü arazi içindir. [PixelLab MCP kılavuzu](https://api.pixellab.ai/mcp/docs)
 - **Gerçek boyut önizlemesi:** 1:1 çizimin Retina ve farklı ölçekli ekranlarda kaynak piksellerini doğru göstermesi, pencere ekranlar arasında taşındığında ve PNG yeniden açıldığında denenmeli.
 - **Düzensiz sheet:** Yerel kesim ve düzeltme akışında kopuk parıltının konumu, bitişik eşyaların ayrılması ve saydam kenarların korunması örnek PNG’lerde sınanacak.
@@ -26,7 +26,7 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 - **Asistanın form doldurması (JOB-019, JOB-004):** Sohbet isteğinden doğru reçetenin ve alanların seçildiği, Ayşe "Başlat"a basmadan Codex’e üretim isteği gönderilmediği iş kayıtlarından doğrulanacak. Uygun reçete olmayan istekte üretim ekranının tarif, referans ve kurallarla doğru doldurulduğu denenecek.
 - **Reçeteye devam:** Referans, palet veya ara dosya değiştiğinde etkilenen adımların belirlenmesi, silinmiş bir ara çıktının saptanması ve geçerli karelerden paketleme sırasında yeni AI işi açılmaması denenmeli.
 - **Renk varyantı:** Tıpa ile sıvının aynı tonu paylaştığı bir iksirde önizleme ile PNG karşılaştırılacak. Saydamlık ve eşlenmemiş renkler değişmemeli.
-- **Maske ve yön üretimi:** Maskeli düzenleme PRD 0’da doğrulanırsa Codex yolunda miğfer adayının 32×32 kaynağa kaymadan oturması ve yerel birleştirmede maske dışı piksellerin birebir korunması denenecek. Kuzeybatı yürüyüşü yenilenirken kamera ve kılıcın tutulduğu el ayrıca incelenecek.
+- **Maske ve yön üretimi:** Native maske mevcut App-server yolunda desteklenmiyor. Referanslı miğfer adayı önce kaynakla hizalanacak; 32×32 ve 64×64 örneklerinde seçim dışı RGBA ve kaynak alfa birebir korunacak, kötü hizalanmış aday reddedilecek. Kuzeybatı yürüyüşü yenilenirken kamera ve kılıcın tutulduğu el ayrıca incelenecek.
 - **Hareketli pelerin:** Her karede omuz hizası ve öne geçen kolun doğru görünmesi, gövdeyi yeniden üretmeden ayrı pelerin sheet’iyle sınanacak.
 - **BMFont teslimi (GEN-011):** Harf başına genişlik ve aralığın Godot 4’te uygulama önizlemesiyle aynı satır uzunluğunu verdiği denenecek.
 - **Font teslimi:** Eksik Türkçe glifleri mevcut çizgi kalınlığında tamamlama ve Godot 4’te harf kodu, aralık ve atlas hücresi eşlemesi doğrulanacak.
@@ -43,7 +43,7 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 - **Yarı saydam VFX (GEN-008, EDIT-026):** Efekt rengi chroma arka planına yakın bir klipte yerel temizleme denenecek. Dışa aktarılan sheet kar ve mağara üzerinde oynatılırken halkanın kendi rengini ve kademeli saydamlığını koruduğu, kenarda arka plan renginin kalmadığı kontrol edilecek.
 - **Godot parallax sahnesi (EDIT-015, EXP-005):** Teslim edilen `Parallax2D` sahnesinde kaydırma oranlarının uygulama önizlemesiyle aynı kamera hareketinde aynı görüntüyü verdiği ve katman değişiminden sonra sahnenin korunduğu denenecek.
 - **Parallax katmanı (EDIT-006, EDIT-015):** Yerel katman değişiminde aynı kamera hareketi tekrarlanacak ve diğer iki PNG’nin içeriği karşılaştırılacak. Ağacın arkasında kalan dağ dokusunun komşu piksellerle uyumlu biçimde tamamlanabilmesi ayrıca seçilen Codex yoluyla denenmeli.
-- **Yerel işleme gerektiren özellikler:** Rust çekirdeğinde tileset, arazi geçişleri, piksel font ve giysi katmanları için kullanılacak algoritmalar; katmanlara ayırmanın örnek görsellerdeki doğruluğu ve PSD yazıcısının katmanları koruduğunun doğrulanması.
+- **Yerel işleme gerektiren özellikler:** [2D teknik sonuçları](0-ai-access.md#kalıcı-teknik-sonuçlar) teknik adaylar: seam/köşe geçişleri, AI bitmap glyph + kerning, marker-guided katman/sheet, local mask, yerel seed. Rust ürün uygulaması, farklı örneklerde semantik kalite ve PSD katman koruması henüz doğrulanmadı.
 
 ## Kapsam
 
@@ -61,5 +61,5 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 
 ## Risk
 
-- **AI erişimi:** GameArtCraft'ın kullanıcının Codex oturumunu programdan çalıştırarak görsel üretebilmesi ve bunun kullanım koşullarına uygunluğu doğrulanmadı. Doğrulama ve bilinen bulgular [PRD 0](0-ai-access.md)'dadır.
-- **B planı:** Codex yolu çalışmazsa öne çıkan aday, kullanıcının kendi OpenAI API anahtarıdır. Bu yol seçilirse [yapay zekâ](vision.md#yapay-zekâ), [Hesap ve Fiyat](decisions.md) kararları değişir.
+- **AI erişimi:** App-server teknik olarak doğrulandı; dağıtılacak ürünün abonelik temelli kullanım izni belirsiz. [PRD 0](0-ai-access.md) No-Go.
+- **B planı:** Kullanıcı ayrı ücretli API/API anahtarı istemiyor. Uygun Pro/Business aboneliklerine dahil [API kredileri](https://developers.openai.com/api/docs/guides/chatgpt-api-credits) araştırıldı; hesap uygunluğu/bakiye doğrulanmadı ve yol seçilmedi. Ürün kararı değişmedikçe anahtar, kredi aktivasyonu veya ayrı API çağrısı yoktur.

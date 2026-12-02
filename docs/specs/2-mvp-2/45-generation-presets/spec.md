@@ -19,6 +19,10 @@ Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır
 
 Generation Preset adlandırılmış ölçü ve üretim seçeneklerini saklar.
 
+### Uygulama kuralları
+
+Preset kaynak boyutu değil Target Size ve destekli seçenekleri taşır. Desteksiz native kalite/seed/mask/partial yeniden yüklenerek etkinleşmez. Yerel detay ve varyasyon ayarı ayrı isimlenir.
+
 ## Testing Decisions
 
 32px kahraman preset’ini farklı bir üretim formuna yükleyip etkin değerleri incele.

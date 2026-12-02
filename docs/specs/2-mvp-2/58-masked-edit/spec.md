@@ -6,24 +6,26 @@ Bölgesel AI düzenlemesinin seçim dışındaki pikselleri değiştirmesi onayl
 
 ## Solution
 
-PRD 0 maske desteğini doğruladıysa seçilen bölge yeniden üretilir ve seçim dışındaki RGBA değerleri korunur; doğrulanmadıysa özellik kullanılamaz gösterilir ve tam görsel düzenlemesi garantisiz ayrı işlem olarak sunulur.
+App-server native maske desteklemiyor; native kontrol kullanılamaz gösterilir. Tam görsel prompt edit ayrı sunulur; hizalanmış adayla seçim içini birleştiren yerel maske işlemi ve RGB-only gradyan düzeltmesi ayrı özellik olarak uygulanır. Seçim dışı RGBA birebir korunur; seçim içi semantik/hizalama onay ister.
 
 ## User Stories
 
-1. Oyun geliştiricisi olarak desteklenen maskeyle bölge seçmek istiyorum. Böylece yalnız seçimi yeniden üretebilirim.
+1. Oyun geliştiricisi olarak bölge seçip hizalanmış adaydan yalnız seçimi birleştirmek istiyorum. Böylece kaynağın kalan piksellerini koruyabilirim.
 2. Oyun geliştiricisi olarak desteğin durumunu görmek istiyorum. Böylece tam görsel işleminin sınırlarını bilebilirim.
 
 ## Implementation Decisions
 
 Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır.
 
-Maske desteği PRD 0 kontrol kaydından okunur. Olumlu dalda seçim dışı RGBA eşitliği zorunludur. Diğer dalda tam görsel düzenlemesi ayrı sunulur.
+App-server native mask alanı sunmaz. Yerel işlemde aday kaynak koordinatlarına, korunacak bölgenin premultiplied RGBA uyumuna göre kontrollü konum/ölçek dönüşümüyle hizalanır; kaynak yeniden örneklenmez; seçim dışı RGBA birebir korunur. RGB-only profilde alfa değişmez, yetersiz aday örtüsü/uyumsuz hizalama reddedilir. Kaynak ve aday ayrı, maske ve uygulanan dönüşüm sürümlü kaydedilir; dönüşüm dış bölgeyi değiştiremez. Kullanıcı seçim içinde sonucu onaylar; native maske diye etiketlenmez.
+
+Yerel maske ikili seçim veya seçim içinde yumuşak geçiş ağırlığı taşır. Hizalanmış adayın seçili RGB değerleri, gerektiğinde kaynak kenar koşullarına bağlı screened gradient düzeltmesiyle birleştirilir; maskenin dışında kaynak RGBA aynen kopyalanır. RGB-only profili opak seçime sınırlıdır; alfa ve kaynak silueti değişmez. Geometri/semantik kullanıcı onayı ister.
 
 ## Testing Decisions
 
 32×32 miğfer örneğinde seçim dışını piksel piksel karşılaştır ve desteksiz oturumdaki yedeği ayrıca sına.
 
-- Destek varsa 32×32 miğfer düzenlemesi konum kayması olmadan yerleşir ve yüz, kalkan, tüm seçim dışı RGBA pikselleri özgün sprite ile birebir karşılaştırılır. Destek yoksa kullanılamaz durum ve tam görsel düzenleme yedeği görülür.
+- Native destek gelecekte doğrulanırsa 32×32 miğfer düzenlemesi konum kayması olmadan yerleşir ve yüz, kalkan, tüm seçim dışı RGBA pikselleri özgün sprite ile birebir karşılaştırılır. Native destek yoksa seçici kapalı, tam görsel düzenleme ve yerel maskeli birleştirme ayrı görünür.
 
 ### Test Seams
 
@@ -35,7 +37,7 @@ Maske desteği PRD 0 kontrol kaydından okunur. Olumlu dalda seçim dışı RGBA
 
 ## Out of Scope
 
-- PRD 0 maske desteğini doğrularsa seçim dışındaki piksellerin korunması sınanır. Destek doğrulanmazsa kullanılamaz durum ve tam görsel düzenleme seçeneği sınanır. Kalite seviyesi ve ara görsel desteği kendi PRD 0 sonuçlarına göre değerlendirilir.
+- Native mask komutu gönderilmez. Yerel maskeli birleştirme native inpainting değildir; otomatik geometri/semantik doğruluk garanti edilmez. Native kalite ve partial ayrı yeteneklerdir.
 
 ## Further Notes
 

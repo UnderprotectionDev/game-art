@@ -15,8 +15,6 @@ Pixel art adayları onaydan önce özgün görselin yanında otomatik grid düze
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 ### Preview Candidates at Target Size
 
 Dört adayın büyük özgün görseli yanında hedef ölçüdeki otomatik düzeltme gösterilir. Kılıç ucu gibi ayrıntılar seçime esas olur.
@@ -32,6 +30,10 @@ Grid belirsiz aday işaretlenir ve kullanıcı o adayın piksel ölçüsü ile k
 ### Evaluate Grid Detection on Sample Candidates
 
 Otomatik grid tespitinin Codex adaylarındaki doğruluğu ve belirsiz tespit ölçütü açık karardır (EDIT-008, GEN-026). 12.03 bunu örnek adaylarla karara bağlar; 12.01 ve 12.02 bu karara bağlıdır.
+
+### Uygulama kuralları
+
+Her aday özgün Source yanında, seçilen 16/32/64/128 px hedefinde hazırlanıp 1:1 ve gerektiğinde nearest büyütülmüş önizleme ile gösterilir. Grid pitch/phase, palet, alfa ve ölçü denetlenir; yanlış grid veya siluet belirsizliğinde manuel düzeltilir. Özgün kaynak yeniden kullanılabilir, önizleme değişikliği yeni AI işine dönüşmez. Aday seçimi hedef oyundaki okunabilirlikten yapılır; native quality seçimi veya otomatik estetik skor vaat edilmez.
 
 ## Testing Decisions
 
@@ -57,7 +59,6 @@ Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değ
 
 - [Phase Context](../../../workflow/1-mvp/12-target-size-candidate-review/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

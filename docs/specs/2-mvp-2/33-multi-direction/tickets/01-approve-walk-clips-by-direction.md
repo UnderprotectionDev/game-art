@@ -15,5 +15,7 @@
 - [ ] Reddedilen tek yön yeniden üretilirken diğer onaylı yönler korunur.
 - [ ] Karakter kartında aynı kamera açısından sekiz yön birlikte incelenir; yandan görünen kuzeybatı yürüyüşü reddedilip yalnız o yön yeniden istenir.
 - [ ] Manuel kanıt: Kuzeybatı yürüyüşü yenilenirken kamera açısı ve kılıcın tutulduğu el ayrıca incelenir.
+- [ ] Sekiz yönlü örnekte reddedilen yönün dışında diğer onaylı kareler birebir korunur.
+- [ ] Aynı onaylı malzeme seçimi ve yerel seed ile yönler/kareler arasında tutarlı palet eşleme yapılabilir; kaynak alfa, maske dışı pikseller ve geometri korunur. Bu AI seed değildir.
 
 [Phase Specification](../spec.md)

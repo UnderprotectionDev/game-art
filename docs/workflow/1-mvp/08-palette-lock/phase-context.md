@@ -2,8 +2,6 @@
 
 Palette tekrar kullanılabilir renk kümesi olarak kaydedilir; Palette Lock açıkken saydam olmayan renkler bu kümeyle sınırlanır. HD’de açıkça istenmeyen palet dönüşümü uygulanmaz.
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Palet kilidi önce yerel dönüşümden çıkan PNG yeniden okunarak sınanır. Aynı renk kontrolü PNG dışa aktarımında teslim dosyasına, HD kabulünde de kilidi kapalı görsele uygulanır.
 
 ## Alt Fazlar

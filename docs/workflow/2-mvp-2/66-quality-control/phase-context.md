@@ -4,6 +4,10 @@ Teslim öncesi ölçü, format, saydamlık, piksel grid, döngü, eksik asset/du
 
 Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır.
 
+## Uygulama kuralları
+
+Teslim kalite kontrolü native model kalite seviyesi değildir. Seçili hedef ölçü, gerçek alfa, boş hücre/kırpılma, grid, palet, silhouette, loop son-ilk, yön ve atlas coverage denetlenir. Hatalı/şüpheli sonuç nedenleri görünür; el ile düzeltme veya hedefli tekrar istek yapılabilir. Otomatik skor estetik/kimlik/semantik onay değil. Yerel denetimler internetsiz ve AI çağrısız çalışır.
+
 ## Tamamlanma Ölçütleri
 
 - Örnek sprite/klip teslim öncesinde ölçü, şeffaflık, grid, döngü ve hedef teslim açısından denetlenir; eksik durumlar görünür. İnternet kesikken yerel kontrol aynı çalışır.

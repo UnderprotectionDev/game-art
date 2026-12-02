@@ -2,8 +2,6 @@
 
 Belirli bir onaylı revizyondan teslim PNG'si üretilir; ölçü, piksel blokları, palet ve saydamlık teslim dosyasında doğrulanır ve sonraki revizyonlar teslimi kendiliğinden değiştirmez.
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Bu teslim MVP’nin bütünleşik kabul senaryosundaki ilk oyunda kullanılabilir şeffaf PNG sonucudur.
 
 Paketlenmiş uygulamada ilk açılıştan şeffaf PNG teslimine kadar uçtan uca akış sınanır. Bu PNG teslimi paketlenmiş uygulamada sınanır. Gerçek native eklenti ve imzalı/notarize macOS dağıtımının son açılış kanıtı Faz 21’deki bütünleşik MVP kabulünde kaydedilir; Windows bir yayımlama taahhüdü değildir.

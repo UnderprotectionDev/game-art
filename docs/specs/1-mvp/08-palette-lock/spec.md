@@ -15,8 +15,6 @@ Palette tekrar kullanılabilir renk kümesi olarak kaydedilir; Palette Lock aç�
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Palet kilidi önce yerel dönüşümden çıkan PNG yeniden okunarak sınanır. Aynı renk kontrolü PNG dışa aktarımında teslim dosyasına, HD kabulünde de kilidi kapalı görsele uygulanır.
 
 ### Save a Palette
@@ -54,7 +52,6 @@ Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değ
 
 - [Phase Context](../../../workflow/1-mvp/08-palette-lock/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

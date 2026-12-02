@@ -1,6 +1,6 @@
 # 03 — Decide the Frame Generation Strategy
 
-**What to build:** Animasyon karelerinin tek tek mi yoksa tek bir sheet hâlinde mi üretileceği ve kareler arası tutarlılığın nasıl sağlanacağı açık karardır. Seçenekler onaylı şövalyeyle denenip yazılı olarak karara bağlanır.
+**What to build:** Sheet-first, ortak palet/ölçek/pivot ve yalnız hatalı kareyi yenileme varsayılan yöntemdir. Onaylı şövalye ile tekli ve sheet yaklaşımı ürün akışında doğrulanır, istisnalar ve onay sınırı yazılı kaydedilir.
 
 **Blocked by:**
 
@@ -14,5 +14,7 @@
 - [ ] Onaylı şövalyeyle yürüyüş klibi hem kare kare hem tek sheet isteğiyle üretilir ve çıktılar kaydedilir.
 - [ ] Her yol için karakterin kareler arasındaki görünüm tutarlılığı, AI istek sayısı ve tek kareyi yeniden üretebilme imkânı karşılaştırılır.
 - [ ] Yazılı karar seçilen yolu ve tutarlılık yöntemini içerir; açık kararlar belgesindeki madde güncellenmek üzere işaretlenir.
+- [ ] Sheet-first ile ayrı kare üretimini ürün akışında karşılaştır; ortak palet, ayak/root hareketi, loop eşitliği ve piksel kilidinin tam/kısmi/başarısız sonuçlarını ayrı kaydet.
+- [ ] 64×64 sheet-first örneğinde kaynak keypose sayısı ile playback hücre sayısı ayrı, ground/root offset ve loop son-ilk karşılaştırması kayıtlıdır. Tam, ölçekli ve kısmi baş kilidi ayrı; uygun olmayan çekirdek otomatik onaylanmaz.
 
 [Phase Specification](../spec.md)

@@ -50,6 +50,10 @@ Yıpranmış veya gürültülü çizimde AI onarım sonucu yeni aday olarak alı
 
 Görseldeki bozulma ve gürültü onarılır.
 
+### Uygulama kuralları
+
+Büyütmede başlangıç profili oran korumalı Lanczos ve kaynak alfa örneklemesidir. İsteğe bağlı yerel açık kaynak öğrenilmiş SR (Real-ESRGAN aday yöntem) renk detayı çıkarır; görüntüde görünmeyen detayın tahminidir. Kaynak alfa ayrı yeniden örneklenir, saydam RGB kenarları matte oluşturmadan hazırlanır. Klasik ve öğrenilmiş sonuçlar düşük güçte hibritle karşılaştırılır, gerektiğinde kaynak çözünürlüğüne indirilen farkın premultiplied RGB üzerine geri uygulanmasıyla kaynak sadakati iyileştirilir. Saf SR, hibrit ve klasik sonuçları aynı hedefte göster; kullanıcı seçer. Model, lisans, yürütme ve sürüm ürün kabulünde doğrulanır; model edinimi ile yerel inference ayrıdır, inference ayrı ücretli API gerektirmez. 2048×2048 ve 3840×2160 exact PNG, kaynak/türev ayrı; alfa ve oran korunur. Bilinen küçültülmüş gerçek örnekte referans MAE/kenar hatası ve gerçek hedefte kaynak roundtrip farkı ölçülür; daha büyük boyut native detay veya estetik garanti değildir. Pixel art integer ölçekleme ayrı.
+
 ## Testing Decisions
 
 Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değerlendirilir. Örnek girdiler ve beklenen sonuçlar fazın kabul senaryosundan alınır.

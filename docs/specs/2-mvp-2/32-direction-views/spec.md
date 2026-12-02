@@ -19,6 +19,10 @@ Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır
 
 Kamera açısı ve bakış yönü ayrı kaydedilir. Onay ve yeniden üretim tek yöne uygulanır.
 
+### Uygulama kuralları
+
+Kamera açısı ve görünüş yönü ayrı tutulur. Her yön ayrı onaylı referans, ortak Target Size, palet ve baseline ile hazırlanır. Başın, kalkanın ve asimetrik ekipmanın yönü görsel onay ister; ayna çevirmesi kamera açısı garantisi değil. Reddedilen görünüş tek başına yeniden üretilir ve onaylananlar korunur.
+
 ## Testing Decisions
 
 Dört ve sekiz yönlü setlerde bir yönü reddet ve diğer onayların korunduğunu gözle.

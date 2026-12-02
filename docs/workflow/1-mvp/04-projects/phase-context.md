@@ -2,8 +2,6 @@
 
 Kullanıcı bir projeyi kendi seçtiği klasörde gerçek dosyalarla oluşturur, açar ve yeniden açar; aynı projeye yalnız tek yürütme sahibi yazar.
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Kalıcılıkta manifest, görseller ve sürümlü JSON proje dosyalarında tutulur. Proje kataloğu ve kalıcı iş günlüğü ayrı SQLite dosyalarıdır; veri sahipliği ve şema geçişlerinde Rust çekirdeği yetkilidir. Proje klasörü başka cihaza taşındığında cihazdaki eski bekleyen işler yeniden başlatılmaz.
 
 ## Alt Fazlar

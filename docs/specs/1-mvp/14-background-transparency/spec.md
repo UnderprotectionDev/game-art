@@ -15,8 +15,6 @@ Arka plan kaldırılır, chroma-key temizliği ve saydamlık eşiği aynı aday�
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 ### Remove the Background
 
 Bir görselin arka planı ayrılır. GPT Image mı yerel araç mı kullanılacağı ve ince ayrıntıyı koruyan ara görselin elde edilmesi deneyle belirlenecektir.
@@ -31,7 +29,11 @@ Eşik geri çekildiğinde kaybolan ince ayrıntı yeni üretim işi açmadan ger
 
 ### Decide the Background Removal Method
 
-Arka plan kaldırma yöntemi (EDIT-005) ve eşik öncesi görselin kaynağı (EDIT-026) açık karardır. 14.03 bunu örnek görsellerle karara bağlar; 14.01 ve 14.02 bu karara bağlıdır.
+Native alfa denetlenir; opak veya gürültülü kaynakta yerel fon/çekirdek temizleme tercihidir. 14.03 profil ve eşik öncesi kaynak yöntemini ince ayrıntılı/çok parçalı örneklerle doğrular; 14.01 ve 14.02 bu kabul kaydına bağlıdır.
+
+### Uygulama kuralları
+
+Önce gerçek alfa kanalı decode edilir; RGBA adı tek başına şeffaflık değildir. Gerçek alfa varsa özgün eşik öncesi kaynak tutulur. Opak fon için yerel border-connected ayırma; tek nesne için görünür çekirdek ve alfa çevre gürültüsü temizliği tercih edilir. Birden çok anlamlı ayrık öğe veya belirsiz eşik durumunda otomatik silme reddedilir. Kullanıcı eşik değiştirince aynı korunmuş kaynaktan tekrar hesaplanır. VFX/glow/parıltıya binary-alpha ve tek nesne varsayımı uygulanmaz.
 
 ## Testing Decisions
 
@@ -58,7 +60,6 @@ Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değ
 
 - [Phase Context](../../../workflow/1-mvp/14-background-transparency/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

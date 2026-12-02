@@ -18,6 +18,10 @@ Bir tile veya dokunun birden çok tekrarını yan yana incelemek, dikiş ve uyum
 
 Tile'lar döşenmiş hâlde dikiş kusurları için önizlenir.
 
+## Uygulama kuralları
+
+AI ile doku kaynağı üretilir; yerelde tile hedef ölçüsü korunur, karşı kenarları kontrollü blend ile eşitleyen seamless profil ve harita tekrarı önizlemesi uygulanır. Görsel kopukluk, kenar RGBA farkı ve tekrar deseni kontrol edilir; dikiş uyumu estetiği garanti etmez. Boş alan/biome türleri farklı fixture ile doğrulanır.
+
 ## Tamamlanma Ölçütleri
 
 - Platformer tile'ları tekrar eden görünümde döşenir; kenar dikişi yerel önizlemede fark edilir ve giderilmiş sonuç değerlendirilebilir.

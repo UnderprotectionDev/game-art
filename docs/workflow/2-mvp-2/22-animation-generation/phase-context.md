@@ -20,10 +20,14 @@ Başlangıç, orta veya bitiş gibi anahtar kareler hareket için seçilir; kare
 
 Anahtar kareler belirlenir ve klipteki tek bir kare yeniden üretilir.
 
+## Uygulama kuralları
+
+İlk teslimde onaylı karakter referansından tek hareket sheet’i; daha sonra yön referansları mevcutsa bunlar kullanılır. Eşit hücre ve boşluk tarif edilir; alfa ve hücre sınırları kontrol edilir, kesilen/karışan poz reddedilir. Hareket fazları ayrı sıralanır, ortak Target Size, ölçek, palet, pivot/ayak baseline ve root hareketi korunur. Bozuk kare veya yön yalnız o hücre için ayrı referanslı üretimle yenilenir; kalan kareler RGBA birebir. Sabit görüşte canonical head-core maskesi integer translation ile, uyumluysa nearest ölçekli veya daha küçük miğfer çekirdeğiyle kilitlenebilir; tam/ölçekli/kısmi/red ayrı durum, uyuşmazlık elle inceleme. Onaylı neutral tekrar kullanılabilir; bu yeni AI karesi değildir. Hareket ve kimlik kullanıcı onayı, özel iskelet/video yok.
+
 ## Tamamlanma Ölçütleri
 
 - Onaylı şövalyeden yürüyüş preseti ve özel hareket tarifiyle ayrı klip adayları elde edilir; anahtar kare ve tek kare yenileme ile hareket değerlendirilebilir.
 
 ## Kapsam Sınırları
 
-- Özel iskelet veya video üretimi yoktur; karelerin tek tek ya da sheet olarak üretilmesi ve tutarlılık tekniği deneyle belirlenir.
+- Özel iskelet veya video üretimi yoktur; sheet-first varsayımı ve hedefli kare yenileme uygulanır; istisnalar ürün deneyiyle doğrulanır.

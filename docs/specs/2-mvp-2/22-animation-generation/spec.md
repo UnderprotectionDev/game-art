@@ -33,7 +33,11 @@ Anahtar kareler belirlenir ve klipteki tek bir kare yeniden üretilir.
 
 ### Decide the Frame Generation Strategy
 
-Karelerin tek tek mi tek sheet hâlinde mi üretileceği ve kareler arası tutarlılık açık karardır. 22.03 bunu karara bağlar; 22.01 bu karara bağlıdır.
+Varsayılan strateji sheet-first ve hedefli tek kare yenilemedir. 22.03 bu stratejiyi ürün girdilerinde doğrular, gerekirse istisna profili belirler; 22.01 bu kabul kaydına bağlıdır.
+
+### Uygulama kuralları
+
+İlk teslimde onaylı karakter referansından tek hareket sheet’i; daha sonra yön referansları mevcutsa bunlar kullanılır. Eşit hücre ve boşluk tarif edilir; alfa ve hücre sınırları kontrol edilir, kesilen/karışan poz reddedilir. Hareket fazları ayrı sıralanır, ortak Target Size, ölçek, palet, pivot/ayak baseline ve root hareketi korunur. Bozuk kare veya yön yalnız o hücre için ayrı referanslı üretimle yenilenir; kalan kareler RGBA birebir. Sabit görüşte canonical head-core maskesi integer translation ile, uyumluysa nearest ölçekli veya daha küçük miğfer çekirdeğiyle kilitlenebilir; tam/ölçekli/kısmi/red ayrı durum, uyuşmazlık elle inceleme. Onaylı neutral tekrar kullanılabilir; bu yeni AI karesi değildir. Hareket ve kimlik kullanıcı onayı, özel iskelet/video yok.
 
 ## Testing Decisions
 
@@ -52,7 +56,7 @@ Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değ
 
 ## Out of Scope
 
-- Özel iskelet veya video üretimi yoktur; karelerin tek tek ya da sheet olarak üretilmesi ve tutarlılık tekniği deneyle belirlenir.
+- Özel iskelet veya video üretimi yoktur; sheet-first varsayımı ve hedefli kare yenileme uygulanır; istisnalar ürün deneyiyle doğrulanır.
 
 ## Further Notes
 

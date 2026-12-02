@@ -10,11 +10,10 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
 - [ ] Onaylı şövalyede kılıcı mavi yap tarifi uygulanır, ayrı Candidate elde edilir.
 - [ ] Kullanıcı onay vermedikçe önceki Revision ve teslim PNG'si değişmez.
 - [ ] Düzeltme onaylandığında aynı Asset kimliği altında yeni Revision etkinleşir.
 - [ ] Gerçek sağlayıcıyla düzenlemenin kanıtı 21.03’ün şövalye senaryosundaki prompt, ayrı aday ve kaynak Revision üzerinden doğrulanır.
+- [ ] Gerçek araç çıktı hash’i ve gönderilen referans kayda uyar; tam AI edit seçilmeyen pikselleri koruyor gibi gösterilmez.
 
 [Phase Specification](../spec.md)

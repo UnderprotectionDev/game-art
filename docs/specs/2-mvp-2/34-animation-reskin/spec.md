@@ -17,7 +17,7 @@ Kullanıcı kaynak klibin görsel kareleri ve hareket tarifiyle başka bir karak
 
 Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır. Kabul edilmiş 3. teslim diliminin ürün yolculuğuna katkı verir.
 
-Yeni klip, hareket tarifi ve görsel karelerle üretilir. Çoklu referans deneyinin tek girdiye işaret ettiği durumda gönderilecek kare kullanıcıya seçtirilir.
+Yeni klip hareket tarifi ve görsel karelerle üretilir. İki ayrı karakter/poz görseli doğrulanmış örnektir; üçüncü ve sonraki referanslar yalnız 30.02’nin doğrulanmış kapasite ve kayıt sözleşmesine göre etkinleşebilir. Hedef karakter ve seçilen hareket referansı ayrı rol ve kaynak sürümüyle iletilir; kapasite yetersizse kullanıcı gönderilecek görselleri seçer, sessiz kırpma yoktur. Kimlik ve hareket ayrı onaylanır.
 
 ## Testing Decisions
 

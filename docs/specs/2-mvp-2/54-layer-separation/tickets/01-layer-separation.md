@@ -17,5 +17,6 @@
 - [ ] Örnek görsel ağaç, dağ ve gökyüzü gibi ayrı kullanılabilir katmanlara ayrılır ve kullanıcı her katmanın doğruluğunu inceleyebilir.
 - [ ] Her katman ayrı saydam PNG olarak saklanır; katmanlar üst üste konduğunda özgün görsel yeniden oluşur ve Source değişmez.
 - [ ] Ayrılan katmanlar Parallax ve PSD teslimi tarafından girdi olarak seçilebilir.
+- [ ] Görünür piksel reassembly exact, maske değişimi yalnız seçilen etiketleri etkiler; gizli gerçek texture geri kazanıldı denmez.
 
 [Phase Specification](../spec.md)

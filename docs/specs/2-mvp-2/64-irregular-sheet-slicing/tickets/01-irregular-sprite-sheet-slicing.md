@@ -15,5 +15,7 @@
 - [ ] Önerilen kesimlerde iksir ve kopuk parıltısı tek gruba alınır, bitişik anahtarın sınırı düzeltilir.
 - [ ] İki ayrı şeffaf PNG açıldığında parıltı konumu korunur.
 - [ ] Kesilen eşyaların saydam kenarları korunur; bitişik eşyalar ayrı dosyalara doğru sınırla ayrılır.
+- [ ] Aynı renk temaslı iki ikon ve kopuk parıltı örneğini sına; belirsiz kesim kullanıcı düzeltmesine gider, görünür RGBA yeniden birleştirmede kaybolmaz.
+- [ ] Bilinen aynı renkli teması olan iki izole sprite kontrollü birleştirilir ve ownership hatası ölçülür; işaret/elle düzeltme sonrası korunan görünür pikseller birebir yeniden birleşir. Gerçek karışık sheet’te semantik doğruluk bilinmiyorsa kullanıcı onayı olmadan teslim yapılmaz.
 
 [Phase Specification](../spec.md)

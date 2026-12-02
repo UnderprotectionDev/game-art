@@ -15,8 +15,6 @@ Kullanıcı harici bir PNG'yi yerel düzenleme için projeye alır; özgün dosy
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Projedeki kopya düzenleme kaynağıdır. Dışarıdaki özgün PNG kendi konumunda kalır.
 
 ## Testing Decisions
@@ -41,7 +39,6 @@ Kaynak PNG taşındıktan sonra proje çevrimdışı açılır ve iç kopya düz
 
 - [Phase Context](../../../workflow/1-mvp/07-png-import/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

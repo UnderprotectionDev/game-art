@@ -14,5 +14,7 @@
 
 - [ ] Sekiz yön tek SpriteFrames'te `walk_n` … `walk_nw` adlarıyla gelir; yeniden teslim yalnız değişen yönü günceller.
 - [ ] Kuzeybatı yürüyüşü yanlış kamera açısıyla geldiğinde yalnız o yön yenilenir. Godot'da aynı SpriteFrames içinde sekiz yön adı korunur; yeniden teslim yalnız walk_nw klibini değiştirir.
+- [ ] Gerçek SpriteFrames kaydet/yeniden aç ve 8/8 yön oynatma, atlas hücresi ve süreyi sınar.
+- [ ] İkinci klip olarak 64×64 sekiz yönlü zıplama/benzer hava hareketi ile ayrı root offset, 5 oynatma hücresi ve kaynak 3 yeni keypose + tekrar neutral örneği sınanır; bu sayı genel klip sınırı değildir.
 
 [Phase Specification](../spec.md)

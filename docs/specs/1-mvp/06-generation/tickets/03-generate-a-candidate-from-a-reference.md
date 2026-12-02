@@ -9,9 +9,8 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
 - [ ] Örnek projedeki önceden kayıtlı, onaylı şövalye Revision’ı referans verilerek aynı karakter farklı pozda aday olarak üretilir.
 - [ ] Referansla üretilen adayın Generation Record’u kullanılan referans Asset’ini ve Revision’ını gösterir; referans Revision değişmez.
+- [ ] Ayrı referans dosyasının hash’i, gerçek gönderilen referans ve yeni kaydın Source kimliği karşılaştırılır.
 
 [Phase Specification](../spec.md)

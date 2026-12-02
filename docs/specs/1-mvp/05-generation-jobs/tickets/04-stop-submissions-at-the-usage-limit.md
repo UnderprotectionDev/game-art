@@ -8,9 +8,8 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
 - [ ] Plan limiti dolunca biten adaylar korunur, otomatik deneme durur ve varsa sıfırlanma zamanı gösterilir.
 - [ ] Sahte sağlayıcı limit döndürdüğünde yeni istek gönderilmez.
+- [ ] account/rateLimits/read ve account/rateLimits/updated sahte sağlayıcıda reset zamanı olan/olmayan cevaplarla sınanır. İkincisinde yalnız limit mesajı, uydurma zaman yok; blok sırasında sıfır gönderim, doğrulanmış açılma sonrası kullanıcı onayıyla devam.
 
 [Phase Specification](../spec.md)

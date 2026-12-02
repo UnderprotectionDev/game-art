@@ -1,6 +1,6 @@
 # 01 — Godot 4 Animation Delivery
 
-**What to build:** PNG, atlas ve SpriteFrames ile walk klibi Godot 4’te elle kurulmadan oynar; gizli kareler dışarıda kalır, yürüyüş karelerinin göreli süreleri ve ayak hizası önizlemeyle eşleşir. Desteklenecek Godot alt sürümü deneyle seçilir.
+**What to build:** PNG, atlas ve SpriteFrames ile walk klibi Godot 4’te elle kurulmadan oynar; gizli kareler dışarıda kalır, yürüyüş karelerinin göreli süreleri ve ayak hizası önizlemeyle eşleşir. 25.01 hedef uyumluluk matrisi esas alınır; gerçek SpriteFrames import sonucu kaydedilir.
 
 **Blocked by:**
 
@@ -15,7 +15,7 @@
 - [ ] Godot 4'te walk klibi SpriteFrames ve atlasla elle tekrar kurmadan oynar.
 - [ ] Gizli kare yoktur, basış süresi komşunun iki katıdır ve ayak çizgisi uygulamayla eşleşir.
 - [ ] Kırpılmış karelerin kenar payı gerçek import ile denenir.
-
-- [ ] Atlas ve SpriteFrames aynı walk klibinin karelerini, sürelerini ve ayak hizasını taşır. 26.01’de gerçek import deneyiyle desteklenen Godot 4 alt sürümü kaydedilir. Ortak test sürümü Parallax2D teslimi için en az 4.3 olmalıdır.
+- [ ] Atlas ve SpriteFrames aynı walk klibinin karelerini, sürelerini ve ayak hizasını taşır. 25.01 hedef uyumluluk matrisi esas alınır; gerçek SpriteFrames import sürümü ve sonucu kaydedilir, destek aralığı bu ticket’ta yeniden seçilmez.
+- [ ] Godot’ta gerçek SpriteFrames kaydedilip yeniden açılır; tek 64×64 walk klibinin kare sırası, süreleri, gizlenen kare ve ayak hizası doğru oynar. Sekiz yön 33.02’de sınanır.
 
 [Phase Specification](../spec.md)

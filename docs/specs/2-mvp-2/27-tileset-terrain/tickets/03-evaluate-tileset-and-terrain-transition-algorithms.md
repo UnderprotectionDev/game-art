@@ -15,5 +15,6 @@
 - [ ] Örnek platformer tile setinde tile bölme ve dikiş giderme seçenekleri uygulanır; döşenmiş önizlemede kalan dikişler kaydedilir.
 - [ ] Çim–toprak geçişi için seçenekler ortak taban tile ile denenir ve geçiş uyumu karşılaştırılır.
 - [ ] Yazılı karar seçilen algoritmaları ve hangi adımın yerel, hangisinin AI ile yapıldığını içerir.
+- [ ] Karşı kenar piksel eşitliği, geçiş atlası uyumlu komşuları ve gerçek doku tekrarını ölç; yanlış veya estetik olarak kötü dikiş onay gerektirir.
 
 [Phase Specification](../spec.md)

@@ -19,6 +19,10 @@ Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır
 
 Aynı panel PNG’sinde köşeleri koruyacak dilim sınırları kullanılır. Başlık, görselden ayrı önizlenir.
 
+### Uygulama kuralları
+
+Yerel nine-slice işleminde dört köşe değişmez, kenarlar ve merkez seçili yönteme göre uzatılır/döşenir. Dilim sınırları manuel düzeltilebilir; kaynak PNG ve metin ayrı, iki genişlik ve iki başlıkta taşma ve dört köşe RGBA eşitliği sınanır. Her panel için otomatik sınır garantisi yok.
+
 ## Testing Decisions
 
 İki genişlik ve iki başlıkla köşe biçimini ve metnin sığmasını karşılaştır.

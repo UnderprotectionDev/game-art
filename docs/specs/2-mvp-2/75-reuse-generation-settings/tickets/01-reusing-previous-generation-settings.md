@@ -15,5 +15,6 @@
 
 - [ ] Önceki üretimin prompt ve ayarları kayıttan yüklenir, kullanıcı bunlarla açıkça yeni üretim başlatabilir.
 - [ ] Önceki çıktı korunur.
+- [ ] Önceki ayarları yeniden kullanma yeni AI işi olarak gösterilir; birebir dosya tekrarında 0 AI çağrısı ve SHA eşitliği doğrulanır.
 
 [Phase Specification](../spec.md)

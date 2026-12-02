@@ -19,6 +19,10 @@ Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır
 
 Kontroller seçilen teslim hedefini ve beklenen öğeleri kullanır. Son görsel karar kullanıcıdadır.
 
+### Uygulama kuralları
+
+Teslim kalite kontrolü native model kalite seviyesi değildir. Seçili hedef ölçü, gerçek alfa, boş hücre/kırpılma, grid, palet, silhouette, loop son-ilk, yön ve atlas coverage denetlenir. Hatalı/şüpheli sonuç nedenleri görünür; el ile düzeltme veya hedefli tekrar istek yapılabilir. Otomatik skor estetik/kimlik/semantik onay değil. Yerel denetimler internetsiz ve AI çağrısız çalışır.
+
 ## Testing Decisions
 
 Aynı sprite ve klibi bağlantı açıkken ve kesikken denetleyip eksik durumların görünürlüğünü karşılaştır.

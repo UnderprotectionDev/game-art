@@ -1,6 +1,6 @@
 # 02 — Evaluate Layer Separation Methods
 
-**What to build:** Katmanlara ayırmanın yöntemi ve doğruluğu açık karardır. AI ile katman isteme, yerel yarı otomatik ayırma ve elle maske örnek görsellerde karşılaştırılır ve yöntem yazılı olarak seçilir.
+**What to build:** Ayrı kaynak katman ve marker-guided görünür ayırma tercihidir; semantik sınır doğruluğu ürün örneklerinde açıkça ölçülür. AI ile katman isteme, yerel yarı otomatik ayırma ve elle maske örnek görsellerde karşılaştırılır ve yöntem yazılı olarak seçilir.
 
 **Blocked by:**
 
@@ -15,5 +15,7 @@
 - [ ] Ağaç, dağ ve gökyüzü içeren en az iki örnek sahne her yöntemle katmanlara ayrılır ve çıktılar kaydedilir.
 - [ ] Her yöntem için katman sınırlarındaki hatalı piksel oranı, ağaç arkasında açılan boşluk ve AI istek sayısı karşılaştırılır.
 - [ ] Yazılı karar seçilen yöntemi, çevrimdışı çalışıp çalışmadığını ve kullanıcının sınırı elle düzeltme yolunu içerir.
+- [ ] Bilinen görünür ownership ile otomatik/işaretli ayırma doğruluğunu ayrı ölç; belirsiz katmanı onay istemeden kabul etme.
+- [ ] Bilinen ownership fixture’ında işaretsiz/işaretli hata oranı ayrı ölçülür; elle düzeltme sonrası tüm görünür piksellerin tek katmana atanması ve reassembly exact karşılaştırılır. Örtülü alanlar ayrı bilinmeyen/üretilen adaydır.
 
 [Phase Specification](../spec.md)

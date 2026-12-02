@@ -2,8 +2,6 @@
 
 Kullanıcı yazılı kurallar, isteğe bağlı palet ve görsel referansları bir Style Profile olarak saklar; her üretimde seçebilir veya kapatabilir.
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 ## Alt Fazlar
 
 ### Stil profili oluşturma

@@ -15,5 +15,6 @@
 
 - [ ] Onaylı karakterden dört ve sekiz yön görünümü hazırlanır.
 - [ ] Kamera açısı ile bakış yönü ayrı tutulur, reddedilen yön yenilenirken diğer onaylar korunur.
+- [ ] Sekiz yönün görsel yön ve ekipman doğruluğunu ayrı onayla; palet, hedef ölçü ve baseline’ı yerelde denetle.
 
 [Phase Specification](../spec.md)

@@ -29,6 +29,10 @@ Dosya aynı yolda yeni içerikle değişse bile önceki işin görsel ve metin s
 
 Kaynak aynı yolda değişse de kayıtta o günkü sürüm görünür ve yeni işte eski veya güncel sürüm seçilebilir.
 
+### Uygulama kuralları
+
+App-server imageGeneration gerçek inputImages hash’leri varsa gönderilen sabitlenmiş referans hash’iyle karşılaştırılır; bulunmayan metadata doğrulanmış sayılmaz.
+
 ## Testing Decisions
 
 Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değerlendirilir. Örnek girdiler ve beklenen sonuçlar fazın kabul senaryosundan alınır.

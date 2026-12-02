@@ -38,6 +38,10 @@ Aynı kare iki farklı oyun arka planında görünür; chroma bulaşması yerel 
 
 Aynı sheet kar ve mağara zemininde renk saçağı olmadan, halkanın içinden zemin seçilerek oynar.
 
+### Uygulama kuralları
+
+Gerçek AI VFX sheet ve yerel ölçek/opaklık varyantı birbirinden ayrı kayıtlanır. Kısmi alfa korunur; tek nesne binary-alpha, palet veya büyük bileşen temizliği kendiliğinden uygulanmaz. Arka plan matte kalıntısı, semitransparent glow ve kopuk parıltı iki farklı oyun zemini üstünde incelenir; gerçek Godot oynatmada alfa ve kare süreleri doğrulanır.
+
 ## Testing Decisions
 
 Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değerlendirilir. Örnek girdiler ve beklenen sonuçlar fazın kabul senaryosundan alınır.

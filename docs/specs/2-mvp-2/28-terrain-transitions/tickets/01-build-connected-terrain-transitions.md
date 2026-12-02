@@ -15,5 +15,7 @@
 
 - [ ] Ayrı geçiş setleri ortak taban tile ile uyumlu birleşir.
 - [ ] Çim–toprak ve taş–kar geçiş atlasları ortak taban tile ile hazırlanır.
+- [ ] Uyumlu yatay/dikey kenarları RGBA ile karşılaştır; gerçek Godot fırçasıyla geçişler doğrulanır ve boş alan sınırı ayrıca sınanır.
+- [ ] 64×64 çim/toprak profilinde 32 tile atlas ve 256 yatay + 256 dikey uyumlu kenar çifti beklenir; eşleşen kenarlar decode RGBA olarak birebir, uyuşmayan çiftler raporlanır.
 
 [Phase Specification](../spec.md)

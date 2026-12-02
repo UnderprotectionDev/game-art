@@ -5,7 +5,7 @@
 **Blocked by:**
 
 - [53.02 Complete Missing Glyphs](02-complete-missing-glyphs.md) — eksik karakterleri tamamlanmış atlas.
-- [26.01 Godot 4 Animation Delivery](../../26-godot-clip/tickets/01-godot-4-animation-delivery.md) — motor kabulünde kullanılacak doğrulanmış Godot 4 sürümü.
+- [25.01 Deliver to a Fixed Location in the Godot Project](../../25-godot-delivery/tickets/01-deliver-to-a-fixed-location-in-the-godot-project.md) — hedef Godot uyumluluk matrisi; ilgili format kendi gerçek import testinde doğrulanır.
 
 **Status:** ready-for-agent
 
@@ -13,5 +13,6 @@
 
 - [ ] Godot 4’te harf kodu, hücre, genişlik ve aralıklar doğru görünür; i ve m farklı genişliktedir, satır uzunluğu önizlemeyle aynıdır.
 - [ ] Görev eşyaları metnindeki eksik Türkçe glifler tamamlanır. BMFont motor import'unda harf kodu, hücre ve aralık doğru okunur; satır uzunluğu yerel önizlemeyle eşleşir.
+- [ ] Godot’ta ASCII+Türkçe glif kapsamı ve örnek metinlerin ölçüsü yerel önizlemeyle aynı; eksik/çakışan harf görünür.
 
 [Phase Specification](../spec.md)

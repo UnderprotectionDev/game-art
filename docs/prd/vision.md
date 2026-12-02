@@ -30,7 +30,7 @@ Pixel art ve sprite ile sınırlı değildir; tüm 2D oyun görsellerini kapsar:
 
 ## Yapay zekâ
 
-- Kullanıcı kendi ChatGPT hesabıyla Codex CLI üzerinden bağlanır.
+- Kullanıcı, ürün kullanımı izinli olduğu doğrulandıktan sonra kendi ChatGPT hesabıyla yerel Codex App-server (stdio) üzerinden bağlanır. Codex kurulumu/oturumu CLI üzerinden tanılanır.
 - Görseller GPT Image ile üretilir.
 - GameArtCraft'ın kendi AI aboneliği veya kredi sistemi yoktur.
 

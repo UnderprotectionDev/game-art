@@ -2,8 +2,6 @@
 
 Uygulama görselin piksel ölçüsünü okur ve bir görsel pikselini bir çizim yüzeyi pikseliyle gösterir; teslim PNG'leri gerçek ölçüleriyle yeniden açılır.
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 ## Alt Fazlar
 
 ### Düzenlemede 1:1 Görünüm

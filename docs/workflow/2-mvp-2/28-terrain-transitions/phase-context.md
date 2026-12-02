@@ -18,6 +18,10 @@ Ayrı geçiş setleri ortak taban tile ile uyumlu birleşir.
 
 Aynı yolda değişen tile'dan sonra yalnız bağlı atlas eski görünür ve yeniden hazırlamayı kullanıcı başlatır.
 
+## Uygulama kuralları
+
+İki gerçek kaynak için yerel köşe tabanlı terrain geçişi hazırlanır: 4 köşenin 16 bit durumu ve iki merkez seçeneği ile 32 tile örnek profili. Kenarda sıfırlanan merkez ağırlığı ve aynı köşe/kenar örnekleri ortak kenar eşitliğini sağlar. Genel biome/tile biçimleri ayrı değerlendirilir; 32 tile bütün haritaların zorunlu sayısı değildir. Uyumlu yatay/dikey tile çiftleri RGBA karşılaştırılır; gerçek Godot TileSet terrain connect fırçasıyla geçiş doğrulanır. Kaynak değişince etkilenen atlas işaretlenir ve kullanıcı yeniden teslim eder; atlas kimlikleri ve diğer map hücreleri korunur. Boş zemin ve başka biome ayrı profil.
+
 ## Tamamlanma Ölçütleri
 
 - Çim–toprak ve taş–kar atlasları hazırlanır; aynı yoldaki çim değiştirilip proje açıldığında yalnız çim–toprak eski görünür. Kullanıcı güncel atlası üretip dikişi önizler.

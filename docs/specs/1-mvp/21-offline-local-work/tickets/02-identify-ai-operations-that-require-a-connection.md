@@ -10,8 +10,6 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
 - [ ] AI gerektiren işlemler bağlantı yokken kullanılamaz olarak bildirilir.
 - [ ] Bağlantı yokken AI işlemi denendiğinde iş günlüğüne gönderim yazılmaz; galeri ve yerel araçlar etkin kalır.
 

@@ -16,4 +16,4 @@ GameArtCraft, 2D oyun geliştiricileri için AI destekli, local-first bir masaü
 
 ## Geliştirme durumu
 
-Depoda şu anda ürün ve mimari belgeleri bulunuyor. PRD 0 geçiş koşulları doğrulanmadan MVP geliştirmesi başlamaz. Hedef depo ağacı MVP ile kabul edilmiş MVP 2 sınırlarını gösterir; tüm paketler, modüller ve bağımlılıklar başlangıçta oluşturulmaz.
+Depoda ürün ve mimari belgeleri bulunuyor. PRD 0 teknik spike tamamlandı; tercih edilen yol yerel Codex App-server. Ürün kullanım izni belirsiz (No-Go), MVP başlamadı. [Sonuçlar](docs/prd/0-ai-access.md). Hedef depo ağacı MVP ile kabul edilmiş MVP 2 sınırlarını gösterir; tüm paketler, modüller ve bağımlılıklar başlangıçta oluşturulmaz.

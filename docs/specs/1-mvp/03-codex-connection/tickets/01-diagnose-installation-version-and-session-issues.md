@@ -8,9 +8,11 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
-- [ ] Kurulu değil, eski sürüm, API anahtarlı oturum ve süresi dolmuş giriş durumlarının her biri uygulanabilir mesajla ayrılır.
+- [ ] Kurulu değil, uyumsuz sürüm/protokol, API anahtarlı oturum ve süresi dolmuş giriş durumlarının her biri uygulanabilir mesajla ayrılır.
 - [ ] Gerçek Mac’te Finder ve Dock açılışında CLI konumu bulunabilir veya seçilebilir.
+- [ ] App-server başlatma/initialize hatası ile eksik binary, uyumsuz sürüm/protokol ve oturum türü ayrı durumlar olarak gösterilir.
+- [ ] Beklenmeyen veya desteklenmeyen protokol sürümü, başarısız initialize ve kapanan alt süreçte üretim gönderilmez; kullanıcı uygulanabilir yönlendirme görür.
+- [ ] Sahte anahtar ortam değişkeniyle başlatılan testte alt süreç API anahtarıyla oturum açmaz; auth verisi iş günlüğüne yazılmaz.
+- [ ] Uygulama sırasında güncel kararlı binary ve belgelenmiş protokol seçilir, seçimin gerekçesi ve kullanılan şema fixture’ları saklanır; desteklenen ve uyumsuz protokol testleri aynı güncel sözleşmeye göre yapılır. Sabit tarihi sürüm eşiği yoktur. Paket kabulüne karar ertelenmez.
 
 [Phase Specification](../spec.md)

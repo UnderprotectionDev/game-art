@@ -9,9 +9,9 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
 - [ ] Görsel ve yanındaki sürümlü üretim kaydı Finder'da proje klasöründe görünür ve klasörle taşınabilir.
 - [ ] Proje kapatılıp açıldıktan sonra görsel ve üretim kaydı aynı yerde bulunur.
+- [ ] Kayıtta gerçek source SHA, sürüm, girdi ve artifact/turn ayrımı yeniden açıldığında korunur.
+- [ ] Kayıt sözleşmesinin AI ve yerel türleriyle taşınabilir JSON roundtrip sınanır; bilinmeyen referans/ayar açıkça doğrulanamadı, geçersiz kayıt reddedilir. Turn ve görsel durumu ayrı, Source/çıktı hash’i ve soy ilişkisi korunur.
 
 [Phase Specification](../spec.md)

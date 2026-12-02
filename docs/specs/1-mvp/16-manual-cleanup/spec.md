@@ -15,8 +15,6 @@ Kullanıcı silgiyle kalıntıları temizler ve adımlarını geri alabilir.
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Silgi ve geri alma açık düzenleme üzerinde çalışır. Kaynak ve onaylı revizyon korunur.
 
 ## Testing Decisions
@@ -42,7 +40,6 @@ Aynı kenar pikseli silmeden önce, silme sonrasında ve geri alındığında in
 
 - [Phase Context](../../../workflow/1-mvp/16-manual-cleanup/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

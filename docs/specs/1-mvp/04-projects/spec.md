@@ -16,8 +16,6 @@ Kullanıcı bir projeyi kendi seçtiği klasörde gerçek dosyalarla oluşturur,
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Kalıcılıkta manifest, görseller ve sürümlü JSON proje dosyalarında tutulur. Proje kataloğu ve kalıcı iş günlüğü ayrı SQLite dosyalarıdır; veri sahipliği ve şema geçişlerinde Rust çekirdeği yetkilidir. Proje klasörü başka cihaza taşındığında cihazdaki eski bekleyen işler yeniden başlatılmaz.
 
 ### Create a Project in a Selected Folder
@@ -61,7 +59,6 @@ Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değ
 
 - [Phase Context](../../../workflow/1-mvp/04-projects/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

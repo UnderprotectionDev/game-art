@@ -19,6 +19,10 @@ Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır
 
 Recipe Run içindeki geçerli ara dosyalar yeniden kullanılır. Girdi değişikliği yalnız etkilenen adımları geçersiz kılar.
 
+### Uygulama kuralları
+
+Tamamlanmış adımın kaydedilmiş artifact SHA’sı, girdileri ve işleme sürümü eşleştiğinde aynı artifact tekrar kullanılır, AI çağrısı yok. Belirsiz turn veya bozuk/eksik artifact açık durum ve kullanıcı kararı ister; sessizce yeniden üretilmez. Yeni varyant yeni Generation Job, yerel tarif tekrarı ayrı işlem.
+
 ## Testing Decisions
 
 Paketleme hatasından sonra projeyi yeniden aç ve başarılı teslimi önceki dosya ve AI günlüğüyle karşılaştır.

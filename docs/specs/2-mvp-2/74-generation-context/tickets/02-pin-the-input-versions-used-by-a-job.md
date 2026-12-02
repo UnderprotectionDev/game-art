@@ -13,5 +13,6 @@
 
 - [ ] Kaynak aynı yolda değişse de kayıtta o günkü sürüm görünür ve yeni işte eski veya güncel sürüm seçilebilir.
 - [ ] Seçili referans sürümleri ve kurallar gerçek Codex girdisi ve kaydıyla karşılaştırılır. Çıkarılan kural ve bağlanmayan hikâye notu gönderilmez; aynı yolda değişen görselden eski veya güncel sürüm sonradan seçilebilir.
+- [ ] Kullanılan referansların hash’leri ve gerçek araç bildirimleri eşleşir; eksik/gönderilmemiş girdi açıkça ayrılır.
 
 [Phase Specification](../spec.md)

@@ -18,9 +18,7 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Acceptance Record](../../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
-
-- [ ] E2E (1. Açılış): Sahte sağlayıcıyla Codex kurulu, sürüm yeterli ve oturum yok durumları sırayla gösterilir; girişten sonra oturum açık ve görsel aracı kullanılabilir görünür.
+- [ ] E2E (1. Açılış): Sahte sağlayıcıyla Codex kurulu, protokol uyumlu ve oturum yok durumları sırayla gösterilir; girişten sonra oturum açık ve görsel aracı kullanılabilir görünür.
 - [ ] E2E (2. Proje): “Ormancı Platformer” projesi seçilen `art` klasöründe oluşturulur.
 - [ ] E2E (3. Stil): “Alevli” profili 16 renklik kilitli paletle oluşturulur; bir üretim profille, bir üretim stil kapalıyken yapılır ve kapalı üretime profil kuralı veya palet uygulanmaz.
 - [ ] E2E (4. İlk karakter): 32×32 ve 4 adaylı işte bir aday hata verir, üçü korunur ve yalnız eksik aday yeniden üretilir; “grid belirsiz” adayın piksel ölçüsü elle ayarlanır ve karşılaştırma boyunca yeni AI işi açılmaz.
@@ -36,5 +34,10 @@
 - [ ] Başarı ölçütleri: PRD 1’deki altı ölçüt yerel iş kayıtları ve gözlemle ölçülüp kaydedilir; bu değerler geçme şartı değildir, hedef değerler ilk denemelerden sonra belirlenir. Aynı işte başarısız aday sırasının yeni Generation Attempt’i yeni ilk iş sayılmaz fakat istek sayısına dahildir; saf yerel içe aktarım AI asset’i sayısına dahil edilmez; sağlayıcı bekleme süresi etkin yerel düzeltme süresine girmez; boş ölçüm kümesinde oran raporlanmaz.
 - [ ] MVP 2’ye geçiş kararı geçildi/geçilemedi sonucu, E2E ve manuel kanıtların bağlantıları ve açık sorunlarla kaydedilir.
 - [ ] Klasör açma, aday seçme ve işi iptal etme yalnız klavyeyle tamamlanır. UI değişikliklerinde ci.yml / accessibility odak ve klavye davranışını denetler.
+- [ ] Gerçek izinli App-server oturumunda kurulum/protokol ve hesap türü tanısı, dört ayrı Candidate Slot, tek referans ve prompt edit gerçek item/turn olayları üzerinden gözlenir. Görsel araç final PNG dosya SHA/ölçüsü doğrulanır; native kalite/size/mask/partial/seed kullanılabilir gösterilmez ve gönderilmez. Gerçek kullanım kotası yapay hata üretmek için tüketilmez.
+- [ ] Paketlenmiş uygulamada sahte sağlayıcıyla PNG hazır ancak terminal olay gelmeyen senaryo, bozuk PNG ve yinelenmiş bildirim sınanır. Korunan artifact hash’i yeniden açınca aynı; başarısız/sonucu belirsiz deneme otomatik gönderilmez, yanlış tam başarı görünmez.
+- [ ] Yerel 16×16, 32×32, 64×64 ve 128×128 PNG hedefleri ile HD 2048×2048/3840×2160 ölçüleri kaynak ölçüsünden bağımsız doğrulanır. Hedef pixel art oranı/grid/palet ve alfa elle onaylanır; HD’de grid/palet uygulanmaz.
+- [ ] Kayıtlı iksir kaynağı, aynı seçim/maske, açık renk eşlemesi ve algoritma sürümü ile bağlantısız iki seed’siz işlem eşit RGBA verir; seçim dışı ve alfa korunur, AI çağrısı yoktur. Ayrı isteğe bağlı malzeme varyasyonu örneğinde aynı seed tekrarı eşit RGBA verir; farklı seed kaynağı değiştirmez.
+- [ ] Godot PNG açma testinde o gün projeye uygun kararlı Godot 4 sürümü seçilip tam sürüm ve import sonucu kaydedilir; bütün Godot 4 sürümleri destekleniyor iddiası yoktur.
 
 [Phase Specification](../spec.md)

@@ -15,9 +15,11 @@ Kullanıcı onaylı görseli yazılı bir istekle AI'a düzenletir; sonuç onayl
 
 ## Implementation Decisions
 
-Bu yetenek MVP kapsamındadır; PRD 0 geçiş koşulları olumlu sonuçlanmadan geliştirilmez.
-
 Düzenleme onaylı Revision’dan başlar. AI sonucu onay bekleyen yeni bir Candidate olarak kaydedilir.
+
+### Uygulama kuralları
+
+App-server referanslı tam görsel düzenlemesi doğrulandı. Kaynak korunur, seçim dışı eşitliği native AI’dan beklenmez; MVP 2 yerel maske ayrı işlem.
 
 ## Testing Decisions
 
@@ -41,7 +43,6 @@ Kılıç rengi değiştirildikten sonra yeni aday, önceki revizyon ve mevcut te
 
 - [Phase Context](../../../workflow/1-mvp/19-ai-prompt-edit/phase-context.md)
 - [Product Requirements](../../../prd/1-mvp.md)
-- MVP geliştirmesi ancak PRD 0 teknik geçiş ölçütlerinin tümü karşılandığında ve kullanım koşulları değerlendirmesi olumlu olduğunda başlar. Olumsuz veya belirsiz sonuçta MVP bekler ve B planı değerlendirilir. [Stage Decision](../../0-ai-access/01-ai-access-validation/tickets/06-record-the-mvp-go-or-no-go-decision.md)
 
 ### Local Tickets
 

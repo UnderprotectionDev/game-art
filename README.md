@@ -16,4 +16,32 @@ GameArtCraft, 2D oyun geliştiricileri için AI destekli, local-first bir masaü
 
 ## Geliştirme durumu
 
-Proje başlangıç kurulumu aşamasında. [Başlangıç kurulum envanteri](docs/tech-stack.md#başlangıç-kurulum-envanteri) ve hedef depo ağacı hazır. Ürün modülleri ilgili MVP teslim diliminde oluşturulur.
+Sağlayıcıdan bağımsız Desktop Walking Skeleton ve [başlangıç kurulum envanteri](docs/tech-stack.md#başlangıç-kurulum-envanteri) yerelde hazırlandı. [Doğrulama kaydı ve açık CI kontrolleri](docs/references/bootstrap-validation.md). Gerçek Codex bağlantısı, MVP ürün özellikleri ve dağıtım AI kullanım izni kapısına bağlıdır.
+
+## Yerel geliştirme
+
+Node 24.23.0, Bun 1.4.5, rustup ve Xcode Command Line Tools gerekir. Rust toolchain ve bileşenleri `rust-toolchain.toml` ile sabittir. Bağımsız CLI sürümleri: cargo-deny 0.22.2, cargo-llvm-cov 0.9.2, actionlint 1.7.12, zizmor 1.33.1, FFmpeg/ffprobe 9.1 (macOS ortamında kurulu). Yeni makinede aynı sürümleri resmi dağıtımlarından kur.
+
+```sh
+bun install --frozen-lockfile
+bun run electron:install
+bun run browser:install
+bun run build:native
+bun --filter @gameartcraft/desktop dev
+```
+
+Electron-hosted bir terminal `ELECTRON_RUN_AS_NODE=1` ayarlıyorsa dev komutunu `env -u ELECTRON_RUN_AS_NODE bun --filter @gameartcraft/desktop dev` olarak çalıştır.
+
+```sh
+bun run verify
+bun run knip
+bun run build:web
+bun run build:storybook
+bun run storybook
+bun run test:storybook
+bun run test:web
+bun run package:smoke
+bun run test:packaged
+```
+
+`package:smoke` yalnız yerel imzasız macOS test artefaktı üretir; yayın yapmaz. Audit, coverage, React Doctor, Fallow, Size Limit, Lighthouse ve workflow lint komutları kök manifestte bulunur. İlk audit bulguları scoped kararlı sürüm override’ları ve node-gyp uyumluluk patch’iyle çözüldü. Audit kontrolü zorunlu kalır; upstream güvenlik sürümü geldiğinde geçici override ve patch birlikte kaldırılır.

@@ -1,0 +1,20 @@
+appId: com.gameartcraft.desktop
+productName: GameArtCraft
+asar: true
+npmRebuild: false
+files:
+  - out/**
+  - package.json
+  # All JS runtime dependencies are bundled by electron-vite. Keep preinstalled
+  # registry, tooling and native sources out of the smoke artefact.
+  - "!**/node_modules/**"
+extraResources:
+  - from: ../../crates/node
+    to: native
+    filter:
+      - "gameartcraft-native.darwin-${arch}.node"
+mac:
+  identity: null
+  target: dir
+  category: public.app-category.developer-tools
+publish: null

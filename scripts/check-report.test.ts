@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -50,7 +59,10 @@ const messages = (markdown: string, uiText?: string) =>
 describe("checkReport", () => {
   test("accepts a report that follows the contract", () => {
     expect(
-      check(valid, "<Button>Create Project</Button> <Label>Project Name</Label>")
+      check(
+        valid,
+        "<Button>Create Project</Button> <Label>Project Name</Label>"
+      )
     ).toEqual([]);
   });
 
@@ -104,7 +116,9 @@ describe("checkReport", () => {
     expect(messages(partial)).toContain(
       "Kısmi teslimde en az bir açık kabul kutusu olmalı."
     );
-    expect(check(partial + "\n---\n\n## Açık kalanlar\n\n- [ ] PNG içe aktarılır.\n")).toEqual([]);
+    expect(
+      check(partial + "\n---\n\n## Açık kalanlar\n\n- [ ] PNG içe aktarılır.\n")
+    ).toEqual([]);
   });
 
   test("allows deployment instructions for completed deliveries and ignores fenced boxes", () => {
@@ -140,7 +154,10 @@ describe("checkReport", () => {
 
   test("requires step blocks to align with the item text", () => {
     const flush = valid
-      .replace("   ```text\n   Sample Project\n   ```", "```text\nSample Project\n```")
+      .replace(
+        "   ```text\n   Sample Project\n   ```",
+        "```text\nSample Project\n```"
+      )
       .replace(
         "   > **Görmelisin**\n   >\n   > - ",
         "> **Görmelisin**\n>\n> - "
@@ -195,12 +212,17 @@ describe("checkReport", () => {
   });
 
   test("checks actual links in headings and ignores literal link syntax in inline code", () => {
-    const report = valid.replace(
-      "### 1. Bir proje oluştur",
-      "### 1. [Bir proje oluştur](missing.md)"
-    ).replace("**Bir PNG içe alabilirsin.**", "`[Örnek](literal.md)`");
-    expect(checkReport(report, { reportDir: "/report", exists: () => false }).map(f => f.message))
-      .toEqual(["Yerel bağlantı veya görsel yok: missing.md"]);
+    const report = valid
+      .replace(
+        "### 1. Bir proje oluştur",
+        "### 1. [Bir proje oluştur](missing.md)"
+      )
+      .replace("**Bir PNG içe alabilirsin.**", "`[Örnek](literal.md)`");
+    expect(
+      checkReport(report, { reportDir: "/report", exists: () => false }).map(
+        (f) => f.message
+      )
+    ).toEqual(["Yerel bağlantı veya görsel yok: missing.md"]);
   });
 
   test("requires result labels for all Markdown verification bullets", () => {
@@ -208,9 +230,11 @@ describe("checkReport", () => {
       "- **Integration · Geçti.** Kabul senaryosu sınandı.",
       "* **Integration.** Kabul senaryosu sınandı.\n+ **Paket.** Sınanmadı."
     );
-    expect(messages(report)).toEqual(Array(2).fill(
-      "Doğrulama maddesi `**Grup · Sonuç.**` içermeli; sonuç: Geçti / Başarısız / Atlandı / Sınanmadı / Kayıt yok"
-    ));
+    expect(messages(report)).toEqual(
+      Array(2).fill(
+        "Doğrulama maddesi `**Grup · Sonuç.**` içermeli; sonuç: Geçti / Başarısız / Atlandı / Sınanmadı / Kayıt yok"
+      )
+    );
   });
 
   test("reports missing local links but ignores web links", () => {
@@ -239,7 +263,10 @@ describe("checkReport", () => {
     ]);
     const numbered = valid.replace("**Create Project**", "**Candidate 2**");
     expect(
-      check(numbered, `<Label>Project Name</Label> <p>{\`Candidate \${number}\`}</p>`)
+      check(
+        numbered,
+        `<Label>Project Name</Label> <p>{\`Candidate \${number}\`}</p>`
+      )
     ).toEqual([]);
     expect(
       check(numbered, "<Label>Project Name</Label> <p>Candidate {number}</p>")
@@ -263,7 +290,9 @@ describe("checkReport", () => {
 describe("GameArtCraft report delivery", () => {
   test("accepts spec, ticket and non-spec headings, including Windows line endings", () => {
     for (const id of ["07", "07.01", "95.02", "Teslim"]) {
-      expect(check(valid.replace("# 07", `# ${id}`).replaceAll("\n", "\r\n"))).toEqual([]);
+      expect(
+        check(valid.replace("# 07", `# ${id}`).replaceAll("\n", "\r\n"))
+      ).toEqual([]);
     }
     expect(messages(valid.replace("# 07", "# 7"))).toContain(
       "İlk satır `# NN · Spec adı`, `# NN.NN · Ticket adı` veya `# Teslim · Görev adı` biçiminde olmalı."
@@ -285,10 +314,11 @@ describe("GameArtCraft report delivery", () => {
     );
     const opts = { reportDir: "/report", exists: () => true };
     expect(checkReport(report, opts)).toEqual([]);
-    expect(checkReport(report, { ...opts, delivery: true }).map(f => f.message))
-      .toEqual([
-        "Teslimde yerel bağlantı veya görsel mutlak yol olmalı: spec.md",
-      ]);
+    expect(
+      checkReport(report, { ...opts, delivery: true }).map((f) => f.message)
+    ).toEqual([
+      "Teslimde yerel bağlantı veya görsel mutlak yol olmalı: spec.md",
+    ]);
     const absolute = report.replace("(spec.md)", "(/repo/spec.md)");
     expect(checkReport(absolute, { ...opts, delivery: true })).toEqual([]);
   });
@@ -304,27 +334,43 @@ describe("GameArtCraft report delivery", () => {
     const cli = path.join(import.meta.dir, "check-report.ts");
     const file = path.join(dir, "implementation.md");
     const icons = path.join(dir, "icons");
-    const run = (report = file) => Bun.spawnSync([process.execPath, cli, report, "--delivery"]);
+    const run = (report = file) =>
+      Bun.spawnSync([process.execPath, cli, report, "--delivery"]);
     const expectInvalid = (message: string) => {
       const result = run();
       expect(result.exitCode).toBe(1);
       expect(result.stdout.toString()).toContain(message);
     };
-    const catalog = readFileSync(path.join(catalogDir, "README.md"), "utf-8").replaceAll("\r\n", "\n");
+    const catalog = readFileSync(
+      path.join(catalogDir, "README.md"),
+      "utf-8"
+    ).replaceAll("\r\n", "\n");
     try {
       mkdirSync(icons);
       writeFileSync(file, valid + `\n![](${catalogDir}/rust.png)\n`);
       expectInvalid("icons/");
 
-      copyFileSync(path.join(catalogDir, "rust.png"), path.join(icons, "rust.png"));
+      copyFileSync(
+        path.join(catalogDir, "rust.png"),
+        path.join(icons, "rust.png")
+      );
       writeFileSync(file, valid + `\n![](${icons}/rust.png)\n`);
       expectInvalid("ATTRIBUTION.md");
 
-      const credit = catalog.split("## Kaynak ve lisans\n")[1]?.split("\n## ")[0] ?? "";
-      const row = catalog.split("\n").find((line) => line.startsWith("| ![](rust.png)")) ?? "";
-      writeFileSync(path.join(icons, "ATTRIBUTION.md"), `# İkon atıfları\n\n## Kaynak ve lisans\n${credit}\n${row}\n`);
+      const credit =
+        catalog.split("## Kaynak ve lisans\n")[1]?.split("\n## ")[0] ?? "";
+      const row =
+        catalog
+          .split("\n")
+          .find((line) => line.startsWith("| ![](rust.png)")) ?? "";
+      writeFileSync(
+        path.join(icons, "ATTRIBUTION.md"),
+        `# İkon atıfları\n\n## Kaynak ve lisans\n${credit}\n${row}\n`
+      );
       expectInvalid("LUCIDE-LICENSE");
-      for (const name of readdirSync(catalogDir).filter((name) => name.includes("LICENSE"))) {
+      for (const name of readdirSync(catalogDir).filter((name) =>
+        name.includes("LICENSE")
+      )) {
         copyFileSync(path.join(catalogDir, name), path.join(icons, name));
       }
       expect(run().exitCode).toBe(0);
@@ -332,15 +378,26 @@ describe("GameArtCraft report delivery", () => {
       const attribution = path.join(icons, "ATTRIBUTION.md");
       writeFileSync(attribution, `## Kaynak ve lisans\n${credit}`);
       expectInvalid("ikonun katalog satırını içermeli: rust.png");
-      writeFileSync(attribution, `## Kaynak ve lisans\n${credit}\n${row}\n`.replaceAll("\n", "\r\n"));
+      writeFileSync(
+        attribution,
+        `## Kaynak ve lisans\n${credit}\n${row}\n`.replaceAll("\n", "\r\n")
+      );
       expect(run().exitCode).toBe(0);
-      copyFileSync(path.join(catalogDir, "cargo.png"), path.join(icons, "rust.png"));
+      copyFileSync(
+        path.join(catalogDir, "cargo.png"),
+        path.join(icons, "rust.png")
+      );
       expectInvalid("katalogdaki PNG ile aynı olmalı: rust.png");
-      copyFileSync(path.join(catalogDir, "rust.png"), path.join(icons, "rust.png"));
+      copyFileSync(
+        path.join(catalogDir, "rust.png"),
+        path.join(icons, "rust.png")
+      );
       expect(run().exitCode).toBe(0);
       const alternate = path.join(dir, "renamed.md");
       copyFileSync(file, alternate);
-      expect(run(alternate).stdout.toString()).toContain("adı implementation.md olmalı");
+      expect(run(alternate).stdout.toString()).toContain(
+        "adı implementation.md olmalı"
+      );
 
       writeFileSync(file, valid + `\n![Rust logo](${catalogDir}/rust.png)\n`);
       expectInvalid("alternatif metni boş olmalı");
@@ -348,7 +405,9 @@ describe("GameArtCraft report delivery", () => {
       expectInvalid("alternatif metni boş olmalı");
 
       const otherCheckout = path.join(dir, "other-checkout");
-      expect(Bun.spawnSync(["git", "init", "--quiet", otherCheckout]).exitCode).toBe(0);
+      expect(
+        Bun.spawnSync(["git", "init", "--quiet", otherCheckout]).exitCode
+      ).toBe(0);
       const otherReport = path.join(otherCheckout, "implementation.md");
       writeFileSync(otherReport, valid);
       const otherRejected = run(otherReport);
@@ -386,17 +445,32 @@ describe("GameArtCraft report delivery", () => {
       const ui = path.join(dir, "ui");
       mkdirSync(renderer);
       mkdirSync(ui);
-      writeFileSync(path.join(renderer, "project.tsx"), "<Label>Project Name</Label>");
-      writeFileSync(path.join(ui, "button.tsx"), "<Button>Create Project</Button>");
-      const run = () => Bun.spawnSync([
-        process.execPath, path.join(import.meta.dir, "check-report.ts"),
-        file, "--src", renderer, "--src", ui,
-      ]);
+      writeFileSync(
+        path.join(renderer, "project.tsx"),
+        "<Label>Project Name</Label>"
+      );
+      writeFileSync(
+        path.join(ui, "button.tsx"),
+        "<Button>Create Project</Button>"
+      );
+      const run = () =>
+        Bun.spawnSync([
+          process.execPath,
+          path.join(import.meta.dir, "check-report.ts"),
+          file,
+          "--src",
+          renderer,
+          "--src",
+          ui,
+        ]);
       writeFileSync(file, valid);
       const good = run();
       expect(good.exitCode).toBe(0);
       expect(good.stdout.toString()).toContain("0 error, 0 warning");
-      writeFileSync(file, valid + "\n---\n\n## Açık kalanlar\n\n- [ ] Paket testi geçer.\n");
+      writeFileSync(
+        file,
+        valid + "\n---\n\n## Açık kalanlar\n\n- [ ] Paket testi geçer.\n"
+      );
       const bad = run();
       expect(bad.exitCode).toBe(1);
       expect(bad.stdout.toString()).toContain("1 error");
@@ -414,7 +488,9 @@ describe("Report icon catalog", () => {
       catalog.matchAll(/^\| !\[\]\(([^)]+\.png)\)/gmu),
       (match) => match[1]
     ).sort();
-    const files = readdirSync(dir).filter((file) => file.endsWith(".png")).sort();
+    const files = readdirSync(dir)
+      .filter((file) => file.endsWith(".png"))
+      .sort();
     expect(listed).toEqual(files);
     for (const match of catalog.matchAll(/\]\(([^)]+)\)/gu)) {
       const target = match[1];

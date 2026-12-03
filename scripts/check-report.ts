@@ -1,6 +1,12 @@
 // Checks an implementation report against the mechanical rules of docs/specs/IMPLEMENTATION-REPORT.md.
 // Usage: bun scripts/check-report.ts <implementation.md> [--delivery] [--src <dir>]...
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 
 export interface Finding {
@@ -56,7 +62,8 @@ const ORDERED_ITEM = /^(?<number>\d+)\.\s/u;
 const ACCEPTANCE_BOX = /^\s*[-*+]\s+\[(?<checked>[ xX])\](?:\s|$)/u;
 const ALERT = /^\s*>\s*\[!(?<kind>\w+)\](?<rest>.*)$/u;
 const QUOTE = /^(?<indent>\s*)>\s?(?<content>.*)$/u;
-const LINK_TARGET = /(?:(?<image>!)\[(?<alt>[^\]\n]*)\]|\])\((?<target><[^>\n]+>|[^)\s]+)\)/gu;
+const LINK_TARGET =
+  /(?:(?<image>!)\[(?<alt>[^\]\n]*)\]|\])\((?<target><[^>\n]+>|[^)\s]+)\)/gu;
 const PLACEHOLDER = /(?<![!\]])\[(?<inner>[^\]\n]*)\](?![([])/gu;
 const BOLD = /\*\*(?<label>[^*]+)\*\*/gu;
 const UI_LABEL = /^[A-Za-z][\w .·'’,!?&()/-]*$/u;
@@ -113,8 +120,13 @@ const neighbour = (lines: string[], index: number, step: 1 | -1) => {
 };
 
 const localTarget = (destination: string) => {
-  const target = destination.startsWith("<") ? destination.slice(1, -1) : destination;
-  if ((!path.isAbsolute(target) && URL_SCHEME.test(target)) || target.startsWith("#")) {
+  const target = destination.startsWith("<")
+    ? destination.slice(1, -1)
+    : destination;
+  if (
+    (!path.isAbsolute(target) && URL_SCHEME.test(target)) ||
+    target.startsWith("#")
+  ) {
     return null;
   }
   let file: string;
@@ -133,7 +145,10 @@ const localTarget = (destination: string) => {
 const checkFence = (context: Context, line: string, number: number) => {
   const match = FENCE.exec(line);
   if (context.fence !== undefined) {
-    if (CLOSING_FENCE.exec(line)?.groups?.marker?.startsWith(context.fence) === true) {
+    if (
+      CLOSING_FENCE.exec(line)?.groups?.marker?.startsWith(context.fence) ===
+      true
+    ) {
       context.fence = undefined;
     }
     return true;
@@ -220,7 +235,11 @@ const checkAlert = (context: Context, line: string, number: number) => {
 };
 
 const checkStatus = (context: Context, line: string, number: number) => {
-  if (context.section !== undefined || context.status !== undefined || !line.startsWith("> **")) {
+  if (
+    context.section !== undefined ||
+    context.status !== undefined ||
+    !line.startsWith("> **")
+  ) {
     return;
   }
   context.status = line.slice(4, -2);
@@ -340,7 +359,12 @@ const checkDeliveryIcon = (
     !path.isAbsolute(file) ||
     path.dirname(canonicalPath(file)) !== iconDir
   ) {
-    report(context, number, "error", `Teslim ikonu raporun icons/ dizininde olmalı: ${target}`);
+    report(
+      context,
+      number,
+      "error",
+      `Teslim ikonu raporun icons/ dizininde olmalı: ${target}`
+    );
     return;
   }
   context.deliveryIcons.set(path.basename(file), number);
@@ -352,9 +376,15 @@ const checkLinks = (context: Context, line: string, number: number) => {
     const file = localTarget(target);
     if (context.options.delivery && match.groups?.image) {
       const alt = match.groups.alt ?? "";
-      const isCatalogIcon = file !== null && context.catalogIcons.has(path.basename(file));
+      const isCatalogIcon =
+        file !== null && context.catalogIcons.has(path.basename(file));
       if (isCatalogIcon && alt !== "") {
-        report(context, number, "error", `Rapor ikonunun alternatif metni boş olmalı: ${target}`);
+        report(
+          context,
+          number,
+          "error",
+          `Rapor ikonunun alternatif metni boş olmalı: ${target}`
+        );
       }
       if (isCatalogIcon || alt === "") {
         checkDeliveryIcon(context, file, target, number);
@@ -371,7 +401,9 @@ const checkLinks = (context: Context, line: string, number: number) => {
         `Teslimde yerel bağlantı veya görsel mutlak yol olmalı: ${target}`
       );
     }
-    if (!context.options.exists(path.resolve(context.options.reportDir, file))) {
+    if (
+      !context.options.exists(path.resolve(context.options.reportDir, file))
+    ) {
       report(
         context,
         number,
@@ -552,13 +584,21 @@ const checkDeliveryPackage = (context: Context) => {
   const relative = path.relative(repoDir, reportDir);
   const insideCurrentRepo =
     relative === "" ||
-    (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(`..${path.sep}`));
+    (!path.isAbsolute(relative) &&
+      relative !== ".." &&
+      !relative.startsWith(`..${path.sep}`));
   // A different registered worktree or independent checkout is not a temporary delivery directory.
-  const insideAnyRepo = existsSync(reportDir) &&
-    Bun.spawnSync(["git", "-C", reportDir, "rev-parse", "--is-inside-work-tree"], {
-      stdout: "pipe",
-      stderr: "pipe",
-    }).stdout.toString().trim() === "true";
+  const insideAnyRepo =
+    existsSync(reportDir) &&
+    Bun.spawnSync(
+      ["git", "-C", reportDir, "rev-parse", "--is-inside-work-tree"],
+      {
+        stdout: "pipe",
+        stderr: "pipe",
+      }
+    )
+      .stdout.toString()
+      .trim() === "true";
   if (insideCurrentRepo || insideAnyRepo) {
     report(context, 1, "error", "Teslim raporu repo dışında olmalı.");
   }
@@ -566,15 +606,27 @@ const checkDeliveryPackage = (context: Context) => {
     return;
   }
   const catalogDir = path.join(repoDir, "docs/specs/report-icons");
-  const catalog = readFileSync(path.join(catalogDir, "README.md"), "utf-8").replaceAll("\r\n", "\n");
+  const catalog = readFileSync(
+    path.join(catalogDir, "README.md"),
+    "utf-8"
+  ).replaceAll("\r\n", "\n");
   const iconDir = path.join(reportDir, "icons");
   const attributionPath = path.join(iconDir, "ATTRIBUTION.md");
-  const attribution = existsSync(attributionPath) && statSync(attributionPath).isFile()
-    ? readFileSync(attributionPath, "utf-8").replaceAll("\r\n", "\n")
-    : "";
-  const credit = catalog.split("## Kaynak ve lisans\n")[1]?.split("\n## ")[0]?.trim();
+  const attribution =
+    existsSync(attributionPath) && statSync(attributionPath).isFile()
+      ? readFileSync(attributionPath, "utf-8").replaceAll("\r\n", "\n")
+      : "";
+  const credit = catalog
+    .split("## Kaynak ve lisans\n")[1]
+    ?.split("\n## ")[0]
+    ?.trim();
   if (!attribution || !credit || !attribution.includes(credit)) {
-    report(context, 1, "error", "icons/ATTRIBUTION.md katalogdaki kaynak ve lisans bölümünü içermeli.");
+    report(
+      context,
+      1,
+      "error",
+      "icons/ATTRIBUTION.md katalogdaki kaynak ve lisans bölümünü içermeli."
+    );
   }
   const catalogLines = catalog.split("\n");
   for (const [name, number] of context.deliveryIcons) {
@@ -584,21 +636,42 @@ const checkDeliveryPackage = (context: Context) => {
       continue;
     }
     if (!attribution.includes(row)) {
-      report(context, number, "error", `icons/ATTRIBUTION.md ikonun katalog satırını içermeli: ${name}`);
+      report(
+        context,
+        number,
+        "error",
+        `icons/ATTRIBUTION.md ikonun katalog satırını içermeli: ${name}`
+      );
     }
     const copy = path.join(iconDir, name);
     if (
-      !existsSync(copy) || !statSync(copy).isFile() ||
+      !existsSync(copy) ||
+      !statSync(copy).isFile() ||
       !readFileSync(copy).equals(readFileSync(path.join(catalogDir, name)))
     ) {
-      report(context, number, "error", `Teslim ikonu katalogdaki PNG ile aynı olmalı: ${name}`);
+      report(
+        context,
+        number,
+        "error",
+        `Teslim ikonu katalogdaki PNG ile aynı olmalı: ${name}`
+      );
     }
   }
-  for (const name of readdirSync(catalogDir).filter((file) => file.includes("LICENSE"))) {
+  for (const name of readdirSync(catalogDir).filter((file) =>
+    file.includes("LICENSE")
+  )) {
     const copy = path.join(iconDir, name);
-    if (!existsSync(copy) || !statSync(copy).isFile() ||
-        !readFileSync(copy).equals(readFileSync(path.join(catalogDir, name)))) {
-      report(context, 1, "error", `İkon lisansı eksik veya değiştirilmiş: icons/${name}`);
+    if (
+      !existsSync(copy) ||
+      !statSync(copy).isFile() ||
+      !readFileSync(copy).equals(readFileSync(path.join(catalogDir, name)))
+    ) {
+      report(
+        context,
+        1,
+        "error",
+        `İkon lisansı eksik veya değiştirilmiş: icons/${name}`
+      );
     }
   }
 };
@@ -622,8 +695,9 @@ export const checkReport = (markdown: string, options: CheckOptions) => {
     deliveryIcons: new Map(),
     catalogIcons: new Set(
       options.delivery
-        ? readdirSync(path.join(import.meta.dir, "../docs/specs/report-icons"))
-            .filter((file) => file.endsWith(".png"))
+        ? readdirSync(
+            path.join(import.meta.dir, "../docs/specs/report-icons")
+          ).filter((file) => file.endsWith(".png"))
         : []
     ),
   };
@@ -657,7 +731,12 @@ export const checkReport = (markdown: string, options: CheckOptions) => {
     );
   }
   if (context.status === PARTIAL_STATUS && !context.openAcceptanceBox) {
-    report(context, 1, "error", "Kısmi teslimde en az bir açık kabul kutusu olmalı.");
+    report(
+      context,
+      1,
+      "error",
+      "Kısmi teslimde en az bir açık kabul kutusu olmalı."
+    );
   }
   for (const required of REQUIRED_SECTIONS) {
     if (!context.seenSections.has(required)) {
@@ -703,7 +782,13 @@ const run = ([file, ...rest]: string[]) => {
       continue;
     }
     const dir = rest[i + 1];
-    if (rest[i] !== "--src" || !dir || dir.startsWith("--") || !existsSync(dir) || !statSync(dir).isDirectory()) {
+    if (
+      rest[i] !== "--src" ||
+      !dir ||
+      dir.startsWith("--") ||
+      !existsSync(dir) ||
+      !statSync(dir).isDirectory()
+    ) {
       throw new Error("--src requires an existing source directory");
     }
     roots.push(dir);
@@ -715,7 +800,9 @@ const run = ([file, ...rest]: string[]) => {
     "packages/ui/src",
   ];
   const sources = (
-    roots.length ? roots : defaultRoots.map((dir) => path.join(import.meta.dir, "..", dir))
+    roots.length
+      ? roots
+      : defaultRoots.map((dir) => path.join(import.meta.dir, "..", dir))
   ).filter((dir) => existsSync(dir) && statSync(dir).isDirectory());
   const findings = checkReport(readFileSync(file, "utf-8"), {
     reportDir: path.dirname(canonicalPath(file)),
@@ -724,7 +811,11 @@ const run = ([file, ...rest]: string[]) => {
     uiText: sources.length ? sources.map(readUiText).join("\n") : undefined,
   });
   if (delivery && path.basename(file) !== "implementation.md") {
-    findings.push({ line: 1, level: "error", message: "Teslim dosyasının adı implementation.md olmalı." });
+    findings.push({
+      line: 1,
+      level: "error",
+      message: "Teslim dosyasının adı implementation.md olmalı.",
+    });
   }
   for (const finding of findings) {
     process.stdout.write(
@@ -742,7 +833,9 @@ if (import.meta.main) {
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n${USAGE}\n`);
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n${USAGE}\n`
+    );
     process.exitCode = 2;
   }
 }

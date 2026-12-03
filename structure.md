@@ -240,6 +240,8 @@
 │       │   ├── components/
 │       │   └── styles/
 │       └── package.json
+├── patches/
+│   └── node-gyp@12.4.0.patch
 ├── scripts/
 │   ├── check-report.ts
 │   └── check-report.test.ts
@@ -259,8 +261,8 @@
 ├── README.md
 ├── rust-toolchain.toml
 ├── knip.json
-├── .oxlintrc.json
-├── .oxfmtrc.json
+├── oxlint.config.mjs
+├── oxfmt.config.mjs
 ├── vitest.config.ts
 └── structure.md
 ```

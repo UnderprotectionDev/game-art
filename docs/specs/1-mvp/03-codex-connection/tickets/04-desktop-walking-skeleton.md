@@ -8,10 +8,12 @@
 
 **Status:** ready-for-agent
 
-- [ ] Paketlenmiş (imzasız) uygulama açıldığında pencerede çekirdekten oRPC ile dönen uygulama ve çekirdek sürümü görünür.
-- [ ] Native eklenti ASAR arşivinin dışından yüklenir; renderer'da Node erişimi yoktur ve preload yalnız port aktarımını sunar.
-- [ ] İşçi süreci zorla sonlandırıldığında ana süreç işçiyi yeniden başlatır ve sonraki sürüm isteği başarılı döner.
-- [ ] `verify` komutu dosya değiştirmeden biçim, lint, tip ve hızlı test sonuçlarını bildirir; biçimi bozuk bir dosyada başarısız olur.
+- [x] Paketlenmiş (imzasız) uygulama açıldığında pencerede çekirdekten oRPC ile dönen uygulama ve çekirdek sürümü görünür.
+- [x] Native eklenti ASAR arşivinin dışından yüklenir; renderer'da Node erişimi yoktur ve preload yalnız port aktarımını sunar.
+- [x] İşçi süreci zorla sonlandırıldığında ana süreç işçiyi yeniden başlatır ve sonraki sürüm isteği başarılı döner.
+- [x] `verify` komutu dosya değiştirmeden biçim, lint, tip ve hızlı test sonuçlarını bildirir; biçimi bozuk bir dosyada başarısız olur.
 - [ ] Ana CI her PR’da frozen lockfile kurulumu, TypeScript ve Rust kalite kontrolleri ile testleri çalıştırır. Paket duman testi native bağımlılık, Electron, paketleme veya süreç köprüsü değiştiğinde ve yayın öncesinde çalışır. Zorunlu bir kontrol başarısızsa birleşim kontrolü de başarısız olur.
+
+**Yerel doğrulama (3 Aralık 2026):** İmzasız macOS arm64 .app gerçek Electron/Playwright smoke testini geçti; native eklenti ASAR dışında, renderer Node globals yok, SIGKILL sonrası yeni worker ile sürüm isteği başarılı. `bun run verify` geçti ve kaynak özeti değişmedi; kasıtlı bozuk TS dosyası ile başarısızlık doğrulandı. Ana CI ve ci-pass yapılandırıldı, actionlint/zizmor geçti; hosted CI ve branch protection henüz sınanmadı. İlk Bun Audit bulguları scoped tar/minimatch override ve node-gyp uyumluluk patch'i ile çözüldü (tam audit 0 bulgu); hosted CI ilk çalışması beklenirken son kabul kutusu açık. Gerçek AI bağlantısı, MVP ürün davranışı ve yayın yok. [Kurulum doğrulama kaydı](../../../../references/bootstrap-validation.md).
 
 [Phase Specification](../spec.md)

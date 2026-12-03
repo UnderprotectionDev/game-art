@@ -83,3 +83,5 @@ UI registry dosyaları public component girişleridir; hook/lib girdileri de reg
 - actionlint 1.7.12 Go tabanlı olduğundan taiki-e'nin Cargo fallback'i uygun değil. CI, upstream Linux amd64 release ikilisini sabit SHA-256 ile doğrulayıp kurar; cargo-deny ve zizmor sürümleri değişmez.
 - Lighthouse, Ubuntu runner'daki Playwright Chromium sandbox başlatma hatası nedeniyle Ubuntu 24.04 imajının kurulu kararlı Google Chrome ikilisini kullanır. Ölçümde tarayıcı sürümü loglanır; sandbox kapatılmaz. Playwright testleri kendi kilitli Chromium sürümünü kullanmaya devam eder.
 - CodeQL ilk kurulum bot yorumu bilgilendiricidir; JavaScript/TypeScript analizi ilk koşuda geçti. Hosted CI sonuçları güncel commit'te yeniden doğrulanacak.
+
+- Fallow hosted ilk raporu 21 kod bulgusu, 1 clone group ve 10 health bulgusu üretti. Tech Stack gereği Fallow mevcut aşamada rapor-only; native GitHub job-summary formatı bulguları saklamadan yayınlar ve analyzer parse hataları başarısız kalır. Knip ve ana ci-pass kontrolleri zorunlu kalır.

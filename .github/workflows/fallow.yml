@@ -30,4 +30,5 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.5-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
-      - run: bun run fallow
+      - name: Publish advisory Fallow findings
+        run: bun run fallow --format github-summary --fail-on-parse-error >> "$GITHUB_STEP_SUMMARY"

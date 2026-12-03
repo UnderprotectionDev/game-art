@@ -8,6 +8,34 @@ export default defineConfig({
   plugins: [
     storybookTest({ configDir: path.join(import.meta.dirname, ".storybook") }),
   ],
+  // Prebundle the catalog's static story imports before the browser starts.
+  // Lazy dependency discovery reloads active Vitest browser sessions.
+  optimizeDeps: {
+    entries: ["src/components/*.stories.tsx"],
+    include: [
+      "@base-ui/react",
+      "@base-ui/react/accordion",
+      "@base-ui/react/alert-dialog",
+      "@base-ui/react/checkbox",
+      "@base-ui/react/dialog",
+      "@base-ui/react/input",
+      "@base-ui/react/menu",
+      "@base-ui/react/menubar",
+      "@base-ui/react/merge-props",
+      "@base-ui/react/navigation-menu",
+      "@base-ui/react/separator",
+      "@base-ui/react/tooltip",
+      "@base-ui/react/use-render",
+      "@shadcn/react/message-scroller",
+      "@shadcn/react/questionnaire",
+      "@tanstack/react-form",
+      "lucide-react",
+      "recharts",
+    ],
+  },
+  resolve: {
+    dedupe: ["react", "react-dom", "@tanstack/react-store", "@tanstack/store"],
+  },
   test: {
     name: "storybook",
     browser: {

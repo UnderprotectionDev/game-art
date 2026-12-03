@@ -16,3 +16,6 @@ test-results/
 .DS_Store
 
 .lighthouseci/
+
+# Storybook local diagnostic log
+packages/ui/debug-storybook.log

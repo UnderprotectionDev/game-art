@@ -11,6 +11,18 @@ const config: StorybookConfig = {
   framework: "@storybook/react-vite",
   viteFinal(viteConfig) {
     viteConfig.plugins = [...(viteConfig.plugins ?? []), tailwind()];
+    viteConfig.resolve = {
+      ...viteConfig.resolve,
+      dedupe: [
+        ...new Set([
+          ...(viteConfig.resolve?.dedupe ?? []),
+          "react",
+          "react-dom",
+          "@tanstack/react-store",
+          "@tanstack/store",
+        ]),
+      ],
+    };
     return viteConfig;
   },
 };

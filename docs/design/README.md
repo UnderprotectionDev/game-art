@@ -43,20 +43,20 @@ Tasarım birimi spec değil, kullanıcının yaptığı iştir. Yeni bir spec me
 
 Ortak Design System, `pages/design-system.md` altında; MVP 1 ekran dokümanları `pages/1-mvp/` altında tutulur. Her satır bir Paper sayfası (DS dört ayrı sayfa); spec numarası ekran numarası değildir. Aynı yüzeyi etkileyen ticket'lar aynı tanımı genişletir.
 
-| Sıra | Sayfa | Ekran grupları | Grup | Artboard |
-| --- | --- | --- | ---: | ---: |
-| 1 | [Design System](pages/design-system.md) | DS · Logo / Foundations / Components / Patterns | 4 DS sayfası | TBD |
-| 2 | [00 · Shared Shell](pages/1-mvp/00-shared-shell.md) | Pencere kabuğu, proje içi navigasyon, çalışma bağlamı | 3 | 10 |
-| 2 | [10 · Shared Dialogs & States](pages/1-mvp/10-shared-dialogs-and-states.md) | Kalıcılık, hata, erişim, onay ve kurtarma desenleri | 5 | 14 |
-| 3 | [01 · Projects & Import](pages/1-mvp/01-projects-and-import.md) | Proje seçimi/oluşturma/açma, PNG içe aktarma | 3 | 9 |
-| 3 | [02 · AI Connection](pages/1-mvp/02-ai-connection.md) | Yerel Codex tanısı, oturum, araç kabiliyeti | 3 | 10 |
-| 4 | [03 · Art Direction](pages/1-mvp/03-art-direction.md) | Palette, Style Profile | 2 | 6 |
-| 5 | [04 · Generation Composer](pages/1-mvp/04-generation-composer.md) | Metin, referans, AI prompt edit — tek form ailesi | 3 | 10 |
-| 5 | [05 · Jobs & Candidate Review](pages/1-mvp/05-jobs-and-candidate-review.md) | Kuyruk, slot/attempt detayları, hedef ölçüde karşılaştırma | 4 | 17 |
-| 6 | [06 · Image Editor](pages/1-mvp/06-image-editor.md) | Yerel grid, alfa, renk, silgi, boyut, ortak görsel inceleme | 6 | 24 |
-| 6 | [07 · Approval](pages/1-mvp/07-approval.md) | Yeni Asset, düzeltme Revision'ı, bağımsız Variant | 4 | 7 |
-| 7 | [08 · Library & Asset Detail](pages/1-mvp/08-library-and-asset-detail.md) | Galeri, arama, kayıt ve soy ilişkisi | 3 | 13 |
-| 8 | [09 · PNG Export](pages/1-mvp/09-png-export.md) | Revizyona bağlı PNG teslimi, doğrulama, yeniden açma | 3 | 11 |
+| Sıra | Sayfa | Ekran grupları | Grup | Artboard | Paper |
+| --- | --- | --- | ---: | ---: | --- |
+| 1 | [Design System](pages/design-system.md) | DS · Logo / Foundations / Components / Patterns | 4 DS sayfası | TBD | [Paper](https://app.paper.design/file/01M8V0XST8H6PV3H7BSVM1S3FB) |
+| 2 | [00 · Shared Shell](pages/1-mvp/00-shared-shell.md) | Pencere kabuğu, proje içi navigasyon, çalışma bağlamı | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5SRB5T1TG1A89SG5W56AH/p-1-0) |
+| 2 | [10 · Shared Dialogs & States](pages/1-mvp/10-shared-dialogs-and-states.md) | Kalıcılık, hata, erişim, onay ve kurtarma desenleri | 5 | 14 | [Paper](https://app.paper.design/file/01M8Y5VNSGEVCPV3PMEBJQYY9E/p-1-0) |
+| 3 | [01 · Projects & Import](pages/1-mvp/01-projects-and-import.md) | Proje seçimi/oluşturma/açma, PNG içe aktarma | 3 | 9 | [Paper](https://app.paper.design/file/01M8Y5TNAE7WH3Y1GT4A232885/p-1-0) |
+| 3 | [02 · AI Connection](pages/1-mvp/02-ai-connection.md) | Yerel Codex tanısı, oturum, araç kabiliyeti | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5TRVMCHXS585A2RP9V05N/p-1-0) |
+| 4 | [03 · Art Direction](pages/1-mvp/03-art-direction.md) | Palette, Style Profile | 2 | 6 | [Paper](https://app.paper.design/file/01M8Y5TW85Q6EN74NFVMFDD353/p-1-0) |
+| 5 | [04 · Generation Composer](pages/1-mvp/04-generation-composer.md) | Metin, referans, AI prompt edit — tek form ailesi | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5TZVQKM8YWNMKX2R8HFG5/p-1-0) |
+| 5 | [05 · Jobs & Candidate Review](pages/1-mvp/05-jobs-and-candidate-review.md) | Kuyruk, slot/attempt detayları, hedef ölçüde karşılaştırma | 4 | 17 | [Paper](https://app.paper.design/file/01M8Y5V35GSYN0E6VNV1BXF9Y8/p-1-0) |
+| 6 | [06 · Image Editor](pages/1-mvp/06-image-editor.md) | Yerel grid, alfa, renk, silgi, boyut, ortak görsel inceleme | 6 | 24 | [Paper](https://app.paper.design/file/01M8Y5V6ZZVMYE6ACWXEMP2DC3/p-1-0) |
+| 6 | [07 · Approval](pages/1-mvp/07-approval.md) | Yeni Asset, düzeltme Revision'ı, bağımsız Variant | 4 | 7 | [Paper](https://app.paper.design/file/01M8Y5VACTD7AVHCTCXFZ9BQJK/p-1-0) |
+| 7 | [08 · Library & Asset Detail](pages/1-mvp/08-library-and-asset-detail.md) | Galeri, arama, kayıt ve soy ilişkisi | 3 | 13 | [Paper](https://app.paper.design/file/01M8Y5VE3YSGDE3N74K13SJ61S/p-1-0) |
+| 8 | [09 · PNG Export](pages/1-mvp/09-png-export.md) | Revizyona bağlı PNG teslimi, doğrulama, yeniden açma | 3 | 11 | [Paper](https://app.paper.design/file/01M8Y5VHNK06DWCS39CFMQ3N56/p-1-0) |
 
 Toplam **39 ekran grubu, 131 önerilen artboard** (DS hariç; 1 koşullu yerel kayıt artboard’u dahil). Bu sayı Paper kararlarıyla değişebilir; ürün kapsamı değişmez.
 

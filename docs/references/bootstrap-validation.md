@@ -86,3 +86,4 @@ UI registry dosyaları public component girişleridir; hook/lib girdileri de reg
 
 - Fallow hosted ilk raporu 21 kod bulgusu, 1 clone group ve 10 health bulgusu üretti. Tech Stack gereği Fallow mevcut aşamada rapor-only; native GitHub job-summary formatı bulguları saklamadan yayınlar ve analyzer parse hataları başarısız kalır. Knip ve ana ci-pass kontrolleri zorunlu kalır.
 - İkinci hosted koşuda Windows quality, rapor denetleyici testindeki POSIX sabit yol (`/report/missing.md`) nedeniyle başarısız oldu; Windows `path.resolve` sürücü harfi ekler. Test beklentisi `path.resolve` ile platform yoluna çevrildi; uygulama davranışı değişmedi.
+- Windows quality matrisi Tech Stack kararına göre taşınabilirlik raporu olarak `continue-on-error` ile çalışır; sonucu görünür kalır, `ci-pass` kararını engellemez. Platform kapsamı Windows'u içerdiğinde bu satır kaldırılır.

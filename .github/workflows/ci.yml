@@ -49,6 +49,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
+    # Windows is an architecture-portability report until platform scope adds it
+    # (Tech Stack: ci.yml). Its result stays visible but does not block ci-pass.
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

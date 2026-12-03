@@ -1,0 +1,107 @@
+{
+  "name": "gameartcraft",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "crates/node"
+  ],
+  "type": "module",
+  "scripts": {
+    "prepare": "husky",
+    "format": "oxfmt --write -c oxfmt.config.mjs",
+    "format:check": "oxfmt --check -c oxfmt.config.mjs",
+    "lint": "oxlint --type-aware -c oxlint.config.mjs",
+    "typecheck": "bun --filter \"@gameartcraft/*\" typecheck && tsc --noEmit -p tsconfig.json",
+    "test": "vitest run && bun test scripts/check-report.test.ts",
+    "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked",
+    "build:native": "bun --filter @gameartcraft/native build",
+    "build:desktop": "bun run build:native && bun --filter @gameartcraft/desktop build",
+    "build:web": "bun --filter @gameartcraft/web build",
+    "build:storybook": "bun --filter @gameartcraft/ui build",
+    "storybook": "bun --filter @gameartcraft/ui storybook",
+    "knip": "knip",
+    "coverage": "vitest run --coverage",
+    "coverage:rust": "cargo llvm-cov -p gameartcraft-core --locked",
+    "audit": "bun audit && cargo deny check",
+    "workflow:lint": "actionlint && zizmor .github/workflows",
+    "package:smoke": "bun run build:desktop && bun --filter @gameartcraft/desktop package:smoke",
+    "test:electron": "playwright test",
+    "test:packaged": "PACKAGED_SMOKE=1 playwright test",
+    "fallow": "fallow",
+    "react-doctor": "react-doctor . --yes --no-telemetry --no-supply-chain",
+    "size-limit": "size-limit",
+    "lint-staged": "lint-staged",
+    "electron:install": "node apps/desktop/node_modules/electron/install.js",
+    "browser:install": "playwright install chromium",
+    "test:storybook": "bun --filter @gameartcraft/ui test:storybook",
+    "lighthouse": "lhci autorun --collect.staticDistDir=apps/web/dist/client --upload.target=filesystem --upload.outputDir=coverage/lighthouse",
+    "test:web": "bun --filter @gameartcraft/web test:e2e",
+    "test:packaging-deps": "vitest run scripts/packaging-dependencies.test.ts"
+  },
+  "devDependencies": {
+    "@lhci/cli": "0.16.1",
+    "@playwright/test": "1.65.1",
+    "@size-limit/file": "14.3.0",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/bun": "1.4.5",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "fallow": "3.51.0",
+    "husky": "9.1.7",
+    "jsdom": "31.0.1",
+    "knip": "6.49.0",
+    "lint-staged": "17.6.3",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "playwright": "1.65.1",
+    "react-doctor": "0.9.23",
+    "size-limit": "14.3.0",
+    "typescript": "6.0.3",
+    "ultracite": "8.3.2",
+    "vite": "8.3.5",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@electron/universal@2.0.3": {
+      "minimatch": "11.0.10"
+    },
+    "app-builder-lib@26.18.1": {
+      "tar": "8.1.0",
+      "minimatch": "11.0.10"
+    },
+    "node-gyp@12.4.0": {
+      "tar": "8.1.0"
+    }
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs,cjs}": [
+      "oxfmt -c oxfmt.config.mjs --write",
+      "oxlint -c oxlint.config.mjs --type-aware"
+    ],
+    "*.{json,css,yml,yaml}": "oxfmt -c oxfmt.config.mjs --write",
+    "*.rs": "rustfmt --edition 2024 --check"
+  },
+  "size-limit": [
+    {
+      "path": "apps/web/dist/client/assets/*.js",
+      "name": "Web JS"
+    }
+  ],
+  "engines": {
+    "bun": "1.4.5",
+    "node": "24.23.0"
+  },
+  "packageManager": "bun@1.4.5",
+  "patchedDependencies": {
+    "node-gyp@12.4.0": "patches/node-gyp@12.4.0.patch"
+  },
+  "trustedDependencies": []
+}

@@ -1,0 +1,51 @@
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { app, BrowserWindow } from "electron";
+
+import { installConnection } from "./ipc/connection";
+import { createCoreWorker } from "./workers/core-worker";
+
+const start = async () => {
+  const window = new BrowserWindow({
+    width: 700,
+    height: 440,
+    webPreferences: {
+      preload: path.join(app.getAppPath(), "out/preload/index.cjs"),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+  const url =
+    devUrl ??
+    pathToFileURL(path.join(app.getAppPath(), "out/renderer/index.html")).href;
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => {
+    event.preventDefault();
+  });
+  const worker = createCoreWorker();
+  const reconnect = installConnection(window, url, (port) => {
+    worker.connect(port);
+  });
+  worker.onRestart(reconnect);
+  app.once("before-quit", () => {
+    worker.stop();
+  });
+  app.on("window-all-closed", () => {
+    app.quit();
+  });
+  await window.loadURL(url);
+};
+// Await readiness inside an asynchronous function, not at module top level.
+const run = async () => {
+  try {
+    await app.whenReady();
+    await start();
+  } catch (error) {
+    console.error("Desktop startup failed", error);
+    app.exit(1);
+  }
+};
+void run();

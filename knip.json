@@ -1,0 +1,62 @@
+{
+  "$schema": "https://unpkg.com/knip@6.49.0/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.ts"],
+      "project": ["scripts/**/*.ts", "*.ts", "*.mjs"],
+      "ignoreBinaries": ["actionlint", "zizmor", "rustfmt"]
+    },
+    "apps/desktop": {
+      "entry": [
+        "src/main/index.ts",
+        "src/preload/index.ts",
+        "src/worker/index.ts",
+        "tests/*.ts"
+      ],
+      "project": ["src/**/*.{ts,tsx}", "tests/**/*.ts", "*.ts"],
+      "ignoreDependencies": [
+        "@orpc/tanstack-query",
+        "@tanstack/react-form",
+        "@tanstack/react-hotkeys",
+        "@tanstack/react-store",
+        "@tanstack/react-table",
+        "@tanstack/react-virtual",
+        "@tanstack/store",
+        "@xyflow/react",
+        "electron-updater",
+        "@gameartcraft/native"
+      ]
+    },
+    "apps/web": {
+      "entry": ["src/routes/*.tsx"],
+      "project": ["src/**/*.{ts,tsx}", "*.ts"]
+    },
+    "packages/ui": {
+      "entry": [
+        "src/components/*.tsx",
+        "src/lib/utils.ts",
+        "src/hooks/use-highlighted-code.ts",
+        ".storybook/*.ts",
+        "tests/*.tsx",
+        "src/lib/highlighter.tsx"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        ".storybook/*.ts",
+        "tests/*.tsx",
+        "*.ts",
+        "src/**/*.css"
+      ],
+      "ignoreDependencies": ["clsx", "tailwind-merge", "@vitejs/plugin-react"]
+    },
+    "packages/contracts": {
+      "entry": ["tests/*.ts"],
+      "project": ["src/**/*.ts", "tests/**/*.ts"],
+      "ignoreDependencies": ["@orpc/openapi", "@orpc/zod"]
+    },
+    "crates/node": {
+      "entry": [],
+      "project": []
+    }
+  }
+}

@@ -1,0 +1,182 @@
+import { createReadStream, statSync } from "node:fs";
+import type { Stats } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pipeline } from "node:stream/promises";
+
+import { describe, expect, it } from "vitest";
+
+// Resolve exactly as each consuming parent does, not from the root hoist.
+const desktop = createRequire(
+  new URL("../apps/desktop/package.json", import.meta.url)
+);
+const builder = createRequire(desktop.resolve("app-builder-lib/package.json"));
+const universal = createRequire(
+  builder.resolve("@electron/universal/package.json")
+);
+const rebuild = createRequire(builder.resolve("@electron/rebuild"));
+const gyp = createRequire(rebuild.resolve("node-gyp/package.json"));
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function resolveVersion(load: NodeJS.Require, dependency: string) {
+  const metadata: unknown = load(`${dependency}/package.json`);
+  if (!isRecord(metadata) || typeof metadata.version !== "string") {
+    throw new Error(`Missing version for ${dependency}`);
+  }
+  return metadata.version;
+}
+
+type ExtractOptions = {
+  cwd: string;
+  strip: number;
+  filter?: (name: string) => boolean;
+} & ({ file: string } | { input: AsyncIterable<unknown> });
+
+interface TarApi {
+  create: (
+    options: { cwd: string; file: string; gzip: boolean; portable: boolean },
+    files: string[]
+  ) => Promise<void>;
+  extract: (options: ExtractOptions) => Promise<void>;
+}
+
+function isTarApi(value: unknown): value is TarApi {
+  return (
+    isRecord(value) &&
+    typeof value.create === "function" &&
+    typeof value.extract === "function"
+  );
+}
+
+interface MatcherModule {
+  FileMatcher: new (
+    from: string,
+    to: string,
+    expand: (value: string) => string,
+    patterns: string[]
+  ) => {
+    createFilter: () => (file: string, stat: Stats) => boolean;
+  };
+}
+
+function isMatcherModule(value: unknown): value is MatcherModule {
+  return isRecord(value) && typeof value.FileMatcher === "function";
+}
+
+interface MinimatchModule {
+  minimatch: (
+    file: string,
+    pattern: string,
+    options: { matchBase: boolean }
+  ) => boolean;
+}
+
+function isMinimatchModule(value: unknown): value is MinimatchModule {
+  return isRecord(value) && typeof value.minimatch === "function";
+}
+
+describe("temporary package-tool security overrides", () => {
+  it("resolves each affected parent to its reviewed stable versions", () => {
+    expect(resolveVersion(builder, "tar")).toBe("8.1.0");
+    expect(resolveVersion(gyp, "tar")).toBe("8.1.0");
+    expect(resolveVersion(builder, "minimatch")).toBe("11.0.10");
+    expect(resolveVersion(universal, "minimatch")).toBe("11.0.10");
+  });
+
+  it("preserves the builder and node-gyp archive operations", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "gac-packager-"));
+    try {
+      const source = path.join(directory, "source");
+      const archive = path.join(directory, "fixture.tar.gz");
+      const output = path.join(directory, "output");
+      const streamOutput = path.join(directory, "stream-output");
+      await mkdir(source);
+      await mkdir(output);
+      await mkdir(streamOutput);
+      await writeFile(path.join(source, "sample.h"), "fixture header");
+      await writeFile(path.join(source, "sample.txt"), "fixture text");
+
+      const builderTar: unknown = builder("tar");
+      const gypTar: unknown = gyp("tar");
+      if (!isTarApi(builderTar) || !isTarApi(gypTar)) {
+        throw new Error("Missing reviewed tar API");
+      }
+      await builderTar.create(
+        { cwd: directory, file: archive, gzip: true, portable: true },
+        ["source"]
+      );
+      await builderTar.extract({ file: archive, cwd: output, strip: 1 });
+      await expect(
+        readFile(path.join(output, "sample.txt"), "utf-8")
+      ).resolves.toBe("fixture text");
+
+      // Node-gyp's patched pipeline hands the async iterable to tar's extractor.
+      await pipeline(createReadStream(archive), async (input) => {
+        await gypTar.extract({
+          input,
+          cwd: streamOutput,
+          strip: 1,
+          filter: (name) => name.endsWith(".h"),
+        });
+      });
+      await expect(
+        readFile(path.join(streamOutput, "sample.h"), "utf-8")
+      ).resolves.toBe("fixture header");
+      await expect(
+        readFile(path.join(streamOutput, "sample.txt"))
+      ).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves packaging include/exclude and universal file matching", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "gac-matcher-"));
+    try {
+      const output = path.join(directory, "out");
+      const modules = path.join(output, "node_modules");
+      const entry = path.join(output, "main.mjs");
+      const excluded = path.join(modules, "unused.js");
+      await mkdir(modules, { recursive: true });
+      await writeFile(entry, "fixture");
+      await writeFile(excluded, "fixture");
+
+      const matcherModule: unknown = builder("./out/fileMatcher.js");
+      const universalModule: unknown = universal("minimatch");
+      if (
+        !isMatcherModule(matcherModule) ||
+        !isMinimatchModule(universalModule)
+      ) {
+        throw new Error("Missing reviewed matcher API");
+      }
+      const matcher = new matcherModule.FileMatcher(
+        directory,
+        directory,
+        (value) => value,
+        ["out/**", "!**/node_modules/**"]
+      );
+      const filter = matcher.createFilter();
+      expect(filter(output, statSync(output))).toBeTruthy();
+      expect(filter(entry, statSync(entry))).toBeTruthy();
+      expect(filter(excluded, statSync(excluded))).toBeFalsy();
+
+      expect(
+        universalModule.minimatch("Resources/native/example.node", "*.node", {
+          matchBase: true,
+        })
+      ).toBeTruthy();
+      expect(
+        universalModule.minimatch("Resources/native/example.txt", "*.node", {
+          matchBase: true,
+        })
+      ).toBeFalsy();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});

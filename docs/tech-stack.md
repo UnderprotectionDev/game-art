@@ -318,7 +318,7 @@ Bu araçlar özellik geliştirilirken güncel kararlı sürüm ve gerçek teslim
 
 Kaynaklar: [React Flow manifesti](https://registry.npmjs.org/@xyflow%2freact/13.0.3) · [PixiJS manifesti](https://registry.npmjs.org/pixi.js/8.23.0) · [FFmpeg yayınları](https://ffmpeg.org/download.html) · [Godot arşivi](https://godotengine.org/download/archive/) · [MCP SDK manifesti](https://registry.npmjs.org/@modelcontextprotocol%2fsdk/1.32.2) · [App-server protokolü](https://learn.chatgpt.com/docs/app-server)
 
-### Yapılan uyumluluk denetimi ve kalan doğrulama
+### 1 Aralık 2026 ön kurulum uyumluluk denetimi (tarihsel)
 
 - Bun 1.4.4 ve resmi npm dağıtımından bütünlüğü doğrulanıp geçici dizinde çalıştırılan **Bun 1.4.5** ile seçili tüm JS/TS ve CI bağımlılıkları, üç örnek workspace ve self-contained masaüstü tanımı üzerinden `bun install --lockfile-only --ignore-scripts --linker=hoisted` kullanılarak çözüldü. Her ikisinde de 1.325 lockfile paket girdisi oluştu. Ardından frozen lockfile kontrolü başarılı oldu ve lockfile değişmedi. Proje dizinine paket kurulmadı; geçici dizinde de node_modules oluşmadı. Bu deney dependency resolution içindir; gerçek hoisting yerleşimi, native ikililer ve kurucu paketinin davranışı henüz sınanmadı.
 - Aşağıdaki npm çözümleme sonuçları, Bun seçiminden önce yapılan bağımsız sürüm uyumluluğu kontrolleridir. Üretim workspace’i tek bun.lock kullanır.
@@ -329,3 +329,82 @@ Kaynaklar: [React Flow manifesti](https://registry.npmjs.org/@xyflow%2freact/13.
 - Bazı sürümler incelemeden hemen önce yayımlandı: Ultracite 8.3.2, Oxlint 1.96.0, Oxfmt 0.81.0, Start 1.170.0 ve oRPC 1.17.3. Seçilen sürümler registry kayıtlarında kararlı ve uyumlu. İlk gerçek derleme ve sözleşme testinde regresyon görülürse ilgili paket ailesi birlikte yeniden değerlendirilir.
 - Bu sonuçlar **bağımlılık çözümlemesi ve bildirilen sürüm uyumu** kanıtıdır. Ürünün seçilen Node 24.23.0, Bun 1.4.5 ve Rust 1.100.1 ile gerçek derlemesi yapılmadı. Önceki örnek derleme Vite 8.3.5, Electron 45.5.0 ve React 19.3.1 ile çalışmıştı; o örnek yeni oRPC, Ultracite veya Table sürümlerini içermiyordu.
 - Geliştirme başladığında temiz kilitli derleme, oRPC MessagePort bağlantısı ve hata/iptal akışı, Rust addon yükleme, Store/Form/Table tekilleştirmesi, shadcn bileşenleri, TanStack Start statik üretim ve Playwright paket testi bu sürüm tabanında birlikte doğrulanır. Paket sürümleri değiştiğinde aynı kontroller tekrarlanır.
+
+### Başlangıç kurulumu ek pinleri (3 Aralık 2026)
+
+npm registry tam manifestleri kontrol edildi; aşağıdaki yeni kararlı pinler Node 24.23.0, React 19.3.1, Vite 8.3.5 ve Vitest 5.1.2 tabanıyla seçildi. Registry bağımlılıkları Base Nova bileşenlerinden elde edildi.
+
+| Paket | Tam sürüm |
+| --- | --- |
+| [@orpc/tanstack-query](https://registry.npmjs.org/@orpc/tanstack-query/1.17.3) | **1.17.3** |
+| [@shadcn/react](https://registry.npmjs.org/@shadcn/react/0.3.1) | **0.3.1** |
+| [@storybook/addon-a11y](https://registry.npmjs.org/@storybook/addon-a11y/11.0.1) | **11.0.1** |
+| [@storybook/addon-docs](https://registry.npmjs.org/@storybook/addon-docs/11.0.1) | **11.0.1** |
+| [@storybook/addon-vitest](https://registry.npmjs.org/@storybook/addon-vitest/11.0.1) | **11.0.1** |
+| [@storybook/react-vite](https://registry.npmjs.org/@storybook/react-vite/11.0.1) | **11.0.1** |
+| [@tanstack/react-hotkeys](https://registry.npmjs.org/@tanstack/react-hotkeys/0.29.7) | **0.29.7** |
+| [@tanstack/react-query](https://registry.npmjs.org/@tanstack/react-query/5.108.4) | **5.108.4** |
+| [@types/bun](https://registry.npmjs.org/@types/bun/1.4.5) | **1.4.5** |
+| [cmdk](https://registry.npmjs.org/cmdk/1.1.1) | **1.1.1** |
+| [cn](https://registry.npmjs.org/cn/0.5.2) | **0.5.2** |
+| [date-fns](https://registry.npmjs.org/date-fns/4.4.0) | **4.4.0** |
+| [electron-updater](https://registry.npmjs.org/electron-updater/6.8.11) | **6.8.11** |
+| [electron-vite](https://registry.npmjs.org/electron-vite/6.0.0) | **6.0.0** |
+| [embla-carousel-react](https://registry.npmjs.org/embla-carousel-react/8.6.0) | **8.6.0** |
+| [husky](https://registry.npmjs.org/husky/9.1.7) | **9.1.7** |
+| [input-otp](https://registry.npmjs.org/input-otp/1.5.0) | **1.5.0** |
+| [lint-staged](https://registry.npmjs.org/lint-staged/17.6.3) | **17.6.3** |
+| [lucide-react](https://registry.npmjs.org/lucide-react/1.87.0) | **1.87.0** |
+| [next-themes](https://registry.npmjs.org/next-themes/0.4.6) | **0.4.6** |
+| [react-day-picker](https://registry.npmjs.org/react-day-picker/10.0.2) | **10.0.2** |
+| [recharts](https://registry.npmjs.org/recharts/3.8.0) | **3.8.0** (registry tam pini) |
+| [react-resizable-panels](https://registry.npmjs.org/react-resizable-panels/4.27.0) | **4.27.0** |
+| [shiki](https://registry.npmjs.org/shiki/4.6.0) | **4.6.0** |
+| [sonner](https://registry.npmjs.org/sonner/2.0.8) | **2.0.8** |
+| [storybook](https://registry.npmjs.org/storybook/11.0.1) | **11.0.1** |
+| [tw-animate-css](https://registry.npmjs.org/tw-animate-css/1.4.0) | **1.4.0** |
+
+Rust ek pinleri: `tracing-appender = 0.2.5` (MSRV 1.63), `uuid = 1.29.3` (1.89), `sha2 = 0.11.3` (1.88), `thiserror = 2.0.21` (1.77), `time = 0.3.55` (1.88). Cargo registry bilgisi ile doğrulandı.
+
+CI action pinleri (resmi Git tag/commit kayıtları):
+
+| Action | Sürüm | SHA |
+| --- | --- | --- |
+| [actions/checkout](https://github.com/actions/checkout/releases/tag/v7.0.1) | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| [actions/setup-node](https://github.com/actions/setup-node/releases/tag/v7.2.0) | v7.2.0 | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` |
+| [oven-sh/setup-bun](https://github.com/oven-sh/setup-bun/releases/tag/v2.2.0) | v2.2.0 | `0c5077e51419868618aeaa5fe8019c62421857d6` |
+| [actions/cache](https://github.com/actions/cache/releases/tag/v6.1.0) | v6.1.0 | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` |
+| [Swatinem/rust-cache](https://github.com/Swatinem/rust-cache/releases/tag/v2.9.3) | v2.9.3 | `d1527c8f67ef9af357290475d4af4b0fab8f12e0` |
+| [actions/upload-artifact](https://github.com/actions/upload-artifact/releases/tag/v7.0.2) | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+| [actions/download-artifact](https://github.com/actions/download-artifact/releases/tag/v8.0.2) | v8.0.2 | `9000827ccba6bdab643e8b6fd33ac0654aef8333` |
+| [dorny/paths-filter](https://github.com/dorny/paths-filter/releases/tag/v4.0.3) | v4.0.3 | `ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d` |
+| [taiki-e/install-action](https://github.com/taiki-e/install-action/releases/tag/v2.90.12) | v2.90.12 | `43dc658ea8a4fa76c68a84c0acd17c34169b6e2a` |
+| [actions/dependency-review-action](https://github.com/actions/dependency-review-action/releases/tag/v5.0.1) | v5.0.1 | `bbc44d14a204704ccc493733616cd1e93a0321ec` |
+| [github/codeql-action](https://github.com/github/codeql-action/releases/tag/v4.39.5) | v4.39.5 | `915412ff23e8b7659517e607487dbeae018f2934` |
+
+
+### Gerçek başlangıç kurulumu — 3 Aralık 2026
+
+Ön kurulum deneyleri yukarıda tarihsel kanıt olarak korunmuştur. Tam sürüm pinleri gerçek Bun/Cargo workspace'lerine uygulandı; yeni paketlerin engine/peer manifestleri ve tüm doğrudan JS paketlerinin birlikte katı npm çözümlemesi kontrol edildi. npm lockfile yalnız geçici uyumluluk deneyi için oluşturuldu; depoda yalnız Bun ve Cargo kilit dosyaları vardır.
+
+- Electron-vite 6.0.0, Vite 8.3.5 ile gerçek main/worker ESM, tek sandbox preload CommonJS ve renderer build'i üretti. Main ve worker JS bağımlılıkları bundle'a dahil edildi; native eklenti geliştirmede native workspace'ten, macOS smoke paketinde `Contents/Resources/native` konumundan doğrudan yüklenir. Bun hoisted ve masaüstü `installConfig.hoistingLimits: "workspaces"` ile self-contained yerleşim korunur. Paket yalnız derlenmiş `out/`, manifest ve hedef mimarinin native ikilisini içerir; önceden kurulmuş ama kullanılmayan paketler, Storybook ve kaynak dosyaları smoke paketinde kopyalanmaz. Güncelleyici gerçek kullanıma açılınca bundle/paket yerleşimi yeniden sınanır.
+- Base Nova registry'nin 65 UI girdisinin tamamı ortak UI paketinde bulunur. Registry'nin boş Form girdisi TanStack Form hook ve Field bileşenleriyle uyarlanmıştır; React Hook Form kurulmadı. UI registry'sinin yeni `cn` bağımlılığı gerçek kaynaktır; onaylı `clsx` / `tailwind-merge` ayrıca önceden kurulu tutulur. Command bileşeninin registry bağımlılığı cmdk'nin dolaylı Radix paketleri vardır; ortak primitive katmanı Base UI'dır, ayrı Radix registry'si kurulmadı.
+- Ultracite 8.3.2 JS presetlerini doğrudan kullanmak için kalite yapılandırmaları `oxlint.config.mjs` ve `oxfmt.config.mjs` olarak tutulur. Type-aware lint etkindir. Registry kaynaklarının mevcut kurallara aykırı idiomları ve eski report denetleyicisi için yalnız ilgili dosya ve kurallarda geçici istisnalar vardır; yeni ürün koduna bu istisnalar uygulanmaz. Renderer tip yapılandırması ve import sınırı Node/Electron'dan ayrıdır.
+- `trustedDependencies: []` korunur. esbuild optional binary'si ve Electron'un açık binary kurulumu ile gerçek derlemeler geçti; gereksiz lifecycle script'leri açılmadı.
+- macOS arm64 imzasız smoke, frozen kurulum, web statik üretimi, Storybook browser testi ve kalite kontrolleri yerelde doğrulandı. Gerçek AI bağlantısı, imza, notarizasyon veya yayın yapılmadı.
+- İlk kurulumda Bun Audit yüksek önem dereceli bağımlılık duyuruları nedeniyle başarısızdı; mevcut electron-builder 26.18.1 ailesinin tar ^7.5.7 aralığında kararlı düzeltme yok. Sürüm ailesi incelemeden major override yapılmaz. CI'da audit zorunlu kalır. Bu bulgular aşağıdaki düzeltme kaydında ele alınır. İlk GitHub-hosted çalışma (Linux/Windows/macOS), Dependency Graph kapsaması ve branch-protection doğrulaması ayrı kabul koşullarıdır.
+
+Kurulum sahipliği, kabul kanıtları, Knip istisnaları ve kalan riskler: [Başlangıç kurulumu doğrulama kaydı](references/bootstrap-validation.md).
+
+### 3 Aralık 2026 — Bun Audit bağımlılık düzeltmesi
+
+Electron-builder 26.18.1 kararlı v26 sürümü, upstream 27 serisi hâlâ alpha. Paketleme sorumluluğu değişmez. Registry'de kararlı `tar 8.1.0` (Node >=22) ve `minimatch 11.0.10` (Node 20 veya >=22) doğrulandı. Node 24.23.0 ve Electron'un Node 24 serisi ile engine uyumlu. Electron Packager 20.3.1 ve Electron Forge 8.0.1 de kararlı alternatifler; ancak builder'ın paket/kurucu + updater sözleşmesini değiştirirler ve dağıtım kabulü henüz kapsam dışıdır. Tek bir dar bağımlılık düzeltmesi için paketleyici ailesini değiştirmeyiz.
+
+Mevcut `app-builder-lib 26.18.1` (tar 7.x, minimatch 10.x), `node-gyp 12.4.0` (tar 7.x) ve `@electron/universal 2.0.3` (minimatch 9.x) ilişkilerinde, eski ana sürümler için uygun düzeltme yoktur. Parent-specific Bun overrides ile yalnız bu ilişkiler tam kararlı sürümlere sabitlenir. Öncelikli seçim parent'ın kendi güvenlik güncellemesi geldiğinde override'ları kaldırmaktır. Bun 1.4.5 scoped override desteği lockfile'ı v3'e geçirir. Deneysel manifestte kilit çözümlemesi ve tam audit temiz. Gerçek test, tar 8'in writable extractor API'sini artık sunmadığını gösterdi; bu nedenle node-gyp 12.4.0 için Bun patch ile yalnız download pipeline'ın son adımı yeni `input` async iterable API'sine uyarlanır. SHA-256 doğrulaması, filtre, onwarn, geçici dizin ve hata akışı korunur. Patch ve override birlikte kaldırılır; `test:packaging-deps` kabulü parent'ların çözümlediği gerçek sürümleri, arşiv oluşturma, dosya/stream extract ve glob kurallarını kontrol eder. Native paketin başka hedeflerde imzalı dağıtım kabulü ayrı kalır.
+
+Kaynaklar: [electron-builder registry](https://registry.npmjs.org/electron-builder) · [tar 8.1.0 manifesti](https://registry.npmjs.org/tar/8.1.0) · [minimatch 11.0.10 manifesti](https://registry.npmjs.org/minimatch/11.0.10) · [minimatch changelog](https://github.com/isaacs/minimatch/blob/main/changelog.md) · [Bun scoped overrides](https://bun.com/docs/pm/overrides) · [Electron Packager](https://registry.npmjs.org/@electron%2fpackager/20.3.1) · [Electron Forge](https://registry.npmjs.org/@electron-forge%2fcli/8.0.1).
+
+
+**Doğrulama:** Önceki bun.lock SHA-256 45491565557b377f5aa0ded69fbd1f09ea58d76220f98b57e6642a05e8a98f5d; düzeltme sonrası cc4d6005cb886fa3fe3fdd4885e00679031dc25af42e730981ad3f795c1a6775. Temiz frozen kurulumda her parent için doğru sürüm ve Bun patch doğrulandı. Tam Bun Audit: 0 bulgu (1.225 paket). Gerçek Node 24.23.0 header indirme, SHA-256 kontrolü, paketlenmiş macOS smoke, tüm yerel CI adımları ve güvenlik kontrolü geçti. Hosted CI için draft PR çalışması ayrıca takip edilir.
+
+İlk hosted CI ortam düzeltmesi: Windows checkout için LF kuralları .gitattributes ile sabitlendi. actionlint 1.7.12, Cargo olmayan resmi Linux amd64 release ikilisinden sabit SHA-256 (8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8) ile kurulur. Lighthouse ölçüm işi Ubuntu 24.04 runner imajındaki kararlı Google Chrome ve sistem sandbox politikasıyla çalışır; sürümü loglanır. Playwright testlerinin kilitli Chromium'u değişmez. Kaynaklar: [actionlint yayını](https://github.com/rhysd/actionlint/releases/tag/v1.7.12), [Ubuntu runner imajı](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md), [Chromium AppArmor politikası](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md).

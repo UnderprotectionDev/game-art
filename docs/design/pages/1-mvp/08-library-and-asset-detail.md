@@ -1,0 +1,86 @@
+# 08 · Library & Asset Detail
+
+Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Viewer](06-image-editor.md#061--ortak-görsel-inceleme) · [Durumlar](10-shared-dialogs-and-states.md).
+
+**Yüzey sınırı:** 08.1 tek proje galerisi/arama alanıdır; aday ve onaylı Asset görünümleri ayrı veri kimlikleri taşır ama aynı galeri desenini kullanır. 08.2 seçili öğe detayı, 08.3 aynı detayın Generation Record/Lineage panelidir. 06.1 viewer, 05.2 iş bilgisi ve 09.3 export kaydı instance veya hedef bağlantı olarak kullanılır; ayrı soy ağacı uygulaması, job galerisi veya export geçmişi ekranı eklenmez.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 08.1 · Library & search | Onaylı Assets / Candidates, arama/etiket, iş geçmişi bağlantısı |
+| 08.2 · Asset / Candidate detail | Kimlik, görsel, etiket, Revision ve eylemler |
+| 08.3 · Generation Record & Lineage | AI/yerel geçmiş ve doğrulanan gerçek girdiler |
+
+## 08.1 · Library & search
+
+**Artboard’lar**
+
+- [ ] `08.1 · Library · Approved gallery · 1440`
+- [ ] `08.1 · Library · Pending candidates · 1440`
+- [ ] `08.1 · Library · Search tags filtered · 1440`
+- [ ] `08.1 · Library · Empty and no results · 1440`
+- [ ] `08.1 · Library · Rebuilding catalog offline · 1440`
+
+### İçerik ve eylemler
+
+Proje kapsamlı galeri, Approved Assets / Candidates ayrı segment önerisi, Jobs geçmişi 05'e link. Asset kartı: aktif Revision thumbnail, ad, sanat türü, gerçek ölçü, etiketler, Asset ID/aktif Revision; Candidate kartı: hazırlanan görsel (varsa), Candidate ID, köken, target/actual ve approval pending; "onaylı" listesine düşmez. Başarısız slot Candidate değil, Jobs'da kalır. Kart seçimi detail/editor'a; Generate / Import üst eylemleri. Arama alanı, etikete göre filtre ve temizle; asset etiketleri düzenlenebilir ve saklanır. Diğer filtreler (ör. art type) öneridir, Paper kararı.
+
+Boş Project → Import / Generate (AI uygunluğuna göre); filtre sonucu yok → temizle, proje boşmuş gibi gösterme. Loading / katalog rebuild / invalid record / missing media ayrımı. Katalog dosyalardan yeniden kurulabilir; geçici indeks kaybı dosya silindi demek değil. Offline açık, AI uyarısı yalnız AI eyleminde. Çok asset, uzun ad, HD thumbnail, dar pencere ve klavye kart gezinimi test çizimi.
+
+### Durumlar
+
+- Dolu/boş, candidate/approved, filtre/no results, loading/rebuild/media error; offline aynı.
+
+**İlgili ticket’lar:** [04.03](../../../specs/1-mvp/04-projects/tickets/03-close-and-reopen-a-project.md) · [13.01](../../../specs/1-mvp/13-candidate-approval/tickets/01-approve-a-new-asset.md) · [17.02](../../../specs/1-mvp/17-library/tickets/02-browse-the-project-gallery.md) · [17.03](../../../specs/1-mvp/17-library/tickets/03-search-tag-and-filter-assets.md) · [21.01](../../../specs/1-mvp/21-offline-local-work/tickets/01-complete-the-local-workflow-offline.md)
+
+## 08.2 · Asset / Candidate detail
+
+**Artboard’lar**
+
+- [ ] `08.2 · Asset · Knight active R2 · 1440`
+- [ ] `08.2 · Asset · Previous R1 · 1440`
+- [ ] `08.2 · Candidate · Imported unapproved · 1440`
+- [ ] `08.2 · Asset · Edit tags · 1440`
+
+### İçerik ve eylemler
+
+Seçili Asset adı/ID ve görüntülenen Revision (aktif / önceki), Source/Target/Actual, viewer 06.1, tags (ekle/çıkar/save), Generation Record ve lineage. A-01/R2 aktif, R1 önceki ve okunabilir; R1 açılırken gösterilen ve aktif kimlik farklı. Önceki revizyon seçicisi asgari erişim; revision silme, geri döndürme, tam tarihçe aracı MVP 2'de. Eylemler: Edit locally (düzeltme Candidate), AI Edit ([04.2](04-generation-composer.md#042--ai-prompt-edit)), Use as reference (yeni Asset üretimi), Create color variant ([06.5](06-image-editor.md#065--palette--color)), Export PNG (kesin seçili onaylı Revision), Show in Finder. E-01 varsa bağlı R1/yol bilgisi 09'la aynı; E-02 aynı yolu yeniden yazmışsa eski receipt geçmiş teslimi gösterir, mevcut dosyanın kimliği olarak sunulmaz. Bu bilgi Delivery Status yönetimi değildir.
+
+Candidate detail: Candidate ID, Source, varsa amaç/parent, hazırlanan preview; Open in Editor / Review / Approve; onaylı Asset ya da Revision yoksa alanlar gösterilmez, doğrudan Export yok. Önceki Revision ve Source korunur. Aktiflik ve AI iş durumu ayrı. Eksik Source/record ve invalid medya hata, tekrar ara/aç; mevcut diğer sonuçlar korunur.
+
+### Durumlar
+
+- Aktif/önceki Revision, onaysız Candidate, etiket düzenleme/kayıt hatası, eksik medya, AI eylemi engelli.
+
+**İlgili ticket’lar:** [06.03](../../../specs/1-mvp/06-generation/tickets/03-generate-a-candidate-from-a-reference.md) · [07.01](../../../specs/1-mvp/07-png-import/tickets/01-single-png-import.md) · [13.02](../../../specs/1-mvp/13-candidate-approval/tickets/02-approve-a-correction-as-a-revision.md) · [17.01](../../../specs/1-mvp/17-library/tickets/01-store-the-image-and-generation-record-in-the-project-folder.md) · [17.02](../../../specs/1-mvp/17-library/tickets/02-browse-the-project-gallery.md) · [17.03](../../../specs/1-mvp/17-library/tickets/03-search-tag-and-filter-assets.md) · [18.02](../../../specs/1-mvp/18-png-export/tickets/02-keep-each-export-bound-to-its-source-revision.md)
+
+## 08.3 · Generation Record & Lineage
+
+**Artboard’lar**
+
+- [ ] `08.3 · Record · AI generated asset and reference · 1440`
+- [ ] `08.3 · Record · Candidate verified turn incomplete · 1440`
+- [ ] `08.3 · Record · Local import or variant · 1440`
+- [ ] `08.3 · Record · Unknown settings or invalid record · 1440`
+
+### İçerik ve eylemler
+
+Öneri: detail inspector içinde "Generation Record" ve "Lineage" bölümleri; uzun metin/teknik alanlar açılır. Kaynak ile sonuç arasındaki ilişkiler tıklanabilir link/satır/thumbnail, tam graph editor gerekmez.
+
+| Grup | Gösterilecek içerik |
+| --- | --- |
+| Kimlik ve dosya | Şema sürümü, sonuç, Source ID, varsa Asset/Revision, proje göreli yol, source/output SHA-256, gerçek width/height, alfa, Target Size ayrı; Show image / Show record in Finder |
+| AI girdileri | J/S/Attempt, varsa thread/turn/tool ID, gerçek sağlayıcı/binary/protocol, prompt, istenen/gönderilen/doğrulanmış ayarlar ayrı; desteklenmeyen null/N/A |
+| Referans | Role, A/R veya Source kimliği, girdi SHA; hangi görselin gönderildiği ve gerçekten kullanıldığı yalnız metadata doğrulandıysa; yoksa "Not verified" |
+| Sonuç | Doğrulanmış artifact, terminal sonuç/hata ve kullanıcı onayı ayrı; Job detail linki varsa cihaz günlüğüne |
+| Yerel işlem | Source/parent, seçim/maske kimliği ve hash, işlem/parametre/algoritma sürümü, açık eşleme veya malzeme ve varsa Local Seed, output hash; importta harici origin ve korunan kopya, AI kimliği yok |
+| Soy ilişkisi | Original Source → prepared Candidate → Revision; örn. SRC-105 → C-105 → son yerel aday C-106 → A-01/R2 (düzeltme parent A-01/R1); türetildiği A/R, referanslar; A-04 blue potion A-03/R1'den, A-02 alternate pose A-01/R1 referansından; her Revision kendi kaydıyla |
+
+Ham log yerine taşınabilir kayıt. Doğrulanamayan referans/ayar başarı diye tahmin edilmez; bozuk şema veya geçersiz kayıt açık hata. Görsel ve sürümlü JSON aynı proje klasöründe taşınabilir; başka cihazın iş günlüğü mevcut olmayabilir, kayıt yine okunur. Birebir eski görsel için kayıtlı Source/Revision açılır; AI yeniden çalıştırılmaz. Yerel renk tarifini tekrar uygulama 06.5.
+
+### Durumlar
+
+- AI üretim/edit, yerel import/variant, eksik terminal, unknown metadata/invalid record; gerçek kayıt eksikse varsayım yok.
+
+**İlgili ticket’lar:** [06.02](../../../specs/1-mvp/06-generation/tickets/02-generate-multiple-candidates-from-text.md) · [06.03](../../../specs/1-mvp/06-generation/tickets/03-generate-a-candidate-from-a-reference.md) · [09.02](../../../specs/1-mvp/09-style-profile/tickets/02-select-or-disable-a-style-profile.md) · [13.03](../../../specs/1-mvp/13-candidate-approval/tickets/03-approve-an-independent-variant-as-a-separate-asset.md) · [15.02](../../../specs/1-mvp/15-palette-color-tools/tickets/02-create-a-local-color-variant.md) · [17.01](../../../specs/1-mvp/17-library/tickets/01-store-the-image-and-generation-record-in-the-project-folder.md) · [17.04](../../../specs/1-mvp/17-library/tickets/04-inspect-generation-details-and-lineage.md) · [19.01](../../../specs/1-mvp/19-ai-prompt-edit/tickets/01-prompt-based-image-editing.md)
+
+**Spec:** [17](../../../specs/1-mvp/17-library/spec.md) · [13](../../../specs/1-mvp/13-candidate-approval/spec.md) · [06](../../../specs/1-mvp/06-generation/spec.md) · [07](../../../specs/1-mvp/07-png-import/spec.md) · [15](../../../specs/1-mvp/15-palette-color-tools/spec.md) · [18](../../../specs/1-mvp/18-png-export/spec.md) · [21](../../../specs/1-mvp/21-offline-local-work/spec.md).

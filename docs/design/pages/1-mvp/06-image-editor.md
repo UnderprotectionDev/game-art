@@ -1,0 +1,161 @@
+# 06 · Image Editor
+
+Ortak: [DS](../design-system.md) · [Editor shell](00-shared-shell.md#002--editor-shell) · [Onay](07-approval.md) · [Durumlar](10-shared-dialogs-and-states.md).
+
+Grid, ölçek, gerçek boyut, arka plan, alfa eşiği, palet, renk varyantı, silgi ve HD aynı görsel düzenleme yüzeyinin araçlarıdır. Ayrı spec ekranları değildir. **06.1 tek kanonik viewer, 06.2–06.6 aynı editörün araç/inspector durumlarıdır.** Paper artboard'larında görünüm aynı canvas, kimlik başlığı, zoom ve onay çerçevesinden türetilir; Grid, Background, Palette veya Cleanup için ayrı ana navigasyon hedefi ya da baştan çizilmiş editör yok. 05.3 Candidate Review yalnız grid/ölçü ayarlarının aynı compact kontrolünü kullanır; kapsamlı düzenleme 06'da devam eder. 08.2 ve 09.2, 06.1'i salt okunur instance olarak kullanır. Araç değişirken düzenleme bağlamı (girdi Candidate/Revision, seçili Source, son geçerli sonuç ve hedef) korunur; yeni aday sonucunun kimliği girdi kimliğiyle karıştırılmaz.
+
+| Ekran grubu | Ne çizilir |
+| --- | --- |
+| 06.1 · Ortak görsel inceleme | Source/result role, gerçek ölçü, 1:1, zoom |
+| 06.2 · Pixel grid ve boyut | Grid tespiti, ayar, pad/crop, integer scale |
+| 06.3 · HD size | Kaynak ölçüsü hedef veya yerel HD resize |
+| 06.4 · Background & alpha | Chroma-key, eşik öncesi görsel, saydamlık |
+| 06.5 · Palette & color | Palette Lock, remap, renk eşleme, bağımsız varyant |
+| 06.6 · Manual cleanup | Silgi, Undo, yerel aday durumları |
+
+## 06.1 · Ortak görsel inceleme
+
+**Artboard’lar**
+
+- [ ] `06.1 · Editor · Candidate prepared 32x32 and original · 1440`
+- [ ] `06.1 · Editor · Revision read-only · 1440`
+- [ ] `06.1 · Viewer · Actual size 1:1 and enlarged · 1440`
+- [ ] `06.1 · Viewer · Reopened export actual 64x64 · 1440`
+
+### İçerik ve eylemler
+
+Kanonik viewer tüm Review, Library Detail ve Export'ta kullanılır. Görüntü başlığı rolü belirtir: Original Source (SRC ID, decode boyutu), Prepared Candidate (C ID, parent varsa A/R, actual boyut), Revision (A/R, active veya previous) veya Export file (E ID, kaynak A/R, bağlı özgün Source ID ve ölçüsü, Revision Target Size, yeniden açılan dosyanın decode edilmiş Actual Size). Target Size bilgisi hazırlık dışında salt okunur; düzenlenebilir hedef yalnız hazırlık bağlamında. Export yeniden açılışında bağlı kayıt yoksa Source/Target için bilinmiyor; dosyadan okunan Actual gösterilir. Zoom sadece görüntüleme. Örn. SRC-101 1024×1024, Target 32×32, Prepared C-101 32×32, Zoom 800%. Onaylanan 32×32 R1'i düzenlerken başlangıç görseli R1, köken SRC-101; düzeltmeler kaynak/önceki Revision'a yazmaz. AI editin yeni Source'u ve parent R1 birlikte görünür. Eşik öncesi veya ölçek öncesi ara girdi Original Source diye etiketlenmez.
+
+Canvas merkezde; öneri Original / Result toggle veya yan yana görünüm, 1:1, Fit, zoom in/out (numeric oran), pan/scroll, checkerboard ve alternatif zemin. 1:1 = görüntü pikseli : çizim yüzeyi pikseli 1:1; Retina/device scale hesaba katılır, CSS zoom etiketiyle geçiştirilmez. Dar pencerede gerekirse scroll; otomatik fit'e kayma yok. Pixel nearest büyütme, HD'de uygun görüntü örneklemesi; görünüm ayarı PNG'yi değiştirmez. Kullanıcı 1:1 ile büyütme arasında geçebilir; yeniden açılan teslim PNG'sinin ölçüsü gerçek decode'dan (32 veya 64), kayıt hedefinden kopyalanmaz. Fiziksel ekran değişimi kabulü 11.01.
+
+### State ve araç sahipliği
+
+- Aday üzerinden yerel düzenleme yeni düzenleme sonucu üretir; onaylı Revision salt okunur. Edit locally / AI Edit / Create variant girişleri yeni aday sonucuna götürür. Onay önizlemesi Review'dan taşınır; yeni ayar yoksa piksel sonucu aynı.
+- Girdi Candidate/Revision kimliği ve korunmuş Source, hesaplanan geçici önizleme ve son geçerli Candidate sonucu ayrı gösterilir. 14.01 arka plan ayrımı ve 15.01 palet eşitlemesi yeni aday sonucu ister; 14.02 eşik ayarı aynı adayın eşik öncesi girdisinden yeniden hesaplanır, 16.01 açık düzenleme üzerinde Undo çalışır. Her slider değişimi veya silgi hareketi yeni kalıcı Candidate ID üretir diye varsayılmaz.
+- Kalıcı kimliğin ne zaman ayrıldığı (Apply / açık yerel düzenleme oturumu), kayıt sınırı ve Undo kapsamı [Paper’da tasarım sırasında görüşülecek](../../README.md#paperda-tasarım-sırasında-görüşülecek-konular). Apply, otomatik kayıt ve açık düzenleme seçenekleri editör çizilirken değerlendirilir; girdi kimliği, geçici sonuç ve kalıcı sonuç kimliği ayrı kalır. Seçilen kayıt davranışı sonra ilgili spec/ticket'lara işlenir. Yerel önizleme/ara adım yeni AI Job oluşturmaz.
+- Preview hesaplanıyor / ready / stale / invalid / save failed ayrı; eski görüntü yeni ayarın sonucu diye etiketlenmez. Onay, gösterilen güncel geçerli piksel sonucuna ve kesin Candidate kimliğine bağlanır (gerekli kalıcı kayıt tamamlanmadan başarı gösterilmez). Kayıt başarısızsa önceki geçerli kayıt ve aktif Revision değişmez. Form, seçili araç ve zoom geçici UI; gerçek RGBA ve apply/undo core.
+- Bozuk kaynak/önizleme hatasında gerçek kimlik, Retry; boş canvas gerçek saydam resim değil. Onay/export başarı göstergesi yok. Worker recovery ve bağlantı ayrımı 10.
+- Editor ana görünümünde Local etiketli araçlar; AI Edit sadece onaylı Revision kaynağıyla [04.2](04-generation-composer.md#042--ai-prompt-edit), bağlantı yokken gerekçeli engel. Import ve mevcut Candidate yerel olarak düzenlenebilir.
+
+### Durumlar
+
+- Original/Result/Revision/Export; hesaplanıyor, ready, stale, invalid, save failed; export açılışında gerçek decode, bilinmeyen ölçü bilgisi.
+
+**İlgili ticket’lar:** [07.01](../../../specs/1-mvp/07-png-import/tickets/01-single-png-import.md) · [10.01](../../../specs/1-mvp/10-pixel-grid-scaling/tickets/01-correct-the-pixel-grid.md) · [11.01](../../../specs/1-mvp/11-real-size-view/tickets/01-view-at-1-1-while-editing.md) · [11.02](../../../specs/1-mvp/11-real-size-view/tickets/02-reopen-an-exported-png-at-its-actual-size.md) · [12.01](../../../specs/1-mvp/12-target-size-candidate-review/tickets/01-preview-candidates-at-target-size.md) · [13.02](../../../specs/1-mvp/13-candidate-approval/tickets/02-approve-a-correction-as-a-revision.md) · [14.01](../../../specs/1-mvp/14-background-transparency/tickets/01-remove-the-background.md) · [14.02](../../../specs/1-mvp/14-background-transparency/tickets/02-adjust-the-alpha-threshold-from-the-preserved-source.md) · [16.01](../../../specs/1-mvp/16-manual-cleanup/tickets/01-manual-cleanup.md) · [18.01](../../../specs/1-mvp/18-png-export/tickets/01-validate-the-exported-png.md) · [21.03](../../../specs/1-mvp/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
+
+## 06.2 · Pixel grid ve boyut
+
+**Artboard’lar**
+
+- [ ] `06.2 · Grid · Automatic prepared result · 1440`
+- [ ] `06.2 · Grid · Uncertain X Y pitch phase · 1440`
+- [ ] `06.2 · Grid · Pad versus explicit crop · 1440`
+- [ ] `06.2 · Scale · Integer 32 to 64 · 1440`
+
+### İçerik ve eylemler
+
+Grid paneli: hedef W/H (16/32/64/128 örnekleri), algılanan grid (X/Y piksel ölçüsü/pitch, X/Y phase/kayma), önerilen sonuç ve uyarı; manuel değer girişi, ilgili Source üzerinde grid overlay, hesaplama sonucu exact hedef boyut. Grid guide kullanıldıysa bilgi; güvenilmez ise "Grid uncertain", sahte kesinlik yok. Görünür siluet/kenar karşılaştırması; aspect korunur, transparent padding veya açık crop seçimi; anlamlı siluet kesiliyorsa inceleme gerekir, otomatik onay yok. Apply/yenilenen preview yalnız o adayda; aynı kontroller 05.3'te compact panel olarak kullanılır. Tespit güven ölçütü 12.03'te karara bağlanacak.
+
+Scale paneli: başlangıç sonucu (ör. 32×32), tam sayı çarpanı 2, hedef 64×64, sonuç 64×64 ve 2×2 aynı RGBA blok garantisinin doğrulama durumu; nearest, yeni detay yok. Zoom 200% ile dosya 2× scale ayrı. Source ölçüsü sabit, scale işleminin girdi ölçüsü ve decode sonucu ayrı. Tam sayı olmayan büyütmeyi aynı garantiyle sunma. Grid/scale yereldir; alpha/palet kullanılan kurallar görünür, önceki araç ayarı gizlice sıfırlanmaz.
+
+### Durumlar
+
+- Otomatik grid, belirsiz X/Y pitch/phase, padding/kırpma riski, geçersiz değer, hesaplanıyor; tam sayı ölçek doğrulandı/hata.
+
+**İlgili ticket’lar:** [10.01](../../../specs/1-mvp/10-pixel-grid-scaling/tickets/01-correct-the-pixel-grid.md) · [10.02](../../../specs/1-mvp/10-pixel-grid-scaling/tickets/02-scale-by-an-integer-factor.md) · [12.02](../../../specs/1-mvp/12-target-size-candidate-review/tickets/02-adjust-an-uncertain-grid-manually.md) · [12.03](../../../specs/1-mvp/12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md) · [21.01](../../../specs/1-mvp/21-offline-local-work/tickets/01-complete-the-local-workflow-offline.md)
+
+## 06.3 · HD size
+
+**Artboard’lar**
+
+- [ ] `06.3 · HD editor · Source size target · 1440`
+- [ ] `06.3 · HD resize · Contain 2048x2048 · 1440`
+- [ ] `06.3 · HD resize · Cover 3840x2160 · 1440`
+
+### İçerik ve eylemler
+
+HD aynı canvas, Source/Target/Actual, zoom ve onay. Kaynak ölçüsünü hedef al veya exact W/H; örnek 1536×1024 → 2048×2048 (contain + transparent padding), 3840×2160 (cover crop açık seçimi); gerçek crop alanı ve en-boy oranı gösterilir. Germe yok; klasik yerel resample, native 2K/4K veya detay yaratma iddiası yok. HD varsayılanında grid, binary alpha, tam sayı blok ve Palette Lock yok; palette eşleme gibi pixel art dönüşümü ancak açık kullanıcı eylemiyle, etkisi önizlenerek. Kısmi alfa korunabilir; background ve silgi aynı araç ailesi. Learned SR kapsam dışı.
+
+### Durumlar
+
+- Kaynak hedefi, contain/pad, cover/crop, geçersiz ölçü, resample pending/error; grid/palet otomatik değil.
+
+**İlgili ticket’lar:** [20.01](../../../specs/1-mvp/20-hd-art/tickets/01-hd-artwork-preparation.md)
+
+## 06.4 · Background & alpha
+
+**Artboard’lar**
+
+- [ ] `06.4 · Background · Opaque source chroma key · 1440`
+- [ ] `06.4 · Alpha · Native alpha inspection · 1440`
+- [ ] `06.4 · Alpha · Threshold loses sword tip · 1440`
+- [ ] `06.4 · Alpha · Threshold lowered restores tip · 1440`
+- [ ] `06.4 · Background · Ambiguous separated content · 1440`
+
+### İçerik ve eylemler
+
+Gerçek alfa decode durumu (RGBA olmak tek başına şeffaf değil). Remove Background, yerel Chroma-key (zemin rengini seç/görselden örnekle; tolerans gerekiyorsa kontrol tasarımı Paper'da, yöntem kararı 14.03), önizlemede etkilenen zemin/kenar, saydam alan; opak karakter RGB ve kenar temizliği incelenir. Native alfa varsa korunmuş eşik öncesi kaynak; opak zemin için yerel ayırma aday yöntemi. 14.03 seçilecek yöntem ve eşik öncesi kaynak türünün sahibidir: seçilen yöntem AI ise AI label ve bağlantı engeli, yerelse Local. Offline chroma-key ve eşik her hâlde açık.
+
+Alpha Threshold slider + sayı önerisi; eşik öncesi korunmuş görsel işaretli, Original Source ve current result ayrı. Eşik her değişimde aynı eşik öncesi girdiden hesaplanır; artırınca ince kılıç ucu kaybolur, azaltınca geri gelir. Sonucu target 32×32 1:1 ve büyütülmüş olarak göster; önceki yıkıcı alfa sonucundan tekrar hesaplama değil, yeni AI işi yok. Ayrık anlamlı öğe / belirsiz eşikte otomatik silme reddi; kullanıcı inceleme/manuel ayar. HD'de kademeli alfa korunur ve binary-alpha tek nesne varsayımı otomatik değil. Saydamlık arka planı yalnız görüntüleme; alpha denetimi gerçek PNG'den.
+
+### Durumlar
+
+- Opak fon, native alfa, eşik artışı ve geri çekişi, belirsiz ayrık içerik, işlem pending; yönteme bağlı AI engeli, yerel chroma/threshold etkin.
+
+**İlgili ticket’lar:** [14.01](../../../specs/1-mvp/14-background-transparency/tickets/01-remove-the-background.md) · [14.02](../../../specs/1-mvp/14-background-transparency/tickets/02-adjust-the-alpha-threshold-from-the-preserved-source.md) · [14.03](../../../specs/1-mvp/14-background-transparency/tickets/03-decide-the-background-removal-method.md) · [20.01](../../../specs/1-mvp/20-hd-art/tickets/01-hd-artwork-preparation.md) · [21.01](../../../specs/1-mvp/21-offline-local-work/tickets/01-complete-the-local-workflow-offline.md)
+
+## 06.5 · Palette & color
+
+**Artboard’lar**
+
+- [ ] `06.5 · Palette · Lock enabled and palette check · 1440`
+- [ ] `06.5 · Palette · Remap before and after · 1440`
+- [ ] `06.5 · Variant · Red potion three color mapping · 1440`
+- [ ] `06.5 · Variant · Cork affected adjust mapping · 1440`
+- [ ] `06.5 · Variant · Optional material and seed · 1440`
+
+### İçerik ve eylemler
+
+**Palette ve remap (ilk iki artboard)**
+
+- Kayıtlı [Palette](03-art-direction.md#031--palette) seçici, swatch'lar ve hex değerleri.
+- Palette Lock teknik kısıt; Remap to palette ayrı yerel dönüşüm, yeni aday sonucu. Source ve saydamlık korunur.
+- Before/after, palette dışı renk ve doğrulama. Kilit kapalıyken palet dışı renkler zorlanmaz; HD yalnız açık seçimle.
+
+**Red/Blue potion (üçüncü ve dördüncü artboard)**
+
+- Girdi A-03/R1 → Create color variant; üç kırmızı kaynak tonu → üç mavi hedef tonu.
+- Seçili renklerin tüm eşleşen pikselleri overlay ile görünür: tıpa da etkilenir. Seçim/varsa yerel renk maskesi veya eşleme değiştirilebilir; eşlenmeyen ve seçim dışı RGBA ile alfa sabit.
+- Geçerli eşlemeden yenilenmiş önizleme. Apply → bağımsız Variant Candidate; orijinal iksir değişmez. [07.3](07-approval.md#073--independent-variant) ayrı Asset oluşturur.
+
+**Optional material and seed (beşinci artboard)**
+
+- Basit eşleme seed'siz; seed alanı yok. İsteğe bağlı ayrı material variation seçilirse malzeme kimliği/seçim ve Local Seed; ondalık metin uint64 (0–18446744073709551615) kayıpsız, hatalı değer validation. AI seed değil.
+- Yerel tarif kaynak, seçim, açık eşleme veya malzeme/seed, algoritma sürümü ve sonuçla saklanır. Aynı tarifle tekrar aynı RGBA, farklı seed yeni varyant adayı olabilir; tüm seed'ler benzersiz veya AI çizimi tekrar garantisi yok.
+- Kayıtlı tarifi yeniden uygulama yerel işlem, eski PNG aynen gerekiyorsa kayıtlı dosyayı aç. Recipe/ayar preset ekranı yok.
+
+### Durumlar
+
+- Kilit açık/kapalı, palet dışı renk, remap before/after, tıpa etkileniyor, seed’siz eşleme, yerel seed geçersiz/tekrar; aday sonucu hazır/hesaplanıyor.
+
+**İlgili ticket’lar:** [08.02](../../../specs/1-mvp/08-palette-lock/tickets/02-apply-palette-lock.md) · [13.03](../../../specs/1-mvp/13-candidate-approval/tickets/03-approve-an-independent-variant-as-a-separate-asset.md) · [15.01](../../../specs/1-mvp/15-palette-color-tools/tickets/01-remap-colors-to-a-palette.md) · [15.02](../../../specs/1-mvp/15-palette-color-tools/tickets/02-create-a-local-color-variant.md) · [21.01](../../../specs/1-mvp/21-offline-local-work/tickets/01-complete-the-local-workflow-offline.md)
+
+## 06.6 · Manual cleanup
+
+**Artboard’lar**
+
+- [ ] `06.6 · Cleanup · Erasing edge pixels · 1440`
+- [ ] `06.6 · Cleanup · Undo stroke · 1440`
+- [ ] `06.6 · Editor · Offline all local tools · 1440`
+
+### İçerik ve eylemler
+
+Silgi araç seçimi, görünür imleç/ölçü (öneri), zoom/pan, Undo son hareket. Bir sürükleme bir geri alınabilir düzenleme; geri alma RGBA'yı geri getirir, Source ve onaylı Revision değişmez. Sonuç açık düzenleme önizlemesinde görünür; kesin Candidate kimliği ve kayıt sınırı 06.1 çizilirken Paper’da belirlenir. Undo yoksa neden disabled, hata sırasında önceki geçerli sonuç korunur. Yerel araçların hepsi offline çalışır; AI eylemi farklı etiket ve gerekçeyle devre dışı. Geniş HD görselde de aynı etkileşim. Katman, fırçayla çizim, timeline veya maskeli AI edit yok.
+
+### Durumlar
+
+- Silme, Undo var/yok, işlem hatası, offline; 06.1 açık kayıt modeli, Source/Revision değişmez.
+
+**İlgili ticket’lar:** [16.01](../../../specs/1-mvp/16-manual-cleanup/tickets/01-manual-cleanup.md) · [20.01](../../../specs/1-mvp/20-hd-art/tickets/01-hd-artwork-preparation.md) · [21.01](../../../specs/1-mvp/21-offline-local-work/tickets/01-complete-the-local-workflow-offline.md)
+
+**Spec:** [07](../../../specs/1-mvp/07-png-import/spec.md) · [08](../../../specs/1-mvp/08-palette-lock/spec.md) · [10](../../../specs/1-mvp/10-pixel-grid-scaling/spec.md) · [11](../../../specs/1-mvp/11-real-size-view/spec.md) · [12](../../../specs/1-mvp/12-target-size-candidate-review/spec.md) · [13](../../../specs/1-mvp/13-candidate-approval/spec.md) · [14](../../../specs/1-mvp/14-background-transparency/spec.md) · [15](../../../specs/1-mvp/15-palette-color-tools/spec.md) · [16](../../../specs/1-mvp/16-manual-cleanup/spec.md) · [19](../../../specs/1-mvp/19-ai-prompt-edit/spec.md) · [20](../../../specs/1-mvp/20-hd-art/spec.md) · [21](../../../specs/1-mvp/21-offline-local-work/spec.md).

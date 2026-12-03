@@ -1,0 +1,74 @@
+# 01 · Projects & Import
+
+Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10-shared-dialogs-and-states.md).
+
+**Yüzey sınırı:** 01.1 proje başlatıcı, 01.2 aynı açma/oluşturma akışının form ve hata varyantlarıdır. 01.3, açık projedeki Import PNG eyleminin yerel dosya seçimi ve içe alma yüzeyidir; sonucu ayrı bir görüntü editörü icat etmeden 06 açar.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 01.1 · Open or create | Proje yok, Create/Open |
+| 01.2 · Create/Open project | Ad, native klasör seçimi, sahiplik |
+| 01.3 · Import PNG | Tek dosya, yerel Source, Candidate |
+
+## 01.1 · Open or create
+
+**Artboard’lar**
+
+- [ ] `01.1 · Open or create · First launch · 1440`
+- [ ] `01.1 · Open or create · Offline · 1440`
+
+### İçerik ve eylemler
+
+Create Project / Open Project; yerel klasör modeli kısa açıklama; [AI Connection](02-ai-connection.md) durum özeti ve erişim. Sign in gerekmeden proje açılabilir. Son açılan proje listesi zorunlu MVP davranışı değildir; Paper'da gerekirse sadece navigasyon önerisi olarak tartışılır. Ayrı hesap, bulut workspace veya dosya senkronizasyonu yok.
+
+### Durumlar
+
+- İlk açılış/proje yok, çevrimdışı, seçici iptali; yerel işlem hataları 01.2.
+
+**İlgili ticket’lar:** [04.01](../../../specs/1-mvp/04-projects/tickets/01-create-a-project-in-a-selected-folder.md)
+
+## 01.2 · Create/Open project
+
+**Artboard’lar**
+
+- [ ] `01.2 · Project folder · Create with existing folder · 1440`
+- [ ] `01.2 · Project folder · Opening and checking ownership · 1440`
+- [ ] `01.2 · Project folder · Write ownership blocked · 1440`
+- [ ] `01.2 · Project folder · Reopened · 1440`
+
+### İçerik ve eylemler
+
+Project adı, klasör seçimi ve seçilen tam yol; native klasör seçiciyle mevcut/yeni klasör seçilebilir. Create öncesinde mevcut dosyaların korunacağı açıklanır. Open mevcut manifesti okur; yeniden oluşturmaz. Açma/create pending, sahiplik kontrolü ve başarı route'u [Library](08-library-and-asset-detail.md). Show in Finder ortak sistem eylemi; manifesto/proje kayıtları gerçek klasördedir.
+
+### Durumlar
+
+- Geçersiz ad/yol, seçici iptali (nötr), erişilemeyen klasör, geçersiz manifest, yazma izni yok, başka süreç sahibi ayrı.
+- Yazma engeli: tam Project/yol, mevcut kullanım açıklaması, diğer süreci güvenle kapatıp Retry veya Choose another folder; force unlock veya ikinci AI isteği yok. Güvenli sahiplik devrini core doğrular.
+- Yeniden açılışta manifest, yerel görüntü ve kayıt korunur; katalog yeniden kuruluyorsa 08.1; iş uzlaştırması 05.4. Başka cihazda eski pending işler otomatik devam etmez.
+- Close Project / uygulama kapanışı sırasında açık iş veya kayıt modeli uyarıyı gerektiriyorsa henüz kalıcılaşmamış değişiklik varsa ilgili [10.3](10-shared-dialogs-and-states.md#103--confirmation-ve-kapanış) çerçevesi; tamamlanmış çıktı kaybolmaz.
+
+**İlgili ticket’lar:** [04.01](../../../specs/1-mvp/04-projects/tickets/01-create-a-project-in-a-selected-folder.md) · [04.02](../../../specs/1-mvp/04-projects/tickets/02-enforce-single-writer-ownership.md) · [04.03](../../../specs/1-mvp/04-projects/tickets/03-close-and-reopen-a-project.md)
+
+**Spec:** [04-projects](../../../specs/1-mvp/04-projects/spec.md) · [05-jobs](../../../specs/1-mvp/05-generation-jobs/spec.md).
+
+## 01.3 · Import PNG
+
+**Artboard’lar**
+
+- [ ] `01.3 · Import PNG · File selected · 1440`
+- [ ] `01.3 · Import PNG · Imported candidate offline · 1440`
+- [ ] `01.3 · Import PNG · Invalid PNG or copy failed · 1440`
+
+### İçerik ve eylemler
+
+Library/Project içinden Import PNG → native tek dosya seçimi. Seçili yol, önizleme ve decode edilmiş gerçek ölçü; yerel düzenleme için Pixel art/HD ve Target Size seçimi (öneri: editör açılışında da ayarlanabilir). Import, dış dosyaya yazmadan iç kopyayı Source yapar ve onay bekleyen Candidate oluşturur; başarıda Editor açılır. Dış yol ve iç Source ayrı, Candidate ID ve ölçü [DS.7](../design-system.md#ds7--domain-identity--status-components) ile uyumlu.
+
+### Durumlar
+
+- Geçerli PNG, bozuk/eksik/PNG olmayan dosya, erişim/kopya hatası, kullanıcı iptali. Başarısız içe alımda sahte aday yok; seçili yol korunabilir.
+- Offline tam etkin, Job/Slot/Attempt oluşturmaz. Dış dosya yeniden açılışta yoksa iç Source kullanılabilir, hata olarak kilitlenmez. İç Source gerçekten yoksa ayrı medya hatası.
+- Klasör/ZIP/toplu import, harici dosya izleme ve arşiv bağlantısı yok.
+
+**İlgili ticket’lar:** [07.01](../../../specs/1-mvp/07-png-import/tickets/01-single-png-import.md) · [21.01](../../../specs/1-mvp/21-offline-local-work/tickets/01-complete-the-local-workflow-offline.md)
+
+**Spec:** [07-png-import](../../../specs/1-mvp/07-png-import/spec.md) · [21-offline](../../../specs/1-mvp/21-offline-local-work/spec.md).

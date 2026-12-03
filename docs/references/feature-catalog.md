@@ -83,7 +83,7 @@ Bu dosya bir seçenek havuzudur; seçilen özellikler [MVP](../prd/1-mvp.md) ve 
   - **Referans:** SpriteLab, PixelLab, Layer, Scenario.
 - [ ] **GEN-024 — Prompt düzenleme ve kontrol.** Prompt genişletme, seed ve negatif prompt gibi modelin desteklediği üretim kontrolleri.
   - **Referans:** Retro Diffusion (negative alanı işlenmiyor), PixelLab (Pro Flash seed), Spritewright (brief genişletme), SpriteLab (prompt yeniden yazımı), Codex Asset Forge (GenerationSpec).
-  - **PRD notu:** PRD 0 App-server native seed/negatif prompt desteği doğrulanmadı; yerel varyasyon seed’i ve prompt dönüşümü ayrı.
+  - **PRD notu:** Teknik deneylerde App-server native seed/negatif prompt desteği doğrulanmadı; yerel varyasyon seed’i ve prompt dönüşümü ayrı.
 - [ ] **GEN-025 — Model ve kalite kademesi.** İşe uygun üretim modeli, hızlı taslak ve yüksek kalite kademesi seçme.
   - **Referans:** SpriteLab (Epic/Mythic), SpriteForge, Ludo.ai, SpriteCook, Layer.
   - **PRD notu:** PRD GPT Image kullanımını belirliyor; alternatif model seçimi kabul edilmiş kapsam değil.
@@ -355,7 +355,7 @@ Bu dosya bir seçenek havuzudur; seçilen özellikler [MVP](../prd/1-mvp.md) ve 
 - [ ] **EXP-009 — Mevcut AI hesabı.** Kullanıcının mevcut yerel Codex oturumu veya başka sağlayıcı hesabıyla bağlantı kurma.
   - **Yaklaşım / sınır:** Bağlantı kurulumu bu madde; bağlantı sağlık testi JOB-008, ajan/medya ayrımı JOB-016. Yerel Codex oturumu teknik örnektir, izin veya GPT Image yetenek garantisi değildir.
   - **Referans:** Codex Asset Forge, Spritewright, OhMyGame (beta).
-  - **PRD notu:** Kendi ChatGPT hesabı ve yerel Codex App-server teknik olarak doğrulandı; üretim izni belirsiz, PRD 0 No-Go.
+  - **PRD notu:** Kendi ChatGPT hesabı ve yerel Codex App-server teknik olarak doğrulandı; üretim izni belirsiz, kullanım izni henüz doğrulanmadı.
 
 ## 7. Dışa aktarım ve entegrasyonlar
 

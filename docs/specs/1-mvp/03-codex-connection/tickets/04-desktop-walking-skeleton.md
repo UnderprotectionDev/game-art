@@ -4,7 +4,7 @@
 
 **Blocked by:**
 
-- [Ürün kararları — Hesap](../../../../prd/decisions.md) başlangıç koşulu sağlanmış olmalıdır.
+- Sağlayıcıdan bağımsız iskelet ve [başlangıç kurulumu](../../../../tech-stack.md#başlangıç-kurulum-envanteri) izin kapısından önce yapılabilir. Ürün geliştirmesi, gerçek AI bağlantısı ve dağıtım için [Ürün kararları — Hesap](../../../../prd/decisions.md) koşulu korunur.
 
 **Status:** ready-for-agent
 

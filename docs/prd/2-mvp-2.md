@@ -6,7 +6,7 @@ MVP'nin üret, düzelt ve dışa aktar döngüsünü bütün 2D sanat türlerine
 
 Önkoşul: [PRD 1 — MVP](1-mvp.md) tamamlanmış olmalıdır. Geliştirme teslim dilimleriyle ilerler ([karar](decisions.md)). İlk dilimin sonunda Ayşe şövalyenin yürüyüşünü üretir, oynatıp hizalar, sprite sheet alır ve Godot 4’te klibi elle kurmadan oynatır. İkinci dilimde tileset, dikiş önizlemesi ve arazi geçişleri gelir. Üçüncü dilim karakteri genişletme ve tutarlılıktır: referans setleri, karakter kartı, aynı stilde goblin, 4/8 yön ve şövalyenin görsel kareleriyle goblin yürüyüşünü yeniden üretme. Dördüncü dilim UI ve VFX’tir. Proje hafızası, otomasyon ve diğer gruplar sonraki dilimlerdedir.
 
-"Yerel işleme" notu, özelliğin GPT Image'a ek olarak yerel bir işleme altyapısı gerektirdiğini belirtir. [2D teknik sonuçları](0-ai-access.md#kalıcı-teknik-sonuçlar) örnek teknik yöntemleri kanıtladı; ürün kabulü bu aşamada yapılır. 64×64 öncelikli pixel art için native 2K/4K gerekmez, HD kapsamı korunur.
+"Yerel işleme" notu, özelliğin GPT Image'a ek olarak yerel bir işleme altyapısı gerektirdiğini belirtir. [2D teknik sonuçları](../references/ai-access-validation.md#kalıcı-teknik-sonuçlar) örnek teknik yöntemleri kanıtladı; ürün kabulü bu aşamada yapılır. 64×64 öncelikli pixel art için native 2K/4K gerekmez, HD kapsamı korunur.
 
 ## Kapsam
 

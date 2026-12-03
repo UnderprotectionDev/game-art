@@ -5,7 +5,6 @@ GameArtCraft, 2D oyun geliştiricileri için AI destekli, local-first bir masaü
 ## Belgeler
 
 - [Ürün vizyonu](docs/prd/vision.md)
-- [PRD 0 — AI erişim doğrulaması](docs/prd/0-ai-access.md)
 - [PRD 1 — MVP](docs/prd/1-mvp.md)
 - [PRD 2 — MVP 2](docs/prd/2-mvp-2.md)
 - [Ürün kararları](docs/prd/decisions.md) · [Açık kararlar](docs/prd/open-decisions.md) · [Kapsam dışı](docs/prd/out-of-scope.md)
@@ -17,4 +16,4 @@ GameArtCraft, 2D oyun geliştiricileri için AI destekli, local-first bir masaü
 
 ## Geliştirme durumu
 
-Depoda ürün ve mimari belgeleri bulunuyor. PRD 0 teknik spike tamamlandı; tercih edilen yol yerel Codex App-server. Ürün kullanım izni belirsiz (No-Go), MVP başlamadı. [Sonuçlar](docs/prd/0-ai-access.md). Hedef depo ağacı MVP ile kabul edilmiş MVP 2 sınırlarını gösterir; tüm paketler, modüller ve bağımlılıklar başlangıçta oluşturulmaz.
+Proje başlangıç kurulumu aşamasında. [Başlangıç kurulum envanteri](docs/tech-stack.md#başlangıç-kurulum-envanteri) ve hedef depo ağacı hazır. Ürün modülleri ilgili MVP teslim diliminde oluşturulur.

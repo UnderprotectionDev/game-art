@@ -4,7 +4,7 @@
 
 Bağlan, proje aç, üret, seç, düzelt, kaydet ve dışa aktar döngüsünü uçtan uca çalıştırmak. MVP'nin sonunda kullanıcı, oyununda kullanabileceği ilk şeffaf PNG'yi GameArtCraft ile elde eder.
 
-Önkoşul: [PRD 0 — AI erişim doğrulaması](0-ai-access.md) başarılı olmalıdır.
+AI kullanımına ilişkin başlangıç koşulu [ürün kararlarında](decisions.md) kayıtlıdır. Sağlayıcıdan bağımsız kurulum önceden yapılabilir.
 
 GPT Image yaratıcı üretimi yapar. Tam ölçü, piksel grid'i, palet ve şeffaflık gibi teknik doğruluk GameArtCraft'ın yerel araçlarının sorumluluğundadır.
 

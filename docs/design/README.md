@@ -2,7 +2,7 @@
 
 Amaç: oyunda kullanılabilir ilk şeffaf PNG'ye giden masaüstü çalışma akışını, koddan önce Paper'da tasarlamak. The Useful Parts'ın belge organizasyonu (kanonik ortak bileşenler, alan bazlı Paper sayfaları, artboard checklist'i ve ticket izlenebilirliği) örnek alınmıştır; görsel dili, navigasyonu ve web yerleşimi alınmamıştır.
 
-**Durum:** Paper çalışma rehberi / çizim bekliyor. Tasarım ve kullanıcı etkileşimi seçimleri Paper üzerinde birlikte yapılacak; önceden açık kararları kapatmak çizime başlama şartı değil. Bu harita ürün kabulü veya geliştirme başlangıç onayı değildir. [PRD 0](../prd/0-ai-access.md) teknik spike'ı tamamlanmış ancak kullanım izni No-Go; izin olumlu doğrulanmadan MVP kodu ve gerçek ürün AI bağlantısı başlamaz. Paper'da kurgusal veriler ve durumlar kullanılır.
+**Durum:** Paper çalışma rehberi / çizim bekliyor. Tasarım ve kullanıcı etkileşimi seçimleri Paper üzerinde birlikte yapılacak; önceden açık kararları kapatmak çizime başlama şartı değil. Bu harita ürün kabulü veya geliştirme başlangıç onayı değildir. [Teknik deneyler](../references/ai-access-validation.md) teknik spike'ı tamamlanmış ancak kullanım izni No-Go; izin olumlu doğrulanmadan MVP kodu ve gerçek ürün AI bağlantısı başlamaz. Paper'da kurgusal veriler ve durumlar kullanılır.
 
 ## Kaynak ve karar sınırı
 

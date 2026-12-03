@@ -2,7 +2,7 @@
 
 **Mimari karar: Rust çekirdeği + ince TypeScript katmanı.** Kullanıcı tek bir masaüstü uygulaması kurar. React editörü gösterir, Electron işletim sistemiyle iletişimi ve işçi sürecinin ömrünü yönetir. Proje dosyalarının, piksel işlemlerinin, Codex işlerinin ve kurtarma kurallarının sahibi Rust’tır. Bu belge uygulanacak mimariyi kaydeder.
 
-Masaüstü için **Electron**, yerel veri için **dosya sistemi ve SQLite** seçilmiştir. Bu seçimler ve varlık başına sürümlü JSON üretim kaydı PRD’de karara bağlanmıştır. Mevcut PRD tüm aşamalarda yalnız macOS’u taahhüt eder. Windows mimari taşınabilirlik ve test hedefidir. Windows kurucusunun yayımlanması, platform kapsamının ayrıca değiştirilmesine bağlıdır. ChatGPT oturumuyla gerçek görsel üretimi ve düzenleme teknik olarak doğrulandı; MVP başlangıcı [AI erişimi kullanım izninin olumlu doğrulanmasına](prd/0-ai-access.md#kullanım-izni) bağlıdır. [Ürün kararları](prd/decisions.md) · [Açık kararlar](prd/open-decisions.md) · [PRD 0 kabul koşulları](prd/0-ai-access.md)
+Masaüstü için **Electron**, yerel veri için **dosya sistemi ve SQLite** seçilmiştir. Bu seçimler ve varlık başına sürümlü JSON üretim kaydı PRD’de karara bağlanmıştır. Mevcut PRD tüm aşamalarda yalnız macOS’u taahhüt eder. Windows mimari taşınabilirlik ve test hedefidir. Windows kurucusunun yayımlanması, platform kapsamının ayrıca değiştirilmesine bağlıdır. ChatGPT oturumuyla gerçek görsel üretimi ve düzenleme teknik olarak doğrulandı; MVP ürün geliştirmesi [AI erişimi kullanım izninin olumlu doğrulanmasına](references/ai-access-validation.md#kullanım-izni) bağlıdır. [Ürün kararları](prd/decisions.md) · [Açık kararlar](prd/open-decisions.md) · [Tamamlanan teknik deneyler](references/ai-access-validation.md)
 
 ## Depo ve dağıtım birimleri
 
@@ -17,7 +17,7 @@ Masaüstü için **Electron**, yerel veri için **dosya sistemi ve SQLite** seç
 | `crates/core` | Proje, varlık, düzenleme, üretim işleri ve teslim modülleri. Çekirdek Electron veya Node tipi içermez. |
 | `crates/node` | Rust çekirdeğini Node-API ile işçiye açan ince napi-rs bağlayıcısı; Cargo derleme girişi ve Bun workspace'inde tüketilen native JS paketi |
 
-[structure.md](../structure.md), MVP ve kabul edilmiş MVP 2 kapsamının **hedef** depo ağacıdır; ilk kurulumda bütün klasörler veya sonraki aşama bağımlılıkları oluşturulmaz. PRD 0 geçildikten sonra MVP’nin ürün modülleri projeler, AI bağlantısı, stil, üretim, adaylar, editör, kütüphane, işler ve PNG dışa aktarımıyla sınırlı tutulur; gerekli ortak UI, IPC, kalıcılık, native bağlayıcı, test ve yayın altyapısı da ilgili geliştirme diliminde eklenir. Diğer modüller ve `crates/cli` ilgili MVP 2 teslim diliminde eklenir. Kararlaştırılmamış HTTP/SDK/MCP paket yerleşimleri ağaca eklenmez ([açık kararlar](prd/open-decisions.md#teknik)).
+[structure.md](../structure.md), MVP ve kabul edilmiş MVP 2 kapsamının **hedef** depo ağacıdır; ilk kurulumda bütün ürün klasörleri oluşturulmaz. Onaylı bağımlılıklar [başlangıç envanterine](#başlangıç-kurulum-envanteri) göre önceden kurulur. Ürün geliştirmesi başladığında MVP’nin ürün modülleri projeler, AI bağlantısı, stil, üretim, adaylar, editör, kütüphane, işler ve PNG dışa aktarımıyla sınırlı tutulur; ortak altyapı başlangıçta hazırlanır; ürün davranışları ilgili geliştirme diliminde eklenir. Diğer modüller ve `crates/cli` ilgili MVP 2 teslim diliminde eklenir. Kararlaştırılmamış HTTP/SDK/MCP paket yerleşimleri ağaca eklenmez ([açık kararlar](prd/open-decisions.md#teknik)).
 
 ### JavaScript paket yöneticisi ve çalışma zamanı
 
@@ -27,11 +27,51 @@ Bun’un hoisted linker’ı `bunfig.toml` içinde açıkça seçilir. Kök mani
 
 **Neden Bun?** electron-builder 26.18.1 kaynak kodunda Bun lockfile tanıma ve bağımlılık ağacını dosya sistemi üzerinden toplama desteği var. Bun 1.4.1, Electron paketleyicileri için self-contained workspace yerleşimini getirdi. OhMyGame’in incelenen manifestinde Bun 1.4.2, Electron 43 ve electron-builder 26 birlikte kullanılıyor. GameArtCraft’ta Bun iş akışı aynı tasarım yönünü izler. İlk gerçek kurulumda frozen lockfile, optional native paketler, asar dışı addon, imzalı paket açılışı ve TanStack Start statik üretimi birlikte test edilir. [Bun workspaces](https://bun.com/docs/pm/workspaces) · [Bun 1.4.1](https://bun.com/blog/bun-v1.4.1) · [Bun install](https://bun.com/docs/pm/cli/install) · [Bun script çalışma zamanı](https://bun.com/docs/runtime) · [electron-builder 26.18.1 paket kaydı](https://registry.npmjs.org/app-builder-lib/26.18.1) · [OhMyGame manifesti](https://github.com/WhiteTowerAI/ohmygame/blob/d6eac6785658/package.json) · [Electron ikili kurulumu](https://www.electronjs.org/docs/latest/tutorial/installation)
 
+
+## Başlangıç kurulum envanteri
+
+Onaylı kurulum, MVP ürün davranışlarından bağımsız hazırlıktır. AI kullanım izni kapısı korunur: gerçek AI bağlantısı, ürün özellikleri ve dağıtım başlamaz. Kurulumda aşağıdaki bağımlılıklar ve araçlar hazırlanır; kullanılmayan ürün modülleri, HTTP/MCP host'u veya CLI crate'i oluşturulmaz. Mevcut sürüm tablolarındaki pinler başlangıç tabanıdır. Yeni onaylanan paketlerin tam kararlı sürümleri henüz doğrulanmadı; kurulum thread'i resmi registry/manifest kayıtlarından peer ve engine uyumunu doğrular, bu belgeye pinleri ekler, sonra kilitli kurulumu yapar. Uyumsuzluk varsa birlikte çalışan paket ailesi yeniden değerlendirilir; alpha/beta/RC veya sessiz sürüm değişikliği kullanılmaz.
+
+| Alan | Başlangıçta kurulacaklar |
+| --- | --- |
+| Araç zinciri | Node.js, Bun, rustup, Rust/Cargo, rustfmt, Clippy; Bun ve Cargo workspaces; macOS native derleme araçları |
+| Desktop | `electron`, `electron-vite`, `electron-builder`, `electron-updater`, `vite`, `@vitejs/plugin-react` |
+| React/TS | `react`, `react-dom`, `typescript`, `@types/node`, `@types/react`, `@types/react-dom`, `@types/bun` |
+| UI | `shadcn` CLI, Base UI registry'nin tüm bileşenleri ve gerçek registry bağımlılıkları, `@base-ui/react`, `tailwindcss`, `@tailwindcss/vite`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`, `sonner`, `react-resizable-panels` |
+| TanStack | `@tanstack/react-start`, `@tanstack/react-router`, `@tanstack/react-store`, `@tanstack/store`, `@tanstack/react-query`, `@tanstack/react-form`, `@tanstack/react-table`, `@tanstack/react-virtual`, `@tanstack/react-hotkeys` (kararlı sürüm şartıyla) |
+| IPC | `@orpc/client`, `@orpc/server`, `@orpc/contract`, `@orpc/tanstack-query`, `zod` |
+| Native | `@napi-rs/cli`, `napi`, `napi-derive`, `napi-build` |
+| Rust core | `rusqlite` (bundled), `rusqlite_migration`, `image` (gereken format özellikleri), `png`, `serde`, `serde_json`, `tokio`, `tokio-util`, `rayon`, `tracing`, `tracing-subscriber`, `tracing-appender`, `uuid`, `sha2`, `thiserror`, `time` |
+| Storybook | `storybook`, `@storybook/react-vite`, `@storybook/addon-docs`, `@storybook/addon-a11y`, `@storybook/addon-vitest` (aynı kararlı sürüm ailesi) |
+| JS kalite | `ultracite`, `oxlint`, `oxlint-tsgolint`, `oxfmt`, `knip`, `fallow`, `react-doctor`, `husky`, `lint-staged`, `size-limit`, `@size-limit/file`, `@lhci/cli`; Bun Audit |
+| Test | `vitest`, `@vitest/coverage-v8`, `@vitest/browser-playwright`, `@testing-library/react`, `@testing-library/dom`, `jsdom`, `playwright`, `@playwright/test`, Chromium binary, `@axe-core/playwright`, `tempfile`, `proptest`, Cargo Test |
+| Bağımsız CLI | `cargo-deny`, `cargo-llvm-cov`, `actionlint`, `zizmor`; coverage ortamında `llvm-tools-preview` |
+| MVP 2 ön kurulumu | `@xyflow/react`, `@orpc/openapi`, `@orpc/zod`, FFmpeg ve ffprobe (geliştirme araçları; dağıtılan ürüne henüz gömülmez) |
+| Repo ayarları | `.node-version`, `rust-toolchain.toml`, `.editorconfig`, `.husky/`, lint-staged, `deny.toml`, kalite/test/build yapılandırmaları, Bun/Cargo lockfile'ları |
+| CI action'ları | `actions/checkout`, `actions/setup-node`, `oven-sh/setup-bun`, rustup ile sabit Rust toolchain kurulumu, `actions/cache`, `Swatinem/rust-cache`, `actions/upload-artifact`, `actions/download-artifact`, `dorny/paths-filter`, `taiki-e/install-action`, `actions/dependency-review-action`, `github/codeql-action`, Dependabot (Bun, Cargo, GitHub Actions) |
+
+### Ek araçların sahipliği ve doğrulaması
+
+- electron-vite main ve worker için ayrı ESM girdileri, renderer için Vite ve sandbox preload için tek CommonJS çıktı üretir. Vite 8/Electron uyumu gerçek build ile doğrulanır; uyumsuzsa mevcut Vite yaklaşımıyla devam etmek için karar kaydedilir.
+- electron-updater masaüstü main sürecinin güncelleme altyapısıdır. Başlangıçta kurulur ancak ağ kontrolü, yayın kaynağı ve güncelleme davranışı yayın kararına kadar etkinleştirilmez. macOS DMG yanında imzalı ZIP ve latest-mac.yml üretimi yayın kabulünde doğrulanır.
+- TanStack Query oRPC durum okumaları ve mutation sonuçlarının istemci cache'ini yönetir; Rust job journal kalıcı gerçek kaynaktır, Store editör durumunu taşır. Hotkeys klavye kısayollarını yönetir. Start/Router ürün sitesi içindir; masaüstü route kararı UX'e bağlıdır.
+- Lucide ikonları, Sonner toast'ları, resizable-panels bölünebilir panelleri sağlar. Shadcn Base UI registry tüm bileşenleri başlangıçta alınır; üretilen bağımlılıklar tam sürümle kaydedilir. Form bileşeni TanStack Form/Field ile uyarlanır; React Hook Form ikinci ürün form altyapısı olmaz. Table v9 örnekleri uyarlanır; tema sağlayıcısı Electron/React uyumlu olur. Registry bağımlılıkları ve Radix/Base UI karışımı denetlenir.
+- Rust UUID ürün kimliklerini, SHA-256 içerik doğrulamasını, thiserror tipli hataları, time tarih/saat temsilini, tracing-appender yerel log yazımını sağlar. Tek iş motoru runtime'ı ve sınırlı CPU havuzu korunur.
+- Storybook `packages/ui/.storybook` içinde bağımsız React/Vite bileşen kataloğudur; Docs, A11y ve Vitest eklentileri aynı sürüm ailesindedir. Yerel çalışır, ücretli servis gerekmez; üretim paketine girmez. jsdom birim/hook testleri, browser modu story ve gerçek DOM testleri, Playwright paketlenmiş uygulama testleri içindir. Coverage birleştirilirken çift sayım yapılmaz.
+- Husky/lint-staged commit öncesi değişen dosyalarda hızlı biçim/lint çalıştırır; tam verify ve testler CI'dadır. CI'da HUSKY=0 kullanılır. Knip'e gerçek girişler ve önceden kurulmuş henüz kullanılmayan paketler için gerekçeli, ilgili ticket ile kaldırılacak istisnalar tanıtılır; genel unused denetimi kapatılmaz.
+- GitHub action'ları değişmez commit SHA ile sabitlenir. CodeQL ve Dependency Review yapılandırılır, erişim ve Dependency Graph kapsamı doğrulanmadan zorunlu kabul edilmez. Rapor/performans/yayın işleri ilgili kod ve artefakt oluştuğunda etkinleştirilir. Bağımsız CLI'lar package.json veya Cargo.toml runtime bağımlılığı yapılmaz; sürüm pinli kurulum adımları ile sağlanır.
+
+### Başlangıç dışında kalanlar
+
+- **MVP 1:** Gerçek Codex App-server bağlantısı ve sürüm seçimi (03.01, izin kapısı); Godot 4 kabul ortamı (21.03); grid tespiti, arka plan ayırma ve tek yazma sahipliği mekanizması ilgili karar ticket'larında.
+- **MVP 2:** PixiJS/WebGL2 yalnız performans ölçümü gerektirirse; MCP adaptörü ve SDK, ürün CLI argüman ayrıştırıcısı, HTTP host'u ve harici SDK, PSD/Aseprite/BMFont yazıcıları, katman ayırma, atlas paketleme ve animasyonlu WebP yöntemi ilgili dilimde. FFmpeg ürün paketleme/lisans kabulü de ilgili medya diliminde.
+- **Kapsam dışı/koşullu bulut:** PostgreSQL, S3, Drizzle, Squawk, bulut entegrasyon CI'ı. Ayrı bulut hesabı, Codex SDK veya API-key fallback kurulmaz.
+
 ## Masaüstü, backend ve süreçler arası iletişim
 
 | Sınır | Teknoloji ve görev |
 | --- | --- |
-| Pencere ve sistem işlemleri | **Electron + TypeScript** pencereyi, klasör seçiciyi, Finder/Explorer’da göstermeyi ve uzun ömürlü `utilityProcess` işçisini yönetir. Renderer sandbox ve context isolation ile çalışır. Preload yalnız izin verilen işlemleri sunar. |
+| Pencere ve sistem işlemleri | **Electron + TypeScript + electron-vite** pencereyi, klasör seçiciyi, Finder/Explorer’da göstermeyi ve uzun ömürlü `utilityProcess` işçisini yönetir. Renderer sandbox ve context isolation ile çalışır. Preload yalnız izin verilen işlemleri sunar. |
 | Ürün komutları | **oRPC + Zod + Electron MessagePort** ile `jobs.start`, `jobs.cancel`, `jobs.get`, `assets.approve` ve `exports.png` gibi komutlar taşınır. Main süreç portu yalnız beklenen yerel ana çerçeveden kabul eder, bağlantıyı açık proje oturumuyla ilişkilendirir ve oRPC işleyicisi üzerinden işi utilityProcess’e iletir. Uzun işlem, günlüğe kaydedildikten sonra UI’a bir iş kimliği döndürür. |
 | Yerel backend | **Rust + napi-rs**, ayrı işçi sürecinde çalışır. İşçi yeniden başlatılabilir. CPU yoğun işler sınırlı bir arka plan havuzunda yürütülür. İşçi mesaj döngüsü iptali alır, Rust algoritması iptal işaretini işlem adımları arasında kontrol eder. Rust, native sınıra gelen girdileri doğrular. |
 | AI sağlayıcısı | Rust sağlayıcı adaptörü iş günlüğünün ve iptal kararının sahibidir. Seçilen teknik yol yerel `codex app-server` stdio JSON-RPC; Rust süreci ve protokolü yönetir. Exec/SDK yalnız karşılaştırma; kurulu Codex CLI binary’si App-server süreç girişidir; TypeScript SDK ve WebSocket bağımlılığı gerekli değil. Ürün erişimi izin doğrulamasına bağlıdır. |
@@ -48,7 +88,7 @@ Bun’un hoisted linker’ı `bunfig.toml` içinde açıkça seçilir. Kök mani
 | Arayüz | **React + TypeScript + Vite**, **shadcn/ui + Base UI + Tailwind CSS**. Paneller, diyaloglar, menüler ve klavye etkileşimleri burada yaşar. |
 | Editör durumu | Her açık editör için **TanStack Store**. Bileşenler seçili aday, araç veya yakınlaştırma gibi ihtiyaç duydukları değeri seçiciyle okur. Basit menülerin geçici durumu Base UI’ya bırakılır. |
 | Form | **TanStack Form + Zod** üretim, stil profili ve reçete taslaklarını yönetir. Gönderilmemiş alanlar formda kalır. |
-| Tablo, galeri ve arama | **TanStack Table** sıralama, filtre ve satır seçimi gereken iş ve teslim listelerinde kullanılır. Aday karşılaştırması CSS Grid ile çizilir. **TanStack Virtual**, büyük kütüphanede görünür satırları sınırlamak gerektiğinde eklenir. |
+| Tablo, galeri ve arama | **TanStack Table** sıralama, filtre ve satır seçimi gereken iş ve teslim listelerinde kullanılır. Aday karşılaştırması CSS Grid ile çizilir. **TanStack Virtual** başlangıçta kurulur; büyük kütüphanede görünür satırları sınırlamak gerektiğinde kullanılır. |
 | Tuval | **Canvas 2D + Pointer Events**. React 19 callback ref’i denetleyiciyi bağlar. Temizleme fonksiyonu çizim döngüsünü, dinleyicileri ve abonelikleri kapatır. Kendi editör bileşenlerimizde doğrudan `useState` ve `useRef` kullanımı yerine bu sahiplik düzeni izlenir. |
 | Piksel çekirdeği | Rust **image / png** ve ürüne özgü algoritmalar. Kaynak RGBA, grid düzeltmesi, palet eşlemesi, chroma-key, saydamlık, tam sayı ölçekleme, geri alma ve kesin PNG teslimi burada yönetilir. Serde sürümlü düzenleme tariflerini okur ve yazar. |
 
@@ -68,7 +108,7 @@ Aynı proje için yazma ve iş yürütme sahipliği tek olmalıdır. Yeni sahip,
 
 Dört aday istendiğinde her aday ayrı izlenir. Üçü tamamlanıp biri hata verirse tekrar deneme yalnız hatalı adayı çalıştırır. Kullanım limiti dolduğunda yeni istekler durur. İptal, çalışan işe açıkça iletilir. Tam kapanışta işler durur; açılışta Rust günlüğü diskteki çıktılarla uzlaştırır. Sağlayıcıya ulaşmış fakat sonucu bilinmeyen istek kullanıcı adına otomatik tekrarlanmaz. [MVP yeniden deneme ölçütleri](prd/1-mvp.md) · [SQLite kullanım alanları](https://sqlite.org/whentouse.html)
 
-**App-server yaşam döngüsü:** Belgelenmiş initialize, account/read, modelProvider/capabilities/read, thread/start, turn/start ve item olayları üzerinden çalışır. `imageGeneration` tamamlandığında bildirilen PNG yolu decode ve SHA ile doğrulanıp atomik saklanır; araç bitişi ile turn terminal durumu ayrıdır. Turn gecikirse sınırlı bekleme ve belgelenmiş interrupt; doğrulanmış PNG kaybolmaz, belirsiz istek yeniden gönderilmez. Yerel işleme aynı kaynak ve sürümlü ayarlardan tekrarlanabilir; native seed, kalite, maske ve partial parametresi gönderilmez. [Sağlayıcı sözleşmesi](prd/0-ai-access.md#sağlayıcı-sözleşmesi); [Generation Record](specs/1-mvp/17-library/spec.md#generation-record-sözleşmesi).
+**App-server yaşam döngüsü:** Belgelenmiş initialize, account/read, modelProvider/capabilities/read, thread/start, turn/start ve item olayları üzerinden çalışır. `imageGeneration` tamamlandığında bildirilen PNG yolu decode ve SHA ile doğrulanıp atomik saklanır; araç bitişi ile turn terminal durumu ayrıdır. Turn gecikirse sınırlı bekleme ve belgelenmiş interrupt; doğrulanmış PNG kaybolmaz, belirsiz istek yeniden gönderilmez. Yerel işleme aynı kaynak ve sürümlü ayarlardan tekrarlanabilir; native seed, kalite, maske ve partial parametresi gönderilmez. [Sağlayıcı sözleşmesi](references/ai-access-validation.md#sağlayıcı-sözleşmesi); [Generation Record](specs/1-mvp/17-library/spec.md#generation-record-sözleşmesi).
 
 ## Landing page
 
@@ -80,7 +120,7 @@ Dört aday istendiğinde her aday ayrı izlenir. Üçü tamamlanıp biri hata ve
 | --- | --- |
 | TypeScript kalitesi | **Ultracite + Oxlint + Oxfmt**, React ve TanStack kuralları, TypeScript strict ve `tsc --noEmit`. **Knip** kullanılmayan paket ve export’ları denetler; preload ve işçi gibi dinamik girişler tanıtılır. |
 | Rust kalitesi | **rustfmt + Clippy + cargo test**. İlk CI kurulumundan itibaren **cargo-deny** ile Cargo bağımlılıklarının lisansları, kaynakları ve güvenlik duyuruları denetlenir. |
-| Ajanlarla geliştirme | Planlanan kısa kök `AGENTS.md` modül sahipliğini ve kabul senaryolarını açıklar. Ortak `bun run verify` komutu biçimlendirme, lint, tip kontrolü ve hızlı testleri birleştirir. |
+| Ajanlarla geliştirme | Kök `AGENTS.md` modül sahipliğini ve kabul senaryolarını açıklar. Ortak `bun run verify` komutu biçimlendirme, lint, tip kontrolü ve hızlı testleri birleştirir. |
 | Birim ve sözleşme testleri | **Vitest + React Testing Library** arayüzü sınar. Rust testleri beklenen RGBA değerleri, saydamlık, revizyon ve kurtarmayı doğrular. TypeScript ile Rust arasındaki sözleşme aynı örnek girdiler, sonuçlar ve hatalarla test edilir. |
 | Rapor aracı | Ürün iskeleti kurulana kadar bağımlılıksız `scripts/check-report.ts` ve `bun:test` ile rapor sözleşmesi doğrulanır. Vitest ürün ve sözleşme test motorudur; iskelet kurulduğunda rapor testleri de ortak doğrulamaya dahil edilir. [Rapor sözleşmesi](specs/IMPLEMENTATION-REPORT.md) |
 | Uçtan uca test | **Playwright** paketlenmiş Electron’da proje açmadan PNG teslimine kadar yolu, sitede statik içerik ve etkileşimi sınar. Kısmi başarı, limit, iptal ve kapanış sahte sağlayıcıyla tekrarlanabilir olur. Teknik spike tamamlandı; gerçek App-server erişimi izinli oturumda 21.03 paketlenmiş ürün kabulünde yeniden doğrulanır. |
@@ -95,7 +135,7 @@ GitHub Actions iş akışları ve ana CI job’ları aşağıdaki sorumluluklarl
 | `ci.yml` | Her PR ve ana dal; zorunlu | Temiz `bun install --frozen-lockfile`, Ultracite (Oxlint/Oxfmt), TypeScript, Knip, rustfmt, Clippy, birim ve sözleşme testleri. Linux üzerinde web build ve Playwright, macOS üzerinde masaüstü build ve Electron testi. Linux’ta Rust ve Vitest test grupları ilgili coverage adımlarında bir kez çalıştırılır. macOS ve Windows’ta platforma özgü testler ayrıca yürütülür. Windows mimari taşınabilirlik işi ayrı raporlanır; destek kapsamı açıldığında zorunlu olur. |
 | `react-doctor.yml` | PR; önce rapor | **React Doctor** ile renderer ve landing bileşenlerinde gereksiz render, hook ve performans desenleri. Yeni bulgular incelenir. Puan, tek başına PR kabul ölçütü yapılmaz. Rapor çevrimdışı çalıştırılır; paylaşım ve telemetri kapatılır. Ultracite biçim ve lint denetiminin sahibi olarak kalır. |
 | `ci.yml / coverage` | PR ve ana dal; test başarısı zorunlu, kapsam yüzdesi rapor | **Vitest + @vitest/coverage-v8** ile TS kapsamı, **cargo-llvm-cov** ile Rust çekirdeği kapsamı. LCOV/JSON raporları ayrı artefaktlar. İlk gerçek test tabanından sonra kapsam gerilemesini ve kritik ürün davranışlarını denetleyen eşikler belirlenir. Üretilen shadcn bileşenleri ve bağlayıcı kodu gerekçeli kapsam dışı bırakılabilir. |
-| `ci.yml / dependency-audit`, `dependency-audit.yml` | Lockfile değişen PR’da zorunlu; ayrı workflow haftalık ve yayın öncesi | **bun audit --audit-level=high** ve **cargo deny check** ile JS/Rust bağımlılık duyuruları, Cargo lisans/kaynak kuralları. Yeni yüksek/kritik bulgular incelenmeden birleşmez; geçici istisna gerekçesi ve son kullanma tarihiyle izlenir. bun audit yalnız bun.lock ile çalışır; node_modules gerekmez. JSON raporu filtrelenmediğinden kabul kararı exit code ve belgelenmiş istisnalara dayanır. Dependabot bun.lock dosyasını destekler. GitHub Dependency Graph destek tablosunda bun.lock yer almadığından Dependency Review, eksiksiz Bun grafiği teslimi doğrulanana kadar etkinleştirilmez. |
+| `ci.yml / dependency-audit`, `dependency-audit.yml` | Lockfile değişen PR’da zorunlu; ayrı workflow haftalık ve yayın öncesi | **bun audit --audit-level=high** ve **cargo deny check** ile JS/Rust bağımlılık duyuruları, Cargo lisans/kaynak kuralları. Yeni yüksek/kritik bulgular incelenmeden birleşmez; geçici istisna gerekçesi ve son kullanma tarihiyle izlenir. bun audit yalnız bun.lock ile çalışır; node_modules gerekmez. JSON raporu filtrelenmediğinden kabul kararı exit code ve belgelenmiş istisnalara dayanır. Dependabot bun.lock dosyasını destekler. GitHub Dependency Graph destek tablosunda bun.lock yer almadığından Dependency Review yapılandırması başlangıçta hazırlanır; eksiksiz Bun grafiği teslimi ve repo erişimi doğrulanana kadar zorunlu kontrol olarak etkinleştirilmez. |
 | `fallow.yml` | PR; önce rapor | **Fallow** ile JS/TS tekrarları, döngüsel importlar, karmaşıklık ve modül sınırları. Knip kullanılmayan dosya/export/bağımlılık denetiminin sahibi; Fallow’un aynı sonuçları ikinci zorunlu kontrol olarak uygulanmaz. Ürün kodu ve üretilen dosyalar ayrı değerlendirilir. Rust için Clippy ve Rust testleri geçerlidir. |
 | `ci.yml / migrations` | SQLite/JSON şeması veya kayıt kodu değişince; zorunlu | **rusqlite_migration** ile sıralı şema geçişleri. Gerçek bundled SQLite ve geçici proje klasörüyle boş veritabanı oluşturma, desteklenen eski şemadan yükseltme, başarısız yükseltmenin geri alınması, kayıtların tekrar açılması ve kataloğun yeniden kurulması. Kalıcı iş günlüğü ve silinebilir katalog ayrı sınanır. Proje manifesti ve varlık JSON’u için eski örneklerle sürüm geçişi doğrulanır. |
 | `ci.yml / workflow-lint` | Workflow değişikliklerinde; zorunlu | **actionlint** ile GitHub Actions sözdizimi/ifade denetimi, **zizmor** ile workflow yapılandırmasının güvenlik denetimi. Workflow’lar en az gerekli izinle çalışır. Üçüncü taraf action’lar gözden geçirilmiş değişmez commit SHA’ya sabitlenir. İmzalama ve yayın sırları yalnız korumalı yayın işi tarafından kullanılabilir. |
@@ -195,7 +235,7 @@ Kaynaklar: [Base UI manifesti](https://registry.npmjs.org/@base-ui%2freact/1.9.0
 | Paket | Seçilen sürüm | Uyumluluk gerekçesi |
 | --- | --- | --- |
 | @orpc/client / @orpc/server / @orpc/contract | **1.17.3** (üçü de) | npm latest etiketi v1.17.3. **2.0.0-beta.53** kararlı yayın değildir. v1 ailesinin paketleri birbirine tam sürümle bağımlıdır. Uygulama geliştirilirken v1 dokümanları kullanılır. |
-| @orpc/openapi / @orpc/zod | **1.17.3** (ikisi de) | Dış HTTP/OpenAPI yüzeyi açıldığı aşamada eklenir. @orpc/zod, Zod >=3.25.0 ile aynı sürüm server ve contract ister. |
+| @orpc/openapi / @orpc/zod | **1.17.3** (ikisi de) | Başlangıçta kurulur; dış HTTP/OpenAPI yüzeyi açıldığında kullanılır. @orpc/zod, Zod >=3.25.0 ile aynı sürüm server ve contract ister. |
 | @napi-rs/cli | **3.11.1** | Node 24 ve TypeScript ^6.0.3 gereksinimiyle hizalı. |
 | napi / napi-derive / napi-build | **3.16.3 / 3.7.2 / 2.7.0** | Üç crate de Rust 1.88 veya üzerini ister. Sürüm numaralarının eşit olması gerekmez. |
 
@@ -230,7 +270,7 @@ Kaynaklar: [rusqlite](https://crates.io/crates/rusqlite/0.43.0) · [SQLite bundl
 | --- | --- | --- |
 | ultracite | **8.3.2** | Node ^22.22.2 veya >=24.15; Oxlint ^1.95 ve Oxfmt >=0.71 <1 ister. |
 | oxlint | **1.96.0** | Ultracite aralığında; React kuralları ve gerekirse tip bilgili lint. |
-| oxlint-tsgolint | **7.0.2009** | Oxlint'in isteğe bağlı >=7.0.2008 peer aralığına uyar; type-aware lint kullanılacaksa eklenir. TS 7 tabanlı lint motoru ile kök TS 6 tip kontrolü birlikte çalıştırılır. |
+| oxlint-tsgolint | **7.0.2009** | Oxlint'in isteğe bağlı >=7.0.2008 peer aralığına uyar; Başlangıçta kurulur ve type-aware lint etkinleştirilir. TS 7 tabanlı lint motoru ile kök TS 6 tip kontrolü birlikte çalıştırılır. |
 | oxfmt | **0.81.0** | Ultracite aralığında. 0.x formatter bağımlılığı tam sürümle sabitlenir; çıktı değişiklikleri güncellemede gözden geçirilir. |
 | knip | **6.49.0** | Node 24 desteklenir. |
 | vitest | **5.1.2** | Vite ^6.4, ^7 veya ^8 ve Node ^24 ile uyumlu. Eklenecek @vitest/coverage-v8 ve @vitest/browser-playwright paketleri tam 5.1.2 sürümüne sabitlenir. |
@@ -264,7 +304,7 @@ Kaynaklar: [React Doctor registry](https://registry.npmjs.org/react-doctor/0.9.2
 
 ### Sonraki aşamalardaki sürüm adayları
 
-Bu araçlar özellik geliştirilirken güncel kararlı sürüm ve gerçek teslim testiyle yeniden doğrulanır. Başlangıç workspace'ine gereksiz bağımlılık olarak eklenmez.
+Bu araçlar özellik geliştirilirken güncel kararlı sürüm ve gerçek teslim testiyle yeniden doğrulanır. React Flow ve FFmpeg/ffprobe başlangıç envanterine dahildir; diğer adaylar koşulları sağlandığında eklenir.
 
 | Teknoloji | 1 Aralık 2026 aday sürümü | Koşul |
 | --- | --- | --- |

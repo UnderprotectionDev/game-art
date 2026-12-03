@@ -16,7 +16,7 @@ Aşağıdaki tabloda kesinleşen seçimler kaydedilir; TBD olan görsel/yerleşi
 | Tipografi | UI, yoğun tablo, ölçü/kimlik için mono/tabular; dil ve uzun metin | TBD |
 | Spacing & density | Toolbar, sidebar, inspector, galeri, form, yoğunluk ölçeği | TBD |
 | Pencere ve navigasyon | Native titlebar, navigasyon şekli, tab/panel, dar pencere ölçüleri | TBD |
-| Shape & icons | Radius, border, elevation, ikon ailesi/stroke | TBD |
+| Shape & icons | Radius, border, elevation, ikon ailesi/stroke | Lucide React; radius, elevation ve stroke değerleri Paper’da seçilir. |
 | Görsel alanı | Checkerboard ölçüsü, zemin tonları, grid/selection overlay, thumbnail/fit | TBD |
 | Kontroller | Slider + sayısal giriş, zoom, renk seçici, kısayol tuşları | TBD |
 | Hareket | Pending, geçiş, reduced motion; canvas güncellemesinde dikkat dağıtmama | TBD |

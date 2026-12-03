@@ -3,6 +3,7 @@
 ```text
 .
 ├── .github/
+│   ├── dependabot.yml
 │   └── workflows/
 │       ├── ci.yml
 │       ├── codeql.yml
@@ -89,6 +90,7 @@
 │   │   │   │   │   │       ├── components/
 │   │   │   │   │   │       └── forms/
 │   │   │   │   │   ├── references/
+│   │   ├── ai-access-validation.md
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/
 │   │   │   │   │   ├── styles/
@@ -113,7 +115,7 @@
 │   │   ├── tests/
 │   │   ├── package.json
 │   │   ├── tsconfig.json
-│   │   └── vite.config.ts
+│   │   └── electron.vite.config.ts
 │   └── web/
 │       ├── src/
 │       │   ├── features/
@@ -164,6 +166,7 @@
 │   │   │   ├── projects/
 │   │   │   ├── recipes/
 │   │   │   ├── references/
+│   │   ├── ai-access-validation.md
 │   │   │   ├── storage/
 │   │   │   │   ├── catalog/
 │   │   │   │   │   └── migrations/
@@ -187,7 +190,6 @@
 │       └── package.json
 ├── docs/
 │   ├── prd/
-│   │   ├── 0-ai-access.md
 │   │   ├── 1-mvp.md
 │   │   ├── 2-mvp-2.md
 │   │   ├── decisions.md
@@ -195,6 +197,7 @@
 │   │   ├── out-of-scope.md
 │   │   └── vision.md
 │   ├── references/
+│   │   ├── ai-access-validation.md
 │   │   ├── feature-catalog.md
 │   │   ├── README.md
 │   │   └── research.md
@@ -223,6 +226,7 @@
 │   │   │   ├── projects/
 │   │   │   ├── recipes/
 │   │   │   ├── references/
+│   │   ├── ai-access-validation.md
 │   │   │   ├── styles/
 │   │   │   ├── tilesets/
 │   │   │   ├── ui-kits/
@@ -230,6 +234,8 @@
 │   │   ├── tests/
 │   │   └── package.json
 │   └── ui/
+│       ├── .storybook/
+│       ├── components.json
 │       ├── src/
 │       │   ├── components/
 │       │   └── styles/
@@ -237,15 +243,24 @@
 ├── scripts/
 │   ├── check-report.ts
 │   └── check-report.test.ts
+├── .editorconfig
+├── .gitignore
+├── .node-version
+├── .husky/
 ├── AGENTS.md
 ├── CLAUDE.md
 ├── bun.lock
 ├── bunfig.toml
 ├── Cargo.lock
 ├── Cargo.toml
+├── deny.toml
 ├── GLOSSARY.md
 ├── package.json
 ├── README.md
 ├── rust-toolchain.toml
+├── knip.json
+├── .oxlintrc.json
+├── .oxfmtrc.json
+├── vitest.config.ts
 └── structure.md
 ```

@@ -1,6 +1,6 @@
 # Kapsam dışı
 
-PRD 0, MVP ve MVP 2 kapsamında olmayan maddeler.
+MVP ve MVP 2 kapsamında olmayan maddeler.
 
 ## Sonra değerlendirilecek
 

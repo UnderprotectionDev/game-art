@@ -4,7 +4,7 @@ Uygulama macOS’ta Codex kurulumunu, sürümünü, ChatGPT oturumunu ve görsel
 
 AI erişim başlangıç koşulu [Ürün kararları](../../../prd/decisions.md) belgesindedir.
 
-MVP’ye geçildiğinde ilk masaüstü akışı, kabul edilen Electron ile paketlenen React/TypeScript editörü, ayrı çalışan utilityProcess ve Rust çekirdeği sınırlarını kurar. Rust çekirdeği yerel stdio App-server sürecinin, JSON-RPC protokolünün ve ürün işlerinin sahibi kalır; SDK bağımlılığı veya ayrı ağ sunucusu gerekmez. Renderer sandbox/context isolation, izinli preload ve oRPC/Zod/MessagePort ürün komutları üzerinden yerel süreç iletişimi korunur. İlgili Bun ve Cargo workspace, bağımlılık kilitleri, temel test ve macOS paket açılışı yalnız ihtiyaçları doğdukça hazırlanır; sonraki MVP 2 modülleri başlangıçta oluşturulmaz.
+MVP’ye geçildiğinde ilk masaüstü akışı, kabul edilen Electron ile paketlenen React/TypeScript editörü, ayrı çalışan utilityProcess ve Rust çekirdeği sınırlarını kurar. Rust çekirdeği yerel stdio App-server sürecinin, JSON-RPC protokolünün ve ürün işlerinin sahibi kalır; SDK bağımlılığı veya ayrı ağ sunucusu gerekmez. Renderer sandbox/context isolation, izinli preload ve oRPC/Zod/MessagePort ürün komutları üzerinden yerel süreç iletişimi korunur. Bun/Cargo workspace, kilit dosyaları, onaylı bağımlılıklar ve sağlayıcıdan bağımsız iskelet [başlangıç envanterine](../../../tech-stack.md#başlangıç-kurulum-envanteri) göre hazırlanır. Ürün modülleri ilgili teslim diliminde oluşturulur.
 
 ## Alt Fazlar
 

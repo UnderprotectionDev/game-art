@@ -4,7 +4,9 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 
 ## Teknik
 
-- **Codex entegrasyonu:** Teknik tercih stdio App-server; yetenek matrisi [Sağlayıcı sözleşmesi](0-ai-access.md#sağlayıcı-sözleşmesi). Ürün izni ve gerçek paket kabulü açık. 03.01 uygulanırken güncel uygun kararlı binary/sözleşme seçilir; tarihsel minimum sürüm sabitlenmez.
+- **Uygulama güncellemeleri:** electron-updater altyapısı başlangıçta kurulur; yayın kaynağı, kontrol zamanı ve kullanıcı tercihleri yayın diliminde seçilir. Yerel çalışma güncelleme ağına bağımlı olmaz.
+
+- **Codex entegrasyonu:** Teknik tercih stdio App-server; yetenek matrisi [Sağlayıcı sözleşmesi](../references/ai-access-validation.md#sağlayıcı-sözleşmesi). Ürün izni ve gerçek paket kabulü açık. 03.01 uygulanırken güncel uygun kararlı binary/sözleşme seçilir; tarihsel minimum sürüm sabitlenmez.
 - **Yazma sahipliği:** MVP’de tek yazma sahibini güvenli biçimde edinme, bırakma ve çökme sonrasında geri kazanma mekanizması gerçek süreçlerle sınanacak. MVP 2’de masaüstü, CLI ve diğer dış erişim yolları için aynı garantinin nasıl korunacağı (mevcut yürütücüye yönlendirme veya ikinci yazanı engelleme) EXP-007 geliştirilmeden seçilecek. İkinci yazanın engellenmesi ve sonucu belirsiz AI isteğinin otomatik tekrarlanmaması zaten kabul koşuludur.
 - **MVP 2 dış erişim sınırları (EXP-007):** CLI doğrudan Rust çekirdeğini kullanır; HTTP/OpenAPI host’unun çalışma zamanı ve konumu, SDK paket sınırı ve MCP adaptörünün yerleşimi bu özellik geliştirilirken seçilecek. [Hedef depo ağacında](../../structure.md) bu henüz kararlaştırılmamış deployable/paketler yer almaz. Bu karar CLI, REST, SDK veya MCP kapsamını kaldırmaz.
 - **İstenmeyen öğeler:** İstenmeyen öğelerin prompta nasıl dönüştürüleceği (GEN-024).
@@ -43,7 +45,7 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 - **Yarı saydam VFX (GEN-008, EDIT-026):** Efekt rengi chroma arka planına yakın bir klipte yerel temizleme denenecek. Dışa aktarılan sheet kar ve mağara üzerinde oynatılırken halkanın kendi rengini ve kademeli saydamlığını koruduğu, kenarda arka plan renginin kalmadığı kontrol edilecek.
 - **Godot parallax sahnesi (EDIT-015, EXP-005):** Teslim edilen `Parallax2D` sahnesinde kaydırma oranlarının uygulama önizlemesiyle aynı kamera hareketinde aynı görüntüyü verdiği ve katman değişiminden sonra sahnenin korunduğu denenecek.
 - **Parallax katmanı (EDIT-006, EDIT-015):** Yerel katman değişiminde aynı kamera hareketi tekrarlanacak ve diğer iki PNG’nin içeriği karşılaştırılacak. Ağacın arkasında kalan dağ dokusunun komşu piksellerle uyumlu biçimde tamamlanabilmesi ayrıca seçilen Codex yoluyla denenmeli.
-- **Yerel işleme gerektiren özellikler:** [2D teknik sonuçları](0-ai-access.md#kalıcı-teknik-sonuçlar) teknik adaylar: seam/köşe geçişleri, AI bitmap glyph + kerning, marker-guided katman/sheet, local mask, yerel seed. Rust ürün uygulaması, farklı örneklerde semantik kalite ve PSD katman koruması henüz doğrulanmadı.
+- **Yerel işleme gerektiren özellikler:** [2D teknik sonuçları](../references/ai-access-validation.md#kalıcı-teknik-sonuçlar) teknik adaylar: seam/köşe geçişleri, AI bitmap glyph + kerning, marker-guided katman/sheet, local mask, yerel seed. Rust ürün uygulaması, farklı örneklerde semantik kalite ve PSD katman koruması henüz doğrulanmadı.
 
 ## Kapsam
 
@@ -61,5 +63,5 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 
 ## Risk
 
-- **AI erişimi:** App-server teknik olarak doğrulandı; dağıtılacak ürünün abonelik temelli kullanım izni belirsiz. [PRD 0](0-ai-access.md) No-Go.
+- **AI erişimi:** App-server teknik olarak doğrulandı; dağıtılacak ürünün abonelik temelli kullanım izni belirsiz. [Teknik deneyler](../references/ai-access-validation.md) No-Go.
 - **B planı:** Kullanıcı ayrı ücretli API/API anahtarı istemiyor. Uygun Pro/Business aboneliklerine dahil [API kredileri](https://developers.openai.com/api/docs/guides/chatgpt-api-credits) araştırıldı; hesap uygunluğu/bakiye doğrulanmadı ve yol seçilmedi. Ürün kararı değişmedikçe anahtar, kredi aktivasyonu veya ayrı API çağrısı yoktur.

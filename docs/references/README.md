@@ -25,6 +25,8 @@
 
 - [Referans araştırması](research.md): Seçili 16 ürünün ayrıntılı incelemesi, kaynakları, sınırlamaları ve arşivlenmiş keşif araştırmaları. Kaynak arşivi; özellik seçim listesi değildir.
 - [**Özellik havuzu**](feature-catalog.md): 147 seçilebilir özellik; ortak işlevler, rakiplerin farklılaşan uygulama biçimleri ve önemli sınırlamaları tek dosyada. Özellik seçimi için tek çalışma belgesi.
-- PRD: [Ürün vizyonu](../prd/vision.md), [PRD 0 — AI erişim doğrulaması](../prd/0-ai-access.md), [PRD 1 — MVP](../prd/1-mvp.md), [PRD 2 — MVP 2](../prd/2-mvp-2.md), [kararlar](../prd/decisions.md), [kapsam dışı](../prd/out-of-scope.md) ve [açık kararlar](../prd/open-decisions.md).
+- PRD: [Ürün vizyonu](../prd/vision.md), [PRD 1 — MVP](../prd/1-mvp.md), [PRD 2 — MVP 2](../prd/2-mvp-2.md), [kararlar](../prd/decisions.md), [kapsam dışı](../prd/out-of-scope.md) ve [açık kararlar](../prd/open-decisions.md).
 
 Araştırma belgelerinde yer almak bir özelliğin GameArtCraft kapsamına alındığı anlamına gelmez.
+
+- [AI erişimi — tamamlanan teknik deneyler](ai-access-validation.md).

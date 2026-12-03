@@ -1,6 +1,6 @@
 # 02 · AI Connection
 
-Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10-shared-dialogs-and-states.md). Ürün bağlantısı, [PRD 0 kullanım izni](../../../prd/0-ai-access.md#kullanım-izni) doğrulandığında uygulanabilir; bu sayfa Paper'da varsayımsal izinli ürün durumlarını çizer.
+Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10-shared-dialogs-and-states.md). Ürün bağlantısı, [AI kullanım izni](../../../references/ai-access-validation.md#kullanım-izni) doğrulandığında uygulanabilir; bu sayfa Paper'da varsayımsal izinli ürün durumlarını çizer.
 
 **Yüzey sınırı:** 02.1–02.3 aynı AI Connection tanı yüzeyidir; sign in, capability ve bağlantı/kota durumu bu yüzeyi genişletir. Tarayıcı girişi native Codex akışına aittir. Limit içeriği 05.4, gönderim kontrolü 04.3, ortak kabuk göstergesi 00.3 tarafından tanımlanır.
 

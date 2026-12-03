@@ -38,7 +38,6 @@ Pixel art ve sprite ile sınırlı değildir; tüm 2D oyun görsellerini kapsar:
 
 - [Domain sözlüğü — GLOSSARY.md](../../GLOSSARY.md)
 - [Teknoloji yığını](../tech-stack.md) ve [hedef depo ağacı](../../structure.md)
-- [PRD 0 — AI erişim doğrulaması](0-ai-access.md)
 - [PRD 1 — MVP](1-mvp.md)
 - [PRD 2 — MVP 2](2-mvp-2.md)
 - [Kararlar](decisions.md)

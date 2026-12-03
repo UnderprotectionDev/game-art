@@ -241,7 +241,8 @@ describe("checkReport", () => {
     const report = `${valid}\n[Spec](missing.md:12) · [PR](https://github.com/o/r/pull/1)\n`;
     const findings = checkReport(report, {
       reportDir: "/report",
-      exists: (file) => file !== "/report/missing.md",
+      // path.resolve adds the drive letter on Windows; compare platform paths.
+      exists: (file) => file !== path.resolve("/report", "missing.md"),
     });
     expect(findings.map((finding) => finding.message)).toEqual([
       "Yerel bağlantı veya görsel yok: missing.md:12",

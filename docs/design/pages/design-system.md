@@ -1,16 +1,16 @@
 # Design System
 
-Paper'da üç kanonik sayfa: **DS · Foundations**, **DS · Components**, **DS · Patterns**. Ürün ekranları bunları instance olarak kullanır. Kaynak: [vizyon](../../prd/vision.md), [PRD 1](../../prd/1-mvp.md), [domain dili](../../../GLOSSARY.md), [teknoloji yığını](../../tech-stack.md).
+Paper'da dört kanonik sayfa: **DS · Logo**, **DS · Foundations**, **DS · Components**, **DS · Patterns**. Ürün ekranları bunları instance olarak kullanır. Kaynak: [vizyon](../../prd/vision.md), [PRD 1](../../prd/1-mvp.md), [domain dili](../../../GLOSSARY.md), [teknoloji yığını](../../tech-stack.md).
 
 Önerilen yön: oyun görseli odakta, teknik sonuçlar okunur, araçlar erişilebilir bir masaüstü üretim stüdyosu. Görsel inceleme alanı ürün kromundan ayrılır; kullanıcı pixel art'ı gerçek boyutta görürken büyük Source'u da inceleyebilir. AI bir araçtır, çalışma alanının kendisi değildir. Kütüphaneyi dashboard widget'larına, her durumu tek skora veya editörü sohbet arayüzüne dönüştürme.
 
 ## DS.0 · Paper kararları
 
-Aşağıdaki görsel/yerleşim kararlarının hiçbiri seçilmiş token değildir. Design System doğrudan Paper’da çizilmeye başlanır; seçenekler çizim sırasında kullanıcıyla değerlendirilir ve seçilen değerler bu tabloya işlenir. Ürün davranışına ilişkin açık seçimler de ilgili ekran çizilirken ele alınır. Mevcut fonksiyonel tasarım kısıtları sonraki bölümlerde bağlayıcı kaynaklara dayanır.
+Aşağıdaki tabloda kesinleşen seçimler kaydedilir; TBD olan görsel/yerleşim kararları henüz seçilmiş token değildir. Design System doğrudan Paper’da çizilmeye başlanır; seçenekler çizim sırasında kullanıcıyla değerlendirilir ve seçilen değerler bu tabloya işlenir. Ürün davranışına ilişkin açık seçimler de ilgili ekran çizilirken ele alınır. Mevcut fonksiyonel tasarım kısıtları sonraki bölümlerde bağlayıcı kaynaklara dayanır.
 
 | Karar | İncelenecek kapsam | Seçim |
 | --- | --- | --- |
-| Marka ve görsel yön | Logo, uygulama ikonu, mood, arayüz/görsel denge | TBD |
+| Marka ve görsel yön | Logo, uygulama ikonu, mood, arayüz/görsel denge | Logo: Nib — Workbench Animation Controls (20), [SVG](../assets/game-art-craft-logo.svg). Diğer marka kararları: TBD |
 | Tema | Light/dark kapsamı, varsayılan tema, canvas zemini bağımsızlığı | TBD |
 | Renk | Surface, text, border, accent, selection, semantic feedback | TBD |
 | Tipografi | UI, yoğun tablo, ölçü/kimlik için mono/tabular; dil ve uzun metin | TBD |

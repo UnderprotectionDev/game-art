@@ -41,11 +41,11 @@ Tasarım birimi spec değil, kullanıcının yaptığı iştir. Yeni bir spec me
 
 ## Paper sayfaları ve çizim sırası
 
-Ortak Design System, `pages/design-system.md` altında; MVP 1 ekran dokümanları `pages/1-mvp/` altında tutulur. Her satır bir Paper sayfası (DS üç ayrı sayfa); spec numarası ekran numarası değildir. Aynı yüzeyi etkileyen ticket'lar aynı tanımı genişletir.
+Ortak Design System, `pages/design-system.md` altında; MVP 1 ekran dokümanları `pages/1-mvp/` altında tutulur. Her satır bir Paper sayfası (DS dört ayrı sayfa); spec numarası ekran numarası değildir. Aynı yüzeyi etkileyen ticket'lar aynı tanımı genişletir.
 
 | Sıra | Sayfa | Ekran grupları | Grup | Artboard |
 | --- | --- | --- | ---: | ---: |
-| 1 | [Design System](pages/design-system.md) | DS · Foundations / Components / Patterns | 3 DS sayfası | TBD |
+| 1 | [Design System](pages/design-system.md) | DS · Logo / Foundations / Components / Patterns | 4 DS sayfası | TBD |
 | 2 | [00 · Shared Shell](pages/1-mvp/00-shared-shell.md) | Pencere kabuğu, proje içi navigasyon, çalışma bağlamı | 3 | 10 |
 | 2 | [10 · Shared Dialogs & States](pages/1-mvp/10-shared-dialogs-and-states.md) | Kalıcılık, hata, erişim, onay ve kurtarma desenleri | 5 | 14 |
 | 3 | [01 · Projects & Import](pages/1-mvp/01-projects-and-import.md) | Proje seçimi/oluşturma/açma, PNG içe aktarma | 3 | 9 |

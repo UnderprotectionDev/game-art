@@ -12,6 +12,7 @@ GameArtCraft, 2D oyun geliştiricileri için AI destekli, local-first bir masaü
 - [Domain sözlüğü](GLOSSARY.md)
 - [Teknoloji yığını](docs/tech-stack.md)
 - [Hedef depo ağacı](structure.md)
+- [Implementation report sözleşmesi](docs/specs/IMPLEMENTATION-REPORT.md)
 - [Referanslar ve özellik havuzu](docs/references/README.md)
 
 ## Geliştirme durumu

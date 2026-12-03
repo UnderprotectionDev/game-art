@@ -234,7 +234,11 @@
 │       │   ├── components/
 │       │   └── styles/
 │       └── package.json
+├── scripts/
+│   ├── check-report.ts
+│   └── check-report.test.ts
 ├── AGENTS.md
+├── CLAUDE.md
 ├── bun.lock
 ├── bunfig.toml
 ├── Cargo.lock

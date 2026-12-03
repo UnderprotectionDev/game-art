@@ -14,7 +14,7 @@ env:
   HUSKY: "0"
 jobs:
   report:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,8 +32,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build:web
       - run: bun run size-limit
-      - run: bunx --no-install playwright install --with-deps chromium
       - run: |
-          CHROME_PATH="$(node -p 'require("playwright").chromium.executablePath()')"
+          # Use the runner's installed stable Chrome, covered by Ubuntu's sandbox policy.
+          CHROME_PATH="$(command -v google-chrome)"
+          "$CHROME_PATH" --version
           export CHROME_PATH
           bun run lighthouse

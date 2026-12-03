@@ -1,0 +1,2 @@
+# Keep the formatter and Git checkouts consistent across all CI platforms.
+* text=auto eol=lf

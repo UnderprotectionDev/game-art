@@ -76,3 +76,10 @@ UI registry dosyaları public component girişleridir; hook/lib girdileri de reg
 - GitHub deposu public olarak okundu. Workflow'lar yapılandırıldı, gerçek hosted CI (Linux, Windows, macOS) draft PR ile çalıştırılacak; CodeQL ve branch protection sonucu ayrıca doğrulanacaktır. Dependency Graph SBOM isteği 404 döndü ve eksiksiz Bun graph teslimi kanıtlanmadı; Dependency Review etkinleştirilmesi bu koşula bağlıdır. 03.04 CI kabul kutusu bu nedenle açık bırakıldı.
 - Kurulumda kararlı sürüm engine/peer uyumsuzluğu nedeniyle kurulamayan onaylı doğrudan teknoloji yok. FFmpeg/ffprobe yerel geliştirme ikilisidir; medya codec/lisans ve ürün paketleme kabulü sonraki dilimde.
 - Bilinçli ertelenenler: gerçek Codex App-server ve gerçek AI bağlantısı, Godot 4, koşullu PixiJS/WebGL2, MCP adaptörü/SDK, ürün CLI crate'i ve argüman ayrıştırıcı, HTTP host/harici SDK, PSD/Aseprite/BMFont yazıcıları, algoritma seçimleri (grid/background/atlas vb.), PostgreSQL/S3/Drizzle/Squawk, Effect, bulut altyapısı; imza/notarizyon, release ve web yayınları. Gerçek MVP ürün davranışı veya servis sağlayıcı hesap erişimi yoktur.
+
+### İlk hosted CI düzeltmeleri
+
+- Windows checkout CRLF dönüştürmesi Oxfmt kontrolünü bozdu. Git text dosyaları için .gitattributes ile LF sabitlendi; formatter kontrolü gevşetilmedi.
+- actionlint 1.7.12 Go tabanlı olduğundan taiki-e'nin Cargo fallback'i uygun değil. CI, upstream Linux amd64 release ikilisini sabit SHA-256 ile doğrulayıp kurar; cargo-deny ve zizmor sürümleri değişmez.
+- Lighthouse, Ubuntu runner'daki Playwright Chromium sandbox başlatma hatası nedeniyle Ubuntu 24.04 imajının kurulu kararlı Google Chrome ikilisini kullanır. Ölçümde tarayıcı sürümü loglanır; sandbox kapatılmaz. Playwright testleri kendi kilitli Chromium sürümünü kullanmaya devam eder.
+- CodeQL ilk kurulum bot yorumu bilgilendiricidir; JavaScript/TypeScript analizi ilk koşuda geçti. Hosted CI sonuçları güncel commit'te yeniden doğrulanacak.

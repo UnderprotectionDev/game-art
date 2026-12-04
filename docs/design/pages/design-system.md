@@ -13,7 +13,7 @@ Aşağıdaki tabloda kesinleşen seçimler kaydedilir; TBD olan görsel/yerleşi
 | Marka ve görsel yön | Logo, uygulama ikonu, mood, arayüz/görsel denge | Logo: Nib — Workbench Animation Controls (20), [SVG](../assets/game-art-craft-logo.svg). Diğer marka kararları: TBD |
 | Tema | Light/dark kapsamı, varsayılan tema, canvas zemini bağımsızlığı | TBD |
 | Renk | Surface, text, border, accent, selection, semantic feedback | TBD |
-| Tipografi | UI, yoğun tablo, ölçü/kimlik için mono/tabular; dil ve uzun metin | TBD |
+| Tipografi | UI, yoğun tablo, ölçü/kimlik için mono/tabular; dil ve uzun metin | **Mitr** — başlık ve UI (`--font-heading`, `--font-sans`); **Atkinson Hyperlegible Mono** — ölçü, kimlik ve kısayol (`--font-mono`). İki aile de Türkçe ve İngilizce destekli, SIL OFL 1.1. |
 | Spacing & density | Toolbar, sidebar, inspector, galeri, form, yoğunluk ölçeği | TBD |
 | Pencere ve navigasyon | Native titlebar, navigasyon şekli, tab/panel, dar pencere ölçüleri | TBD |
 | Shape & icons | Radius, border, elevation, ikon ailesi/stroke | Lucide React; radius, elevation ve stroke değerleri Paper’da seçilir. |
@@ -31,6 +31,9 @@ Aşağıdaki tabloda kesinleşen seçimler kaydedilir; TBD olan görsel/yerleşi
 - [ ] Kontrast örnekleri; palet swatch'ları yalnız renk değil hex/erişilebilir ad taşır.
 
 ### DS.2 · Typography & data
+
+Seçilen tipografi: Mitr 400 gövde (15/24), 500 kompakt bölüm başlığı (20/28), 600 sayfa başlığı (34/40), metrik (64/72), alt başlık ve birincil eylem; 700 yalnız güçlü dokümantasyon başlıkları ve gerektiğinde vurgu. Başlıklarda doğal harf aralığı kullanılır. Atkinson Hyperlegible Mono 400–500, 14px teknik değerler ve 12px kısayol/caption. Yerel fontlar ortak UI stilinden yüklenir; Storybook, web ve masaüstü aynı font token'larını kullanır. Fontlar ürünün ürettiği oyun görsellerine dayatılmaz.
+
 - [ ] Window/page heading, section, label, body, caption, badge, monospace metadata ve kısayol.
 - [ ] `32 × 32 px`, X/Y, %, RGBA, uzun prompt, dosya yolu, kimlik/hash, uint64 seed; kısaltılan değer tam okunabilir/kopyalanabilir.
 - [ ] "Source size", "Target size", "Actual size", "Zoom" ayrı etiket; bilinmiyor ile sıfır, uygulanamaz ile başarısız ayrı.

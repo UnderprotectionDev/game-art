@@ -11,7 +11,7 @@ export default defineConfig({
   // Prebundle the catalog's static story imports before the browser starts.
   // Lazy dependency discovery reloads active Vitest browser sessions.
   optimizeDeps: {
-    entries: ["src/components/*.stories.tsx"],
+    entries: ["src/**/*.stories.tsx"],
     include: [
       "@base-ui/react",
       "@base-ui/react/accordion",
@@ -31,6 +31,8 @@ export default defineConfig({
       "@tanstack/react-form",
       "lucide-react",
       "recharts",
+      "storybook/test",
+      "storybook/theming",
     ],
   },
   resolve: {

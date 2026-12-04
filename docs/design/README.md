@@ -41,11 +41,11 @@ Tasarım birimi spec değil, kullanıcının yaptığı iştir. Yeni bir spec me
 
 ## Paper sayfaları ve çizim sırası
 
-Ortak Design System, `pages/design-system.md` altında; MVP 1 ekran dokümanları `pages/1-mvp/` altında tutulur. Her satır bir Paper sayfası (DS dört ayrı sayfa); spec numarası ekran numarası değildir. Aynı yüzeyi etkileyen ticket'lar aynı tanımı genişletir.
+Ortak Design System, `pages/design-system.md` altında; MVP 1 ekran dokümanları `pages/1-mvp/` altında tutulur. Her satır bir Paper sayfası (DS üç ayrı sayfa); spec numarası ekran numarası değildir. Aynı yüzeyi etkileyen ticket'lar aynı tanımı genişletir.
 
 | Sıra | Sayfa | Ekran grupları | Grup | Artboard | Paper |
 | --- | --- | --- | ---: | ---: | --- |
-| 1 | [Design System](pages/design-system.md) | DS · Logo / Foundations / Components / Patterns | 4 DS sayfası | TBD | [Paper](https://app.paper.design/file/01M8V0XST8H6PV3H7BSVM1S3FB) |
+| 1 | [Design System](pages/design-system.md) | DS · Logo / Foundations / Components (desenler Components içinde) | 3 DS sayfası | TBD | [Paper](https://app.paper.design/file/01M8V0XST8H6PV3H7BSVM1S3FB) |
 | 2 | [00 · Shared Shell](pages/1-mvp/00-shared-shell.md) | Pencere kabuğu, proje içi navigasyon, çalışma bağlamı | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5SRB5T1TG1A89SG5W56AH/p-1-0) |
 | 2 | [10 · Shared Dialogs & States](pages/1-mvp/10-shared-dialogs-and-states.md) | Kalıcılık, hata, erişim, onay ve kurtarma desenleri | 5 | 14 | [Paper](https://app.paper.design/file/01M8Y5VNSGEVCPV3PMEBJQYY9E/p-1-0) |
 | 3 | [01 · Projects & Import](pages/1-mvp/01-projects-and-import.md) | Proje seçimi/oluşturma/açma, PNG içe aktarma | 3 | 9 | [Paper](https://app.paper.design/file/01M8Y5TNAE7WH3Y1GT4A232885/p-1-0) |

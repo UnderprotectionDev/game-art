@@ -1,6 +1,6 @@
 # Design System
 
-Paper'da dört kanonik sayfa: **DS · Logo**, **DS · Foundations**, **DS · Components**, **DS · Patterns**. Ürün ekranları bunları instance olarak kullanır. Kaynak: [vizyon](../../prd/vision.md), [PRD 1](../../prd/1-mvp.md), [domain dili](../../../GLOSSARY.md), [teknoloji yığını](../../tech-stack.md).
+Paper'da üç kanonik sayfa: **DS · Logo**, **DS · Foundations**, **DS · Components**. Aşağıdaki Patterns maddeleri ayrı sayfa değil; DS · Components içindeki **Components · Production + library** ve **Components · Editor + import** artboard'larında çizilir. Ürün ekranları bunları instance olarak kullanır. Kaynak: [vizyon](../../prd/vision.md), [PRD 1](../../prd/1-mvp.md), [domain dili](../../../GLOSSARY.md), [teknoloji yığını](../../tech-stack.md).
 
 Önerilen yön: oyun görseli odakta, teknik sonuçlar okunur, araçlar erişilebilir bir masaüstü üretim stüdyosu. Görsel inceleme alanı ürün kromundan ayrılır; kullanıcı pixel art'ı gerçek boyutta görürken büyük Source'u da inceleyebilir. AI bir araçtır, çalışma alanının kendisi değildir. Kütüphaneyi dashboard widget'larına, her durumu tek skora veya editörü sohbet arayüzüne dönüştürme.
 
@@ -20,7 +20,7 @@ Aşağıdaki tabloda kesinleşen seçimler kaydedilir; TBD olan görsel/yerleşi
 | Görsel alanı | Checkerboard ölçüsü, zemin tonları, grid/selection overlay, thumbnail/fit | TBD |
 | Kontroller | Slider + sayısal giriş, zoom, renk seçici, kısayol tuşları | TBD |
 | Hareket | Pending, geçiş, reduced motion; canvas güncellemesinde dikkat dağıtmama | TBD |
-| Metin | UI dili, hata/eylem kopyası, tarih, ölçü ve yol biçimi | TBD |
+| Metin | UI dili, hata/eylem kopyası, tarih, ölçü ve yol biçimi | Veri biçimi: Paper **Foundations · Data formatting**. Değerler mono; ölçü `32 × 32 px`, tam sayı zoom `2×` (yüzde yalnız tam sayı olmayan fit), koordinat `X 12 · Y 8`. Renk `#F0743A` / `RGBA 240 116 58 / 100%`; sayı `1,024`; dosya boyutu 1000 tabanlı, KB üstü tek ondalık (`48.2 KB`). Okunur kimlik (`A-01/R2`, `J-104 · S3`) kısaltılmaz; hash ilk 6 + son 6, uint64 seed tam; yol `~` ile ve ortadan kısaltılır; uzun prompt 2 satır + genişlet. Kısaltılan değer hover'da tam görünür, tam kopyalanır. Tarih İngilizce biçim, yerel saat dilimi, 24 saat (`Dec 4, 2026 · 14:32`, date-fns); göreli zaman yalnız son 24 saatte, tam değer hover'da. Süre `120 ms` / `2.04 s` / `1 min 12 s`. Sıfır `0`, bilinmiyor `—`, uygulanamaz "Doesn't apply" (nötr), başarısız danger durumu + sonraki adım. UI dili ve hata/eylem kopyası: TBD |
 
 ## Foundations
 
@@ -35,8 +35,8 @@ Aşağıdaki tabloda kesinleşen seçimler kaydedilir; TBD olan görsel/yerleşi
 Seçilen tipografi: Mitr 400 gövde (15/24), 500 kompakt bölüm başlığı (20/28), 600 sayfa başlığı (34/40), metrik (64/72), alt başlık ve birincil eylem; 700 yalnız güçlü dokümantasyon başlıkları ve gerektiğinde vurgu. Başlıklarda doğal harf aralığı kullanılır. Atkinson Hyperlegible Mono 400–500, 14px teknik değerler ve 12px kısayol/caption. Yerel fontlar ortak UI stilinden yüklenir; Storybook, web ve masaüstü aynı font token'larını kullanır. Fontlar ürünün ürettiği oyun görsellerine dayatılmaz.
 
 - [ ] Window/page heading, section, label, body, caption, badge, monospace metadata ve kısayol.
-- [ ] `32 × 32 px`, X/Y, %, RGBA, uzun prompt, dosya yolu, kimlik/hash, uint64 seed; kısaltılan değer tam okunabilir/kopyalanabilir.
-- [ ] "Source size", "Target size", "Actual size", "Zoom" ayrı etiket; bilinmiyor ile sıfır, uygulanamaz ile başarısız ayrı.
+- [x] `32 × 32 px`, X/Y, %, RGBA, uzun prompt, dosya yolu, kimlik/hash, uint64 seed; kısaltılan değer tam okunabilir/kopyalanabilir.
+- [x] "Source size", "Target size", "Actual size", "Zoom" ayrı etiket; bilinmiyor ile sıfır, uygulanamaz ile başarısız ayrı.
 
 ### DS.3 · Layout & input
 - [ ] 1440 ve dar masaüstü pencere; gerçek canvas alanı, scroll, panel ayırıcı, yoğun tablo ve büyük HD görsel.
@@ -80,6 +80,8 @@ Seçilen tipografi: Mitr 400 gövde (15/24), 500 kompakt bölüm başlığı (20
 - [ ] Kontrollerin dirty/preview pending/applied/invalid görünümü; önizleme henüz güncel değilken veya kesin Candidate sonucu oluşmadan onay edilemez. Dirty ve kayıt modeli, 06.1 editör etkileşimi çizilirken Paper’da değerlendirilir.
 
 ## Patterns
+
+Paper'da ayrı sayfa yok; desenler DS · Components altındaki Production + library ve Editor + import artboard'larındadır.
 
 ### DS.9 · Kimlik ve sonuç zinciri
 

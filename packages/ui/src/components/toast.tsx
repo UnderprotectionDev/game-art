@@ -1,17 +1,17 @@
 "use client";
 
 import { Toast as ToastPrimitive } from "@base-ui/react/toast";
-import { cn } from "cn";
 import {
   XIcon,
   CircleCheckIcon,
   InfoIcon,
   TriangleAlertIcon,
   OctagonXIcon,
-  Loader2Icon,
+  LoaderCircleIcon,
 } from "lucide-react";
 import * as React from "react";
 
+import { cn } from "../lib/utils";
 import { Button } from "./button";
 
 const toast = ToastPrimitive.createToastManager();
@@ -42,9 +42,9 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
     <ToastPrimitive.Root
       data-slot="toast"
       className={cn(
-        "group/toast bg-popover text-popover-foreground focus-visible:border-ring focus-visible:ring-ring/50 pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-2xl border shadow-lg will-change-transform outline-none select-none focus-visible:ring-[3px]",
+        "group/toast rounded-overlay bg-workbench-background text-workbench-text shadow-floating focus-visible:ring-workbench-focus focus-visible:ring-offset-workbench-background pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom font-sans will-change-transform outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-2",
         "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
-        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_500ms_cubic-bezier(0.22,1,0.36,1),opacity_500ms,height_150ms]",
+        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_120ms_cubic-bezier(0.22,1,0.36,1),opacity_120ms,height_120ms]",
         "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
         "data-expanded:h-(--toast-height) data-expanded:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))]",
         "data-limited:opacity-0 data-starting-style:[transform:translateY(150%)]",
@@ -69,7 +69,7 @@ function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
+        "flex h-full items-start gap-3 overflow-hidden p-4 transition-opacity duration-120 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
         className
       )}
       {...props}
@@ -81,7 +81,10 @@ function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
   return (
     <ToastPrimitive.Title
       data-slot="toast-title"
-      className={cn("text-sm font-medium", className)}
+      className={cn(
+        "text-data text-workbench-text leading-5 font-semibold",
+        className
+      )}
       {...props}
     />
   );
@@ -94,7 +97,10 @@ function ToastDescription({
   return (
     <ToastPrimitive.Description
       data-slot="toast-description"
-      className={cn("text-muted-foreground text-sm", className)}
+      className={cn(
+        "text-label text-workbench-muted-text leading-[18px]",
+        className
+      )}
       {...props}
     />
   );
@@ -102,14 +108,14 @@ function ToastDescription({
 
 function ToastAction({
   className,
-  render = <Button variant="outline" size="sm" />,
+  render = <Button variant="secondary" size="sm" />,
   ...props
 }: ToastPrimitive.Action.Props) {
   return (
     <ToastPrimitive.Action
       data-slot="toast-action"
       render={render}
-      className={cn("shrink-0", className)}
+      className={cn("shrink-0 self-center", className)}
       {...props}
     />
   );
@@ -127,7 +133,7 @@ function ToastClose({
       aria-label="Close toast"
       render={render}
       className={cn(
-        "text-muted-foreground hover:text-foreground relative shrink-0 after:absolute after:-inset-2 after:content-['']",
+        "text-workbench-muted-text relative shrink-0 self-center after:absolute after:-inset-2 after:content-['']",
         className
       )}
       {...props}
@@ -137,39 +143,52 @@ function ToastClose({
   );
 }
 
+/*
+ * Paper Card · Sonner glyph lane: a flat 32px block (radius 6, no bevel)
+ * filled with the toast type colour; neutral toasts use graphite.
+ */
+const toastIcons: Record<
+  string,
+  { icon: React.ReactNode; className: string } | undefined
+> = {
+  success: {
+    icon: <CircleCheckIcon aria-hidden="true" />,
+    className: "bg-workbench-success text-workbench-on-action",
+  },
+  info: {
+    icon: <InfoIcon aria-hidden="true" />,
+    className: "bg-workbench-info text-workbench-on-action",
+  },
+  warning: {
+    icon: <TriangleAlertIcon aria-hidden="true" />,
+    className: "bg-workbench-warning text-workbench-on-action",
+  },
+  error: {
+    icon: <OctagonXIcon aria-hidden="true" />,
+    className: "bg-workbench-danger text-workbench-on-action",
+  },
+  loading: {
+    icon: <LoaderCircleIcon className="animate-spin" aria-hidden="true" />,
+    className: "bg-workbench-control text-workbench-on-selection",
+  },
+};
+
 function ToastIcon({ type }: { type: string | undefined }) {
-  let icon: React.ReactNode = null;
+  const entry = type === undefined ? undefined : toastIcons[type];
 
-  if (type === "success") {
-    icon = <CircleCheckIcon aria-hidden="true" />;
-  }
-
-  if (type === "info") {
-    icon = <InfoIcon aria-hidden="true" />;
-  }
-
-  if (type === "warning") {
-    icon = <TriangleAlertIcon aria-hidden="true" />;
-  }
-
-  if (type === "error") {
-    icon = <OctagonXIcon className="text-destructive" aria-hidden="true" />;
-  }
-
-  if (type === "loading") {
-    icon = <Loader2Icon className="animate-spin" aria-hidden="true" />;
-  }
-
-  if (!icon) {
+  if (!entry) {
     return null;
   }
 
   return (
     <span
       data-slot="toast-icon"
-      className="shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4"
+      className={cn(
+        "rounded-control flex size-8 shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
+        entry.className
+      )}
     >
-      {icon}
+      {entry.icon}
     </span>
   );
 }
@@ -181,7 +200,7 @@ function ToastList() {
     <Toast key={toastItem.id} toast={toastItem}>
       <ToastContent>
         <ToastIcon type={toastItem.type} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-h-8 min-w-0 flex-1 flex-col justify-center gap-0.5">
           <ToastTitle />
           <ToastDescription />
         </div>
@@ -219,6 +238,7 @@ export {
   ToastClose,
   ToastContent,
   ToastDescription,
+  ToastList,
   ToastPortal,
   ToastProvider,
   ToastTitle,

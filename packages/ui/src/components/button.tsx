@@ -1,37 +1,74 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
 
+import { cn } from "../lib/utils";
+
+/*
+ * Paper: Components · Foundations + actions › Card · Button and
+ * Components · Button states. Raised faces carry a top light and a dark
+ * bottom bevel; pressed faces drop 2px inside the fixed slot (transparent
+ * top border on a padding-clipped background), lose the top light and show
+ * a 1px bevel. Focus is a 2px surface gap plus a 2px white ring.
+ */
 const buttonVariants = cva(
-  "group/button focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:ring-3 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button focus-visible:ring-workbench-focus focus-visible:ring-offset-workbench-background disabled:bg-workbench-utility-disabled disabled:text-workbench-utility-disabled-text data-disabled:bg-workbench-utility-disabled data-disabled:text-workbench-utility-disabled-text inline-flex shrink-0 items-center justify-center border-0 border-transparent bg-clip-padding font-sans font-semibold whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:pb-0 disabled:shadow-none data-disabled:pointer-events-none data-disabled:pb-0 data-disabled:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
-        outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+        // Paper "Primary (action)": orange face, one per view.
+        default:
+          "bg-workbench-action text-workbench-on-action shadow-raised-action hover:bg-workbench-action-hover active:not-aria-[haspopup]:bg-workbench-action-pressed active:not-aria-[haspopup]:shadow-raised-action-pressed active:not-aria-[haspopup]:border-t-2 active:not-aria-[haspopup]:pb-px",
+        // Paper "Utility" (Button states › Button Secondary): graphite face.
         secondary:
-          "bg-secondary text-secondary-foreground aria-expanded:bg-secondary aria-expanded:text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]",
-        ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+          "bg-workbench-control text-workbench-text shadow-raised hover:bg-workbench-utility-hover hover:shadow-raised-hover active:not-aria-[haspopup]:bg-workbench-utility-pressed active:not-aria-[haspopup]:shadow-raised-pressed active:not-aria-[haspopup]:border-t-2 active:not-aria-[haspopup]:pb-px",
+        // Paper "ghost is low emphasis" (Dismiss): no face.
+        ghost: "text-workbench-text",
+        // Paper "Danger": solid pink with dark ink.
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
-        link: "text-primary underline-offset-4 hover:underline",
+          "bg-workbench-danger text-workbench-on-action shadow-raised-danger hover:bg-workbench-danger-hover active:not-aria-[haspopup]:bg-workbench-danger-pressed active:not-aria-[haspopup]:text-pixel-edge active:not-aria-[haspopup]:shadow-raised-danger-pressed active:not-aria-[haspopup]:border-t-2 active:not-aria-[haspopup]:pb-px",
+        // Paper link ("View all assets"): underlined action-light text.
+        link: "text-workbench-link underline decoration-1 underline-offset-auto",
       },
       size: {
+        // Paper "Standard 44": radius 8, bevel 3, 18px icon, 8px gap.
         default:
-          "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        icon: "size-8",
-        "icon-xs":
-          "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
+          "rounded-card text-action h-11 gap-2 px-5 pb-[3px] leading-5 has-[>svg:first-child]:pl-4 [&_svg:not([class*='size-'])]:size-[18px]",
+        // Paper "Compact 36": radius 8, bevel 3.
+        compact:
+          "rounded-card text-action relative h-9 gap-2 px-4 pb-[3px] leading-5 before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-[max(100%,44px)] before:-translate-1/2 [&_svg:not([class*='size-'])]:size-[18px]",
+        // Paper "Small 28": radius 6, bevel 2, label 13/18.
+        sm: "rounded-control text-label relative h-7 gap-1 px-3 pb-0.5 leading-[18px] before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-[max(100%,44px)] before:-translate-1/2 [&_svg:not([class*='size-'])]:size-3.5",
+        // Paper "Icon 36 × 36": radius 8, bevel 3, 18px icon.
+        icon: "rounded-card relative size-9 pb-[3px] before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-[max(100%,44px)] before:-translate-1/2 [&_svg:not([class*='size-'])]:size-[18px]",
+        // Paper small icon (28 face, radius 6, bevel 2, 14px icon).
         "icon-sm":
-          "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
-        "icon-lg": "size-9",
+          "rounded-control relative size-7 pb-0.5 before:absolute before:top-1/2 before:left-1/2 before:h-11 before:w-[max(100%,44px)] before:-translate-1/2 [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
+    compoundVariants: [
+      { variant: "ghost", size: "default", className: "px-3" },
+      { variant: "link", className: "px-1" },
+      // Foundations · Overview › Bevel recipes: 2px bevel at 28px and below,
+      // in #292D33 or the role's *-low token.
+      {
+        variant: "secondary",
+        size: ["sm", "icon-sm"],
+        className:
+          "shadow-raised-sm hover:shadow-[inset_0_1px_0_var(--color-workbench-raised-light-hover),inset_0_-2px_0_var(--color-pixel-utility-hover-low)]",
+      },
+      {
+        variant: "default",
+        size: ["sm", "icon-sm"],
+        className:
+          "shadow-[inset_0_1px_0_var(--color-workbench-action-light),inset_0_-2px_0_var(--color-pixel-action-low)]",
+      },
+      {
+        variant: "destructive",
+        size: ["sm", "icon-sm"],
+        className:
+          "shadow-[inset_0_1px_0_var(--color-workbench-danger-light),inset_0_-2px_0_var(--color-pixel-danger-low)]",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

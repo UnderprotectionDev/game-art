@@ -1,11 +1,15 @@
-import { cn } from "cn";
+import { cn } from "../lib/utils";
 
+/*
+ * Paper: Components · Foundations + actions › Card · Toggle › KBD. Flat
+ * 22px #50545B cap, radius 4, 6px sides, mono caption in muted ink.
+ */
 function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
   return (
     <kbd
       data-slot="kbd"
       className={cn(
-        "bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background dark:in-data-[slot=tooltip-content]:bg-background/10 pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm px-1 font-mono text-xs font-medium select-none [&_svg:not([class*='size-'])]:size-3",
+        "rounded-tag bg-workbench-control text-caption text-workbench-muted-text pointer-events-none inline-flex h-[22px] w-fit min-w-[22px] items-center justify-center gap-1 px-1.5 font-mono leading-4 select-none [&_svg:not([class*='size-'])]:size-3",
         className
       )}
       {...props}

@@ -1,10 +1,10 @@
 "use client";
 
 import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionnaire";
-import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
 import * as React from "react";
 
+import { cn } from "../lib/utils";
 import { buttonVariants, type Button } from "./button";
 
 function Questionnaire({
@@ -28,7 +28,7 @@ function QuestionnaireProgress({
     <QuestionnairePrimitive.Progress
       data-slot="questionnaire-progress"
       className={cn(
-        "text-muted-foreground min-h-[1lh] w-fit min-w-[14ch] text-xs font-medium tabular-nums",
+        "text-workbench-muted-text text-caption min-h-[1lh] w-fit min-w-[14ch] font-medium tabular-nums",
         className
       )}
       {...props}
@@ -60,7 +60,7 @@ function QuestionnaireTitle({
     <QuestionnairePrimitive.Title
       data-slot="questionnaire-title"
       className={cn(
-        "text-base leading-snug font-medium text-pretty [&:not(:has(~[data-slot=questionnaire-description]))]:mb-4",
+        "text-workbench-text text-subhead leading-snug font-medium text-pretty [&:not(:has(~[data-slot=questionnaire-description]))]:mb-4",
         className
       )}
       {...props}
@@ -75,7 +75,10 @@ function QuestionnaireDescription({
   return (
     <QuestionnairePrimitive.Description
       data-slot="questionnaire-description"
-      className={cn("text-muted-foreground text-sm text-pretty", className)}
+      className={cn(
+        "text-workbench-muted-text text-data text-pretty",
+        className
+      )}
       {...props}
     />
   );
@@ -106,7 +109,7 @@ function QuestionnaireChoice({
     <QuestionnairePrimitive.Choice
       data-slot="questionnaire-choice"
       className={cn(
-        "group/questionnaire-choice border-input hover:bg-muted/50 has-[>input:focus-visible]:border-ring has-[>input:focus-visible]:ring-ring/50 data-invalid:border-destructive dark:bg-input/20 data-checked:border-primary/40 data-checked:bg-muted dark:data-checked:bg-muted relative flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border bg-transparent px-3 py-2.5 text-start text-sm transition-colors outline-none select-none has-[>input:focus-visible]:ring-3",
+        "group/questionnaire-choice border-workbench-border has-[>input:focus-visible]:ring-workbench-focus has-[>input:focus-visible]:ring-offset-workbench-background data-invalid:ring-workbench-danger data-invalid:ring-offset-workbench-background data-checked:border-workbench-option-selected-edge data-checked:bg-workbench-option-selected rounded-card text-data text-workbench-text relative flex min-h-11 cursor-pointer items-start gap-3 border bg-transparent px-4 py-[14px] text-start font-sans leading-5 font-medium transition-colors outline-none select-none has-[>input:focus-visible]:ring-2 has-[>input:focus-visible]:ring-offset-2 data-invalid:ring-2 data-invalid:ring-offset-2",
         "data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:opacity-50",
         className
       )}
@@ -119,26 +122,27 @@ function QuestionnaireChoice({
       <span
         aria-hidden="true"
         data-slot="questionnaire-choice-indicator"
-        className="border-input group-data-checked/questionnaire-choice:border-primary group-data-checked/questionnaire-choice:bg-primary group-data-checked/questionnaire-choice:text-primary-foreground dark:bg-input/30 dark:group-data-checked/questionnaire-choice:bg-primary pointer-events-none relative flex size-4 shrink-0 translate-y-[--spacing(0.45)] items-center justify-center rounded-[4px] border group-has-data-[slot=questionnaire-choice-description]/questionnaire-choice:translate-y-0.5 group-data-[type=radio]/questionnaire-choice:rounded-full"
+        className="border-workbench-well-edge bg-workbench-preview shadow-well group-data-checked/questionnaire-choice:bg-workbench-nav group-data-checked/questionnaire-choice:text-workbench-nav-ink rounded-tag pointer-events-none relative flex size-4 shrink-0 translate-y-[--spacing(0.45)] items-center justify-center border bg-clip-padding group-has-data-[slot=questionnaire-choice-description]/questionnaire-choice:translate-y-0.5 group-data-checked/questionnaire-choice:border-0 group-data-checked/questionnaire-choice:shadow-[inset_0_1px_0_var(--color-workbench-nav-light),inset_0_-2px_0_var(--color-workbench-nav-edge)] group-data-[type=radio]/questionnaire-choice:rounded-full"
       >
         <span
           data-slot="questionnaire-choice-indicator-dot"
-          className="bg-primary-foreground hidden size-2 rounded-full group-data-checked/questionnaire-choice:block group-data-[type=checkbox]/questionnaire-choice:hidden"
+          className="bg-workbench-nav-ink hidden size-1.5 rounded-full group-data-checked/questionnaire-choice:block group-data-[type=checkbox]/questionnaire-choice:hidden"
         />
         <CheckIcon
           data-slot="questionnaire-choice-indicator-check"
-          className="hidden size-3.5 group-data-checked/questionnaire-choice:block group-data-[type=radio]/questionnaire-choice:hidden"
+          strokeWidth={3}
+          className="hidden size-3 group-data-checked/questionnaire-choice:block group-data-[type=radio]/questionnaire-choice:hidden"
         />
       </span>
       <QuestionnairePrimitive.ChoiceLabel
         data-slot="questionnaire-choice-label"
-        className="flex min-w-0 flex-1 flex-col gap-0.5 leading-snug"
+        className="flex min-w-0 flex-1 flex-col gap-1"
       >
         {children}
       </QuestionnairePrimitive.ChoiceLabel>
       <QuestionnairePrimitive.ChoiceShortcut
         data-slot="questionnaire-choice-shortcut"
-        className="border-input bg-background text-muted-foreground pointer-events-none ms-auto hidden size-5 shrink-0 translate-y-[--spacing(0.45)] items-center justify-center rounded-md border font-mono text-[0.625rem] leading-none font-medium group-has-data-[slot=questionnaire-choice-description]/questionnaire-choice:translate-y-0.5 group-data-[shortcut]/questionnaire-choice:inline-flex"
+        className="bg-workbench-control text-workbench-muted-text rounded-tag text-caption pointer-events-none ms-auto hidden h-[22px] min-w-[22px] shrink-0 items-center justify-center px-1.5 font-mono leading-4 group-data-[shortcut]/questionnaire-choice:inline-flex"
       />
     </QuestionnairePrimitive.Choice>
   );
@@ -151,7 +155,10 @@ function QuestionnaireChoiceDescription({
   return (
     <span
       data-slot="questionnaire-choice-description"
-      className={cn("text-muted-foreground", className)}
+      className={cn(
+        "text-workbench-muted-text text-label leading-[18px] font-normal",
+        className
+      )}
       {...props}
     />
   );
@@ -169,8 +176,8 @@ function QuestionnaireInput({
       <QuestionnairePrimitive.Input
         data-slot="questionnaire-input"
         className={cn(
-          "border-input focus-visible:border-ring focus-visible:ring-ring/50 disabled:bg-input/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 h-8 min-h-11 w-full min-w-0 rounded-lg border bg-transparent px-2.5 py-1 text-base transition-[color,box-shadow,background-color] outline-none focus-visible:ring-3 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-3 sm:min-h-0 md:text-sm",
-          "selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground",
+          "rounded-card border-workbench-well-edge bg-workbench-preview text-data text-workbench-text caret-workbench-text shadow-well hover:bg-workbench-field-hover focus-visible:ring-workbench-focus focus-visible:ring-offset-workbench-background aria-invalid:ring-workbench-danger aria-invalid:ring-offset-workbench-background disabled:border-workbench-disabled-edge disabled:bg-workbench-disabled disabled:text-workbench-utility-disabled-text h-10 min-h-11 w-full min-w-0 border px-3 font-sans leading-5 transition-[color,box-shadow,background-color] outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:shadow-none aria-invalid:ring-2 aria-invalid:ring-offset-2 sm:min-h-0",
+          "selection:bg-workbench-selection selection:text-workbench-on-selection placeholder:text-workbench-faint-text",
           className
         )}
         {...props}
@@ -186,7 +193,10 @@ function QuestionnaireError({
   return (
     <QuestionnairePrimitive.Error
       data-slot="questionnaire-error"
-      className={cn("text-destructive mt-2 text-sm", className)}
+      className={cn(
+        "text-workbench-danger-soft text-label mt-2 leading-[18px]",
+        className
+      )}
       {...props}
     />
   );
@@ -212,7 +222,7 @@ function QuestionnairePrevious({
   children,
   className,
   size = "default",
-  variant = "outline",
+  variant = "secondary",
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Previous> &
   Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
@@ -237,7 +247,7 @@ function QuestionnaireSkip({
   children,
   className,
   size = "default",
-  variant = "outline",
+  variant = "ghost",
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Skip> &
   Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {

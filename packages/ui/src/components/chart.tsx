@@ -1,10 +1,12 @@
-import { cn } from "cn";
 import * as React from "react";
 import * as RechartsPrimitive from "recharts";
 import type { TooltipValueType } from "recharts";
 
+import { cn } from "../lib/utils";
+
 // Format: { THEME_NAME: CSS_SELECTOR }
-const THEMES = { light: "", dark: ".dark" } as const;
+// Paper defines one dark theme only ("no light theme"), applied unscoped.
+const THEMES = { dark: "" } as const;
 
 const INITIAL_DIMENSION = { width: 320, height: 200 } as const;
 type TooltipNameType = number | string;
@@ -62,7 +64,9 @@ function ChartContainer({
         data-slot="chart"
         data-chart={chartId}
         className={cn(
-          "[&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border flex aspect-video justify-center text-xs [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden",
+          // Paper Card · Chart: axis labels mono 12/16 #ABABAB, flat 1px
+          // #404040 gridlines, hovered column on #2A2A2A.
+          "[&_.recharts-cartesian-axis-tick-value]:fill-workbench-faint-text [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-workbench-divider [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-workbench-divider [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-workbench-surface-quiet [&_.recharts-reference-line_[stroke='#ccc']]:stroke-workbench-divider text-caption flex aspect-video justify-center leading-4 [&_.recharts-cartesian-axis-tick-value]:font-mono [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden",
           className
         )}
         {...props}
@@ -158,7 +162,9 @@ function ChartTooltipContent({
 
     if (labelFormatter) {
       return (
-        <div className={cn("font-medium", labelClassName)}>
+        <div
+          className={cn("text-workbench-text font-semibold", labelClassName)}
+        >
           {labelFormatter(value, payload)}
         </div>
       );
@@ -168,7 +174,11 @@ function ChartTooltipContent({
       return null;
     }
 
-    return <div className={cn("font-medium", labelClassName)}>{value}</div>;
+    return (
+      <div className={cn("text-workbench-text font-semibold", labelClassName)}>
+        {value}
+      </div>
+    );
   }, [
     label,
     labelFormatter,
@@ -188,12 +198,14 @@ function ChartTooltipContent({
   return (
     <div
       className={cn(
-        "border-border/50 bg-background grid min-w-32 items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow-xl",
+        // Paper: #141414 menu surface, 1px #0A0A0A edge, radius 12, hard
+        // 4px drop shadow, no bevel.
+        "rounded-overlay border-pixel-edge bg-workbench-preview text-data shadow-menu grid items-start gap-[6px] border px-3 py-[10px] font-sans leading-5",
         className
       )}
     >
       {!nestLabel ? tooltipLabel : null}
-      <div className="grid gap-1.5">
+      <div className="grid gap-[6px]">
         {payload
           .filter((item) => item.type !== "none")
           .map((item, index) => {
@@ -205,7 +217,7 @@ function ChartTooltipContent({
               <div
                 key={index}
                 className={cn(
-                  "[&>svg]:text-muted-foreground flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5",
+                  "[&>svg]:text-workbench-muted-text flex w-full flex-wrap items-stretch gap-2 [&>svg]:size-[10px]",
                   indicator === "dot" && "items-center"
                 )}
               >
@@ -221,7 +233,7 @@ function ChartTooltipContent({
                           className={cn(
                             "shrink-0 rounded-[2px] border-(--color-border) bg-(--color-bg)",
                             {
-                              "h-2.5 w-2.5": indicator === "dot",
+                              "size-[10px]": indicator === "dot",
                               "w-1": indicator === "line",
                               "w-0 border-[1.5px] border-dashed bg-transparent":
                                 indicator === "dashed",
@@ -239,18 +251,18 @@ function ChartTooltipContent({
                     )}
                     <div
                       className={cn(
-                        "flex flex-1 justify-between leading-none",
+                        "flex flex-1 justify-between gap-2",
                         nestLabel ? "items-end" : "items-center"
                       )}
                     >
-                      <div className="grid gap-1.5">
+                      <div className="grid gap-[6px]">
                         {nestLabel ? tooltipLabel : null}
-                        <span className="text-muted-foreground">
+                        <span className="text-workbench-muted-text">
                           {itemConfig?.label ?? item.name}
                         </span>
                       </div>
                       {item.value != null && (
-                        <span className="text-foreground font-mono font-medium tabular-nums">
+                        <span className="text-workbench-text font-mono font-semibold tabular-nums">
                           {typeof item.value === "number"
                             ? item.value.toLocaleString()
                             : String(item.value)}
@@ -288,8 +300,8 @@ function ChartLegendContent({
   return (
     <div
       className={cn(
-        "flex items-center justify-center gap-4",
-        verticalAlign === "top" ? "pb-3" : "pt-3",
+        "text-label text-workbench-muted-text flex items-center justify-center gap-5 leading-[18px]",
+        verticalAlign === "top" ? "pb-2" : "pt-2",
         className
       )}
     >
@@ -303,14 +315,21 @@ function ChartLegendContent({
             <div
               key={index}
               className={cn(
-                "[&>svg]:text-muted-foreground flex items-center gap-1.5 [&>svg]:h-3 [&>svg]:w-3"
+                "[&>svg]:text-workbench-muted-text flex items-center gap-2 [&>svg]:size-[10px]"
               )}
             >
               {itemConfig?.icon && !hideIcon ? (
                 <itemConfig.icon />
               ) : (
                 <div
-                  className="h-2 w-2 shrink-0 rounded-[2px]"
+                  className={cn(
+                    "shrink-0",
+                    // Paper: line series use a 12 × 2 stroke swatch, bars a
+                    // 10 × 10 square.
+                    item.type === "line"
+                      ? "h-0.5 w-3 rounded-[1px]"
+                      : "size-[10px] rounded-[2px]"
+                  )}
                   style={{
                     backgroundColor: item.color,
                   }}

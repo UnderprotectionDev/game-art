@@ -1,9 +1,14 @@
-import { cn } from "cn";
-import { Loader2Icon } from "lucide-react";
+import { LoaderCircleIcon } from "lucide-react";
 
+import { cn } from "../lib/utils";
+
+/*
+ * Paper: Components · Display + feedback › Card · Spinner. Indeterminate
+ * wait: Lucide loader-circle in the current text colour, 16 / 20 / 24.
+ */
 function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
   return (
-    <Loader2Icon
+    <LoaderCircleIcon
       data-slot="spinner"
       role="status"
       aria-label="Loading"

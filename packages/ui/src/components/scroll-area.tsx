@@ -1,6 +1,7 @@
 import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
-import { cn } from "cn";
 import * as React from "react";
+
+import { cn } from "../lib/utils";
 
 function ScrollArea({
   className,
@@ -15,7 +16,7 @@ function ScrollArea({
     >
       <ScrollAreaPrimitive.Viewport
         data-slot="scroll-area-viewport"
-        className="focus-visible:ring-ring/50 size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:outline-1"
+        className="focus-visible:ring-workbench-focus focus-visible:ring-offset-workbench-background size-full rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
       >
         {children}
       </ScrollAreaPrimitive.Viewport>
@@ -36,14 +37,17 @@ function ScrollBar({
       data-orientation={orientation}
       orientation={orientation}
       className={cn(
-        "flex touch-none p-px transition-colors select-none data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:h-full data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent",
+        // Paper Card · Scroll Area: 6px #191919 track with a #7A7A7A thumb
+        // that stays visible at rest. Vertical: 3px from the edge, 4px
+        // from the ends; horizontal: 3px from the bottom, 4px from the ends.
+        "bg-workbench-sidebar flex touch-none rounded-full select-none data-horizontal:mx-1 data-horizontal:mb-[3px] data-horizontal:h-[6px] data-horizontal:flex-col data-vertical:my-1 data-vertical:mr-[3px] data-vertical:w-[6px]",
         className
       )}
       {...props}
     >
       <ScrollAreaPrimitive.Thumb
         data-slot="scroll-area-thumb"
-        className="bg-border relative flex-1 rounded-full"
+        className="bg-workbench-thumb relative flex-1 rounded-full"
       />
     </ScrollAreaPrimitive.Scrollbar>
   );

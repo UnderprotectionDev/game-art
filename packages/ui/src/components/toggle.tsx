@@ -1,20 +1,27 @@
 import { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
 
+import { cn } from "../lib/utils";
+
+/*
+ * Paper: Components · Foundations + actions › Card · Toggle (View mode,
+ * Compact icon toggle). Off: no face, muted ink. On: #EBEBEB nav chip with
+ * #141414 ink, bold label and a 3px #B4B4B4 bevel under a 1px light top.
+ * Visual face 32 px; a standalone toggle keeps a 44 × 44 hit area.
+ */
 const toggleVariants = cva(
-  "group/toggle hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted data-[state=on]:bg-muted dark:aria-invalid:ring-destructive/40 inline-flex items-center justify-center gap-1 rounded-lg text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:ring-[3px] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/toggle rounded-control text-data text-workbench-muted-text focus-visible:ring-workbench-focus focus-visible:ring-offset-workbench-background data-pressed:bg-workbench-nav data-pressed:text-workbench-nav-ink data-pressed:shadow-raised-nav inline-flex shrink-0 items-center justify-center gap-2 bg-transparent pb-[3px] font-sans leading-5 font-medium whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none data-pressed:font-bold [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-transparent",
-        outline: "border-input hover:bg-muted border bg-transparent",
+        // Paper has one toggle material (nav chip); kept as the CVA key.
+        default: "",
       },
       size: {
-        default:
-          "h-8 min-w-8 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        sm: "h-7 min-w-7 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-9 min-w-9 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        // Paper "View mode" option: 32 high, 12px sides.
+        default: "h-8 px-3",
+        // Paper "Compact icon toggle": 32 × 32 face.
+        icon: "size-8",
       },
     },
     defaultVariants: {
@@ -33,7 +40,12 @@ function Toggle({
   return (
     <TogglePrimitive
       data-slot="toggle"
-      className={cn(toggleVariants({ variant, size, className }))}
+      className={cn(
+        toggleVariants({ variant, size }),
+        // Paper hit area 44 × 44 around the 32px face.
+        "relative after:absolute after:-inset-1.5",
+        className
+      )}
       {...props}
     />
   );

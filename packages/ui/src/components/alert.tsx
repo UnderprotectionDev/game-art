@@ -1,15 +1,35 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
 import * as React from "react";
 
+import { cn } from "../lib/utils";
+
+/*
+ * Paper: Components · Display + feedback › Card · Alert. Flat #2A2A2A
+ * surface with a 1px #404040 ring (radius 8, no bevel), 16px padding, 12px
+ * gap. The leading icon becomes a flat 32px glyph block (radius 6, no bevel)
+ * filled with the variant colour, aligned to the title line.
+ */
 const alertVariants = cva(
-  "group/alert relative grid w-full gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
+  "group/alert rounded-card bg-workbench-surface-quiet text-workbench-text shadow-panel *:[svg]:rounded-control relative grid w-full content-start gap-x-3 gap-y-0.5 p-4 text-left font-sans has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] *:[svg]:row-span-2 *:[svg]:size-8 *:[svg]:shrink-0 *:[svg]:p-2",
   {
     variants: {
       variant: {
-        default: "bg-card text-card-foreground",
+        // Paper "Autosave is on": graphite block, white glyph.
+        default:
+          "*:[svg]:bg-workbench-control *:[svg]:text-workbench-on-selection",
+        // Paper "Export ready".
+        success:
+          "*:[svg]:bg-workbench-success *:[svg]:text-workbench-on-action",
+        // Paper "2 Candidates awaiting approval".
+        warning:
+          "*:[svg]:bg-workbench-warning *:[svg]:text-workbench-on-action",
+        // Paper "Export failed".
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+          "*:[svg]:bg-workbench-danger *:[svg]:text-workbench-on-action",
+        // Paper "Palette Lock is on".
+        info: "*:[svg]:bg-workbench-info *:[svg]:text-workbench-on-action",
+        // Paper "Waiting for review".
+        review: "*:[svg]:bg-workbench-review *:[svg]:text-workbench-nav-ink",
       },
     },
     defaultVariants: {
@@ -38,7 +58,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="alert-title"
       className={cn(
-        "[&_a]:hover:text-foreground font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3",
+        "text-data text-workbench-text [&_a]:text-workbench-link leading-5 font-semibold group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:decoration-1",
         className
       )}
       {...props}
@@ -54,7 +74,7 @@ function AlertDescription({
     <div
       data-slot="alert-description"
       className={cn(
-        "text-muted-foreground [&_a]:hover:text-foreground text-sm text-balance md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_p:not(:last-child)]:mb-4",
+        "text-label text-workbench-muted-text [&_a]:text-workbench-link leading-[18px] text-balance group-has-[>svg]/alert:col-start-2 md:text-pretty [&_a]:underline [&_a]:decoration-1 [&_p:not(:last-child)]:mb-4",
         className
       )}
       {...props}

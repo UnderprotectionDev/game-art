@@ -1,0 +1,36 @@
+/*
+ * Storybook-only entry. Paper shows hover, pressed and focus as separate
+ * static frames; these overrides let a story pin one interaction state with
+ * `data-preview-state` without touching the production stylesheet.
+ */
+@import "../src/styles/globals.css";
+@source "../src";
+
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+  &:where([data-preview-state~="hover"], [data-preview-state~="hover"] *) {
+    @slot;
+  }
+}
+
+@custom-variant active {
+  &:active {
+    @slot;
+  }
+  &:where([data-preview-state~="pressed"], [data-preview-state~="pressed"] *) {
+    @slot;
+  }
+}
+
+@custom-variant focus-visible {
+  &:focus-visible {
+    @slot;
+  }
+  &:where([data-preview-state~="focus"], [data-preview-state~="focus"] *) {
+    @slot;
+  }
+}

@@ -1,12 +1,24 @@
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
-import { cn } from "cn";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
+import { cn } from "../lib/utils";
+
+/*
+ * Paper: Components · Overlays + disclosure › Card · Accordion. A #1C1C1C
+ * strip with radius 8 and a 1px #404040 inset ring; items are split by a
+ * #404040 divider and padded 16px inline; header rows are 44px; the chevron
+ * is muted when closed and full text colour when open. Paper clips the strip
+ * (overflow clip). Paper explicitly specifies a full-width row focus exception:
+ * a 2px white inset ring, kept inside the strip.
+ */
 function Accordion({ className, ...props }: AccordionPrimitive.Root.Props) {
   return (
     <AccordionPrimitive.Root
       data-slot="accordion"
-      className={cn("flex w-full flex-col", className)}
+      className={cn(
+        "rounded-card bg-workbench-strip text-workbench-text shadow-panel flex w-full flex-col overflow-clip font-sans",
+        className
+      )}
       {...props}
     />
   );
@@ -16,7 +28,10 @@ function AccordionItem({ className, ...props }: AccordionPrimitive.Item.Props) {
   return (
     <AccordionPrimitive.Item
       data-slot="accordion-item"
-      className={cn("not-last:border-b", className)}
+      className={cn(
+        "not-first:border-workbench-divider not-first:border-t",
+        className
+      )}
       {...props}
     />
   );
@@ -32,7 +47,7 @@ function AccordionTrigger({
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          "group/accordion-trigger focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:after:border-ring **:data-[slot=accordion-trigger-icon]:text-muted-foreground relative flex flex-1 items-start justify-between rounded-lg border border-transparent py-2.5 text-left text-sm font-medium transition-all outline-none hover:underline focus-visible:ring-3 aria-disabled:pointer-events-none aria-disabled:opacity-50 **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4",
+          "group/accordion-trigger text-body text-workbench-text **:data-[slot=accordion-trigger-icon]:text-workbench-muted-text aria-expanded:**:data-[slot=accordion-trigger-icon]:text-workbench-text rounded-card relative flex h-11 flex-1 items-center gap-4 px-4 text-left leading-5 font-semibold outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-workbench-focus)] aria-disabled:pointer-events-none **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4",
           className
         )}
         {...props}
@@ -59,12 +74,12 @@ function AccordionContent({
   return (
     <AccordionPrimitive.Panel
       data-slot="accordion-content"
-      className="data-open:animate-accordion-down data-closed:animate-accordion-up overflow-hidden text-sm"
+      className="data-open:animate-accordion-down data-closed:animate-accordion-up text-action-compact leading-doc-body text-workbench-muted-text overflow-hidden duration-120"
       {...props}
     >
       <div
         className={cn(
-          "[&_a]:hover:text-foreground h-(--accordion-panel-height) pt-0 pb-2.5 data-ending-style:h-0 data-starting-style:h-0 [&_a]:underline [&_a]:underline-offset-3 [&_p:not(:last-child)]:mb-4",
+          "flex h-(--accordion-panel-height) flex-col gap-3 px-4 pb-[19px] data-ending-style:h-0 data-starting-style:h-0",
           className
         )}
       >

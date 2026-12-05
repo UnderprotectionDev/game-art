@@ -3,14 +3,361 @@
 @import "shadcn/tailwind.css";
 @import "./fonts.css";
 @source "../components";
+
+/*
+ * Paper "Game Art Craft · Design System" is the only design source.
+ * Foundations · Color: "One dark theme … There is no gradient and no light
+ * theme." The `dark` variant is pinned to a class that is never set, so
+ * leftover upstream `dark:` utilities cannot switch any value.
+ */
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Tailwind defaults that Paper does not define are removed, so only Paper
+ * values can be used through utilities.
+ */
 @theme static {
+  /* Paper Foundations · Motion: 120ms finite UI transitions. */
+  --default-transition-duration: 120ms;
+  --color-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+
+  /* Paper · primitive ramps */
+  --color-neutral-0: #ffffff;
+  --color-neutral-50: #f2f2f2;
+  --color-neutral-100: #ebebeb;
+  --color-neutral-150: #d9d9d9;
+  --color-neutral-200: #c9c9c9;
+  --color-neutral-250: #c4c4c4;
+  --color-neutral-300: #b4b4b4;
+  --color-neutral-350: #ababab;
+  --color-neutral-400: #9e9e9e;
+  --color-neutral-475: #808080;
+  --color-neutral-500: #7a7a7a;
+  --color-neutral-550: #6b6b6b;
+  --color-neutral-600: #555555;
+  --color-neutral-650: #4d4d4d;
+  --color-neutral-700: #444444;
+  --color-neutral-725: #404040;
+  --color-neutral-740: #3a3a3a;
+  --color-neutral-750: #393939;
+  --color-neutral-800: #333333;
+  --color-neutral-825: #2a2a2a;
+  --color-neutral-850: #262626;
+  --color-neutral-875: #232323;
+  --color-neutral-900: #1c1c1c;
+  --color-neutral-925: #191919;
+  --color-neutral-950: #141414;
+  --color-neutral-1000: #0a0a0a;
+  --color-neutral-1000-a72: rgb(10 10 10 / 72%);
+  --color-slate-200: #bcc0c7;
+  --color-slate-500: #6b7079;
+  --color-slate-550: #606873;
+  --color-slate-600: #50545b;
+  --color-slate-650: #454c56;
+  --color-slate-700: #383b40;
+  --color-slate-725: #363a41;
+  --color-slate-800: #292d33;
+  --color-slate-950-a40: #10151d66;
+  --color-orange-300: #ffb385;
+  --color-orange-400: #ff8f55;
+  --color-orange-500: #ff7b38;
+  --color-orange-600: #ea6a2a;
+  --color-orange-700: #b94a16;
+  --color-orange-800: #8f3710;
+  --color-blue-300: #5c8bf2;
+  --color-blue-400: #316be0;
+  --color-blue-500: #2563eb;
+  --color-blue-600: #1f52c9;
+  --color-blue-700: #113aa6;
+  --color-blue-800: #12338a;
+  --color-red-300: #ff8fab;
+  --color-red-400: #ff5d83;
+  --color-red-500: #ff3b6b;
+  --color-red-600: #ea3c66;
+  --color-red-700: #b8193f;
+  --color-red-800: #8e1232;
+  --color-red-950: #3b1822;
+  --color-green-200: #cdebc4;
+  --color-green-400: #96cf88;
+  --color-green-600: #5a9150;
+  --color-green-950: #1d2b1a;
+  --color-mint-400: #1fd6a0;
+  --color-mint-600: #0f9e76;
+  --color-amber-400: #ffc93c;
+  --color-amber-800: #7a5c0c;
+  --color-steel-200: #c4d8ee;
+  --color-steel-400: #95bae2;
+  --color-steel-600: #51779e;
+  --color-cyan-400: #3ccbea;
+  --color-cyan-600: #1b8fa8;
+  --color-lavender-100: #ede7ff;
+  --color-lavender-300: #c3aeff;
+  --color-lavender-500: #8f76e0;
+  --color-violet-400: #917ddb;
+  --color-violet-600: #5338bc;
+  --color-violet-800: #35227d;
+  --color-violet-950: #211838;
+  --color-coral-500: #ff5c4d;
+  --color-sky-500: #4da3ff;
+  --color-magenta-500: #e45cd6;
+  --color-white-a4: #ffffff0a;
+  --color-white-a5: #ffffff0d;
+  --color-white-a10: #ffffff1a;
+  --color-white-a18: #ffffff2e;
+  --color-white-a25: #ffffff40;
+  --color-white-a26: #ffffff42;
+  --color-black-a12: #0000001f;
+  --color-black-a25: #00000040;
+  --color-black-a40: #00000066;
+  --color-black-a45: #00000073;
+  --color-black-a55: #0000008c;
+
+  /* Paper · category palette (raw hex by design) */
+  --color-label-red: #e5807e;
+  --color-label-orange: #e9a66b;
+  --color-label-yellow: #e4d27a;
+  --color-label-olive: #b9c46a;
+  --color-label-teal: #5fc4b4;
+  --color-label-blue: #7aa6e8;
+  --color-label-violet: #c49be6;
+  --color-label-brown: #b8957a;
+  --color-label-red-text: #ea9998;
+  --color-label-blue-text: #95b8ed;
+  --color-label-violet-text: #d0afeb;
+  --color-label-brown-text: #c6aa95;
+
+  /* Paper · workbench semantic tokens */
+  --color-workbench-background: var(--color-neutral-875);
+  --color-workbench-sidebar: var(--color-neutral-925);
+  --color-workbench-panel: var(--color-neutral-800);
+  --color-workbench-panel-hover: var(--color-neutral-750);
+  --color-workbench-surface-quiet: var(--color-neutral-825);
+  --color-workbench-row-selected: var(--color-workbench-surface-quiet);
+  --color-workbench-nav-row-active: var(--color-workbench-panel);
+  --color-workbench-segment-active: var(--color-workbench-panel);
+  --color-workbench-strip: var(--color-neutral-900);
+  --color-workbench-scene: var(--color-neutral-950);
+  --color-workbench-preview: var(--color-neutral-950);
+  --color-workbench-preview-light: var(--color-neutral-100);
+  --color-workbench-scrim: var(--color-neutral-1000-a72);
+  --color-workbench-text: var(--color-neutral-50);
+  --color-workbench-muted-text: var(--color-neutral-200);
+  --color-workbench-faint-text: var(--color-neutral-350);
+  --color-workbench-label-text: var(--color-neutral-400);
+  --color-workbench-link: var(--color-workbench-action-light);
+  --color-workbench-on-action: var(--color-neutral-925);
+  --color-workbench-on-selection: var(--color-neutral-0);
+  --color-workbench-focus: var(--color-neutral-0);
+  --color-workbench-border: var(--color-neutral-725);
+  --color-workbench-border-strong: var(--color-neutral-600);
+  --color-workbench-divider: var(--color-workbench-border);
+  --color-workbench-control: var(--color-slate-600);
+  --color-workbench-control-outline: var(--color-neutral-500);
+  --color-workbench-thumb: var(--color-neutral-500);
+  --color-workbench-action: var(--color-orange-500);
+  --color-workbench-action-hover: var(--color-orange-400);
+  --color-workbench-action-pressed: var(--color-orange-600);
+  --color-workbench-action-light: var(--color-orange-300);
+  --color-workbench-selection: var(--color-blue-500);
+  --color-workbench-selection-hover: var(--color-blue-400);
+  --color-workbench-selection-pressed: var(--color-blue-600);
+  --color-workbench-selection-light: var(--color-blue-300);
+  --color-workbench-danger: var(--color-red-500);
+  --color-workbench-danger-hover: var(--color-red-400);
+  --color-workbench-danger-pressed: var(--color-red-600);
+  --color-workbench-danger-soft: var(--color-red-300);
+  --color-workbench-danger-light: var(--color-workbench-danger-soft);
+  --color-workbench-danger-wash: var(--color-red-950);
+  --color-workbench-utility: var(--color-workbench-control);
+  --color-workbench-utility-hover: var(--color-slate-550);
+  --color-workbench-utility-pressed: var(--color-slate-650);
+  --color-workbench-utility-disabled: var(--color-slate-700);
+  --color-workbench-utility-disabled-text: var(--color-neutral-500);
+  --color-workbench-hero: var(--color-violet-600);
+  --color-workbench-hero-light: var(--color-violet-400);
+  --color-workbench-hero-edge: var(--color-violet-800);
+  --color-workbench-hero-plate: var(--color-violet-950);
+  --color-workbench-nav: var(--color-neutral-100);
+  --color-workbench-nav-light: var(--color-neutral-0);
+  --color-workbench-nav-edge: var(--color-neutral-300);
+  --color-workbench-nav-ink: var(--color-neutral-950);
+  --color-workbench-nav-ink-muted: var(--color-neutral-650);
+  --color-workbench-nav-badge: var(--color-neutral-150);
+  --color-workbench-review: var(--color-lavender-300);
+  --color-workbench-review-light: var(--color-lavender-100);
+  --color-workbench-success: var(--color-green-400);
+  --color-workbench-success-soft: var(--color-green-200);
+  --color-workbench-success-wash: var(--color-green-950);
+  --color-workbench-warning: var(--color-amber-400);
+  --color-workbench-info: var(--color-steel-400);
+  --color-workbench-info-soft: var(--color-steel-200);
+  --color-workbench-data: var(--color-cyan-400);
+  --color-workbench-raised-light: var(--color-white-a18);
+  --color-workbench-raised-light-hover: var(--color-white-a26);
+  --color-workbench-pressed-shade: var(--color-slate-950-a40);
+  --color-workbench-well-shade: var(--color-black-a25);
+  --color-workbench-well-shade-deep: var(--color-black-a40);
+  --color-workbench-well-light: var(--color-white-a5);
+  --color-workbench-well-lip: var(--color-white-a18);
+  --color-workbench-well-rim: var(--color-white-a4);
+  --color-workbench-well-edge: var(--color-pixel-edge);
+  --color-workbench-drop-shadow: var(--color-black-a45);
+  --color-workbench-drop-shadow-strong: var(--color-black-a55);
+  --color-workbench-disabled: var(--color-neutral-900);
+  --color-workbench-disabled-edge: var(--color-neutral-825);
+  --color-workbench-field-hover: var(--color-neutral-925);
+  --color-workbench-option-selected: var(--color-neutral-750);
+  --color-workbench-option-selected-edge: var(--color-workbench-nav-edge);
+  --color-workbench-drop-over: var(--color-neutral-900);
+  --color-workbench-drop-over-edge: var(--color-workbench-nav-edge);
+  --color-workbench-checker-dark-alt: var(--color-neutral-740);
+  --color-workbench-checker-light: var(--color-neutral-150);
+  --color-workbench-checker-light-alt: var(--color-neutral-250);
+
+  /* Paper · pixel bevel and edge tokens */
+  --color-pixel-edge: var(--color-neutral-1000);
+  --color-pixel-action-low: var(--color-orange-700);
+  --color-pixel-action-pressed-low: var(--color-orange-800);
+  --color-pixel-selection-low: var(--color-blue-700);
+  --color-pixel-selection-pressed-low: var(--color-blue-800);
+  --color-pixel-danger-low: var(--color-red-700);
+  --color-pixel-danger-pressed-low: var(--color-red-800);
+  --color-pixel-utility-low: var(--color-slate-800);
+  --color-pixel-utility-hover-low: var(--color-slate-725);
+  --color-pixel-review-low: var(--color-lavender-500);
+  --color-pixel-data-low: var(--color-cyan-600);
+  --color-pixel-info-low: var(--color-steel-600);
+  --color-pixel-not-assessed-low: var(--color-slate-500);
+  --color-pixel-waivers-low: var(--color-mint-600);
+  --color-pixel-success-low: var(--color-green-600);
+  --color-pixel-warning-low: var(--color-amber-800);
+
+  /* Paper · status tokens */
+  --color-status-blocked: var(--color-workbench-danger);
+  --color-status-not-assessed: var(--color-slate-200);
+  --color-status-ready-with-waivers: var(--color-mint-400);
+  --color-status-export-ready: var(--color-workbench-success);
+  --color-status-working-draft: var(--color-neutral-200);
+  --color-status-processing: var(--color-workbench-data);
+  --color-status-archived: var(--color-neutral-400);
+
+  /* Paper · canvas tokens */
+  --color-canvas-checker-dark: var(--color-neutral-850);
+  --color-canvas-checker-dark-alt: var(--color-workbench-checker-dark-alt);
+  --color-canvas-checker-mid: var(--color-neutral-550);
+  --color-canvas-checker-mid-alt: var(--color-neutral-475);
+  --color-canvas-checker-light: var(--color-workbench-checker-light);
+  --color-canvas-checker-light-alt: var(--color-workbench-checker-light-alt);
+  --color-canvas-onion-prev: var(--color-coral-500);
+  --color-canvas-onion-next: var(--color-sky-500);
+  --color-canvas-pixel-grid: var(--color-white-a10);
+  --color-canvas-pixel-grid-on-light: var(--color-black-a12);
+  --color-canvas-tile-grid: var(--color-white-a25);
+  --color-canvas-tile-grid-on-light: var(--color-black-a25);
+  --color-canvas-guide: var(--color-magenta-500);
+  --color-canvas-halo: var(--color-neutral-1000);
+  --color-canvas-marquee: var(--color-neutral-0);
+  --color-canvas-pivot: var(--color-neutral-0);
+  --color-canvas-safe-area: var(--color-workbench-warning);
+  --color-canvas-diff-added: var(--color-workbench-success);
+  --color-canvas-diff-removed: var(--color-workbench-danger);
+  --color-canvas-diff-changed: var(--color-workbench-warning);
+
+  /* Paper · typography */
   --font-sans: "Mitr", system-ui, sans-serif;
   --font-heading: "Mitr", system-ui, sans-serif;
   --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --text-caption: 12px;
+  --text-label: 13px;
+  --text-data: 14px;
+  --text-action-compact: 14px;
+  --text-body: 15px;
+  --text-action: 15px;
+  --text-subhead: 16px;
+  --text-heading-compact: 20px;
+  --text-heading: 34px;
+  --text-metric: 64px;
+  --text-doc-title: 56px;
+  --text-doc-section: 20px;
+  --text-doc-heading: 30px;
+  --text-doc-card: 18px;
+  --text-doc-body: 14px;
+  --tracking-normal: 0em;
+  --tracking-label: 0.04em;
+  --leading-body: 24px;
+  --leading-doc-body: 22px;
+
+  /* Paper · radius (Foundations · Overview: 8 button / card, 6 small control, 4 tag; 12 overlay) */
+  --radius-tag: 4px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-overlay: 12px;
+
+  /*
+   * Paper · material recipes (Components · Foundations + actions › Materials,
+   * Foundations · Overview › Bevel recipes, Forms + inputs › Input).
+   */
+  --shadow-raised:
+    inset 0 1px 0 var(--color-workbench-raised-light),
+    inset 0 -3px 0 var(--color-pixel-utility-low);
+  --shadow-raised-sm:
+    inset 0 1px 0 var(--color-workbench-raised-light),
+    inset 0 -2px 0 var(--color-pixel-utility-low);
+  --shadow-raised-hover:
+    inset 0 1px 0 var(--color-workbench-raised-light-hover),
+    inset 0 -3px 0 var(--color-pixel-utility-hover-low);
+  --shadow-raised-pressed:
+    inset 0 2px 2px var(--color-workbench-pressed-shade),
+    inset 0 -1px 0 var(--color-pixel-utility-low);
+  --shadow-raised-action:
+    inset 0 1px 0 var(--color-workbench-action-light),
+    inset 0 -3px 0 var(--color-pixel-action-low);
+  --shadow-raised-action-pressed:
+    inset 0 2px 2px var(--color-workbench-pressed-shade),
+    inset 0 -1px 0 var(--color-pixel-action-pressed-low);
+  --shadow-raised-danger:
+    inset 0 1px 0 var(--color-workbench-danger-light),
+    inset 0 -3px 0 var(--color-pixel-danger-low);
+  --shadow-raised-danger-pressed:
+    inset 0 2px 2px var(--color-workbench-pressed-shade),
+    inset 0 -1px 0 var(--color-pixel-danger-pressed-low);
+  --shadow-raised-selection:
+    inset 0 1px 0 var(--color-workbench-selection-light),
+    inset 0 -3px 0 var(--color-pixel-selection-low);
+  --shadow-raised-nav:
+    inset 0 1px 0 var(--color-workbench-nav-light),
+    inset 0 -3px 0 var(--color-workbench-nav-edge);
+  --shadow-well:
+    inset 0 2px 3px var(--color-workbench-well-shade-deep),
+    inset 0 -1px 0 var(--color-workbench-well-light),
+    0 1px 0 var(--color-workbench-well-lip);
+  --shadow-recessed:
+    inset 0 1px 2px var(--color-workbench-well-shade),
+    inset 0 -1px 0 var(--color-workbench-well-light),
+    0 1px 0 var(--color-workbench-well-rim);
+  --shadow-menu: 0 4px 0 var(--color-workbench-drop-shadow);
+  --shadow-floating:
+    inset 0 0 0 1px var(--color-workbench-border),
+    0 4px 0 var(--color-workbench-drop-shadow);
+  --shadow-panel: inset 0 0 0 1px var(--color-workbench-border);
 }
 
+/*
+ * shadcn semantic variables, each aliased to the Paper role named in
+ * Components · Foundations + actions › Token roles ("shadcn variable →
+ * Design Language token") or in Foundations · Overview. Variables Paper does
+ * not assign (--muted, --chart-5, --sidebar-primary*) are intentionally left
+ * undefined instead of keeping shadcn defaults.
+ */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -22,7 +369,6 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
@@ -34,93 +380,91 @@
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  color-scheme: dark;
+
+  /* Token roles: workspace #232323 */
+  --background: var(--color-workbench-background);
+  /* Token roles: foreground #F2F2F2 */
+  --foreground: var(--color-workbench-text);
+  /* Foundations · Overview › Flat: cards #333333 */
+  --card: var(--color-workbench-panel);
+  --card-foreground: var(--color-workbench-text);
+  /* Token roles: floating #232323 */
+  --popover: var(--color-workbench-background);
+  --popover-foreground: var(--color-workbench-text);
+  /* Token roles: primary · ink #FF7B38 · #191919 */
+  --primary: var(--color-workbench-action);
+  --primary-foreground: var(--color-workbench-on-action);
+  /* Token roles: control #50545B (Utility button) */
+  --secondary: var(--color-workbench-control);
+  --secondary-foreground: var(--color-workbench-text);
+  /* Token roles: muted-foreground #C9C9C9 */
+  --muted-foreground: var(--color-workbench-muted-text);
+  /* Materials · Menu row: highlight #333333 */
+  --accent: var(--color-workbench-panel);
+  --accent-foreground: var(--color-workbench-text);
+  --destructive: var(--color-workbench-danger);
+  /* Token roles: border · ring #404040 · 1px */
+  --border: var(--color-workbench-border);
+  /* Token roles: well · input #141414 */
+  --input: var(--color-workbench-preview);
+  /* Foundations · Overview › Focus ring: --color-workbench-focus */
+  --ring: var(--color-workbench-focus);
+  /* Components · Data + media › Chart: label palette teal → violet → yellow → red */
+  --chart-1: var(--color-label-teal);
+  --chart-2: var(--color-label-violet);
+  --chart-3: var(--color-label-yellow);
+  --chart-4: var(--color-label-red);
+  /* Token roles: rail · sidebar #191919; Materials · Active nav row #333333 */
+  --sidebar: var(--color-workbench-sidebar);
+  --sidebar-foreground: var(--color-workbench-text);
+  --sidebar-accent: var(--color-workbench-nav-row-active);
+  --sidebar-accent-foreground: var(--color-workbench-text);
+  --sidebar-border: var(--color-workbench-border);
+  --sidebar-ring: var(--color-workbench-focus);
 }
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-}
+
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-background text-foreground text-body leading-body font-sans;
+  }
+}
+
+/* Sonner's transition CSS is unlayered; use the same finite motion timing. */
+[data-sonner-toaster].toaster,
+[data-sonner-toaster].toaster [data-sonner-toast],
+[data-sonner-toaster].toaster [data-sonner-toast] > *,
+[data-sonner-toaster].toaster .sonner-loader {
+  transition-duration: 120ms;
+}
+
+[data-sonner-toaster].toaster
+  [data-sonner-toast][data-promise="true"]
+  [data-icon]
+  > svg,
+[data-sonner-toaster].toaster .sonner-loading-wrapper[data-visible="false"] {
+  animation-duration: 120ms;
+}
+
+/* Paper: no motion at all with reduced-motion, including pending indicators. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }

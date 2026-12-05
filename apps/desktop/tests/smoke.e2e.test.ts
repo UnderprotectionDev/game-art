@@ -158,3 +158,70 @@ test("compiled Electron round trip and worker recovery", async () => {
     await desktopApp.close();
   }
 });
+
+// electron-vite supplies an origin without a trailing slash. Chromium reports
+// the canonical URL with a slash for the main frame.
+test("development renderer origin connects automatically", async () => {
+  test.skip(process.env.PACKAGED_SMOKE === "1", "Development URL only");
+
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const fixtures = test.info().outputPath("codex-bin");
+  mkdirSync(fixtures, { recursive: true });
+  const installed = resolve(fixtures, "codex");
+  writeFileSync(installed, fixture("null"), { mode: 0o755 });
+  const { preview } = await import("vite");
+  const server = await preview({
+    configFile: false,
+    root: desktop,
+    build: { outDir: "out/renderer" },
+    preview: { host: "127.0.0.1", port: 0 },
+  });
+  try {
+    const address = server.httpServer.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("Renderer server address unavailable");
+    }
+    const env = Object.fromEntries(
+      Object.entries(process.env).flatMap(([key, value]) =>
+        key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+          ? [[key, value]]
+          : []
+      )
+    );
+    env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+    env.ELECTRON_RENDERER_URL = `http://127.0.0.1:${address.port}`;
+    const desktopApp = await electron.launch({
+      env,
+      executablePath: electronPath,
+      args: [desktop, `--user-data-dir=${test.info().outputPath("user-data")}`],
+    });
+    try {
+      const page = await desktopApp.firstWindow();
+      await expect(page.getByText("Core: 0.1.0")).toBeVisible();
+      await expect(
+        page.getByText("No ChatGPT session.", { exact: false })
+      ).toBeVisible();
+      const selected = resolve(fixtures, "selected-codex");
+      writeFileSync(selected, fixture('{"type":"apiKey"}'), { mode: 0o755 });
+      await desktopApp.evaluate(({ dialog }, executable) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({
+            canceled: false,
+            filePaths: [executable],
+          });
+      }, selected);
+      await page
+        .getByRole("button", { name: "Choose Codex executable" })
+        .click();
+      await expect(page.getByText(selected)).toBeVisible();
+    } finally {
+      await desktopApp.close();
+    }
+  } finally {
+    await server.close();
+  }
+});

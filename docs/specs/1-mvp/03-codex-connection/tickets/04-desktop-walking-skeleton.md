@@ -24,4 +24,6 @@
 
 **Birleşik son doğrulama (5 Aralık 2026, `79147b8`):** `bun run verify`, Knip, `bun run package:smoke`, `bun run test:packaged` (4/4), `bun run test:electron` (4/4), Vitest ve Rust coverage, workflow lint ve CI audit yüksek önem eşiği ile Cargo deny geçti. Tam Bun audit mevcut, değişmemiş lockfile’da orta önem seviyeli Glob duyurusunda başarısız; React Doctor raporunda 26 uyarı, Fallow (rapor-only) 20 dead-code ve 17 health bulgusu ile exit 1. Bu teslimde hosted CI veya dağıtım yok.
 
+**Geliştirme bağlantısı regresyonu (5 Aralık 2026):** Run Desktop geliştirme URL’sinin sonunda `/` bulunmaması, Chromium’un canonical ana frame URL’siyle birebir karşılaştırmada port isteğini reddediyordu (`Connecting to core…`). Yeni Playwright testi hatayı yerel HTTP renderer üzerinden yeniden üretti; yalnız URL sonuna `/` eklenen kontrol geçti. Main artık yükleme ve IPC güven kontrolünde aynı canonical URL’yi kullanıyor; sender/main-frame ve tam URL denetimleri korunuyor. `bun run verify`, `bun run test:electron` (5/5), `bun run package:smoke` ve `bun run test:packaged` (4/4, dev-only test atlandı) geçti.
+
 [Phase Specification](../spec.md)

@@ -18,9 +18,13 @@ const start = async () => {
     },
   });
   const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+  // Chromium canonicalizes an HTTP origin to a URL with a trailing slash.
+  // Use the same canonical URL for loading and exact main-frame IPC checks.
   const url =
-    devUrl ??
-    pathToFileURL(path.join(app.getAppPath(), "out/renderer/index.html")).href;
+    devUrl === undefined
+      ? pathToFileURL(path.join(app.getAppPath(), "out/renderer/index.html"))
+          .href
+      : new URL(devUrl).href;
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => {
     event.preventDefault();

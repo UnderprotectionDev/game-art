@@ -19,6 +19,7 @@ export const projectSchema = z.strictObject({
 export const projectErrorSchema = z.enum([
   "INVALID_NAME",
   "INVALID_FOLDER",
+  "FOLDER_NOT_WRITABLE",
   "OWNERSHIP_BLOCKED",
   "PROJECT_EXISTS",
   "PROJECT_ACTIVE",
@@ -29,15 +30,19 @@ export const projectErrorSchema = z.enum([
   "UNSUPPORTED_VERSION",
   "RECORD_INVALID",
 ]);
-export const projectCreationResultSchema = z.union([
+export const projectResultSchema = z.union([
   z.strictObject({ Ok: projectSchema }),
   z.strictObject({ Err: projectErrorSchema }),
 ]);
-export type ProjectCreationResult = z.infer<typeof projectCreationResultSchema>;
+export type ProjectResult = z.infer<typeof projectResultSchema>;
 
 export const projectErrors = {
   INVALID_NAME: { message: "Enter a valid project name." },
   INVALID_FOLDER: { message: "Choose an accessible project folder." },
+  FOLDER_NOT_WRITABLE: {
+    message:
+      "This project folder is not writable. Check folder permissions or choose another folder.",
+  },
   OWNERSHIP_BLOCKED: {
     message:
       "Another process owns this project folder. Close it safely or choose another folder.",

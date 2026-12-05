@@ -2,7 +2,7 @@
 // owner. Control files live outside the project and never participate in its lock.
 #![cfg(unix)]
 
-use gameartcraft_core::projects::{ProjectError, Projects};
+use gameartcraft_core::projects::{Project, ProjectError, Projects};
 use std::{
     fs,
     io::{self, BufRead, Write},
@@ -24,16 +24,23 @@ fn execution_owner_process() {
     let mut projects = Projects::default();
     for (index, command) in io::stdin().lock().lines().enumerate() {
         match command.unwrap().as_str() {
-            "create" => {
-                let result = projects.create(Path::new(&folder), "Ormancı Platformer");
+            command @ ("create" | "open") => {
+                let result = if command == "create" {
+                    projects.create(Path::new(&folder), "Ormancı Platformer")
+                } else {
+                    projects.open(Path::new(&folder))
+                };
                 assert_eq!(projects.current().is_some(), result.is_ok());
-                let outcome = result.map(|_| ());
+                let outcome = result;
                 // Publish a complete message atomically to the parent.
                 let temporary = results.join("pending");
                 fs::write(&temporary, serde_json::to_vec(&outcome).unwrap()).unwrap();
                 fs::rename(temporary, results.join(index.to_string())).unwrap();
             }
-            "release" => break,
+            "release" => {
+                projects.close();
+                break;
+            }
             _ => panic!("Unexpected test command"),
         }
     }
@@ -66,7 +73,7 @@ impl Owner {
         writeln!(self.process.stdin.as_mut().unwrap(), "{command}").unwrap();
     }
 
-    fn result(&mut self) -> Result<(), ProjectError> {
+    fn result(&mut self) -> Result<Project, ProjectError> {
         let deadline = Instant::now() + Duration::from_secs(10);
         let result = self.results.join(self.index.to_string());
         loop {
@@ -120,6 +127,17 @@ fn creation_race(crash: bool) {
     fs::create_dir(&art).unwrap();
     fs::write(art.join("existing.png"), b"existing image bytes").unwrap();
     fs::write(art.join("record.json"), b"{\"existing\":true}").unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/populated-project/assets/knight");
+    fs::create_dir_all(art.join("assets/knight")).unwrap();
+    for entry in fs::read_dir(&fixture).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(
+            entry.path(),
+            art.join("assets/knight").join(entry.file_name()),
+        )
+        .unwrap();
+    }
     let mut first = Owner::start(&art, root.path().join("first"));
     // A different spelling of the same folder must not create another owner.
     let alias = root.path().join("alias");
@@ -127,9 +145,9 @@ fn creation_race(crash: bool) {
     let mut second = Owner::start(&alias, root.path().join("second"));
     first.command("create");
     second.command("create");
-    let (winner, loser) = match (first.result(), second.result()) {
-        (Ok(()), Err(ProjectError::OwnershipBlocked)) => (&mut first, &mut second),
-        (Err(ProjectError::OwnershipBlocked), Ok(())) => (&mut second, &mut first),
+    let (winner, loser, created) = match (first.result(), second.result()) {
+        (Ok(project), Err(ProjectError::OwnershipBlocked)) => (&mut first, &mut second, project),
+        (Err(ProjectError::OwnershipBlocked), Ok(project)) => (&mut second, &mut first, project),
         outcomes => panic!("Expected precisely one writer: {outcomes:?}"),
     };
     let manifest_path = art.join("gameartcraft.json");
@@ -148,7 +166,27 @@ fn creation_race(crash: bool) {
     // the lock after release without replacing the original project.
     loser.command("create");
     assert_eq!(loser.result(), Err(ProjectError::ProjectExists));
+    // Successfully recover the populated project and retain ownership,
+    // rather than merely observing a transient acquisition on Create.
+    loser.command("open");
+    let reopened = loser.result().unwrap();
+    assert_eq!(reopened, created);
+    assert_eq!(reopened.saved_results.len(), 2);
+    let mut third = Owner::start(&art, root.path().join("third"));
+    third.command("open");
+    assert_eq!(third.result(), Err(ProjectError::OwnershipBlocked));
     loser.release();
+    third.command("open");
+    assert_eq!(third.result().unwrap(), reopened);
+    third.release();
+    for entry in fs::read_dir(&fixture).unwrap() {
+        let entry = entry.unwrap();
+        assert_eq!(
+            fs::read(art.join("assets/knight").join(entry.file_name())).unwrap(),
+            fs::read(entry.path()).unwrap()
+        );
+    }
+    assert_eq!(fs::read_dir(art.join("assets/knight")).unwrap().count(), 4);
     assert_eq!(fs::read(manifest_path).unwrap(), manifest);
     assert_eq!(
         fs::read(art.join("existing.png")).unwrap(),
@@ -158,7 +196,7 @@ fn creation_race(crash: bool) {
         fs::read(art.join("record.json")).unwrap(),
         b"{\"existing\":true}"
     );
-    assert_eq!(fs::read_dir(&art).unwrap().count(), 3);
+    assert_eq!(fs::read_dir(&art).unwrap().count(), 4);
 }
 
 #[test]

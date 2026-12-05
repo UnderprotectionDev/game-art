@@ -1,9 +1,12 @@
+use super::{MAX_JSON_BYTES, read_bounded};
 use crate::projects::{ProjectError, SavedResult};
+use image::{ImageDecoder, Limits, codecs::png::PngDecoder};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
+    io::Cursor,
     path::{Component, Path, PathBuf},
 };
 use uuid::Uuid;
@@ -121,13 +124,21 @@ fn project_file(folder: &Path, relative: &Path) -> Result<PathBuf, ProjectError>
     Ok(path)
 }
 
+// Recovery validates one PNG at a time. Bound encoded input, decoder
+// allocations, dimensions and the expanded output independently.
+const MAX_PNG_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_PNG_DIMENSION: u32 = 16_384;
+const MAX_PNG_OUTPUT_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_PNG_DECODER_BYTES: u64 = 64 * 1024 * 1024;
+
 fn read_png(
     folder: &Path,
     relative: &Path,
     hash: &str,
-) -> Result<image::DynamicImage, ProjectError> {
+    expected: Option<(u32, u32, bool)>,
+) -> Result<(), ProjectError> {
     let path = project_file(folder, relative)?;
-    let bytes = fs::read(path).map_err(record_error)?;
+    let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
     if Sha256::digest(&bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -136,11 +147,29 @@ fn read_png(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).map_err(record_error)
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_PNG_DIMENSION);
+    limits.max_image_height = Some(MAX_PNG_DIMENSION);
+    limits.max_alloc = Some(MAX_PNG_DECODER_BYTES);
+    // with_limits validates dimensions directly from the header, before
+    // reading image data, and bounds the underlying png decoder allocations.
+    let decoder = PngDecoder::with_limits(Cursor::new(bytes), limits).map_err(record_error)?;
+    let (width, height) = decoder.dimensions();
+    if expected
+        .is_some_and(|expected| expected != (width, height, decoder.color_type().has_alpha()))
+        || decoder.total_bytes() > MAX_PNG_OUTPUT_BYTES
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let size = usize::try_from(decoder.total_bytes()).map_err(record_error)?;
+    let mut output = Vec::new();
+    output.try_reserve_exact(size).map_err(record_error)?;
+    output.resize(size, 0);
+    decoder.read_image(&mut output).map_err(record_error)
 }
 
 fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
-    let bytes = fs::read(path).map_err(record_error)?;
+    let bytes = read_bounded(path, MAX_JSON_BYTES).map_err(record_error)?;
     let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(record_error)?;
     match value
         .get("schemaVersion")
@@ -175,14 +204,13 @@ fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectEr
     {
         return Err(ProjectError::RecordInvalid);
     }
-    let image = read_png(folder, &record.image_path, &record.sha256)?;
-    if image.width() != record.width
-        || image.height() != record.height
-        || image.color().has_alpha() != record.has_alpha
-    {
-        return Err(ProjectError::RecordInvalid);
-    }
-    read_png(folder, &record.source_path, &record.source_sha256)?;
+    read_png(
+        folder,
+        &record.image_path,
+        &record.sha256,
+        Some((record.width, record.height, record.has_alpha)),
+    )?;
+    read_png(folder, &record.source_path, &record.source_sha256, None)?;
     Ok(record)
 }
 

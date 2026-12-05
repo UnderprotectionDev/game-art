@@ -68,6 +68,7 @@ test("close and reopen a populated project from a moved folder", async () => {
     await expect(
       page.getByRole("button", { name: "Create Project" })
     ).toBeDisabled();
+    await expect(open).toBeEnabled();
     await open.focus();
     await open.press("Enter");
     await expect(page.getByText("Project open")).toBeVisible();
@@ -88,6 +89,7 @@ test("close and reopen a populated project from a moved folder", async () => {
     await choose.focus();
     await choose.press("Enter");
     await expect(page.getByText(moved, { exact: true })).toBeVisible();
+    await expect(open).toBeEnabled();
     await open.focus();
     await open.press("Enter");
     await expect(page.getByText("2 saved results recovered")).toBeVisible();

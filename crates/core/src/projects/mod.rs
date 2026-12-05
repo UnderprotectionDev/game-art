@@ -2,7 +2,6 @@ use crate::storage::project_files::{self, Manifest};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, TryLockError},
-    io,
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -32,6 +31,8 @@ pub enum ProjectError {
     InvalidName,
     #[error("Choose an accessible project folder")]
     InvalidFolder,
+    #[error("Choose a writable project folder")]
+    FolderNotWritable,
     #[error("Another process owns this project folder")]
     OwnershipBlocked,
     #[error("A project already exists in this folder")]
@@ -74,7 +75,20 @@ pub struct Projects {
 fn acquire(folder: &Path) -> Result<File, ProjectError> {
     let file = File::open(folder).map_err(|_| ProjectError::InvalidFolder)?;
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => {
+            // Test effective filesystem permissions (including ACLs and
+            // read-only volumes), not just the directory's mode bits.
+            // Never open, truncate or replace a user's existing file.
+            let probe = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
+            let probe_file = File::options()
+                .write(true)
+                .create_new(true)
+                .open(&probe)
+                .map_err(|_| ProjectError::FolderNotWritable)?;
+            drop(probe_file);
+            fs::remove_file(probe).map_err(|_| ProjectError::FolderNotWritable)?;
+            Ok(file)
+        }
         Err(TryLockError::WouldBlock) => Err(ProjectError::OwnershipBlocked),
         Err(TryLockError::Error(_)) => Err(ProjectError::WriteFailed),
     }
@@ -91,7 +105,7 @@ impl Projects {
         }
     }
 
-    pub fn open(&mut self, folder: &Path) -> Result<Project, ProjectError> {
+    fn acquire_folder(&self, folder: &Path) -> Result<(PathBuf, File), ProjectError> {
         if self.active.is_some() {
             return Err(ProjectError::ProjectActive);
         }
@@ -100,6 +114,11 @@ impl Projects {
             return Err(ProjectError::InvalidFolder);
         }
         let ownership = acquire(&folder)?;
+        Ok((folder, ownership))
+    }
+
+    pub fn open(&mut self, folder: &Path) -> Result<Project, ProjectError> {
+        let (folder, ownership) = self.acquire_folder(folder)?;
         let manifest = project_files::read_manifest(&folder)?;
         let saved_results = project_files::recover(&folder)?;
         let project = Project {
@@ -117,37 +136,24 @@ impl Projects {
     }
 
     pub fn create(&mut self, folder: &Path, name: &str) -> Result<Project, ProjectError> {
-        if self.active.is_some() {
-            return Err(ProjectError::ProjectActive);
-        }
         let name = name.trim();
         if name.is_empty() {
             return Err(ProjectError::InvalidName);
         }
-        let folder = fs::canonicalize(folder).map_err(|_| ProjectError::InvalidFolder)?;
-        if !folder.is_dir() || folder.to_str().is_none() {
-            return Err(ProjectError::InvalidFolder);
-        }
-        let ownership = acquire(&folder)?;
+        let (folder, ownership) = self.acquire_folder(folder)?;
         let id = Uuid::new_v4();
-        let project = Project {
-            id,
-            name: name.to_owned(),
-            folder,
-            saved_results: Vec::new(),
-        };
         let manifest = Manifest {
             schema_version: 1,
             id,
-            name: project.name.clone(),
+            name: name.to_owned(),
         };
-        project_files::create(&project.folder, &manifest).map_err(|error| {
-            if error.kind() == io::ErrorKind::AlreadyExists {
-                ProjectError::ProjectExists
-            } else {
-                ProjectError::WriteFailed
-            }
-        })?;
+        let saved_results = project_files::create(&folder, &manifest)?;
+        let project = Project {
+            id,
+            name: manifest.name,
+            folder,
+            saved_results,
+        };
         self.active = Some(OwnedProject {
             project: project.clone(),
             _ownership: ownership,

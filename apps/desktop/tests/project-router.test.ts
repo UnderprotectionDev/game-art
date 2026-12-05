@@ -19,9 +19,10 @@ function routerWith(
     },
     {
       create: async () => await Promise.resolve(result),
-      current: () => ("Ok" in result ? result.Ok : null),
+      current: async () =>
+        await Promise.resolve("Ok" in result ? result.Ok : null),
       open: async () => await Promise.resolve(result),
-      close: () => null,
+      close: async () => await Promise.resolve(null),
     }
   );
 }

@@ -4,7 +4,7 @@ import path from "node:path";
 import {
   codexDiagnosisSchema,
   codexLoginStatusSchema,
-  projectCreationResultSchema,
+  projectResultSchema,
   projectSchema,
 } from "@gameartcraft/contracts";
 
@@ -96,21 +96,19 @@ export const loadCore = (directory: string, logs: string) => {
   };
   return {
     async createProject(folder: string, name: string) {
-      return projectCreationResultSchema.parse(
+      return projectResultSchema.parse(
         decode(await createProject(folder, name))
       );
     },
     async openProject(folder: string) {
-      return projectCreationResultSchema.parse(
-        decode(await openProject(folder))
-      );
+      return projectResultSchema.parse(decode(await openProject(folder)));
     },
-    closeProject() {
-      closeProject();
+    async closeProject() {
+      await closeProject();
       return null;
     },
-    currentProject() {
-      return projectSchema.nullable().parse(decode(currentProject()));
+    async currentProject() {
+      return projectSchema.nullable().parse(decode(await currentProject()));
     },
     async startCodexLogin(executable: string | undefined) {
       const result = decode(await startCodexLogin(executable));

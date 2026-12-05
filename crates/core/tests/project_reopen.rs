@@ -228,3 +228,111 @@ fn rejects_conflicting_bytes_for_the_same_immutable_source_identity() {
     );
     assert!(projects.current().is_none());
 }
+
+#[test]
+fn creates_with_existing_valid_records_and_recovers_the_same_results_on_open() {
+    let folder = tempfile::tempdir().unwrap();
+    let fixture = copy_populated_project(folder.path());
+    fs::remove_file(folder.path().join("gameartcraft.json")).unwrap();
+    let mut projects = Projects::default();
+    let created = projects.create(folder.path(), "Existing assets").unwrap();
+    assert_eq!(created.saved_results.len(), 2);
+    projects.close();
+    assert_eq!(projects.open(folder.path()).unwrap(), created);
+    for result in created.saved_results {
+        for path in [result.image_path, result.record_path] {
+            assert_eq!(
+                fs::read(folder.path().join(&path)).unwrap(),
+                fs::read(fixture.join(&path)).unwrap()
+            );
+        }
+    }
+}
+
+#[test]
+fn invalid_existing_record_prevents_creation_without_publishing_a_manifest() {
+    let folder = tempfile::tempdir().unwrap();
+    copy_populated_project(folder.path());
+    fs::remove_file(folder.path().join("gameartcraft.json")).unwrap();
+    let path = folder
+        .path()
+        .join("assets/knight/candidate.generation.json");
+    fs::write(&path, b"invalid record").unwrap();
+    let mut projects = Projects::default();
+    assert_eq!(
+        projects.create(folder.path(), "Existing assets"),
+        Err(ProjectError::RecordInvalid)
+    );
+    assert!(projects.current().is_none());
+    assert!(!folder.path().join("gameartcraft.json").exists());
+    assert_eq!(fs::read(path).unwrap(), b"invalid record");
+}
+
+#[test]
+fn readable_but_nonwritable_folder_cannot_be_opened_as_writer() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir().unwrap();
+    let fixture = copy_populated_project(folder.path());
+    let original_permissions = fs::metadata(folder.path()).unwrap().permissions();
+    fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o555)).unwrap();
+    let mut projects = Projects::default();
+    let result = projects.open(folder.path());
+    fs::set_permissions(folder.path(), original_permissions).unwrap();
+    assert_eq!(result, Err(ProjectError::FolderNotWritable));
+    assert!(projects.current().is_none());
+    assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 2);
+    assert_eq!(
+        fs::read(folder.path().join("gameartcraft.json")).unwrap(),
+        fs::read(fixture.join("gameartcraft.json")).unwrap()
+    );
+    assert!(projects.open(folder.path()).is_ok());
+}
+
+#[test]
+fn rejects_oversized_generation_record_even_when_json_is_valid() {
+    let folder = tempfile::tempdir().unwrap();
+    copy_populated_project(folder.path());
+    let path = folder
+        .path()
+        .join("assets/knight/candidate.generation.json");
+    let mut bytes = fs::read(&path).unwrap();
+    bytes.resize(8 * 1024 * 1024 + 1, b' ');
+    fs::write(&path, &bytes).unwrap();
+    let mut projects = Projects::default();
+    assert_eq!(
+        projects.open(folder.path()),
+        Err(ProjectError::RecordInvalid)
+    );
+    assert!(projects.current().is_none());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+fn rejects_a_valid_png_whose_dimensions_exceed_the_recovery_limit() {
+    use sha2::{Digest, Sha256};
+    let folder = tempfile::tempdir().unwrap();
+    copy_populated_project(folder.path());
+    let png = folder.path().join("assets/knight/candidate.png");
+    image::RgbaImage::new(16_385, 1).save(&png).unwrap();
+    let record_path = folder
+        .path()
+        .join("assets/knight/candidate.generation.json");
+    let mut record: serde_json::Value =
+        serde_json::from_slice(&fs::read(&record_path).unwrap()).unwrap();
+    let bytes = fs::read(&png).unwrap();
+    record["width"] = 16_385.into();
+    record["height"] = 1.into();
+    record["sha256"] = Sha256::digest(&bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>()
+        .into();
+    fs::write(&record_path, serde_json::to_vec(&record).unwrap()).unwrap();
+    let mut projects = Projects::default();
+    assert_eq!(
+        projects.open(folder.path()),
+        Err(ProjectError::RecordInvalid)
+    );
+    assert!(projects.current().is_none());
+    assert_eq!(fs::read(&png).unwrap(), bytes);
+}

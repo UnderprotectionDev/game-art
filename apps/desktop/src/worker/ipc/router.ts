@@ -1,7 +1,7 @@
 import type {
   CodexDiagnosis,
   CodexLoginStatus,
-  ProjectCreationResult,
+  ProjectResult,
   projectSchema,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
@@ -20,10 +20,10 @@ export function createRouter(
     cancel: () => CodexLoginStatus;
   },
   projects: {
-    create: (name: string) => Promise<ProjectCreationResult>;
-    current: () => ReturnType<typeof projectSchema.parse> | null;
-    open: () => Promise<ProjectCreationResult>;
-    close: () => null;
+    create: (name: string) => Promise<ProjectResult>;
+    current: () => Promise<ReturnType<typeof projectSchema.parse> | null>;
+    open: () => Promise<ProjectResult>;
+    close: () => Promise<null>;
   }
 ) {
   const os = implement(contract);

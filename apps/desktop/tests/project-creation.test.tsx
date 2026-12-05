@@ -96,6 +96,21 @@ describe("Create project", () => {
     await screen.findByText("Project open");
   });
 
+  it("explains why a readable folder cannot be opened for writing", async () => {
+    const { open, create } = setup();
+    open.mockRejectedValueOnce(new ORPCError("FOLDER_NOT_WRITABLE"));
+    await screen.findByRole("textbox", { name: "Project name" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    await screen.findByText(example.project.folder);
+    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("This project folder is not writable");
+    expect(alert.textContent).toContain("Check folder permissions");
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
+    await screen.findByText("Project open");
+  });
+
   it("keeps the form when the folder chooser is cancelled", async () => {
     const { chooseFolder, create } = setup();
     chooseFolder.mockResolvedValue(null);

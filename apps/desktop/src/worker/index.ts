@@ -36,14 +36,14 @@ const handler = new RPCHandler(
         selectedProjectFolder === undefined
           ? { Err: "FOLDER_REQUIRED" }
           : await core.createProject(selectedProjectFolder, name),
-      current: () => core.currentProject(),
+      current: async () => await core.currentProject(),
       open: async () =>
         selectedProjectFolder === undefined
           ? { Err: "FOLDER_REQUIRED" }
           : await core.openProject(selectedProjectFolder),
-      close: () => {
+      close: async () => {
         selectedProjectFolder = undefined;
-        return core.closeProject();
+        return await core.closeProject();
       },
     }
   )

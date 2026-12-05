@@ -125,13 +125,28 @@ pub fn create_project(folder: String, name: String) -> AsyncTask<CreateProject> 
     })
 }
 
+pub struct CurrentProject;
+
+impl Task for CurrentProject {
+    type Output = Option<Project>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let projects = projects()
+            .lock()
+            .map_err(|_| Error::from_reason("Project state unavailable"))?;
+        Ok(projects.current().cloned())
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Project state encoding failed"))
+    }
+}
+
 #[napi]
-pub fn current_project() -> Result<String> {
-    let projects = projects()
-        .lock()
-        .map_err(|_| Error::from_reason("Project state unavailable"))?;
-    serde_json::to_string(&projects.current())
-        .map_err(|_| Error::from_reason("Project state encoding failed"))
+pub fn current_project() -> AsyncTask<CurrentProject> {
+    AsyncTask::new(CurrentProject)
 }
 
 pub struct OpenProject {
@@ -162,11 +177,26 @@ pub fn open_project(folder: String) -> AsyncTask<OpenProject> {
     })
 }
 
+pub struct CloseProject;
+
+impl Task for CloseProject {
+    type Output = ();
+    type JsValue = ();
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        projects()
+            .lock()
+            .map_err(|_| Error::from_reason("Project state unavailable"))?
+            .close();
+        Ok(())
+    }
+
+    fn resolve(&mut self, _env: Env, _output: ()) -> Result<()> {
+        Ok(())
+    }
+}
+
 #[napi]
-pub fn close_project() -> Result<()> {
-    projects()
-        .lock()
-        .map_err(|_| Error::from_reason("Project state unavailable"))?
-        .close();
-    Ok(())
+pub fn close_project() -> AsyncTask<CloseProject> {
+    AsyncTask::new(CloseProject)
 }

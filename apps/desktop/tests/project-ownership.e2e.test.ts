@@ -1,4 +1,10 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -72,11 +78,17 @@ for (const release of ["application close", "worker crash"] as const) {
     );
     const folder = test.info().outputPath("art");
     mkdirSync(folder);
+    const assets = resolve(
+      import.meta.dirname,
+      "../../../crates/core/tests/fixtures/populated-project/assets"
+    );
+    cpSync(assets, resolve(folder, "assets"), { recursive: true });
     writeFileSync(resolve(folder, "existing.png"), "original image");
     writeFileSync(resolve(folder, "record.json"), '{"original":true}');
     const first = await launchOwner("first-user-data", fixtures);
     let second: ElectronApplication | undefined;
     let closed: ElectronApplication | undefined;
+    let third: ElectronApplication | undefined;
     try {
       second = await launchOwner("second-user-data", fixtures);
       const firstPage = await prepareCreation(first, folder);
@@ -149,6 +161,32 @@ for (const release of ["application close", "worker crash"] as const) {
           hasText: "A project already exists in this folder",
         })
       ).toBeVisible();
+      await contender.getByRole("button", { name: "Open Project" }).click();
+      await expect(
+        contender.getByText("2 saved results recovered")
+      ).toBeVisible();
+      await expect(contender.getByText("Ormancı Platformer")).toBeVisible();
+      // An independent writer must still be blocked after successful Open.
+      third = await launchOwner("third-user-data", fixtures);
+      const thirdPage = await prepareCreation(third, folder);
+      await thirdPage.getByRole("button", { name: "Open Project" }).click();
+      await expect(thirdPage.getByRole("alert")).toContainText(
+        "Another process owns this project folder"
+      );
+      await contender.getByRole("button", { name: "Close Project" }).click();
+      await expect(contender.getByText("No folder selected")).toBeVisible();
+      await thirdPage.getByRole("button", { name: "Retry" }).click();
+      await expect(
+        thirdPage.getByText("2 saved results recovered")
+      ).toBeVisible();
+      for (const file of readdirSync(resolve(assets, "knight"))) {
+        expect(readFileSync(resolve(folder, "assets/knight", file))).toEqual(
+          readFileSync(resolve(assets, "knight", file))
+        );
+      }
+      expect(readdirSync(resolve(folder, "assets/knight")).toSorted()).toEqual(
+        readdirSync(resolve(assets, "knight")).toSorted()
+      );
       expect(readFileSync(resolve(folder, "gameartcraft.json"))).toEqual(
         manifest
       );
@@ -159,18 +197,23 @@ for (const release of ["application close", "worker crash"] as const) {
         '{"original":true}'
       );
       expect(readdirSync(folder).toSorted()).toEqual([
+        "assets",
         "existing.png",
         "gameartcraft.json",
         "record.json",
       ]);
     } finally {
       try {
-        if (second && second !== closed) {
-          await second.close();
-        }
+        await third?.close();
       } finally {
-        if (first !== closed) {
-          await first.close();
+        try {
+          if (second && second !== closed) {
+            await second.close();
+          }
+        } finally {
+          if (first !== closed) {
+            await first.close();
+          }
         }
       }
     }

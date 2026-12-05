@@ -1,10 +1,26 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
-const isCallable = (value: unknown): value is () => unknown =>
+import {
+  codexDiagnosisSchema,
+  codexLoginStatusSchema,
+} from "@gameartcraft/contracts";
+
+const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
   typeof value === "function";
 
-export const loadCore = (directory: string) => {
+const decode = (value: unknown): unknown => {
+  if (typeof value !== "string") {
+    throw new TypeError("Invalid Codex native result");
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    throw new TypeError("Invalid Codex native result");
+  }
+};
+
+export const loadCore = (directory: string, logs: string) => {
   let abi = "";
   if (process.platform === "win32") {
     abi = "-msvc";
@@ -18,12 +34,34 @@ export const loadCore = (directory: string) => {
   if (
     typeof addon !== "object" ||
     addon === null ||
+    !("initializeLogging" in addon) ||
+    !isCallable(addon.initializeLogging) ||
     !("coreVersion" in addon) ||
-    !isCallable(addon.coreVersion)
+    !isCallable(addon.coreVersion) ||
+    !("diagnoseCodex" in addon) ||
+    !isCallable(addon.diagnoseCodex) ||
+    !("startCodexLogin" in addon) ||
+    !isCallable(addon.startCodexLogin) ||
+    !("codexLoginStatus" in addon) ||
+    !isCallable(addon.codexLoginStatus) ||
+    !("cancelCodexLogin" in addon) ||
+    !isCallable(addon.cancelCodexLogin)
   ) {
     throw new Error("Invalid core addon");
   }
-  const { coreVersion } = addon;
+  try {
+    addon.initializeLogging(logs);
+  } catch {
+    // Local work remains usable when the diagnostic directory is unavailable.
+    console.warn("Core logging unavailable");
+  }
+  const {
+    coreVersion,
+    diagnoseCodex,
+    startCodexLogin,
+    codexLoginStatus,
+    cancelCodexLogin,
+  } = addon;
   const version = (): string => {
     const result: unknown = coreVersion();
     if (typeof result !== "string") {
@@ -31,5 +69,36 @@ export const loadCore = (directory: string) => {
     }
     return result;
   };
-  return { coreVersion: version };
+  return {
+    async startCodexLogin(executable: string | undefined) {
+      const result = decode(await startCodexLogin(executable));
+      if (
+        typeof result !== "object" ||
+        result === null ||
+        !("status" in result) ||
+        !("authUrl" in result) ||
+        (result.authUrl !== null && typeof result.authUrl !== "string")
+      ) {
+        throw new TypeError("Invalid Codex sign-in result");
+      }
+      return {
+        status: codexLoginStatusSchema.parse(result.status),
+        authUrl: result.authUrl,
+      };
+    },
+    codexLoginStatus() {
+      return codexLoginStatusSchema.parse(decode(codexLoginStatus()));
+    },
+    cancelCodexLogin() {
+      return codexLoginStatusSchema.parse(decode(cancelCodexLogin()));
+    },
+    coreVersion: version,
+    async diagnoseCodex(executable: string | undefined) {
+      const result: unknown = await diagnoseCodex(executable);
+      if (typeof result !== "string") {
+        throw new TypeError("Invalid Codex diagnostic result");
+      }
+      return codexDiagnosisSchema.parse(JSON.parse(result));
+    },
+  };
 };

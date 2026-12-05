@@ -9,7 +9,7 @@ import { createCoreWorker } from "./workers/core-worker";
 const start = async () => {
   const window = new BrowserWindow({
     width: 700,
-    height: 440,
+    height: 660,
     webPreferences: {
       preload: path.join(app.getAppPath(), "out/preload/index.cjs"),
       sandbox: true,
@@ -18,17 +18,26 @@ const start = async () => {
     },
   });
   const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+  // Chromium canonicalizes an HTTP origin to a URL with a trailing slash.
+  // Use the same canonical URL for loading and exact main-frame IPC checks.
   const url =
-    devUrl ??
-    pathToFileURL(path.join(app.getAppPath(), "out/renderer/index.html")).href;
+    devUrl === undefined
+      ? pathToFileURL(path.join(app.getAppPath(), "out/renderer/index.html"))
+          .href
+      : new URL(devUrl).href;
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => {
     event.preventDefault();
   });
   const worker = createCoreWorker();
-  const reconnect = installConnection(window, url, (port) => {
-    worker.connect(port);
-  });
+  const reconnect = installConnection(
+    window,
+    url,
+    (port) => {
+      worker.connect(port);
+    },
+    async (executable) => await worker.selectCodexExecutable(executable)
+  );
   worker.onRestart(reconnect);
   app.once("before-quit", () => {
     worker.stop();

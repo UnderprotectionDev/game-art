@@ -12,6 +12,7 @@ crate-type = ["cdylib"]
 gameartcraft-core = { path = "../core", version = "=0.1.0" }
 napi = { version = "=3.16.3", default-features = false, features = ["napi4"] }
 napi-derive = "=3.7.2"
+serde_json = "=1.0.154"
 
 [build-dependencies]
 napi-build = "=2.7.0"

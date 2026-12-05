@@ -1,68 +1,81 @@
-import type { Version } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import { Card, CardContent } from "@gameartcraft/ui/components/card";
+import { Spinner } from "@gameartcraft/ui/components/spinner";
 import {
   QueryClient,
   QueryClientProvider,
   skipToken,
   useQuery,
 } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
+import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { subscribeToCore } from "./ipc/client";
+import type { CoreQueryUtils } from "./ipc/client";
+import { chooseCodexExecutable } from "./ipc/system";
 
 import "@gameartcraft/ui/styles.css";
 
 const queryClient = new QueryClient();
-const queryKey = ["core-version"] as const;
-subscribeToCore((client) => {
-  const requestVersion = async () => {
-    try {
-      await queryClient.cancelQueries({ queryKey });
-      await queryClient.resetQueries({ queryKey });
-      await queryClient.query({
-        queryKey,
-        queryFn: async ({ signal }) =>
-          await client.version(undefined, { signal }),
-        staleTime: 0,
-        retry: false,
-      });
-    } catch {
-      // Query exposes the error state to the window.
-    }
-  };
-  void requestVersion();
-});
 
 function App() {
-  const { data: version, isError } = useQuery<Version>({
-    queryKey,
-    queryFn: skipToken,
-  });
+  const [orpc, setOrpc] = useState<CoreQueryUtils>();
+  useEffect(
+    () =>
+      subscribeToCore((next) => {
+        setOrpc(() => next);
+      }),
+    []
+  );
+
+  const { data: version, isError } = useQuery(
+    orpc
+      ? orpc.version.queryOptions({ retry: false })
+      : { queryKey: ["core", "connecting"], queryFn: skipToken }
+  );
   let message = "Connecting to core…";
   if (isError) {
     message = "Core unavailable";
   }
   return (
-    <main className="mx-auto max-w-lg space-y-4 p-10">
-      <h1 className="text-2xl font-semibold">GameArtCraft</h1>
-      <p>Desktop Walking Skeleton</p>
-      <output className="block">
-        {version ? (
-          <>
-            <span className="block">Application: {version.appVersion}</span>
-            <span className="block">Core: {version.coreVersion}</span>
-          </>
-        ) : (
-          message
+    <main className="bg-workbench-background text-workbench-text flex min-h-screen flex-col">
+      <header className="border-workbench-divider flex items-center justify-between gap-2 border-b px-6 py-3">
+        <p className="text-subhead font-semibold">GameArtCraft</p>
+        {version && (
+          <div className="text-caption text-workbench-muted-text flex flex-wrap gap-x-3 gap-y-1 font-mono">
+            <span>Application: {version.appVersion}</span>
+            <span>Core: {version.coreVersion}</span>
+          </div>
         )}
-      </output>
-      <Button
-        onClick={() => {
-          window.postMessage("core:connect", "*");
-        }}
-      >
-        Refresh version
-      </Button>
+      </header>
+      <div className="mx-auto w-full max-w-[620px] flex-1 px-6 py-6">
+        {!version && (
+          <Card className="mb-3">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3">
+              <output className="flex items-center gap-2">
+                {!isError && <Spinner aria-hidden="true" />}
+                {message}
+              </output>
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => {
+                  window.postMessage("core:connect", "*");
+                }}
+              >
+                Retry connection
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+        {orpc && (
+          <ConnectionDiagnostics
+            codex={orpc.codex}
+            chooseExecutable={chooseCodexExecutable}
+          />
+        )}
+      </div>
     </main>
   );
 }

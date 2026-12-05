@@ -11,9 +11,9 @@
         "src/main/index.ts",
         "src/preload/index.ts",
         "src/worker/index.ts",
-        "tests/*.ts"
+        "tests/*.{ts,tsx}"
       ],
-      "project": ["src/**/*.{ts,tsx}", "tests/**/*.ts", "*.ts"],
+      "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "*.ts"],
       "ignoreDependencies": [
         "@orpc/tanstack-query",
         "@tanstack/react-form",

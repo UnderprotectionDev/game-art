@@ -3,7 +3,11 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    dedupe: ["react", "react-dom", "@tanstack/react-query", "lucide-react"],
+  },
   test: {
+    server: { deps: { inline: [/@tanstack\/react-query/u] } },
     include: [
       "scripts/packaging-dependencies.test.ts",
       "packages/**/*.test.{ts,tsx}",

@@ -2,7 +2,7 @@
 
 ## Amaç
 
-Ürünün dayandığı AI yolunun çalıştığını kanıtlamak: GameArtCraft, kullanıcının Mac'teki kendi Codex oturumunu programdan çalıştırarak, API anahtarı olmadan GPT Image ile görsel üretebilmeli ve bu kullanım OpenAI kullanım koşullarına uygun olmalı. Bu doğrulama geçilmeden [MVP](../prd/1-mvp.md) geliştirmesine başlanmaz.
+Ürünün dayandığı AI yolunun çalıştığını kanıtlamak: GameArtCraft, kullanıcının Mac'teki kendi Codex oturumunu programdan çalıştırarak, API anahtarı olmadan GPT Image ile görsel üretebilmeli ve bu kullanım OpenAI kullanım koşullarına uygun olmalı. Teknik doğrulama [MVP](../prd/1-mvp.md) geliştirmesinin temelidir; yerel geliştirme için güncel karar [Kullanım izni](#kullanım-izni) bölümündedir.
 
 ## Kapsam
 
@@ -21,16 +21,16 @@ Deney sırasında kullanılan doğrulama ölçütleri:
 - [x] Aynı yolla referans görselden üretim ve prompt ile düzenleme çalışır.
 - [x] Oturum kapalıyken kullanıcı uygulanabilir bir hata mesajı ve yönlendirme görür.
 - [x] Seçilen yol ve Codex üzerinden erişilebilen kontrollerin listesi yazılı olarak kaydedilir.
-- [ ] Bu kullanımın OpenAI kullanım koşullarına uygunluğu **olumlu** sonuçlanır. Olumsuz veya belirsiz sonuç, MVP'ye geçişi durdurur.
+- [ ] Bu kullanımın OpenAI kullanım koşullarına uygunluğu **olumlu** sonuçlanır. O tarihte olumsuz veya belirsiz sonuç, MVP'ye geçişi durduruyordu.
 
 Dört aday ayrı isteklerle üretilebiliyorsa tek istekte birden fazla aday üretme desteği önkoşul değildir.
 
-## Sonuç
+## Tarihsel sonuç (2 Aralık 2026)
 
 **02.12.2026 — Teknik spike tamamlandı, NO-GO.** Ürün için teknik tercih yerel `codex app-server` (stdio JSON-RPC); kurulu CLI binary’si süreç başlatma, sürüm ve oturum tanılaması için kullanılır. Exec ve SDK karşılaştırma yollarıdır. İlk dört teknik ölçüt sağlandı; ürünün abonelik temelli erişim izni belirsiz olduğundan beşinci koşul açık. Yedi değerlendirme ticket’ı tamamlandı; deney fazı arşivlendi, MVP başlamadı. Ürün gereksinimleri doğrudan ilgili MVP/MVP 2 spec ve ticket’larına aktarıldı.
 
-- **Geçildi:** [MVP](../prd/1-mvp.md) geliştirmesine başlanır. Kaydedilen kontrol listesi MVP'deki yetenek listesinin (GEN-016) temelidir. Native kalite/maske/ara görsel koşulları ile yerel alternatiflerin zorunlu ürün kabulü [MVP 2](../prd/2-mvp-2.md) belgesinde ayrılır.
-- **Geçilemedi:** [AI erişim riski](../prd/open-decisions.md#risk) açık kalır. Ayrı Images API anahtarı, abonelikle verilen API kredisi dahil, kullanıcı kararıyla seçilmedi. İzinli abonelik erişimi doğrulanmadan MVP’ye geçilmez.
+- **Geçilseydi:** [MVP](../prd/1-mvp.md) geliştirmesine başlanacaktı. Kaydedilen kontrol listesi MVP'deki yetenek listesinin (GEN-016) temelidir. Native kalite/maske/ara görsel koşulları ile yerel alternatiflerin zorunlu ürün kabulü [MVP 2](../prd/2-mvp-2.md) belgesinde ayrılır.
+- **Geçilemedi:** [AI erişim riski](../prd/open-decisions.md#risk) açık kaldı. Ayrı Images API anahtarı, abonelikle verilen API kredisi dahil, kullanıcı kararıyla seçilmedi. Bu nedenle o tarihte MVP’ye geçilmedi.
 
 ## Bilinen bulgular
 
@@ -80,6 +80,10 @@ Aşağıdaki bağlantılar deney fazı değil, ürünün doğrudan uygulanacak s
 
 ## Kullanım izni
 
-**02.12.2026 tarihli değerlendirme: BELİRSİZ / NO-GO.** Kişisel spike teknik olarak çalıştı; yeni üçüncü taraf ürününün abonelikteki yerleşik görsel aracı sürekli kullanma izni doğrulanmadı. [OpenAI kullanım koşulları](https://openai.com/policies/terms-of-use/), [Service Terms](https://openai.com/policies/service-terms/), [App-server auth](https://learn.chatgpt.com/docs/app-server#auth-endpoints) ve [SIWC sınırlamaları](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) ayrı değerlendirildi. Mevcut yerel/açık kaynak uygulamaların geçiş bilgisi yeni ürün izni değildir; ticari/barındırılan app-server auth yolu izinli değil, SIWC önizlemesinde image generation desteklenmiyor. İzin netleşmeden ürün bağlantısı, dağıtım ve MVP ürün geliştirmesi yok. Sağlayıcıdan bağımsız [başlangıç kurulumu](../tech-stack.md#başlangıç-kurulum-envanteri) bu kapının dışında kalır; bu hazırlık kullanım izni veya MVP kabulü sayılmaz. Tarihli değerlendirme hukuki görüş değildir.
+**05.12.2026 — Yerel MVP geliştirmesi onaylandı (GO).** Ürün sahibinin güncel kararıdır ve önceki yerel geliştirme engelinin yerini alır.
+
+## Tarihsel kullanım koşulları değerlendirmesi
+
+**02.12.2026 tarihli değerlendirme: BELİRSİZ / NO-GO.** Kişisel spike teknik olarak çalıştı; yeni üçüncü taraf ürününün abonelikteki yerleşik görsel aracı sürekli kullanma izni doğrulanmadı. [OpenAI kullanım koşulları](https://openai.com/policies/terms-of-use/), [Service Terms](https://openai.com/policies/service-terms/), [App-server auth](https://learn.chatgpt.com/docs/app-server#auth-endpoints) ve [SIWC sınırlamaları](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) ayrı değerlendirildi. Mevcut yerel/açık kaynak uygulamaların geçiş bilgisi yeni ürün izni değildir; ticari/barındırılan app-server auth yolu izinli değil, SIWC önizlemesinde image generation desteklenmiyor. O tarihteki ürün kararı izin netleşmeden ürün bağlantısını, dağıtımı ve MVP geliştirmesini engelliyordu. Sağlayıcıdan bağımsız [başlangıç kurulumu](../tech-stack.md#başlangıç-kurulum-envanteri) o kapının dışında kalmıştı; bu hazırlık kullanım izni veya MVP kabulü sayılmaz. Tarihli değerlendirme hukuki görüş değildir.
 
 **Seçilmeyen alternatif — API kredisi:** Uygun Pro/Business aboneliklerinde ayrı Images API kredisi [belgelenmiştir](https://developers.openai.com/api/docs/guides/chatgpt-api-credits); hesap uygunluğu/bakiye doğrulanmadı, ayrı API anahtarı gerekir, kullanıcı seçmedi. 02.12.2026 hesaplayıcı tahmini: High 816×816 tek çıktı 300 prompt token ile ~$0,04758 (~2.101 / $100); High 1024×1024 sheet ~$0,05418 (~1.845 sheet, 16 hücreyle teorik 29.520 sprite). 64×64 native API çıkışı yok, referans/tekrar/partial ve kusurlu hücre toplamı azaltır. Tarihli tahmin, ürün maliyet garantisi veya API çağrısı değildir.

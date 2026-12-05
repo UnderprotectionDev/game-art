@@ -1,10 +1,11 @@
-import { ipcMain, MessageChannelMain } from "electron";
+import { dialog, ipcMain, MessageChannelMain } from "electron";
 import type { BrowserWindow, MessagePortMain } from "electron";
 
 export function installConnection(
   window: BrowserWindow,
   url: string,
-  connect: (port: MessagePortMain) => void
+  connect: (port: MessagePortMain) => void,
+  selectCodexExecutable: (executable: string) => Promise<boolean>
 ) {
   const sendPort = () => {
     if (window.isDestroyed() || window.webContents.getURL() !== url) {
@@ -24,8 +25,27 @@ export function installConnection(
     }
   };
   ipcMain.on("core:connect", request);
+  ipcMain.handle("codex:choose-executable", async (event) => {
+    if (
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame ||
+      event.senderFrame.url !== url
+    ) {
+      return false;
+    }
+    const result = await dialog.showOpenDialog(window, {
+      title: "Choose Codex executable",
+      properties: ["openFile"],
+    });
+    const [executable] = result.filePaths;
+    if (result.canceled || executable === undefined) {
+      return false;
+    }
+    return await selectCodexExecutable(executable);
+  });
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
+    ipcMain.removeHandler("codex:choose-executable");
   });
   return sendPort;
 }

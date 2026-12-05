@@ -2,13 +2,16 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import type { UtilityProcess } from "electron";
-import { app, utilityProcess } from "electron";
+import { app, MessageChannelMain, utilityProcess } from "electron";
+
+import { installCodexLoginBrowser } from "../ipc/codex-login";
 
 export const createCoreWorker = () => {
   let stopping = false;
   let restart: (() => void) | undefined;
   let restartTimer: ReturnType<typeof setTimeout> | undefined;
   let worker: UtilityProcess;
+  let selectedExecutable: string | undefined;
   let pendingPort: Electron.MessagePortMain | undefined;
   const start = () => {
     const binary = app.isPackaged
@@ -20,10 +23,20 @@ export const createCoreWorker = () => {
         );
     const child = utilityProcess.fork(
       path.join(app.getAppPath(), "out/main/worker.mjs"),
-      [app.getVersion(), binary],
+      [app.getVersion(), binary, path.join(app.getPath("userData"), "logs")],
       { serviceName: "GameArtCraft Core" }
     );
+    installCodexLoginBrowser(child);
     child.once("spawn", () => {
+      if (selectedExecutable !== undefined) {
+        child.postMessage(
+          {
+            type: "codex:select",
+            executable: selectedExecutable,
+          },
+          []
+        );
+      }
       if (pendingPort !== undefined) {
         child.postMessage("connect", [pendingPort]);
         pendingPort = undefined;
@@ -42,6 +55,26 @@ export const createCoreWorker = () => {
   };
   start();
   return {
+    async selectCodexExecutable(executable: string): Promise<boolean> {
+      selectedExecutable = executable;
+      if (worker.pid === undefined) {
+        return false;
+      }
+      const { port1, port2 } = new MessageChannelMain();
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      const timer = setTimeout(() => {
+        port1.close();
+        resolve(false);
+      }, 5000);
+      port1.once("message", () => {
+        clearTimeout(timer);
+        port1.close();
+        resolve(true);
+      });
+      port1.start();
+      worker.postMessage({ type: "codex:select", executable }, [port2]);
+      return await promise;
+    },
     connect(port: Electron.MessagePortMain) {
       if (worker.pid === undefined) {
         pendingPort?.close();

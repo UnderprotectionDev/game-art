@@ -1,9 +1,21 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
+
+const fixture = (account: string) => `#!/bin/sh
+if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
+read -r line
+echo '{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"codex-cli/0.174.0"}}'
+read -r line
+read -r line
+echo '{"id":2,"result":{"requiresOpenaiAuth":true,"account":${account}}}'
+read -r line
+echo '{"id":3,"result":{"imageGeneration":true,"webSearch":true}}'
+read -r line
+`;
 
 test("compiled Electron round trip and worker recovery", async () => {
   const packaged = process.env.PACKAGED_SMOKE === "1";
@@ -21,22 +33,55 @@ test("compiled Electron round trip and worker recovery", async () => {
         : []
     )
   );
+  // Packaged smoke must never use a real account or CLIs installed on CI.
+  const fixtures = test.info().outputPath("codex-bin");
+  mkdirSync(fixtures, { recursive: true });
+  const installed = resolve(fixtures, "codex");
+  const selected = resolve(fixtures, "selected-codex");
+  writeFileSync(installed, fixture("null"), { mode: 0o755 });
+  writeFileSync(selected, fixture('{"type":"apiKey"}'), { mode: 0o755 });
+  env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const desktopApp = await electron.launch(
     packaged
       ? {
           env,
+          args: [userDataArg],
           executablePath: resolve(appDirectory, "Contents/MacOS/GameArtCraft"),
         }
       : {
           env,
           executablePath: electronPath,
-          args: [desktop],
+          args: [desktop, userDataArg],
         }
   );
   try {
     const page = await desktopApp.firstWindow();
     await expect(page.getByText("Application: 0.1.0")).toBeVisible();
     await expect(page.getByText("Core: 0.1.0")).toBeVisible();
+    await expect(
+      page.getByText("No ChatGPT session.", { exact: false })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Connection details" }).click();
+    await expect(page.getByText(installed)).toBeVisible();
+    await expect(page.getByText("0.174.0", { exact: true })).toBeVisible();
+    // The OS file dialog is the system boundary. The renderer sends no path.
+    await desktopApp.evaluate(({ dialog }, executable) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({
+          canceled: false,
+          filePaths: [executable],
+        });
+    }, selected);
+    const choose = page.getByRole("button", {
+      name: "Choose Codex executable",
+    });
+    await choose.focus();
+    await choose.press("Enter");
+    await expect(
+      page.getByText("Codex is signed in with an API key.", { exact: false })
+    ).toBeVisible();
+    await expect(page.getByText(selected)).toBeVisible();
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .analyze();
@@ -102,6 +147,9 @@ test("compiled Electron round trip and worker recovery", async () => {
       .toBe(true);
     await page.reload();
     await expect(page.getByText("Core: 0.1.0")).toBeVisible();
+    await expect(
+      page.getByText("Codex is signed in with an API key.", { exact: false })
+    ).toBeVisible();
     if (packaged) {
       await page.screenshot({
         path: test.info().outputPath("walking-skeleton.png"),
@@ -109,5 +157,73 @@ test("compiled Electron round trip and worker recovery", async () => {
     }
   } finally {
     await desktopApp.close();
+  }
+});
+
+// electron-vite supplies an origin without a trailing slash. Chromium reports
+// the canonical URL with a slash for the main frame.
+test("development renderer origin connects automatically", async () => {
+  test.skip(process.env.PACKAGED_SMOKE === "1", "Development URL only");
+
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const fixtures = test.info().outputPath("codex-bin");
+  mkdirSync(fixtures, { recursive: true });
+  const installed = resolve(fixtures, "codex");
+  writeFileSync(installed, fixture("null"), { mode: 0o755 });
+  const { preview } = await import("vite");
+  const server = await preview({
+    configFile: false,
+    root: desktop,
+    build: { outDir: "out/renderer" },
+    preview: { host: "127.0.0.1", port: 0 },
+  });
+  try {
+    const address = server.httpServer.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("Renderer server address unavailable");
+    }
+    const env = Object.fromEntries(
+      Object.entries(process.env).flatMap(([key, value]) =>
+        key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+          ? [[key, value]]
+          : []
+      )
+    );
+    env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+    env.ELECTRON_RENDERER_URL = `http://127.0.0.1:${address.port}`;
+    const desktopApp = await electron.launch({
+      env,
+      executablePath: electronPath,
+      args: [desktop, `--user-data-dir=${test.info().outputPath("user-data")}`],
+    });
+    try {
+      const page = await desktopApp.firstWindow();
+      await expect(page.getByText("Core: 0.1.0")).toBeVisible();
+      await expect(
+        page.getByText("No ChatGPT session.", { exact: false })
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Connection details" }).click();
+      const selected = resolve(fixtures, "selected-codex");
+      writeFileSync(selected, fixture('{"type":"apiKey"}'), { mode: 0o755 });
+      await desktopApp.evaluate(({ dialog }, executable) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({
+            canceled: false,
+            filePaths: [executable],
+          });
+      }, selected);
+      await page
+        .getByRole("button", { name: "Choose Codex executable" })
+        .click();
+      await expect(page.getByText(selected)).toBeVisible();
+    } finally {
+      await desktopApp.close();
+    }
+  } finally {
+    await server.close();
   }
 });

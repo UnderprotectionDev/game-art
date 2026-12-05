@@ -100,7 +100,7 @@ function FileMenubar({
       </MenubarMenu>
       <MenubarMenu defaultOpen={openView} modal={false}>
         <MenubarTrigger>View</MenubarTrigger>
-        <MenubarContent>
+        <MenubarContent className="w-32 min-w-0">
           <MenubarItem data-highlighted={openView === true ? "" : undefined}>
             Show onion skin
           </MenubarItem>
@@ -132,7 +132,8 @@ export const OpenFile: Story = {
 };
 
 /* Regression: a 36px single-line row must grow to 56px for two 20px
- * lines, preserving 8px inner padding on both edges. */
+ * lines, preserving 8px inner padding on both edges. The View popup has an
+ * explicit width so wrapping is not determined by platform font metrics. */
 export const WrappedLabel: Story = {
   render: () => <FileMenubar openView />,
   play: async ({ canvasElement }) => {
@@ -140,6 +141,7 @@ export const WrappedLabel: Story = {
       "menuitem",
       { name: "Show onion skin" }
     );
+    await canvasElement.ownerDocument.fonts.ready;
     const style = getComputedStyle(item);
     await expect(item.offsetHeight).toBe(56);
     await expect(style.paddingTop).toBe("8px");

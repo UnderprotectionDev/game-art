@@ -11,6 +11,7 @@ pub(super) fn cancelled_attempt() -> GenerationAttempt {
         candidate: None,
         terminal: Some(TerminalOutcome::Cancelled),
         artifact_invalid: false,
+        cleanup_reason: Some(CleanupReason::Cancellation),
     }
 }
 

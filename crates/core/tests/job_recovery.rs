@@ -827,3 +827,41 @@ fn closing_during_quota_preflight_never_sends_the_delayed_generation() {
     );
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
 }
+
+#[test]
+fn normal_timeout_interruption_is_not_a_user_cancel_or_a_false_terminal_result() {
+    use gameartcraft_core::jobs::CleanupReason;
+    struct TimedInterrupted;
+    impl GenerationProvider for TimedInterrupted {
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            observe: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            observe(ProviderEvent::CleanupStarted(CleanupReason::Timeout));
+            TerminalOutcome::Interrupted
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    jobs.start(
+        &projects,
+        StartJob {
+            request_id: Uuid::new_v4(),
+            prompt: "Knight".into(),
+            candidate_count: 1,
+        },
+        Arc::new(TimedInterrupted),
+    )
+    .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    let saved = jobs.list(&projects).unwrap();
+    assert_eq!(saved[0].slots[0].status(), SlotStatus::Unknown);
+    let attempt = &saved[0].slots[0].attempts[0];
+    assert_eq!(attempt.terminal, Some(TerminalOutcome::Interrupted));
+    assert_eq!(attempt.cleanup_reason, Some(CleanupReason::Timeout));
+}

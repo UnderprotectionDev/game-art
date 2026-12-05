@@ -5,7 +5,8 @@ use super::{
     diagnose_blocking, rate_limits, version,
 };
 use crate::jobs::{
-    AttemptRequest, GenerationProvider, JobError, ProviderEvent, RateLimitReading, TerminalOutcome,
+    AttemptRequest, CleanupReason, GenerationProvider, JobError, ProviderEvent, RateLimitReading,
+    TerminalOutcome,
 };
 use serde_json::{Value, json};
 use std::{
@@ -334,7 +335,10 @@ impl CodexProvider {
             biased;
             // The send may already have happened; cancellation without a
             // correlated acknowledgement is an unknown delivery, not a retry.
-            () = request.cancellation.cancelled() => return TerminalOutcome::Unknown,
+            () = request.cancellation.cancelled() => {
+                observe(ProviderEvent::CleanupStarted(CleanupReason::Cancellation));
+                return TerminalOutcome::Unknown;
+            },
             turn = server.request(
                 "turn/start",
                 json!({
@@ -378,6 +382,13 @@ impl CodexProvider {
                 _ if budget.advance(Instant::now(), request.cancellation.is_cancelled())
                     == CleanupAction::Interrupt =>
                 {
+                    observe(ProviderEvent::CleanupStarted(
+                        if request.cancellation.is_cancelled() {
+                            CleanupReason::Cancellation
+                        } else {
+                            CleanupReason::Timeout
+                        },
+                    ));
                     let _ = timeout_at(
                         budget.deadline(),
                         server.request(

@@ -87,6 +87,13 @@ pub enum TerminalOutcome {
     UsageLimit,
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CleanupReason {
+    Cancellation,
+    Timeout,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Candidate {
@@ -110,6 +117,8 @@ pub struct GenerationAttempt {
     pub candidate: Option<Candidate>,
     pub terminal: Option<TerminalOutcome>,
     pub artifact_invalid: bool,
+    #[serde(default)]
+    pub cleanup_reason: Option<CleanupReason>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -131,6 +140,11 @@ impl CandidateSlot {
             (true, Some(_)) => SlotStatus::CandidateTurnIncomplete,
             (false, None) => SlotStatus::Running,
             (false, Some(TerminalOutcome::Unknown | TerminalOutcome::Timeout)) => {
+                SlotStatus::Unknown
+            }
+            (false, Some(TerminalOutcome::Interrupted))
+                if attempt.cleanup_reason == Some(CleanupReason::Timeout) =>
+            {
                 SlotStatus::Unknown
             }
             (false, Some(TerminalOutcome::Cancelled | TerminalOutcome::Interrupted)) => {
@@ -234,6 +248,7 @@ impl AttemptRequest {
 }
 
 pub enum ProviderEvent {
+    CleanupStarted(CleanupReason),
     RateLimits(RateLimitReading),
     Bound {
         thread_id: String,
@@ -695,6 +710,7 @@ impl Jobs {
             candidate: None,
             terminal: None,
             artifact_invalid: false,
+            cleanup_reason: None,
         });
         // Persist the intent before the provider can receive a request.
         journal.save(project, job)?;
@@ -723,6 +739,10 @@ impl Jobs {
                 }
                 let attempt = job.slots[index].attempts.last_mut().unwrap();
                 match event {
+                    ProviderEvent::CleanupStarted(reason) => {
+                        attempt.cleanup_reason = Some(reason);
+                        tracing::info!(job_id = %job.id, %slot_id, %attempt_id, ?reason, "Generation Attempt cleanup started");
+                    }
                     ProviderEvent::Bound {
                         thread_id,
                         turn_id,
@@ -792,6 +812,9 @@ impl Jobs {
         }
         let attempt = job.slots[index].attempts.last_mut().unwrap();
         attempt.terminal = Some(terminal);
+        if terminal == TerminalOutcome::Cancelled && attempt.cleanup_reason.is_none() {
+            attempt.cleanup_reason = Some(CleanupReason::Cancellation);
+        }
         let candidate = attempt.candidate.clone();
         // Publish terminal evidence in the portable record first. The journal
         // is reconciled from that record if the worker exits between writes.

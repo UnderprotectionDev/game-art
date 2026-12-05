@@ -40,7 +40,8 @@
               "hasAlpha": true
             },
             "terminal": null,
-            "artifactInvalid": false
+            "artifactInvalid": false,
+            "cleanupReason": null
           }
         ]
       }

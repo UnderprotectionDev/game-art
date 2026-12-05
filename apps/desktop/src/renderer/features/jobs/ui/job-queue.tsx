@@ -182,6 +182,13 @@ function JobDetail({
                     Attempt {recorded.id} · Turn:{" "}
                     {recorded.terminal ?? "pending"}
                   </p>
+                  {recorded.cleanupReason && (
+                    <p className="text-caption">
+                      {recorded.cleanupReason === "timeout"
+                        ? "Turn timed out"
+                        : "Cancellation requested"}
+                    </p>
+                  )}
                   {recorded.candidate && (
                     <Preview
                       jobs={jobs}

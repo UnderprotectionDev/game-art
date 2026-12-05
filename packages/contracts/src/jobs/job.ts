@@ -45,6 +45,7 @@ const attemptSchema = z.strictObject({
   candidate: candidateSchema.nullable(),
   terminal: terminalOutcomeSchema.nullable(),
   artifactInvalid: z.boolean(),
+  cleanupReason: z.enum(["cancellation", "timeout"]).nullable(),
 });
 const slotSchema = z.strictObject({
   id: z.uuid(),

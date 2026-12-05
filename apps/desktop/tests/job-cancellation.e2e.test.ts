@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -54,7 +54,7 @@ lines.on("line", line => {
 `;
 }
 
-test("keyboard cancellation and project reopen preserve the PNG without sending waiting slots", async () => {
+test("keyboard cancellation, timeout and application shutdown preserve PNGs without replaying requests", async () => {
   test.setTimeout(45_000);
 
   const desktop = resolve(import.meta.dirname, "..");
@@ -84,18 +84,20 @@ test("keyboard cancellation and project reopen preserve the PNG without sending 
   );
   env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
   const userData = `--user-data-dir=${test.info().outputPath("user-data")}`;
-  const desktopApp = await electron.launch(
-    process.env.PACKAGED_SMOKE === "1"
-      ? {
-          env,
-          args: [userData],
-          executablePath: resolve(
-            desktop,
-            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
-          ),
-        }
-      : { env, executablePath: electronPath, args: [desktop, userData] }
-  );
+  const launch = async () =>
+    await electron.launch(
+      process.env.PACKAGED_SMOKE === "1"
+        ? {
+            env,
+            args: [userData],
+            executablePath: resolve(
+              desktop,
+              "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+            ),
+          }
+        : { env, executablePath: electronPath, args: [desktop, userData] }
+    );
+  const desktopApp = await launch();
   try {
     const page = await desktopApp.firstWindow();
     await expect(
@@ -165,7 +167,38 @@ test("keyboard cancellation and project reopen preserve the PNG without sending 
         }
       })
       .toBe(false);
+    await expect(
+      page.getByText("Turn timed out", { exact: true })
+    ).toBeVisible();
+    rmSync(resolve(home, "stall"));
+    await page
+      .getByLabel("Prompt", { exact: true })
+      .fill("Quit with live turn");
+    await page.getByRole("button", { name: "Generate candidates" }).click();
+    await expect(
+      page.getByText("Verified candidate / waiting for turn", { exact: true })
+    ).toBeVisible();
   } finally {
     await desktopApp.close();
+  }
+  expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("3");
+  expect(readFileSync(resolve(home, "interrupts"), "utf-8")).toBe(
+    "interrupt\ninterrupt\ninterrupt\n"
+  );
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    await reopened.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [selected] });
+    }, folder);
+    await page.getByRole("button", { name: "Choose folder" }).click();
+    await page.getByRole("button", { name: "Open Project" }).click();
+    await expect(
+      page.getByText("Candidate available / turn incomplete", { exact: true })
+    ).toHaveCount(3);
+    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("3");
+  } finally {
+    await reopened.close();
   }
 });

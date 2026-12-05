@@ -3,6 +3,7 @@ import {
   projectErrorSchema,
   projectErrors,
 } from "@gameartcraft/contracts";
+import type { projectSchema } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Card, CardContent } from "@gameartcraft/ui/components/card";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
@@ -18,26 +19,33 @@ interface Props {
   chooseFolder: () => Promise<string | null>;
 }
 
-function creationError(error: unknown) {
+function projectError(error: unknown, action: string) {
   const code = projectErrorSchema.safeParse(
     error instanceof ORPCError ? error.code : undefined
   );
   if (!code.success) {
-    return "Could not create the project. Retry.";
+    return `Could not ${action} the project. Retry.`;
   }
   return projectErrors[code.data].message;
 }
 
 function CreateProjectForm({ projects, chooseFolder }: Props) {
   const queryClient = useQueryClient();
+  const { queryKey } = projects.current.queryOptions();
+  const activate = async (project: ReturnType<typeof projectSchema.parse>) => {
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, project);
+  };
   const create = useMutation(
     projects.create.mutationOptions({
       networkMode: "always",
-      onSuccess: async (project) => {
-        const { queryKey } = projects.current.queryOptions();
-        await queryClient.cancelQueries({ queryKey });
-        queryClient.setQueryData(queryKey, project);
-      },
+      onSuccess: activate,
+    })
+  );
+  const open = useMutation(
+    projects.open.mutationOptions({
+      networkMode: "always",
+      onSuccess: activate,
     })
   );
   const form = useForm({
@@ -45,6 +53,7 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
     onSubmit: ({ value }) => {
       const input = createProjectInputSchema.safeParse({ name: value.name });
       if (input.success && value.folder) {
+        open.reset();
         create.mutate(input.data);
       }
     },
@@ -59,10 +68,11 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
       if (folder !== null) {
         form.setFieldValue("folder", folder);
         create.reset();
+        open.reset();
       }
     },
   });
-  const pending = create.isPending || chooser.isPending;
+  const pending = create.isPending || open.isPending || chooser.isPending;
   return (
     <form
       className="flex flex-col gap-4"
@@ -115,22 +125,81 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
       {chooser.isError && (
         <p role="alert">Could not select a folder. Try again.</p>
       )}
-      {create.isError && <p role="alert">{creationError(create.error)}</p>}
+      {create.isError && (
+        <p role="alert">{projectError(create.error, "create")}</p>
+      )}
+      {open.isError && <p role="alert">{projectError(open.error, "open")}</p>}
       <form.Subscribe selector={(state) => state.values}>
         {(values) => (
-          <Button
-            type="submit"
-            disabled={
-              pending ||
-              !values.folder ||
-              !createProjectInputSchema.safeParse({ name: values.name }).success
-            }
-          >
-            {create.isPending ? "Creating project…" : "Create Project"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              disabled={
+                pending ||
+                !values.folder ||
+                !createProjectInputSchema.safeParse({ name: values.name })
+                  .success
+              }
+            >
+              {create.isPending ? "Creating project…" : "Create Project"}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={pending || !values.folder}
+              onClick={() => {
+                create.reset();
+                open.mutate();
+              }}
+            >
+              {open.isPending ? "Opening project…" : "Open Project"}
+            </Button>
+          </div>
         )}
       </form.Subscribe>
     </form>
+  );
+}
+
+function OpenProject({
+  projects,
+  project,
+}: Pick<Props, "projects"> & {
+  project: ReturnType<typeof projectSchema.parse>;
+}) {
+  const queryClient = useQueryClient();
+  const close = useMutation(
+    projects.close.mutationOptions({
+      networkMode: "always",
+      onSuccess: async () => {
+        const { queryKey } = projects.current.queryOptions();
+        await queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData(queryKey, null);
+      },
+    })
+  );
+  const count = project.savedResults.length;
+  return (
+    <div className="flex flex-col gap-2">
+      <output>Project open</output>
+      <p>{project.name}</p>
+      <p className="text-caption text-workbench-muted-text font-mono break-all">
+        {project.folder}
+      </p>
+      <p>
+        {count} saved {count === 1 ? "result" : "results"} recovered
+      </p>
+      {close.isError && <p role="alert">Could not close the project. Retry.</p>}
+      <Button
+        variant="secondary"
+        disabled={close.isPending}
+        onClick={() => {
+          close.mutate();
+        }}
+      >
+        {close.isPending ? "Closing project…" : "Close Project"}
+      </Button>
+    </div>
   );
 }
 
@@ -157,13 +226,7 @@ export function ProjectCreation(props: Props) {
         )}
         {current.isSuccess &&
           (current.data ? (
-            <div className="flex flex-col gap-2">
-              <output>Project created</output>
-              <p>{current.data.name}</p>
-              <p className="text-caption text-workbench-muted-text font-mono break-all">
-                {current.data.folder}
-              </p>
-            </div>
+            <OpenProject project={current.data} projects={props.projects} />
           ) : (
             <CreateProjectForm {...props} />
           ))}

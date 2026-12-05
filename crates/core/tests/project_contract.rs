@@ -11,6 +11,13 @@ fn creation_contract_round_trips_shared_examples() {
     assert_eq!(serde_json::to_value(input).unwrap(), fixture["input"]);
     let output: Project = serde_json::from_value(fixture["project"].clone()).unwrap();
     assert_eq!(serde_json::to_value(output).unwrap(), fixture["project"]);
+    let reopened: Project = serde_json::from_value(fixture["reopenedProject"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(reopened).unwrap(),
+        fixture["reopenedProject"]
+    );
+    let closed: Option<Project> = serde_json::from_value(fixture["closedProject"].clone()).unwrap();
+    assert!(closed.is_none());
     for code in fixture["errors"].as_array().unwrap() {
         let error: ProjectError = serde_json::from_value(code.clone()).unwrap();
         assert_eq!(serde_json::to_value(error).unwrap(), *code);

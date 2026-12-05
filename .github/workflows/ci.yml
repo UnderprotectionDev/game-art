@@ -205,7 +205,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Version 1 is the first persisted project format; no older format exists yet.
-      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract
+      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract --test project_reopen
   coverage-report:
     needs: coverage
     runs-on: ubuntu-latest

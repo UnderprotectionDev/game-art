@@ -1,3 +1,6 @@
+mod records;
+
+pub(crate) use records::recover;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -41,4 +44,36 @@ pub(crate) fn create(folder: &Path, manifest: &Manifest) -> io::Result<()> {
         tracing::warn!(kind = ?error.kind(), "Project manifest staging cleanup failed");
     }
     result
+}
+
+pub(crate) fn read_manifest(folder: &Path) -> Result<Manifest, crate::projects::ProjectError> {
+    use crate::projects::ProjectError;
+    let path = folder.join(MANIFEST_NAME);
+    let metadata = fs::symlink_metadata(&path).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            ProjectError::ManifestMissing
+        } else {
+            ProjectError::ManifestInvalid
+        }
+    })?;
+    if !metadata.is_file() {
+        return Err(ProjectError::ManifestInvalid);
+    }
+    let bytes = fs::read(path).map_err(|_| ProjectError::ManifestInvalid)?;
+    let value: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|_| ProjectError::ManifestInvalid)?;
+    match value
+        .get("schemaVersion")
+        .and_then(serde_json::Value::as_u64)
+    {
+        Some(1) => {}
+        Some(_) => return Err(ProjectError::UnsupportedVersion),
+        None => return Err(ProjectError::ManifestInvalid),
+    }
+    let manifest: Manifest =
+        serde_json::from_slice(&bytes).map_err(|_| ProjectError::ManifestInvalid)?;
+    if manifest.name.trim().is_empty() || manifest.id.is_nil() {
+        return Err(ProjectError::ManifestInvalid);
+    }
+    Ok(manifest)
 }

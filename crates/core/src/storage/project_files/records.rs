@@ -1,0 +1,235 @@
+use crate::projects::{ProjectError, SavedResult};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs,
+    path::{Component, Path, PathBuf},
+};
+use uuid::Uuid;
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Size {
+    width: u32,
+    height: u32,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Reference {
+    role: String,
+    source_id: Uuid,
+    source_version: String,
+    sha256: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AiGeneration {
+    job_id: Uuid,
+    slot_id: Uuid,
+    attempt_id: Uuid,
+    thread_id: Option<String>,
+    turn_id: Option<String>,
+    tool_id: Option<String>,
+    provider: String,
+    binary_version: String,
+    protocol_version: String,
+    prompt: String,
+    requested_settings: BTreeMap<String, serde_json::Value>,
+    sent_settings: BTreeMap<String, serde_json::Value>,
+    actual_settings: BTreeMap<String, serde_json::Value>,
+    references: Vec<Reference>,
+    used_references: Option<Vec<Reference>>,
+    png_status: String,
+    turn_status: String,
+    error_reason: Option<String>,
+    approval: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LocalGeneration {
+    selection_id: Option<Uuid>,
+    selection_sha256: Option<String>,
+    operation: String,
+    parameters: BTreeMap<String, serde_json::Value>,
+    local_seed: Option<String>,
+    algorithm_version: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum RecordKind {
+    Ai,
+    Local,
+    Import,
+}
+
+/// Portable result history, never a device job queue.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct GenerationRecord {
+    schema_version: u32,
+    result_id: Uuid,
+    source_id: Uuid,
+    source_path: PathBuf,
+    source_sha256: String,
+    asset_id: Option<Uuid>,
+    revision_id: Option<Uuid>,
+    linked_sources: Vec<Uuid>,
+    lineage: Vec<Uuid>,
+    image_path: PathBuf,
+    width: u32,
+    height: u32,
+    has_alpha: bool,
+    sha256: String,
+    target_size: Option<Size>,
+    kind: RecordKind,
+    generation: Option<AiGeneration>,
+    local: Option<LocalGeneration>,
+}
+
+fn record_error<T>(_: T) -> ProjectError {
+    ProjectError::RecordInvalid
+}
+
+/// Only regular files within the canonical project root can be recovered.
+fn project_file(folder: &Path, relative: &Path) -> Result<PathBuf, ProjectError> {
+    if relative.as_os_str().is_empty()
+        || relative
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
+        || relative.to_str().is_none_or(|path| path.contains('\\'))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let mut path = folder.to_path_buf();
+    for part in relative.components() {
+        path.push(part);
+        if fs::symlink_metadata(&path)
+            .map_err(record_error)?
+            .is_symlink()
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
+    }
+    if !path.is_file() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(path)
+}
+
+fn read_png(
+    folder: &Path,
+    relative: &Path,
+    hash: &str,
+) -> Result<image::DynamicImage, ProjectError> {
+    let path = project_file(folder, relative)?;
+    let bytes = fs::read(path).map_err(record_error)?;
+    if Sha256::digest(&bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>()
+        != hash
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).map_err(record_error)
+}
+
+fn read_record(folder: &Path, path: &Path) -> Result<SavedResult, ProjectError> {
+    let bytes = fs::read(path).map_err(record_error)?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(record_error)?;
+    match value
+        .get("schemaVersion")
+        .and_then(serde_json::Value::as_u64)
+    {
+        Some(1) => {}
+        Some(_) => return Err(ProjectError::UnsupportedVersion),
+        None => return Err(ProjectError::RecordInvalid),
+    }
+    let record: GenerationRecord = serde_json::from_slice(&bytes).map_err(record_error)?;
+    let valid_kind = match (&record.kind, &record.generation, &record.local) {
+        (RecordKind::Ai, Some(ai), None) => ai.png_status == "verified",
+        (RecordKind::Local, None, Some(local)) => local.local_seed.as_ref().is_none_or(|seed| {
+            seed.parse::<u64>()
+                .is_ok_and(|number| number.to_string() == *seed)
+        }),
+        (RecordKind::Import, None, None) => true,
+        _ => false,
+    };
+    if !valid_kind
+        || record.result_id.is_nil()
+        || record.source_id.is_nil()
+        || record.asset_id.is_some() != record.revision_id.is_some()
+        || record
+            .target_size
+            .as_ref()
+            .is_some_and(|size| size.width == 0 || size.height == 0)
+        || folder
+            .join(&record.image_path)
+            .with_extension("generation.json")
+            != path
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let image = read_png(folder, &record.image_path, &record.sha256)?;
+    if image.width() != record.width
+        || image.height() != record.height
+        || image.color().has_alpha() != record.has_alpha
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    read_png(folder, &record.source_path, &record.source_sha256)?;
+    Ok(SavedResult {
+        result_id: record.result_id,
+        source_id: record.source_id,
+        image_path: record.image_path,
+        record_path: path
+            .strip_prefix(folder)
+            .map_err(record_error)?
+            .to_path_buf(),
+    })
+}
+
+pub(crate) fn recover(folder: &Path) -> Result<Vec<SavedResult>, ProjectError> {
+    let assets = folder.join("assets");
+    match fs::symlink_metadata(&assets) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Ok(metadata) if metadata.is_dir() => {}
+        // The selected folder can contain unrelated files. Never follow links.
+        Ok(_) => return Ok(Vec::new()),
+        Err(_) => return Err(ProjectError::RecordInvalid),
+    }
+
+    let mut directories = vec![assets];
+    let mut results = Vec::new();
+    let mut ids = HashSet::new();
+    while let Some(directory) = directories.pop() {
+        for entry in fs::read_dir(directory).map_err(record_error)? {
+            let entry = entry.map_err(record_error)?;
+            let kind = entry.file_type().map_err(record_error)?;
+            let path = entry.path();
+            if kind.is_dir() {
+                directories.push(path);
+            } else if entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.ends_with(".generation.json"))
+            {
+                if !kind.is_file() {
+                    return Err(ProjectError::RecordInvalid);
+                }
+                let result = read_record(folder, &path)?;
+                if !ids.insert(result.result_id) {
+                    return Err(ProjectError::RecordInvalid);
+                }
+                results.push(result);
+            }
+        }
+    }
+    results.sort_by(|a, b| a.record_path.cmp(&b.record_path));
+    Ok(results)
+}

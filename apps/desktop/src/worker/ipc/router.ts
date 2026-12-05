@@ -22,12 +22,22 @@ export function createRouter(
   projects: {
     create: (name: string) => Promise<ProjectCreationResult>;
     current: () => ReturnType<typeof projectSchema.parse> | null;
+    open: () => Promise<ProjectCreationResult>;
+    close: () => null;
   }
 ) {
   const os = implement(contract);
   return os.router({
     projects: {
       current: os.projects.current.handler(projects.current),
+      open: os.projects.open.handler(async ({ errors }) => {
+        const result = await projects.open();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      close: os.projects.close.handler(projects.close),
       create: os.projects.create.handler(async ({ input, errors }) => {
         const result = await projects.create(input.name);
         if ("Err" in result) {

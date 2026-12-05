@@ -4,10 +4,17 @@ import { z } from "zod";
 export const createProjectInputSchema = z.strictObject({
   name: z.string().trim().min(1),
 });
+const savedResultSchema = z.strictObject({
+  resultId: z.uuid(),
+  sourceId: z.uuid(),
+  imagePath: z.string().min(1),
+  recordPath: z.string().min(1),
+});
 export const projectSchema = z.strictObject({
   id: z.uuid(),
   name: z.string().min(1),
   folder: z.string().min(1),
+  savedResults: z.array(savedResultSchema),
 });
 export const projectErrorSchema = z.enum([
   "INVALID_NAME",
@@ -17,6 +24,10 @@ export const projectErrorSchema = z.enum([
   "PROJECT_ACTIVE",
   "WRITE_FAILED",
   "FOLDER_REQUIRED",
+  "MANIFEST_MISSING",
+  "MANIFEST_INVALID",
+  "UNSUPPORTED_VERSION",
+  "RECORD_INVALID",
 ]);
 export const projectCreationResultSchema = z.union([
   z.strictObject({ Ok: projectSchema }),
@@ -40,6 +51,21 @@ export const projectErrors = {
       "Could not write the project manifest. Check folder permissions and retry.",
   },
   FOLDER_REQUIRED: { message: "Choose a project folder first." },
+  MANIFEST_MISSING: {
+    message:
+      "No project manifest was found. Choose an existing project folder.",
+  },
+  MANIFEST_INVALID: {
+    message: "The project manifest is invalid. Check the saved manifest.",
+  },
+  UNSUPPORTED_VERSION: {
+    message:
+      "This project uses an unsupported file version. Use a compatible application version.",
+  },
+  RECORD_INVALID: {
+    message:
+      "A saved generation record or image is invalid. Check the project files and retry.",
+  },
 };
 
 export const projectsContract = {
@@ -48,4 +74,6 @@ export const projectsContract = {
     .input(createProjectInputSchema)
     .output(projectSchema),
   current: oc.output(projectSchema.nullable()),
+  open: oc.errors(projectErrors).output(projectSchema),
+  close: oc.output(z.null()),
 };

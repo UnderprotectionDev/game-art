@@ -133,3 +133,40 @@ pub fn current_project() -> Result<String> {
     serde_json::to_string(&projects.current())
         .map_err(|_| Error::from_reason("Project state encoding failed"))
 }
+
+pub struct OpenProject {
+    folder: PathBuf,
+}
+
+impl Task for OpenProject {
+    type Output = std::result::Result<Project, ProjectError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(projects()
+            .lock()
+            .map_err(|_| Error::from_reason("Project state unavailable"))?
+            .open(&self.folder))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Project result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn open_project(folder: String) -> AsyncTask<OpenProject> {
+    AsyncTask::new(OpenProject {
+        folder: PathBuf::from(folder),
+    })
+}
+
+#[napi]
+pub fn close_project() -> Result<()> {
+    projects()
+        .lock()
+        .map_err(|_| Error::from_reason("Project state unavailable"))?
+        .close();
+    Ok(())
+}

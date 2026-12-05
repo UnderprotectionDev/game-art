@@ -20,6 +20,13 @@ describe("Project creation contract", () => {
     }
   });
 
+  it("validates the saved results and closed state", () => {
+    expect(projectSchema.parse(examples.reopenedProject)).toStrictEqual(
+      examples.reopenedProject
+    );
+    expect(projectSchema.nullable().parse(examples.closedProject)).toBeNull();
+  });
+
   it("rejects renderer paths and blank names", () => {
     expect(
       createProjectInputSchema.safeParse({

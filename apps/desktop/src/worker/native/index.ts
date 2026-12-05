@@ -14,12 +14,18 @@ const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
 function hasProjectMethods(addon: object): addon is {
   createProject: (...args: unknown[]) => unknown;
   currentProject: (...args: unknown[]) => unknown;
+  openProject: (...args: unknown[]) => unknown;
+  closeProject: (...args: unknown[]) => unknown;
 } {
   return (
     "createProject" in addon &&
     isCallable(addon.createProject) &&
     "currentProject" in addon &&
-    isCallable(addon.currentProject)
+    isCallable(addon.currentProject) &&
+    "openProject" in addon &&
+    isCallable(addon.openProject) &&
+    "closeProject" in addon &&
+    isCallable(addon.closeProject)
   );
 }
 
@@ -78,6 +84,8 @@ export const loadCore = (directory: string, logs: string) => {
     cancelCodexLogin,
     createProject,
     currentProject,
+    openProject,
+    closeProject,
   } = addon;
   const version = (): string => {
     const result: unknown = coreVersion();
@@ -91,6 +99,15 @@ export const loadCore = (directory: string, logs: string) => {
       return projectCreationResultSchema.parse(
         decode(await createProject(folder, name))
       );
+    },
+    async openProject(folder: string) {
+      return projectCreationResultSchema.parse(
+        decode(await openProject(folder))
+      );
+    },
+    closeProject() {
+      closeProject();
+      return null;
     },
     currentProject() {
       return projectSchema.nullable().parse(decode(currentProject()));

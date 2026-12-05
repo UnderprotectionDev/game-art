@@ -111,7 +111,7 @@ test("compiled Electron round trip and worker recovery", async () => {
     const create = page.getByRole("button", { name: "Create Project" });
     await create.focus();
     await create.press("Enter");
-    await expect(page.getByText("Project created")).toBeVisible();
+    await expect(page.getByText("Project open")).toBeVisible();
     await expect(page.getByText("Ormancı Platformer")).toBeVisible();
     await expect(
       page.getByText(realpathSync(art), { exact: true })

@@ -20,6 +20,8 @@ function routerWith(
     {
       create: async () => await Promise.resolve(result),
       current: () => ("Ok" in result ? result.Ok : null),
+      open: async () => await Promise.resolve(result),
+      close: () => null,
     }
   );
 }
@@ -35,11 +37,23 @@ describe("Project oRPC commands", () => {
     ).resolves.toStrictEqual(examples.project);
   });
 
+  it("returns a reopened project and null after closing", async () => {
+    const router = routerWith({ Ok: examples.reopenedProject });
+    await expect(call(router.projects.open, undefined)).resolves.toStrictEqual(
+      examples.reopenedProject
+    );
+    await expect(call(router.projects.close, undefined)).resolves.toBeNull();
+  });
+
   it.each(examples.errors)("preserves project error %s", async (example) => {
     const code = projectErrorSchema.parse(example);
     const router = routerWith({ Err: code });
     await expect(
       call(router.projects.create, examples.input)
     ).rejects.toMatchObject({ code, defined: true });
+    await expect(call(router.projects.open, undefined)).rejects.toMatchObject({
+      code,
+      defined: true,
+    });
   });
 });

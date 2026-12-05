@@ -27,6 +27,12 @@ function setup() {
   const current = vi
     .fn<ContractRouterClient<typeof contract>["projects"]["current"]>()
     .mockResolvedValue(null);
+  const open = vi
+    .fn<ContractRouterClient<typeof contract>["projects"]["open"]>()
+    .mockResolvedValue(example.reopenedProject);
+  const close = vi
+    .fn<ContractRouterClient<typeof contract>["projects"]["close"]>()
+    .mockResolvedValue(null);
   const chooseFolder = vi
     .fn<() => Promise<string | null>>()
     .mockResolvedValue(example.project.folder);
@@ -34,13 +40,15 @@ function setup() {
     <QueryClientProvider client={new QueryClient()}>
       <ProjectCreation
         projects={
-          createTanstackQueryUtils({ projects: { create, current } }).projects
+          createTanstackQueryUtils({
+            projects: { create, current, open, close },
+          }).projects
         }
         chooseFolder={chooseFolder}
       />
     </QueryClientProvider>
   );
-  return { create, chooseFolder };
+  return { create, chooseFolder, open };
 }
 
 describe("Create project", () => {
@@ -58,7 +66,34 @@ describe("Create project", () => {
     await screen.findByText(example.project.folder);
     fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
     await screen.findByText(example.project.name);
-    expect(screen.getByText("Project created")).toBeTruthy();
+    expect(screen.getByText("Project open")).toBeTruthy();
+  });
+
+  it("opens a saved project offline and closes it back to the launcher", async () => {
+    onlineManager.setOnline(false);
+    setup();
+    await screen.findByRole("textbox", { name: "Project name" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    await screen.findByText(example.project.folder);
+    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
+    await screen.findByText("Project open");
+    expect(screen.getByText("1 saved result recovered")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close Project" }));
+    await screen.findByRole("textbox", { name: "Project name" });
+    expect(screen.getByText("No folder selected")).toBeTruthy();
+  });
+
+  it("shows an invalid project error without creating a replacement", async () => {
+    const { open } = setup();
+    open.mockRejectedValueOnce(new ORPCError("MANIFEST_INVALID"));
+    await screen.findByRole("textbox", { name: "Project name" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    await screen.findByText(example.project.folder);
+    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/manifest is invalid/iu);
+    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
+    await screen.findByText("Project open");
   });
 
   it("keeps the form when the folder chooser is cancelled", async () => {
@@ -91,6 +126,6 @@ describe("Create project", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/another process/iu);
     fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
-    await screen.findByText("Project created");
+    await screen.findByText("Project open");
   });
 });

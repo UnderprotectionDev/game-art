@@ -1,10 +1,24 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import { codexDiagnosisSchema } from "@gameartcraft/contracts";
+import {
+  codexDiagnosisSchema,
+  codexLoginStatusSchema,
+} from "@gameartcraft/contracts";
 
 const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
   typeof value === "function";
+
+const decode = (value: unknown): unknown => {
+  if (typeof value !== "string") {
+    throw new TypeError("Invalid Codex sign-in result");
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    throw new TypeError("Invalid Codex sign-in result");
+  }
+};
 
 export const loadCore = (directory: string) => {
   let abi = "";
@@ -23,11 +37,23 @@ export const loadCore = (directory: string) => {
     !("coreVersion" in addon) ||
     !isCallable(addon.coreVersion) ||
     !("diagnoseCodex" in addon) ||
-    !isCallable(addon.diagnoseCodex)
+    !isCallable(addon.diagnoseCodex) ||
+    !("startCodexLogin" in addon) ||
+    !isCallable(addon.startCodexLogin) ||
+    !("codexLoginStatus" in addon) ||
+    !isCallable(addon.codexLoginStatus) ||
+    !("cancelCodexLogin" in addon) ||
+    !isCallable(addon.cancelCodexLogin)
   ) {
     throw new Error("Invalid core addon");
   }
-  const { coreVersion, diagnoseCodex } = addon;
+  const {
+    coreVersion,
+    diagnoseCodex,
+    startCodexLogin,
+    codexLoginStatus,
+    cancelCodexLogin,
+  } = addon;
   const version = (): string => {
     const result: unknown = coreVersion();
     if (typeof result !== "string") {
@@ -36,6 +62,28 @@ export const loadCore = (directory: string) => {
     return result;
   };
   return {
+    async startCodexLogin(executable: string | undefined) {
+      const result = decode(await startCodexLogin(executable));
+      if (
+        typeof result !== "object" ||
+        result === null ||
+        !("status" in result) ||
+        !("authUrl" in result) ||
+        (result.authUrl !== null && typeof result.authUrl !== "string")
+      ) {
+        throw new TypeError("Invalid Codex sign-in result");
+      }
+      return {
+        status: codexLoginStatusSchema.parse(result.status),
+        authUrl: result.authUrl,
+      };
+    },
+    codexLoginStatus() {
+      return codexLoginStatusSchema.parse(decode(codexLoginStatus()));
+    },
+    cancelCodexLogin() {
+      return codexLoginStatusSchema.parse(decode(cancelCodexLogin()));
+    },
     coreVersion: version,
     async diagnoseCodex(executable: string | undefined) {
       const result: unknown = await diagnoseCodex(executable);

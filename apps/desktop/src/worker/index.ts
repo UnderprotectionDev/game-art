@@ -1,5 +1,6 @@
 import { RPCHandler } from "@orpc/server/message-port";
 
+import { openCodexLoginBrowser } from "./ipc/codex-login-browser";
 import { createRouter } from "./ipc/router";
 import { loadCore } from "./native";
 
@@ -13,7 +14,22 @@ const handler = new RPCHandler(
   createRouter(
     appVersion,
     core.coreVersion,
-    async () => await core.diagnoseCodex(selectedExecutable)
+    async () => await core.diagnoseCodex(selectedExecutable),
+    {
+      async start() {
+        const started = await core.startCodexLogin(selectedExecutable);
+        if (
+          started.authUrl !== null &&
+          !(await openCodexLoginBrowser(started.authUrl))
+        ) {
+          core.cancelCodexLogin();
+          throw new Error("Could not open Codex browser sign-in");
+        }
+        return started.status;
+      },
+      status: () => core.codexLoginStatus(),
+      cancel: () => core.cancelCodexLogin(),
+    }
   )
 );
 process.parentPort.on("message", (event) => {

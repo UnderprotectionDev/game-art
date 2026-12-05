@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { CodexDiagnosis } from "@gameartcraft/contracts";
+import type { CodexDiagnosis, CodexLoginStatus } from "@gameartcraft/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,17 +14,26 @@ function renderDiagnostics(diagnosis: CodexDiagnosis) {
   const chooseExecutable = vi
     .fn<() => Promise<boolean>>()
     .mockResolvedValue(true);
+  const startLogin = vi
+    .fn<() => Promise<CodexLoginStatus>>()
+    .mockResolvedValue("pending");
+  const loginStatus = vi
+    .fn<() => Promise<CodexLoginStatus>>()
+    .mockResolvedValue("idle");
+  const cancelLogin = vi
+    .fn<() => Promise<CodexLoginStatus>>()
+    .mockResolvedValue("cancelled");
   const queryClient = new QueryClient();
   render(
     <QueryClientProvider client={queryClient}>
       <ConnectionDiagnostics
-        client={{ codex: { diagnose } }}
+        client={{ codex: { diagnose, startLogin, loginStatus, cancelLogin } }}
         connectionId={1}
         chooseExecutable={chooseExecutable}
       />
     </QueryClientProvider>
   );
-  return { diagnose, chooseExecutable };
+  return { diagnose, chooseExecutable, startLogin, loginStatus, cancelLogin };
 }
 
 describe("AI Connection diagnostics", () => {
@@ -55,6 +64,49 @@ describe("AI Connection diagnostics", () => {
     expect(
       screen.getByText(/Image tool availability is not verified/u)
     ).toBeTruthy();
+  });
+
+  it("starts native browser sign-in only on request and rechecks before claiming success", async () => {
+    const { diagnose, startLogin, loginStatus } = renderDiagnostics({
+      status: "noSession",
+      executable: "/fixture/codex",
+      version: "0.174.0",
+    });
+    const signIn = await screen.findByRole("button", {
+      name: "Sign in with ChatGPT",
+    });
+    expect(startLogin).not.toHaveBeenCalled();
+    loginStatus.mockResolvedValue("pending");
+    fireEvent.click(signIn);
+    await screen.findByText(/Complete sign-in in your browser/u);
+    expect(screen.queryByText(/ChatGPT session detected/u)).toBeNull();
+    diagnose.mockResolvedValue({
+      status: "chatgptSession",
+      executable: "/fixture/codex",
+      version: "0.174.0",
+    });
+    loginStatus.mockResolvedValue("completed");
+    await screen.findByText(/ChatGPT session detected/u);
+  });
+
+  it("offers ChatGPT recovery for an API key session and allows cancel", async () => {
+    const { loginStatus, cancelLogin } = renderDiagnostics({
+      status: "apiKeySession",
+      executable: "/fixture/codex",
+      version: "0.174.0",
+    });
+    await screen.findByText(/signed in with an API key/u);
+    const signIn = await screen.findByRole("button", {
+      name: "Sign in with ChatGPT",
+    });
+    loginStatus.mockResolvedValue("pending");
+    fireEvent.click(signIn);
+    await screen.findByText(/Complete sign-in in your browser/u);
+    loginStatus.mockResolvedValue("cancelled");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel sign-in" }));
+    await screen.findByText(/Sign-in cancelled/u);
+    expect(cancelLogin).toHaveBeenCalledOnce();
+    await screen.findByText(/signed in with an API key/u);
   });
 
   it.each([

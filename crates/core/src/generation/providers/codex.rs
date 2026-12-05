@@ -1,7 +1,9 @@
-//! Local, read-only Codex connection diagnostics. No generation or login RPCs.
+//! Local Codex connection diagnostics and shared App-server transport.
+pub mod login;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    collections::VecDeque,
     env, fs,
     path::{Path, PathBuf},
     process::Stdio,
@@ -165,6 +167,8 @@ struct AppServer {
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     next_id: u64,
+    line: Vec<u8>,
+    login_notifications: VecDeque<Value>,
 }
 
 #[derive(Debug)]
@@ -190,6 +194,8 @@ impl AppServer {
             stdin,
             stdout,
             next_id: 1,
+            line: Vec::new(),
+            login_notifications: VecDeque::new(),
         })
     }
 
@@ -202,29 +208,50 @@ impl AppServer {
             .map_err(|_| RpcFailure::Exited)
     }
 
+    // Keep partial reads across cancellation of a notification wait.
+    async fn read_message(&mut self) -> Result<Value, RpcFailure> {
+        let remaining = MAX_RPC_LINE.saturating_sub(self.line.len() as u64);
+        let read = (&mut self.stdout)
+            .take(remaining)
+            .read_until(b'\n', &mut self.line)
+            .await
+            .map_err(|_| RpcFailure::Exited)?;
+        if read == 0 {
+            return Err(RpcFailure::Exited);
+        }
+        if !self.line.ends_with(b"\n") || self.line.len() as u64 == MAX_RPC_LINE {
+            return Err(RpcFailure::Incompatible);
+        }
+        let message: Value =
+            serde_json::from_slice(&self.line).map_err(|_| RpcFailure::Incompatible)?;
+        self.line.clear();
+        if !message.is_object()
+            || message.get("protocolVersion").is_some()
+            || message.get("jsonrpc").is_some_and(|value| value != "2.0")
+        {
+            return Err(RpcFailure::Incompatible);
+        }
+        Ok(message)
+    }
+
     async fn request(&mut self, method: &str, params: Value) -> Result<Value, RpcFailure> {
         let id = self.next_id;
         self.next_id += 1;
         timeout(REQUEST_TIMEOUT, async {
             self.send(json!({"id":id,"method":method,"params":params})).await?;
             loop {
-                let mut line = String::new();
-                if (&mut self.stdout).take(MAX_RPC_LINE).read_line(&mut line).await.map_err(|_| RpcFailure::Exited)? == 0 {
-                    return Err(RpcFailure::Exited);
-                }
-                if !line.ends_with('\n') || line.len() as u64 == MAX_RPC_LINE {
-                    return Err(RpcFailure::Incompatible);
-                }
-                let message: Value = serde_json::from_str(&line).map_err(|_| RpcFailure::Incompatible)?;
-                if !message.is_object() || message.get("protocolVersion").is_some()
-                    || message.get("jsonrpc").is_some_and(|value| value != "2.0") {
-                    return Err(RpcFailure::Incompatible);
-                }
+                let message = self.read_message().await?;
                 if message.get("method").is_some() {
                     // Notifications are not responses. Server requests are not
                     // supported in this read-only connection; fail closed.
                     if message.get("id").is_some() || !message["method"].is_string() {
                         return Err(RpcFailure::Incompatible);
+                    }
+                    if message["method"] == "account/login/completed" {
+                        if self.login_notifications.len() >= 16 {
+                            return Err(RpcFailure::Incompatible);
+                        }
+                        self.login_notifications.push_back(message);
                     }
                     continue;
                 }

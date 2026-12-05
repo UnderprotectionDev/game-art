@@ -3,6 +3,8 @@ import { Button } from "@gameartcraft/ui/components/button";
 import type { ContractRouterClient } from "@orpc/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
+import { useCodexLogin } from "./use-codex-login";
+
 const messages: Record<CodexDiagnosis["status"], string> = {
   missingExecutable:
     "Codex executable not found. Install Codex or choose the installed executable, then recheck.",
@@ -34,6 +36,43 @@ interface ConnectionDiagnosticsProps {
   chooseExecutable: () => Promise<boolean>;
 }
 
+function SignInActions({
+  login,
+  canSignIn,
+  checking,
+}: {
+  login: ReturnType<typeof useCodexLogin>;
+  canSignIn: boolean;
+  checking: boolean;
+}) {
+  if (login.pending) {
+    return (
+      <Button
+        disabled={login.start.isPending || login.cancel.isPending}
+        onClick={() => {
+          login.cancel.mutate();
+        }}
+        variant="secondary"
+      >
+        Cancel sign-in
+      </Button>
+    );
+  }
+  if (canSignIn) {
+    return (
+      <Button
+        disabled={checking || login.status === undefined}
+        onClick={() => {
+          login.start.mutate();
+        }}
+      >
+        Sign in with ChatGPT
+      </Button>
+    );
+  }
+  return null;
+}
+
 export function ConnectionDiagnostics({
   client,
   connectionId,
@@ -54,12 +93,19 @@ export function ConnectionDiagnostics({
       }
     },
   });
-  const checking = diagnosis.isFetching || selection.isPending;
+  const login = useCodexLogin(client.codex, connectionId, diagnosis.refetch);
+  const checking = diagnosis.isFetching || selection.isPending || login.pending;
+  const canSignIn =
+    diagnosis.data?.status === "noSession" ||
+    diagnosis.data?.status === "apiKeySession" ||
+    diagnosis.data?.status === "sessionExpired";
   const result = diagnosis.data;
 
   let message = "Checking Codex…";
   if (diagnosis.isError) {
     message = "Core diagnostic unavailable. Recheck the connection.";
+  } else if (login.pending) {
+    message = "ChatGPT sign-in pending.";
   } else if (!checking && result) {
     message = messages[result.status];
   }
@@ -85,7 +131,15 @@ export function ConnectionDiagnostics({
         {selection.isError && (
           <p role="alert">Could not open the file chooser. Try again.</p>
         )}
+        {login.message !== undefined && (
+          <output className="block">{login.message}</output>
+        )}
         <div className="flex flex-wrap gap-2">
+          <SignInActions
+            login={login}
+            canSignIn={canSignIn}
+            checking={checking}
+          />
           <Button
             disabled={checking}
             onClick={() => {

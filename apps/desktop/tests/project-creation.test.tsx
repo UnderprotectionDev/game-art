@@ -71,15 +71,35 @@ describe("Create project", () => {
 
   it("opens a saved project offline and closes it back to the launcher", async () => {
     onlineManager.setOnline(false);
-    setup();
+    const { chooseFolder, open } = setup();
     await screen.findByRole("textbox", { name: "Project name" });
-    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
-    await screen.findByText(example.project.folder);
-    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
+    const openButton = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Open Project",
+    });
+    expect(openButton.disabled).toBeFalsy();
+    fireEvent.click(openButton);
     await screen.findByText("Project open");
+    expect(chooseFolder).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledOnce();
     expect(screen.getByText("1 saved result recovered")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close Project" }));
     await screen.findByRole("textbox", { name: "Project name" });
+    expect(screen.getByText("No folder selected")).toBeTruthy();
+  });
+
+  it("does not open a project when the direct folder selection is cancelled", async () => {
+    const { chooseFolder, open } = setup();
+    chooseFolder.mockResolvedValue(null);
+    await screen.findByRole("textbox", { name: "Project name" });
+    const openButton = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Open Project",
+    });
+    fireEvent.click(openButton);
+    await waitFor(() => {
+      expect(chooseFolder).toHaveBeenCalledOnce();
+      expect(openButton.disabled).toBeFalsy();
+    });
+    expect(open).not.toHaveBeenCalled();
     expect(screen.getByText("No folder selected")).toBeTruthy();
   });
 

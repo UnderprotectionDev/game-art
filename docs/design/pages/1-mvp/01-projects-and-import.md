@@ -38,7 +38,7 @@ Create Project / Open Project; yerel klasör modeli kısa açıklama; [AI Connec
 
 ### İçerik ve eylemler
 
-Project adı, klasör seçimi ve seçilen tam yol; native klasör seçiciyle mevcut/yeni klasör seçilebilir. Create öncesinde mevcut dosyaların korunacağı açıklanır. Open mevcut manifesti okur; yeniden oluşturmaz. Açma/create pending, sahiplik kontrolü ve başarı route'u [Library](08-library-and-asset-detail.md). Show in Finder ortak sistem eylemi; manifesto/proje kayıtları gerçek klasördedir.
+Project adı, klasör seçimi ve seçilen tam yol; native klasör seçiciyle mevcut/yeni klasör seçilebilir. Create öncesinde mevcut dosyaların korunacağı açıklanır. Open mevcut manifesti okur; yeniden oluşturmaz. Seçili klasör yokken Open Project etkin kalır ve native klasör seçiciyi açar; kullanıcı manifest dosyasını değil, gameartcraft.json içeren klasörü seçer. Seçici iptali nötrdür. Açma/create pending, sahiplik kontrolü ve başarı route'u [Library](08-library-and-asset-detail.md). Show in Finder ortak sistem eylemi; manifesto/proje kayıtları gerçek klasördedir.
 
 ### Durumlar
 

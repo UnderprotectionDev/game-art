@@ -78,7 +78,7 @@ test("close and reopen a populated project from a moved folder", async () => {
     await close.focus();
     await close.press("Enter");
     await expect(page.getByText("No folder selected")).toBeVisible();
-    await expect(open).toBeDisabled();
+    await expect(open).toBeEnabled();
 
     const moved = test.info().outputPath("moved-art");
     renameSync(folder, moved);
@@ -86,9 +86,7 @@ test("close and reopen a populated project from a moved folder", async () => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, moved);
-    await choose.focus();
-    await choose.press("Enter");
-    await expect(page.getByText(moved, { exact: true })).toBeVisible();
+    // Open directly launches the native folder picker after closing.
     await expect(open).toBeEnabled();
     await open.focus();
     await open.press("Enter");

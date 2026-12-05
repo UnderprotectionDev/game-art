@@ -60,15 +60,21 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
   });
   const chooser = useMutation({
     networkMode: "always",
-    mutationFn: chooseFolder,
+    mutationFn: async (action: "select" | "open") => ({
+      action,
+      folder: await chooseFolder(),
+    }),
     onError: () => {
       form.setFieldValue("folder", "");
     },
-    onSuccess: (folder) => {
+    onSuccess: ({ action, folder }) => {
       if (folder !== null) {
         form.setFieldValue("folder", folder);
         create.reset();
         open.reset();
+        if (action === "open") {
+          open.mutate();
+        }
       }
     },
   });
@@ -118,7 +124,7 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
               variant="secondary"
               disabled={pending}
               onClick={() => {
-                chooser.mutate();
+                chooser.mutate("select");
               }}
             >
               {createBlocked || openBlocked
@@ -129,7 +135,8 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
         )}
       </form.Field>
       <p className="text-caption text-workbench-muted-text">
-        Existing files in the selected folder will be preserved.
+        Existing files in the selected folder will be preserved. To open an
+        existing project, select the folder containing gameartcraft.json.
       </p>
       {chooser.isError && (
         <p role="alert">Could not select a folder. Try again.</p>
@@ -155,10 +162,14 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
             <Button
               type="button"
               variant="secondary"
-              disabled={pending || !values.folder}
+              disabled={pending}
               onClick={() => {
-                create.reset();
-                open.mutate();
+                if (values.folder) {
+                  create.reset();
+                  open.mutate();
+                } else {
+                  chooser.mutate("open");
+                }
               }}
             >
               {open.isPending ? "Opening project…" : openLabel}

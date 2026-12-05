@@ -5,6 +5,7 @@ import {
   codexDiagnosisSchema,
   codexLoginStatusSchema,
 } from "./ai-connection/codex";
+import { jobsContract } from "./jobs/job";
 import { projectsContract } from "./projects/project";
 
 export {
@@ -22,6 +23,22 @@ export {
 } from "./projects/project";
 export type { Project, ProjectResult } from "./projects/project";
 
+export {
+  jobErrors,
+  jobErrorSchema,
+  jobSchema,
+  jobResultSchema,
+  jobListResultSchema,
+  startJobInputSchema,
+} from "./jobs/job";
+export type {
+  GenerationJob,
+  StartJob,
+  JobResult,
+  JobListResult,
+  CandidatePreviewInput,
+} from "./jobs/job";
+
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
   coreVersion: z.string().min(1),
@@ -32,8 +49,10 @@ export type Version = z.infer<typeof versionSchema>;
 export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
+  jobs: jobsContract,
   codex: {
     diagnose: oc.output(codexDiagnosisSchema),
+    currentDiagnosis: oc.output(codexDiagnosisSchema.nullable()),
     // The utility worker cancels the attempt when Main cannot open the browser.
     startLogin: oc
       .errors({

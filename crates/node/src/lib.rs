@@ -5,7 +5,7 @@ pub fn core_version() -> String {
     gameartcraft_core::version().to_owned()
 }
 
-use gameartcraft_core::generation::providers::codex::{Diagnosis, diagnose_blocking};
+use gameartcraft_core::generation::providers::codex::{Connection, Diagnosis};
 use napi::{Env, Error, Result, Task, bindgen_prelude::AsyncTask};
 use std::path::PathBuf;
 
@@ -18,7 +18,8 @@ impl Task for DiagnoseCodex {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        diagnose_blocking(self.executable.as_deref())
+        connection()
+            .diagnose(self.executable.as_deref())
             .map_err(|_| Error::from_reason("Codex diagnostic runtime unavailable"))
     }
 
@@ -38,6 +39,22 @@ pub fn diagnose_codex(executable: Option<String>) -> AsyncTask<DiagnoseCodex> {
 use gameartcraft_core::generation::providers::codex::login::{Login, LoginStart};
 use std::sync::OnceLock;
 
+fn connection() -> &'static Connection {
+    static CONNECTION: OnceLock<Connection> = OnceLock::new();
+    CONNECTION.get_or_init(Connection::default)
+}
+
+#[napi]
+pub fn current_codex_diagnosis() -> Result<String> {
+    serde_json::to_string(&connection().current())
+        .map_err(|_| Error::from_reason("Codex diagnosis encoding failed"))
+}
+
+#[napi]
+pub fn clear_codex_diagnosis() {
+    connection().clear();
+}
+
 fn login() -> &'static Login {
     static LOGIN: OnceLock<Login> = OnceLock::new();
     LOGIN.get_or_init(Login::default)
@@ -52,6 +69,7 @@ impl Task for StartCodexLogin {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
+        connection().clear();
         Ok(login().start(self.executable.as_deref()))
     }
 
@@ -192,4 +210,112 @@ impl Task for CloseProject {
 #[napi]
 pub fn close_project() -> AsyncTask<CloseProject> {
     AsyncTask::new(CloseProject)
+}
+
+use gameartcraft_core::jobs::{GenerationJobView, JobError, Jobs, StartJob};
+
+static JOURNAL_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+/// Main owns the app data path; the renderer cannot choose the journal.
+#[napi]
+pub fn initialize_jobs(path: String) -> Result<()> {
+    JOURNAL_PATH
+        .set(PathBuf::from(path))
+        .map_err(|_| Error::from_reason("Job journal already configured"))
+}
+
+fn jobs() -> std::result::Result<&'static Jobs, JobError> {
+    static JOBS: OnceLock<std::result::Result<Jobs, JobError>> = OnceLock::new();
+    JOBS.get_or_init(|| Jobs::new(JOURNAL_PATH.get().ok_or(JobError::JournalUnavailable)?))
+        .as_ref()
+        .map_err(|error| *error)
+}
+
+pub struct StartGenerationJob {
+    input: StartJob,
+}
+impl Task for StartGenerationJob {
+    type Output = std::result::Result<GenerationJobView, JobError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| {
+            jobs()?
+                .start_with_provider(projects, self.input.clone(), || connection().provider())
+                .map(|job| job.view())
+        })
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("Job result encoding failed"))
+    }
+}
+#[napi]
+pub fn start_generation_job(input: String) -> Result<AsyncTask<StartGenerationJob>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid job input"))?;
+    Ok(AsyncTask::new(StartGenerationJob { input }))
+}
+
+pub struct ListGenerationJobs {
+    project_id: String,
+}
+impl Task for ListGenerationJobs {
+    type Output = std::result::Result<Vec<GenerationJobView>, JobError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| {
+            if !projects
+                .current()
+                .is_some_and(|project| project.id.to_string() == self.project_id)
+            {
+                return Err(JobError::ProjectRequired);
+            }
+            jobs()?
+                .list(projects)
+                .map(|jobs| jobs.iter().map(|job| job.view()).collect())
+        })
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("Job list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_generation_jobs(project_id: String) -> AsyncTask<ListGenerationJobs> {
+    AsyncTask::new(ListGenerationJobs { project_id })
+}
+
+pub struct CandidatePreview {
+    project_id: String,
+    job_id: String,
+    result_id: String,
+}
+impl Task for CandidatePreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| {
+            jobs()
+                .and_then(|jobs| {
+                    jobs.preview(projects, &self.project_id, &self.job_id, &self.result_id)
+                })
+                .ok()
+        })
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        // napi-rs Buffer uses its V8 memory-cage copy fallback in Electron.
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn candidate_preview(
+    project_id: String,
+    job_id: String,
+    result_id: String,
+) -> AsyncTask<CandidatePreview> {
+    AsyncTask::new(CandidatePreview {
+        project_id,
+        job_id,
+        result_id,
+    })
 }

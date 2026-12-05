@@ -15,7 +15,10 @@ const handler = new RPCHandler(
   createRouter(
     appVersion,
     core.coreVersion,
-    async () => await core.diagnoseCodex(selectedExecutable),
+    {
+      diagnose: async () => await core.diagnoseCodex(selectedExecutable),
+      current: () => core.currentDiagnosis(),
+    },
     {
       async start() {
         const started = await core.startCodexLogin(selectedExecutable);
@@ -45,6 +48,11 @@ const handler = new RPCHandler(
         selectedProjectFolder = undefined;
         return await core.closeProject();
       },
+    },
+    {
+      start: async (input) => await core.startJob(input),
+      preview: async (input) => await core.previewCandidate(input),
+      list: async (projectId) => await core.listJobs(projectId),
     }
   )
 );
@@ -70,6 +78,7 @@ process.parentPort.on("message", (event) => {
   if (executable !== null || folder !== null) {
     if (executable !== null) {
       selectedExecutable = executable;
+      core.clearDiagnosis();
     }
     if (folder !== null) {
       selectedProjectFolder = folder;

@@ -1,5 +1,7 @@
 //! Local Codex connection diagnostics and shared App-server transport.
+mod generation;
 pub mod login;
+pub use generation::{Connection, ProviderTiming};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -49,7 +51,7 @@ impl DiagnosisStatus {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnosis {
     pub diagnostic_id: uuid::Uuid,
@@ -61,6 +63,8 @@ pub struct Diagnosis {
     /// General provider capability, not evidence of a working image tool in a turn.
     pub image_generation_capability: Option<bool>,
     pub image_tool_status: ImageToolStatus,
+    #[serde(skip)]
+    account_identity: Option<[u8; 32]>,
 }
 
 /// Evidence from a correlated Generation Attempt. The job owner validates the
@@ -229,6 +233,10 @@ struct AppServer {
     next_id: u64,
     line: Vec<u8>,
     login_notifications: VecDeque<Value>,
+    generation_notifications: Option<VecDeque<Value>>,
+    max_rpc_line: u64,
+    codex_home: Option<PathBuf>,
+    account_identity: Option<[u8; 32]>,
     stderr: JoinHandle<(u64, bool)>,
 }
 
@@ -272,6 +280,10 @@ impl AppServer {
             next_id: 1,
             line: Vec::new(),
             login_notifications: VecDeque::new(),
+            generation_notifications: None,
+            max_rpc_line: MAX_RPC_LINE,
+            codex_home: None,
+            account_identity: None,
             stderr,
         })
     }
@@ -280,12 +292,36 @@ impl AppServer {
         // Reap only our own child. A killed worker cannot run this cleanup;
         // the OS closes the stdio pipe and an EOF-cooperative provider exits.
         let _ = self.child.kill().await;
-        match timeout(Duration::from_secs(1), &mut self.stderr).await {
+        Self::drained(self.stderr, correlation_id).await;
+    }
+
+    async fn finish_gracefully(mut self, correlation_id: uuid::Uuid, limit: Duration) {
+        let deadline = tokio::time::Instant::now() + limit;
+        drop(self.stdin);
+        if !matches!(
+            tokio::time::timeout_at(deadline, self.child.wait()).await,
+            Ok(Ok(_))
+        ) {
+            let _ = self.child.kill().await;
+        }
+        // This wait shares the graceful shutdown budget.
+        if let Ok(Ok((stderr_bytes, drained))) =
+            tokio::time::timeout_at(deadline, &mut self.stderr).await
+        {
+            tracing::info!(%correlation_id, stderr_bytes, drained, "Codex provider stderr drained");
+        } else {
+            self.stderr.abort();
+            tracing::info!(%correlation_id, drained = false, "Codex provider stderr drain incomplete");
+        }
+    }
+
+    async fn drained(mut stderr: JoinHandle<(u64, bool)>, correlation_id: uuid::Uuid) {
+        match timeout(Duration::from_secs(1), &mut stderr).await {
             Ok(Ok((stderr_bytes, drained))) => tracing::info!(
                 %correlation_id, stderr_bytes, drained, "Codex provider stderr drained"
             ),
             _ => {
-                self.stderr.abort();
+                stderr.abort();
                 tracing::info!(%correlation_id, drained = false, "Codex provider stderr drain incomplete");
             }
         }
@@ -302,7 +338,7 @@ impl AppServer {
 
     // Keep partial reads across cancellation of a notification wait.
     async fn read_message(&mut self) -> Result<Value, RpcFailure> {
-        let remaining = MAX_RPC_LINE.saturating_sub(self.line.len() as u64);
+        let remaining = self.max_rpc_line.saturating_sub(self.line.len() as u64);
         let read = (&mut self.stdout)
             .take(remaining)
             .read_until(b'\n', &mut self.line)
@@ -311,7 +347,7 @@ impl AppServer {
         if read == 0 {
             return Err(RpcFailure::Exited);
         }
-        if !self.line.ends_with(b"\n") || self.line.len() as u64 == MAX_RPC_LINE {
+        if !self.line.ends_with(b"\n") || self.line.len() as u64 == self.max_rpc_line {
             return Err(RpcFailure::Incompatible);
         }
         let message: Value =
@@ -345,6 +381,13 @@ impl AppServer {
                         }
                         self.login_notifications.push_back(message);
                     }
+                    else if let Some(queue) = &mut self.generation_notifications
+                        && let Some(event) = generation::compact_notification(message) {
+                            if queue.len() >= 128 {
+                                return Err(RpcFailure::Incompatible);
+                            }
+                            queue.push_back(event);
+                        }
                     continue;
                 }
                 if message["id"] != id || message.get("result").is_some() == message.get("error").is_some() {
@@ -384,6 +427,7 @@ impl AppServer {
         {
             return Err(DiagnosisStatus::IncompatibleProtocol);
         }
+        self.codex_home = response["codexHome"].as_str().map(PathBuf::from);
         timeout(
             REQUEST_TIMEOUT,
             self.send(json!({"method":"initialized","params":{}})),
@@ -419,6 +463,21 @@ impl AppServer {
                 Some("amazonBedrock" | "gcp") => DiagnosisStatus::UnsupportedAccount,
                 _ => return Err(DiagnosisStatus::IncompatibleProtocol),
             },
+        };
+        self.account_identity = if status == DiagnosisStatus::ChatgptSession {
+            use sha2::{Digest, Sha256};
+            let account = &response["account"];
+            Some(
+                Sha256::digest(
+                    serde_json::to_vec(
+                        &json!({"email":account["email"], "planType":account["planType"]}),
+                    )
+                    .map_err(|_| DiagnosisStatus::IncompatibleProtocol)?,
+                )
+                .into(),
+            )
+        } else {
+            None
         };
         Ok(if !requires_auth && status == DiagnosisStatus::NoSession {
             DiagnosisStatus::UnsupportedAccount
@@ -517,6 +576,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
         version: None,
         image_generation_capability: None,
         image_tool_status: ImageToolStatus::Unknown,
+        account_identity: None,
     };
     if let Some(path) = &result.executable {
         result.status = match version(path).await {
@@ -526,6 +586,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                     Ok(mut server) => {
                         let status = match server.check().await {
                             Ok((status, image_generation)) => {
+                                result.account_identity = server.account_identity;
                                 result.image_generation_capability = image_generation;
                                 result.capability_check_failed = image_generation.is_none();
                                 if image_generation == Some(false) {

@@ -1,0 +1,51 @@
+{
+  "input": {
+    "requestId": "11111111-1111-4111-8111-111111111111",
+    "prompt": "Knight",
+    "candidateCount": 1
+  },
+  "job": {
+    "id": "22222222-2222-4222-8222-222222222222",
+    "request": {
+      "requestId": "11111111-1111-4111-8111-111111111111",
+      "prompt": "Knight",
+      "candidateCount": 1
+    },
+    "slots": [
+      {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "ordinal": 1,
+        "status": "candidateAwaitingTurn",
+        "attempts": [
+          {
+            "id": "44444444-4444-4444-8444-444444444444",
+            "threadId": "thread",
+            "turnId": "turn",
+            "toolId": "image",
+            "candidate": {
+              "resultId": "55555555-5555-4555-8555-555555555555",
+              "sourceId": "66666666-6666-4666-8666-666666666666",
+              "imagePath": "assets/image/source.png",
+              "recordPath": "assets/image/source.generation.json",
+              "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+              "width": 2,
+              "height": 2,
+              "hasAlpha": true
+            },
+            "terminal": null,
+            "artifactInvalid": false
+          }
+        ]
+      }
+    ],
+    "verifiedCount": 1,
+    "succeededCount": 0
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "INVALID_REQUEST",
+    "JOURNAL_UNAVAILABLE",
+    "ARTIFACT_UNAVAILABLE",
+    "PROVIDER_UNAVAILABLE"
+  ]
+}

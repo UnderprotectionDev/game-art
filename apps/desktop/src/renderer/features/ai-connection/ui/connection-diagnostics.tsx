@@ -284,6 +284,25 @@ function SignInActions({
   return null;
 }
 
+function useObservedDiagnosis(
+  codex: CoreQueryUtils["codex"],
+  initial: CodexDiagnosis | undefined,
+  updatedAt: number
+) {
+  const observed = useQuery(
+    codex.currentDiagnosis.queryOptions({
+      retry: false,
+      refetchInterval: 500,
+      networkMode: "always",
+    })
+  );
+  // An observation newer than the explicit diagnostic can also invalidate it
+  // (e.g. account changed). Never show evidence from a previous session.
+  return observed.dataUpdatedAt >= updatedAt
+    ? (observed.data ?? undefined)
+    : initial;
+}
+
 export function ConnectionDiagnostics({
   codex,
   chooseExecutable,
@@ -293,6 +312,11 @@ export function ConnectionDiagnostics({
       retry: false,
       staleTime: Number.POSITIVE_INFINITY,
     })
+  );
+  const result = useObservedDiagnosis(
+    codex,
+    diagnosis.data,
+    diagnosis.dataUpdatedAt
   );
   const selection = useMutation({
     mutationFn: chooseExecutable,
@@ -304,11 +328,10 @@ export function ConnectionDiagnostics({
   });
   const login = useCodexLogin(codex, diagnosis.refetch);
   const checking = diagnosis.isFetching || selection.isPending || login.pending;
-  const result = diagnosis.data;
   const checked = !checking && !diagnosis.isError ? result : undefined;
   const canSignIn = checked?.canSignIn === true;
 
-  let message = "Checking Codex…";
+  let message = checking ? "Checking Codex…" : "Recheck the connection.";
   if (diagnosis.isError) {
     message = "Core diagnostic unavailable. Recheck the connection.";
   } else if (login.pending) {

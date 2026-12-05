@@ -1,0 +1,472 @@
+//! Generation Job state and execution. Provider I/O, file storage and device
+//! persistence are adapters; only this module derives slot/job outcomes.
+use crate::{
+    projects::{OwnedProject, Project, Projects},
+    storage::{job_journal::JobJournal, project_files},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, mpsc},
+};
+use uuid::Uuid;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StartJob {
+    pub request_id: Uuid,
+    pub prompt: String,
+    pub candidate_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum JobError {
+    #[error("Open a project with write ownership first")]
+    ProjectRequired,
+    #[error("Invalid generation request")]
+    InvalidRequest,
+    #[error("The generation job journal is unavailable")]
+    JournalUnavailable,
+    #[error("Could not persist a generation artifact")]
+    ArtifactUnavailable,
+    #[error("The generation provider is not available")]
+    ProviderUnavailable,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SlotStatus {
+    Waiting,
+    Running,
+    CandidateAwaitingTurn,
+    Succeeded,
+    CandidateTurnIncomplete,
+    Failed,
+    Unknown,
+    Cancelled,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TerminalOutcome {
+    Completed,
+    Failed,
+    ToolUnavailable,
+    Unknown,
+    Interrupted,
+    Cancelled,
+    Timeout,
+    UsageLimit,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Candidate {
+    pub result_id: Uuid,
+    pub source_id: Uuid,
+    pub image_path: PathBuf,
+    pub record_path: PathBuf,
+    pub sha256: String,
+    pub width: u32,
+    pub height: u32,
+    pub has_alpha: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GenerationAttempt {
+    pub id: Uuid,
+    pub thread_id: Option<String>,
+    pub turn_id: Option<String>,
+    pub tool_id: Option<String>,
+    pub candidate: Option<Candidate>,
+    pub terminal: Option<TerminalOutcome>,
+    pub artifact_invalid: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CandidateSlot {
+    pub id: Uuid,
+    pub ordinal: u32,
+    pub attempts: Vec<GenerationAttempt>,
+}
+
+impl CandidateSlot {
+    pub fn status(&self) -> SlotStatus {
+        let Some(attempt) = self.attempts.last() else {
+            return SlotStatus::Waiting;
+        };
+        match (attempt.candidate.is_some(), attempt.terminal) {
+            (true, None) => SlotStatus::CandidateAwaitingTurn,
+            (true, Some(TerminalOutcome::Completed)) => SlotStatus::Succeeded,
+            (true, Some(_)) => SlotStatus::CandidateTurnIncomplete,
+            (false, None) => SlotStatus::Running,
+            (false, Some(TerminalOutcome::Unknown | TerminalOutcome::Timeout)) => {
+                SlotStatus::Unknown
+            }
+            (false, Some(TerminalOutcome::Cancelled | TerminalOutcome::Interrupted)) => {
+                SlotStatus::Cancelled
+            }
+            (false, Some(_)) => SlotStatus::Failed,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GenerationJob {
+    pub id: Uuid,
+    pub request: StartJob,
+    pub slots: Vec<CandidateSlot>,
+}
+
+/// Transport projection: state, counts and attempt records belong to the core,
+/// not a renderer-side progress reducer.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GenerationJobView {
+    pub id: Uuid,
+    pub request: StartJob,
+    pub slots: Vec<CandidateSlotView>,
+    pub verified_count: usize,
+    pub succeeded_count: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CandidateSlotView {
+    pub id: Uuid,
+    pub ordinal: u32,
+    pub status: SlotStatus,
+    pub attempts: Vec<GenerationAttempt>,
+}
+
+impl GenerationJob {
+    pub fn view(&self) -> GenerationJobView {
+        GenerationJobView {
+            id: self.id,
+            request: self.request.clone(),
+            slots: self
+                .slots
+                .iter()
+                .map(|slot| CandidateSlotView {
+                    id: slot.id,
+                    ordinal: slot.ordinal,
+                    status: slot.status(),
+                    attempts: slot.attempts.clone(),
+                })
+                .collect(),
+            verified_count: self
+                .slots
+                .iter()
+                .filter(|slot| {
+                    slot.attempts
+                        .iter()
+                        .any(|attempt| attempt.candidate.is_some())
+                })
+                .count(),
+            succeeded_count: self
+                .slots
+                .iter()
+                .filter(|slot| slot.status() == SlotStatus::Succeeded)
+                .count(),
+        }
+    }
+}
+
+/// One turn, one attempt. A provider cannot choose the durable identifiers.
+pub struct AttemptRequest {
+    pub job_id: Uuid,
+    pub slot_id: Uuid,
+    pub attempt_id: Uuid,
+    pub prompt: String,
+    pub candidate_count: u32,
+}
+
+impl AttemptRequest {
+    pub fn provider_prompt(&self) -> String {
+        format!(
+            "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\n{}",
+            self.prompt
+        )
+    }
+}
+
+pub enum ProviderEvent {
+    Bound {
+        thread_id: String,
+        turn_id: String,
+        artifact_root: PathBuf,
+        binary_version: String,
+    },
+    ImageStarted {
+        thread_id: String,
+        turn_id: String,
+        tool_id: String,
+    },
+    ImageCompleted {
+        thread_id: String,
+        turn_id: String,
+        tool_id: String,
+        path: PathBuf,
+    },
+}
+
+pub trait GenerationProvider: Send + Sync + 'static {
+    /// Return the terminal outcome separately from image completion. The
+    /// callback returns true only after the artifact has been durably verified.
+    fn generate(
+        &self,
+        request: &AttemptRequest,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome;
+}
+
+#[derive(Clone)]
+pub struct Jobs {
+    journal: Arc<JobJournal>,
+    // A single FIFO worker owns submissions; list queries never wait for a turn.
+    dispatch: mpsc::Sender<QueuedJob>,
+}
+
+struct QueuedJob {
+    project: Arc<OwnedProject>,
+    job: GenerationJob,
+    provider: Arc<dyn GenerationProvider>,
+}
+
+impl Jobs {
+    pub fn new(path: &Path) -> Result<Self, JobError> {
+        let journal = Arc::new(JobJournal::new(path)?);
+        let (dispatch, queued) = mpsc::channel::<QueuedJob>();
+        let worker_journal = journal.clone();
+        std::thread::Builder::new()
+            .name("generation-jobs".into())
+            .spawn(move || {
+                for queued in queued {
+                    let job_id = queued.job.id;
+                    if let Err(error) = Self::run(
+                        &worker_journal,
+                        queued.project,
+                        queued.job,
+                        queued.provider.as_ref(),
+                    ) {
+                        tracing::error!(%job_id, %error, "Generation Job persistence failed");
+                    }
+                }
+            })
+            .map_err(|_| JobError::JournalUnavailable)?;
+        Ok(Self { journal, dispatch })
+    }
+
+    pub fn list(&self, projects: &Projects) -> Result<Vec<GenerationJob>, JobError> {
+        let Some(project) = projects.current() else {
+            return Ok(Vec::new());
+        };
+        self.journal.list(project)
+    }
+
+    pub fn preview(
+        &self,
+        projects: &Projects,
+        project_id: &str,
+        job_id: &str,
+        result_id: &str,
+    ) -> Result<Vec<u8>, JobError> {
+        let project = projects
+            .current()
+            .filter(|project| project.id.to_string() == project_id)
+            .ok_or(JobError::ProjectRequired)?;
+        let jobs = self.journal.list(project)?;
+        let candidate = jobs
+            .iter()
+            .find(|job| job.id.to_string() == job_id)
+            .and_then(|job| {
+                job.slots
+                    .iter()
+                    .flat_map(|slot| &slot.attempts)
+                    .filter_map(|attempt| attempt.candidate.as_ref())
+                    .find(|candidate| candidate.result_id.to_string() == result_id)
+            })
+            .ok_or(JobError::ArtifactUnavailable)?;
+        project_files::candidate_preview(&project.folder, candidate)
+            .map_err(|_| JobError::ArtifactUnavailable)
+    }
+
+    pub fn start(
+        &self,
+        projects: &Projects,
+        input: StartJob,
+        provider: Arc<dyn GenerationProvider>,
+    ) -> Result<GenerationJob, JobError> {
+        self.start_with_provider(projects, input, || Ok(provider))
+    }
+
+    pub fn start_with_provider(
+        &self,
+        projects: &Projects,
+        input: StartJob,
+        provider: impl FnOnce() -> Result<Arc<dyn GenerationProvider>, JobError>,
+    ) -> Result<GenerationJob, JobError> {
+        let project = projects.lease().ok_or(JobError::ProjectRequired)?;
+        if input.request_id.is_nil()
+            || input.prompt.trim().is_empty()
+            || input.prompt.encode_utf16().count() > 8192
+            || !(1..=4).contains(&input.candidate_count)
+        {
+            return Err(JobError::InvalidRequest);
+        }
+        if let Some(job) = self
+            .journal
+            .find_request(&project.project, input.request_id)?
+        {
+            return Ok(job);
+        }
+        let provider = provider()?;
+        let job = GenerationJob {
+            id: Uuid::new_v4(),
+            slots: (1..=input.candidate_count)
+                .map(|ordinal| CandidateSlot {
+                    id: Uuid::new_v4(),
+                    ordinal,
+                    attempts: vec![],
+                })
+                .collect(),
+            request: input,
+        };
+        let (job, inserted) = self.journal.insert(&project.project, job)?;
+        if inserted {
+            self.dispatch
+                .send(QueuedJob {
+                    project,
+                    job: job.clone(),
+                    provider,
+                })
+                .map_err(|_| JobError::JournalUnavailable)?;
+        }
+        Ok(job)
+    }
+
+    fn run(
+        journal: &JobJournal,
+        project: Arc<OwnedProject>,
+        mut job: GenerationJob,
+        provider: &dyn GenerationProvider,
+    ) -> Result<(), JobError> {
+        for index in 0..job.slots.len() {
+            Self::run_slot(journal, &project.project, &mut job, index, provider)?;
+        }
+        Ok(())
+    }
+
+    fn run_slot(
+        journal: &JobJournal,
+        project: &Project,
+        job: &mut GenerationJob,
+        index: usize,
+        provider: &dyn GenerationProvider,
+    ) -> Result<(), JobError> {
+        let attempt_id = Uuid::new_v4();
+        let slot_id = job.slots[index].id;
+        job.slots[index].attempts.push(GenerationAttempt {
+            id: attempt_id,
+            thread_id: None,
+            turn_id: None,
+            tool_id: None,
+            candidate: None,
+            terminal: None,
+            artifact_invalid: false,
+        });
+        // Persist the intent before the provider can receive a request.
+        journal.save(project, job)?;
+        let request = AttemptRequest {
+            job_id: job.id,
+            slot_id,
+            attempt_id,
+            prompt: job.request.prompt.clone(),
+            candidate_count: job.request.candidate_count,
+        };
+        let mut artifact_root = None;
+        let mut binary_version = String::new();
+        let mut persistence_failed = false;
+        let terminal = provider.generate(&request, &mut |event| {
+            if persistence_failed {
+                return false;
+            }
+            let attempt = job.slots[index].attempts.last_mut().unwrap();
+            match event {
+                ProviderEvent::Bound {
+                    thread_id,
+                    turn_id,
+                    artifact_root: root,
+                    binary_version: version,
+                } if attempt.thread_id.is_none() => {
+                    attempt.thread_id = Some(thread_id);
+                    attempt.turn_id = Some(turn_id);
+                    artifact_root = Some(root);
+                    binary_version = version;
+                }
+                ProviderEvent::ImageStarted {
+                    thread_id,
+                    turn_id,
+                    tool_id,
+                } if attempt.thread_id.as_ref() == Some(&thread_id)
+                    && attempt.turn_id.as_ref() == Some(&turn_id)
+                    && attempt.tool_id.is_none() =>
+                {
+                    attempt.tool_id = Some(tool_id);
+                }
+                ProviderEvent::ImageCompleted {
+                    thread_id,
+                    turn_id,
+                    tool_id,
+                    path,
+                } if attempt.thread_id.as_ref() == Some(&thread_id)
+                    && attempt.turn_id.as_ref() == Some(&turn_id)
+                    && attempt.tool_id.as_ref() == Some(&tool_id)
+                    && attempt.candidate.is_none() =>
+                {
+                    if let Some(root) = &artifact_root {
+                        match project_files::publish_candidate(
+                            &project.folder,
+                            root,
+                            &path,
+                            &request,
+                            attempt,
+                            &binary_version,
+                        ) {
+                            Ok(candidate) => {
+                                attempt.candidate = Some(candidate);
+                                attempt.artifact_invalid = false;
+                            }
+                            Err(_) => {
+                                attempt.artifact_invalid = true;
+                            }
+                        }
+                    }
+                }
+                _ => return false,
+            }
+            let verified = attempt.candidate.is_some();
+            if journal.save(project, job).is_err() {
+                persistence_failed = true;
+                return false;
+            }
+            verified
+        });
+        if persistence_failed {
+            return Err(JobError::JournalUnavailable);
+        }
+        let attempt = job.slots[index].attempts.last_mut().unwrap();
+        if let Some(candidate) = &attempt.candidate {
+            project_files::finish_candidate(&project.folder, candidate, attempt_id, terminal)
+                .map_err(|_| JobError::ArtifactUnavailable)?;
+        }
+        attempt.terminal = Some(terminal);
+        journal.save(project, job)?;
+        tracing::info!(job_id = %job.id, %slot_id, %attempt_id, ?terminal, "Generation Attempt finished");
+        Ok(())
+    }
+}

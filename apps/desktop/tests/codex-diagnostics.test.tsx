@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { codexDiagnosisSchema } from "@gameartcraft/contracts";
 import type {
   CodexDiagnosis,
   CodexLoginStatus,
@@ -31,7 +32,16 @@ function renderDiagnostics(diagnosis: CodexDiagnosis) {
     .mockResolvedValue("cancelled");
   const queryClient = new QueryClient();
   const client: Pick<ContractRouterClient<typeof contract>, "codex"> = {
-    codex: { diagnose, startLogin, loginStatus, cancelLogin },
+    codex: {
+      diagnose,
+      startLogin,
+      loginStatus,
+      cancelLogin,
+      currentDiagnosis: async () => {
+        const last: unknown = await diagnose.mock.results.at(-1)?.value;
+        return last === undefined ? null : codexDiagnosisSchema.parse(last);
+      },
+    },
   };
   render(
     <QueryClientProvider client={queryClient}>

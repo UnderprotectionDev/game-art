@@ -3,6 +3,10 @@ import type {
   CodexLoginStatus,
   Project,
   ProjectResult,
+  StartJob,
+  JobResult,
+  JobListResult,
+  CandidatePreviewInput,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
@@ -10,7 +14,10 @@ import { implement } from "@orpc/server";
 export function createRouter(
   appVersion: string,
   coreVersion: () => string,
-  diagnoseCodex: () => Promise<CodexDiagnosis>,
+  connection: {
+    diagnose: () => Promise<CodexDiagnosis>;
+    current: () => CodexDiagnosis | null;
+  },
   login: {
     start: () => Promise<
       | { browserOpened: true; status: CodexLoginStatus }
@@ -24,10 +31,38 @@ export function createRouter(
     current: () => Promise<Project | null>;
     open: () => Promise<ProjectResult>;
     close: () => Promise<null>;
+  },
+  jobs: {
+    preview: (input: CandidatePreviewInput) => Promise<string | null>;
+    start: (input: StartJob) => Promise<JobResult>;
+    list: (projectId: string) => Promise<JobListResult>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    jobs: {
+      preview: os.jobs.preview.handler(async ({ input, errors }) => {
+        const preview = await jobs.preview(input);
+        if (preview === null) {
+          throw errors.ARTIFACT_UNAVAILABLE();
+        }
+        return preview;
+      }),
+      start: os.jobs.start.handler(async ({ input, errors }) => {
+        const result = await jobs.start(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      list: os.jobs.list.handler(async ({ input, errors }) => {
+        const result = await jobs.list(input.projectId);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
     projects: {
       current: os.projects.current.handler(projects.current),
       open: os.projects.open.handler(async ({ errors }) => {
@@ -47,7 +82,8 @@ export function createRouter(
       }),
     },
     codex: {
-      diagnose: os.codex.diagnose.handler(diagnoseCodex),
+      diagnose: os.codex.diagnose.handler(connection.diagnose),
+      currentDiagnosis: os.codex.currentDiagnosis.handler(connection.current),
       startLogin: os.codex.startLogin.handler(async ({ errors }) => {
         const started = await login.start();
         if (!started.browserOpened) {

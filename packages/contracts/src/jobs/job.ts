@@ -1,0 +1,113 @@
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+export const startJobInputSchema = z.strictObject({
+  requestId: z.uuid(),
+  prompt: z.string().trim().min(1).max(8192),
+  candidateCount: z.number().int().min(1).max(4),
+});
+
+const candidateSchema = z.strictObject({
+  resultId: z.uuid(),
+  sourceId: z.uuid(),
+  imagePath: z.string().min(1),
+  recordPath: z.string().min(1),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  hasAlpha: z.boolean(),
+});
+const terminalOutcomeSchema = z.enum([
+  "completed",
+  "failed",
+  "toolUnavailable",
+  "unknown",
+  "interrupted",
+  "cancelled",
+  "timeout",
+  "usageLimit",
+]);
+const attemptSchema = z.strictObject({
+  id: z.uuid(),
+  threadId: z.string().nullable(),
+  turnId: z.string().nullable(),
+  toolId: z.string().nullable(),
+  candidate: candidateSchema.nullable(),
+  terminal: terminalOutcomeSchema.nullable(),
+  artifactInvalid: z.boolean(),
+});
+const slotSchema = z.strictObject({
+  id: z.uuid(),
+  ordinal: z.number().int().positive(),
+  status: z.enum([
+    "waiting",
+    "running",
+    "candidateAwaitingTurn",
+    "succeeded",
+    "candidateTurnIncomplete",
+    "failed",
+    "unknown",
+    "cancelled",
+  ]),
+  attempts: z.array(attemptSchema),
+});
+export const jobSchema = z.strictObject({
+  id: z.uuid(),
+  request: startJobInputSchema,
+  slots: z.array(slotSchema),
+  verifiedCount: z.number().int().nonnegative(),
+  succeededCount: z.number().int().nonnegative(),
+});
+export type GenerationJob = z.infer<typeof jobSchema>;
+export type StartJob = z.infer<typeof startJobInputSchema>;
+
+export const jobErrors = {
+  PROJECT_REQUIRED: { message: "Open a project with write ownership first." },
+  INVALID_REQUEST: { message: "Enter a valid generation request." },
+  JOURNAL_UNAVAILABLE: {
+    message:
+      "Generation job journal unavailable. Reopen the project and retry.",
+  },
+  ARTIFACT_UNAVAILABLE: {
+    message: "Could not persist the generation artifact.",
+  },
+  PROVIDER_UNAVAILABLE: {
+    message: "Image generation unavailable. Recheck the AI Connection.",
+  },
+};
+export const jobErrorSchema = z.enum([
+  "PROJECT_REQUIRED",
+  "INVALID_REQUEST",
+  "JOURNAL_UNAVAILABLE",
+  "ARTIFACT_UNAVAILABLE",
+  "PROVIDER_UNAVAILABLE",
+]);
+export const jobResultSchema = z.union([
+  z.strictObject({ Ok: jobSchema }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+export const jobListResultSchema = z.union([
+  z.strictObject({ Ok: z.array(jobSchema) }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+
+export type JobResult = z.infer<typeof jobResultSchema>;
+export type JobListResult = z.infer<typeof jobListResultSchema>;
+
+const candidatePreviewInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+  resultId: z.uuid(),
+});
+export type CandidatePreviewInput = z.infer<typeof candidatePreviewInputSchema>;
+export const jobsContract = {
+  preview: oc
+    .errors(jobErrors)
+    .input(candidatePreviewInputSchema)
+    .output(z.string().startsWith("data:image/png;base64,")),
+  start: oc.errors(jobErrors).input(startJobInputSchema).output(jobSchema),
+  list: oc
+    .errors(jobErrors)
+    .input(z.strictObject({ projectId: z.uuid() }))
+    .output(z.array(jobSchema)),
+};

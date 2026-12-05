@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, TryLockError},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 use uuid::Uuid;
 
@@ -59,8 +60,8 @@ pub struct CreateProjectInput {
     pub name: String,
 }
 
-struct OwnedProject {
-    project: Project,
+pub(crate) struct OwnedProject {
+    pub(crate) project: Project,
     // The OS releases ownership when this handle is dropped or the process exits.
     _ownership: File,
 }
@@ -69,7 +70,7 @@ struct OwnedProject {
 /// entire duration that project operations may modify files.
 #[derive(Default)]
 pub struct Projects {
-    active: Option<OwnedProject>,
+    active: Option<Arc<OwnedProject>>,
 }
 
 fn acquire(folder: &Path) -> Result<File, ProjectError> {
@@ -97,6 +98,11 @@ fn acquire(folder: &Path) -> Result<File, ProjectError> {
 impl Projects {
     pub fn current(&self) -> Option<&Project> {
         self.active.as_ref().map(|owned| &owned.project)
+    }
+
+    /// Background operations retain the same OS ownership handle.
+    pub(crate) fn lease(&self) -> Option<Arc<OwnedProject>> {
+        self.active.clone()
     }
 
     pub fn close(&mut self) {
@@ -127,10 +133,10 @@ impl Projects {
             folder,
             generation_records,
         };
-        self.active = Some(OwnedProject {
+        self.active = Some(Arc::new(OwnedProject {
             project: project.clone(),
             _ownership: ownership,
-        });
+        }));
         tracing::info!(project_id = %project.id, "Project opened");
         Ok(project)
     }
@@ -154,10 +160,10 @@ impl Projects {
             folder,
             generation_records,
         };
-        self.active = Some(OwnedProject {
+        self.active = Some(Arc::new(OwnedProject {
             project: project.clone(),
             _ownership: ownership,
-        });
+        }));
         tracing::info!(project_id = %id, "Project created");
         Ok(project)
     }

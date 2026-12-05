@@ -1,0 +1,33 @@
+import {
+  jobErrorSchema,
+  jobSchema,
+  startJobInputSchema,
+} from "@gameartcraft/contracts";
+import { describe, expect, it } from "vitest";
+
+import examples from "./fixtures/jobs.json";
+
+describe("Generation Job contract", () => {
+  it("preserves durable IDs, artifact and independent terminal state", () => {
+    expect(startJobInputSchema.parse(examples.input)).toStrictEqual(
+      examples.input
+    );
+    expect(jobSchema.parse(examples.job)).toStrictEqual(examples.job);
+    for (const error of examples.errors) {
+      expect(jobErrorSchema.parse(error)).toBe(error);
+    }
+  });
+
+  it("rejects invalid candidate counts and extra input paths", () => {
+    expect(
+      startJobInputSchema.safeParse({ ...examples.input, candidateCount: 0 })
+        .success
+    ).toBeFalsy();
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.input,
+        artifactPath: "/tmp/not-allowed.png",
+      }).success
+    ).toBeFalsy();
+  });
+});

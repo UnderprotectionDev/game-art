@@ -1,5 +1,6 @@
 pub mod diagnostics;
 pub mod generation;
+pub mod jobs;
 pub mod projects;
 mod storage;
 

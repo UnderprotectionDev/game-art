@@ -47,6 +47,28 @@ read -r line
     assert_eq!(result.image_tool_status, ImageToolStatus::Unknown);
 }
 
+#[tokio::test]
+async fn unrecognized_version_output_does_not_decide_compatibility() {
+    let folder = tempdir().unwrap();
+    let binary = executable(
+        folder.path(),
+        r#"
+if [ "$1" = "--version" ]; then echo 'codex 2.0 preview'; exit; fi
+read -r line
+echo '{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"gameartcraft/2.0"}}'
+read -r line
+read -r line
+echo '{"id":2,"result":{"account":{"type":"chatgpt","email":null,"planType":"pro"},"requiresOpenaiAuth":true}}'
+read -r line
+echo '{"id":3,"result":{"imageGeneration":true,"webSearch":true}}'
+read -r line
+"#,
+    );
+    let result = diagnose(Some(&binary)).await;
+    assert_eq!(result.status, DiagnosisStatus::ChatgptSession);
+    assert_eq!(result.version, None);
+}
+
 fn fake_server(
     folder: &Path,
     initialize: &str,

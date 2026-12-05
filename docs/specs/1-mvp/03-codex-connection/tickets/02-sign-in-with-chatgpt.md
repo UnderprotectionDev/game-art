@@ -8,7 +8,7 @@
 
 **Status:** implemented — real Mac browser sign-in manual acceptance pending
 
-- [x] Oturum yoksa kullanıcı tarayıcıdan ChatGPT hesabıyla Codex oturumu açar.
+- [ ] Oturum yoksa kullanıcı tarayıcıdan ChatGPT hesabıyla Codex oturumu açar. _Otomatik kanıt yalnız sahte sağlayıcı ve shell sınırıyla; gerçek tarayıcı girişi 3. kriterle birlikte manuel kabulde doğrulanacak._
 - [x] Giriş sonrasında oturumun API anahtarıyla değil ChatGPT hesabıyla açık olduğu gösterilir; API anahtarlı oturumda kullanıcı ne yapacağını söyleyen mesaj görür.
 - [ ] Gerçek Mac’te giriş akışı denenir ve kullanıcı doğru ChatGPT oturumuna ulaşır.
 
@@ -23,3 +23,5 @@
 - **Açık manuel kabul:** Gerçek ChatGPT hesabıyla gerçek tarayıcı girişini kullanıcı başlatıp tamamlamalı. Mevcut oturumu değiştirmemek için gerçek login/logout çalıştırılmadı; fake sağlayıcı ve shell ile yapılan paket testi bu kriterin yerine geçmez. Gerçek Mac akışı ve ekran görüntüsü bu yüzden açık.
 
 - **Review düzeltmesi (5 Aralık 2026):** Giriş uygunluğu tek core kuralından türetilir; UI core sonucunu kullanır, login başlangıcı yeniden initialize/account kontrolü yapar. İmzasız macOS arm64 paketinde izole fake sağlayıcı ile giriş beklerken canlı alt süreç PID’si doğrulandı; iptal, utilityProcess SIGKILL ve uygulama kapatıldığında her birinin artık mevcut olmadığı sınandı. Yalnız test uygulamasının ölçümünden alınan worker PID’sine SIGKILL gönderildi; sağlayıcı için süreç taraması veya dış PID sonlandırması yapılmadı. İptalde Rust kendi child’ını sonlandırıp reap eder; worker çöküşü/uygulama kapanışında EOF’a uyan fake sağlayıcı çıkar. Gerçek Codex’in veya EOF’a uymayan/ayrılmış alt süreçlerin davranışı, çöküşte terminal log ve 05 iş kurtarma garantileri doğrulanmadı. Gerçek hesapla manuel tarayıcı girişi ve ekran görüntüsü hâlâ açık.
+
+- **Code review düzeltmesi (5 Aralık 2026):** Main tarayıcıyı açamadığında worker girişi iptal eder ve `startLogin` sözleşmedeki `BROWSER_UNAVAILABLE` oRPC hata koduyla döner; router testi kodu doğrular. İlk kabul kutusu gerçek tarayıcı kanıtı olmadığı için yeniden açıldı.

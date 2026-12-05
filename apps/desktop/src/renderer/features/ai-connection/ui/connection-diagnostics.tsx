@@ -1,4 +1,4 @@
-import type { CodexDiagnosis, contract } from "@gameartcraft/contracts";
+import type { CodexDiagnosis } from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
@@ -15,9 +15,10 @@ import {
   CollapsibleTrigger,
 } from "@gameartcraft/ui/components/collapsible";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
-import type { ContractRouterClient } from "@orpc/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { ChevronDownIcon } from "lucide-react";
 
+import type { CoreQueryUtils } from "../../../ipc/client";
 import { useCodexLogin } from "./use-codex-login";
 
 const messages: Record<CodexDiagnosis["status"], string> = {
@@ -67,14 +68,21 @@ function capabilityLabel(checked: CodexDiagnosis | undefined) {
   return "Not checked";
 }
 
+// Tool status is meaningful only for a ChatGPT session whose capability check succeeded.
+function checkedImageToolStatus(checked: CodexDiagnosis | undefined) {
+  return checked?.status === "chatgptSession" && !checked.capabilityCheckFailed
+    ? checked.imageToolStatus
+    : undefined;
+}
+
 function imageToolLabel(checked: CodexDiagnosis | undefined) {
   if (checked?.status !== "chatgptSession") {
     return "Not checked for a ChatGPT session.";
   }
-  if (checked.capabilityCheckFailed) {
-    return "Not checked. Recheck the connection before generation.";
-  }
-  return imageToolMessages[checked.imageToolStatus];
+  const status = checkedImageToolStatus(checked);
+  return status === undefined
+    ? "Not checked. Recheck the connection before generation."
+    : imageToolMessages[status];
 }
 
 function needsExecutable(status: CodexDiagnosis["status"] | undefined) {
@@ -100,11 +108,7 @@ function SessionBadge({
     );
   }
   if (checked?.status === "chatgptSession") {
-    return (
-      <Badge className="bg-workbench-success/14 text-workbench-success">
-        Signed in
-      </Badge>
-    );
+    return <Badge variant="success">Signed in</Badge>;
   }
   return <Badge variant="warning">Needs attention</Badge>;
 }
@@ -131,12 +135,10 @@ function ConnectionDetails({
         }
       >
         Connection details
-        <span
+        <ChevronDownIcon
           aria-hidden="true"
           className="text-workbench-muted-text group-aria-expanded:rotate-180"
-        >
-          ⌄
-        </span>
+        />
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-3 px-4 pb-4">
         <dl className="text-label grid gap-2">
@@ -188,10 +190,9 @@ function ImageCapabilityCard({
 }: {
   checked: CodexDiagnosis | undefined;
 }) {
+  const toolStatus = checkedImageToolStatus(checked);
   const toolBadge =
-    checked?.status === "chatgptSession" && !checked.capabilityCheckFailed
-      ? imageToolBadges[checked.imageToolStatus]
-      : undefined;
+    toolStatus === undefined ? undefined : imageToolBadges[toolStatus];
   return (
     <Card>
       <CardHeader>
@@ -242,8 +243,7 @@ function ImageCapabilityCard({
 }
 
 interface ConnectionDiagnosticsProps {
-  client: Pick<ContractRouterClient<typeof contract>, "codex">;
-  connectionId: number;
+  codex: CoreQueryUtils["codex"];
   chooseExecutable: () => Promise<boolean>;
 }
 
@@ -285,17 +285,15 @@ function SignInActions({
 }
 
 export function ConnectionDiagnostics({
-  client,
-  connectionId,
+  codex,
   chooseExecutable,
 }: ConnectionDiagnosticsProps) {
-  const diagnosis = useQuery({
-    queryKey: ["codex-diagnosis", connectionId],
-    queryFn: async ({ signal }) =>
-      await client.codex.diagnose(undefined, { signal }),
-    retry: false,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  const diagnosis = useQuery(
+    codex.diagnose.queryOptions({
+      retry: false,
+      staleTime: Number.POSITIVE_INFINITY,
+    })
+  );
   const selection = useMutation({
     mutationFn: chooseExecutable,
     onSuccess: async (selected) => {
@@ -304,7 +302,7 @@ export function ConnectionDiagnostics({
       }
     },
   });
-  const login = useCodexLogin(client.codex, connectionId, diagnosis.refetch);
+  const login = useCodexLogin(codex, diagnosis.refetch);
   const checking = diagnosis.isFetching || selection.isPending || login.pending;
   const result = diagnosis.data;
   const checked = !checking && !diagnosis.isError ? result : undefined;

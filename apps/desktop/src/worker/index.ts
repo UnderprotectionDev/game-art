@@ -23,9 +23,9 @@ const handler = new RPCHandler(
           !(await openCodexLoginBrowser(started.authUrl))
         ) {
           core.cancelCodexLogin();
-          throw new Error("Could not open Codex browser sign-in");
+          return { browserOpened: false };
         }
-        return started.status;
+        return { browserOpened: true, status: started.status };
       },
       status: () => core.codexLoginStatus(),
       cancel: () => core.cancelCodexLogin(),

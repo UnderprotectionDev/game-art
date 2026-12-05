@@ -52,6 +52,11 @@ const badgeVariants = cva(
           statusTag,
           "bg-status-processing/14 text-status-processing"
         ),
+        // Positive connection state (e.g. signed in); not an Asset status.
+        success: cn(
+          statusTag,
+          "bg-workbench-success/14 text-workbench-success"
+        ),
         // Paper "2 missing": aggregate warning marker, not a status.
         warning: cn(
           statusTag,

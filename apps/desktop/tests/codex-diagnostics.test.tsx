@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import type { CodexDiagnosis, CodexLoginStatus } from "@gameartcraft/contracts";
+import type {
+  CodexDiagnosis,
+  CodexLoginStatus,
+  contract,
+} from "@gameartcraft/contracts";
+import type { ContractRouterClient } from "@orpc/contract";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,11 +30,13 @@ function renderDiagnostics(diagnosis: CodexDiagnosis) {
     .fn<() => Promise<CodexLoginStatus>>()
     .mockResolvedValue("cancelled");
   const queryClient = new QueryClient();
+  const client: Pick<ContractRouterClient<typeof contract>, "codex"> = {
+    codex: { diagnose, startLogin, loginStatus, cancelLogin },
+  };
   render(
     <QueryClientProvider client={queryClient}>
       <ConnectionDiagnostics
-        client={{ codex: { diagnose, startLogin, loginStatus, cancelLogin } }}
-        connectionId={1}
+        codex={createTanstackQueryUtils(client).codex}
         chooseExecutable={chooseExecutable}
       />
     </QueryClientProvider>

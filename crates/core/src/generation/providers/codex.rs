@@ -191,7 +191,10 @@ fn command(path: &Path) -> Command {
     cmd
 }
 
-async fn version(path: &Path) -> Result<String, DiagnosisStatus> {
+// The version is diagnostic metadata only. A failed launch is reported, but an
+// unrecognized version string never decides compatibility: initialize and the
+// schema contract do.
+async fn version(path: &Path) -> Result<Option<String>, DiagnosisStatus> {
     let output = timeout(VERSION_TIMEOUT, command(path).arg("--version").output())
         .await
         .map_err(|_| DiagnosisStatus::LaunchFailed)?
@@ -199,7 +202,7 @@ async fn version(path: &Path) -> Result<String, DiagnosisStatus> {
     if !output.status.success() {
         return Err(DiagnosisStatus::LaunchFailed);
     }
-    let version = std::str::from_utf8(&output.stdout)
+    Ok(std::str::from_utf8(&output.stdout)
         .ok()
         .and_then(|line| line.trim().strip_prefix("codex-cli "))
         .filter(|value| {
@@ -214,8 +217,7 @@ async fn version(path: &Path) -> Result<String, DiagnosisStatus> {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
         })
-        .ok_or(DiagnosisStatus::IncompatibleProtocol)?;
-    Ok(version.to_owned())
+        .map(str::to_owned))
 }
 
 // Owns one stdio connection. Follow-up auth/capability tickets should extend
@@ -519,7 +521,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
     if let Some(path) = &result.executable {
         result.status = match version(path).await {
             Ok(version) => {
-                result.version = Some(version);
+                result.version = version;
                 match AppServer::start(path) {
                     Ok(mut server) => {
                         let status = match server.check().await {

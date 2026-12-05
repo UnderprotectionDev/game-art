@@ -23,7 +23,14 @@ export const contract = {
   version: oc.output(versionSchema),
   codex: {
     diagnose: oc.output(codexDiagnosisSchema),
-    startLogin: oc.output(codexLoginStatusSchema),
+    // The utility worker cancels the attempt when Main cannot open the browser.
+    startLogin: oc
+      .errors({
+        BROWSER_UNAVAILABLE: {
+          message: "Could not open the browser for ChatGPT sign-in",
+        },
+      })
+      .output(codexLoginStatusSchema),
     loginStatus: oc.output(codexLoginStatusSchema),
     cancelLogin: oc.output(codexLoginStatusSchema),
   },

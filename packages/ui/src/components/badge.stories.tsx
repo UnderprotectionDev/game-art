@@ -87,6 +87,10 @@ export const Status: Story = {
           <LoaderCircleIcon />
           Processing
         </Badge>
+        <Badge variant="success">
+          <CheckIcon />
+          Signed in
+        </Badge>
       </div>
     </StorySection>
   ),

@@ -1,36 +1,35 @@
-import type { CodexLoginStatus, contract } from "@gameartcraft/contracts";
-import type { ContractRouterClient } from "@orpc/contract";
+import type { CodexLoginStatus } from "@gameartcraft/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import type { CoreQueryUtils } from "../../../ipc/client";
+
 export function useCodexLogin(
-  codex: ContractRouterClient<typeof contract>["codex"],
-  connectionId: number,
+  codex: CoreQueryUtils["codex"],
   recheck: () => Promise<unknown>
 ) {
   const queryClient = useQueryClient();
-  const key = ["codex-login", connectionId];
-  const login = useQuery({
-    queryKey: key,
-    queryFn: async ({ signal }) =>
-      await codex.loginStatus(undefined, { signal }),
-    retry: false,
-    refetchInterval: (query) => (query.state.data === "pending" ? 250 : false),
-  });
+  const login = useQuery(
+    codex.loginStatus.queryOptions({
+      retry: false,
+      refetchInterval: (query) =>
+        query.state.data === "pending" ? 250 : false,
+    })
+  );
   const updateStatus = (status: CodexLoginStatus) => {
-    queryClient.setQueryData(key, status);
+    queryClient.setQueryData(codex.loginStatus.queryKey(), status);
   };
-  const start = useMutation({
-    mutationFn: async () => await codex.startLogin(),
-    onSuccess: updateStatus,
-    onError: async () => {
-      await login.refetch();
-    },
-  });
-  const cancel = useMutation({
-    mutationFn: async () => await codex.cancelLogin(),
-    onSuccess: updateStatus,
-  });
+  const start = useMutation(
+    codex.startLogin.mutationOptions({
+      onSuccess: updateStatus,
+      onError: async () => {
+        await login.refetch();
+      },
+    })
+  );
+  const cancel = useMutation(
+    codex.cancelLogin.mutationOptions({ onSuccess: updateStatus })
+  );
   const status = login.data;
   useEffect(() => {
     if (

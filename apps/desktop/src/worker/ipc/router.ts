@@ -7,7 +7,10 @@ export function createRouter(
   coreVersion: () => string,
   diagnoseCodex: () => Promise<CodexDiagnosis>,
   login: {
-    start: () => Promise<CodexLoginStatus>;
+    start: () => Promise<
+      | { browserOpened: true; status: CodexLoginStatus }
+      | { browserOpened: false }
+    >;
     status: () => CodexLoginStatus;
     cancel: () => CodexLoginStatus;
   }
@@ -16,7 +19,13 @@ export function createRouter(
   return os.router({
     codex: {
       diagnose: os.codex.diagnose.handler(diagnoseCodex),
-      startLogin: os.codex.startLogin.handler(login.start),
+      startLogin: os.codex.startLogin.handler(async ({ errors }) => {
+        const started = await login.start();
+        if (!started.browserOpened) {
+          throw errors.BROWSER_UNAVAILABLE();
+        }
+        return started.status;
+      }),
       loginStatus: os.codex.loginStatus.handler(login.status),
       cancelLogin: os.codex.cancelLogin.handler(login.cancel),
     },

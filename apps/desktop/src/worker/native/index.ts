@@ -11,12 +11,12 @@ const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
 
 const decode = (value: unknown): unknown => {
   if (typeof value !== "string") {
-    throw new TypeError("Invalid Codex sign-in result");
+    throw new TypeError("Invalid Codex native result");
   }
   try {
     return JSON.parse(value);
   } catch {
-    throw new TypeError("Invalid Codex sign-in result");
+    throw new TypeError("Invalid Codex native result");
   }
 };
 

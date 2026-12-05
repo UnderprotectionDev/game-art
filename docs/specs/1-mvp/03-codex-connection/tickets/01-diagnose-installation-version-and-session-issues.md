@@ -31,4 +31,6 @@
 
 - **Kullanılabilirlik iyileştirmesi (5 Aralık 2026):** AI Connection artık oturum ve image capability/turn doğrulamasını ayrı kartlarda gösterir. Başarılı oturumda executable seçimi ve tam yol, sürüm, tanı UUID’si kapalı Connection details alanında; eksik/başlatılamayan/uyumsuz binary durumunda seçim ana eylemdir. Recheck ve oturum kurtarma eylemleri korunur. Desktop Walking Skeleton başlığı görünmez; sürüm özeti ve yalnız core bağlanamadığında Retry connection kalır. RTL ve gerçek Electron testleri (dev 5/5, imzasız paket 4/4) yeni davranışı doğruladı; `verify` ve Knip geçti. Manuel Dock, gerçek giriş ve 05.01 kabul kutuları değiştirilmedi.
 
+- **Code review düzeltmesi (5 Aralık 2026):** `--version` çıktısı artık yalnız tanı bilgisidir; tanınmayan biçim `version: null` ile devam eder ve uyumluluk kararı initialize/şema sözleşmesine kalır. `--version` başlatılamaz veya sıfır olmayan kodla çıkarsa `launchFailed` korunur. Rust testi tanınmayan sürüm çıktısıyla geçerli sözleşmede ChatGPT oturumunu doğrular. Renderer sorguları ve mutation’ları Tech Stack’teki `@orpc/tanstack-query` yardımcılarıyla, bağlantı başına anahtar önekiyle kurulur; elle query key yazılmaz. Açılır ikon Lucide, “Signed in” rozeti tasarım sistemindeki `success` Badge varyantıdır.
+
 [Phase Specification](../spec.md)

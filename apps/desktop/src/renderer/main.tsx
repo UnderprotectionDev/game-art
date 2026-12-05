@@ -1,8 +1,6 @@
-import type { contract } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Card, CardContent } from "@gameartcraft/ui/components/card";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
-import type { ContractRouterClient } from "@orpc/contract";
 import {
   QueryClient,
   QueryClientProvider,
@@ -14,6 +12,7 @@ import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { subscribeToCore } from "./ipc/client";
+import type { CoreQueryUtils } from "./ipc/client";
 import { chooseCodexExecutable } from "./ipc/system";
 
 import "@gameartcraft/ui/styles.css";
@@ -21,26 +20,20 @@ import "@gameartcraft/ui/styles.css";
 const queryClient = new QueryClient();
 
 function App() {
-  const [connection, setConnection] = useState<{
-    client: ContractRouterClient<typeof contract>;
-    id: number;
-  }>();
+  const [orpc, setOrpc] = useState<CoreQueryUtils>();
   useEffect(
     () =>
-      subscribeToCore((client) => {
-        setConnection((previous) => ({ client, id: (previous?.id ?? 0) + 1 }));
+      subscribeToCore((next) => {
+        setOrpc(() => next);
       }),
     []
   );
 
-  const { data: version, isError } = useQuery({
-    queryKey: ["core-version", connection?.id],
-    queryFn: connection
-      ? async ({ signal }) =>
-          await connection.client.version(undefined, { signal })
-      : skipToken,
-    retry: false,
-  });
+  const { data: version, isError } = useQuery(
+    orpc
+      ? orpc.version.queryOptions({ retry: false })
+      : { queryKey: ["core", "connecting"], queryFn: skipToken }
+  );
   let message = "Connecting to core…";
   if (isError) {
     message = "Core unavailable";
@@ -76,10 +69,9 @@ function App() {
             </CardContent>
           </Card>
         )}
-        {connection && (
+        {orpc && (
           <ConnectionDiagnostics
-            client={connection.client}
-            connectionId={connection.id}
+            codex={orpc.codex}
             chooseExecutable={chooseCodexExecutable}
           />
         )}

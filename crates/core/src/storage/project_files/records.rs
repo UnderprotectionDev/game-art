@@ -2,7 +2,7 @@ use crate::projects::{ProjectError, SavedResult};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::{Component, Path, PathBuf},
 };
@@ -139,7 +139,7 @@ fn read_png(
     image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).map_err(record_error)
 }
 
-fn read_record(folder: &Path, path: &Path) -> Result<SavedResult, ProjectError> {
+fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
     let bytes = fs::read(path).map_err(record_error)?;
     let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(record_error)?;
     match value
@@ -183,15 +183,7 @@ fn read_record(folder: &Path, path: &Path) -> Result<SavedResult, ProjectError> 
         return Err(ProjectError::RecordInvalid);
     }
     read_png(folder, &record.source_path, &record.source_sha256)?;
-    Ok(SavedResult {
-        result_id: record.result_id,
-        source_id: record.source_id,
-        image_path: record.image_path,
-        record_path: path
-            .strip_prefix(folder)
-            .map_err(record_error)?
-            .to_path_buf(),
-    })
+    Ok(record)
 }
 
 pub(crate) fn recover(folder: &Path) -> Result<Vec<SavedResult>, ProjectError> {
@@ -207,6 +199,7 @@ pub(crate) fn recover(folder: &Path) -> Result<Vec<SavedResult>, ProjectError> {
     let mut directories = vec![assets];
     let mut results = Vec::new();
     let mut ids = HashSet::new();
+    let mut source_hashes = HashMap::new();
     while let Some(directory) = directories.pop() {
         for entry in fs::read_dir(directory).map_err(record_error)? {
             let entry = entry.map_err(record_error)?;
@@ -222,11 +215,25 @@ pub(crate) fn recover(folder: &Path) -> Result<Vec<SavedResult>, ProjectError> {
                 if !kind.is_file() {
                     return Err(ProjectError::RecordInvalid);
                 }
-                let result = read_record(folder, &path)?;
-                if !ids.insert(result.result_id) {
+                let record = read_record(folder, &path)?;
+                if !ids.insert(record.result_id) {
                     return Err(ProjectError::RecordInvalid);
                 }
-                results.push(result);
+                let hash = source_hashes
+                    .entry(record.source_id)
+                    .or_insert_with(|| record.source_sha256.clone());
+                if *hash != record.source_sha256 {
+                    return Err(ProjectError::RecordInvalid);
+                }
+                results.push(SavedResult {
+                    result_id: record.result_id,
+                    source_id: record.source_id,
+                    image_path: record.image_path,
+                    record_path: path
+                        .strip_prefix(folder)
+                        .map_err(record_error)?
+                        .to_path_buf(),
+                });
             }
         }
     }

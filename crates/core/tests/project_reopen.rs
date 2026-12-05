@@ -1,7 +1,8 @@
+#![cfg(unix)]
+
 use gameartcraft_core::projects::{ProjectError, Projects};
 use std::fs;
 
-#[cfg(unix)]
 #[test]
 fn closes_and_reopens_a_project_with_the_same_identity_after_moving_it() {
     let root = tempfile::tempdir().unwrap();
@@ -26,7 +27,6 @@ fn closes_and_reopens_a_project_with_the_same_identity_after_moving_it() {
     assert_eq!(fs::read(moved.join("existing.txt")).unwrap(), b"keep");
 }
 
-#[cfg(unix)]
 fn copy_populated_project(folder: &std::path::Path) -> std::path::PathBuf {
     let fixture =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/populated-project");
@@ -47,7 +47,6 @@ fn copy_populated_project(folder: &std::path::Path) -> std::path::PathBuf {
     fixture
 }
 
-#[cfg(unix)]
 #[test]
 fn recovers_saved_results_from_a_populated_project_without_a_catalog() {
     let root = tempfile::tempdir().unwrap();
@@ -100,7 +99,6 @@ fn recovers_saved_results_from_a_populated_project_without_a_catalog() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn rejects_missing_invalid_and_future_manifests_without_replacing_them() {
     let folder = tempfile::tempdir().unwrap();
@@ -134,7 +132,6 @@ fn rejects_missing_invalid_and_future_manifests_without_replacing_them() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn rejects_unreadable_results_and_unknown_record_versions_without_repairing_files() {
     let folder = tempfile::tempdir().unwrap();
@@ -166,7 +163,6 @@ fn rejects_unreadable_results_and_unknown_record_versions_without_repairing_file
     assert_eq!(projects.open(folder.path()).unwrap().saved_results.len(), 2);
 }
 
-#[cfg(unix)]
 #[test]
 fn rejects_project_external_source_paths_and_unknown_record_fields() {
     let folder = tempfile::tempdir().unwrap();
@@ -195,7 +191,6 @@ fn rejects_project_external_source_paths_and_unknown_record_fields() {
     assert!(projects.current().is_none());
 }
 
-#[cfg(unix)]
 #[test]
 fn an_open_project_keeps_ownership_until_closed() {
     let folder = tempfile::tempdir().unwrap();
@@ -211,4 +206,25 @@ fn an_open_project_keeps_ownership_until_closed() {
     assert_eq!(first.current(), Some(&opened));
     first.close();
     assert_eq!(second.open(folder.path()).unwrap(), opened);
+}
+
+#[test]
+fn rejects_conflicting_bytes_for_the_same_immutable_source_identity() {
+    let folder = tempfile::tempdir().unwrap();
+    copy_populated_project(folder.path());
+    let path = folder
+        .path()
+        .join("assets/knight/candidate.generation.json");
+    let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    // Both paths and hashes independently describe valid PNG files, but they
+    // cannot both describe the same immutable Source.
+    record["sourcePath"] = record["imagePath"].clone();
+    record["sourceSha256"] = record["sha256"].clone();
+    fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+    let mut projects = Projects::default();
+    assert_eq!(
+        projects.open(folder.path()),
+        Err(ProjectError::RecordInvalid)
+    );
+    assert!(projects.current().is_none());
 }

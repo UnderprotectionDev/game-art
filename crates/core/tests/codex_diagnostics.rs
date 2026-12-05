@@ -250,6 +250,48 @@ async fn distinguishes_authentication_and_protocol_failures() {
 }
 
 #[tokio::test]
+async fn transient_capability_failure_preserves_account_diagnosis_and_recovery() {
+    for (account, expected, can_sign_in) in [
+        (
+            r#"{"id":2,"result":{"account":null,"requiresOpenaiAuth":true}}"#,
+            DiagnosisStatus::NoSession,
+            true,
+        ),
+        (
+            r#"{"id":2,"result":{"account":{"type":"apiKey"},"requiresOpenaiAuth":true}}"#,
+            DiagnosisStatus::ApiKeySession,
+            true,
+        ),
+        (CHATGPT, DiagnosisStatus::ChatgptSession, false),
+    ] {
+        let folder = tempdir().unwrap();
+        let binary = fake_server(
+            folder.path(),
+            INIT,
+            account,
+            r#"{"id":3,"error":{"code":-32603,"message":"temporary provider failure"}}"#,
+        );
+        let result = diagnose(Some(&binary)).await;
+        assert_eq!(result.status, expected);
+        assert_eq!(result.image_generation_capability, None);
+        assert_eq!(result.image_tool_status, ImageToolStatus::Unknown);
+        let snapshot = serde_json::to_value(result).unwrap();
+        assert_eq!(snapshot["capabilityCheckFailed"], true);
+        assert_eq!(snapshot["canSignIn"], can_sign_in);
+
+        let binary = fake_server(
+            folder.path(),
+            INIT,
+            account,
+            r#"{"id":3,"result":{"imageGeneration":"yes","webSearch":true}}"#,
+        );
+        let result = diagnose(Some(&binary)).await;
+        assert_eq!(result.status, DiagnosisStatus::IncompatibleProtocol);
+        assert_eq!(serde_json::to_value(result).unwrap()["canSignIn"], false);
+    }
+}
+
+#[tokio::test]
 async fn detects_exited_process_and_launch_failure() {
     let folder = tempdir().unwrap();
     let binary = executable(

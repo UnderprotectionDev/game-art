@@ -1,10 +1,16 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import { codexDiagnosisSchema, codexLoginStatusSchema } from "./codex";
+import {
+  codexDiagnosisSchema,
+  codexLoginStatusSchema,
+} from "./ai-connection/codex";
 
-export { codexDiagnosisSchema, codexLoginStatusSchema } from "./codex";
-export type { CodexDiagnosis, CodexLoginStatus } from "./codex";
+export {
+  codexDiagnosisSchema,
+  codexLoginStatusSchema,
+} from "./ai-connection/codex";
+export type { CodexDiagnosis, CodexLoginStatus } from "./ai-connection/codex";
 
 export const versionSchema = z.object({
   appVersion: z.string().min(1),

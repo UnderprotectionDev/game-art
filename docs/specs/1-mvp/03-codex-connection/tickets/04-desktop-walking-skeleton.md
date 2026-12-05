@@ -9,7 +9,7 @@
 **Status:** completed
 
 - [x] Paketlenmiş (imzasız) uygulama açıldığında pencerede çekirdekten oRPC ile dönen uygulama ve çekirdek sürümü görünür.
-- [x] Native eklenti ASAR arşivinin dışından yüklenir; renderer'da Node erişimi yoktur ve preload yalnız port aktarımını sunar.
+- [x] Native eklenti ASAR arşivinin dışından yüklenir; renderer'da Node erişimi yoktur ve preload ürün komutlarına yalnız port aktarımı sunar; 03.01 için Main’in sahip olduğu parametresiz native Codex seçicisi dışında genel IPC veya Node erişimi açılmaz.
 - [x] İşçi süreci zorla sonlandırıldığında ana süreç işçiyi yeniden başlatır ve sonraki sürüm isteği başarılı döner.
 - [x] `verify` komutu dosya değiştirmeden biçim, lint, tip ve hızlı test sonuçlarını bildirir; biçimi bozuk bir dosyada başarısız olur.
 - [x] Ana CI her PR’da frozen lockfile kurulumu, TypeScript ve Rust kalite kontrolleri ile testleri çalıştırır. Paket duman testi native bağımlılık, Electron, paketleme veya süreç köprüsü değiştiğinde ve yayın öncesinde çalışır. Zorunlu bir kontrol başarısızsa birleşim kontrolü de başarısız olur.
@@ -19,5 +19,7 @@
 **Hosted CI doğrulaması (3 Aralık 2026):** PR #2'de `b6b480d` koşusunda Windows quality başarısız olunca `ci-pass` de başarısız oldu; `5d0f16c` koşusunda Linux/Windows/macOS quality, audit, coverage, paket duman testi ve `ci-pass` dahil 17 kontrol geçti. `main` için branch protection henüz tanımlı değil; `ci-pass` kontrolünü zorunlu kılmak repo ayarı olarak ayrıca yapılmalıdır.
 
 **Yeniden doğrulama (5 Aralık 2026, `7cad7d6`):** Yerel macOS arm64 üzerinde `bun run verify`, `bun run package:smoke` ve `bun run test:packaged` geçti. İmzasız paket duman testi mevcut oRPC/Rust dönüşünü, renderer izolasyonunu, ASAR dışı native yüklemeyi, erişilebilirliği ve worker kurtarmayı yeniden doğruladı. Hosted CI kaydı önceki SHA için geçerlidir.
+
+**Review yeniden doğrulaması (5 Aralık 2026):** Preload genişletilmedi; mevcut native dosya seçici istisnası Tech Stack’e işlendi. Gerçek imzasız macOS arm64 paketinde native addon, sandbox, oRPC, native dialog mock, Axe ve worker recovery testleri geçti. Worker’a OS log yolu aktarımı ve Rust JSONL sink’i de gerçek pakette doğrulandı. Hosted CI kaydı değişmedi.
 
 [Phase Specification](../spec.md)

@@ -1,6 +1,9 @@
 import { z } from "zod";
 
 export const codexDiagnosisSchema = z.strictObject({
+  diagnosticId: z.uuid(),
+  canSignIn: z.boolean(),
+  capabilityCheckFailed: z.boolean(),
   status: z.enum([
     "missingExecutable",
     "incompatibleProtocol",

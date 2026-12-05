@@ -38,7 +38,11 @@ const imageToolMessages: Record<CodexDiagnosis["imageToolStatus"], string> = {
     "Image tool verified in a turn. Availability is not guaranteed in every turn.",
 };
 
-function capabilityLabel(capability: boolean | null | undefined) {
+function capabilityLabel(checked: CodexDiagnosis | undefined) {
+  if (checked?.capabilityCheckFailed === true) {
+    return "Could not check general image capability. Recheck the connection.";
+  }
+  const capability = checked?.imageGenerationCapability;
   if (capability === true) {
     return "Supported";
   }
@@ -48,12 +52,14 @@ function capabilityLabel(capability: boolean | null | undefined) {
   return "Not checked";
 }
 
-function canRecoverSession(status: CodexDiagnosis["status"] | undefined) {
-  return (
-    status === "noSession" ||
-    status === "apiKeySession" ||
-    status === "sessionExpired"
-  );
+function imageToolLabel(checked: CodexDiagnosis | undefined) {
+  if (checked?.status !== "chatgptSession") {
+    return "Not checked for a ChatGPT session.";
+  }
+  if (checked.capabilityCheckFailed) {
+    return "Not checked. Recheck the connection before generation.";
+  }
+  return imageToolMessages[checked.imageToolStatus];
 }
 
 interface ConnectionDiagnosticsProps {
@@ -121,9 +127,9 @@ export function ConnectionDiagnostics({
   });
   const login = useCodexLogin(client.codex, connectionId, diagnosis.refetch);
   const checking = diagnosis.isFetching || selection.isPending || login.pending;
-  const canSignIn = canRecoverSession(diagnosis.data?.status);
   const result = diagnosis.data;
   const checked = !checking && !diagnosis.isError ? result : undefined;
+  const canSignIn = checked?.canSignIn === true;
 
   let message = "Checking Codex…";
   if (diagnosis.isError) {
@@ -140,7 +146,9 @@ export function ConnectionDiagnostics({
         AI Connection
       </h2>
       <div className="rounded-card bg-workbench-surface-quiet shadow-panel space-y-3 p-4">
-        <output className="block">{message}</output>
+        <output className="block" title={checked?.diagnosticId}>
+          {message}
+        </output>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
           <dt>Codex executable</dt>
           <dd
@@ -152,13 +160,9 @@ export function ConnectionDiagnostics({
           <dt>CLI version</dt>
           <dd className="font-mono">{result?.version ?? "—"}</dd>
           <dt>General image capability</dt>
-          <dd>{capabilityLabel(checked?.imageGenerationCapability)}</dd>
+          <dd>{capabilityLabel(checked)}</dd>
           <dt>Image tool</dt>
-          <dd>
-            {checked?.status === "chatgptSession"
-              ? imageToolMessages[checked.imageToolStatus]
-              : "Not checked for a ChatGPT session."}
-          </dd>
+          <dd>{imageToolLabel(checked)}</dd>
         </dl>
         {selection.isError && (
           <p role="alert">Could not open the file chooser. Try again.</p>

@@ -4,11 +4,11 @@ import { openCodexLoginBrowser } from "./ipc/codex-login-browser";
 import { createRouter } from "./ipc/router";
 import { loadCore } from "./native";
 
-const [appVersion, directory] = process.argv.slice(-2);
-if (!appVersion || !directory) {
+const [appVersion, directory, logs] = process.argv.slice(-3);
+if (!appVersion || !directory || !logs) {
   throw new Error("Missing core worker configuration");
 }
-const core = loadCore(directory);
+const core = loadCore(directory, logs);
 let selectedExecutable: string | undefined;
 const handler = new RPCHandler(
   createRouter(

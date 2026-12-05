@@ -36,16 +36,18 @@ test("diagnosis distinguishes general image capability from tool verification", 
     )
   );
   env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const desktopApp = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
       ? {
           env,
+          args: [userDataArg],
           executablePath: resolve(
             desktop,
             "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
           ),
         }
-      : { env, executablePath: electronPath, args: [desktop] }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
   );
   try {
     const page = await desktopApp.firstWindow();

@@ -20,7 +20,7 @@ const decode = (value: unknown): unknown => {
   }
 };
 
-export const loadCore = (directory: string) => {
+export const loadCore = (directory: string, logs: string) => {
   let abi = "";
   if (process.platform === "win32") {
     abi = "-msvc";
@@ -34,6 +34,8 @@ export const loadCore = (directory: string) => {
   if (
     typeof addon !== "object" ||
     addon === null ||
+    !("initializeLogging" in addon) ||
+    !isCallable(addon.initializeLogging) ||
     !("coreVersion" in addon) ||
     !isCallable(addon.coreVersion) ||
     !("diagnoseCodex" in addon) ||
@@ -46,6 +48,12 @@ export const loadCore = (directory: string) => {
     !isCallable(addon.cancelCodexLogin)
   ) {
     throw new Error("Invalid core addon");
+  }
+  try {
+    addon.initializeLogging(logs);
+  } catch {
+    // Local work remains usable when the diagnostic directory is unavailable.
+    console.warn("Core logging unavailable");
   }
   const {
     coreVersion,

@@ -79,3 +79,10 @@ pub fn cancel_codex_login() -> Result<String> {
     serde_json::to_string(&login().cancel())
         .map_err(|_| Error::from_reason("Codex sign-in cancellation unavailable"))
 }
+
+/// The trusted Main process supplies the OS application log directory.
+#[napi]
+pub fn initialize_logging(directory: String) -> Result<()> {
+    gameartcraft_core::diagnostics::initialize(std::path::Path::new(&directory))
+        .map_err(|_| Error::from_reason("Core logging unavailable"))
+}

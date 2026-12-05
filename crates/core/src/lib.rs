@@ -1,3 +1,4 @@
+pub mod diagnostics;
 pub mod generation;
 
 /// Version of the compiled, provider-independent core.

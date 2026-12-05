@@ -41,6 +41,9 @@ describe("AI Connection diagnostics", () => {
 
   it("explains a missing CLI, allows selecting a binary and checks again", async () => {
     const { diagnose, chooseExecutable } = renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: false,
+      capabilityCheckFailed: false,
       status: "missingExecutable",
       executable: null,
       version: null,
@@ -51,6 +54,9 @@ describe("AI Connection diagnostics", () => {
       screen.findByText(/Codex executable not found/u)
     ).resolves.toBeTruthy();
     diagnose.mockResolvedValue({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: false,
+      capabilityCheckFailed: false,
       status: "chatgptSession",
       executable: "/fixture/codex",
       version: "0.174.0",
@@ -72,6 +78,9 @@ describe("AI Connection diagnostics", () => {
 
   it("starts native browser sign-in only on request and rechecks before claiming success", async () => {
     const { diagnose, startLogin, loginStatus } = renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: true,
+      capabilityCheckFailed: false,
       status: "noSession",
       executable: "/fixture/codex",
       version: "0.174.0",
@@ -87,6 +96,9 @@ describe("AI Connection diagnostics", () => {
     await screen.findByText(/Complete sign-in in your browser/u);
     expect(screen.queryByText(/ChatGPT session detected/u)).toBeNull();
     diagnose.mockResolvedValue({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: false,
+      capabilityCheckFailed: false,
       status: "chatgptSession",
       executable: "/fixture/codex",
       version: "0.174.0",
@@ -99,6 +111,9 @@ describe("AI Connection diagnostics", () => {
 
   it("offers ChatGPT recovery for an API key session and allows cancel", async () => {
     const { loginStatus, cancelLogin } = renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: true,
+      capabilityCheckFailed: false,
       status: "apiKeySession",
       executable: "/fixture/codex",
       version: "0.174.0",
@@ -119,8 +134,47 @@ describe("AI Connection diagnostics", () => {
     await screen.findByText(/signed in with an API key/u);
   });
 
+  it("preserves account recovery and reports capability errors independently", async () => {
+    renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: true,
+      capabilityCheckFailed: true,
+      status: "noSession",
+      executable: "/fixture/codex",
+      version: "0.174.0",
+      imageGenerationCapability: null,
+      imageToolStatus: "unknown",
+    });
+    await screen.findByText(/No ChatGPT session/u);
+    await screen.findByRole("button", { name: "Sign in with ChatGPT" });
+    await expect(
+      screen.findByText(/Could not check general image capability/u)
+    ).resolves.toBeTruthy();
+  });
+
+  it("does not suggest generation when the capability check failed", async () => {
+    renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: false,
+      capabilityCheckFailed: true,
+      status: "chatgptSession",
+      executable: "/fixture/codex",
+      version: "0.174.0",
+      imageGenerationCapability: null,
+      imageToolStatus: "unknown",
+    });
+    await screen.findByText(/ChatGPT session detected/u);
+    await screen.findByText(/Could not check general image capability/u);
+    expect(
+      screen.queryByText(/verified with your first generation/u)
+    ).toBeNull();
+  });
+
   it("warns that general capability does not verify the first generation", async () => {
     renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: false,
+      capabilityCheckFailed: false,
       status: "chatgptSession",
       executable: "/fixture/codex",
       version: "0.174.0",
@@ -141,6 +195,9 @@ describe("AI Connection diagnostics", () => {
     "shows unavailable image tool even with capability %s",
     async (capability, label) => {
       renderDiagnostics({
+        diagnosticId: "11111111-1111-4111-8111-111111111111",
+        canSignIn: false,
+        capabilityCheckFailed: false,
         status: "chatgptSession",
         executable: "/fixture/codex",
         version: "0.174.0",
@@ -158,6 +215,9 @@ describe("AI Connection diagnostics", () => {
 
   it("reflects prior turn evidence but does not promise availability in every turn", async () => {
     renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: false,
+      capabilityCheckFailed: false,
       status: "chatgptSession",
       executable: "/fixture/codex",
       version: "0.174.0",
@@ -172,6 +232,9 @@ describe("AI Connection diagnostics", () => {
 
   it("never offers first-generation verification to an API-key session", async () => {
     renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: true,
+      capabilityCheckFailed: false,
       status: "apiKeySession",
       executable: "/fixture/codex",
       version: "0.174.0",
@@ -199,6 +262,11 @@ describe("AI Connection diagnostics", () => {
     "gives an actionable explanation for %s",
     async (status, explanation) => {
       renderDiagnostics({
+        diagnosticId: "11111111-1111-4111-8111-111111111111",
+        canSignIn: ["noSession", "apiKeySession", "sessionExpired"].includes(
+          status
+        ),
+        capabilityCheckFailed: false,
         status,
         executable: "/fixture/codex",
         version: "0.174.0",

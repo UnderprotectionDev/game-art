@@ -68,13 +68,21 @@ impl Login {
         if std::thread::Builder::new()
             .name("codex-login".into())
             .spawn(move || {
+                let login_attempt_id = uuid::Uuid::new_v4();
                 let result = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()
-                    .map(|runtime| runtime.block_on(run(selected, cancellation, ready.clone())))
+                    .map(|runtime| {
+                        runtime.block_on(run(
+                            selected,
+                            cancellation,
+                            ready.clone(),
+                            login_attempt_id,
+                        ))
+                    })
                     .unwrap_or(LoginStatus::Failed);
                 tracing::info!(
-                    login_attempt_id = %uuid::Uuid::new_v4(),
+                    %login_attempt_id,
                     status = ?result,
                     "Codex login finished"
                 );
@@ -115,6 +123,7 @@ async fn run(
     selected: Option<PathBuf>,
     cancellation: CancellationToken,
     ready: mpsc::SyncSender<String>,
+    login_attempt_id: uuid::Uuid,
 ) -> LoginStatus {
     let Some(path) = discover(selected.as_deref()) else {
         return LoginStatus::Failed;
@@ -126,7 +135,7 @@ async fn run(
         return LoginStatus::Failed;
     };
     let result = lifecycle(&mut server, cancellation, ready).await;
-    let _ = server.child.kill().await;
+    server.finish(login_attempt_id).await;
     result
 }
 
@@ -135,14 +144,12 @@ async fn lifecycle(
     cancellation: CancellationToken,
     ready: mpsc::SyncSender<String>,
 ) -> LoginStatus {
-    if server.initialize().await.is_err()
-        || !matches!(
-            server.account().await,
-            Ok(DiagnosisStatus::NoSession | DiagnosisStatus::ApiKeySession)
-                | Err(DiagnosisStatus::SessionExpired)
-        )
-    {
+    if server.initialize().await.is_err() {
         return LoginStatus::Failed;
+    }
+    match server.account().await {
+        Ok(status) | Err(status) if status.can_sign_in() => {}
+        _ => return LoginStatus::Failed,
     }
     if cancellation.is_cancelled() {
         return LoginStatus::Cancelled;

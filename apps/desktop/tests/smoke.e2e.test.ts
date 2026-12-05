@@ -41,16 +41,18 @@ test("compiled Electron round trip and worker recovery", async () => {
   writeFileSync(installed, fixture("null"), { mode: 0o755 });
   writeFileSync(selected, fixture('{"type":"apiKey"}'), { mode: 0o755 });
   env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const desktopApp = await electron.launch(
     packaged
       ? {
           env,
+          args: [userDataArg],
           executablePath: resolve(appDirectory, "Contents/MacOS/GameArtCraft"),
         }
       : {
           env,
           executablePath: electronPath,
-          args: [desktop],
+          args: [desktop, userDataArg],
         }
   );
   try {

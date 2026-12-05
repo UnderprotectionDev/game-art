@@ -12,6 +12,7 @@ use std::{
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
+    task::JoinHandle,
     time::timeout,
 };
 
@@ -39,9 +40,21 @@ pub enum ImageToolStatus {
     Verified,
 }
 
+impl DiagnosisStatus {
+    fn can_sign_in(self) -> bool {
+        matches!(
+            self,
+            Self::NoSession | Self::ApiKeySession | Self::SessionExpired
+        )
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnosis {
+    pub diagnostic_id: uuid::Uuid,
+    pub can_sign_in: bool,
+    pub capability_check_failed: bool,
     pub status: DiagnosisStatus,
     pub executable: Option<PathBuf>,
     pub version: Option<String>,
@@ -214,6 +227,7 @@ struct AppServer {
     next_id: u64,
     line: Vec<u8>,
     login_notifications: VecDeque<Value>,
+    stderr: JoinHandle<(u64, bool)>,
 }
 
 #[derive(Debug)]
@@ -230,10 +244,25 @@ impl AppServer {
             .args(["app-server", "--listen", "stdio://"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|_| DiagnosisStatus::LaunchFailed)?;
         let stdin = child.stdin.take().ok_or(DiagnosisStatus::LaunchFailed)?;
         let stdout = BufReader::new(child.stdout.take().ok_or(DiagnosisStatus::LaunchFailed)?);
+        let mut stderr = child.stderr.take().ok_or(DiagnosisStatus::LaunchFailed)?;
+        // Drain concurrently to avoid blocking JSON-RPC. Never retain, decode,
+        // or emit provider bytes; memory is fixed even for an endless line.
+        let stderr = tokio::spawn(async move {
+            let mut buffer = [0_u8; 8192];
+            let mut bytes = 0_u64;
+            loop {
+                match stderr.read(&mut buffer).await {
+                    Ok(0) => return (bytes, true),
+                    Ok(read) => bytes = bytes.saturating_add(read as u64),
+                    Err(_) => return (bytes, false),
+                }
+            }
+        });
         Ok(Self {
             child,
             stdin,
@@ -241,7 +270,23 @@ impl AppServer {
             next_id: 1,
             line: Vec::new(),
             login_notifications: VecDeque::new(),
+            stderr,
         })
+    }
+
+    async fn finish(mut self, correlation_id: uuid::Uuid) {
+        // Reap only our own child. A killed worker cannot run this cleanup;
+        // the OS closes the stdio pipe and an EOF-cooperative provider exits.
+        let _ = self.child.kill().await;
+        match timeout(Duration::from_secs(1), &mut self.stderr).await {
+            Ok(Ok((stderr_bytes, drained))) => tracing::info!(
+                %correlation_id, stderr_bytes, drained, "Codex provider stderr drained"
+            ),
+            _ => {
+                self.stderr.abort();
+                tracing::info!(%correlation_id, drained = false, "Codex provider stderr drain incomplete");
+            }
+        }
     }
 
     async fn send(&mut self, message: Value) -> Result<(), RpcFailure> {
@@ -380,19 +425,29 @@ impl AppServer {
         })
     }
 
-    async fn check(&mut self) -> Result<(DiagnosisStatus, bool), DiagnosisStatus> {
+    async fn check(&mut self) -> Result<(DiagnosisStatus, Option<bool>), DiagnosisStatus> {
         self.initialize().await?;
         let account = self.account().await?;
-        let capabilities = self
+        let image_generation = match self
             .request("modelProvider/capabilities/read", json!({}))
             .await
-            .map_err(|error| failure_status(error, DiagnosisStatus::AccountCheckFailed))?;
-        let image_generation = capabilities["imageGeneration"]
-            .as_bool()
-            .ok_or(DiagnosisStatus::IncompatibleProtocol)?;
-        if !capabilities["webSearch"].is_boolean() {
-            return Err(DiagnosisStatus::IncompatibleProtocol);
-        }
+        {
+            Ok(capabilities) => {
+                let image_generation = capabilities["imageGeneration"]
+                    .as_bool()
+                    .ok_or(DiagnosisStatus::IncompatibleProtocol)?;
+                if !capabilities["webSearch"].is_boolean() {
+                    return Err(DiagnosisStatus::IncompatibleProtocol);
+                }
+                Some(image_generation)
+            }
+            Err(error) => match failure_status(error, DiagnosisStatus::AccountCheckFailed) {
+                // The account read already succeeded. A transient capability
+                // error is not evidence that account recovery is unavailable.
+                DiagnosisStatus::AccountCheckFailed => None,
+                status => return Err(status),
+            },
+        };
         if self
             .child
             .try_wait()
@@ -452,6 +507,9 @@ fn failure_status(error: RpcFailure, fallback: DiagnosisStatus) -> DiagnosisStat
 /// A successful result is a snapshot, never permission to submit a generation.
 pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
     let mut result = Diagnosis {
+        diagnostic_id: uuid::Uuid::new_v4(),
+        can_sign_in: false,
+        capability_check_failed: false,
         status: DiagnosisStatus::MissingExecutable,
         executable: discover(selected),
         version: None,
@@ -466,8 +524,9 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                     Ok(mut server) => {
                         let status = match server.check().await {
                             Ok((status, image_generation)) => {
-                                result.image_generation_capability = Some(image_generation);
-                                if !image_generation {
+                                result.image_generation_capability = image_generation;
+                                result.capability_check_failed = image_generation.is_none();
+                                if image_generation == Some(false) {
                                     result.image_tool_status = ImageToolStatus::Unavailable;
                                 }
                                 status
@@ -476,7 +535,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                         };
                         // Reap the short-lived diagnostic child before returning;
                         // kill_on_drop also covers a cancelled caller.
-                        let _ = server.child.kill().await;
+                        server.finish(result.diagnostic_id).await;
                         status
                     }
                     Err(status) => status,
@@ -485,8 +544,10 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
             Err(status) => status,
         };
     }
+    result.can_sign_in = result.status.can_sign_in();
     tracing::info!(
-        diagnostic_id = %uuid::Uuid::new_v4(),
+        diagnostic_id = %result.diagnostic_id,
+        capability_check_failed = result.capability_check_failed,
         status = ?result.status,
         "Codex diagnostic finished"
     );

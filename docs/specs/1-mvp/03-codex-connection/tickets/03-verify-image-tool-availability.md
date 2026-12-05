@@ -19,4 +19,6 @@
 - AI Connection genel capability ve araç bilgilerini ayrı gösterir; geçerli ChatGPT oturumu olmadan ilk üretim doğrulaması önerilmez. Sahte CLI ile Rust tanı/turn kanıtı testleri, ortak TS/Rust JSON sözleşmesi ve renderer testleri geçer. İmzasız macOS arm64 paketinde Playwright gerçek worker/napi/oRPC yoluyla genel kabiliyet true → ilk üretim uyarısı, yeniden kontrolde false → araç yok davranışını ve mevcut worker recovery senaryosunu doğruladı.
 - Üçüncü kabul maddesi açık: 05.01, genel capability true iken sağlayıcının araç yokluğu sonucu ile iş başarısızlığını, PNG’nin oluşmamasını ve bağlantı ekranı güncellemesini uçtan uca birlikte sınayacak. Gerçek sağlayıcı için 06.02 kabulü ayrıdır; bu teslimde gerçek üretim yapılmadı.
 
+- **Review düzeltmesi (5 Aralık 2026):** Genel capability sorgusundaki geçici hata başarılı hesap tanısını geçersiz kılmaz; `capabilityCheckFailed` ve bilinmeyen capability ile tekrar kontrol istenir. ChatGPT oturumu olsa bile bu durumda ilk üretim önerilmez. Geçersiz şema/sözleşme fail-closed kalır. Rust, ortak taşıma fixture’ları, RTL ve paketlenmiş macOS arm64 sahte sağlayıcı testleri geçti. 05.01 job/PNG/bağlantı durumu uçtan uca kabulü açık kalır.
+
 [Phase Specification](../spec.md)

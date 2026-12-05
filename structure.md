@@ -152,6 +152,7 @@
 │   │   │   ├── assistant/
 │   │   │   ├── characters/
 │   │   │   ├── design_documents/
+│   │   │   ├── diagnostics.rs
 │   │   │   ├── editing/
 │   │   │   ├── exports/
 │   │   │   ├── fonts/

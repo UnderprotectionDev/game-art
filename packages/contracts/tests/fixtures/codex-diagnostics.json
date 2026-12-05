@@ -1,0 +1,49 @@
+[
+  { "status": "missingExecutable", "executable": null, "version": null },
+  {
+    "status": "incompatibleProtocol",
+    "executable": "/fixture/codex",
+    "version": "0.174.0"
+  },
+  { "status": "launchFailed", "executable": "/fixture/codex", "version": null },
+  {
+    "status": "initializeFailed",
+    "executable": "/fixture/codex",
+    "version": "0.174.0"
+  },
+  {
+    "status": "processExited",
+    "executable": "/fixture/codex",
+    "version": "0.174.0"
+  },
+  {
+    "status": "noSession",
+    "executable": "/fixture/codex",
+    "version": "0.174.0"
+  },
+  {
+    "status": "apiKeySession",
+    "executable": "/fixture/codex",
+    "version": "0.174.0"
+  },
+  {
+    "status": "unsupportedAccount",
+    "executable": "/fixture/codex",
+    "version": "0.174.0"
+  },
+  {
+    "status": "sessionExpired",
+    "executable": "/fixture/codex",
+    "version": "0.174.0"
+  },
+  {
+    "status": "accountCheckFailed",
+    "executable": "/fixture/codex",
+    "version": "0.174.0"
+  },
+  {
+    "status": "chatgptSession",
+    "executable": "/fixture/codex",
+    "version": "0.174.0"
+  }
+]

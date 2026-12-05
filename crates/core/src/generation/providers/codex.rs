@@ -1,0 +1,418 @@
+//! Local, read-only Codex connection diagnostics. No generation or login RPCs.
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    process::{Child, ChildStdin, ChildStdout, Command},
+    time::timeout,
+};
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DiagnosisStatus {
+    MissingExecutable,
+    IncompatibleProtocol,
+    LaunchFailed,
+    InitializeFailed,
+    ProcessExited,
+    NoSession,
+    ApiKeySession,
+    UnsupportedAccount,
+    SessionExpired,
+    AccountCheckFailed,
+    ChatgptSession,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Diagnosis {
+    pub status: DiagnosisStatus,
+    pub executable: Option<PathBuf>,
+    pub version: Option<String>,
+}
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_RPC_LINE: u64 = 1024 * 1024;
+
+fn executable(path: &Path) -> bool {
+    if !path.is_absolute() {
+        return false;
+    }
+    fs::metadata(path).is_ok_and(|metadata| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+        }
+        #[cfg(not(unix))]
+        metadata.is_file()
+    })
+}
+
+fn search_directories() -> Vec<PathBuf> {
+    let mut directories: Vec<_> = env::var_os("PATH")
+        .map(|path| env::split_paths(&path).collect())
+        .unwrap_or_default();
+    directories.extend(
+        [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/Applications/Codex.app/Contents/Resources",
+        ]
+        .map(PathBuf::from),
+    );
+    if let Some(home) = env::var_os("HOME").map(PathBuf::from) {
+        directories.extend(
+            [
+                ".local/bin",
+                ".bun/bin",
+                ".npm-global/bin",
+                "Applications/Codex.app/Contents/Resources",
+            ]
+            .map(|path| home.join(path)),
+        );
+    }
+    directories.retain(|directory| directory.is_absolute());
+    directories
+}
+
+fn discover(selected: Option<&Path>) -> Option<PathBuf> {
+    if let Some(path) = selected {
+        return executable(path).then(|| path.to_owned());
+    }
+    search_directories()
+        .into_iter()
+        .map(|path| path.join(if cfg!(windows) { "codex.exe" } else { "codex" }))
+        .find(|path| executable(path))
+}
+
+// An allowlist avoids inheriting API keys, endpoint overrides, host credentials,
+// and Electron-specific environment flags. Codex owns its own persisted auth.
+fn command(path: &Path) -> Command {
+    let mut cmd = Command::new(path);
+    cmd.env_clear().kill_on_drop(true).stderr(Stdio::null());
+    for name in [
+        "HOME",
+        "USERPROFILE",
+        "USER",
+        "LOGNAME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "LANG",
+        "LC_ALL",
+        "SYSTEMROOT",
+        "CODEX_HOME",
+    ] {
+        if let Some(value) = env::var_os(name) {
+            cmd.env(name, value);
+        }
+    }
+    // Finder's PATH can omit Homebrew and the node interpreter required by
+    // npm-installed Codex shims. Include the chosen binary's directory.
+    let mut directories = search_directories();
+    if let Some(parent) = path.parent() {
+        directories.insert(0, parent.to_owned());
+    }
+    if let Ok(path) = env::join_paths(directories) {
+        cmd.env("PATH", path);
+    }
+    // Never inherit a project directory as an implicit Codex input.
+    if let Some(home) = env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }) {
+        cmd.current_dir(home);
+    }
+    cmd
+}
+
+async fn version(path: &Path) -> Result<String, DiagnosisStatus> {
+    let output = timeout(VERSION_TIMEOUT, command(path).arg("--version").output())
+        .await
+        .map_err(|_| DiagnosisStatus::LaunchFailed)?
+        .map_err(|_| DiagnosisStatus::LaunchFailed)?;
+    if !output.status.success() {
+        return Err(DiagnosisStatus::LaunchFailed);
+    }
+    let version = std::str::from_utf8(&output.stdout)
+        .ok()
+        .and_then(|line| line.trim().strip_prefix("codex-cli "))
+        .filter(|value| {
+            let numeric = value.split(['-', '+']).next().unwrap_or_default();
+            let parts: Vec<_> = numeric.split('.').collect();
+            parts.len() == 3
+                && parts
+                    .iter()
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                && value.len() <= 64
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
+        })
+        .ok_or(DiagnosisStatus::IncompatibleProtocol)?;
+    Ok(version.to_owned())
+}
+
+// Owns one stdio connection. Follow-up auth/capability tickets should extend
+// this transport, not open their own JSON-RPC process or forward raw events.
+struct AppServer {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    next_id: u64,
+}
+
+#[derive(Debug)]
+enum RpcFailure {
+    Exited,
+    Timeout,
+    Incompatible,
+    Rejected { code: i64, expired: bool },
+}
+
+impl AppServer {
+    fn start(path: &Path) -> Result<Self, DiagnosisStatus> {
+        let mut child = command(path)
+            .args(["app-server", "--listen", "stdio://"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|_| DiagnosisStatus::LaunchFailed)?;
+        let stdin = child.stdin.take().ok_or(DiagnosisStatus::LaunchFailed)?;
+        let stdout = BufReader::new(child.stdout.take().ok_or(DiagnosisStatus::LaunchFailed)?);
+        Ok(Self {
+            child,
+            stdin,
+            stdout,
+            next_id: 1,
+        })
+    }
+
+    async fn send(&mut self, message: Value) -> Result<(), RpcFailure> {
+        let mut bytes = serde_json::to_vec(&message).map_err(|_| RpcFailure::Incompatible)?;
+        bytes.push(b'\n');
+        self.stdin
+            .write_all(&bytes)
+            .await
+            .map_err(|_| RpcFailure::Exited)
+    }
+
+    async fn request(&mut self, method: &str, params: Value) -> Result<Value, RpcFailure> {
+        let id = self.next_id;
+        self.next_id += 1;
+        timeout(REQUEST_TIMEOUT, async {
+            self.send(json!({"id":id,"method":method,"params":params})).await?;
+            loop {
+                let mut line = String::new();
+                if (&mut self.stdout).take(MAX_RPC_LINE).read_line(&mut line).await.map_err(|_| RpcFailure::Exited)? == 0 {
+                    return Err(RpcFailure::Exited);
+                }
+                if !line.ends_with('\n') || line.len() as u64 == MAX_RPC_LINE {
+                    return Err(RpcFailure::Incompatible);
+                }
+                let message: Value = serde_json::from_str(&line).map_err(|_| RpcFailure::Incompatible)?;
+                if !message.is_object() || message.get("protocolVersion").is_some()
+                    || message.get("jsonrpc").is_some_and(|value| value != "2.0") {
+                    return Err(RpcFailure::Incompatible);
+                }
+                if message.get("method").is_some() {
+                    // Notifications are not responses. Server requests are not
+                    // supported in this read-only connection; fail closed.
+                    if message.get("id").is_some() || !message["method"].is_string() {
+                        return Err(RpcFailure::Incompatible);
+                    }
+                    continue;
+                }
+                if message["id"] != id || message.get("result").is_some() == message.get("error").is_some() {
+                    return Err(RpcFailure::Incompatible);
+                }
+                if let Some(error) = message.get("error") {
+                    let code = error["code"].as_i64().ok_or(RpcFailure::Incompatible)?;
+                    let msg = error["message"].as_str().ok_or(RpcFailure::Incompatible)?;
+                    return Err(RpcFailure::Rejected { code, expired: method == "account/read" && code == -32603 && matches!(msg,
+                        "workspace routing discovery unauthorized (401)"
+                        | "Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again."
+                        | "Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again."
+                        | "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again."
+                        | "Your access token could not be refreshed. Please log out and sign in again."
+                    ) });
+                }
+                return Ok(message["result"].clone());
+            }
+        }).await.map_err(|_| RpcFailure::Timeout)?
+    }
+
+    async fn initialize(&mut self) -> Result<(), DiagnosisStatus> {
+        let response = self.request("initialize", json!({
+            "clientInfo":{"name":"gameartcraft","title":"GameArtCraft","version":env!("CARGO_PKG_VERSION")}
+        })).await.map_err(|error| failure_status(error, DiagnosisStatus::InitializeFailed))?;
+        if response.get("protocolVersion").is_some()
+            || !response["codexHome"]
+                .as_str()
+                .is_some_and(|value| Path::new(value).is_absolute())
+            || !["platformFamily", "platformOs", "userAgent"]
+                .iter()
+                .all(|field| {
+                    response[field]
+                        .as_str()
+                        .is_some_and(|value| !value.is_empty())
+                })
+        {
+            return Err(DiagnosisStatus::IncompatibleProtocol);
+        }
+        timeout(
+            REQUEST_TIMEOUT,
+            self.send(json!({"method":"initialized","params":{}})),
+        )
+        .await
+        .map_err(|_| DiagnosisStatus::InitializeFailed)?
+        .map_err(|error| failure_status(error, DiagnosisStatus::InitializeFailed))?;
+        Ok(())
+    }
+
+    async fn account(&mut self) -> Result<DiagnosisStatus, DiagnosisStatus> {
+        let response = self
+            .request("account/read", json!({"refreshToken":false}))
+            .await
+            .map_err(|error| failure_status(error, DiagnosisStatus::AccountCheckFailed))?;
+        let requires_auth = response["requiresOpenaiAuth"]
+            .as_bool()
+            .ok_or(DiagnosisStatus::IncompatibleProtocol)?;
+        let status = match response.get("account") {
+            None | Some(Value::Null) => DiagnosisStatus::NoSession,
+            Some(account) => match account["type"].as_str() {
+                Some("apiKey") => DiagnosisStatus::ApiKeySession,
+                Some("chatgpt")
+                    if requires_auth
+                        && account["planType"].as_str().is_some_and(valid_plan_type)
+                        && account
+                            .get("email")
+                            .is_some_and(|value| value.is_string() || value.is_null()) =>
+                {
+                    DiagnosisStatus::ChatgptSession
+                }
+                Some("chatgpt") if !requires_auth => DiagnosisStatus::UnsupportedAccount,
+                Some("amazonBedrock" | "gcp") => DiagnosisStatus::UnsupportedAccount,
+                _ => return Err(DiagnosisStatus::IncompatibleProtocol),
+            },
+        };
+        Ok(if !requires_auth && status == DiagnosisStatus::NoSession {
+            DiagnosisStatus::UnsupportedAccount
+        } else {
+            status
+        })
+    }
+
+    async fn check(&mut self) -> Result<DiagnosisStatus, DiagnosisStatus> {
+        self.initialize().await?;
+        let account = self.account().await?;
+        let capabilities = self
+            .request("modelProvider/capabilities/read", json!({}))
+            .await
+            .map_err(|error| failure_status(error, DiagnosisStatus::AccountCheckFailed))?;
+        if !capabilities["imageGeneration"].is_boolean() || !capabilities["webSearch"].is_boolean()
+        {
+            return Err(DiagnosisStatus::IncompatibleProtocol);
+        }
+        if self
+            .child
+            .try_wait()
+            .map_err(|_| DiagnosisStatus::ProcessExited)?
+            .is_some()
+        {
+            return Err(DiagnosisStatus::ProcessExited);
+        }
+        Ok(account)
+    }
+}
+
+fn valid_plan_type(plan: &str) -> bool {
+    matches!(
+        plan,
+        "free"
+            | "go"
+            | "plus"
+            | "pro"
+            | "prolite"
+            | "promax"
+            | "team"
+            | "self_serve_business_prolite"
+            | "self_serve_business_usage_based"
+            | "business"
+            | "ent26"
+            | "enterprise_cbp_automation"
+            | "enterprise_cbp_usage_based"
+            | "enterprise"
+            | "edu"
+            | "edu_plus"
+            | "edu_pro"
+            | "sci"
+            | "sci_plus"
+            | "unknown"
+    )
+}
+
+fn failure_status(error: RpcFailure, fallback: DiagnosisStatus) -> DiagnosisStatus {
+    match error {
+        RpcFailure::Exited => DiagnosisStatus::ProcessExited,
+        RpcFailure::Incompatible
+        | RpcFailure::Rejected {
+            code: -32601 | -32602,
+            ..
+        } => DiagnosisStatus::IncompatibleProtocol,
+        RpcFailure::Rejected { expired: true, .. }
+            if fallback == DiagnosisStatus::AccountCheckFailed =>
+        {
+            DiagnosisStatus::SessionExpired
+        }
+        _ => fallback,
+    }
+}
+
+/// Diagnose the selected executable, or discover it without an interactive shell.
+/// A successful result is a snapshot, never permission to submit a generation.
+pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
+    let mut result = Diagnosis {
+        status: DiagnosisStatus::MissingExecutable,
+        executable: discover(selected),
+        version: None,
+    };
+    if let Some(path) = &result.executable {
+        result.status = match version(path).await {
+            Ok(version) => {
+                result.version = Some(version);
+                match AppServer::start(path) {
+                    Ok(mut server) => {
+                        let status = server.check().await.unwrap_or_else(|status| status);
+                        // Reap the short-lived diagnostic child before returning;
+                        // kill_on_drop also covers a cancelled caller.
+                        let _ = server.child.kill().await;
+                        status
+                    }
+                    Err(status) => status,
+                }
+            }
+            Err(status) => status,
+        };
+    }
+    tracing::info!(
+        diagnostic_id = %uuid::Uuid::new_v4(),
+        status = ?result.status,
+        "Codex diagnostic finished"
+    );
+    result
+}
+
+/// Synchronous adapter for native worker-pool callers. All process I/O remains
+/// in the core; neither Electron nor the binding owns an app-server process.
+pub fn diagnose_blocking(selected: Option<&Path>) -> std::io::Result<Diagnosis> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    Ok(runtime.block_on(diagnose(selected)))
+}

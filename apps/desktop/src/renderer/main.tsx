@@ -1,49 +1,50 @@
-import type { Version } from "@gameartcraft/contracts";
+import type { contract } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import type { ContractRouterClient } from "@orpc/contract";
 import {
   QueryClient,
   QueryClientProvider,
   skipToken,
   useQuery,
 } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
+import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { subscribeToCore } from "./ipc/client";
+import { chooseCodexExecutable } from "./ipc/system";
 
 import "@gameartcraft/ui/styles.css";
 
 const queryClient = new QueryClient();
-const queryKey = ["core-version"] as const;
-subscribeToCore((client) => {
-  const requestVersion = async () => {
-    try {
-      await queryClient.cancelQueries({ queryKey });
-      await queryClient.resetQueries({ queryKey });
-      await queryClient.query({
-        queryKey,
-        queryFn: async ({ signal }) =>
-          await client.version(undefined, { signal }),
-        staleTime: 0,
-        retry: false,
-      });
-    } catch {
-      // Query exposes the error state to the window.
-    }
-  };
-  void requestVersion();
-});
 
 function App() {
-  const { data: version, isError } = useQuery<Version>({
-    queryKey,
-    queryFn: skipToken,
+  const [connection, setConnection] = useState<{
+    client: ContractRouterClient<typeof contract>;
+    id: number;
+  }>();
+  useEffect(
+    () =>
+      subscribeToCore((client) => {
+        setConnection((previous) => ({ client, id: (previous?.id ?? 0) + 1 }));
+      }),
+    []
+  );
+
+  const { data: version, isError } = useQuery({
+    queryKey: ["core-version", connection?.id],
+    queryFn: connection
+      ? async ({ signal }) =>
+          await connection.client.version(undefined, { signal })
+      : skipToken,
+    retry: false,
   });
   let message = "Connecting to core…";
   if (isError) {
     message = "Core unavailable";
   }
   return (
-    <main className="mx-auto max-w-lg space-y-4 p-10">
+    <main className="mx-auto max-w-lg space-y-4 p-8">
       <h1 className="text-2xl font-semibold">GameArtCraft</h1>
       <p>Desktop Walking Skeleton</p>
       <output className="block">
@@ -63,6 +64,13 @@ function App() {
       >
         Refresh version
       </Button>
+      {connection && (
+        <ConnectionDiagnostics
+          client={connection.client}
+          connectionId={connection.id}
+          chooseExecutable={chooseCodexExecutable}
+        />
+      )}
     </main>
   );
 }

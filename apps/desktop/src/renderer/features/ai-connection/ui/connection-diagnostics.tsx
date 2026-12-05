@@ -1,0 +1,110 @@
+import type { CodexDiagnosis, contract } from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
+import type { ContractRouterClient } from "@orpc/contract";
+import { useMutation, useQuery } from "@tanstack/react-query";
+
+const messages: Record<CodexDiagnosis["status"], string> = {
+  missingExecutable:
+    "Codex executable not found. Install Codex or choose the installed executable, then recheck.",
+  incompatibleProtocol:
+    "Codex protocol is incompatible. Install or update to a supported Codex release, then recheck.",
+  launchFailed:
+    "Codex could not start. Check the executable and its permissions, or choose another installation.",
+  initializeFailed:
+    "Codex App-server could not initialize. Check your Codex setup and recheck.",
+  processExited:
+    "Codex App-server closed unexpectedly. Recheck the connection.",
+  noSession:
+    "No ChatGPT session. Sign in to Codex with your ChatGPT account, then recheck.",
+  apiKeySession:
+    "Codex is signed in with an API key. Sign in to Codex with your ChatGPT account instead, then recheck.",
+  unsupportedAccount:
+    "Codex is using an unsupported account or provider. Select the ChatGPT account in Codex, then recheck.",
+  sessionExpired:
+    "ChatGPT session expired or was rejected. Sign in again in Codex, then recheck.",
+  accountCheckFailed:
+    "Could not verify the Codex account. Check your network and Codex setup, then recheck.",
+  chatgptSession:
+    "ChatGPT session detected. Image tool availability is not verified.",
+};
+
+interface ConnectionDiagnosticsProps {
+  client: Pick<ContractRouterClient<typeof contract>, "codex">;
+  connectionId: number;
+  chooseExecutable: () => Promise<boolean>;
+}
+
+export function ConnectionDiagnostics({
+  client,
+  connectionId,
+  chooseExecutable,
+}: ConnectionDiagnosticsProps) {
+  const diagnosis = useQuery({
+    queryKey: ["codex-diagnosis", connectionId],
+    queryFn: async ({ signal }) =>
+      await client.codex.diagnose(undefined, { signal }),
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const selection = useMutation({
+    mutationFn: chooseExecutable,
+    onSuccess: async (selected) => {
+      if (selected) {
+        await diagnosis.refetch();
+      }
+    },
+  });
+  const checking = diagnosis.isFetching || selection.isPending;
+  const result = diagnosis.data;
+
+  let message = "Checking Codex…";
+  if (diagnosis.isError) {
+    message = "Core diagnostic unavailable. Recheck the connection.";
+  } else if (!checking && result) {
+    message = messages[result.status];
+  }
+
+  return (
+    <section aria-labelledby="ai-connection-heading" className="space-y-3">
+      <h2 id="ai-connection-heading" className="text-xl font-semibold">
+        AI Connection
+      </h2>
+      <div className="rounded-card bg-workbench-surface-quiet shadow-panel space-y-3 p-4">
+        <output className="block">{message}</output>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+          <dt>Codex executable</dt>
+          <dd
+            className="truncate font-mono"
+            title={result?.executable ?? undefined}
+          >
+            {result?.executable ?? "—"}
+          </dd>
+          <dt>CLI version</dt>
+          <dd className="font-mono">{result?.version ?? "—"}</dd>
+        </dl>
+        {selection.isError && (
+          <p role="alert">Could not open the file chooser. Try again.</p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={checking}
+            onClick={() => {
+              selection.mutate();
+            }}
+            variant="secondary"
+          >
+            Choose Codex executable
+          </Button>
+          <Button
+            disabled={checking}
+            onClick={() => {
+              void diagnosis.refetch();
+            }}
+          >
+            Recheck
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}

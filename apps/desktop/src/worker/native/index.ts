@@ -1,7 +1,9 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
-const isCallable = (value: unknown): value is () => unknown =>
+import { codexDiagnosisSchema } from "@gameartcraft/contracts";
+
+const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
   typeof value === "function";
 
 export const loadCore = (directory: string) => {
@@ -19,11 +21,13 @@ export const loadCore = (directory: string) => {
     typeof addon !== "object" ||
     addon === null ||
     !("coreVersion" in addon) ||
-    !isCallable(addon.coreVersion)
+    !isCallable(addon.coreVersion) ||
+    !("diagnoseCodex" in addon) ||
+    !isCallable(addon.diagnoseCodex)
   ) {
     throw new Error("Invalid core addon");
   }
-  const { coreVersion } = addon;
+  const { coreVersion, diagnoseCodex } = addon;
   const version = (): string => {
     const result: unknown = coreVersion();
     if (typeof result !== "string") {
@@ -31,5 +35,14 @@ export const loadCore = (directory: string) => {
     }
     return result;
   };
-  return { coreVersion: version };
+  return {
+    coreVersion: version,
+    async diagnoseCodex(executable: string | undefined) {
+      const result: unknown = await diagnoseCodex(executable);
+      if (typeof result !== "string") {
+        throw new TypeError("Invalid Codex diagnostic result");
+      }
+      return codexDiagnosisSchema.parse(JSON.parse(result));
+    },
+  };
 };

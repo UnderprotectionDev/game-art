@@ -23,6 +23,16 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [AI Connectio
 
 Öneri: tarif ve referans alanı ile üretim ayarları, kaynak ve yerel hazırlık kontrol grupları. Kullanıcı işe gidecek girdileri Generate öncesinde görür.
 
+**Üretim şekli (Paper önerisi, 00 Shell · Generate active):** formun en üstünde tek seçimli `Start from` kontrolü: **Text only** · **From reference** · **AI edit**. Seçim, gönderilecek girdileri ve sonucun kimliğini belirler; altındaki tek satır sonucu söyler.
+
+| Şekil | Zorunlu girdi | Sonuç | Giriş yolu |
+| --- | --- | --- | --- |
+| Text only | Prompt | Yeni Asset adayı | Generate sekmesi |
+| From reference | Prompt + tek onaylı Revision | Yeni, bağımsız Asset (ör. alternate pose); referans değişmez | Generate veya Asset Detail › Use as reference |
+| AI edit | Prompt + kaynak Revision (salt okunur) | Aynı Asset için yeni Revision adayı (04.2) | Generate veya Asset Detail › AI edit |
+
+Background (saydamlık), Art type, Target Size, Style Profile ve Palette Lock üretim şekli değildir; üç şeklin ortak çıktı ayarlarıdır. Text only seçiliyken referans satırı gizlenir; From reference/AI edit'te referans seçilmeden Generate devre dışıdır. Kontrol edilemeyen sağlayıcı ayarları (quality, AI seed, mask, exact source size) formda değil, "Before you spend" özetinin altında bilgi satırıdır.
+
 | Alan | Kontrol / anlam |
 | --- | --- |
 | Prompt | Serbest tarif: şövalye, yaratık, NPC, eşya, sandık; zorunlu ayrı kategori seçimi yok |

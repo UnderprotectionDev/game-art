@@ -9,6 +9,27 @@ Ortak: [DS](../design-system.md) · [Durumlar](10-shared-dialogs-and-states.md).
 | 00.1 · Project shell | Yerel proje kimliği, çalışma alanı, navigasyon |
 | 00.2 · Editor shell | Görsel odaklı geniş viewport, araçlar ve inspector |
 | 00.3 · Independent availability | AI, yerel sahiplik ve worker durumları |
+| 00.4 · Subject workspace (MVP 2 genişleme) | Character Card gibi konu kayıtlarının aynı kabukta açılma sözleşmesi |
+
+## Kabuk katman modeli
+
+Öneri (Paper'da çizildi, kullanıcı onayı bekliyor). Kabuk üç derinlik katmanından oluşur; her katman aynı dört bölgeyi (üst bar, sol sidebar, içerik, sağ inspector) farklı içerikle doldurur. Yeni bir domain kavramı yeni navigasyon sekmesi açmaz, bu katmanlardan birine yerleşir.
+
+| Katman | Nasıl açılır | Üst bar | Sol sidebar | İçerik | Inspector |
+| --- | --- | --- | --- | --- | --- |
+| 1 · Project | Sekme: Library, Generate, Jobs, Art Direction | Proje kimliği, 4 sekme, arama, Import PNG | Aktif sekmenin kendi gezinmesi (Library: tag + quick filter; Jobs: filtre; Art Direction: profil/palet) | Koleksiyon veya form | Seçili öğe özeti ve birincil eylem |
+| 2 · Subject (MVP 2) | Library'de bir Character Card'a çift tık / Open | Değişmez; Library sekmesi aktif kalır | Library sidebar'ının yerini konu ana hattı alır: `‹ All Assets` geri, konu kimliği, bölümler (Overview, Views, Animations, Portraits, Equipment) ve sayıları | Seçili bölüm; başlıkta bölüme özgü eylemler | Seçili yön/klip/asset; onay durumu ve eylemler |
+| 3 · Item | Bir Candidate, Revision, yön görünümü veya klipten Edit | Değişmez; geri bağlamı (`‹ Knight · Views`) | Araçlar (06) | Canvas; klip için alt timeline bandı (MVP 2, 23) | Aktif araç kontrolleri |
+
+Kurallar:
+
+- Üst bar, durum çubuğu ve 4 sekme hiçbir katmanda değişmez; kullanıcı her zaman projeyi, Jobs ve AI durumunu görür. Kabuk breadcrumb'ı katmanı söyler: `Library › Characters › Knight › Views`.
+- Konu katmanı bir "sayfa" değil Library'nin derinleşmesidir; `Esc` / `‹ All Assets` bir üst katmana döner, seçim ve kaydırma korunur.
+- Üretim her zaman tek Generate composer'dan geçer. Konu katmanındaki "New animation", "Generate missing views" gibi eylemler Generate'i o konu ve bölüm bağlamıyla (referans, hedef ölçü, yön) önceden doldurulmuş açar; sonuçlar yine Jobs › Review'a düşer. Konu sayfasında ikinci bir üretim formu yoktur.
+- Onay birimi tekil görsel/klip kalır: yön bazında onay (32, 33) Review'da yön kartlarıyla yapılır; konu sayfası yalnız durumu gösterir ve yalnız reddedilen yönün yenilenmesini başlatır.
+- Character Card tek bir birleşik Asset değildir (31). Konu sayfasındaki her hücre kendi Asset/Revision kimliğini gösterir; Export bölüm veya öğe bazındadır (ör. sekiz yön → tek `SpriteFrames`, 33).
+
+**MVP 1'de:** Character Card, yön görünümleri ve klipler yoktur. Şövalye A-01 tekil bir Asset'tir; `characters` bir tag'dir. Bir karakter seçildiğinde 1. katman Library inspector'ı açılır (08). 2. katman kabukta yer ayırmaz, MVP 1 kodu bunun için boş yüzey veya devre dışı menü göstermez.
 
 ## 00.1 · Project shell
 
@@ -77,5 +98,27 @@ AI durumu [02](02-ai-connection.md) ve limit [05.4](05-jobs-and-candidate-review
 - Uygunluk matrisi ve 01.2/10.4/02.3/05.4 instance’ları; AI bağlıyken de yerel engel olabilir.
 
 **İlgili ticket’lar:** [03.02](../../../specs/1-mvp/03-codex-connection/tickets/02-sign-in-with-chatgpt.md) · [04.02](../../../specs/1-mvp/04-projects/tickets/02-enforce-single-writer-ownership.md) · [05.01](../../../specs/1-mvp/05-generation-jobs/tickets/01-track-queue-and-candidate-slot-progress.md) · [21.02](../../../specs/1-mvp/21-offline-local-work/tickets/02-identify-ai-operations-that-require-a-connection.md)
+
+## 00.4 · Subject workspace (MVP 2 genişleme sözleşmesi)
+
+MVP 1 kapsamında uygulanmaz. Bu bölüm, MVP 2 konu yüzeylerinin MVP 1 kabuğunu bozmadan nereye oturacağını sabitlemek için çizilir; [tasarım haritasındaki](../../README.md) "tam harita erken MVP 2 özelliği ekleme gerekçesi değildir" kuralı geçerlidir.
+
+**Artboard’lar**
+
+- [ ] `00.4 · Subject · Character · Views · 1440` — sekiz yön; onaylı, Review'da bekleyen, reddedilen ve eksik yön durumları.
+- [ ] `00.4 · Subject · Character · Animations · 1440` — klip × yön matrisi, seçili klip inspector'da oynatılır.
+
+### İçerik ve eylemler
+
+- **Başlık:** konu adı ve kimliği, kamera açısı (bakış yönünden ayrı, 32), ortak Target Size ve Palette. Eylemler bölüme göre: Views → `Generate missing views`, Animations → `New animation`; ikisi de Generate'i bağlamla açar. Export seçili bölüm/öğeden.
+- **Views:** sekiz yön pusula düzeninde (N üstte, S altta); her hücre gerçek ölçü önizlemesi, Asset/Revision kimliği ve durum: Approved, In review (Jobs bağlantısı), Rejected (`Regenerate this view`), Missing. Asimetrik ekipman (kalkan hangi kolda) ve ayna çevirmesinin garanti olmadığı uyarısı hücre durumunda görünür.
+- **Animations:** her klip bir satır: ad, kare sayısı, süre/fps, yön kapsamı ve sekiz yön küçük önizlemesi. Satır seçilince inspector klibi seçili yönde oynatır, kare şeridini ve yön durumlarını gösterir; eylemler `Open in clip editor` (3. katman, 23), `Regenerate rejected direction`, `Export SpriteFrames`.
+- **Overview / Portraits / Equipment:** aynı ızgara bileşeniyle bağlı Asset'leri gösterir; yeni poz veya renk varyantı ayrı Asset olarak eklenir (GLOSSARY: Asset, Variant).
+
+### Durumlar
+
+- Yön/klip Review'da beklerken hücre kilitli değil, yalnız "In review" rozetli; AI bağlı değilken yeniden üretim eylemleri 00.3 matrisine göre devre dışı ve nedenli.
+
+**İlgili spec'ler (MVP 2):** [22](../../../specs/2-mvp-2/22-animation-generation/spec.md) · [23](../../../specs/2-mvp-2/23-clip-editing/spec.md) · [31](../../../specs/2-mvp-2/31-character-card/spec.md) · [32](../../../specs/2-mvp-2/32-direction-views/spec.md) · [33](../../../specs/2-mvp-2/33-multi-direction/spec.md)
 
 **Spec:** [03](../../../specs/1-mvp/03-codex-connection/spec.md) · [04](../../../specs/1-mvp/04-projects/spec.md) · [05](../../../specs/1-mvp/05-generation-jobs/spec.md) · [21](../../../specs/1-mvp/21-offline-local-work/spec.md) · [teknoloji yığını](../../../tech-stack.md).

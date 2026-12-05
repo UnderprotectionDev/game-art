@@ -73,6 +73,13 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
     },
   });
   const pending = create.isPending || open.isPending || chooser.isPending;
+  const createBlocked =
+    create.error instanceof ORPCError &&
+    create.error.code === "OWNERSHIP_BLOCKED";
+  const openBlocked =
+    open.error instanceof ORPCError && open.error.code === "OWNERSHIP_BLOCKED";
+  const createLabel = createBlocked ? "Retry" : "Create Project";
+  const openLabel = openBlocked ? "Retry" : "Open Project";
   return (
     <form
       className="flex flex-col gap-4"
@@ -114,7 +121,9 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
                 chooser.mutate();
               }}
             >
-              Choose folder
+              {createBlocked || openBlocked
+                ? "Choose another folder"
+                : "Choose folder"}
             </Button>
           </div>
         )}
@@ -141,7 +150,7 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
                   .success
               }
             >
-              {create.isPending ? "Creating project…" : "Create Project"}
+              {create.isPending ? "Creating project…" : createLabel}
             </Button>
             <Button
               type="button"
@@ -152,7 +161,7 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
                 open.mutate();
               }}
             >
-              {open.isPending ? "Opening project…" : "Open Project"}
+              {open.isPending ? "Opening project…" : openLabel}
             </Button>
           </div>
         )}

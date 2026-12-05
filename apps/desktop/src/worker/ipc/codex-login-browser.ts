@@ -26,6 +26,8 @@ export async function openCodexLoginBrowser(authUrl: string): Promise<boolean> {
     const sendToMain = process.parentPort.postMessage.bind(process.parentPort);
     sendToMain({ type: "codex:open-login", id, authUrl });
     return await promise;
+  } catch {
+    return false;
   } finally {
     clearTimeout(timer);
     process.parentPort.removeListener("message", listener);

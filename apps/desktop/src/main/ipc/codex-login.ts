@@ -38,11 +38,15 @@ export function installCodexLoginBrowser(worker: UtilityProcess) {
     } catch {
       // Never report a raw URL or OS error containing the login state.
     }
-    if (worker.pid !== undefined) {
-      worker.postMessage(
-        { type: "codex:login-browser-result", id: message.id, opened },
-        []
-      );
+    try {
+      if (worker.pid !== undefined) {
+        worker.postMessage(
+          { type: "codex:login-browser-result", id: message.id, opened },
+          []
+        );
+      }
+    } catch {
+      // Worker exit is handled by the existing worker recovery flow.
     }
   };
   worker.on("message", (message: unknown) => {

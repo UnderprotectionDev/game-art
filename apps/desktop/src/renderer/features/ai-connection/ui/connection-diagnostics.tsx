@@ -185,6 +185,7 @@ export function ConnectionDiagnostics({
             disabled={checking}
             onClick={() => {
               void diagnosis.refetch();
+              void login.refreshStatus();
             }}
           >
             Recheck

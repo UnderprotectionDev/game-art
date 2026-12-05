@@ -30,7 +30,7 @@ read -r line
 case "$line" in
   *'"method":"account/login/start"'*)
     if [ -f "$0.reject-url" ]; then
-      echo '{"id":3,"result":{"type":"chatgpt","loginId":"fixture","authUrl":"https://auth.openai.com.evil.invalid/oauth/authorize?state=fixture"}}'
+      echo '{"id":3,"result":{"type":"chatgpt","loginId":"fixture","authUrl":"https://auth.openai.com/oauth/authorize?state=fixture#unexpected-fragment"}}'
       read -r line
       echo '{"id":4,"result":{"status":"canceled"}}'
       exit
@@ -94,9 +94,12 @@ test("native browser sign-in is user initiated, restricted and rechecked", async
     await expect(signIn).toBeEnabled();
     expect(existsSync(opened)).toBeFalsy();
     await signIn.click();
-    await expect(page.getByText(/Sign-in did not complete/u)).toBeVisible();
+    await expect(
+      page.getByText(/Could not start browser sign-in/u)
+    ).toBeVisible();
     expect(existsSync(opened)).toBeFalsy();
     unlinkSync(`${binary}.reject-url`);
+    await expect(signIn).toBeEnabled();
     await signIn.focus();
     await signIn.press("Enter");
     await expect(

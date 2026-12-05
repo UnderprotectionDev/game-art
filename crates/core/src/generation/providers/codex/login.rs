@@ -73,6 +73,11 @@ impl Login {
                     .build()
                     .map(|runtime| runtime.block_on(run(selected, cancellation, ready.clone())))
                     .unwrap_or(LoginStatus::Failed);
+                tracing::info!(
+                    login_attempt_id = %uuid::Uuid::new_v4(),
+                    status = ?result,
+                    "Codex login finished"
+                );
                 shared.lock().unwrap().status = result;
             })
             .is_err()

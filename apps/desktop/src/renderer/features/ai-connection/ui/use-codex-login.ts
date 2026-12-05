@@ -59,5 +59,12 @@ export function useCodexLogin(
     message =
       "Sign-in did not complete with a verified ChatGPT account. Recheck and try again.";
   }
-  return { status, pending, message, start, cancel };
+  return {
+    status,
+    pending,
+    message,
+    start,
+    cancel,
+    refreshStatus: login.refetch,
+  };
 }

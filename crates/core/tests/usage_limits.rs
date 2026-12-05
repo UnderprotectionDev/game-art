@@ -285,7 +285,11 @@ fn retry_is_blocked_until_explicit_continuation_without_replaying_failed_attempt
         attempt_id: saved[0].slots[0].attempts[0].id,
     };
     *provider.quota.lock().unwrap() = Some(RateLimitReading::Exhausted { resets_at: None });
-    jobs.recheck_usage_limit(provider.as_ref()).unwrap();
+    // Accepted while the cached gate is open; worker preflight sees the
+    // freshly exhausted quota before another provider request is made.
+    jobs.retry(&projects, retry, provider.clone()).unwrap();
+    wait_for(|| jobs.usage_limit() == UsageLimitStatus::Blocked { resets_at: None });
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
     assert_eq!(
         jobs.retry(&projects, retry, provider.clone()),
         Err(JobError::UsageLimitReached)

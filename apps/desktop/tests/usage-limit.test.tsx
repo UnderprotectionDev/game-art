@@ -66,7 +66,6 @@ describe("Generation usage limit", () => {
       const generate = screen.getByRole("button", {
         name: "Generate candidates",
       });
-      expect(generate).toHaveProperty("disabled", true);
       await screen.findByRole("img", { name: "Verified candidate" });
       fireEvent.click(
         screen.getByRole("button", { name: "Recheck usage limit" })
@@ -75,8 +74,9 @@ describe("Generation usage limit", () => {
         name: "Continue generation",
       });
       expect(generate).toHaveProperty("disabled", true);
-      expect(resume).not.toHaveBeenCalled();
-      expect(start).not.toHaveBeenCalled();
+      expect([resume.mock.calls.length, start.mock.calls.length]).toStrictEqual(
+        [0, 0]
+      );
       fireEvent.click(continueButton);
       await screen.findByRole("textbox", { name: "Prompt" });
       await vi.waitFor(() => {

@@ -181,9 +181,39 @@ impl GenerationProvider for CodexProvider {
                     .await
                     .ok();
                 let state = self.connection.state.lock().unwrap();
-                response
+                if !state
+                    .diagnosis
                     .as_ref()
-                    .and_then(|value| rate_limits::read(value, state.image_limit_id.as_deref()))
+                    .is_some_and(|diagnosis| diagnosis.diagnostic_id == self.diagnostic_id)
+                {
+                    None
+                } else {
+                    let queue = server.generation_notifications.as_ref().unwrap();
+                    if queue
+                        .iter()
+                        .any(|message| message["method"] == "account/updated")
+                    {
+                        None
+                    } else {
+                        // A sparse exhausted update received during the read
+                        // is positive evidence, even if the response omits it.
+                        let observed = queue
+                            .iter()
+                            .rev()
+                            .filter(|message| message["method"] == "account/rateLimits/updated")
+                            .find_map(|message| {
+                                rate_limits::update(
+                                    &message["params"],
+                                    state.image_limit_id.as_deref(),
+                                )
+                            });
+                        observed.or_else(|| {
+                            response.as_ref().and_then(|value| {
+                                rate_limits::read(value, state.image_limit_id.as_deref())
+                            })
+                        })
+                    }
+                }
             } else {
                 None
             };

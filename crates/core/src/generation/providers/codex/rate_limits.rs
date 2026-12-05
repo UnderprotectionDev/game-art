@@ -44,20 +44,25 @@ pub(super) fn update(params: &Value, image_limit_id: Option<&str>) -> Option<Rat
 fn snapshot(value: &Value, sparse: bool) -> Option<RateLimitReading> {
     let mut exhausted = Vec::new();
     let mut valid_window = false;
+    let mut malformed_window = false;
     for field in ["primary", "secondary"] {
         let window = &value[field];
         if window.is_null() {
             continue;
         }
-        let percent = window["usedPercent"]
+        let Some(percent) = window["usedPercent"]
             .as_i64()
-            .filter(|percent| *percent >= 0)?;
+            .filter(|percent| *percent >= 0)
+        else {
+            malformed_window = true;
+            continue;
+        };
         valid_window = true;
         if percent >= 100 {
             exhausted.push(reset(window));
         }
     }
-    if matches!(
+    if (matches!(
         value["rateLimitReachedType"].as_str(),
         Some(
             "rate_limit_reached"
@@ -66,11 +71,10 @@ fn snapshot(value: &Value, sparse: bool) -> Option<RateLimitReading> {
                 | "workspace_owner_usage_limit_reached"
                 | "workspace_member_usage_limit_reached"
         )
-    ) || value["spendControlReached"] == true
+    ) || value["spendControlReached"] == true)
+        && exhausted.is_empty()
     {
-        if exhausted.is_empty() {
-            exhausted.push(reset(&value["individualLimit"]));
-        }
+        exhausted.push(reset(&value["individualLimit"]));
     }
     if !exhausted.is_empty() {
         return Some(RateLimitReading::Exhausted {
@@ -81,6 +85,7 @@ fn snapshot(value: &Value, sparse: bool) -> Option<RateLimitReading> {
         });
     }
     (!sparse
+        && !malformed_window
         && valid_window
         && value["rateLimitReachedType"].is_null()
         && value["spendControlReached"] != true)

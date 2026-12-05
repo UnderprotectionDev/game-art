@@ -70,9 +70,33 @@ describe("AI Connection diagnostics", () => {
       screen.findByText(/ChatGPT session detected/u)
     ).resolves.toBeTruthy();
     expect(chooseExecutable).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Connection details" }));
     expect(screen.getByText("0.174.0")).toBeTruthy();
     expect(
       screen.getByText(/Image tool availability is not verified/u)
+    ).toBeTruthy();
+  });
+
+  it("keeps successful connections simple and exposes technical controls on demand", async () => {
+    renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: false,
+      capabilityCheckFailed: false,
+      status: "chatgptSession",
+      executable: "/fixture/codex",
+      version: "0.174.0",
+      imageGenerationCapability: true,
+      imageToolStatus: "unknown",
+    });
+    await screen.findByText(/ChatGPT session detected/u);
+    expect(
+      screen.queryByRole("button", { name: "Choose Codex executable" })
+    ).toBeNull();
+    expect(screen.queryByText("/fixture/codex")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Connection details" }));
+    expect(screen.getByText("/fixture/codex")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Choose Codex executable" })
     ).toBeTruthy();
   });
 

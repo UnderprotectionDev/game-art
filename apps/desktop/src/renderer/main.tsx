@@ -1,5 +1,7 @@
 import type { contract } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import { Card, CardContent } from "@gameartcraft/ui/components/card";
+import { Spinner } from "@gameartcraft/ui/components/spinner";
 import type { ContractRouterClient } from "@orpc/contract";
 import {
   QueryClient,
@@ -44,33 +46,44 @@ function App() {
     message = "Core unavailable";
   }
   return (
-    <main className="mx-auto max-w-lg space-y-4 p-8">
-      <h1 className="text-2xl font-semibold">GameArtCraft</h1>
-      <p>Desktop Walking Skeleton</p>
-      <output className="block">
-        {version ? (
-          <>
-            <span className="block">Application: {version.appVersion}</span>
-            <span className="block">Core: {version.coreVersion}</span>
-          </>
-        ) : (
-          message
+    <main className="bg-workbench-background text-workbench-text flex min-h-screen flex-col">
+      <header className="border-workbench-divider flex items-center justify-between gap-2 border-b px-6 py-3">
+        <p className="text-subhead font-semibold">GameArtCraft</p>
+        {version && (
+          <div className="text-caption text-workbench-muted-text flex flex-wrap gap-x-3 gap-y-1 font-mono">
+            <span>Application: {version.appVersion}</span>
+            <span>Core: {version.coreVersion}</span>
+          </div>
         )}
-      </output>
-      <Button
-        onClick={() => {
-          window.postMessage("core:connect", "*");
-        }}
-      >
-        Refresh version
-      </Button>
-      {connection && (
-        <ConnectionDiagnostics
-          client={connection.client}
-          connectionId={connection.id}
-          chooseExecutable={chooseCodexExecutable}
-        />
-      )}
+      </header>
+      <div className="mx-auto w-full max-w-[620px] flex-1 px-6 py-6">
+        {!version && (
+          <Card className="mb-3">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3">
+              <output className="flex items-center gap-2">
+                {!isError && <Spinner aria-hidden="true" />}
+                {message}
+              </output>
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => {
+                  window.postMessage("core:connect", "*");
+                }}
+              >
+                Retry connection
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+        {connection && (
+          <ConnectionDiagnostics
+            client={connection.client}
+            connectionId={connection.id}
+            chooseExecutable={chooseCodexExecutable}
+          />
+        )}
+      </div>
     </main>
   );
 }

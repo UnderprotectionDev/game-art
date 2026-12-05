@@ -62,6 +62,7 @@ test("compiled Electron round trip and worker recovery", async () => {
     await expect(
       page.getByText("No ChatGPT session.", { exact: false })
     ).toBeVisible();
+    await page.getByRole("button", { name: "Connection details" }).click();
     await expect(page.getByText(installed)).toBeVisible();
     await expect(page.getByText("0.174.0", { exact: true })).toBeVisible();
     // The OS file dialog is the system boundary. The renderer sends no path.
@@ -205,6 +206,7 @@ test("development renderer origin connects automatically", async () => {
       await expect(
         page.getByText("No ChatGPT session.", { exact: false })
       ).toBeVisible();
+      await page.getByRole("button", { name: "Connection details" }).click();
       const selected = resolve(fixtures, "selected-codex");
       writeFileSync(selected, fixture('{"type":"apiKey"}'), { mode: 0o755 });
       await desktopApp.evaluate(({ dialog }, executable) => {

@@ -1,5 +1,20 @@
 import type { CodexDiagnosis, contract } from "@gameartcraft/contracts";
+import { Badge } from "@gameartcraft/ui/components/badge";
 import { Button } from "@gameartcraft/ui/components/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@gameartcraft/ui/components/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@gameartcraft/ui/components/collapsible";
+import { Spinner } from "@gameartcraft/ui/components/spinner";
 import type { ContractRouterClient } from "@orpc/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
@@ -60,6 +75,170 @@ function imageToolLabel(checked: CodexDiagnosis | undefined) {
     return "Not checked. Recheck the connection before generation.";
   }
   return imageToolMessages[checked.imageToolStatus];
+}
+
+function needsExecutable(status: CodexDiagnosis["status"] | undefined) {
+  return (
+    status === "missingExecutable" ||
+    status === "launchFailed" ||
+    status === "incompatibleProtocol"
+  );
+}
+
+function SessionBadge({
+  checking,
+  checked,
+}: {
+  checking: boolean;
+  checked: CodexDiagnosis | undefined;
+}) {
+  if (checking) {
+    return (
+      <Badge variant="processing">
+        <Spinner aria-hidden="true" /> Checking
+      </Badge>
+    );
+  }
+  if (checked?.status === "chatgptSession") {
+    return (
+      <Badge className="bg-workbench-success/14 text-workbench-success">
+        Signed in
+      </Badge>
+    );
+  }
+  return <Badge variant="warning">Needs attention</Badge>;
+}
+
+function ConnectionDetails({
+  result,
+  checking,
+  offerExecutable,
+  choose,
+}: {
+  result: CodexDiagnosis | undefined;
+  checking: boolean;
+  offerExecutable: boolean;
+  choose: () => void;
+}) {
+  return (
+    <Collapsible className="rounded-card bg-workbench-surface-quiet shadow-panel">
+      <CollapsibleTrigger
+        render={
+          <Button
+            variant="ghost"
+            className="group w-full justify-between px-4"
+          />
+        }
+      >
+        Connection details
+        <span
+          aria-hidden="true"
+          className="text-workbench-muted-text group-aria-expanded:rotate-180"
+        >
+          ⌄
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-3 px-4 pb-4">
+        <dl className="text-label grid gap-2">
+          <div>
+            <dt className="text-workbench-muted-text">Codex executable</dt>
+            <dd
+              className="font-mono break-all select-text"
+              title={result?.executable ?? undefined}
+            >
+              {result?.executable ?? "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-workbench-muted-text">CLI version</dt>
+            <dd className="font-mono">{result?.version ?? "—"}</dd>
+          </div>
+          {result && (
+            <div>
+              <dt className="text-workbench-muted-text">Diagnostic ID</dt>
+              <dd className="font-mono break-all select-text">
+                {result.diagnosticId}
+              </dd>
+            </div>
+          )}
+        </dl>
+        {!offerExecutable && (
+          <Button
+            variant="secondary"
+            size="compact"
+            disabled={checking}
+            onClick={choose}
+          >
+            Choose Codex executable
+          </Button>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+const imageToolBadges = {
+  unavailable: { variant: "blocked", label: "Unavailable" },
+  unknown: { variant: "warning", label: "Not verified" },
+  verified: { variant: "outline", label: "Verified in a turn" },
+} as const;
+
+function ImageCapabilityCard({
+  checked,
+}: {
+  checked: CodexDiagnosis | undefined;
+}) {
+  const toolBadge =
+    checked?.status === "chatgptSession" && !checked.capabilityCheckFailed
+      ? imageToolBadges[checked.imageToolStatus]
+      : undefined;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Image generation</h2>
+        </CardTitle>
+        <CardDescription>
+          Provider capability and tool verification are separate.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <dl className="text-data space-y-3">
+          <div className="border-workbench-divider flex flex-wrap items-start justify-between gap-2 border-b pb-3">
+            <dt className="text-workbench-muted-text">
+              General image capability
+            </dt>
+            <dd className="min-w-0">
+              {checked?.capabilityCheckFailed === true ? (
+                <span className="text-workbench-warning text-label">
+                  {capabilityLabel(checked)}
+                </span>
+              ) : (
+                <Badge
+                  variant={
+                    checked?.imageGenerationCapability === false
+                      ? "warning"
+                      : "outline"
+                  }
+                >
+                  {capabilityLabel(checked)}
+                </Badge>
+              )}
+            </dd>
+          </div>
+          <div className="space-y-1">
+            <dt className="flex flex-wrap items-center gap-2">
+              <span className="text-workbench-muted-text">Image tool</span>
+              {toolBadge && (
+                <Badge variant={toolBadge.variant}>{toolBadge.label}</Badge>
+              )}
+            </dt>
+            <dd className="text-label leading-5">{imageToolLabel(checked)}</dd>
+          </div>
+        </dl>
+      </CardContent>
+    </Card>
+  );
 }
 
 interface ConnectionDiagnosticsProps {
@@ -140,62 +319,87 @@ export function ConnectionDiagnostics({
     message = messages[checked.status];
   }
 
+  const offerExecutable = needsExecutable(result?.status);
+  const choose = () => {
+    selection.mutate();
+  };
+  const recheck = () => {
+    void diagnosis.refetch();
+    void login.refreshStatus();
+  };
+
   return (
     <section aria-labelledby="ai-connection-heading" className="space-y-3">
-      <h2 id="ai-connection-heading" className="text-xl font-semibold">
-        AI Connection
-      </h2>
-      <div className="rounded-card bg-workbench-surface-quiet shadow-panel space-y-3 p-4">
-        <output className="block" title={checked?.diagnosticId}>
-          {message}
-        </output>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-          <dt>Codex executable</dt>
-          <dd
-            className="truncate font-mono"
-            title={result?.executable ?? undefined}
+      <header className="space-y-1">
+        <h1
+          id="ai-connection-heading"
+          className="text-heading leading-10 font-semibold"
+        >
+          AI Connection
+        </h1>
+        <p className="text-body text-workbench-muted-text leading-6">
+          Connect your existing ChatGPT account through Codex.
+        </p>
+      </header>
+      <Card>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>
+            <h2>Codex session</h2>
+          </CardTitle>
+          <SessionBadge checking={checking} checked={checked} />
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <output
+            className="text-body block leading-6"
+            title={checked?.diagnosticId}
           >
-            {result?.executable ?? "—"}
-          </dd>
-          <dt>CLI version</dt>
-          <dd className="font-mono">{result?.version ?? "—"}</dd>
-          <dt>General image capability</dt>
-          <dd>{capabilityLabel(checked)}</dd>
-          <dt>Image tool</dt>
-          <dd>{imageToolLabel(checked)}</dd>
-        </dl>
-        {selection.isError && (
-          <p role="alert">Could not open the file chooser. Try again.</p>
-        )}
-        {login.message !== undefined && (
-          <output className="block">{login.message}</output>
-        )}
-        <div className="flex flex-wrap gap-2">
+            {message}
+          </output>
+          {selection.isError && (
+            <p role="alert" className="text-workbench-danger-soft text-label">
+              Could not open the file chooser. Try again.
+            </p>
+          )}
+          {login.message !== undefined && (
+            <output className="text-label text-workbench-muted-text block">
+              {login.message}
+            </output>
+          )}
+        </CardContent>
+        <CardFooter className="flex-wrap gap-2">
           <SignInActions
             login={login}
             canSignIn={canSignIn}
             checking={checking}
           />
+          {offerExecutable && (
+            <Button disabled={checking} onClick={choose}>
+              Choose Codex executable
+            </Button>
+          )}
           <Button
             disabled={checking}
-            onClick={() => {
-              selection.mutate();
-            }}
-            variant="secondary"
-          >
-            Choose Codex executable
-          </Button>
-          <Button
-            disabled={checking}
-            onClick={() => {
-              void diagnosis.refetch();
-              void login.refreshStatus();
-            }}
+            onClick={recheck}
+            size="compact"
+            variant={
+              canSignIn ||
+              offerExecutable ||
+              checked?.status === "chatgptSession"
+                ? "secondary"
+                : "default"
+            }
           >
             Recheck
           </Button>
-        </div>
-      </div>
+        </CardFooter>
+      </Card>
+      <ImageCapabilityCard checked={checked} />
+      <ConnectionDetails
+        result={result}
+        checking={checking}
+        offerExecutable={offerExecutable}
+        choose={choose}
+      />
     </section>
   );
 }

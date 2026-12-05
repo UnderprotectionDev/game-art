@@ -56,6 +56,17 @@ test("diagnosis distinguishes general image capability from tool verification", 
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Choose Codex executable" })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Connection details" })
+    ).toBeVisible();
+    if (process.env.PACKAGED_SMOKE === "1") {
+      await page.screenshot({
+        path: test.info().outputPath("ai-connection.png"),
+      });
+    }
     writeFileSync(installed, fixture(false), { mode: 0o755 });
     await page.getByRole("button", { name: "Recheck" }).click();
     await expect(page.getByText("Unsupported", { exact: true })).toBeVisible();

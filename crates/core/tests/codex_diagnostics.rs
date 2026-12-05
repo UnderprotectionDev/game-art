@@ -1,6 +1,8 @@
 #![cfg(unix)]
 
-use gameartcraft_core::generation::providers::codex::{DiagnosisStatus, diagnose};
+use gameartcraft_core::generation::providers::codex::{
+    DiagnosisStatus, ImageToolStatus, ImageToolTurnOutcome, diagnose,
+};
 use std::path::Path;
 use tempfile::tempdir;
 
@@ -41,6 +43,8 @@ read -r line
     assert_eq!(result.status, DiagnosisStatus::ChatgptSession);
     assert_eq!(result.executable.as_deref(), Some(binary.as_path()));
     assert_eq!(result.version.as_deref(), Some("0.174.0"));
+    assert_eq!(result.image_generation_capability, Some(true));
+    assert_eq!(result.image_tool_status, ImageToolStatus::Unknown);
 }
 
 fn fake_server(
@@ -80,6 +84,73 @@ if read -r line; then touch "$0.unexpected"; exit 47; fi
 const INIT: &str = r#"{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"codex-cli/0.174.0"}}"#;
 const CHATGPT: &str = r#"{"id":2,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","email":"fixture@example.invalid","planType":"pro"}}}"#;
 const CAPABILITIES: &str = r#"{"id":3,"result":{"imageGeneration":true,"webSearch":true}}"#;
+
+#[tokio::test]
+async fn provider_without_image_generation_is_unavailable() {
+    let folder = tempdir().unwrap();
+    let binary = fake_server(
+        folder.path(),
+        INIT,
+        CHATGPT,
+        r#"{"id":3,"result":{"imageGeneration":false,"webSearch":true}}"#,
+    );
+    let result = diagnose(Some(&binary)).await;
+    assert_eq!(result.status, DiagnosisStatus::ChatgptSession);
+    let snapshot = serde_json::to_value(result).unwrap();
+    assert_eq!(snapshot["imageGenerationCapability"], false);
+    assert_eq!(snapshot["imageToolStatus"], "unavailable");
+}
+
+#[tokio::test]
+async fn observed_turn_outcomes_update_the_connection_without_equating_tool_use_and_job_success() {
+    let folder = tempdir().unwrap();
+    let binary = fake_server(folder.path(), INIT, CHATGPT, CAPABILITIES);
+    let mut result = diagnose(Some(&binary)).await;
+    // The first job may fail for reasons that establish nothing about the tool.
+    result.observe_image_tool_turn(ImageToolTurnOutcome::Inconclusive);
+    assert_eq!(result.image_tool_status, ImageToolStatus::Unknown);
+    // A verified image artifact is positive evidence even if the terminal turn
+    // fails later. The job owner determines terminal success independently.
+    result.observe_image_tool_turn(ImageToolTurnOutcome::VerifiedImageOutput);
+    assert_eq!(result.image_tool_status, ImageToolStatus::Verified);
+    result.observe_image_tool_turn(ImageToolTurnOutcome::Inconclusive);
+    assert_eq!(result.image_tool_status, ImageToolStatus::Verified);
+    // An explicit tool-disabled outcome overrides earlier evidence.
+    result.observe_image_tool_turn(ImageToolTurnOutcome::ToolUnavailable);
+    assert_eq!(result.image_tool_status, ImageToolStatus::Unavailable);
+    assert_eq!(result.image_generation_capability, Some(true));
+    assert_eq!(
+        diagnose(Some(&binary)).await.image_tool_status,
+        ImageToolStatus::Unknown,
+        "a new diagnosis has no turn evidence from the new session"
+    );
+}
+
+#[tokio::test]
+async fn first_turn_tool_unavailability_overrides_general_capability() {
+    let folder = tempdir().unwrap();
+    let binary = fake_server(folder.path(), INIT, CHATGPT, CAPABILITIES);
+    let mut result = diagnose(Some(&binary)).await;
+    result.observe_image_tool_turn(ImageToolTurnOutcome::ToolUnavailable);
+    assert_eq!(result.status, DiagnosisStatus::ChatgptSession);
+    assert_eq!(result.image_generation_capability, Some(true));
+    assert_eq!(result.image_tool_status, ImageToolStatus::Unavailable);
+}
+
+#[tokio::test]
+async fn unsuccessful_session_check_cannot_be_promoted_by_turn_evidence() {
+    let folder = tempdir().unwrap();
+    let binary = fake_server(
+        folder.path(),
+        INIT,
+        r#"{"id":2,"result":{"account":{"type":"apiKey"},"requiresOpenaiAuth":true}}"#,
+        CAPABILITIES,
+    );
+    let mut result = diagnose(Some(&binary)).await;
+    result.observe_image_tool_turn(ImageToolTurnOutcome::VerifiedImageOutput);
+    assert_eq!(result.status, DiagnosisStatus::ApiKeySession);
+    assert_eq!(result.image_tool_status, ImageToolStatus::Unknown);
+}
 
 #[tokio::test]
 async fn distinguishes_authentication_and_protocol_failures() {
@@ -147,7 +218,19 @@ async fn distinguishes_authentication_and_protocol_failures() {
         (
             INIT,
             CHATGPT,
-            r#"{"id":3,"result":{"imageGeneration":"yes"}}"#,
+            r#"{"id":3,"result":{"webSearch":true}}"#,
+            DiagnosisStatus::IncompatibleProtocol,
+        ),
+        (
+            INIT,
+            CHATGPT,
+            r#"{"id":3,"result":{"imageGeneration":true}}"#,
+            DiagnosisStatus::IncompatibleProtocol,
+        ),
+        (
+            INIT,
+            CHATGPT,
+            r#"{"id":3,"result":{"imageGeneration":"yes","webSearch":true}}"#,
             DiagnosisStatus::IncompatibleProtocol,
         ),
     ] {
@@ -155,6 +238,10 @@ async fn distinguishes_authentication_and_protocol_failures() {
         let binary = fake_server(folder.path(), init, account, caps);
         let result = diagnose(Some(&binary)).await;
         assert_eq!(result.status, expected);
+        assert_eq!(result.image_tool_status, ImageToolStatus::Unknown);
+        if expected == DiagnosisStatus::IncompatibleProtocol {
+            assert_eq!(result.image_generation_capability, None);
+        }
         assert!(!binary.with_extension("unexpected").exists());
         let serialized = serde_json::to_string(&result).unwrap();
         assert!(!serialized.contains("fixture@example.invalid"));

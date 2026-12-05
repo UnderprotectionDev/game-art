@@ -7,7 +7,7 @@
 - [05.01 Track Queue and Candidate Slot Progress](01-track-queue-and-candidate-slot-progress.md) — iş, aday sırası ve gönderim günlüğü.
 - [04.03 Close and Reopen a Project](../../04-projects/tickets/03-close-and-reopen-a-project.md) — tekrar açılabilen proje kayıtları.
 
-**Status:** implemented — 05.02/05.04 integration verified
+**Status:** completed
 
 - [x] Kalıcı günlük yeniden açılışta diskteki sonuçlarla uzlaştırılır; iptal veya kapanış başarılı adayları kaybettirmez.
 - [x] Kullanıcıya gösterilen hata iş günlüğündeki kayıtla aynı kimliği taşır; loglarda oturum anahtarı, varsayılan olarak ham prompt ve görsel içeriği bulunmaz.
@@ -34,5 +34,7 @@
 - Hiç gönderilmemiş iptal edilen Slot'lar yeni Generation Attempt oluşturmadan iptal edilir. Terminal artifact veya journal yazımı başarısız olursa mevcut Job/Slot/Attempt ID'leri kullanıcıya ve loga taşınır; bitmeyen kayıt yeniden gönderilmez. Cancel ile güvenli uzlaştırma denenir; okunamayan/kayıp kayıt tekrar erişilebilir olana kadar eski Candidate kimliği silinmez ve retry açılmaz. Portable terminal kanıtı varsa korunur; kanıt yoksa sonuç belirsiz kalır. Rust entegrasyon ve RTL regresyon testleri bu ayrımı sınar.
 
 - Son entegrasyon doğrulaması (macOS arm64): `bun run verify` geçti (Vitest 81/81, rapor 25/25, Rust workspace 75 geçti, gerçek-provider 2 ignored; generation_jobs 10, job_contract 2, job_recovery 14, usage_limits 6). `bun run package:smoke`, `bun run test:packaged` (9 geçti, dev-only 1 atlandı), `bun run test:electron` (10/10), `bun run knip` ve `bun run workflow:lint` geçti. Hosted CI ve imzalı dağıtım çalıştırılmadı. Gerçek AI, gerçek normal turn timing ve Candidate Approval sırasıyla 06.02/13 kapsamındadır.
+
+**Entegrasyon teslim doğrulaması (macOS arm64, `db83373`):** Review düzeltmeleriyle aynı kod üzerinde `bun run verify`, `bun run package:smoke`, `bun run test:packaged` (9 geçti, 1 dev-only atlandı), `bun run test:electron` (10/10), `bun run knip` ve `bun run workflow:lint` geçti. Hosted CI veya gerçek AI çağrısı yapılmadı. Ticket kabul kutuları ve ilgili entegrasyon kontrolleri doğrulandı.
 
 [Phase Specification](../spec.md)

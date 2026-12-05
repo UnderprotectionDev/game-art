@@ -6,7 +6,7 @@
 
 - [05.01 Track Queue and Candidate Slot Progress](01-track-queue-and-candidate-slot-progress.md) — iş, aday sırası ve gönderim günlüğü.
 
-**Status:** implemented — 05.03/05.04 integration verified
+**Status:** completed
 
 - [x] Yalnız başarısız sıra için aynı işte yeni deneme açılır; sonucu belirsiz istek otomatik tekrarlanmaz.
 - [x] Sahte sağlayıcı dört sıradan üçünü tamamlar. Yeniden denemede yalnız eksik sıra için yeni istek gözlenir.
@@ -25,5 +25,7 @@
 - Doğrulama: `bun run verify` (Vitest 70/70, rapor 25/25, Rust workspace başarılı; gerçek-provider testleri ignored), `bun run package:smoke`, odaklı paketlenmiş ve dev Electron senaryoları (1/1 her biri), `bun run knip` ve `bun run workflow:lint` geçti. Hosted CI çalıştırılmadı.
 
 Son entegrasyon doğrulaması: [05.03 doğrulama kaydı](03-handle-cancellation-shutdown-and-logging.md#entegrasyon-inceleme-düzeltmeleri).
+
+**Entegrasyon teslim doğrulaması (macOS arm64, `db83373`):** Review düzeltmeleriyle aynı kod üzerinde `bun run verify`, `bun run package:smoke`, `bun run test:packaged` (9 geçti, 1 dev-only atlandı), `bun run test:electron` (10/10), `bun run knip` ve `bun run workflow:lint` geçti. Hosted CI veya gerçek AI çağrısı yapılmadı. Ticket kabul kutuları ve ilgili entegrasyon kontrolleri doğrulandı.
 
 [Phase Specification](../spec.md)

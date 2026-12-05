@@ -33,4 +33,6 @@
 
 Son entegrasyon doğrulaması: [05.03 doğrulama kaydı](03-handle-cancellation-shutdown-and-logging.md#entegrasyon-inceleme-düzeltmeleri).
 
+**Entegrasyon teslim doğrulaması (macOS arm64, `db83373`):** Review düzeltmeleriyle aynı kod üzerinde `bun run verify`, `bun run package:smoke`, `bun run test:packaged` (9 geçti, 1 dev-only atlandı), `bun run test:electron` (10/10), `bun run knip` ve `bun run workflow:lint` geçti. Hosted CI veya gerçek AI çağrısı yapılmadı. Son kabul kutusu 13. fazdaki Candidate Approval entegrasyonunu bekler; gerçek sağlayıcı kabulü 06.02’ye aittir.
+
 [Phase Specification](../spec.md)

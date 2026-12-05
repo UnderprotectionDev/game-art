@@ -51,6 +51,7 @@ const handler = new RPCHandler(
     },
     {
       start: async (input) => await core.startJob(input),
+      retry: async (input) => await core.retrySlot(input),
       preview: async (input) => await core.previewCandidate(input),
       list: async (projectId) => await core.listJobs(projectId),
     }

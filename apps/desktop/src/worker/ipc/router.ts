@@ -4,6 +4,7 @@ import type {
   Project,
   ProjectResult,
   StartJob,
+  RetrySlot,
   JobResult,
   JobListResult,
   CandidatePreviewInput,
@@ -35,6 +36,7 @@ export function createRouter(
   jobs: {
     preview: (input: CandidatePreviewInput) => Promise<string | null>;
     start: (input: StartJob) => Promise<JobResult>;
+    retry: (input: RetrySlot) => Promise<JobResult>;
     list: (projectId: string) => Promise<JobListResult>;
   }
 ) {
@@ -50,6 +52,13 @@ export function createRouter(
       }),
       start: os.jobs.start.handler(async ({ input, errors }) => {
         const result = await jobs.start(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      retry: os.jobs.retry.handler(async ({ input, errors }) => {
+        const result = await jobs.retry(input);
         if ("Err" in result) {
           throw errors[result.Err]();
         }

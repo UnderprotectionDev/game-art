@@ -9,7 +9,11 @@ import {
   projectResultSchema,
   projectSchema,
 } from "@gameartcraft/contracts";
-import type { StartJob, CandidatePreviewInput } from "@gameartcraft/contracts";
+import type {
+  StartJob,
+  CandidatePreviewInput,
+  RetrySlot,
+} from "@gameartcraft/contracts";
 
 const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
   typeof value === "function";
@@ -58,6 +62,7 @@ export const loadCore = (directory: string, logs: string) => {
       "candidatePreview",
       "initializeJobs",
       "startGenerationJob",
+      "retryGenerationSlot",
       "listGenerationJobs",
       "createProject",
       "currentProject",
@@ -77,6 +82,7 @@ export const loadCore = (directory: string, logs: string) => {
   const {
     coreVersion,
     startGenerationJob,
+    retryGenerationSlot,
     candidatePreview,
     listGenerationJobs,
     currentCodexDiagnosis,
@@ -111,6 +117,11 @@ export const loadCore = (directory: string, logs: string) => {
     async startJob(input: StartJob) {
       return jobResultSchema.parse(
         decode(await startGenerationJob(JSON.stringify(input)))
+      );
+    },
+    async retrySlot(input: RetrySlot) {
+      return jobResultSchema.parse(
+        decode(await retryGenerationSlot(JSON.stringify(input)))
       );
     },
     async listJobs(projectId: string) {

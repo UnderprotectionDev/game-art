@@ -4,7 +4,13 @@ import { jobSchema } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
@@ -18,6 +24,7 @@ describe("Job Queue", () => {
     const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
       jobs: {
         start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
+        retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
         preview: vi
           .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
           .mockResolvedValue("data:image/png;base64,AAAA"),
@@ -40,9 +47,92 @@ describe("Job Queue", () => {
       screen.findByText("1/1 candidates ready · 0/1 successful")
     ).resolves.toBeTruthy();
     expect(screen.getByText(job.id)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Retry slot/u })).toBeNull();
     expect(
       screen.getByRole("button", { name: "Generate candidates" })
     ).toHaveProperty("disabled", true);
+  });
+
+  it("requests a new attempt only for the eligible slot and keeps the earlier candidate visible", async () => {
+    const original = jobSchema.parse(examples.job);
+    const [slot] = original.slots;
+    if (slot === undefined || slot.attempts[0] === undefined) {
+      throw new Error("Fixture must contain one slot and attempt");
+    }
+    const oldAttempt = { ...slot.attempts[0], terminal: "failed" as const };
+    const failed = jobSchema.parse({
+      ...original,
+      slots: [
+        {
+          ...slot,
+          status: "candidateTurnIncomplete",
+          retryEligible: true,
+          attempts: [oldAttempt],
+        },
+      ],
+    });
+    const pending = jobSchema.parse({
+      ...failed,
+      slots: [
+        {
+          ...slot,
+          status: "running",
+          retryEligible: false,
+          attempts: [
+            oldAttempt,
+            {
+              ...oldAttempt,
+              id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              terminal: null,
+              candidate: null,
+            },
+          ],
+        },
+      ],
+    });
+    const retry = vi
+      .fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>()
+      .mockResolvedValue(pending);
+    const list = vi
+      .fn<ContractRouterClient<typeof contract>["jobs"]["list"]>()
+      .mockResolvedValueOnce([failed])
+      .mockResolvedValue([pending]);
+    const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
+      jobs: {
+        start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
+        retry,
+        preview: vi
+          .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
+          .mockResolvedValue("data:image/png;base64,AAAA"),
+        list,
+      },
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <JobQueue
+          jobs={createTanstackQueryUtils(client).jobs}
+          projectId={examples.retryInput.projectId}
+          canGenerate
+        />
+      </QueryClientProvider>
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry slot 1" })
+    );
+    await waitFor(() => {
+      expect(retry).toHaveBeenCalledExactlyOnceWith(
+        examples.retryInput,
+        expect.anything()
+      );
+    });
+    await expect(
+      screen.findByText("Running", { exact: true })
+    ).resolves.toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry slot 1" })).toBeNull();
+    expect(
+      screen.getByText(/Attempt 44444444-4444-4444-8444-444444444444/u)
+    ).toBeTruthy();
+    expect(screen.getByText(/Candidate available for review/u)).toBeTruthy();
   });
 
   it.each([
@@ -72,6 +162,7 @@ describe("Job Queue", () => {
           {
             ...slot,
             status,
+            retryEligible: status !== "succeeded",
             attempts: [
               {
                 ...slot.attempts[0],
@@ -89,6 +180,8 @@ describe("Job Queue", () => {
         jobs: {
           start:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
+          retry:
+            vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
           preview: vi
             .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
             .mockResolvedValue("data:image/png;base64,AAAA"),

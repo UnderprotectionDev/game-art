@@ -1,7 +1,7 @@
 use gameartcraft_core::{
     jobs::{
-        AttemptRequest, GenerationProvider, Jobs, ProviderEvent, SlotStatus, StartJob,
-        TerminalOutcome,
+        AttemptRequest, GenerationProvider, JobError, Jobs, ProviderEvent, RetrySlot, SlotStatus,
+        StartJob, TerminalOutcome,
     },
     projects::Projects,
 };
@@ -168,6 +168,18 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
             .unwrap();
     assert_eq!(record["generation"]["turnStatus"], "pending");
     assert_eq!(record["generation"]["approval"], "pending");
+    let retry = RetrySlot {
+        project_id: projects.current().unwrap().id,
+        job_id: saved[0].id,
+        slot_id: slot.id,
+        attempt_id: slot.attempts[0].id,
+    };
+    let retry_provider = Arc::new(Provider(AtomicUsize::new(0)));
+    assert_eq!(
+        jobs.retry(&projects, retry, retry_provider.clone()),
+        Err(JobError::RetryNotEligible)
+    );
+    assert_eq!(retry_provider.0.load(Ordering::SeqCst), 0);
     resume.send(()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
@@ -180,6 +192,43 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(10));
     }
+    assert_eq!(retry_provider.0.load(Ordering::SeqCst), 0);
+    let original_record = std::fs::read(folder.join(&candidate.record_path)).unwrap();
+    jobs.retry(&projects, retry, retry_provider.clone())
+        .unwrap();
+    loop {
+        let saved = jobs.list(&projects).unwrap();
+        let slot = &saved[0].slots[0];
+        if slot.attempts.len() == 2 && slot.status() == SlotStatus::Failed {
+            assert_eq!(saved[0].id, retry.job_id);
+            assert_eq!(slot.id, retry.slot_id);
+            assert_eq!(slot.attempts[0].candidate.as_ref(), Some(&candidate));
+            assert_eq!(slot.attempts[0].terminal, Some(TerminalOutcome::Failed));
+            assert_eq!(saved[0].view().verified_count, 1);
+            assert_eq!(
+                jobs.preview(
+                    &projects,
+                    &retry.project_id.to_string(),
+                    &retry.job_id.to_string(),
+                    &candidate.result_id.to_string()
+                )
+                .unwrap(),
+                original
+            );
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(retry_provider.0.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        std::fs::read(folder.join(&candidate.record_path)).unwrap(),
+        original_record
+    );
+    assert_eq!(
+        std::fs::read(folder.join(&candidate.image_path)).unwrap(),
+        original
+    );
     projects.close();
     let recovered = projects.open(&folder).unwrap();
     assert_eq!(recovered.generation_records.len(), 1);
@@ -300,12 +349,32 @@ fn successful_terminal_does_not_rescue_missing_or_invalid_png_and_unknown_stays_
         thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 4);
+    let before = jobs.list(&projects).unwrap().remove(0);
+    let slot = &before.slots[3];
+    let retry = RetrySlot {
+        project_id: projects.current().unwrap().id,
+        job_id: job.id,
+        slot_id: slot.id,
+        attempt_id: slot.attempts[0].id,
+    };
+    jobs.retry(&projects, retry, provider.clone()).unwrap();
+    loop {
+        let after = jobs.list(&projects).unwrap().remove(0);
+        if after.slots[3].attempts.len() == 2 && after.slots[3].status() == SlotStatus::Failed {
+            assert_eq!(after.slots[..3], before.slots[..3]);
+            assert_eq!(after.slots[3].attempts[0], slot.attempts[0]);
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 5);
 }
 
 #[cfg(unix)]
 mod ownership {
     use super::*;
-    use gameartcraft_core::{jobs::JobError, projects::ProjectError};
+    use gameartcraft_core::projects::ProjectError;
     use std::{fs, io::Write, process::Command};
 
     struct BlockingProvider {
@@ -434,4 +503,253 @@ mod ownership {
             1
         );
     }
+}
+
+#[test]
+fn retries_only_the_explicit_failed_slot_in_the_same_job() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(RetryProvider {
+        artifact_root: root.path().into(),
+        submissions: Default::default(),
+    });
+    std::fs::write(
+        root.path().join("source.png"),
+        include_bytes!("fixtures/populated-project/assets/knight/source.png"),
+    )
+    .unwrap();
+    let job = jobs
+        .start(
+            &projects,
+            StartJob {
+                request_id: Uuid::new_v4(),
+                prompt: "Knight".into(),
+                candidate_count: 4,
+            },
+            provider.clone(),
+        )
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let before = loop {
+        let current = jobs.list(&projects).unwrap().remove(0);
+        if current.slots[3].status() == SlotStatus::Failed {
+            break current;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(before.view().succeeded_count, 3);
+    assert_eq!(provider.submissions.lock().unwrap().len(), 4);
+    let slot = &before.slots[3];
+    let retry = RetrySlot {
+        project_id: project.id,
+        job_id: job.id,
+        slot_id: slot.id,
+        attempt_id: slot.attempts[0].id,
+    };
+    assert_eq!(
+        jobs.retry(
+            &projects,
+            RetrySlot {
+                slot_id: before.slots[0].id,
+                attempt_id: before.slots[0].attempts[0].id,
+                ..retry
+            },
+            provider.clone()
+        ),
+        Err(JobError::RetryNotEligible)
+    );
+    jobs.retry(&projects, retry, provider.clone()).unwrap();
+    // A duplicate command can arrive before or after the new attempt starts.
+    let _ = jobs.retry(&projects, retry, provider.clone());
+    loop {
+        let current = jobs.list(&projects).unwrap().remove(0);
+        if current.slots[3].attempts.len() == 2
+            && current.slots[3].status() == SlotStatus::Succeeded
+        {
+            assert_eq!(current.id, before.id);
+            assert_eq!(current.slots[..3], before.slots[..3]);
+            assert_eq!(current.slots[3].attempts[0], slot.attempts[0]);
+            assert_ne!(current.slots[3].attempts[1].id, slot.attempts[0].id);
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        jobs.retry(&projects, retry, provider.clone()),
+        Err(JobError::RetryNotEligible)
+    );
+    let sent = provider.submissions.lock().unwrap();
+    assert_eq!(
+        *sent,
+        vec![
+            before.slots[0].id,
+            before.slots[1].id,
+            before.slots[2].id,
+            slot.id,
+            slot.id
+        ]
+    );
+    let reopened = Jobs::new(&root.path().join("jobs.sqlite3"))
+        .unwrap()
+        .list(&projects)
+        .unwrap();
+    assert_eq!(reopened[0].view().succeeded_count, 4);
+    assert_eq!(reopened[0].slots[3].attempts.len(), 2);
+}
+
+struct RetryProvider {
+    artifact_root: PathBuf,
+    submissions: std::sync::Mutex<Vec<Uuid>>,
+}
+
+impl GenerationProvider for RetryProvider {
+    fn generate(
+        &self,
+        request: &AttemptRequest,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        let mut submissions = self.submissions.lock().unwrap();
+        submissions.push(request.slot_id);
+        if submissions.len() == 4 {
+            return TerminalOutcome::Failed;
+        }
+        let turn_id = request.attempt_id.to_string();
+        observe(ProviderEvent::Bound {
+            thread_id: "thread".into(),
+            turn_id: turn_id.clone(),
+            artifact_root: self.artifact_root.clone(),
+            binary_version: "0.174.0".into(),
+        });
+        observe(ProviderEvent::ImageStarted {
+            thread_id: "thread".into(),
+            turn_id: turn_id.clone(),
+            tool_id: "image".into(),
+        });
+        assert!(observe(ProviderEvent::ImageCompleted {
+            thread_id: "thread".into(),
+            turn_id,
+            tool_id: "image".into(),
+            path: self.artifact_root.join("source.png"),
+        }));
+        TerminalOutcome::Completed
+    }
+}
+
+struct FailThenWait {
+    entered: std::sync::mpsc::SyncSender<()>,
+    resume: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+    count: AtomicUsize,
+}
+
+impl GenerationProvider for FailThenWait {
+    fn generate(
+        &self,
+        _: &AttemptRequest,
+        _: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        if self.count.fetch_add(1, Ordering::SeqCst) == 1 {
+            self.entered.send(()).unwrap();
+            self.resume.lock().unwrap().recv().unwrap();
+        }
+        TerminalOutcome::Failed
+    }
+}
+
+#[test]
+fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delivery() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let (entered, active) = std::sync::mpsc::sync_channel(0);
+    let (resume, waiting) = std::sync::mpsc::sync_channel(0);
+    let job = jobs
+        .start(
+            &projects,
+            StartJob {
+                request_id: Uuid::new_v4(),
+                prompt: "Knight".into(),
+                candidate_count: 2,
+            },
+            Arc::new(FailThenWait {
+                entered,
+                resume: std::sync::Mutex::new(waiting),
+                count: AtomicUsize::new(0),
+            }),
+        )
+        .unwrap();
+    active.recv_timeout(Duration::from_secs(5)).unwrap();
+    let before = jobs.list(&projects).unwrap().remove(0);
+    assert_eq!(before.slots[1].status(), SlotStatus::Running);
+    let retry_provider = Arc::new(Provider(AtomicUsize::new(0)));
+    let retry = RetrySlot {
+        project_id: project.id,
+        job_id: job.id,
+        slot_id: before.slots[0].id,
+        attempt_id: before.slots[0].attempts[0].id,
+    };
+    assert_eq!(
+        jobs.retry(
+            &projects,
+            RetrySlot {
+                slot_id: before.slots[1].id,
+                attempt_id: before.slots[1].attempts[0].id,
+                ..retry
+            },
+            retry_provider.clone()
+        ),
+        Err(JobError::RetryNotEligible)
+    );
+    jobs.retry(&projects, retry, retry_provider.clone())
+        .unwrap();
+    jobs.retry(&projects, retry, retry_provider.clone())
+        .unwrap();
+    // A subsequent job is a FIFO barrier for both queued commands.
+    let barrier = jobs
+        .start(
+            &projects,
+            StartJob {
+                request_id: Uuid::new_v4(),
+                prompt: "Barrier".into(),
+                candidate_count: 1,
+            },
+            Arc::new(Provider(AtomicUsize::new(0))),
+        )
+        .unwrap();
+    assert_eq!(retry_provider.0.load(Ordering::SeqCst), 0);
+    resume.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let saved = jobs.list(&projects).unwrap();
+        if saved
+            .iter()
+            .find(|current| current.id == barrier.id)
+            .unwrap()
+            .slots[0]
+            .status()
+            == SlotStatus::Failed
+        {
+            let current = saved.iter().find(|current| current.id == job.id).unwrap();
+            assert_eq!(current.slots[0].attempts.len(), 2);
+            assert_eq!(current.slots[0].attempts[0], before.slots[0].attempts[0]);
+            assert_eq!(current.slots[1].attempts.len(), 1);
+            assert_eq!(
+                current.slots[1].attempts[0].id,
+                before.slots[1].attempts[0].id
+            );
+            assert_eq!(current.slots[1].status(), SlotStatus::Failed);
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(retry_provider.0.load(Ordering::SeqCst), 1);
 }

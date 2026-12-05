@@ -1,49 +1,100 @@
 [
-  { "status": "missingExecutable", "executable": null, "version": null },
+  {
+    "status": "missingExecutable",
+    "executable": null,
+    "version": null,
+    "imageGenerationCapability": null,
+    "imageToolStatus": "unknown"
+  },
   {
     "status": "incompatibleProtocol",
     "executable": "/fixture/codex",
-    "version": "0.174.0"
+    "version": "0.174.0",
+    "imageGenerationCapability": null,
+    "imageToolStatus": "unknown"
   },
-  { "status": "launchFailed", "executable": "/fixture/codex", "version": null },
+  {
+    "status": "launchFailed",
+    "executable": "/fixture/codex",
+    "version": null,
+    "imageGenerationCapability": null,
+    "imageToolStatus": "unknown"
+  },
   {
     "status": "initializeFailed",
     "executable": "/fixture/codex",
-    "version": "0.174.0"
+    "version": "0.174.0",
+    "imageGenerationCapability": null,
+    "imageToolStatus": "unknown"
   },
   {
     "status": "processExited",
     "executable": "/fixture/codex",
-    "version": "0.174.0"
+    "version": "0.174.0",
+    "imageGenerationCapability": null,
+    "imageToolStatus": "unknown"
   },
   {
     "status": "noSession",
     "executable": "/fixture/codex",
-    "version": "0.174.0"
+    "version": "0.174.0",
+    "imageGenerationCapability": true,
+    "imageToolStatus": "unknown"
   },
   {
     "status": "apiKeySession",
     "executable": "/fixture/codex",
-    "version": "0.174.0"
+    "version": "0.174.0",
+    "imageGenerationCapability": true,
+    "imageToolStatus": "unknown"
   },
   {
     "status": "unsupportedAccount",
     "executable": "/fixture/codex",
-    "version": "0.174.0"
+    "version": "0.174.0",
+    "imageGenerationCapability": true,
+    "imageToolStatus": "unknown"
   },
   {
     "status": "sessionExpired",
     "executable": "/fixture/codex",
-    "version": "0.174.0"
+    "version": "0.174.0",
+    "imageGenerationCapability": null,
+    "imageToolStatus": "unknown"
   },
   {
     "status": "accountCheckFailed",
     "executable": "/fixture/codex",
-    "version": "0.174.0"
+    "version": "0.174.0",
+    "imageGenerationCapability": null,
+    "imageToolStatus": "unknown"
   },
   {
     "status": "chatgptSession",
     "executable": "/fixture/codex",
-    "version": "0.174.0"
+    "version": "0.174.0",
+    "imageGenerationCapability": true,
+    "imageToolStatus": "unknown"
+  },
+  {
+    "status": "chatgptSession",
+    "executable": "/fixture/codex",
+    "version": "0.174.0",
+    "imageGenerationCapability": false,
+    "imageToolStatus": "unavailable"
+  },
+  {
+    "status": "chatgptSession",
+    "executable": "/fixture/codex",
+    "version": "0.174.0",
+    "imageGenerationCapability": true,
+    "imageToolStatus": "unavailable"
+  },
+  {
+    "status": "chatgptSession",
+    "executable": "/fixture/codex",
+    "version": "0.174.0",
+    "imageGenerationCapability": true,
+    "imageToolStatus": "verified"
   }
 ]

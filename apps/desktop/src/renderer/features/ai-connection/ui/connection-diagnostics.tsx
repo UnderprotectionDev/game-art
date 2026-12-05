@@ -26,9 +26,35 @@ const messages: Record<CodexDiagnosis["status"], string> = {
     "ChatGPT session expired or was rejected. Sign in again in Codex, then recheck.",
   accountCheckFailed:
     "Could not verify the Codex account. Check your network and Codex setup, then recheck.",
-  chatgptSession:
-    "ChatGPT session detected. Image tool availability is not verified.",
+  chatgptSession: "ChatGPT session detected.",
 };
+
+const imageToolMessages: Record<CodexDiagnosis["imageToolStatus"], string> = {
+  unknown:
+    "Image tool availability is not verified. It will be verified with your first generation.",
+  unavailable:
+    "Image tool unavailable. Generation and AI Edit are unavailable. Recheck the connection.",
+  verified:
+    "Image tool verified in a turn. Availability is not guaranteed in every turn.",
+};
+
+function capabilityLabel(capability: boolean | null | undefined) {
+  if (capability === true) {
+    return "Supported";
+  }
+  if (capability === false) {
+    return "Unsupported";
+  }
+  return "Not checked";
+}
+
+function canRecoverSession(status: CodexDiagnosis["status"] | undefined) {
+  return (
+    status === "noSession" ||
+    status === "apiKeySession" ||
+    status === "sessionExpired"
+  );
+}
 
 interface ConnectionDiagnosticsProps {
   client: Pick<ContractRouterClient<typeof contract>, "codex">;
@@ -95,19 +121,17 @@ export function ConnectionDiagnostics({
   });
   const login = useCodexLogin(client.codex, connectionId, diagnosis.refetch);
   const checking = diagnosis.isFetching || selection.isPending || login.pending;
-  const canSignIn =
-    diagnosis.data?.status === "noSession" ||
-    diagnosis.data?.status === "apiKeySession" ||
-    diagnosis.data?.status === "sessionExpired";
+  const canSignIn = canRecoverSession(diagnosis.data?.status);
   const result = diagnosis.data;
+  const checked = !checking && !diagnosis.isError ? result : undefined;
 
   let message = "Checking Codex…";
   if (diagnosis.isError) {
     message = "Core diagnostic unavailable. Recheck the connection.";
   } else if (login.pending) {
     message = "ChatGPT sign-in pending.";
-  } else if (!checking && result) {
-    message = messages[result.status];
+  } else if (checked !== undefined) {
+    message = messages[checked.status];
   }
 
   return (
@@ -127,6 +151,14 @@ export function ConnectionDiagnostics({
           </dd>
           <dt>CLI version</dt>
           <dd className="font-mono">{result?.version ?? "—"}</dd>
+          <dt>General image capability</dt>
+          <dd>{capabilityLabel(checked?.imageGenerationCapability)}</dd>
+          <dt>Image tool</dt>
+          <dd>
+            {checked?.status === "chatgptSession"
+              ? imageToolMessages[checked.imageToolStatus]
+              : "Not checked for a ChatGPT session."}
+          </dd>
         </dl>
         {selection.isError && (
           <p role="alert">Could not open the file chooser. Try again.</p>

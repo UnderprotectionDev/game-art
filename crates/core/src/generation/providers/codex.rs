@@ -31,12 +31,57 @@ pub enum DiagnosisStatus {
     ChatgptSession,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageToolStatus {
+    Unknown,
+    Unavailable,
+    Verified,
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnosis {
     pub status: DiagnosisStatus,
     pub executable: Option<PathBuf>,
     pub version: Option<String>,
+    /// General provider capability, not evidence of a working image tool in a turn.
+    pub image_generation_capability: Option<bool>,
+    pub image_tool_status: ImageToolStatus,
+}
+
+/// Evidence from a correlated Generation Attempt. The job owner validates the
+/// artifact and interprets the turn's terminal outcome independently.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageToolTurnOutcome {
+    VerifiedImageOutput,
+    ToolUnavailable,
+    /// E.g. a limit, transient failure, cancellation or missing/invalid PNG
+    /// without explicit evidence that the tool is unavailable.
+    Inconclusive,
+}
+
+impl Diagnosis {
+    /// Apply observed evidence to this connection snapshot, only for the same
+    /// ChatGPT session. The generation job owner must correlate the originating
+    /// turn/session and publish the updated diagnosis; never reuse evidence
+    /// across a new diagnosis or account change.
+    pub fn observe_image_tool_turn(&mut self, outcome: ImageToolTurnOutcome) {
+        if self.status != DiagnosisStatus::ChatgptSession
+            || self.image_generation_capability != Some(true)
+        {
+            return;
+        }
+        match outcome {
+            ImageToolTurnOutcome::VerifiedImageOutput => {
+                self.image_tool_status = ImageToolStatus::Verified;
+            }
+            ImageToolTurnOutcome::ToolUnavailable => {
+                self.image_tool_status = ImageToolStatus::Unavailable;
+            }
+            ImageToolTurnOutcome::Inconclusive => {}
+        }
+    }
 }
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -335,15 +380,17 @@ impl AppServer {
         })
     }
 
-    async fn check(&mut self) -> Result<DiagnosisStatus, DiagnosisStatus> {
+    async fn check(&mut self) -> Result<(DiagnosisStatus, bool), DiagnosisStatus> {
         self.initialize().await?;
         let account = self.account().await?;
         let capabilities = self
             .request("modelProvider/capabilities/read", json!({}))
             .await
             .map_err(|error| failure_status(error, DiagnosisStatus::AccountCheckFailed))?;
-        if !capabilities["imageGeneration"].is_boolean() || !capabilities["webSearch"].is_boolean()
-        {
+        let image_generation = capabilities["imageGeneration"]
+            .as_bool()
+            .ok_or(DiagnosisStatus::IncompatibleProtocol)?;
+        if !capabilities["webSearch"].is_boolean() {
             return Err(DiagnosisStatus::IncompatibleProtocol);
         }
         if self
@@ -354,7 +401,7 @@ impl AppServer {
         {
             return Err(DiagnosisStatus::ProcessExited);
         }
-        Ok(account)
+        Ok((account, image_generation))
     }
 }
 
@@ -408,6 +455,8 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
         status: DiagnosisStatus::MissingExecutable,
         executable: discover(selected),
         version: None,
+        image_generation_capability: None,
+        image_tool_status: ImageToolStatus::Unknown,
     };
     if let Some(path) = &result.executable {
         result.status = match version(path).await {
@@ -415,7 +464,16 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                 result.version = Some(version);
                 match AppServer::start(path) {
                     Ok(mut server) => {
-                        let status = server.check().await.unwrap_or_else(|status| status);
+                        let status = match server.check().await {
+                            Ok((status, image_generation)) => {
+                                result.image_generation_capability = Some(image_generation);
+                                if !image_generation {
+                                    result.image_tool_status = ImageToolStatus::Unavailable;
+                                }
+                                status
+                            }
+                            Err(status) => status,
+                        };
                         // Reap the short-lived diagnostic child before returning;
                         // kill_on_drop also covers a cancelled caller.
                         let _ = server.child.kill().await;

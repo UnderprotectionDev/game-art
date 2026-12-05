@@ -16,6 +16,8 @@ export const codexDiagnosisSchema = z.strictObject({
   ]),
   executable: z.string().min(1).nullable(),
   version: z.string().min(1).nullable(),
+  imageGenerationCapability: z.boolean().nullable(),
+  imageToolStatus: z.enum(["unknown", "unavailable", "verified"]),
 });
 
 export type CodexDiagnosis = z.infer<typeof codexDiagnosisSchema>;

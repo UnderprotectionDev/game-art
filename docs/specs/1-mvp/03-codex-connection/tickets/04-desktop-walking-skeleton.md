@@ -6,7 +6,7 @@
 
 - Sağlayıcıdan bağımsız iskelet ve [başlangıç kurulumu](../../../../tech-stack.md#başlangıç-kurulum-envanteri) izin kapısından önce yapılabilir. Ürün geliştirmesi, gerçek AI bağlantısı ve dağıtım için [Ürün kararları — Hesap](../../../../prd/decisions.md) koşulu korunur.
 
-**Status:** ready-for-agent
+**Status:** completed
 
 - [x] Paketlenmiş (imzasız) uygulama açıldığında pencerede çekirdekten oRPC ile dönen uygulama ve çekirdek sürümü görünür.
 - [x] Native eklenti ASAR arşivinin dışından yüklenir; renderer'da Node erişimi yoktur ve preload yalnız port aktarımını sunar.
@@ -17,5 +17,7 @@
 **Yerel doğrulama (3 Aralık 2026):** İmzasız macOS arm64 .app gerçek Electron/Playwright smoke testini geçti; native eklenti ASAR dışında, renderer Node globals yok, SIGKILL sonrası yeni worker ile sürüm isteği başarılı. `bun run verify` geçti ve kaynak özeti değişmedi; kasıtlı bozuk TS dosyası ile başarısızlık doğrulandı. Ana CI ve ci-pass yapılandırıldı, actionlint/zizmor geçti; hosted CI ve branch protection henüz sınanmadı. İlk Bun Audit bulguları scoped tar/minimatch override ve node-gyp uyumluluk patch'i ile çözüldü (tam audit 0 bulgu); hosted CI ilk çalışması beklenirken son kabul kutusu açık. Gerçek AI bağlantısı, MVP ürün davranışı ve yayın yok. [Kurulum doğrulama kaydı](../../../../references/bootstrap-validation.md).
 
 **Hosted CI doğrulaması (3 Aralık 2026):** PR #2'de `b6b480d` koşusunda Windows quality başarısız olunca `ci-pass` de başarısız oldu; `5d0f16c` koşusunda Linux/Windows/macOS quality, audit, coverage, paket duman testi ve `ci-pass` dahil 17 kontrol geçti. `main` için branch protection henüz tanımlı değil; `ci-pass` kontrolünü zorunlu kılmak repo ayarı olarak ayrıca yapılmalıdır.
+
+**Yeniden doğrulama (5 Aralık 2026, `7cad7d6`):** Yerel macOS arm64 üzerinde `bun run verify`, `bun run package:smoke` ve `bun run test:packaged` geçti. İmzasız paket duman testi mevcut oRPC/Rust dönüşünü, renderer izolasyonunu, ASAR dışı native yüklemeyi, erişilebilirliği ve worker kurtarmayı yeniden doğruladı. Hosted CI kaydı önceki SHA için geçerlidir.
 
 [Phase Specification](../spec.md)

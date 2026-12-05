@@ -86,3 +86,110 @@ pub fn initialize_logging(directory: String) -> Result<()> {
     gameartcraft_core::diagnostics::initialize(std::path::Path::new(&directory))
         .map_err(|_| Error::from_reason("Core logging unavailable"))
 }
+
+use gameartcraft_core::projects::{CreateProjectInput, Project, ProjectError, Projects};
+use std::sync::Mutex;
+
+fn with_projects<T>(operation: impl FnOnce(&mut Projects) -> T) -> Result<T> {
+    static PROJECTS: OnceLock<Mutex<Projects>> = OnceLock::new();
+    let mut projects = PROJECTS
+        .get_or_init(|| Mutex::new(Projects::default()))
+        .lock()
+        .map_err(|_| Error::from_reason("Project state unavailable"))?;
+    Ok(operation(&mut projects))
+}
+
+fn encode_project_result(output: &std::result::Result<Project, ProjectError>) -> Result<String> {
+    serde_json::to_string(output).map_err(|_| Error::from_reason("Project result encoding failed"))
+}
+
+pub struct CreateProject {
+    folder: PathBuf,
+    input: CreateProjectInput,
+}
+
+impl Task for CreateProject {
+    type Output = std::result::Result<Project, ProjectError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| projects.create(&self.folder, &self.input.name))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        encode_project_result(&output)
+    }
+}
+
+#[napi]
+pub fn create_project(folder: String, name: String) -> AsyncTask<CreateProject> {
+    AsyncTask::new(CreateProject {
+        folder: PathBuf::from(folder),
+        input: CreateProjectInput { name },
+    })
+}
+
+pub struct CurrentProject;
+
+impl Task for CurrentProject {
+    type Output = Option<Project>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| projects.current().cloned())
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Project state encoding failed"))
+    }
+}
+
+#[napi]
+pub fn current_project() -> AsyncTask<CurrentProject> {
+    AsyncTask::new(CurrentProject)
+}
+
+pub struct OpenProject {
+    folder: PathBuf,
+}
+
+impl Task for OpenProject {
+    type Output = std::result::Result<Project, ProjectError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| projects.open(&self.folder))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        encode_project_result(&output)
+    }
+}
+
+#[napi]
+pub fn open_project(folder: String) -> AsyncTask<OpenProject> {
+    AsyncTask::new(OpenProject {
+        folder: PathBuf::from(folder),
+    })
+}
+
+pub struct CloseProject;
+
+impl Task for CloseProject {
+    type Output = ();
+    type JsValue = ();
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(Projects::close)
+    }
+
+    fn resolve(&mut self, _env: Env, _output: ()) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[napi]
+pub fn close_project() -> AsyncTask<CloseProject> {
+    AsyncTask::new(CloseProject)
+}

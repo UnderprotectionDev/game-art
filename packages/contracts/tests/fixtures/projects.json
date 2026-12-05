@@ -1,0 +1,39 @@
+{
+  "input": {
+    "name": "Ormancı Platformer"
+  },
+  "project": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "name": "Ormancı Platformer",
+    "folder": "/Users/example/Games/Ormanci/art",
+    "generationRecords": []
+  },
+  "errors": [
+    "INVALID_NAME",
+    "INVALID_FOLDER",
+    "FOLDER_NOT_WRITABLE",
+    "OWNERSHIP_BLOCKED",
+    "PROJECT_EXISTS",
+    "PROJECT_ACTIVE",
+    "WRITE_FAILED",
+    "FOLDER_REQUIRED",
+    "MANIFEST_MISSING",
+    "MANIFEST_INVALID",
+    "UNSUPPORTED_VERSION",
+    "RECORD_INVALID"
+  ],
+  "reopenedProject": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "name": "Ormancı Platformer",
+    "folder": "/Users/example/Games/Ormanci/art",
+    "generationRecords": [
+      {
+        "resultId": "77777777-7777-4777-8777-777777777777",
+        "sourceId": "22222222-2222-4222-8222-222222222222",
+        "imagePath": "assets/knight/candidate.png",
+        "recordPath": "assets/knight/candidate.generation.json"
+      }
+    ]
+  },
+  "closedProject": null
+}

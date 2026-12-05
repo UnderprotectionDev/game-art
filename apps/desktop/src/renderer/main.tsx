@@ -11,9 +11,10 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
+import { ProjectCreation } from "./features/projects/ui/project-creation";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
-import { chooseCodexExecutable } from "./ipc/system";
+import { chooseCodexExecutable, chooseProjectFolder } from "./ipc/system";
 
 import "@gameartcraft/ui/styles.css";
 
@@ -68,6 +69,12 @@ function App() {
               </Button>
             </CardContent>
           </Card>
+        )}
+        {orpc && (
+          <ProjectCreation
+            projects={orpc.projects}
+            chooseFolder={chooseProjectFolder}
+          />
         )}
         {orpc && (
           <ConnectionDiagnostics

@@ -4,19 +4,39 @@ import path from "node:path";
 import {
   codexDiagnosisSchema,
   codexLoginStatusSchema,
+  projectResultSchema,
+  projectSchema,
 } from "@gameartcraft/contracts";
 
 const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
   typeof value === "function";
 
+function hasProjectMethods(addon: object): addon is {
+  createProject: (...args: unknown[]) => unknown;
+  currentProject: (...args: unknown[]) => unknown;
+  openProject: (...args: unknown[]) => unknown;
+  closeProject: (...args: unknown[]) => unknown;
+} {
+  return (
+    "createProject" in addon &&
+    isCallable(addon.createProject) &&
+    "currentProject" in addon &&
+    isCallable(addon.currentProject) &&
+    "openProject" in addon &&
+    isCallable(addon.openProject) &&
+    "closeProject" in addon &&
+    isCallable(addon.closeProject)
+  );
+}
+
 const decode = (value: unknown): unknown => {
   if (typeof value !== "string") {
-    throw new TypeError("Invalid Codex native result");
+    throw new TypeError("Invalid core native result");
   }
   try {
     return JSON.parse(value);
   } catch {
-    throw new TypeError("Invalid Codex native result");
+    throw new TypeError("Invalid core native result");
   }
 };
 
@@ -45,7 +65,8 @@ export const loadCore = (directory: string, logs: string) => {
     !("codexLoginStatus" in addon) ||
     !isCallable(addon.codexLoginStatus) ||
     !("cancelCodexLogin" in addon) ||
-    !isCallable(addon.cancelCodexLogin)
+    !isCallable(addon.cancelCodexLogin) ||
+    !hasProjectMethods(addon)
   ) {
     throw new Error("Invalid core addon");
   }
@@ -61,6 +82,10 @@ export const loadCore = (directory: string, logs: string) => {
     startCodexLogin,
     codexLoginStatus,
     cancelCodexLogin,
+    createProject,
+    currentProject,
+    openProject,
+    closeProject,
   } = addon;
   const version = (): string => {
     const result: unknown = coreVersion();
@@ -70,6 +95,21 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async createProject(folder: string, name: string) {
+      return projectResultSchema.parse(
+        decode(await createProject(folder, name))
+      );
+    },
+    async openProject(folder: string) {
+      return projectResultSchema.parse(decode(await openProject(folder)));
+    },
+    async closeProject() {
+      await closeProject();
+      return null;
+    },
+    async currentProject() {
+      return projectSchema.nullable().parse(decode(await currentProject()));
+    },
     async startCodexLogin(executable: string | undefined) {
       const result = decode(await startCodexLogin(executable));
       if (

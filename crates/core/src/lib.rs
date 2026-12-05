@@ -1,5 +1,7 @@
 pub mod diagnostics;
 pub mod generation;
+pub mod projects;
+mod storage;
 
 /// Version of the compiled, provider-independent core.
 pub const fn version() -> &'static str {

@@ -1,0 +1,121 @@
+mod records;
+
+use crate::projects::{GenerationRecordEntry, ProjectError};
+
+pub(crate) use records::recover;
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::{self, Read, Write},
+    path::Path,
+};
+use uuid::Uuid;
+
+// Per-file bounds also apply to reads when a file grows after metadata was checked.
+const MAX_JSON_BYTES: u64 = 8 * 1024 * 1024;
+
+fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let file = fs::File::open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() > limit {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(bytes)
+}
+
+/// Reject unsupported project file versions before strict deserialization.
+fn check_schema_version(bytes: &[u8], invalid: ProjectError) -> Result<(), ProjectError> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| invalid)?;
+    match value
+        .get("schemaVersion")
+        .and_then(serde_json::Value::as_u64)
+    {
+        Some(1) => Ok(()),
+        Some(_) => Err(ProjectError::UnsupportedVersion),
+        None => Err(invalid),
+    }
+}
+
+const MANIFEST_NAME: &str = "gameartcraft.json";
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Manifest {
+    pub schema_version: u32,
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// Publish a complete manifest without replacing any existing directory entry.
+/// A failed write never leaves a partially written manifest at its final path.
+pub(crate) fn create(
+    folder: &Path,
+    manifest: &Manifest,
+) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+    let target = folder.join(MANIFEST_NAME);
+    match fs::symlink_metadata(&target) {
+        Ok(_) => return Err(ProjectError::ProjectExists),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(_) => return Err(ProjectError::WriteFailed),
+    }
+    // Create and Open must agree on the same existing Generation Records.
+    let generation_records = recover(folder)?;
+    publish_manifest(folder, manifest).map_err(|error| {
+        if error.kind() == io::ErrorKind::AlreadyExists {
+            ProjectError::ProjectExists
+        } else {
+            ProjectError::WriteFailed
+        }
+    })?;
+    Ok(generation_records)
+}
+
+fn publish_manifest(folder: &Path, manifest: &Manifest) -> io::Result<()> {
+    let target = folder.join(MANIFEST_NAME);
+    let bytes = serde_json::to_vec_pretty(manifest)?;
+    if bytes.len() as u64 > MAX_JSON_BYTES {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staging)?;
+    let result = (|| {
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        fs::hard_link(&staging, target)
+    })();
+    drop(file);
+    if let Err(error) = fs::remove_file(&staging) {
+        tracing::warn!(kind = ?error.kind(), "Project manifest staging cleanup failed");
+    }
+    result
+}
+
+pub(crate) fn read_manifest(folder: &Path) -> Result<Manifest, ProjectError> {
+    let path = folder.join(MANIFEST_NAME);
+    let metadata = fs::symlink_metadata(&path).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            ProjectError::ManifestMissing
+        } else {
+            ProjectError::ManifestInvalid
+        }
+    })?;
+    if !metadata.is_file() {
+        return Err(ProjectError::ManifestInvalid);
+    }
+    let bytes = read_bounded(&path, MAX_JSON_BYTES).map_err(|_| ProjectError::ManifestInvalid)?;
+    check_schema_version(&bytes, ProjectError::ManifestInvalid)?;
+    let manifest: Manifest =
+        serde_json::from_slice(&bytes).map_err(|_| ProjectError::ManifestInvalid)?;
+    if manifest.name.trim().is_empty() || manifest.id.is_nil() {
+        return Err(ProjectError::ManifestInvalid);
+    }
+    Ok(manifest)
+}

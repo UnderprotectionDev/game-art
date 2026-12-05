@@ -5,7 +5,8 @@ export function installConnection(
   window: BrowserWindow,
   url: string,
   connect: (port: MessagePortMain) => void,
-  selectCodexExecutable: (executable: string) => Promise<boolean>
+  selectCodexExecutable: (executable: string) => Promise<boolean>,
+  selectProjectFolder: (folder: string) => Promise<boolean>
 ) {
   const sendPort = () => {
     if (window.isDestroyed() || window.webContents.getURL() !== url) {
@@ -43,9 +44,31 @@ export function installConnection(
     }
     return await selectCodexExecutable(executable);
   });
+  ipcMain.handle("project:choose-folder", async (event) => {
+    if (
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame ||
+      event.senderFrame.url !== url
+    ) {
+      return null;
+    }
+    const result = await dialog.showOpenDialog(window, {
+      title: "Choose project folder",
+      properties: ["openDirectory", "createDirectory"],
+    });
+    const [folder] = result.filePaths;
+    if (result.canceled || folder === undefined) {
+      return null;
+    }
+    if (!(await selectProjectFolder(folder))) {
+      throw new Error("Core folder selection unavailable");
+    }
+    return folder;
+  });
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
     ipcMain.removeHandler("codex:choose-executable");
+    ipcMain.removeHandler("project:choose-folder");
   });
   return sendPort;
 }

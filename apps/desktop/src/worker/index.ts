@@ -10,6 +10,7 @@ if (!appVersion || !directory || !logs) {
 }
 const core = loadCore(directory, logs);
 let selectedExecutable: string | undefined;
+let selectedProjectFolder: string | undefined;
 const handler = new RPCHandler(
   createRouter(
     appVersion,
@@ -29,20 +30,50 @@ const handler = new RPCHandler(
       },
       status: () => core.codexLoginStatus(),
       cancel: () => core.cancelCodexLogin(),
+    },
+    {
+      create: async (name) =>
+        selectedProjectFolder === undefined
+          ? { Err: "FOLDER_REQUIRED" }
+          : await core.createProject(selectedProjectFolder, name),
+      current: async () => await core.currentProject(),
+      open: async () =>
+        selectedProjectFolder === undefined
+          ? { Err: "FOLDER_REQUIRED" }
+          : await core.openProject(selectedProjectFolder),
+      close: async () => {
+        selectedProjectFolder = undefined;
+        return await core.closeProject();
+      },
     }
   )
 );
-process.parentPort.on("message", (event) => {
-  const message: unknown = event.data;
+function selection(message: unknown, type: string, key: string): string | null {
   if (
     typeof message === "object" &&
     message !== null &&
     "type" in message &&
-    message.type === "codex:select" &&
-    "executable" in message &&
-    typeof message.executable === "string"
+    message.type === type
   ) {
-    selectedExecutable = message.executable;
+    const value: unknown = Reflect.get(message, key);
+    if (typeof value === "string") {
+      return value;
+    }
+  }
+  return null;
+}
+
+process.parentPort.on("message", (event) => {
+  const message: unknown = event.data;
+  const executable = selection(message, "codex:select", "executable");
+  const folder = selection(message, "project:select", "folder");
+  if (executable !== null || folder !== null) {
+    if (executable !== null) {
+      selectedExecutable = executable;
+    }
+    if (folder !== null) {
+      selectedProjectFolder = folder;
+    }
     const [reply] = event.ports;
     reply?.postMessage(true, []);
     reply?.close();

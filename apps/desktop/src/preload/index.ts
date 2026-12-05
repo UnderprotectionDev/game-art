@@ -10,6 +10,10 @@ window.addEventListener("message", (event) => {
 });
 
 contextBridge.exposeInMainWorld("gameArtCraftDesktop", {
+  chooseProjectFolder: async (): Promise<string | null> => {
+    const result: unknown = await ipcRenderer.invoke("project:choose-folder");
+    return typeof result === "string" ? result : null;
+  },
   chooseCodexExecutable: async (): Promise<boolean> =>
     (await ipcRenderer.invoke("codex:choose-executable")) === true,
 });

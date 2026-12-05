@@ -25,6 +25,7 @@ lines.on("line", line => {
     case "initialize": response({codexHome:home,platformFamily:"unix",platformOs:"macos",userAgent:"fixture"}); break;
     case "account/read": response({requiresOpenaiAuth:true,account:{type:"chatgpt",email:null,planType:"pro"}}); break;
     case "modelProvider/capabilities/read": response({imageGeneration:true,webSearch:true}); break;
+    case "account/rateLimits/read": response({rateLimits:{limitId:"codex",primary:{usedPercent:0}}}); break;
     case "thread/start":
       number = fs.existsSync(path.join(home,"requests")) ? Number(fs.readFileSync(path.join(home,"requests"),"utf-8"))+1 : 1;
       threadId = "thread-"+number; turnId = "turn-"+number;

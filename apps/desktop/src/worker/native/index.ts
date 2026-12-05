@@ -6,6 +6,7 @@ import {
   codexLoginStatusSchema,
   jobResultSchema,
   jobListResultSchema,
+  usageLimitResultSchema,
   projectResultSchema,
   projectSchema,
 } from "@gameartcraft/contracts";
@@ -62,6 +63,9 @@ export const loadCore = (directory: string, logs: string) => {
       "clearCodexDiagnosis",
       "candidatePreview",
       "cancelGenerationJob",
+      "generationUsageLimit",
+      "recheckGenerationUsageLimit",
+      "continueGenerationAfterLimit",
       "initializeJobs",
       "startGenerationJob",
       "retryGenerationSlot",
@@ -82,6 +86,9 @@ export const loadCore = (directory: string, logs: string) => {
   }
   addon.initializeJobs(path.join(path.dirname(logs), "jobs.sqlite3"));
   const {
+    generationUsageLimit,
+    recheckGenerationUsageLimit,
+    continueGenerationAfterLimit,
     coreVersion,
     startGenerationJob,
     retryGenerationSlot,
@@ -110,6 +117,19 @@ export const loadCore = (directory: string, logs: string) => {
     async cancelJob(input: CancelJobInput) {
       return jobResultSchema.parse(
         decode(await cancelGenerationJob(input.projectId, input.jobId))
+      );
+    },
+    async usageLimit() {
+      return usageLimitResultSchema.parse(decode(await generationUsageLimit()));
+    },
+    async recheckUsageLimit() {
+      return usageLimitResultSchema.parse(
+        decode(await recheckGenerationUsageLimit())
+      );
+    },
+    async continueAfterLimit(projectId: string) {
+      return usageLimitResultSchema.parse(
+        decode(await continueGenerationAfterLimit(projectId))
       );
     },
     async previewCandidate(input: CandidatePreviewInput) {

@@ -31,6 +31,7 @@ export {
   jobListResultSchema,
   startJobInputSchema,
   cancelJobInputSchema,
+  usageLimitResultSchema,
   retrySlotInputSchema,
 } from "./jobs/job";
 export type {
@@ -41,7 +42,11 @@ export type {
   JobListResult,
   CandidatePreviewInput,
   CancelJobInput,
+  UsageLimitResult,
 } from "./jobs/job";
+
+export { usageLimitSchema } from "./jobs/usage-limit";
+export type { UsageLimit } from "./jobs/usage-limit";
 
 export const versionSchema = z.object({
   appVersion: z.string().min(1),

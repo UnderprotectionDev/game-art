@@ -58,6 +58,15 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.retrySlot(input),
+      usageLimit: async () => await core.usageLimit(),
+      recheckUsageLimit: async () =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.recheckUsageLimit(),
+      continueAfterLimit: async (projectId) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.continueAfterLimit(projectId),
       preview: async (input) => await core.previewCandidate(input),
       list: async (projectId) => await core.listJobs(projectId),
     }

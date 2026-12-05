@@ -685,3 +685,145 @@ fn fake_clock_timeout_preserves_only_verified_candidate_without_replay() {
     assert_eq!(provider.interrupts.load(Ordering::SeqCst), 1);
     assert_eq!(provider.kills.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn paused_waiting_slots_cancel_and_cannot_resurrect_after_explicit_quota_resume() {
+    use gameartcraft_core::jobs::{RateLimitReading, UsageLimitStatus};
+    struct QuotaProvider {
+        quota: std::sync::Mutex<RateLimitReading>,
+        submissions: AtomicUsize,
+    }
+    impl GenerationProvider for QuotaProvider {
+        fn read_rate_limits(&self) -> Option<RateLimitReading> {
+            Some(*self.quota.lock().unwrap())
+        }
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            _: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            self.submissions.fetch_add(1, Ordering::SeqCst);
+            TerminalOutcome::Failed
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(QuotaProvider {
+        quota: std::sync::Mutex::new(RateLimitReading::Exhausted { resets_at: None }),
+        submissions: AtomicUsize::new(0),
+    });
+    let job = jobs
+        .start(
+            &projects,
+            StartJob {
+                request_id: Uuid::new_v4(),
+                prompt: "Knight".into(),
+                candidate_count: 4,
+            },
+            provider.clone(),
+        )
+        .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    assert_eq!(
+        jobs.usage_limit(),
+        UsageLimitStatus::Blocked { resets_at: None }
+    );
+    let cancelled = jobs.cancel(&projects, project.id, job.id).unwrap();
+    assert!(
+        cancelled
+            .slots
+            .iter()
+            .all(|slot| slot.status() == SlotStatus::Cancelled)
+    );
+    *provider.quota.lock().unwrap() = RateLimitReading::Available;
+    assert_eq!(
+        jobs.recheck_usage_limit(provider.as_ref()).unwrap(),
+        UsageLimitStatus::AwaitingContinuation
+    );
+    jobs.continue_after_limit(&projects, provider.clone())
+        .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
+    projects.open(&folder).unwrap();
+    let saved = jobs.list(&projects).unwrap().remove(0);
+    assert!(
+        saved
+            .slots
+            .iter()
+            .all(|slot| slot.status() == SlotStatus::Cancelled)
+    );
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn closing_during_quota_preflight_never_sends_the_delayed_generation() {
+    use gameartcraft_core::jobs::RateLimitReading;
+    struct PreflightProvider {
+        entered: AtomicUsize,
+        submissions: AtomicUsize,
+    }
+    impl GenerationProvider for PreflightProvider {
+        fn read_rate_limits_with_cancellation(
+            &self,
+            cancellation: &tokio_util::sync::CancellationToken,
+        ) -> Option<RateLimitReading> {
+            self.entered.fetch_add(1, Ordering::SeqCst);
+            while !cancellation.is_cancelled() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            Some(RateLimitReading::Available)
+        }
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            _: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            self.submissions.fetch_add(1, Ordering::SeqCst);
+            TerminalOutcome::Failed
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(PreflightProvider {
+        entered: AtomicUsize::new(0),
+        submissions: AtomicUsize::new(0),
+    });
+    jobs.start(
+        &projects,
+        StartJob {
+            request_id: Uuid::new_v4(),
+            prompt: "Knight".into(),
+            candidate_count: 4,
+        },
+        provider.clone(),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while provider.entered.load(Ordering::SeqCst) == 0 {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
+    projects.open(&folder).unwrap();
+    assert!(
+        jobs.list(&projects).unwrap()[0]
+            .slots
+            .iter()
+            .all(|slot| slot.status() == SlotStatus::Cancelled)
+    );
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
+}

@@ -28,6 +28,11 @@ function routerWith(
       close: async () => await Promise.resolve(null),
     },
     {
+      usageLimit: vi.fn<Parameters<typeof createRouter>[5]["usageLimit"]>(),
+      recheckUsageLimit:
+        vi.fn<Parameters<typeof createRouter>[5]["recheckUsageLimit"]>(),
+      continueAfterLimit:
+        vi.fn<Parameters<typeof createRouter>[5]["continueAfterLimit"]>(),
       start: vi.fn<Parameters<typeof createRouter>[5]["start"]>(),
       cancel: vi.fn<Parameters<typeof createRouter>[5]["cancel"]>(),
       retry: vi.fn<Parameters<typeof createRouter>[5]["retry"]>(),
@@ -61,7 +66,10 @@ describe("Project oRPC commands", () => {
     const router = routerWith({ Err: code });
     await expect(
       call(router.projects.create, examples.input)
-    ).rejects.toMatchObject({ code, defined: true });
+    ).rejects.toMatchObject({
+      code,
+      defined: true,
+    });
     await expect(call(router.projects.open, undefined)).rejects.toMatchObject({
       code,
       defined: true,

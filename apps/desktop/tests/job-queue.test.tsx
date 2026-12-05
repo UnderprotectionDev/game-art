@@ -25,6 +25,15 @@ describe("Job Queue", () => {
       jobs: {
         cancel:
           vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
+        usageLimit: async () => await Promise.resolve({ state: "available" }),
+        recheckUsageLimit:
+          vi.fn<
+            ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
+          >(),
+        continueAfterLimit:
+          vi.fn<
+            ContractRouterClient<typeof contract>["jobs"]["continueAfterLimit"]
+          >(),
         start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
         retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
         preview: vi
@@ -103,6 +112,15 @@ describe("Job Queue", () => {
       jobs: {
         cancel:
           vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
+        usageLimit: async () => await Promise.resolve({ state: "available" }),
+        recheckUsageLimit:
+          vi.fn<
+            ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
+          >(),
+        continueAfterLimit:
+          vi.fn<
+            ContractRouterClient<typeof contract>["jobs"]["continueAfterLimit"]
+          >(),
         start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
         retry,
         preview: vi
@@ -120,9 +138,13 @@ describe("Job Queue", () => {
         />
       </QueryClientProvider>
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Retry slot 1" })
-    );
+    const retryButton = await screen.findByRole("button", {
+      name: "Retry slot 1",
+    });
+    await waitFor(() => {
+      expect(retryButton).toHaveProperty("disabled", false);
+    });
+    fireEvent.click(retryButton);
     await waitFor(() => {
       expect(retry).toHaveBeenCalledExactlyOnceWith(
         examples.retryInput,
@@ -148,6 +170,15 @@ describe("Job Queue", () => {
     const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
       jobs: {
         cancel,
+        usageLimit: async () => await Promise.resolve({ state: "available" }),
+        recheckUsageLimit:
+          vi.fn<
+            ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
+          >(),
+        continueAfterLimit:
+          vi.fn<
+            ContractRouterClient<typeof contract>["jobs"]["continueAfterLimit"]
+          >(),
         retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
         start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
         preview: vi
@@ -224,6 +255,17 @@ describe("Job Queue", () => {
         jobs: {
           cancel:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
+          usageLimit: async () => await Promise.resolve({ state: "available" }),
+          recheckUsageLimit:
+            vi.fn<
+              ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
+            >(),
+          continueAfterLimit:
+            vi.fn<
+              ContractRouterClient<
+                typeof contract
+              >["jobs"]["continueAfterLimit"]
+            >(),
           start:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
           retry:

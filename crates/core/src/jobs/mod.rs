@@ -1,5 +1,9 @@
 //! Generation Job state and execution. Provider I/O, file storage and device
 //! persistence are adapters; only this module derives slot/job outcomes.
+mod usage_limit;
+use usage_limit::UsageLimitGate;
+pub use usage_limit::{RateLimitReading, UsageLimitStatus};
+
 use crate::{
     projects::{OwnedProject, Project, Projects},
     storage::{job_journal::JobJournal, project_files},
@@ -49,6 +53,10 @@ pub enum JobError {
     ArtifactUnavailable,
     #[error("The generation provider is not available")]
     ProviderUnavailable,
+    #[error("Usage limit reached or continuation not confirmed")]
+    UsageLimitReached,
+    #[error("Could not verify the provider usage limit")]
+    RateLimitUnavailable,
     #[error("Only an eligible terminal attempt can be retried")]
     RetryNotEligible,
 }
@@ -226,6 +234,7 @@ impl AttemptRequest {
 }
 
 pub enum ProviderEvent {
+    RateLimits(RateLimitReading),
     Bound {
         thread_id: String,
         turn_id: String,
@@ -246,8 +255,27 @@ pub enum ProviderEvent {
 }
 
 pub trait GenerationProvider: Send + Sync + 'static {
+    /// Read only account metadata; never submits a generation request.
+    fn read_rate_limits(&self) -> Option<RateLimitReading> {
+        None
+    }
+
+    /// A queued preflight must be abortable before Project ownership is released.
+    fn read_rate_limits_with_cancellation(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Option<RateLimitReading> {
+        if cancellation.is_cancelled() {
+            None
+        } else {
+            self.read_rate_limits()
+        }
+    }
+
     /// Return the terminal outcome separately from image completion. The
-    /// callback returns true only after the artifact has been durably verified.
+    /// Image-completion callback returns true only after the artifact has been
+    /// durably verified; quota observations return true only when submissions
+    /// remain permitted by the core gate.
     fn generate(
         &self,
         request: &AttemptRequest,
@@ -258,6 +286,7 @@ pub trait GenerationProvider: Send + Sync + 'static {
 #[derive(Clone)]
 pub struct Jobs {
     journal: Arc<JobJournal>,
+    gate: Arc<UsageLimitGate>,
     // A single FIFO worker owns submissions; list queries never wait for a turn.
     dispatch: mpsc::Sender<QueuedJob>,
     active: Arc<ActiveJobs>,
@@ -290,14 +319,18 @@ impl Jobs {
         let worker_journal = journal.clone();
         let active = Arc::new(ActiveJobs::default());
         let worker_active = active.clone();
+        let gate = Arc::new(UsageLimitGate::default());
+        let worker_gate = gate.clone();
         std::thread::Builder::new()
             .name("generation-jobs".into())
             .spawn(move || {
                 for queued in queued {
                     let job_id = queued.job.id;
+                    let project = queued.project.clone();
                     let result = if let Some(retry) = queued.retry {
                         Self::run_retry(
                             &worker_journal,
+                            &worker_gate,
                             queued.project,
                             retry,
                             queued.provider.as_ref(),
@@ -306,6 +339,7 @@ impl Jobs {
                     } else {
                         Self::run(
                             &worker_journal,
+                            &worker_gate,
                             queued.project,
                             queued.job,
                             queued.provider.as_ref(),
@@ -317,17 +351,33 @@ impl Jobs {
                     }
                     let mut entries = worker_active.entries.lock().unwrap();
                     if let Some(entry) = entries.get_mut(&job_id) {
+                        if entry.cancellation.is_cancelled()
+                            && let Err(error) = (|| {
+                                if let Some(mut saved) = worker_journal.find_job(&project.project, job_id)? {
+                                    let before = saved.clone();
+                                    recovery::cancel_waiting(&mut saved);
+                                    if before != saved {
+                                        worker_journal.save(&project.project, &saved)?;
+                                    }
+                                }
+                                Ok::<(), JobError>(())
+                            })()
+                        {
+                            tracing::error!(%job_id, %error, "Generation Job cancellation persistence failed");
+                        }
                         entry.queued -= 1;
                         if entry.queued == 0 {
                             entries.remove(&job_id);
                         }
                     }
+                    drop(project);
                     worker_active.drained.notify_all();
                 }
             })
             .map_err(|_| JobError::JournalUnavailable)?;
         Ok(Self {
             journal,
+            gate,
             dispatch,
             active,
         })
@@ -428,6 +478,44 @@ impl Jobs {
             .unwrap();
         !entries.values().any(|entry| entry.project_id == project_id)
     }
+    pub fn usage_limit(&self) -> UsageLimitStatus {
+        self.gate.status()
+    }
+
+    /// Retry and every new Job must use this check before enqueueing.
+    pub fn ensure_submission_allowed(&self) -> Result<(), JobError> {
+        self.gate.ensure_allowed()
+    }
+
+    pub fn recheck_usage_limit(
+        &self,
+        provider: &dyn GenerationProvider,
+    ) -> Result<UsageLimitStatus, JobError> {
+        self.gate.recheck(provider)
+    }
+
+    /// Resume only never-submitted slots; a terminal/unknown Attempt is never
+    /// replayed. The worker reloads journal snapshots before executing.
+    pub fn continue_after_limit(
+        &self,
+        projects: &Projects,
+        provider: Arc<dyn GenerationProvider>,
+    ) -> Result<UsageLimitStatus, JobError> {
+        let project = projects.lease().ok_or(JobError::ProjectRequired)?;
+        self.reconcile(projects)?;
+        self.gate.continue_with(|| {
+            for job in self.journal.list(&project.project)?.into_iter().rev() {
+                if job
+                    .slots
+                    .iter()
+                    .any(|slot| slot.status() == SlotStatus::Waiting)
+                {
+                    self.enqueue(project.clone(), job, provider.clone(), None)?;
+                }
+            }
+            Ok(())
+        })
+    }
 
     pub fn list(&self, projects: &Projects) -> Result<Vec<GenerationJob>, JobError> {
         let Some(project) = projects.current() else {
@@ -494,6 +582,7 @@ impl Jobs {
         {
             return Ok(job);
         }
+        self.ensure_submission_allowed()?;
         let provider = provider()?;
         let job = GenerationJob {
             id: Uuid::new_v4(),
@@ -551,19 +640,32 @@ impl Jobs {
 
     fn run(
         journal: &JobJournal,
+        gate: &UsageLimitGate,
         project: Arc<OwnedProject>,
-        mut job: GenerationJob,
+        job: GenerationJob,
         provider: &dyn GenerationProvider,
         cancellation: &CancellationToken,
     ) -> Result<(), JobError> {
+        // A continuation can enqueue an already pending Job. The durable
+        // snapshot, not its older queued copy, decides which slots remain.
+        let mut job = journal
+            .find_request(&project.project, job.request.request_id)?
+            .ok_or(JobError::JournalUnavailable)?;
         for index in 0..job.slots.len() {
             if cancellation.is_cancelled() {
                 recovery::cancel_waiting(&mut job);
                 journal.save(&project.project, &job)?;
                 break;
             }
+            if job.slots[index].status() != SlotStatus::Waiting {
+                continue;
+            }
+            if gate.preflight(provider, cancellation).is_err() {
+                break;
+            }
             Self::run_slot(
                 journal,
+                gate,
                 &project.project,
                 &mut job,
                 index,
@@ -576,6 +678,7 @@ impl Jobs {
 
     fn run_slot(
         journal: &JobJournal,
+        gate: &UsageLimitGate,
         project: &Project,
         job: &mut GenerationJob,
         index: usize,
@@ -611,6 +714,10 @@ impl Jobs {
             TerminalOutcome::Cancelled
         } else {
             provider.generate(&request, &mut |event| {
+                if let ProviderEvent::RateLimits(reading) = event {
+                    gate.observe(reading);
+                    return gate.ensure_allowed().is_ok();
+                }
                 if persistence_failed {
                     return false;
                 }
@@ -676,6 +783,9 @@ impl Jobs {
                 verified
             })
         };
+        if terminal == TerminalOutcome::UsageLimit {
+            gate.terminal_limit();
+        }
         if persistence_failed {
             tracing::error!(job_id = %job.id, %slot_id, %attempt_id, "Generation Attempt journal persistence failed");
             return Err(JobError::JournalUnavailable);

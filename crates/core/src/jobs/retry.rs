@@ -66,6 +66,7 @@ impl Jobs {
             .find_job(&project.project, input.job_id)?
             .ok_or(JobError::RetryNotEligible)?;
         input.eligible_index(&job)?;
+        self.ensure_submission_allowed()?;
         let provider = provider()?;
         self.enqueue(project, job.clone(), provider, Some(input))?;
         Ok(job)
@@ -73,6 +74,7 @@ impl Jobs {
 
     pub(super) fn run_retry(
         journal: &JobJournal,
+        gate: &UsageLimitGate,
         project: Arc<OwnedProject>,
         input: RetrySlot,
         provider: &dyn GenerationProvider,
@@ -91,8 +93,15 @@ impl Jobs {
             // A duplicate or stale command must never create another attempt.
             return Ok(());
         };
+        if gate.preflight(provider, cancellation).is_err() {
+            // The explicit retry was still queued when exhaustion arrived;
+            // never replay it automatically after reopening. Its last attempt
+            // remains eligible for another explicit retry.
+            return Ok(());
+        }
         Self::run_slot(
             journal,
+            gate,
             &project.project,
             &mut job,
             index,

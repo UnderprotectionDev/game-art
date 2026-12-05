@@ -21,6 +21,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { RetrySlotAction } from "./retry-slot";
+import { UsageLimitNotice } from "./usage-limit-notice";
 
 type Slot = GenerationJob["slots"][number];
 type Candidate = NonNullable<Slot["attempts"][number]["candidate"]>;
@@ -219,10 +220,12 @@ function GenerateForm({
   jobs,
   projectId,
   canGenerate,
+  showConnectionHint,
 }: {
   jobs: JobsQueryUtils;
   projectId: string;
   canGenerate: boolean;
+  showConnectionHint: boolean;
 }) {
   const queries = useQueryClient();
   const start = useMutation(
@@ -302,7 +305,7 @@ function GenerateForm({
           </Field>
         )}
       </form.Field>
-      {!canGenerate && (
+      {showConnectionHint && (
         <p className="text-caption">
           Check AI Connection before starting a generation.
         </p>
@@ -337,6 +340,15 @@ export function JobQueue({
   projectId: string;
   canGenerate: boolean;
 }) {
+  const usage = useQuery(
+    jobs.usageLimit.queryOptions({
+      networkMode: "always",
+      retry: false,
+      refetchInterval: 500,
+    })
+  );
+  const generationAllowed =
+    canGenerate && usage.data?.state === "available" && !usage.isError;
   const listing = useQuery(
     jobs.list.queryOptions({
       input: { projectId },
@@ -353,10 +365,20 @@ export function JobQueue({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
+        <UsageLimitNotice
+          jobs={jobs}
+          projectId={projectId}
+          status={usage.data}
+          canGenerate={canGenerate}
+        />
+        {usage.isError && (
+          <p role="alert">Could not check submission status.</p>
+        )}
         <GenerateForm
           jobs={jobs}
           projectId={projectId}
-          canGenerate={canGenerate}
+          canGenerate={generationAllowed}
+          showConnectionHint={!canGenerate}
         />
         {listing.isError && (
           <p role="alert">Generation job journal unavailable.</p>
@@ -369,7 +391,7 @@ export function JobQueue({
             job={job}
             jobs={jobs}
             projectId={projectId}
-            canGenerate={canGenerate}
+            canGenerate={generationAllowed}
           />
         ))}
       </CardContent>

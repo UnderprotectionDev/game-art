@@ -8,6 +8,7 @@ import type {
   JobResult,
   JobListResult,
   CandidatePreviewInput,
+  UsageLimitResult,
   CancelJobInput,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
@@ -36,6 +37,9 @@ export function createRouter(
   },
   jobs: {
     cancel: (input: CancelJobInput) => Promise<JobResult>;
+    usageLimit: () => Promise<UsageLimitResult>;
+    recheckUsageLimit: () => Promise<UsageLimitResult>;
+    continueAfterLimit: (projectId: string) => Promise<UsageLimitResult>;
     preview: (input: CandidatePreviewInput) => Promise<string | null>;
     start: (input: StartJob) => Promise<JobResult>;
     retry: (input: RetrySlot) => Promise<JobResult>;
@@ -52,6 +56,31 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      usageLimit: os.jobs.usageLimit.handler(async ({ errors }) => {
+        const result = await jobs.usageLimit();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      recheckUsageLimit: os.jobs.recheckUsageLimit.handler(
+        async ({ errors }) => {
+          const result = await jobs.recheckUsageLimit();
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      continueAfterLimit: os.jobs.continueAfterLimit.handler(
+        async ({ input, errors }) => {
+          const result = await jobs.continueAfterLimit(input.projectId);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       preview: os.jobs.preview.handler(async ({ input, errors }) => {
         const preview = await jobs.preview(input);
         if (preview === null) {

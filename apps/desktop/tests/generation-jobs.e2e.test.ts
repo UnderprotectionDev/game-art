@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -35,6 +35,9 @@ lines.on("line", line => {
       break;
     case "modelProvider/capabilities/read":
       response(request.id, {imageGeneration:true,webSearch:true});
+      break;
+    case "account/rateLimits/read":
+      response(request.id,{rateLimits:{limitId:"codex",primary:fs.existsSync(path.join(home,"quota"))?{usedPercent:100,resetsAt:1900000000}:{usedPercent:0}}});
       break;
     case "thread/start":
       number = fs.existsSync(path.join(home,"count")) ? Number(fs.readFileSync(path.join(home,"count"),"utf-8"))+1 : 1;
@@ -183,6 +186,34 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       0
     );
 
+    // Account quota read confirms exhaustion before any turn. Explicit
+    // recheck alone does not spend quota or replace the previous job's PNGs.
+    writeFileSync(resolve(home, "quota"), "yes");
+    await page.getByLabel("Prompt", { exact: true }).fill("Quota pause test");
+    await page.getByLabel("Candidate count (1–4)").fill("2");
+    await generate.click();
+    await expect(
+      page.getByText("ChatGPT usage limit reached. New submissions are paused.")
+    ).toBeVisible();
+    await expect(page.getByText(/Reported reset:/u)).toBeVisible();
+    await expect(generate).toBeDisabled();
+    await expect(
+      page.getByText("4/4 candidates ready · 4/4 successful")
+    ).toBeVisible();
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
+    rmSync(resolve(home, "quota"));
+    await page.getByRole("button", { name: "Recheck usage limit" }).click();
+    const resume = page.getByRole("button", { name: "Continue generation" });
+    await expect(resume).toBeVisible();
+    await expect(generate).toBeDisabled();
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
+    await resume.focus();
+    await resume.press("Enter");
+    await expect(
+      page.getByText("2/2 candidates ready · 2/2 successful")
+    ).toBeVisible();
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("7");
+
     // Explicit tool error, not a generic missing PNG or an agent message.
     await page.getByRole("button", { name: "Recheck" }).click();
     await expect(
@@ -202,7 +233,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       page.getByText(/Generation and AI Edit are unavailable/u)
     ).toBeVisible();
     await expect(generate).toBeDisabled();
-    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("6");
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("8");
   } finally {
     await desktopApp.close();
   }

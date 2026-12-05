@@ -139,7 +139,11 @@ while read -r line; do
   case "$line" in
     *'"method":"initialize"'*) printf '{"id":%s,"result":{"codexHome":"%s","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}\n' "$id" "$home";;
     *'"method":"account/read"'*) printf '{"id":%s,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","email":null,"planType":"pro"}}}\n' "$id";;
-    *'"method":"modelProvider/capabilities/read"'*) printf '{"id":%s,"result":{"imageGeneration":true,"webSearch":true}}\n' "$id";;
+    *'"method":"modelProvider/capabilities/read"'*)
+      if [ -f "$home/account-update" ]; then
+        printf '{"method":"account/updated","params":%s}\n' "$(cat "$home/account-update")"
+      fi
+      printf '{"id":%s,"result":{"imageGeneration":true,"webSearch":true}}\n' "$id";;
     *'"method":"account/rateLimits/read"'*)
       if [ -f "$home/read-response" ]; then
         printf '{"id":%s,"result":%s}\n' "$id" "$(cat "$home/read-response")"
@@ -189,6 +193,76 @@ while read -r line; do
   esac
 done
 "#;
+
+    #[test]
+    fn routing_ready_notification_does_not_invalidate_the_authenticated_owner() {
+        use gameartcraft_core::jobs::SlotStatus;
+        for (update, expected) in [
+            (
+                serde_json::json!({"authMode":"chatgpt","planType":"pro","reason":"workspaceRoutingReady"}),
+                SlotStatus::Succeeded,
+            ),
+            (
+                serde_json::json!({"authMode":"chatgpt","planType":"pro","reason":"unknown"}),
+                SlotStatus::Failed,
+            ),
+            (
+                serde_json::json!({"authMode":"apikey","planType":null,"reason":"workspaceRoutingReady"}),
+                SlotStatus::Failed,
+            ),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let folder = root.path().join("project");
+            fs::create_dir(&folder).unwrap();
+            let executable = root.path().join("codex");
+            fs::write(&executable, SERVER).unwrap();
+            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::write(
+                root.path().join("source.png"),
+                include_bytes!("fixtures/populated-project/assets/knight/source.png"),
+            )
+            .unwrap();
+            fs::write(root.path().join("account-update"), update.to_string()).unwrap();
+            let connection = Connection::default();
+            connection.diagnose(Some(&executable)).unwrap();
+            let mut projects = Projects::default();
+            let project = projects.create(&folder, "Project").unwrap();
+            let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+            jobs.start(
+                &projects,
+                input(&projects, 4),
+                connection.provider().unwrap(),
+            )
+            .unwrap();
+            assert!(jobs.wait_for_project(project.id, Duration::from_secs(10)));
+            let saved = jobs.list(&projects).unwrap();
+            assert!(
+                saved[0].slots.iter().all(|slot| slot.status() == expected),
+                "{update}: {:?}",
+                saved[0]
+                    .slots
+                    .iter()
+                    .map(|slot| slot.status())
+                    .collect::<Vec<_>>()
+            );
+            let submission_count = fs::read_to_string(root.path().join("submissions"))
+                .unwrap_or_default()
+                .lines()
+                .count();
+            assert_eq!(
+                submission_count,
+                if expected == SlotStatus::Succeeded {
+                    4
+                } else {
+                    0
+                }
+            );
+            assert_eq!(
+                connection.current().is_some(),
+                expected == SlotStatus::Succeeded
+            );
+        }
+    }
 
     #[test]
     fn completed_status_requires_completed_method_and_rpc_rejection_is_distinct_from_uncertainty() {
@@ -326,6 +400,11 @@ done
             fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
             let png = include_bytes!("fixtures/populated-project/assets/knight/source.png");
             fs::write(root.path().join("source.png"), png).unwrap();
+            fs::write(
+                root.path().join("account-update"),
+                r#"{"authMode":"chatgpt","planType":"pro","reason":"workspaceRoutingReady"}"#,
+            )
+            .unwrap();
 
             let resets_at = mode.ends_with("-known").then_some(1_900_000_000);
             if mode == "terminal" {

@@ -648,6 +648,21 @@ pub(super) fn compact_notification(message: Value) -> Option<Value> {
                 "individualLimit":{"resetsAt":rate_limits::reset(&quota["individualLimit"])}
             }}}))
         }
+        // The pinned AccountUpdatedNotification schema defines this reason
+        // as initial routing discovery for the same authenticated owner.
+        // It is commonly emitted during account/read/capability discovery on
+        // a new App-server. The account identity is still checked separately.
+        // Keep all other updates (including absent/unknown reasons or a
+        // different auth mode) as invalidation evidence.
+        "account/updated"
+            if params["reason"] == "workspaceRoutingReady"
+                && params["authMode"] == "chatgpt"
+                && params["planType"]
+                    .as_str()
+                    .is_some_and(super::valid_plan_type) =>
+        {
+            None
+        }
         "account/updated" => Some(json!({"method":method})),
         _ => None,
     }

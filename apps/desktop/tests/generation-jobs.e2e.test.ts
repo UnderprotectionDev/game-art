@@ -34,6 +34,7 @@ lines.on("line", line => {
       response(request.id, {requiresOpenaiAuth:true,account:{type:"chatgpt",email:null,planType:"pro"}});
       break;
     case "modelProvider/capabilities/read":
+      notify("account/updated", {authMode:"chatgpt",planType:"pro",reason:"workspaceRoutingReady"});
       response(request.id, {imageGeneration:true,webSearch:true});
       break;
     case "account/rateLimits/read":

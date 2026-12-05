@@ -46,6 +46,7 @@ read -r line
     jobs.start(
         &projects,
         StartJob {
+            project_id: projects.current().unwrap().id,
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 1,

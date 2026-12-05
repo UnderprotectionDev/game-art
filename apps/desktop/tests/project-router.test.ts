@@ -6,7 +6,8 @@ import examples from "../../../packages/contracts/tests/fixtures/projects.json";
 import { createRouter } from "../src/worker/ipc/router";
 
 function routerWith(
-  result: Awaited<ReturnType<Parameters<typeof createRouter>[4]["create"]>>
+  result: Awaited<ReturnType<Parameters<typeof createRouter>[4]["create"]>>,
+  closeResult?: Awaited<ReturnType<Parameters<typeof createRouter>[4]["close"]>>
 ) {
   return createRouter(
     "0.0.0",
@@ -25,7 +26,7 @@ function routerWith(
       current: async () =>
         await Promise.resolve("Ok" in result ? result.Ok : null),
       open: async () => await Promise.resolve(result),
-      close: async () => await Promise.resolve(null),
+      close: async () => await Promise.resolve(closeResult ?? { Ok: null }),
     },
     {
       usageLimit: vi.fn<Parameters<typeof createRouter>[5]["usageLimit"]>(),
@@ -60,6 +61,16 @@ describe("Project oRPC commands", () => {
     );
     await expect(call(router.projects.close, undefined)).resolves.toBeNull();
   });
+
+  it.each(["JOB_CLOSE_FAILED", "JOB_DRAIN_TIMEOUT"] as const)(
+    "preserves project close failure %s",
+    async (code) => {
+      const router = routerWith({ Ok: examples.project }, { Err: code });
+      await expect(
+        call(router.projects.close, undefined)
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
 
   it.each(examples.errors)("preserves project error %s", async (example) => {
     const code = projectErrorSchema.parse(example);

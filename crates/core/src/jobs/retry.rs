@@ -65,6 +65,9 @@ impl Jobs {
             .journal
             .find_job(&project.project, input.job_id)?
             .ok_or(JobError::RetryNotEligible)?;
+        if self.active.failures.lock().unwrap().contains_key(&job.id) {
+            return Err(JobError::JournalUnavailable);
+        }
         input.eligible_index(&job)?;
         self.ensure_submission_allowed()?;
         let provider = provider()?;
@@ -79,7 +82,7 @@ impl Jobs {
         input: RetrySlot,
         provider: &dyn GenerationProvider,
         cancellation: &CancellationToken,
-    ) -> Result<(), JobError> {
+    ) -> Result<(), PersistenceFailure> {
         // Only the FIFO worker writes attempts. Reload its latest snapshot
         // instead of overwriting progress made while this command was queued.
         let Some(mut job) = journal.find_job(&project.project, input.job_id)? else {
@@ -87,13 +90,20 @@ impl Jobs {
         };
         if cancellation.is_cancelled() {
             recovery::cancel_waiting(&mut job);
-            return journal.save(&project.project, &job);
+            return Ok(journal.save(&project.project, &job)?);
         }
         let Ok(index) = input.eligible_index(&job) else {
             // A duplicate or stale command must never create another attempt.
             return Ok(());
         };
-        if gate.preflight(provider, cancellation).is_err() {
+        if let Err(error) = gate.preflight(provider, cancellation) {
+            if error == JobError::JournalUnavailable {
+                return Err(PersistenceFailure {
+                    error,
+                    slot_id: Some(input.slot_id),
+                    attempt_id: None,
+                });
+            }
             // The explicit retry was still queued when exhaustion arrived;
             // never replay it automatically after reopening. Its last attempt
             // remains eligible for another explicit retry.

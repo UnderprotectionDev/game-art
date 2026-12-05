@@ -3,6 +3,7 @@ import type {
   CodexLoginStatus,
   Project,
   ProjectResult,
+  ProjectCloseResult,
   StartJob,
   RetrySlot,
   JobResult,
@@ -33,7 +34,7 @@ export function createRouter(
     create: (name: string) => Promise<ProjectResult>;
     current: () => Promise<Project | null>;
     open: () => Promise<ProjectResult>;
-    close: () => Promise<null>;
+    close: () => Promise<ProjectCloseResult>;
   },
   jobs: {
     cancel: (input: CancelJobInput) => Promise<JobResult>;
@@ -119,7 +120,13 @@ export function createRouter(
         }
         return result.Ok;
       }),
-      close: os.projects.close.handler(projects.close),
+      close: os.projects.close.handler(async ({ errors }) => {
+        const result = await projects.close();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       create: os.projects.create.handler(async ({ input, errors }) => {
         const result = await projects.create(input.name);
         if ("Err" in result) {

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
@@ -118,7 +118,34 @@ struct CodexProvider {
     timing: ProviderTiming,
 }
 
+// One runtime drives all generation and quota I/O, including concurrent rechecks.
+fn generation_runtime() -> Option<&'static tokio::runtime::Runtime> {
+    static RUNTIME: OnceLock<Option<tokio::runtime::Runtime>> = OnceLock::new();
+    RUNTIME
+        .get_or_init(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .ok()
+        })
+        .as_ref()
+}
+
 impl GenerationProvider for CodexProvider {
+    fn rate_limit_scope(&self) -> Option<String> {
+        self.connection.state.lock().unwrap().image_limit_id.clone()
+    }
+
+    fn restore_rate_limit_scope(&self, scope: Option<&str>) {
+        if let Some(scope) = scope {
+            let mut state = self.connection.state.lock().unwrap();
+            if state.image_limit_id.is_none() {
+                state.image_limit_id = Some(scope.to_owned());
+            }
+        }
+    }
+
     fn read_rate_limits(&self) -> Option<RateLimitReading> {
         self.read_rate_limits_with_cancellation(&tokio_util::sync::CancellationToken::new())
     }
@@ -133,10 +160,7 @@ impl GenerationProvider for CodexProvider {
         if self.connection.current()?.diagnostic_id != self.diagnostic_id {
             return None;
         }
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .ok()?;
+        let runtime = generation_runtime()?;
         runtime.block_on(async {
             let mut server = AppServer::start(&self.executable).ok()?;
             server.generation_notifications = Some(VecDeque::new());
@@ -211,10 +235,7 @@ impl GenerationProvider for CodexProvider {
         }) {
             return TerminalOutcome::Failed;
         }
-        let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        else {
+        let Some(runtime) = generation_runtime() else {
             return TerminalOutcome::Failed;
         };
         runtime.block_on(self.run(request, observe))
@@ -352,6 +373,10 @@ impl CodexProvider {
             Err(super::RpcFailure::Rejected {
                 usage_limit: true, ..
             }) => return TerminalOutcome::UsageLimit,
+            Err(super::RpcFailure::Rejected {
+                code: -32602..=-32600,
+                ..
+            }) => return TerminalOutcome::Failed,
             Err(_) => return TerminalOutcome::Unknown,
         };
         let Some(turn_id) = turn["turn"]["id"].as_str().filter(|id| valid_id(id)) else {
@@ -433,9 +458,11 @@ impl CodexProvider {
                             .diagnosis
                             .as_ref()
                             .is_some_and(|diagnosis| diagnosis.diagnostic_id == self.diagnostic_id)
+                            && let Some(limit_id) = item["failure"]["limitId"]
+                                .as_str()
+                                .filter(|id| !id.is_empty())
                         {
-                            state.image_limit_id =
-                                item["failure"]["limitId"].as_str().map(ToOwned::to_owned);
+                            state.image_limit_id = Some(limit_id.to_owned());
                         }
                         drop(state);
                         observe(ProviderEvent::RateLimits(RateLimitReading::Exhausted {
@@ -448,7 +475,8 @@ impl CodexProvider {
                             turn_id: turn_id.into(),
                             tool_id: tool_id.into(),
                         });
-                    } else if item["status"] == "completed"
+                    } else if message["method"] == "item/completed"
+                        && item["status"] == "completed"
                         && std::fs::symlink_metadata(home.join("generated_images"))
                             .is_ok_and(|metadata| metadata.is_dir())
                         && let Some(path) =

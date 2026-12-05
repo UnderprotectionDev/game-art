@@ -131,7 +131,10 @@ impl Task for CreateProject {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| projects.create(&self.folder, &self.input.name))
+        with_projects(|projects| {
+            jobs().map_err(|_| ProjectError::JobRecoveryFailed)?;
+            projects.create(&self.folder, &self.input.name)
+        })
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -178,14 +181,9 @@ impl Task for OpenProject {
 
     fn compute(&mut self) -> Result<Self::Output> {
         with_projects(|projects| {
-            let project = projects.open(&self.folder)?;
-            if let Ok(jobs) = jobs()
-                && jobs.reconcile(projects).is_err()
-            {
-                projects.close();
-                return Err(ProjectError::RecordInvalid);
-            }
-            Ok(project)
+            jobs()
+                .map_err(|_| ProjectError::JobRecoveryFailed)?
+                .open_project(projects, &self.folder)
         })
     }
 
@@ -204,21 +202,20 @@ pub fn open_project(folder: String) -> AsyncTask<OpenProject> {
 pub struct CloseProject;
 
 impl Task for CloseProject {
-    type Output = ();
-    type JsValue = ();
+    type Output = std::result::Result<(), ProjectError>;
+    type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
         with_projects(|projects| {
-            if let Ok(jobs) = jobs() {
-                let _ = jobs.close_project(projects, std::time::Duration::from_secs(18));
-            } else {
-                projects.close();
-            }
+            jobs()
+                .map_err(|_| ProjectError::JobCloseFailed)?
+                .close_project_session(projects, std::time::Duration::from_secs(18))
         })
     }
 
-    fn resolve(&mut self, _env: Env, _output: ()) -> Result<()> {
-        Ok(())
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Project close result encoding failed"))
     }
 }
 

@@ -20,8 +20,15 @@ export {
   projectErrorSchema,
   projectErrors,
   projectResultSchema,
+  projectCloseResultSchema,
+  workerShutdownResultSchema,
 } from "./projects/project";
-export type { Project, ProjectResult } from "./projects/project";
+export type {
+  Project,
+  ProjectResult,
+  ProjectCloseResult,
+  WorkerShutdownResult,
+} from "./projects/project";
 
 export {
   jobErrors,

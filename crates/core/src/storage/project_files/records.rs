@@ -308,12 +308,13 @@ pub(crate) fn publish_candidate(
     let relative_directory = PathBuf::from("assets").join(request.attempt_id.to_string());
     let final_directory = folder.join(&relative_directory);
     let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
-    fs::create_dir(&staging).map_err(record_error)?;
+    fs::create_dir(&staging).map_err(|_| ProjectError::WriteFailed)?;
     let result = (|| {
         let temporary_png = staging.join("source.png");
         write_new(&temporary_png, &bytes)?;
-        let (width, height, has_alpha, sha256) =
-            inspect_png(read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(record_error)?)?;
+        let (width, height, has_alpha, sha256) = inspect_png(
+            read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?,
+        )?;
         let image_path = relative_directory.join("source.png");
         let candidate = Candidate {
             result_id: Uuid::new_v4(),
@@ -380,15 +381,15 @@ pub(crate) fn publish_candidate(
         )?;
         fs::File::open(&staging)
             .and_then(|file| file.sync_all())
-            .map_err(record_error)?;
+            .map_err(|_| ProjectError::WriteFailed)?;
         // The OS Project lock serializes all writers. Never replace an entry.
         if fs::symlink_metadata(&final_directory).is_ok() {
             return Err(ProjectError::WriteFailed);
         }
-        fs::rename(&staging, &final_directory).map_err(record_error)?;
+        fs::rename(&staging, &final_directory).map_err(|_| ProjectError::WriteFailed)?;
         fs::File::open(&assets)
             .and_then(|file| file.sync_all())
-            .map_err(record_error)?;
+            .map_err(|_| ProjectError::WriteFailed)?;
         Ok(candidate)
     })();
     if result.is_err() {
@@ -402,10 +403,10 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), ProjectError> {
         .create_new(true)
         .write(true)
         .open(path)
-        .map_err(record_error)?;
+        .map_err(|_| ProjectError::WriteFailed)?;
     file.write_all(bytes)
         .and_then(|()| file.sync_all())
-        .map_err(record_error)
+        .map_err(|_| ProjectError::WriteFailed)
 }
 
 /// Update portable history without touching the immutable PNG or approval.

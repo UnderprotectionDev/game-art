@@ -8,6 +8,7 @@ import {
   jobListResultSchema,
   usageLimitResultSchema,
   projectResultSchema,
+  projectCloseResultSchema,
   projectSchema,
 } from "@gameartcraft/contracts";
 import type {
@@ -174,8 +175,7 @@ export const loadCore = (directory: string, logs: string) => {
       return projectResultSchema.parse(decode(await openProject(folder)));
     },
     async closeProject() {
-      await closeProject();
-      return null;
+      return projectCloseResultSchema.parse(decode(await closeProject()));
     },
     async currentProject() {
       return projectSchema.nullable().parse(decode(await currentProject()));

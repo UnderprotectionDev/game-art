@@ -4,6 +4,7 @@ import { z } from "zod";
 import { usageLimitSchema } from "./usage-limit";
 
 export const startJobInputSchema = z.strictObject({
+  projectId: z.uuid(),
   requestId: z.uuid(),
   prompt: z.string().trim().min(1).max(8192),
   candidateCount: z.number().int().min(1).max(4),
@@ -71,6 +72,13 @@ export const jobSchema = z.strictObject({
   succeededCount: z.number().int().nonnegative(),
   canCancel: z.boolean(),
   cancelRequested: z.boolean(),
+  persistenceFailure: z
+    .strictObject({
+      error: z.enum(["JOURNAL_UNAVAILABLE", "ARTIFACT_UNAVAILABLE"]),
+      slotId: z.uuid().nullable(),
+      attemptId: z.uuid().nullable(),
+    })
+    .nullable(),
 });
 export type GenerationJob = z.infer<typeof jobSchema>;
 export type StartJob = z.infer<typeof startJobInputSchema>;

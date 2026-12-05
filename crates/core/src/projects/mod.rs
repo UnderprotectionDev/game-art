@@ -53,6 +53,12 @@ pub enum ProjectError {
     UnsupportedVersion,
     #[error("A saved generation record or image is invalid")]
     RecordInvalid,
+    #[error("Generation job recovery failed")]
+    JobRecoveryFailed,
+    #[error("Generation job shutdown persistence failed")]
+    JobCloseFailed,
+    #[error("Generation jobs did not drain before the deadline")]
+    JobDrainTimeout,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

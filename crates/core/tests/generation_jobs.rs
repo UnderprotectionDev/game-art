@@ -38,6 +38,7 @@ fn one_request_creates_one_persistent_job_with_independent_slots() {
     let jobs = Jobs::new(&journal).unwrap();
     let provider = Arc::new(Provider(AtomicUsize::new(0)));
     let input = StartJob {
+        project_id: projects.current().unwrap().id,
         request_id: Uuid::new_v4(),
         prompt: "A knight".into(),
         candidate_count: 4,
@@ -131,6 +132,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
     jobs.start(
         &projects,
         StartJob {
+            project_id: projects.current().unwrap().id,
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 1,
@@ -304,6 +306,7 @@ fn successful_terminal_does_not_rescue_missing_or_invalid_png_and_unknown_stays_
         .start(
             &projects,
             StartJob {
+                project_id: projects.current().unwrap().id,
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 4,
@@ -423,6 +426,7 @@ mod ownership {
         let result = jobs.start(
             &contender,
             StartJob {
+                project_id: Uuid::new_v4(),
                 request_id: Uuid::new_v4(),
                 prompt: "Contender".into(),
                 candidate_count: 1,
@@ -449,6 +453,7 @@ mod ownership {
         jobs.start(
             &owner,
             StartJob {
+                project_id: owner.current().unwrap().id,
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 1,
@@ -529,6 +534,7 @@ fn retries_only_the_explicit_failed_slot_in_the_same_job() {
         .start(
             &projects,
             StartJob {
+                project_id: projects.current().unwrap().id,
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 4,
@@ -678,6 +684,7 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
         .start(
             &projects,
             StartJob {
+                project_id: projects.current().unwrap().id,
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 2,
@@ -720,6 +727,7 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
         .start(
             &projects,
             StartJob {
+                project_id: projects.current().unwrap().id,
                 request_id: Uuid::new_v4(),
                 prompt: "Barrier".into(),
                 candidate_count: 1,
@@ -755,4 +763,136 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
         thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(retry_provider.0.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn stale_start_command_cannot_target_a_different_open_project() {
+    let root = tempfile::tempdir().unwrap();
+    let mut projects = Projects::default();
+    let first = root.path().join("first");
+    let second = root.path().join("second");
+    std::fs::create_dir(&first).unwrap();
+    std::fs::create_dir(&second).unwrap();
+    let project = projects.create(&first, "First").unwrap();
+    let input = StartJob {
+        project_id: project.id,
+        request_id: Uuid::new_v4(),
+        prompt: "Knight".into(),
+        candidate_count: 1,
+    };
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    jobs.close_project_session(&mut projects, Duration::from_secs(5))
+        .unwrap();
+    projects.create(&second, "Second").unwrap();
+    let provider = Arc::new(Provider(AtomicUsize::new(0)));
+    assert_eq!(
+        jobs.start(&projects, input, provider.clone()),
+        Err(JobError::ProjectRequired)
+    );
+    assert!(jobs.list(&projects).unwrap().is_empty());
+    assert_eq!(provider.0.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn terminal_artifact_persistence_failure_is_correlated_and_cancel_reconciles_without_resubmission()
+{
+    terminal_persistence_failure(false);
+}
+#[test]
+fn terminal_journal_persistence_failure_is_correlated_and_cancel_reconciles_without_resubmission() {
+    terminal_persistence_failure(true);
+}
+fn terminal_persistence_failure(journal_failure: bool) {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    let artifact_root = root.path().join("provider");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::create_dir(&artifact_root).unwrap();
+    let original = include_bytes!("fixtures/populated-project/assets/knight/source.png");
+    std::fs::write(artifact_root.join("source.png"), original).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let jobs = Jobs::new(&path).unwrap();
+    let (completed, ready) = std::sync::mpsc::sync_channel(0);
+    let (resume, waiting) = std::sync::mpsc::sync_channel(0);
+    let job = jobs
+        .start(
+            &projects,
+            StartJob {
+                project_id: project.id,
+                request_id: Uuid::new_v4(),
+                prompt: "Knight".into(),
+                candidate_count: 2,
+            },
+            Arc::new(ImageProvider {
+                artifact_root,
+                completed,
+                resume: std::sync::Mutex::new(waiting),
+            }),
+        )
+        .unwrap();
+    ready.recv_timeout(Duration::from_secs(5)).unwrap();
+    let saved = jobs.list(&projects).unwrap();
+    let slot = &saved[0].slots[0];
+    let attempt = &slot.attempts[0];
+    let candidate = attempt.candidate.clone().unwrap();
+    let record = folder.join(&candidate.record_path);
+    let backup = root.path().join("record-backup");
+    let error = if journal_failure {
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection.execute_batch("CREATE TRIGGER fail_terminal_save BEFORE UPDATE ON jobs BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END;").unwrap();
+        JobError::JournalUnavailable
+    } else {
+        std::fs::rename(&record, &backup).unwrap();
+        JobError::ArtifactUnavailable
+    };
+    resume.send(()).unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    let saved = jobs.list(&projects).unwrap();
+    let view = jobs.view(&saved[0]);
+    let failure = view.persistence_failure.unwrap();
+    assert_eq!(failure.error, error);
+    assert_eq!(failure.slot_id, Some(slot.id));
+    assert_eq!(failure.attempt_id, Some(attempt.id));
+    assert!(view.can_cancel);
+    assert!(!view.slots[0].retry_eligible);
+    assert_eq!(jobs.cancel(&projects, project.id, job.id), Err(error));
+    assert!(
+        jobs.view(&jobs.list(&projects).unwrap()[0])
+            .persistence_failure
+            .is_some()
+    );
+    if journal_failure {
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch("DROP TRIGGER fail_terminal_save;")
+            .unwrap();
+    } else {
+        std::fs::rename(&backup, &record).unwrap();
+    }
+    let reconciled = jobs.cancel(&projects, project.id, job.id).unwrap();
+    assert_eq!(
+        reconciled.slots[0].status(),
+        SlotStatus::CandidateTurnIncomplete
+    );
+    assert_eq!(
+        reconciled.slots[0].attempts[0].terminal,
+        Some(if journal_failure {
+            TerminalOutcome::Failed
+        } else {
+            TerminalOutcome::Unknown
+        })
+    );
+    assert_eq!(
+        reconciled.slots[0].attempts[0].candidate.as_ref(),
+        Some(&candidate)
+    );
+    assert_eq!(reconciled.slots[1].status(), SlotStatus::Cancelled);
+    assert!(reconciled.slots[1].attempts.is_empty());
+    assert!(jobs.view(&reconciled).persistence_failure.is_none());
+    assert_eq!(
+        std::fs::read(folder.join(&candidate.image_path)).unwrap(),
+        original
+    );
 }

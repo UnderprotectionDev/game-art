@@ -48,7 +48,7 @@ function setup() {
       />
     </QueryClientProvider>
   );
-  return { create, chooseFolder, open };
+  return { create, chooseFolder, open, close };
 }
 
 describe("Create project", () => {
@@ -96,6 +96,20 @@ describe("Create project", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close Project" }));
     await screen.findByRole("textbox", { name: "Project name" });
     expect(screen.getByText("No folder selected")).toBeTruthy();
+  });
+
+  it("keeps the close error visible while refreshing the authoritative project state", async () => {
+    const { close } = setup();
+    close.mockRejectedValueOnce(new ORPCError("JOB_CLOSE_FAILED"));
+    await screen.findByRole("textbox", { name: "Project name" });
+    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
+    await screen.findByText("Project open");
+    fireEvent.click(screen.getByRole("button", { name: "Close Project" }));
+    await screen.findByRole("textbox", { name: "Project name" });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Could not persist generation jobs during close."
+    );
+    expect(screen.queryByText("Project open")).toBeNull();
   });
 
   it("does not open a project when the direct folder selection is cancelled", async () => {

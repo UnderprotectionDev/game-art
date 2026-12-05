@@ -30,14 +30,39 @@ export const projectErrorSchema = z.enum([
   "MANIFEST_INVALID",
   "UNSUPPORTED_VERSION",
   "RECORD_INVALID",
+  "JOB_RECOVERY_FAILED",
+  "JOB_CLOSE_FAILED",
+  "JOB_DRAIN_TIMEOUT",
 ]);
 export const projectResultSchema = z.union([
   z.strictObject({ Ok: projectSchema }),
   z.strictObject({ Err: projectErrorSchema }),
 ]);
+export const projectCloseResultSchema = z.union([
+  z.strictObject({ Ok: z.null() }),
+  z.strictObject({ Err: projectErrorSchema }),
+]);
+export type ProjectCloseResult = z.infer<typeof projectCloseResultSchema>;
+// Utility-process shutdown can fail before any core lifecycle response exists.
+export const workerShutdownResultSchema = z.union([
+  projectCloseResultSchema,
+  z.strictObject({ Err: z.literal("WORKER_SHUTDOWN_UNCONFIRMED") }),
+]);
+export type WorkerShutdownResult = z.infer<typeof workerShutdownResultSchema>;
 export type ProjectResult = z.infer<typeof projectResultSchema>;
 
 export const projectErrors = {
+  JOB_RECOVERY_FAILED: {
+    message:
+      "Could not recover generation jobs. Check local storage and reopen.",
+  },
+  JOB_CLOSE_FAILED: {
+    message:
+      "Could not persist generation jobs during close. Reopen to reconcile.",
+  },
+  JOB_DRAIN_TIMEOUT: {
+    message: "Generation jobs are still shutting down. Wait before reopening.",
+  },
   INVALID_NAME: { message: "Enter a valid project name." },
   INVALID_FOLDER: { message: "Choose an accessible project folder." },
   FOLDER_NOT_WRITABLE: {
@@ -82,5 +107,5 @@ export const projectsContract = {
     .output(projectSchema),
   current: oc.output(projectSchema.nullable()),
   open: oc.errors(projectErrors).output(projectSchema),
-  close: oc.output(z.null()),
+  close: oc.errors(projectErrors).output(z.null()),
 };

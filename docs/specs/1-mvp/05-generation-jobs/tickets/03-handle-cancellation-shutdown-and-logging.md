@@ -28,4 +28,11 @@
 - Paketlenmiş Electron sahte App-server: klavye Cancel ile bir PNG kalır, 3 slot iptal; Close/Open aynı aday ve istek sayısı. Terminal gelmeyen tek slotta 5+5+5 boyunca yalnız bir interrupt, EOF'a uymayan sahip olunan alt süreç sonlandırılır, PNG korunur. Üçüncü canlı turn sırasında uygulama quit/yeniden başlatma aynı 3 Candidate ve 3 gönderim sayısını korur. Ayrı paketlenmiş retry/usage-limit E2E senaryosu da geçti. Gerçek AI, dağıtım veya hosted CI çalıştırılmadı; worker zorla öldürüldüğünde harici EOF'a uymayan bağımsız sağlayıcıya genel sahiplik garantisi verilmez, ancak eski işin yeni yazanı/isteği tetiklenmez.
 - Doğrulama: `bun run verify` (Vitest 74/74, rapor 25/25, Rust workspace başarılı; job_recovery 13/13; gerçek-provider tanı testleri ignored), `bun run package:smoke`, odaklı paketlenmiş Electron (retry/quota + cancel/timeout/shutdown; 2 senaryo başarılı), `bun run knip`, `bun run workflow:lint` geçti.
 
+## Entegrasyon inceleme düzeltmeleri
+
+- Rust Project Open + job recovery işlemini ve Close/drain sonucunu yönetir; recovery başarısızsa oturum açılmaz. Native, worker oRPC ve Main shutdown kanalı ayrı recovery, persistence, drain timeout ve doğrulanmamış transport hatalarını korur; sahte başarılı ACK yoktur.
+- Hiç gönderilmemiş iptal edilen Slot'lar yeni Generation Attempt oluşturmadan iptal edilir. Terminal artifact veya journal yazımı başarısız olursa mevcut Job/Slot/Attempt ID'leri kullanıcıya ve loga taşınır; bitmeyen kayıt yeniden gönderilmez. Cancel ile güvenli uzlaştırma denenir; okunamayan/kayıp kayıt tekrar erişilebilir olana kadar eski Candidate kimliği silinmez ve retry açılmaz. Portable terminal kanıtı varsa korunur; kanıt yoksa sonuç belirsiz kalır. Rust entegrasyon ve RTL regresyon testleri bu ayrımı sınar.
+
+- Son entegrasyon doğrulaması (macOS arm64): `bun run verify` geçti (Vitest 81/81, rapor 25/25, Rust workspace 75 geçti, gerçek-provider 2 ignored; generation_jobs 10, job_contract 2, job_recovery 14, usage_limits 6). `bun run package:smoke`, `bun run test:packaged` (9 geçti, dev-only 1 atlandı), `bun run test:electron` (10/10), `bun run knip` ve `bun run workflow:lint` geçti. Hosted CI ve imzalı dağıtım çalıştırılmadı. Gerçek AI, gerçek normal turn timing ve Candidate Approval sırasıyla 06.02/13 kapsamındadır.
+
 [Phase Specification](../spec.md)

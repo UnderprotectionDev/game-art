@@ -152,6 +152,14 @@ function JobDetail({
         {job.verifiedCount}/{job.slots.length} candidates ready ·{" "}
         {job.succeededCount}/{job.slots.length} successful
       </p>
+      {job.persistenceFailure && (
+        <p role="alert" className="break-all">
+          {jobErrors[job.persistenceFailure.error].message} Job {job.id} · Slot{" "}
+          {job.persistenceFailure.slotId ?? "unknown"} · Attempt{" "}
+          {job.persistenceFailure.attemptId ?? "unknown"}. Cancel job to
+          reconcile before retrying.
+        </p>
+      )}
       {job.canCancel && (
         <CancelJob
           jobs={jobs}
@@ -221,7 +229,10 @@ function JobDetail({
   );
 }
 
-const inputSchema = startJobInputSchema.omit({ requestId: true });
+const inputSchema = startJobInputSchema.omit({
+  requestId: true,
+  projectId: true,
+});
 
 function GenerateForm({
   jobs,
@@ -253,11 +264,12 @@ function GenerateForm({
       const previous = start.variables;
       const requestId =
         start.isError &&
-        previous?.prompt === value.prompt &&
+        previous?.projectId === projectId &&
+        previous.prompt === value.prompt &&
         previous.candidateCount === value.candidateCount
           ? previous.requestId
           : crypto.randomUUID();
-      start.mutate({ ...value, requestId });
+      start.mutate({ ...value, projectId, requestId });
     },
   });
   const code = jobErrorSchema.safeParse(

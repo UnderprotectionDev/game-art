@@ -51,10 +51,20 @@ const start = async () => {
       return;
     }
     stopping = true;
-    void worker.stop().finally(() => {
-      stopped = true;
-      app.quit();
-    });
+    void (async () => {
+      try {
+        const result = await worker.stop();
+        if ("Err" in result) {
+          console.error(
+            "Core worker shutdown not confirmed; generation jobs will require recovery",
+            { code: result.Err }
+          );
+        }
+      } finally {
+        stopped = true;
+        app.quit();
+      }
+    })();
   });
   app.on("window-all-closed", () => {
     app.quit();

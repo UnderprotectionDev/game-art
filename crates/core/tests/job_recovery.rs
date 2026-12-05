@@ -68,6 +68,7 @@ fn cancelling_a_job_preserves_verified_candidate_and_stops_remaining_submissions
         .start(
             &projects,
             StartJob {
+                project_id: projects.current().unwrap().id,
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 4,
@@ -87,6 +88,7 @@ fn cancelling_a_job_preserves_verified_candidate_and_stops_remaining_submissions
     loop {
         let saved = &jobs.list(&projects).unwrap()[0];
         if saved.slots[3].status() == SlotStatus::Cancelled {
+            assert!(saved.slots[1..].iter().all(|slot| slot.attempts.is_empty()));
             assert_eq!(saved.slots[0].status(), SlotStatus::CandidateTurnIncomplete);
             let candidate = saved.slots[0].attempts[0].candidate.as_ref().unwrap();
             assert_eq!(
@@ -200,6 +202,7 @@ mod crash {
         jobs.start(
             &projects,
             StartJob {
+                project_id: projects.current().unwrap().id,
                 request_id: Uuid::new_v4(),
                 prompt: "private prompt fixture".into(),
                 candidate_count: 1,
@@ -453,6 +456,7 @@ fn closing_project_cancels_all_queued_jobs_and_releases_ownership() {
         jobs.start(
             &projects,
             StartJob {
+                project_id: projects.current().unwrap().id,
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 4,
@@ -522,6 +526,7 @@ fn cancellation_reaches_running_and_queued_retries_for_the_same_job() {
     jobs.start(
         &projects,
         StartJob {
+            project_id: projects.current().unwrap().id,
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 2,
@@ -648,6 +653,7 @@ fn fake_clock_timeout_preserves_only_verified_candidate_without_replay() {
         .start(
             &projects,
             StartJob {
+                project_id: projects.current().unwrap().id,
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 1,
@@ -720,6 +726,7 @@ fn paused_waiting_slots_cancel_and_cannot_resurrect_after_explicit_quota_resume(
         .start(
             &projects,
             StartJob {
+                project_id: projects.current().unwrap().id,
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 4,
@@ -802,6 +809,7 @@ fn closing_during_quota_preflight_never_sends_the_delayed_generation() {
     jobs.start(
         &projects,
         StartJob {
+            project_id: projects.current().unwrap().id,
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 4,
@@ -851,6 +859,7 @@ fn normal_timeout_interruption_is_not_a_user_cancel_or_a_false_terminal_result()
     jobs.start(
         &projects,
         StartJob {
+            project_id: projects.current().unwrap().id,
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 1,
@@ -864,4 +873,33 @@ fn normal_timeout_interruption_is_not_a_user_cancel_or_a_false_terminal_result()
     let attempt = &saved[0].slots[0].attempts[0];
     assert_eq!(attempt.terminal, Some(TerminalOutcome::Interrupted));
     assert_eq!(attempt.cleanup_reason, Some(CleanupReason::Timeout));
+}
+
+#[test]
+fn core_open_does_not_leave_a_project_active_on_job_recovery_failure() {
+    use gameartcraft_core::projects::ProjectError;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    projects.create(&folder, "Project").unwrap();
+    projects.close();
+    let path = root.path().join("jobs.sqlite3");
+    let jobs = Jobs::new(&path).unwrap();
+    let backup = root.path().join("backup.sqlite3");
+    std::fs::rename(&path, &backup).unwrap();
+    assert_eq!(
+        jobs.open_project(&mut projects, &folder),
+        Err(ProjectError::JobRecoveryFailed)
+    );
+    assert!(projects.current().is_none());
+    std::fs::remove_file(&path).unwrap();
+    std::fs::rename(backup, &path).unwrap();
+    jobs.open_project(&mut projects, &folder).unwrap();
+    std::fs::rename(&path, root.path().join("backup-again.sqlite3")).unwrap();
+    assert_eq!(
+        jobs.close_project_session(&mut projects, Duration::from_secs(5)),
+        Err(ProjectError::JobCloseFailed)
+    );
+    assert!(projects.current().is_none());
 }

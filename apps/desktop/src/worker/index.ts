@@ -37,12 +37,12 @@ const handler = new RPCHandler(
     },
     {
       create: async (name) =>
-        selectedProjectFolder === undefined
+        shuttingDown || selectedProjectFolder === undefined
           ? { Err: "FOLDER_REQUIRED" }
           : await core.createProject(selectedProjectFolder, name),
       current: async () => await core.currentProject(),
       open: async () =>
-        selectedProjectFolder === undefined
+        shuttingDown || selectedProjectFolder === undefined
           ? { Err: "FOLDER_REQUIRED" }
           : await core.openProject(selectedProjectFolder),
       close: async () => {
@@ -92,10 +92,15 @@ process.parentPort.on("message", (event) => {
   if (message === "shutdown") {
     shuttingDown = true;
     const [reply] = event.ports;
-    void core.closeProject().finally(() => {
-      reply?.postMessage(true, []);
-      reply?.close();
-    });
+    void (async () => {
+      try {
+        reply?.postMessage(await core.closeProject(), []);
+      } catch {
+        reply?.postMessage({ Err: "WORKER_SHUTDOWN_UNCONFIRMED" }, []);
+      } finally {
+        reply?.close();
+      }
+    })();
     return;
   }
   if (shuttingDown) {

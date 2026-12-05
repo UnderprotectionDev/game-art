@@ -14,6 +14,10 @@ describe("Generation Job contract", () => {
     expect(startJobInputSchema.parse(examples.input)).toStrictEqual(
       examples.input
     );
+    expect(
+      startJobInputSchema.safeParse({ ...examples.input, projectId: undefined })
+        .success
+    ).toBeFalsy();
     expect(cancelJobInputSchema.parse(examples.cancel)).toStrictEqual(
       examples.cancel
     );

@@ -34,8 +34,9 @@ impl GenerationProvider for Provider {
     }
 }
 
-fn input(count: u32) -> StartJob {
+fn input(projects: &Projects, count: u32) -> StartJob {
     StartJob {
+        project_id: projects.current().unwrap().id,
         request_id: Uuid::new_v4(),
         prompt: "Knight".into(),
         candidate_count: count,
@@ -64,7 +65,8 @@ fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_cont
         })),
         submissions: AtomicUsize::new(0),
     });
-    jobs.start(&projects, input(4), provider.clone()).unwrap();
+    jobs.start(&projects, input(&projects, 4), provider.clone())
+        .unwrap();
     wait_for(|| {
         jobs.usage_limit()
             == UsageLimitStatus::Blocked {
@@ -73,12 +75,23 @@ fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_cont
     });
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
     assert_eq!(
-        jobs.start(&projects, input(1), provider.clone()),
+        jobs.start(&projects, input(&projects, 1), provider.clone()),
         Err(JobError::UsageLimitReached)
     );
     assert_eq!(
         jobs.continue_after_limit(&projects, provider.clone()),
         Err(JobError::UsageLimitReached)
+    );
+    assert!(jobs.wait_for_project(projects.current().unwrap().id, Duration::from_secs(5)));
+    drop(jobs);
+    projects.close();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    jobs.open_project(&mut projects, &folder).unwrap();
+    assert_eq!(
+        jobs.usage_limit(),
+        UsageLimitStatus::Blocked {
+            resets_at: Some(1_900_000_000)
+        }
     );
     *provider.quota.lock().unwrap() = None;
     assert_eq!(
@@ -97,10 +110,15 @@ fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_cont
         Ok(UsageLimitStatus::AwaitingContinuation)
     );
     assert_eq!(
-        jobs.start(&projects, input(1), provider.clone()),
+        jobs.start(&projects, input(&projects, 1), provider.clone()),
         Err(JobError::UsageLimitReached)
     );
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
+    drop(jobs);
+    projects.close();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    jobs.open_project(&mut projects, &folder).unwrap();
+    assert_eq!(jobs.usage_limit(), UsageLimitStatus::AwaitingContinuation);
     jobs.continue_after_limit(&projects, provider.clone())
         .unwrap();
     wait_for(|| provider.submissions.load(Ordering::SeqCst) == 4);
@@ -123,6 +141,10 @@ while read -r line; do
     *'"method":"account/read"'*) printf '{"id":%s,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","email":null,"planType":"pro"}}}\n' "$id";;
     *'"method":"modelProvider/capabilities/read"'*) printf '{"id":%s,"result":{"imageGeneration":true,"webSearch":true}}\n' "$id";;
     *'"method":"account/rateLimits/read"'*)
+      if [ -f "$home/read-response" ]; then
+        printf '{"id":%s,"result":%s}\n' "$id" "$(cat "$home/read-response")"
+        continue
+      fi
       if [ -f "$home/read-quota" ]; then
         quota=$(cat "$home/read-quota")
       else
@@ -133,11 +155,26 @@ while read -r line; do
       printf '{"id":%s,"result":{"thread":{"id":"thread"}}}\n' "$id";;
     *'"method":"turn/start"'*)
       printf '%s\n' turn >> "$home/submissions"
+      if [ -f "$home/rejection" ]; then
+        code=$(cat "$home/rejection")
+        if [ "$code" = "exit" ]; then exit; fi
+        printf '{"id":%s,"error":{"code":%s,"message":"fixture rejection"}}\n' "$id" "$code"
+        continue
+      fi
       printf '{"id":%s,"result":{"turn":{"id":"turn","status":"inProgress"}}}\n' "$id"
+      if [ -f "$home/image-limit" ]; then
+        echo '{"method":"item/started","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"in_progress"}}}'
+        echo '{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"failed","failure":{"type":"usageLimitExceeded","limitId":"image-bucket","resetsAt":1900000000}}}}'
+        echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"failed","error":{"message":"Quota exhausted","codexErrorInfo":"usageLimitExceeded"}}}}'
+        rm "$home/image-limit"
+        continue
+      fi
       mkdir -p "$home/generated_images/thread"
       cp "$home/source.png" "$home/generated_images/thread/image.png"
       echo '{"method":"item/started","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"in_progress"}}}'
-      printf '{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"completed","savedPath":"%s/generated_images/thread/image.png"}}}\n' "$home"
+      method=item/completed
+      if [ -f "$home/started-only" ]; then method=item/started; fi
+      printf '{"method":"%s","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"completed","savedPath":"%s/generated_images/thread/image.png"}}}\n' "$method" "$home"
       if [ -f "$home/update-quota" ]; then
         quota=$(cat "$home/update-quota")
         printf '{"method":"account/rateLimits/updated","params":{"rateLimits":%s}}\n' "$quota"
@@ -152,6 +189,125 @@ while read -r line; do
   esac
 done
 "#;
+
+    #[test]
+    fn completed_status_requires_completed_method_and_rpc_rejection_is_distinct_from_uncertainty() {
+        use gameartcraft_core::jobs::SlotStatus;
+        for (file, value, expected) in [
+            ("started-only", "", SlotStatus::Failed),
+            ("rejection", "-32602", SlotStatus::Failed),
+            ("rejection", "-32603", SlotStatus::Unknown),
+            ("rejection", "exit", SlotStatus::Unknown),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let folder = root.path().join("project");
+            fs::create_dir(&folder).unwrap();
+            let executable = root.path().join("codex");
+            fs::write(&executable, SERVER).unwrap();
+            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::write(
+                root.path().join("source.png"),
+                include_bytes!("fixtures/populated-project/assets/knight/source.png"),
+            )
+            .unwrap();
+            fs::write(root.path().join(file), value).unwrap();
+            let connection = Connection::default();
+            connection.diagnose(Some(&executable)).unwrap();
+            let mut projects = Projects::default();
+            let project = projects.create(&folder, "Project").unwrap();
+            let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+            jobs.start(
+                &projects,
+                input(&projects, 1),
+                connection.provider().unwrap(),
+            )
+            .unwrap();
+            assert!(jobs.wait_for_project(project.id, Duration::from_secs(10)));
+            let saved = jobs.list(&projects).unwrap();
+            assert_eq!(saved[0].slots[0].status(), expected, "{file}: {value}");
+            assert!(saved[0].slots[0].attempts[0].candidate.is_none());
+            assert_eq!(
+                fs::read_to_string(root.path().join("submissions"))
+                    .unwrap()
+                    .lines()
+                    .count(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn restart_retains_the_relevant_image_bucket_and_requires_its_verified_reopening() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("project");
+        fs::create_dir(&folder).unwrap();
+        let executable = root.path().join("codex");
+        fs::write(&executable, SERVER).unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(
+            root.path().join("source.png"),
+            include_bytes!("fixtures/populated-project/assets/knight/source.png"),
+        )
+        .unwrap();
+        fs::write(root.path().join("image-limit"), "").unwrap();
+        let mut projects = Projects::default();
+        let project = projects.create(&folder, "Project").unwrap();
+        let connection = Connection::default();
+        connection.diagnose(Some(&executable)).unwrap();
+        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+        jobs.start(
+            &projects,
+            input(&projects, 2),
+            connection.provider().unwrap(),
+        )
+        .unwrap();
+        assert!(jobs.wait_for_project(project.id, Duration::from_secs(10)));
+        assert_eq!(
+            jobs.usage_limit(),
+            UsageLimitStatus::Blocked {
+                resets_at: Some(1_900_000_000)
+            }
+        );
+        drop(jobs);
+        drop(connection);
+        projects.close();
+        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+        jobs.open_project(&mut projects, &folder).unwrap();
+        let connection = Connection::default();
+        connection.diagnose(Some(&executable)).unwrap();
+        let provider = connection.provider().unwrap();
+        // The new process only receives a generic Codex bucket; this is not
+        // evidence that the known image bucket has reopened.
+        assert_eq!(
+            jobs.recheck_usage_limit(provider.as_ref()),
+            Err(JobError::RateLimitUnavailable)
+        );
+        assert_eq!(
+            jobs.continue_after_limit(&projects, provider.clone()),
+            Err(JobError::UsageLimitReached)
+        );
+        fs::write(root.path().join("read-response"), r#"{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":0}},"image-bucket":{"primary":{"usedPercent":0}}}}"#).unwrap();
+        assert_eq!(
+            jobs.recheck_usage_limit(provider.as_ref()),
+            Ok(UsageLimitStatus::AwaitingContinuation)
+        );
+        assert_eq!(
+            fs::read_to_string(root.path().join("submissions"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
+        jobs.continue_after_limit(&projects, provider).unwrap();
+        assert!(jobs.wait_for_project(project.id, Duration::from_secs(10)));
+        assert_eq!(
+            fs::read_to_string(root.path().join("submissions"))
+                .unwrap()
+                .lines()
+                .count(),
+            2
+        );
+    }
 
     #[test]
     fn app_server_reads_updates_and_errors_stop_turns_with_or_without_reset() {
@@ -192,7 +348,9 @@ done
             projects.create(&folder, "Project").unwrap();
             let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
             let provider = connection.provider().unwrap();
-            let job = jobs.start(&projects, input(4), provider.clone()).unwrap();
+            let job = jobs
+                .start(&projects, input(&projects, 4), provider.clone())
+                .unwrap();
             wait_for(|| jobs.usage_limit() == UsageLimitStatus::Blocked { resets_at });
             let submitted = if mode.starts_with("read") { 0 } else { 1 };
             let count = || {
@@ -222,7 +380,7 @@ done
             }
             assert_eq!(count(), submitted, "{mode}");
             assert_eq!(
-                jobs.start(&projects, input(1), provider.clone()),
+                jobs.start(&projects, input(&projects, 1), provider.clone()),
                 Err(JobError::UsageLimitReached)
             );
             let _ = fs::remove_file(root.path().join("read-quota"));
@@ -275,7 +433,9 @@ fn retry_is_blocked_until_explicit_continuation_without_replaying_failed_attempt
         quota: Mutex::new(Some(RateLimitReading::Available)),
         submissions: AtomicUsize::new(0),
     });
-    let first = jobs.start(&projects, input(1), provider.clone()).unwrap();
+    let first = jobs
+        .start(&projects, input(&projects, 1), provider.clone())
+        .unwrap();
     wait_for(|| jobs.list(&projects).unwrap()[0].slots[0].status() == SlotStatus::Failed);
     let saved = jobs.list(&projects).unwrap();
     let retry = RetrySlot {

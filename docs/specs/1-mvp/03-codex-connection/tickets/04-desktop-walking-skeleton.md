@@ -22,4 +22,6 @@
 
 **Review yeniden doğrulaması (5 Aralık 2026):** Preload genişletilmedi; mevcut native dosya seçici istisnası Tech Stack’e işlendi. Gerçek imzasız macOS arm64 paketinde native addon, sandbox, oRPC, native dialog mock, Axe ve worker recovery testleri geçti. Worker’a OS log yolu aktarımı ve Rust JSONL sink’i de gerçek pakette doğrulandı. Hosted CI kaydı değişmedi.
 
+**Birleşik son doğrulama (5 Aralık 2026, `79147b8`):** `bun run verify`, Knip, `bun run package:smoke`, `bun run test:packaged` (4/4), `bun run test:electron` (4/4), Vitest ve Rust coverage, workflow lint ve CI audit yüksek önem eşiği ile Cargo deny geçti. Tam Bun audit mevcut, değişmemiş lockfile’da orta önem seviyeli Glob duyurusunda başarısız; React Doctor raporunda 26 uyarı, Fallow (rapor-only) 20 dead-code ve 17 health bulgusu ile exit 1. Bu teslimde hosted CI veya dağıtım yok.
+
 [Phase Specification](../spec.md)

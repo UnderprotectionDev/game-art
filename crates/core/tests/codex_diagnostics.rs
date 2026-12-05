@@ -14,10 +14,14 @@ async fn missing_selected_executable_is_not_a_process_error() {
 }
 
 fn executable(folder: &Path, body: &str) -> std::path::PathBuf {
-    use std::{fs, os::unix::fs::PermissionsExt};
+    use std::{fs, os::unix::fs::symlink};
     let path = folder.join("codex");
-    fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(path.with_extension("body"), body).unwrap();
+    symlink(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codex-script"),
+        &path,
+    )
+    .unwrap();
     path
 }
 
@@ -301,6 +305,7 @@ async fn transient_capability_failure_preserves_account_diagnosis_and_recovery()
         assert_eq!(snapshot["capabilityCheckFailed"], true);
         assert_eq!(snapshot["canSignIn"], can_sign_in);
 
+        let folder = tempdir().unwrap();
         let binary = fake_server(
             folder.path(),
             INIT,
@@ -324,6 +329,7 @@ async fn detects_exited_process_and_launch_failure() {
         diagnose(Some(&binary)).await.status,
         DiagnosisStatus::ProcessExited
     );
+    let folder = tempdir().unwrap();
     let binary = executable(folder.path(), "exit 1");
     assert_eq!(
         diagnose(Some(&binary)).await.status,

@@ -10,7 +10,6 @@ use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::Duration,
 };
 use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
@@ -105,48 +104,7 @@ impl Connection {
     }
 }
 
-/// Versioned provider time policy. Only post-PNG cleanup has a 15s initial
-/// bound; normal image generation uses a separate provisional 10min budget.
-/// Values are constructed as positive Durations and bounded before use.
-#[derive(Clone, Copy)]
-pub struct ProviderTiming {
-    turn: Duration,
-    grace: Duration,
-    interrupt: Duration,
-    shutdown: Duration,
-}
-impl Default for ProviderTiming {
-    fn default() -> Self {
-        Self {
-            turn: Duration::from_secs(600),
-            grace: Duration::from_secs(5),
-            interrupt: Duration::from_secs(5),
-            shutdown: Duration::from_secs(5),
-        }
-    }
-}
-impl ProviderTiming {
-    pub const VERSION: u32 = 1;
-    pub fn new(
-        turn: Duration,
-        grace: Duration,
-        interrupt: Duration,
-        shutdown: Duration,
-    ) -> Result<Self, JobError> {
-        if [turn, grace, interrupt, shutdown]
-            .iter()
-            .any(|duration| duration.is_zero() || *duration > Duration::from_secs(24 * 60 * 60))
-        {
-            return Err(JobError::InvalidRequest);
-        }
-        Ok(Self {
-            turn,
-            grace,
-            interrupt,
-            shutdown,
-        })
-    }
-}
+use super::timing::{CleanupAction, ProviderTiming};
 
 struct CodexProvider {
     connection: Connection,
@@ -162,6 +120,9 @@ impl GenerationProvider for CodexProvider {
         request: &AttemptRequest,
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if request.cancellation.is_cancelled() {
+            return TerminalOutcome::Cancelled;
+        }
         if !self.connection.current().is_some_and(|diagnosis| {
             diagnosis.diagnostic_id == self.diagnostic_id
                 && diagnosis.image_tool_status != ImageToolStatus::Unavailable
@@ -184,7 +145,12 @@ impl CodexProvider {
         request: &AttemptRequest,
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
-        let Ok(binary_version) = version(&self.executable).await else {
+        let version = tokio::select! {
+            biased;
+            () = request.cancellation.cancelled() => return TerminalOutcome::Cancelled,
+            version = version(&self.executable) => version,
+        };
+        let Ok(binary_version) = version else {
             return TerminalOutcome::Failed;
         };
         let Ok(mut server) = AppServer::start(&self.executable) else {
@@ -216,10 +182,13 @@ impl CodexProvider {
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
         binary_version: String,
     ) -> TerminalOutcome {
-        if !matches!(
-            server.check().await,
-            Ok((DiagnosisStatus::ChatgptSession, Some(true)))
-        ) || server.account_identity != self.account_identity
+        let checked = tokio::select! {
+            biased;
+            () = request.cancellation.cancelled() => return TerminalOutcome::Cancelled,
+            checked = server.check() => checked,
+        };
+        if !matches!(checked, Ok((DiagnosisStatus::ChatgptSession, Some(true))))
+            || server.account_identity != self.account_identity
         {
             self.connection.clear_if(self.diagnostic_id);
             return TerminalOutcome::Failed;
@@ -237,22 +206,36 @@ impl CodexProvider {
             return TerminalOutcome::Failed;
         }
         let _cleanup = Scratch(scratch.clone());
-        let Ok(thread) = server.request("thread/start", json!({"cwd":scratch, "sandbox":"read-only", "approvalPolicy":"never", "ephemeral":true})).await else { return TerminalOutcome::Failed };
+        let thread = tokio::select! {
+            biased;
+            () = request.cancellation.cancelled() => return TerminalOutcome::Cancelled,
+            thread = server.request("thread/start", json!({"cwd":scratch, "sandbox":"read-only", "approvalPolicy":"never", "ephemeral":true})) => thread,
+        };
+        let Ok(thread) = thread else {
+            return TerminalOutcome::Failed;
+        };
         let Some(thread_id) = thread["thread"]["id"].as_str().filter(|id| valid_id(id)) else {
             return TerminalOutcome::Failed;
         };
         // One final image request. The arbitrary user prompt is input text,
         // never interpreted as a local file path or a command by GameArtCraft.
-        let Ok(turn) = server
-            .request(
+        if request.cancellation.is_cancelled() {
+            return TerminalOutcome::Cancelled;
+        }
+        let turn = tokio::select! {
+            biased;
+            // The send may already have happened; cancellation without a
+            // correlated acknowledgement is an unknown delivery, not a retry.
+            () = request.cancellation.cancelled() => return TerminalOutcome::Unknown,
+            turn = server.request(
                 "turn/start",
                 json!({
                     "threadId":thread_id,
                     "input":[{"type":"text","text":request.provider_prompt(),"text_elements":[]}]
                 }),
-            )
-            .await
-        else {
+            ) => turn,
+        };
+        let Ok(turn) = turn else {
             return TerminalOutcome::Unknown;
         };
         let Some(turn_id) = turn["turn"]["id"].as_str().filter(|id| valid_id(id)) else {
@@ -265,19 +248,26 @@ impl CodexProvider {
             artifact_root: artifact_root.clone(),
             binary_version,
         });
-        let mut deadline = Instant::now() + self.timing.turn;
+        let mut budget = self.timing.begin(Instant::now());
         let mut verified = false;
-        let mut interrupted = false;
         loop {
-            let next = timeout_at(deadline, next_notification(server)).await;
+            let next = if Instant::now() >= budget.deadline() {
+                None
+            } else {
+                tokio::select! {
+                    biased;
+                    () = request.cancellation.cancelled(), if !budget.interrupt_sent() => None,
+                    next = timeout_at(budget.deadline(), next_notification(server)) => Some(next),
+                }
+            };
             let message = match next {
-                Ok(Ok(message)) => message,
-                Ok(Err(_)) => return TerminalOutcome::Unknown,
-                Err(_) if verified && !interrupted => {
-                    interrupted = true;
-                    deadline = Instant::now() + self.timing.interrupt;
+                Some(Ok(Ok(message))) => message,
+                Some(Ok(Err(_))) => return TerminalOutcome::Unknown,
+                _ if budget.advance(Instant::now(), request.cancellation.is_cancelled())
+                    == CleanupAction::Interrupt =>
+                {
                     let _ = timeout_at(
-                        deadline,
+                        budget.deadline(),
                         server.request(
                             "turn/interrupt",
                             json!({"threadId":thread_id,"turnId":turn_id}),
@@ -286,7 +276,7 @@ impl CodexProvider {
                     .await;
                     continue;
                 }
-                Err(_) => return TerminalOutcome::Timeout,
+                _ => return TerminalOutcome::Timeout,
             };
             if message["method"] == "account/updated" {
                 // Never publish old-turn evidence to another account.
@@ -332,7 +322,7 @@ impl CodexProvider {
                         && !verified
                     {
                         verified = true;
-                        deadline = Instant::now() + self.timing.grace;
+                        budget.verified(Instant::now());
                         self.connection.observe(
                             self.diagnostic_id,
                             ImageToolTurnOutcome::VerifiedImageOutput,

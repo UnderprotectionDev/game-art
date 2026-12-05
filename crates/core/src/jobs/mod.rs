@@ -6,10 +6,17 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
+    sync::{Condvar, Mutex},
+    time::Duration,
+};
+use std::{
     path::{Path, PathBuf},
     sync::{Arc, mpsc},
 };
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+mod recovery;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -17,6 +24,13 @@ pub struct StartJob {
     pub request_id: Uuid,
     pub prompt: String,
     pub candidate_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CancelJobInput {
+    pub project_id: Uuid,
+    pub job_id: Uuid,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
@@ -183,6 +197,7 @@ pub struct AttemptRequest {
     pub attempt_id: Uuid,
     pub prompt: String,
     pub candidate_count: u32,
+    pub cancellation: CancellationToken,
 }
 
 impl AttemptRequest {
@@ -229,12 +244,20 @@ pub struct Jobs {
     journal: Arc<JobJournal>,
     // A single FIFO worker owns submissions; list queries never wait for a turn.
     dispatch: mpsc::Sender<QueuedJob>,
+    active: Arc<ActiveJobs>,
+}
+
+#[derive(Default)]
+struct ActiveJobs {
+    entries: Mutex<HashMap<Uuid, (Uuid, CancellationToken)>>,
+    drained: Condvar,
 }
 
 struct QueuedJob {
     project: Arc<OwnedProject>,
     job: GenerationJob,
     provider: Arc<dyn GenerationProvider>,
+    cancellation: CancellationToken,
 }
 
 impl Jobs {
@@ -242,6 +265,8 @@ impl Jobs {
         let journal = Arc::new(JobJournal::new(path)?);
         let (dispatch, queued) = mpsc::channel::<QueuedJob>();
         let worker_journal = journal.clone();
+        let active = Arc::new(ActiveJobs::default());
+        let worker_active = active.clone();
         std::thread::Builder::new()
             .name("generation-jobs".into())
             .spawn(move || {
@@ -252,19 +277,115 @@ impl Jobs {
                         queued.project,
                         queued.job,
                         queued.provider.as_ref(),
+                        &queued.cancellation,
                     ) {
                         tracing::error!(%job_id, %error, "Generation Job persistence failed");
                     }
+                    let mut entries = worker_active.entries.lock().unwrap();
+                    entries.remove(&job_id);
+                    worker_active.drained.notify_all();
                 }
             })
             .map_err(|_| JobError::JournalUnavailable)?;
-        Ok(Self { journal, dispatch })
+        Ok(Self {
+            journal,
+            dispatch,
+            active,
+        })
+    }
+
+    /// Recover once per acquired Project session, before any new submission.
+    pub fn reconcile(&self, projects: &Projects) -> Result<(), JobError> {
+        let project = projects.lease().ok_or(JobError::ProjectRequired)?;
+        let mut recovered = project.recovered_jobs.lock().unwrap();
+        if !*recovered {
+            recovery::reconcile(&self.journal, &project.project)?;
+            *recovered = true;
+        }
+        Ok(())
+    }
+
+    /// Request cancellation without waiting for a provider response. The FIFO
+    /// owner persists terminal outcomes, retaining the Project lease until done.
+    pub fn cancel(
+        &self,
+        projects: &Projects,
+        project_id: Uuid,
+        job_id: Uuid,
+    ) -> Result<GenerationJob, JobError> {
+        let project = projects
+            .current()
+            .filter(|project| project.id == project_id)
+            .ok_or(JobError::ProjectRequired)?;
+        self.reconcile(projects)?;
+        let entries = self.active.entries.lock().unwrap();
+        let mut job = self
+            .journal
+            .list(project)?
+            .into_iter()
+            .find(|job| job.id == job_id)
+            .ok_or(JobError::InvalidRequest)?;
+        if let Some((_, token)) = entries.get(&job_id) {
+            token.cancel();
+        } else {
+            recovery::cancel_waiting(&mut job);
+            self.journal.save(project, &job)?;
+        }
+        tracing::info!(%project_id, %job_id, "Generation Job cancellation requested");
+        Ok(job)
+    }
+
+    /// Close the Project session immediately to future submissions, then drain
+    /// queued and active work before releasing its final ownership lease.
+    pub fn close_project(
+        &self,
+        projects: &mut Projects,
+        timeout: Duration,
+    ) -> Result<bool, JobError> {
+        let Some(project) = projects.lease() else {
+            return Ok(true);
+        };
+        project.cancellation.cancel();
+        let result = (|| {
+            self.reconcile(projects)?;
+            let entries = self.active.entries.lock().unwrap();
+            for mut job in self.journal.list(&project.project)? {
+                if !entries.contains_key(&job.id) {
+                    let before = job.clone();
+                    recovery::cancel_waiting(&mut job);
+                    if before != job {
+                        self.journal.save(&project.project, &job)?;
+                    }
+                }
+            }
+            Ok(())
+        })();
+        let id = project.project.id;
+        drop(project);
+        projects.close();
+        let drained = self.wait_for_project(id, timeout);
+        result.map(|()| drained)
+    }
+
+    /// Application shutdown waits for owned generation work to relinquish
+    /// its leases. No new requests may start after the project token is closed.
+    pub fn wait_for_project(&self, project_id: Uuid, timeout: Duration) -> bool {
+        let entries = self.active.entries.lock().unwrap();
+        let (entries, _) = self
+            .active
+            .drained
+            .wait_timeout_while(entries, timeout, |entries| {
+                entries.values().any(|(id, _)| *id == project_id)
+            })
+            .unwrap();
+        !entries.values().any(|(id, _)| *id == project_id)
     }
 
     pub fn list(&self, projects: &Projects) -> Result<Vec<GenerationJob>, JobError> {
         let Some(project) = projects.current() else {
             return Ok(Vec::new());
         };
+        self.reconcile(projects)?;
         self.journal.list(project)
     }
 
@@ -311,6 +432,7 @@ impl Jobs {
         provider: impl FnOnce() -> Result<Arc<dyn GenerationProvider>, JobError>,
     ) -> Result<GenerationJob, JobError> {
         let project = projects.lease().ok_or(JobError::ProjectRequired)?;
+        self.reconcile(projects)?;
         if input.request_id.is_nil()
             || input.prompt.trim().is_empty()
             || input.prompt.encode_utf16().count() > 8192
@@ -338,15 +460,35 @@ impl Jobs {
         };
         let (job, inserted) = self.journal.insert(&project.project, job)?;
         if inserted {
-            self.dispatch
-                .send(QueuedJob {
-                    project,
-                    job: job.clone(),
-                    provider,
-                })
-                .map_err(|_| JobError::JournalUnavailable)?;
+            self.enqueue(project, job.clone(), provider)?;
         }
         Ok(job)
+    }
+
+    fn enqueue(
+        &self,
+        project: Arc<OwnedProject>,
+        job: GenerationJob,
+        provider: Arc<dyn GenerationProvider>,
+    ) -> Result<(), JobError> {
+        let cancellation = project.cancellation.child_token();
+        let mut entries = self.active.entries.lock().unwrap();
+        let job_id = job.id;
+        entries.insert(job_id, (project.project.id, cancellation.clone()));
+        if self
+            .dispatch
+            .send(QueuedJob {
+                project,
+                job,
+                provider,
+                cancellation,
+            })
+            .is_err()
+        {
+            entries.remove(&job_id);
+            return Err(JobError::JournalUnavailable);
+        }
+        Ok(())
     }
 
     fn run(
@@ -354,9 +496,22 @@ impl Jobs {
         project: Arc<OwnedProject>,
         mut job: GenerationJob,
         provider: &dyn GenerationProvider,
+        cancellation: &CancellationToken,
     ) -> Result<(), JobError> {
         for index in 0..job.slots.len() {
-            Self::run_slot(journal, &project.project, &mut job, index, provider)?;
+            if cancellation.is_cancelled() {
+                recovery::cancel_waiting(&mut job);
+                journal.save(&project.project, &job)?;
+                break;
+            }
+            Self::run_slot(
+                journal,
+                &project.project,
+                &mut job,
+                index,
+                provider,
+                cancellation,
+            )?;
         }
         Ok(())
     }
@@ -367,6 +522,7 @@ impl Jobs {
         job: &mut GenerationJob,
         index: usize,
         provider: &dyn GenerationProvider,
+        cancellation: &CancellationToken,
     ) -> Result<(), JobError> {
         let attempt_id = Uuid::new_v4();
         let slot_id = job.slots[index].id;
@@ -387,84 +543,94 @@ impl Jobs {
             attempt_id,
             prompt: job.request.prompt.clone(),
             candidate_count: job.request.candidate_count,
+            cancellation: cancellation.clone(),
         };
         let mut artifact_root = None;
         let mut binary_version = String::new();
         let mut persistence_failed = false;
-        let terminal = provider.generate(&request, &mut |event| {
-            if persistence_failed {
-                return false;
-            }
-            let attempt = job.slots[index].attempts.last_mut().unwrap();
-            match event {
-                ProviderEvent::Bound {
-                    thread_id,
-                    turn_id,
-                    artifact_root: root,
-                    binary_version: version,
-                } if attempt.thread_id.is_none() => {
-                    attempt.thread_id = Some(thread_id);
-                    attempt.turn_id = Some(turn_id);
-                    artifact_root = Some(root);
-                    binary_version = version;
+        tracing::info!(job_id = %job.id, %slot_id, %attempt_id, "Generation Attempt intent persisted");
+        let terminal = if cancellation.is_cancelled() {
+            TerminalOutcome::Cancelled
+        } else {
+            provider.generate(&request, &mut |event| {
+                if persistence_failed {
+                    return false;
                 }
-                ProviderEvent::ImageStarted {
-                    thread_id,
-                    turn_id,
-                    tool_id,
-                } if attempt.thread_id.as_ref() == Some(&thread_id)
-                    && attempt.turn_id.as_ref() == Some(&turn_id)
-                    && attempt.tool_id.is_none() =>
-                {
-                    attempt.tool_id = Some(tool_id);
-                }
-                ProviderEvent::ImageCompleted {
-                    thread_id,
-                    turn_id,
-                    tool_id,
-                    path,
-                } if attempt.thread_id.as_ref() == Some(&thread_id)
-                    && attempt.turn_id.as_ref() == Some(&turn_id)
-                    && attempt.tool_id.as_ref() == Some(&tool_id)
-                    && attempt.candidate.is_none() =>
-                {
-                    if let Some(root) = &artifact_root {
-                        match project_files::publish_candidate(
-                            &project.folder,
-                            root,
-                            &path,
-                            &request,
-                            attempt,
-                            &binary_version,
-                        ) {
-                            Ok(candidate) => {
-                                attempt.candidate = Some(candidate);
-                                attempt.artifact_invalid = false;
-                            }
-                            Err(_) => {
-                                attempt.artifact_invalid = true;
+                let attempt = job.slots[index].attempts.last_mut().unwrap();
+                match event {
+                    ProviderEvent::Bound {
+                        thread_id,
+                        turn_id,
+                        artifact_root: root,
+                        binary_version: version,
+                    } if attempt.thread_id.is_none() => {
+                        attempt.thread_id = Some(thread_id);
+                        attempt.turn_id = Some(turn_id);
+                        artifact_root = Some(root);
+                        binary_version = version;
+                    }
+                    ProviderEvent::ImageStarted {
+                        thread_id,
+                        turn_id,
+                        tool_id,
+                    } if attempt.thread_id.as_ref() == Some(&thread_id)
+                        && attempt.turn_id.as_ref() == Some(&turn_id)
+                        && attempt.tool_id.is_none() =>
+                    {
+                        attempt.tool_id = Some(tool_id);
+                    }
+                    ProviderEvent::ImageCompleted {
+                        thread_id,
+                        turn_id,
+                        tool_id,
+                        path,
+                    } if attempt.thread_id.as_ref() == Some(&thread_id)
+                        && attempt.turn_id.as_ref() == Some(&turn_id)
+                        && attempt.tool_id.as_ref() == Some(&tool_id)
+                        && attempt.candidate.is_none() =>
+                    {
+                        if let Some(root) = &artifact_root {
+                            match project_files::publish_candidate(
+                                &project.folder,
+                                root,
+                                &path,
+                                &request,
+                                attempt,
+                                &binary_version,
+                            ) {
+                                Ok(candidate) => {
+                                    attempt.candidate = Some(candidate);
+                                    attempt.artifact_invalid = false;
+                                }
+                                Err(_) => {
+                                    attempt.artifact_invalid = true;
+                                }
                             }
                         }
                     }
+                    _ => return false,
                 }
-                _ => return false,
-            }
-            let verified = attempt.candidate.is_some();
-            if journal.save(project, job).is_err() {
-                persistence_failed = true;
-                return false;
-            }
-            verified
-        });
+                let verified = attempt.candidate.is_some();
+                if journal.save(project, job).is_err() {
+                    persistence_failed = true;
+                    return false;
+                }
+                verified
+            })
+        };
         if persistence_failed {
+            tracing::error!(job_id = %job.id, %slot_id, %attempt_id, "Generation Attempt journal persistence failed");
             return Err(JobError::JournalUnavailable);
         }
         let attempt = job.slots[index].attempts.last_mut().unwrap();
-        if let Some(candidate) = &attempt.candidate {
+        attempt.terminal = Some(terminal);
+        let candidate = attempt.candidate.clone();
+        // Publish terminal evidence in the portable record first. The journal
+        // is reconciled from that record if the worker exits between writes.
+        if let Some(candidate) = &candidate {
             project_files::finish_candidate(&project.folder, candidate, attempt_id, terminal)
                 .map_err(|_| JobError::ArtifactUnavailable)?;
         }
-        attempt.terminal = Some(terminal);
         journal.save(project, job)?;
         tracing::info!(job_id = %job.id, %slot_id, %attempt_id, ?terminal, "Generation Attempt finished");
         Ok(())

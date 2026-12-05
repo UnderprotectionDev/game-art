@@ -11,6 +11,7 @@ if (!appVersion || !directory || !logs) {
 const core = loadCore(directory, logs);
 let selectedExecutable: string | undefined;
 let selectedProjectFolder: string | undefined;
+let shuttingDown = false;
 const handler = new RPCHandler(
   createRouter(
     appVersion,
@@ -50,7 +51,9 @@ const handler = new RPCHandler(
       },
     },
     {
-      start: async (input) => await core.startJob(input),
+      start: async (input) =>
+        shuttingDown ? { Err: "PROJECT_REQUIRED" } : await core.startJob(input),
+      cancel: async (input) => await core.cancelJob(input),
       preview: async (input) => await core.previewCandidate(input),
       list: async (projectId) => await core.listJobs(projectId),
     }
@@ -73,6 +76,18 @@ function selection(message: unknown, type: string, key: string): string | null {
 
 process.parentPort.on("message", (event) => {
   const message: unknown = event.data;
+  if (message === "shutdown") {
+    shuttingDown = true;
+    const [reply] = event.ports;
+    void core.closeProject().finally(() => {
+      reply?.postMessage(true, []);
+      reply?.close();
+    });
+    return;
+  }
+  if (shuttingDown) {
+    return;
+  }
   const executable = selection(message, "codex:select", "executable");
   const folder = selection(message, "project:select", "folder");
   if (executable !== null || folder !== null) {

@@ -100,7 +100,13 @@ const candidatePreviewInputSchema = z.strictObject({
   resultId: z.uuid(),
 });
 export type CandidatePreviewInput = z.infer<typeof candidatePreviewInputSchema>;
+export const cancelJobInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+});
+export type CancelJobInput = z.infer<typeof cancelJobInputSchema>;
 export const jobsContract = {
+  cancel: oc.errors(jobErrors).input(cancelJobInputSchema).output(jobSchema),
   preview: oc
     .errors(jobErrors)
     .input(candidatePreviewInputSchema)

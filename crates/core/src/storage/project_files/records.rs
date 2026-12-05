@@ -483,3 +483,63 @@ pub(crate) fn candidate_preview(
         .map_err(record_error)?;
     Ok(output.into_inner())
 }
+
+/// Only an atomically published record matching the journal's intent qualifies.
+/// A record published before the journal update is recoverable by attempt ID.
+pub(crate) fn recover_candidate(
+    folder: &Path,
+    job_id: Uuid,
+    slot_id: Uuid,
+    attempt: &GenerationAttempt,
+) -> Result<Option<(Candidate, Option<TerminalOutcome>)>, ProjectError> {
+    let image_path = PathBuf::from("assets")
+        .join(attempt.id.to_string())
+        .join("source.png");
+    let record_path = image_path.with_extension("generation.json");
+    if !folder.join(&record_path).exists() {
+        return Ok(None);
+    }
+    let path = project_file(folder, &record_path)?;
+    let record = read_record(folder, &path)?;
+    let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
+    if ai.job_id != job_id
+        || ai.slot_id != slot_id
+        || ai.attempt_id != attempt.id
+        || ai.thread_id != attempt.thread_id
+        || ai.turn_id != attempt.turn_id
+        || ai.tool_id != attempt.tool_id
+        || record.image_path != image_path
+        || record.source_path != image_path
+        || record.source_sha256 != record.sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let candidate = Candidate {
+        result_id: record.result_id,
+        source_id: record.source_id,
+        image_path,
+        record_path,
+        sha256: record.sha256,
+        width: record.width,
+        height: record.height,
+        has_alpha: record.has_alpha,
+    };
+    if attempt
+        .candidate
+        .as_ref()
+        .is_some_and(|saved| saved != &candidate)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let terminal = if ai.turn_status == "pending" {
+        None
+    } else {
+        Some(
+            serde_json::from_value(serde_json::Value::String(
+                ai.error_reason.unwrap_or(ai.turn_status),
+            ))
+            .map_err(record_error)?,
+        )
+    };
+    Ok(Some((candidate, terminal)))
+}

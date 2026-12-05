@@ -96,11 +96,34 @@ export const createCoreWorker = () => {
     onRestart(listener: () => void) {
       restart = listener;
     },
-    stop() {
+    async stop() {
       stopping = true;
       clearTimeout(restartTimer);
       pendingPort?.close();
-      worker.kill();
+      if (worker.pid === undefined) {
+        return;
+      }
+      const { port1, port2 } = new MessageChannelMain();
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      const timer = setTimeout(() => {
+        resolve(false);
+      }, 20_000);
+      const exited = () => {
+        resolve(true);
+      };
+      worker.once("exit", exited);
+      port1.once("message", () => {
+        resolve(true);
+      });
+      port1.start();
+      worker.postMessage("shutdown", [port2]);
+      await promise;
+      clearTimeout(timer);
+      port1.close();
+      worker.removeListener("exit", exited);
+      if (worker.pid !== undefined) {
+        worker.kill();
+      }
     },
   };
 };

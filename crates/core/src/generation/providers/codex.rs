@@ -1,7 +1,8 @@
 //! Local Codex connection diagnostics and shared App-server transport.
 mod generation;
 pub mod login;
-pub use generation::{Connection, ProviderTiming};
+pub use generation::Connection;
+mod timing;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -11,6 +12,7 @@ use std::{
     process::Stdio,
     time::Duration,
 };
+pub use timing::{CleanupAction, ProviderTiming, TurnBudget};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
@@ -302,7 +304,7 @@ impl AppServer {
             tokio::time::timeout_at(deadline, self.child.wait()).await,
             Ok(Ok(_))
         ) {
-            let _ = self.child.kill().await;
+            let _ = self.child.start_kill();
         }
         // This wait shares the graceful shutdown budget.
         if let Ok(Ok((stderr_bytes, drained))) =

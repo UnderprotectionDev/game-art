@@ -1,4 +1,5 @@
 import {
+  cancelJobInputSchema,
   jobErrorSchema,
   jobSchema,
   startJobInputSchema,
@@ -11,6 +12,9 @@ describe("Generation Job contract", () => {
   it("preserves durable IDs, artifact and independent terminal state", () => {
     expect(startJobInputSchema.parse(examples.input)).toStrictEqual(
       examples.input
+    );
+    expect(cancelJobInputSchema.parse(examples.cancel)).toStrictEqual(
+      examples.cancel
     );
     expect(jobSchema.parse(examples.job)).toStrictEqual(examples.job);
     for (const error of examples.errors) {

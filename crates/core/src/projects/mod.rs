@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -64,6 +65,8 @@ pub(crate) struct OwnedProject {
     pub(crate) project: Project,
     // The OS releases ownership when this handle is dropped or the process exits.
     _ownership: File,
+    pub(crate) cancellation: CancellationToken,
+    pub(crate) recovered_jobs: std::sync::Mutex<bool>,
 }
 
 /// The execution owner's active project. Keep this owner alive for the
@@ -107,6 +110,7 @@ impl Projects {
 
     pub fn close(&mut self) {
         if let Some(owned) = self.active.take() {
+            owned.cancellation.cancel();
             tracing::info!(project_id = %owned.project.id, "Project closed");
         }
     }
@@ -136,6 +140,8 @@ impl Projects {
         self.active = Some(Arc::new(OwnedProject {
             project: project.clone(),
             _ownership: ownership,
+            cancellation: CancellationToken::new(),
+            recovered_jobs: std::sync::Mutex::new(false),
         }));
         tracing::info!(project_id = %project.id, "Project opened");
         Ok(project)
@@ -163,6 +169,8 @@ impl Projects {
         self.active = Some(Arc::new(OwnedProject {
             project: project.clone(),
             _ownership: ownership,
+            cancellation: CancellationToken::new(),
+            recovered_jobs: std::sync::Mutex::new(false),
         }));
         tracing::info!(project_id = %id, "Project created");
         Ok(project)

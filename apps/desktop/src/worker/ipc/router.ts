@@ -7,6 +7,7 @@ import type {
   JobResult,
   JobListResult,
   CandidatePreviewInput,
+  CancelJobInput,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
@@ -33,6 +34,7 @@ export function createRouter(
     close: () => Promise<null>;
   },
   jobs: {
+    cancel: (input: CancelJobInput) => Promise<JobResult>;
     preview: (input: CandidatePreviewInput) => Promise<string | null>;
     start: (input: StartJob) => Promise<JobResult>;
     list: (projectId: string) => Promise<JobListResult>;
@@ -41,6 +43,13 @@ export function createRouter(
   const os = implement(contract);
   return os.router({
     jobs: {
+      cancel: os.jobs.cancel.handler(async ({ input, errors }) => {
+        const result = await jobs.cancel(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       preview: os.jobs.preview.handler(async ({ input, errors }) => {
         const preview = await jobs.preview(input);
         if (preview === null) {

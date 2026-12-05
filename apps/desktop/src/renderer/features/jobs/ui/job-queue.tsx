@@ -89,6 +89,46 @@ function Preview({
   );
 }
 
+function CancelJob({
+  jobs,
+  projectId,
+  jobId,
+}: {
+  jobs: JobsQueryUtils;
+  projectId: string;
+  jobId: string;
+}) {
+  const queries = useQueryClient();
+  const cancel = useMutation(
+    jobs.cancel.mutationOptions({
+      networkMode: "always",
+      onSuccess: async () => {
+        await queries.invalidateQueries({
+          queryKey: jobs.list.queryOptions({ input: { projectId } }).queryKey,
+        });
+      },
+    })
+  );
+  return (
+    <>
+      <Button
+        variant="secondary"
+        disabled={cancel.isPending || cancel.isSuccess}
+        onClick={() => {
+          cancel.mutate({ projectId, jobId });
+        }}
+      >
+        {cancel.isPending || cancel.isSuccess
+          ? "Cancellation requested…"
+          : "Cancel job"}
+      </Button>
+      {cancel.isError && (
+        <p role="alert">Could not confirm cancellation. Retry.</p>
+      )}
+    </>
+  );
+}
+
 function JobDetail({
   job,
   jobs,
@@ -98,6 +138,9 @@ function JobDetail({
   jobs: JobsQueryUtils;
   projectId: string;
 }) {
+  const active = job.slots.some((slot) =>
+    ["waiting", "running", "candidateAwaitingTurn"].includes(slot.status)
+  );
   return (
     <article className="border-workbench-divider space-y-3 border-t pt-3">
       <h3 className="text-subhead break-all">{job.request.prompt}</h3>
@@ -106,6 +149,7 @@ function JobDetail({
         {job.verifiedCount}/{job.slots.length} candidates ready ·{" "}
         {job.succeededCount}/{job.slots.length} successful
       </p>
+      {active && <CancelJob jobs={jobs} projectId={projectId} jobId={job.id} />}
       <ol className="grid gap-2">
         {job.slots.map((slot) => {
           const attempt = slot.attempts.at(-1);

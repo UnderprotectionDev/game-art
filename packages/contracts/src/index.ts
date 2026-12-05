@@ -30,6 +30,7 @@ export {
   jobResultSchema,
   jobListResultSchema,
   startJobInputSchema,
+  cancelJobInputSchema,
 } from "./jobs/job";
 export type {
   GenerationJob,
@@ -37,6 +38,7 @@ export type {
   JobResult,
   JobListResult,
   CandidatePreviewInput,
+  CancelJobInput,
 } from "./jobs/job";
 
 export const versionSchema = z.object({

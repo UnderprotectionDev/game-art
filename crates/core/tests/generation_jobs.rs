@@ -180,7 +180,10 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(10));
     }
-    projects.close();
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
     let recovered = projects.open(&folder).unwrap();
     assert_eq!(recovered.generation_records.len(), 1);
     let record: serde_json::Value =

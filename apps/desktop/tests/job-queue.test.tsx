@@ -4,7 +4,7 @@ import { jobSchema } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
@@ -17,6 +17,8 @@ describe("Job Queue", () => {
     const job = jobSchema.parse(examples.job);
     const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
       jobs: {
+        cancel:
+          vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
         start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
         preview: vi
           .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
@@ -43,6 +45,41 @@ describe("Job Queue", () => {
     expect(
       screen.getByRole("button", { name: "Generate candidates" })
     ).toHaveProperty("disabled", true);
+  });
+
+  it("requests cancellation for the current job without hiding its verified result", async () => {
+    const job = jobSchema.parse(examples.job);
+    const cancel = vi
+      .fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>()
+      .mockResolvedValue(job);
+    const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
+      jobs: {
+        cancel,
+        start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
+        preview: vi
+          .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
+          .mockResolvedValue("data:image/png;base64,AAAA"),
+        list: async () => await Promise.resolve([job]),
+      },
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <JobQueue
+          jobs={createTanstackQueryUtils(client).jobs}
+          projectId={examples.cancel.projectId}
+          canGenerate={false}
+        />
+      </QueryClientProvider>
+    );
+    const button = await screen.findByRole("button", { name: "Cancel job" });
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    await screen.findByRole("button", { name: "Cancellation requested…" });
+    expect(cancel).toHaveBeenCalledWith(examples.cancel, expect.anything());
+    expect(
+      screen.getByText("Verified candidate / waiting for turn")
+    ).toBeTruthy();
   });
 
   it.each([
@@ -87,6 +124,8 @@ describe("Job Queue", () => {
       });
       const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
         jobs: {
+          cancel:
+            vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
           start:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
           preview: vi

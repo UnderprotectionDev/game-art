@@ -2,7 +2,9 @@ mod records;
 
 use crate::projects::{GenerationRecordEntry, ProjectError};
 
-pub(crate) use records::{candidate_preview, finish_candidate, publish_candidate, recover};
+pub(crate) use records::{
+    candidate_preview, finish_candidate, publish_candidate, recover, recover_candidate,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

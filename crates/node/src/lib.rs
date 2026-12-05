@@ -177,7 +177,16 @@ impl Task for OpenProject {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| projects.open(&self.folder))
+        with_projects(|projects| {
+            let project = projects.open(&self.folder)?;
+            if let Ok(jobs) = jobs()
+                && jobs.reconcile(projects).is_err()
+            {
+                projects.close();
+                return Err(ProjectError::RecordInvalid);
+            }
+            Ok(project)
+        })
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -199,7 +208,13 @@ impl Task for CloseProject {
     type JsValue = ();
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(Projects::close)
+        with_projects(|projects| {
+            if let Ok(jobs) = jobs() {
+                let _ = jobs.close_project(projects, std::time::Duration::from_secs(18));
+            } else {
+                projects.close();
+            }
+        })
     }
 
     fn resolve(&mut self, _env: Env, _output: ()) -> Result<()> {
@@ -318,4 +333,35 @@ pub fn candidate_preview(
         job_id,
         result_id,
     })
+}
+
+pub struct CancelGenerationJob {
+    project_id: String,
+    job_id: String,
+}
+impl Task for CancelGenerationJob {
+    type Output = std::result::Result<GenerationJobView, JobError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| {
+            let project_id = self
+                .project_id
+                .parse()
+                .map_err(|_| JobError::InvalidRequest)?;
+            let job_id = self.job_id.parse().map_err(|_| JobError::InvalidRequest)?;
+            jobs()?
+                .cancel(projects, project_id, job_id)
+                .map(|job| job.view())
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Job cancellation encoding failed"))
+    }
+}
+#[napi]
+pub fn cancel_generation_job(project_id: String, job_id: String) -> AsyncTask<CancelGenerationJob> {
+    AsyncTask::new(CancelGenerationJob { project_id, job_id })
 }

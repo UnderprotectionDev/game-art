@@ -40,8 +40,21 @@ const start = async () => {
     async (folder) => await worker.selectProjectFolder(folder)
   );
   worker.onRestart(reconnect);
-  app.once("before-quit", () => {
-    worker.stop();
+  let stopped = false;
+  let stopping = false;
+  app.on("before-quit", (event) => {
+    if (stopped) {
+      return;
+    }
+    event.preventDefault();
+    if (stopping) {
+      return;
+    }
+    stopping = true;
+    void worker.stop().finally(() => {
+      stopped = true;
+      app.quit();
+    });
   });
   app.on("window-all-closed", () => {
     app.quit();

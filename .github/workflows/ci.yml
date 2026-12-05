@@ -32,6 +32,9 @@ jobs:
         with:
           filters: |
             job-recovery:
+              - 'apps/desktop/src/worker/**'
+              - 'apps/desktop/src/main/workers/**'
+              - 'apps/desktop/src/main/index.ts'
               - 'crates/**'
               - 'Cargo.*'
               - 'packages/contracts/**'

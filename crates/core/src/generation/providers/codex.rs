@@ -297,14 +297,21 @@ impl AppServer {
         Self::drained(self.stderr, correlation_id).await;
     }
 
-    async fn finish_gracefully(mut self, correlation_id: uuid::Uuid, limit: Duration) {
-        let deadline = tokio::time::Instant::now() + limit;
+    async fn finish_gracefully(mut self, correlation_id: uuid::Uuid, mut budget: TurnBudget) {
+        let deadline = budget.deadline();
         drop(self.stdin);
-        if !matches!(
-            tokio::time::timeout_at(deadline, self.child.wait()).await,
-            Ok(Ok(_))
-        ) {
-            let _ = self.child.start_kill();
+        match tokio::time::timeout_at(deadline, self.child.wait()).await {
+            Ok(Ok(_)) => {}
+            Ok(Err(_)) => {
+                let _ = self.child.start_kill();
+            }
+            Err(_) => {
+                if budget.advance(tokio::time::Instant::now(), false)
+                    == CleanupAction::KillOwnedProcess
+                {
+                    let _ = self.child.start_kill();
+                }
+            }
         }
         // This wait shares the graceful shutdown budget.
         if let Ok(Ok((stderr_bytes, drained))) =

@@ -158,8 +158,16 @@ mod crash {
                 tool_id: "image".into(),
                 path: self.root.join("valid.png")
             }));
+            if self.mode == "terminal-window" {
+                fs::write(self.root.join("published"), b"published").unwrap();
+                wait_for(|| self.root.join("terminal").exists());
+                return TerminalOutcome::Completed;
+            }
             if self.mode == "completed" {
                 return TerminalOutcome::Completed;
+            }
+            if self.mode == "failed" {
+                return TerminalOutcome::Failed;
             }
             loop {
                 thread::park();
@@ -202,11 +210,15 @@ mod crash {
             }),
         )
         .unwrap();
-        if mode == "completed" {
-            wait_for(|| {
-                jobs.list(&projects).unwrap()[0].slots[0].status() == SlotStatus::Succeeded
-            });
-            fs::write(root.join("done"), b"completed").unwrap();
+        if mode == "completed" || mode == "failed" {
+            let expected = if mode == "completed" {
+                SlotStatus::Succeeded
+            } else {
+                SlotStatus::CandidateTurnIncomplete
+            };
+            wait_for(|| jobs.list(&projects).unwrap()[0].slots[0].status() == expected);
+            assert!(jobs.wait_for_project(projects.current().unwrap().id, Duration::from_secs(5)));
+            fs::write(root.join("done"), b"terminal").unwrap();
         }
         loop {
             thread::park();
@@ -245,8 +257,14 @@ mod crash {
             let root = tempfile::tempdir().unwrap();
             let worker = launch(root.path(), mode);
             drop(worker);
+            let folder = root.path().join("project");
+            let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
+            fs::create_dir(&staging).unwrap();
+            fs::write(staging.join("source.png"), b"incomplete staging").unwrap();
             let mut projects = Projects::default();
-            projects.open(&root.path().join("project")).unwrap();
+            let project = projects.open(&folder).unwrap();
+            assert!(project.generation_records.is_empty());
+            assert!(!folder.join("assets").exists());
             let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
             let saved = jobs.list(&projects).unwrap();
             assert_eq!(saved[0].slots[0].status(), SlotStatus::Unknown);
@@ -311,25 +329,70 @@ mod crash {
     }
 
     #[test]
-    fn recorded_success_survives_forced_shutdown_and_logs_correlate_without_prompt() {
+    fn crash_after_portable_success_before_journal_terminal_preserves_success() {
         let root = tempfile::tempdir().unwrap();
-        let worker = launch(root.path(), "completed");
+        let worker = launch(root.path(), "terminal-window");
         fs::write(root.path().join("publish"), b"publish").unwrap();
-        wait_for(|| root.path().join("done").exists());
-        drop(worker);
-        let mut projects = Projects::default();
-        projects.open(&root.path().join("project")).unwrap();
-        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
-        let saved = jobs.list(&projects).unwrap();
-        assert_eq!(saved[0].slots[0].status(), SlotStatus::Succeeded);
-        let log = fs::read_dir(root.path().join("logs"))
+        wait_for(|| root.path().join("published").exists());
+        let connection = rusqlite::Connection::open(root.path().join("jobs.sqlite3")).unwrap();
+        connection.execute_batch("BEGIN IMMEDIATE").unwrap();
+        fs::write(root.path().join("terminal"), b"terminal").unwrap();
+        let folder = root.path().join("project");
+        let record = fs::read_dir(folder.join("assets"))
             .unwrap()
-            .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
-            .collect::<String>();
-        assert!(log.contains(&saved[0].slots[0].attempts[0].id.to_string()));
-        assert!(log.contains(&saved[0].id.to_string()));
-        assert!(!log.contains("private prompt fixture"));
-        assert!(!log.contains("valid.png"));
+            .next()
+            .unwrap()
+            .unwrap()
+            .path()
+            .join("source.generation.json");
+        wait_for(|| {
+            let value: serde_json::Value =
+                serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+            value["generation"]["turnStatus"] == "completed"
+        });
+        drop(worker);
+        connection.execute_batch("ROLLBACK").unwrap();
+        let mut projects = Projects::default();
+        projects.open(&folder).unwrap();
+        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+        assert_eq!(
+            jobs.list(&projects).unwrap()[0].slots[0].status(),
+            SlotStatus::Succeeded
+        );
+        assert_eq!(
+            fs::read_to_string(root.path().join("requests"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn recorded_terminal_survives_forced_shutdown_and_logs_correlate_without_prompt() {
+        for (mode, expected) in [
+            ("completed", SlotStatus::Succeeded),
+            ("failed", SlotStatus::CandidateTurnIncomplete),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let worker = launch(root.path(), mode);
+            fs::write(root.path().join("publish"), b"publish").unwrap();
+            wait_for(|| root.path().join("done").exists());
+            drop(worker);
+            let mut projects = Projects::default();
+            projects.open(&root.path().join("project")).unwrap();
+            let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+            let saved = jobs.list(&projects).unwrap();
+            assert_eq!(saved[0].slots[0].status(), expected);
+            let log = fs::read_dir(root.path().join("logs"))
+                .unwrap()
+                .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+                .collect::<String>();
+            assert!(log.contains(&saved[0].slots[0].attempts[0].id.to_string()));
+            assert!(log.contains(&saved[0].id.to_string()));
+            assert!(!log.contains("private prompt fixture"));
+            assert!(!log.contains("valid.png"));
+        }
     }
 }
 
@@ -429,4 +492,196 @@ fn closing_project_cancels_all_queued_jobs_and_releases_ownership() {
         7
     );
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
+}
+
+struct FailedProvider;
+impl GenerationProvider for FailedProvider {
+    fn generate(
+        &self,
+        _: &AttemptRequest,
+        _: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        TerminalOutcome::Failed
+    }
+}
+
+#[test]
+fn cancellation_reaches_running_and_queued_retries_for_the_same_job() {
+    use gameartcraft_core::jobs::RetrySlot;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(
+        root.path().join("valid.png"),
+        include_bytes!("fixtures/populated-project/assets/knight/source.png"),
+    )
+    .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    jobs.start(
+        &projects,
+        StartJob {
+            request_id: Uuid::new_v4(),
+            prompt: "Knight".into(),
+            candidate_count: 2,
+        },
+        Arc::new(FailedProvider),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let job = loop {
+        let job = jobs.list(&projects).unwrap().remove(0);
+        if job
+            .slots
+            .iter()
+            .all(|slot| slot.status() == SlotStatus::Failed)
+        {
+            break job;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    };
+    let provider = Arc::new(Provider {
+        root: root.path().into(),
+        submissions: AtomicUsize::new(0),
+    });
+    for slot in &job.slots {
+        jobs.retry(
+            &projects,
+            RetrySlot {
+                project_id: project.id,
+                job_id: job.id,
+                slot_id: slot.id,
+                attempt_id: slot.attempts[0].id,
+            },
+            provider.clone(),
+        )
+        .unwrap();
+    }
+    loop {
+        let job = jobs.list(&projects).unwrap().remove(0);
+        if job.slots[0].status() == SlotStatus::CandidateAwaitingTurn {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let requested = jobs.cancel(&projects, project.id, job.id).unwrap();
+    assert!(jobs.view(&requested).cancel_requested);
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    let saved = jobs.list(&projects).unwrap().remove(0);
+    assert_eq!(saved.slots[0].status(), SlotStatus::CandidateTurnIncomplete);
+    assert_eq!(saved.slots[1].attempts.len(), 1);
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
+    assert!(!jobs.view(&saved).can_cancel);
+}
+
+#[test]
+fn fake_clock_timeout_preserves_only_verified_candidate_without_replay() {
+    use gameartcraft_core::generation::providers::codex::{CleanupAction, ProviderTiming};
+    struct TimedProvider {
+        root: PathBuf,
+        requests: AtomicUsize,
+        interrupts: AtomicUsize,
+        kills: AtomicUsize,
+    }
+    impl GenerationProvider for TimedProvider {
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            observe: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            self.requests.fetch_add(1, Ordering::SeqCst);
+            observe(ProviderEvent::Bound {
+                thread_id: "thread".into(),
+                turn_id: "turn".into(),
+                artifact_root: self.root.clone(),
+                binary_version: "fixture".into(),
+            });
+            observe(ProviderEvent::ImageStarted {
+                thread_id: "thread".into(),
+                turn_id: "turn".into(),
+                tool_id: "image".into(),
+            });
+            let complete = || ProviderEvent::ImageCompleted {
+                thread_id: "thread".into(),
+                turn_id: "turn".into(),
+                tool_id: "image".into(),
+                path: self.root.join("valid.png"),
+            };
+            assert!(observe(complete()));
+            let now = tokio::time::Instant::now();
+            let mut budget = ProviderTiming::default().begin(now);
+            budget.verified(now);
+            observe(complete()); // repeated notification cannot add a Candidate
+            for seconds in 0..=15 {
+                match budget.advance(now + Duration::from_secs(seconds), false) {
+                    CleanupAction::Interrupt => {
+                        self.interrupts.fetch_add(1, Ordering::SeqCst);
+                    }
+                    CleanupAction::KillOwnedProcess => {
+                        self.kills.fetch_add(1, Ordering::SeqCst);
+                    }
+                    _ => {}
+                }
+            }
+            TerminalOutcome::Timeout
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let original = include_bytes!("fixtures/populated-project/assets/knight/source.png");
+    std::fs::write(root.path().join("valid.png"), original).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let jobs = Jobs::new(&path).unwrap();
+    let provider = Arc::new(TimedProvider {
+        root: root.path().into(),
+        requests: AtomicUsize::new(0),
+        interrupts: AtomicUsize::new(0),
+        kills: AtomicUsize::new(0),
+    });
+    let job = jobs
+        .start(
+            &projects,
+            StartJob {
+                request_id: Uuid::new_v4(),
+                prompt: "Knight".into(),
+                candidate_count: 1,
+            },
+            provider.clone(),
+        )
+        .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
+    let recovered = projects.open(&folder).unwrap();
+    assert_eq!(recovered.generation_records.len(), 1);
+    let reopened = Jobs::new(&path).unwrap();
+    let saved = reopened.list(&projects).unwrap().remove(0);
+    assert_eq!(saved.slots[0].status(), SlotStatus::CandidateTurnIncomplete);
+    assert_eq!(
+        saved.slots[0].attempts[0].terminal,
+        Some(TerminalOutcome::Timeout)
+    );
+    let candidate = saved.slots[0].attempts[0].candidate.as_ref().unwrap();
+    assert_eq!(
+        std::fs::read(folder.join(&candidate.image_path)).unwrap(),
+        original
+    );
+    assert_eq!(
+        reopened
+            .start(&projects, job.request, provider.clone())
+            .unwrap()
+            .id,
+        saved.id
+    );
+    assert_eq!(provider.requests.load(Ordering::SeqCst), 1);
+    assert_eq!(provider.interrupts.load(Ordering::SeqCst), 1);
+    assert_eq!(provider.kills.load(Ordering::SeqCst), 1);
 }

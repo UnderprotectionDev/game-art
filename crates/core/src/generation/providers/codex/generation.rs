@@ -166,7 +166,10 @@ impl CodexProvider {
             .await;
         // Close only our owned subprocess, never a user-managed Codex process.
         server
-            .finish_gracefully(request.attempt_id, self.timing.shutdown)
+            .finish_gracefully(
+                request.attempt_id,
+                self.timing.begin_shutdown(Instant::now()),
+            )
             .await;
         if outcome == TerminalOutcome::ToolUnavailable {
             self.connection

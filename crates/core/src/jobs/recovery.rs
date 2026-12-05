@@ -30,6 +30,7 @@ pub(super) fn reconcile(journal: &JobJournal, project: &Project) -> Result<(), J
                 let recovered =
                     project_files::recover_candidate(&project.folder, job.id, slot.id, attempt)
                         .map_err(|_| JobError::ArtifactUnavailable)?;
+                let recorded_terminal = recovered.as_ref().and_then(|(_, terminal)| *terminal);
                 if let Some((candidate, terminal)) = recovered {
                     attempt.candidate = Some(candidate);
                     attempt.terminal = attempt.terminal.or(terminal);
@@ -39,7 +40,9 @@ pub(super) fn reconcile(journal: &JobJournal, project: &Project) -> Result<(), J
                 if attempt.terminal.is_none() {
                     attempt.terminal = Some(TerminalOutcome::Unknown);
                 }
-                if let Some(candidate) = &attempt.candidate {
+                if let Some(candidate) = &attempt.candidate
+                    && recorded_terminal != attempt.terminal
+                {
                     project_files::finish_candidate(
                         &project.folder,
                         candidate,

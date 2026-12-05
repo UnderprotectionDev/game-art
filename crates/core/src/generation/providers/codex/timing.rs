@@ -9,7 +9,7 @@ pub struct ProviderTiming {
     turn: Duration,
     grace: Duration,
     interrupt: Duration,
-    pub(super) shutdown: Duration,
+    shutdown: Duration,
 }
 
 impl Default for ProviderTiming {
@@ -43,6 +43,14 @@ impl ProviderTiming {
             interrupt,
             shutdown,
         })
+    }
+
+    pub(super) fn begin_shutdown(self, now: Instant) -> TurnBudget {
+        TurnBudget {
+            timing: self,
+            deadline: now + self.shutdown,
+            phase: Phase::Shutdown,
+        }
     }
 
     pub fn begin(self, now: Instant) -> TurnBudget {

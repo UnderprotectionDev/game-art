@@ -18,6 +18,9 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 mod recovery;
 
+mod retry;
+pub use retry::RetrySlot;
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartJob {
@@ -46,6 +49,8 @@ pub enum JobError {
     ArtifactUnavailable,
     #[error("The generation provider is not available")]
     ProviderUnavailable,
+    #[error("Only an eligible terminal attempt can be retried")]
+    RetryNotEligible,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -146,6 +151,8 @@ pub struct GenerationJobView {
     pub slots: Vec<CandidateSlotView>,
     pub verified_count: usize,
     pub succeeded_count: usize,
+    pub can_cancel: bool,
+    pub cancel_requested: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -154,6 +161,7 @@ pub struct CandidateSlotView {
     pub id: Uuid,
     pub ordinal: u32,
     pub status: SlotStatus,
+    pub retry_eligible: bool,
     pub attempts: Vec<GenerationAttempt>,
 }
 
@@ -162,6 +170,13 @@ impl GenerationJob {
         GenerationJobView {
             id: self.id,
             request: self.request.clone(),
+            can_cancel: self.slots.iter().any(|slot| {
+                matches!(
+                    slot.status(),
+                    SlotStatus::Waiting | SlotStatus::Running | SlotStatus::CandidateAwaitingTurn
+                )
+            }),
+            cancel_requested: false,
             slots: self
                 .slots
                 .iter()
@@ -169,6 +184,7 @@ impl GenerationJob {
                     id: slot.id,
                     ordinal: slot.ordinal,
                     status: slot.status(),
+                    retry_eligible: slot.retry_eligible(),
                     attempts: slot.attempts.clone(),
                 })
                 .collect(),
@@ -249,8 +265,14 @@ pub struct Jobs {
 
 #[derive(Default)]
 struct ActiveJobs {
-    entries: Mutex<HashMap<Uuid, (Uuid, CancellationToken)>>,
+    entries: Mutex<HashMap<Uuid, ActiveEntry>>,
     drained: Condvar,
+}
+
+struct ActiveEntry {
+    project_id: Uuid,
+    cancellation: CancellationToken,
+    queued: usize,
 }
 
 struct QueuedJob {
@@ -258,6 +280,7 @@ struct QueuedJob {
     job: GenerationJob,
     provider: Arc<dyn GenerationProvider>,
     cancellation: CancellationToken,
+    retry: Option<RetrySlot>,
 }
 
 impl Jobs {
@@ -272,17 +295,33 @@ impl Jobs {
             .spawn(move || {
                 for queued in queued {
                     let job_id = queued.job.id;
-                    if let Err(error) = Self::run(
-                        &worker_journal,
-                        queued.project,
-                        queued.job,
-                        queued.provider.as_ref(),
-                        &queued.cancellation,
-                    ) {
+                    let result = if let Some(retry) = queued.retry {
+                        Self::run_retry(
+                            &worker_journal,
+                            queued.project,
+                            retry,
+                            queued.provider.as_ref(),
+                            &queued.cancellation,
+                        )
+                    } else {
+                        Self::run(
+                            &worker_journal,
+                            queued.project,
+                            queued.job,
+                            queued.provider.as_ref(),
+                            &queued.cancellation,
+                        )
+                    };
+                    if let Err(error) = result {
                         tracing::error!(%job_id, %error, "Generation Job persistence failed");
                     }
                     let mut entries = worker_active.entries.lock().unwrap();
-                    entries.remove(&job_id);
+                    if let Some(entry) = entries.get_mut(&job_id) {
+                        entry.queued -= 1;
+                        if entry.queued == 0 {
+                            entries.remove(&job_id);
+                        }
+                    }
                     worker_active.drained.notify_all();
                 }
             })
@@ -292,6 +331,17 @@ impl Jobs {
             dispatch,
             active,
         })
+    }
+
+    /// Include the FIFO owner's queued retry and cancellation state in the
+    /// existing journal projection; the renderer must not infer queue state.
+    pub fn view(&self, job: &GenerationJob) -> GenerationJobView {
+        let mut view = job.view();
+        if let Some(entry) = self.active.entries.lock().unwrap().get(&job.id) {
+            view.can_cancel = true;
+            view.cancel_requested = entry.cancellation.is_cancelled();
+        }
+        view
     }
 
     /// Recover once per acquired Project session, before any new submission.
@@ -321,12 +371,10 @@ impl Jobs {
         let entries = self.active.entries.lock().unwrap();
         let mut job = self
             .journal
-            .list(project)?
-            .into_iter()
-            .find(|job| job.id == job_id)
+            .find_job(project, job_id)?
             .ok_or(JobError::InvalidRequest)?;
-        if let Some((_, token)) = entries.get(&job_id) {
-            token.cancel();
+        if let Some(entry) = entries.get(&job_id) {
+            entry.cancellation.cancel();
         } else {
             recovery::cancel_waiting(&mut job);
             self.journal.save(project, &job)?;
@@ -375,10 +423,10 @@ impl Jobs {
             .active
             .drained
             .wait_timeout_while(entries, timeout, |entries| {
-                entries.values().any(|(id, _)| *id == project_id)
+                entries.values().any(|entry| entry.project_id == project_id)
             })
             .unwrap();
-        !entries.values().any(|(id, _)| *id == project_id)
+        !entries.values().any(|entry| entry.project_id == project_id)
     }
 
     pub fn list(&self, projects: &Projects) -> Result<Vec<GenerationJob>, JobError> {
@@ -460,7 +508,7 @@ impl Jobs {
         };
         let (job, inserted) = self.journal.insert(&project.project, job)?;
         if inserted {
-            self.enqueue(project, job.clone(), provider)?;
+            self.enqueue(project, job.clone(), provider, None)?;
         }
         Ok(job)
     }
@@ -470,11 +518,17 @@ impl Jobs {
         project: Arc<OwnedProject>,
         job: GenerationJob,
         provider: Arc<dyn GenerationProvider>,
+        retry: Option<RetrySlot>,
     ) -> Result<(), JobError> {
-        let cancellation = project.cancellation.child_token();
         let mut entries = self.active.entries.lock().unwrap();
         let job_id = job.id;
-        entries.insert(job_id, (project.project.id, cancellation.clone()));
+        let entry = entries.entry(job_id).or_insert_with(|| ActiveEntry {
+            project_id: project.project.id,
+            cancellation: project.cancellation.child_token(),
+            queued: 0,
+        });
+        let cancellation = entry.cancellation.clone();
+        entry.queued += 1;
         if self
             .dispatch
             .send(QueuedJob {
@@ -482,10 +536,14 @@ impl Jobs {
                 job,
                 provider,
                 cancellation,
+                retry,
             })
             .is_err()
         {
-            entries.remove(&job_id);
+            entry.queued -= 1;
+            if entry.queued == 0 {
+                entries.remove(&job_id);
+            }
             return Err(JobError::JournalUnavailable);
         }
         Ok(())

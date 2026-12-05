@@ -1,0 +1,108 @@
+//! Explicit retries target a terminal attempt, never a whole Generation Job.
+use super::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RetrySlot {
+    pub project_id: Uuid,
+    pub job_id: Uuid,
+    pub slot_id: Uuid,
+    /// Guards against stale views and repeated transport delivery.
+    pub attempt_id: Uuid,
+}
+
+impl CandidateSlot {
+    pub fn retry_eligible(&self) -> bool {
+        matches!(
+            self.status(),
+            SlotStatus::Failed | SlotStatus::Unknown | SlotStatus::CandidateTurnIncomplete
+        )
+    }
+}
+
+impl RetrySlot {
+    fn eligible_index(self, job: &GenerationJob) -> Result<usize, JobError> {
+        if job.id != self.job_id {
+            return Err(JobError::RetryNotEligible);
+        }
+        job.slots
+            .iter()
+            .position(|slot| {
+                slot.id == self.slot_id
+                    && slot.retry_eligible()
+                    && slot
+                        .attempts
+                        .last()
+                        .is_some_and(|attempt| attempt.id == self.attempt_id)
+            })
+            .ok_or(JobError::RetryNotEligible)
+    }
+}
+
+impl Jobs {
+    pub fn retry(
+        &self,
+        projects: &Projects,
+        input: RetrySlot,
+        provider: Arc<dyn GenerationProvider>,
+    ) -> Result<GenerationJob, JobError> {
+        self.retry_with_provider(projects, input, || Ok(provider))
+    }
+
+    pub fn retry_with_provider(
+        &self,
+        projects: &Projects,
+        input: RetrySlot,
+        provider: impl FnOnce() -> Result<Arc<dyn GenerationProvider>, JobError>,
+    ) -> Result<GenerationJob, JobError> {
+        let project = projects
+            .lease()
+            .filter(|project| project.project.id == input.project_id)
+            .ok_or(JobError::ProjectRequired)?;
+        self.reconcile(projects)?;
+        let job = self
+            .journal
+            .find_job(&project.project, input.job_id)?
+            .ok_or(JobError::RetryNotEligible)?;
+        input.eligible_index(&job)?;
+        let provider = provider()?;
+        self.enqueue(project, job.clone(), provider, Some(input))?;
+        Ok(job)
+    }
+
+    pub(super) fn run_retry(
+        journal: &JobJournal,
+        project: Arc<OwnedProject>,
+        input: RetrySlot,
+        provider: &dyn GenerationProvider,
+        cancellation: &CancellationToken,
+    ) -> Result<(), JobError> {
+        // Only the FIFO worker writes attempts. Reload its latest snapshot
+        // instead of overwriting progress made while this command was queued.
+        let Some(mut job) = journal.find_job(&project.project, input.job_id)? else {
+            return Ok(());
+        };
+        if cancellation.is_cancelled() {
+            recovery::cancel_waiting(&mut job);
+            return journal.save(&project.project, &job);
+        }
+        let Ok(index) = input.eligible_index(&job) else {
+            // A duplicate or stale command must never create another attempt.
+            return Ok(());
+        };
+        Self::run_slot(
+            journal,
+            &project.project,
+            &mut job,
+            index,
+            provider,
+            cancellation,
+        )?;
+        if cancellation.is_cancelled() {
+            recovery::cancel_waiting(&mut job);
+            journal.save(&project.project, &job)?;
+        }
+        Ok(())
+    }
+}

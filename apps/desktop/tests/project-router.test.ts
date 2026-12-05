@@ -30,6 +30,7 @@ function routerWith(
     {
       start: vi.fn<Parameters<typeof createRouter>[5]["start"]>(),
       cancel: vi.fn<Parameters<typeof createRouter>[5]["cancel"]>(),
+      retry: vi.fn<Parameters<typeof createRouter>[5]["retry"]>(),
       preview: vi.fn<Parameters<typeof createRouter>[5]["preview"]>(),
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
     }

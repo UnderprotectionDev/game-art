@@ -13,6 +13,7 @@ import type {
   StartJob,
   CandidatePreviewInput,
   CancelJobInput,
+  RetrySlot,
 } from "@gameartcraft/contracts";
 
 const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
@@ -63,6 +64,7 @@ export const loadCore = (directory: string, logs: string) => {
       "cancelGenerationJob",
       "initializeJobs",
       "startGenerationJob",
+      "retryGenerationSlot",
       "listGenerationJobs",
       "createProject",
       "currentProject",
@@ -82,6 +84,7 @@ export const loadCore = (directory: string, logs: string) => {
   const {
     coreVersion,
     startGenerationJob,
+    retryGenerationSlot,
     candidatePreview,
     cancelGenerationJob,
     listGenerationJobs,
@@ -122,6 +125,11 @@ export const loadCore = (directory: string, logs: string) => {
     async startJob(input: StartJob) {
       return jobResultSchema.parse(
         decode(await startGenerationJob(JSON.stringify(input)))
+      );
+    },
+    async retrySlot(input: RetrySlot) {
+      return jobResultSchema.parse(
+        decode(await retryGenerationSlot(JSON.stringify(input)))
       );
     },
     async listJobs(projectId: string) {

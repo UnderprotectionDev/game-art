@@ -54,6 +54,10 @@ const handler = new RPCHandler(
       start: async (input) =>
         shuttingDown ? { Err: "PROJECT_REQUIRED" } : await core.startJob(input),
       cancel: async (input) => await core.cancelJob(input),
+      retry: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.retrySlot(input),
       preview: async (input) => await core.previewCandidate(input),
       list: async (projectId) => await core.listJobs(projectId),
     }

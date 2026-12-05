@@ -3,6 +3,7 @@ import {
   jobErrorSchema,
   jobSchema,
   startJobInputSchema,
+  retrySlotInputSchema,
 } from "@gameartcraft/contracts";
 import { describe, expect, it } from "vitest";
 
@@ -20,6 +21,18 @@ describe("Generation Job contract", () => {
     for (const error of examples.errors) {
       expect(jobErrorSchema.parse(error)).toBe(error);
     }
+  });
+
+  it("targets a single current attempt by durable IDs", () => {
+    expect(retrySlotInputSchema.parse(examples.retryInput)).toStrictEqual(
+      examples.retryInput
+    );
+    expect(
+      retrySlotInputSchema.safeParse({
+        ...examples.retryInput,
+        prompt: "changed",
+      }).success
+    ).toBeFalsy();
   });
 
   it("rejects invalid candidate counts and extra input paths", () => {

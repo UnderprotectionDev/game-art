@@ -20,6 +20,7 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { RetrySlotAction } from "./retry-slot";
 
 type Slot = GenerationJob["slots"][number];
 type Candidate = NonNullable<Slot["attempts"][number]["candidate"]>;
@@ -93,10 +94,12 @@ function CancelJob({
   jobs,
   projectId,
   jobId,
+  requested,
 }: {
   jobs: JobsQueryUtils;
   projectId: string;
   jobId: string;
+  requested: boolean;
 }) {
   const queries = useQueryClient();
   const cancel = useMutation(
@@ -113,12 +116,12 @@ function CancelJob({
     <>
       <Button
         variant="secondary"
-        disabled={cancel.isPending || cancel.isSuccess}
+        disabled={cancel.isPending || requested}
         onClick={() => {
           cancel.mutate({ projectId, jobId });
         }}
       >
-        {cancel.isPending || cancel.isSuccess
+        {cancel.isPending || requested
           ? "Cancellation requested…"
           : "Cancel job"}
       </Button>
@@ -133,14 +136,13 @@ function JobDetail({
   job,
   jobs,
   projectId,
+  canGenerate,
 }: {
   job: GenerationJob;
   jobs: JobsQueryUtils;
   projectId: string;
+  canGenerate: boolean;
 }) {
-  const active = job.slots.some((slot) =>
-    ["waiting", "running", "candidateAwaitingTurn"].includes(slot.status)
-  );
   return (
     <article className="border-workbench-divider space-y-3 border-t pt-3">
       <h3 className="text-subhead break-all">{job.request.prompt}</h3>
@@ -149,7 +151,14 @@ function JobDetail({
         {job.verifiedCount}/{job.slots.length} candidates ready ·{" "}
         {job.succeededCount}/{job.slots.length} successful
       </p>
-      {active && <CancelJob jobs={jobs} projectId={projectId} jobId={job.id} />}
+      {job.canCancel && (
+        <CancelJob
+          jobs={jobs}
+          projectId={projectId}
+          jobId={job.id}
+          requested={job.cancelRequested}
+        />
+      )}
       <ol className="grid gap-2">
         {job.slots.map((slot) => {
           const attempt = slot.attempts.at(-1);
@@ -166,17 +175,34 @@ function JobDetail({
                   {slotDetails(slot)}
                 </Badge>
               </div>
-              {attempt && (
-                <p className="text-caption font-mono break-all">
-                  Attempt {attempt.id} · Turn: {attempt.terminal ?? "pending"}
-                </p>
-              )}
-              {attempt?.candidate && (
-                <Preview
+              {slot.attempts.map((recorded) => (
+                <div key={recorded.id} className="space-y-1">
+                  <p className="text-caption font-mono break-all">
+                    Attempt {recorded.id} · Turn:{" "}
+                    {recorded.terminal ?? "pending"}
+                  </p>
+                  {recorded.candidate && (
+                    <Preview
+                      jobs={jobs}
+                      projectId={projectId}
+                      jobId={job.id}
+                      candidate={recorded.candidate}
+                    />
+                  )}
+                </div>
+              ))}
+              {slot.retryEligible && attempt && (
+                <RetrySlotAction
+                  key={attempt.id}
                   jobs={jobs}
-                  projectId={projectId}
-                  jobId={job.id}
-                  candidate={attempt.candidate}
+                  input={{
+                    projectId,
+                    jobId: job.id,
+                    slotId: slot.id,
+                    attemptId: attempt.id,
+                  }}
+                  slot={slot}
+                  canGenerate={canGenerate && !job.cancelRequested}
                 />
               )}
             </li>
@@ -338,7 +364,13 @@ export function JobQueue({
         {listing.isPending && <output>Loading jobs…</output>}
         {listing.data?.length === 0 && <p>No generation jobs yet.</p>}
         {listing.data?.map((job) => (
-          <JobDetail key={job.id} job={job} jobs={jobs} projectId={projectId} />
+          <JobDetail
+            key={job.id}
+            job={job}
+            jobs={jobs}
+            projectId={projectId}
+            canGenerate={canGenerate}
+          />
         ))}
       </CardContent>
     </Card>

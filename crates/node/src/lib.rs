@@ -227,7 +227,7 @@ pub fn close_project() -> AsyncTask<CloseProject> {
     AsyncTask::new(CloseProject)
 }
 
-use gameartcraft_core::jobs::{GenerationJobView, JobError, Jobs, StartJob};
+use gameartcraft_core::jobs::{GenerationJobView, JobError, Jobs, RetrySlot, StartJob};
 
 static JOURNAL_PATH: OnceLock<PathBuf> = OnceLock::new();
 
@@ -255,9 +255,9 @@ impl Task for StartGenerationJob {
 
     fn compute(&mut self) -> Result<Self::Output> {
         with_projects(|projects| {
-            jobs()?
-                .start_with_provider(projects, self.input.clone(), || connection().provider())
-                .map(|job| job.view())
+            let jobs = jobs()?;
+            jobs.start_with_provider(projects, self.input.clone(), || connection().provider())
+                .map(|job| jobs.view(&job))
         })
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -269,6 +269,34 @@ pub fn start_generation_job(input: String) -> Result<AsyncTask<StartGenerationJo
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid job input"))?;
     Ok(AsyncTask::new(StartGenerationJob { input }))
+}
+
+pub struct RetryGenerationSlot {
+    input: RetrySlot,
+}
+
+impl Task for RetryGenerationSlot {
+    type Output = std::result::Result<GenerationJobView, JobError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| {
+            let jobs = jobs()?;
+            jobs.retry_with_provider(projects, self.input, || connection().provider())
+                .map(|job| jobs.view(&job))
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("Job result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn retry_generation_slot(input: String) -> Result<AsyncTask<RetryGenerationSlot>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid retry input"))?;
+    Ok(AsyncTask::new(RetryGenerationSlot { input }))
 }
 
 pub struct ListGenerationJobs {
@@ -286,9 +314,9 @@ impl Task for ListGenerationJobs {
             {
                 return Err(JobError::ProjectRequired);
             }
-            jobs()?
-                .list(projects)
-                .map(|jobs| jobs.iter().map(|job| job.view()).collect())
+            let jobs = jobs()?;
+            jobs.list(projects)
+                .map(|list| list.iter().map(|job| jobs.view(job)).collect())
         })
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -350,9 +378,9 @@ impl Task for CancelGenerationJob {
                 .parse()
                 .map_err(|_| JobError::InvalidRequest)?;
             let job_id = self.job_id.parse().map_err(|_| JobError::InvalidRequest)?;
-            jobs()?
-                .cancel(projects, project_id, job_id)
-                .map(|job| job.view())
+            let jobs = jobs()?;
+            jobs.cancel(projects, project_id, job_id)
+                .map(|job| jobs.view(&job))
         })
     }
 

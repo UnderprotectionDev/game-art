@@ -35,6 +35,8 @@ describe("Generation usage limit", () => {
       const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
         jobs: {
           start,
+          retry:
+            vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
           preview: async () =>
             await Promise.resolve("data:image/png;base64,AAAA"),
           list: async () => await Promise.resolve([job]),

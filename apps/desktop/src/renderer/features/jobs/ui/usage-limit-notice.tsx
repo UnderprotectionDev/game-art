@@ -59,14 +59,16 @@ export function UsageLimitNotice({
     >
       {status.state === "blocked" ? (
         <output className="block">
-          <p>ChatGPT usage limit reached. New submissions are paused.</p>
+          <span className="block">
+            ChatGPT usage limit reached. New submissions are paused.
+          </span>
           {reset !== null && (
-            <p>
+            <span className="block">
               Reported reset:{" "}
               <time dateTime={reset.toISOString()}>
                 {reset.toLocaleString()}
               </time>
-            </p>
+            </span>
           )}
         </output>
       ) : (

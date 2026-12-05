@@ -15,6 +15,9 @@ use std::{
 };
 use uuid::Uuid;
 
+mod retry;
+pub use retry::RetrySlot;
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartJob {
@@ -40,6 +43,8 @@ pub enum JobError {
     UsageLimitReached,
     #[error("Could not verify the provider usage limit")]
     RateLimitUnavailable,
+    #[error("Only an eligible terminal attempt can be retried")]
+    RetryNotEligible,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -148,6 +153,7 @@ pub struct CandidateSlotView {
     pub id: Uuid,
     pub ordinal: u32,
     pub status: SlotStatus,
+    pub retry_eligible: bool,
     pub attempts: Vec<GenerationAttempt>,
 }
 
@@ -163,6 +169,7 @@ impl GenerationJob {
                     id: slot.id,
                     ordinal: slot.ordinal,
                     status: slot.status(),
+                    retry_eligible: slot.retry_eligible(),
                     attempts: slot.attempts.clone(),
                 })
                 .collect(),
@@ -252,6 +259,7 @@ struct QueuedJob {
     project: Arc<OwnedProject>,
     job: GenerationJob,
     provider: Arc<dyn GenerationProvider>,
+    retry: Option<RetrySlot>,
 }
 
 impl Jobs {
@@ -266,13 +274,24 @@ impl Jobs {
             .spawn(move || {
                 for queued in queued {
                     let job_id = queued.job.id;
-                    if let Err(error) = Self::run(
-                        &worker_journal,
-                        &worker_gate,
-                        queued.project,
-                        queued.job,
-                        queued.provider.as_ref(),
-                    ) {
+                    let result = if let Some(retry) = queued.retry {
+                        Self::run_retry(
+                            &worker_journal,
+                            &worker_gate,
+                            queued.project,
+                            retry,
+                            queued.provider.as_ref(),
+                        )
+                    } else {
+                        Self::run(
+                            &worker_journal,
+                            &worker_gate,
+                            queued.project,
+                            queued.job,
+                            queued.provider.as_ref(),
+                        )
+                    };
+                    if let Err(error) = result {
                         tracing::error!(%job_id, %error, "Generation Job persistence failed");
                     }
                 }
@@ -321,6 +340,7 @@ impl Jobs {
                             project: project.clone(),
                             job,
                             provider: provider.clone(),
+                            retry: None,
                         })
                         .map_err(|_| JobError::JournalUnavailable)?;
                 }
@@ -412,6 +432,7 @@ impl Jobs {
                     project,
                     job: job.clone(),
                     provider,
+                    retry: None,
                 })
                 .map_err(|_| JobError::JournalUnavailable)?;
         }

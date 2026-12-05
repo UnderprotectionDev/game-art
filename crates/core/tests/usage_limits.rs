@@ -261,3 +261,44 @@ fn usage_limit_status_and_errors_match_shared_contract() {
         assert_eq!(serde_json::to_value(decoded).unwrap(), *code);
     }
 }
+
+#[test]
+fn retry_is_blocked_until_explicit_continuation_without_replaying_failed_attempt() {
+    use gameartcraft_core::jobs::{RetrySlot, SlotStatus};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(Provider {
+        quota: Mutex::new(Some(RateLimitReading::Available)),
+        submissions: AtomicUsize::new(0),
+    });
+    let first = jobs.start(&projects, input(1), provider.clone()).unwrap();
+    wait_for(|| jobs.list(&projects).unwrap()[0].slots[0].status() == SlotStatus::Failed);
+    let saved = jobs.list(&projects).unwrap();
+    let retry = RetrySlot {
+        project_id: project.id,
+        job_id: first.id,
+        slot_id: saved[0].slots[0].id,
+        attempt_id: saved[0].slots[0].attempts[0].id,
+    };
+    *provider.quota.lock().unwrap() = Some(RateLimitReading::Exhausted { resets_at: None });
+    jobs.recheck_usage_limit(provider.as_ref()).unwrap();
+    assert_eq!(
+        jobs.retry(&projects, retry, provider.clone()),
+        Err(JobError::UsageLimitReached)
+    );
+    *provider.quota.lock().unwrap() = Some(RateLimitReading::Available);
+    jobs.recheck_usage_limit(provider.as_ref()).unwrap();
+    assert_eq!(
+        jobs.retry(&projects, retry, provider.clone()),
+        Err(JobError::UsageLimitReached)
+    );
+    jobs.continue_after_limit(&projects, provider.clone())
+        .unwrap();
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
+    jobs.retry(&projects, retry, provider.clone()).unwrap();
+    wait_for(|| provider.submissions.load(Ordering::SeqCst) == 2);
+}

@@ -9,6 +9,14 @@ export const startJobInputSchema = z.strictObject({
   candidateCount: z.number().int().min(1).max(4),
 });
 
+export const retrySlotInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+  slotId: z.uuid(),
+  attemptId: z.uuid(),
+});
+export type RetrySlot = z.infer<typeof retrySlotInputSchema>;
+
 const candidateSchema = z.strictObject({
   resultId: z.uuid(),
   sourceId: z.uuid(),
@@ -51,6 +59,7 @@ const slotSchema = z.strictObject({
     "unknown",
     "cancelled",
   ]),
+  retryEligible: z.boolean(),
   attempts: z.array(attemptSchema),
 });
 export const jobSchema = z.strictObject({
@@ -64,6 +73,9 @@ export type GenerationJob = z.infer<typeof jobSchema>;
 export type StartJob = z.infer<typeof startJobInputSchema>;
 
 export const jobErrors = {
+  RETRY_NOT_ELIGIBLE: {
+    message: "Only the current eligible terminal attempt can be retried.",
+  },
   PROJECT_REQUIRED: { message: "Open a project with write ownership first." },
   INVALID_REQUEST: { message: "Enter a valid generation request." },
   JOURNAL_UNAVAILABLE: {
@@ -85,6 +97,7 @@ export const jobErrors = {
 };
 export const jobErrorSchema = z.enum([
   "PROJECT_REQUIRED",
+  "RETRY_NOT_ELIGIBLE",
   "INVALID_REQUEST",
   "JOURNAL_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
@@ -128,6 +141,7 @@ export const jobsContract = {
     .input(candidatePreviewInputSchema)
     .output(z.string().startsWith("data:image/png;base64,")),
   start: oc.errors(jobErrors).input(startJobInputSchema).output(jobSchema),
+  retry: oc.errors(jobErrors).input(retrySlotInputSchema).output(jobSchema),
   list: oc
     .errors(jobErrors)
     .input(z.strictObject({ projectId: z.uuid() }))

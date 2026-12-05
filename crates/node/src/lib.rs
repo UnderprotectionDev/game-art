@@ -212,7 +212,9 @@ pub fn close_project() -> AsyncTask<CloseProject> {
     AsyncTask::new(CloseProject)
 }
 
-use gameartcraft_core::jobs::{GenerationJobView, JobError, Jobs, StartJob, UsageLimitStatus};
+use gameartcraft_core::jobs::{
+    GenerationJobView, JobError, Jobs, RetrySlot, StartJob, UsageLimitStatus,
+};
 
 static JOURNAL_PATH: OnceLock<PathBuf> = OnceLock::new();
 
@@ -254,6 +256,34 @@ pub fn start_generation_job(input: String) -> Result<AsyncTask<StartGenerationJo
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid job input"))?;
     Ok(AsyncTask::new(StartGenerationJob { input }))
+}
+
+pub struct RetryGenerationSlot {
+    input: RetrySlot,
+}
+
+impl Task for RetryGenerationSlot {
+    type Output = std::result::Result<GenerationJobView, JobError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| {
+            jobs()?
+                .retry_with_provider(projects, self.input, || connection().provider())
+                .map(|job| job.view())
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("Job result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn retry_generation_slot(input: String) -> Result<AsyncTask<RetryGenerationSlot>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid retry input"))?;
+    Ok(AsyncTask::new(RetryGenerationSlot { input }))
 }
 
 pub struct ListGenerationJobs {

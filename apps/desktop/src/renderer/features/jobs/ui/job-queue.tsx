@@ -20,6 +20,7 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { RetrySlotAction } from "./retry-slot";
 import { UsageLimitNotice } from "./usage-limit-notice";
 
 type Slot = GenerationJob["slots"][number];
@@ -94,10 +95,12 @@ function JobDetail({
   job,
   jobs,
   projectId,
+  canGenerate,
 }: {
   job: GenerationJob;
   jobs: JobsQueryUtils;
   projectId: string;
+  canGenerate: boolean;
 }) {
   return (
     <article className="border-workbench-divider space-y-3 border-t pt-3">
@@ -123,17 +126,34 @@ function JobDetail({
                   {slotDetails(slot)}
                 </Badge>
               </div>
-              {attempt && (
-                <p className="text-caption font-mono break-all">
-                  Attempt {attempt.id} · Turn: {attempt.terminal ?? "pending"}
-                </p>
-              )}
-              {attempt?.candidate && (
-                <Preview
+              {slot.attempts.map((recorded) => (
+                <div key={recorded.id} className="space-y-1">
+                  <p className="text-caption font-mono break-all">
+                    Attempt {recorded.id} · Turn:{" "}
+                    {recorded.terminal ?? "pending"}
+                  </p>
+                  {recorded.candidate && (
+                    <Preview
+                      jobs={jobs}
+                      projectId={projectId}
+                      jobId={job.id}
+                      candidate={recorded.candidate}
+                    />
+                  )}
+                </div>
+              ))}
+              {slot.retryEligible && attempt && (
+                <RetrySlotAction
+                  key={attempt.id}
                   jobs={jobs}
-                  projectId={projectId}
-                  jobId={job.id}
-                  candidate={attempt.candidate}
+                  input={{
+                    projectId,
+                    jobId: job.id,
+                    slotId: slot.id,
+                    attemptId: attempt.id,
+                  }}
+                  slot={slot}
+                  canGenerate={canGenerate}
                 />
               )}
             </li>
@@ -316,7 +336,13 @@ export function JobQueue({
         {listing.isPending && <output>Loading jobs…</output>}
         {listing.data?.length === 0 && <p>No generation jobs yet.</p>}
         {listing.data?.map((job) => (
-          <JobDetail key={job.id} job={job} jobs={jobs} projectId={projectId} />
+          <JobDetail
+            key={job.id}
+            job={job}
+            jobs={jobs}
+            projectId={projectId}
+            canGenerate={generationAllowed}
+          />
         ))}
       </CardContent>
     </Card>

@@ -57,6 +57,29 @@ impl JobJournal {
             .transpose()
     }
 
+    pub(crate) fn find_job(
+        &self,
+        project: &Project,
+        job_id: uuid::Uuid,
+    ) -> Result<Option<GenerationJob>, JobError> {
+        let connection = self.connect()?;
+        let saved: Option<String> = connection
+            .query_row(
+                "SELECT snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 AND job_id = ?3",
+                params![
+                    project.id.to_string(),
+                    project.folder.to_str(),
+                    job_id.to_string()
+                ],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(unavailable)?;
+        saved
+            .map(|snapshot| serde_json::from_str(&snapshot).map_err(unavailable))
+            .transpose()
+    }
+
     pub(crate) fn insert(
         &self,
         project: &Project,

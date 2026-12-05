@@ -34,6 +34,7 @@ function routerWith(
       continueAfterLimit:
         vi.fn<Parameters<typeof createRouter>[5]["continueAfterLimit"]>(),
       start: vi.fn<Parameters<typeof createRouter>[5]["start"]>(),
+      retry: vi.fn<Parameters<typeof createRouter>[5]["retry"]>(),
       preview: vi.fn<Parameters<typeof createRouter>[5]["preview"]>(),
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
     }

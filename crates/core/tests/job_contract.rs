@@ -1,5 +1,5 @@
 use gameartcraft_core::jobs::{
-    CandidateSlot, GenerationJob, GenerationJobView, JobError, StartJob,
+    CandidateSlot, GenerationJob, GenerationJobView, JobError, RetrySlot, StartJob,
 };
 use serde_json::Value;
 
@@ -10,6 +10,11 @@ fn job_view_matches_the_shared_contract_fixture() {
     ))
     .unwrap();
     let input: StartJob = serde_json::from_value(examples["input"].clone()).unwrap();
+    let retry: RetrySlot = serde_json::from_value(examples["retryInput"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(retry).unwrap(), examples["retryInput"]);
+    let mut invalid = examples["retryInput"].clone();
+    invalid["prompt"] = "changed".into();
+    assert!(serde_json::from_value::<RetrySlot>(invalid).is_err());
     let view: GenerationJobView = serde_json::from_value(examples["job"].clone()).unwrap();
     let job = GenerationJob {
         id: view.id,

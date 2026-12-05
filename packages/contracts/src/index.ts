@@ -31,10 +31,12 @@ export {
   jobListResultSchema,
   startJobInputSchema,
   usageLimitResultSchema,
+  retrySlotInputSchema,
 } from "./jobs/job";
 export type {
   GenerationJob,
   StartJob,
+  RetrySlot,
   JobResult,
   JobListResult,
   CandidatePreviewInput,

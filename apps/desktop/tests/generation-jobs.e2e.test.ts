@@ -167,6 +167,25 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(page.getByText("Failed", { exact: true })).toBeVisible();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("4");
 
+    // Retry is a new attempt of slot 4, not a second Generation Job.
+    const priorAttempts = await page.getByText(/^Attempt /u).allTextContents();
+    const retry = page.getByRole("button", { name: "Retry slot 4" });
+    await expect(page.getByRole("button", { name: /Retry slot/u })).toHaveCount(
+      1
+    );
+    await retry.focus();
+    await retry.press("Enter");
+    await expect(
+      page.getByText("4/4 candidates ready · 4/4 successful")
+    ).toBeVisible();
+    await expect(page.getByText(/^Attempt /u)).toHaveCount(5);
+    const after = await page.getByText(/^Attempt /u).allTextContents();
+    expect(after.slice(0, 4)).toEqual(priorAttempts);
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
+    await expect(page.getByRole("button", { name: /Retry slot/u })).toHaveCount(
+      0
+    );
+
     // Explicit tool error, not a generic missing PNG or an agent message.
     await page.getByRole("button", { name: "Recheck" }).click();
     await expect(
@@ -186,7 +205,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       page.getByText(/Generation and AI Edit are unavailable/u)
     ).toBeVisible();
     await expect(generate).toBeDisabled();
-    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("6");
   } finally {
     await desktopApp.close();
   }

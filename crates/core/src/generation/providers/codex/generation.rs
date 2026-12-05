@@ -2,9 +2,11 @@
 //! supplies only a file path; the job owner independently verifies the PNG.
 use super::{
     AppServer, Diagnosis, DiagnosisStatus, ImageToolStatus, ImageToolTurnOutcome,
-    diagnose_blocking, version,
+    diagnose_blocking, rate_limits, version,
 };
-use crate::jobs::{AttemptRequest, GenerationProvider, JobError, ProviderEvent, TerminalOutcome};
+use crate::jobs::{
+    AttemptRequest, GenerationProvider, JobError, ProviderEvent, RateLimitReading, TerminalOutcome,
+};
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
@@ -25,6 +27,7 @@ pub struct Connection {
 struct ConnectionState {
     epoch: u64,
     diagnosis: Option<Diagnosis>,
+    image_limit_id: Option<String>,
 }
 
 impl Connection {
@@ -157,6 +160,38 @@ struct CodexProvider {
 }
 
 impl GenerationProvider for CodexProvider {
+    fn read_rate_limits(&self) -> Option<RateLimitReading> {
+        if self.connection.current()?.diagnostic_id != self.diagnostic_id {
+            return None;
+        }
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .ok()?;
+        runtime.block_on(async {
+            let mut server = AppServer::start(&self.executable).ok()?;
+            server.generation_notifications = Some(VecDeque::new());
+            let reading = if matches!(
+                server.check().await,
+                Ok((DiagnosisStatus::ChatgptSession, _))
+            ) && server.account_identity == self.account_identity
+            {
+                let response = server
+                    .request("account/rateLimits/read", json!({}))
+                    .await
+                    .ok();
+                let state = self.connection.state.lock().unwrap();
+                response
+                    .as_ref()
+                    .and_then(|value| rate_limits::read(value, state.image_limit_id.as_deref()))
+            } else {
+                None
+            };
+            server.finish(self.diagnostic_id).await;
+            reading
+        })
+    }
+
     fn generate(
         &self,
         request: &AttemptRequest,
@@ -179,6 +214,14 @@ impl GenerationProvider for CodexProvider {
 }
 
 impl CodexProvider {
+    fn quota_update(&self, params: &Value) -> Option<RateLimitReading> {
+        let state = self.connection.state.lock().unwrap();
+        if state.diagnosis.as_ref()?.diagnostic_id != self.diagnostic_id {
+            return None;
+        }
+        rate_limits::update(params, state.image_limit_id.as_deref())
+    }
+
     async fn run(
         &self,
         request: &AttemptRequest,
@@ -216,6 +259,7 @@ impl CodexProvider {
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
         binary_version: String,
     ) -> TerminalOutcome {
+        server.generation_notifications = Some(VecDeque::new());
         if !matches!(
             server.check().await,
             Ok((DiagnosisStatus::ChatgptSession, Some(true)))
@@ -227,7 +271,6 @@ impl CodexProvider {
         let Some(home) = server.codex_home.clone() else {
             return TerminalOutcome::Failed;
         };
-        server.generation_notifications = Some(VecDeque::new());
         // The provider may inline a full image in the wire item. Keep the
         // diagnostic limit separate; the generation stream is still bounded.
         server.max_rpc_line = 64 * 1024 * 1024;
@@ -241,9 +284,25 @@ impl CodexProvider {
         let Some(thread_id) = thread["thread"]["id"].as_str().filter(|id| valid_id(id)) else {
             return TerminalOutcome::Failed;
         };
+        // Request-time notifications can arrive before the turn is submitted.
+        // The core gate decides if the observed account evidence permits it.
+        if let Some(queue) = &mut server.generation_notifications {
+            for message in queue.drain(..) {
+                if message["method"] == "account/updated" {
+                    self.connection.clear_if(self.diagnostic_id);
+                    return TerminalOutcome::Failed;
+                }
+                if message["method"] == "account/rateLimits/updated"
+                    && let Some(reading) = self.quota_update(&message["params"])
+                    && !observe(ProviderEvent::RateLimits(reading))
+                {
+                    return TerminalOutcome::UsageLimit;
+                }
+            }
+        }
         // One final image request. The arbitrary user prompt is input text,
         // never interpreted as a local file path or a command by GameArtCraft.
-        let Ok(turn) = server
+        let turn = server
             .request(
                 "turn/start",
                 json!({
@@ -251,9 +310,13 @@ impl CodexProvider {
                     "input":[{"type":"text","text":request.provider_prompt(),"text_elements":[]}]
                 }),
             )
-            .await
-        else {
-            return TerminalOutcome::Unknown;
+            .await;
+        let turn = match turn {
+            Ok(turn) => turn,
+            Err(super::RpcFailure::Rejected {
+                usage_limit: true, ..
+            }) => return TerminalOutcome::UsageLimit,
+            Err(_) => return TerminalOutcome::Unknown,
         };
         let Some(turn_id) = turn["turn"]["id"].as_str().filter(|id| valid_id(id)) else {
             return TerminalOutcome::Unknown;
@@ -294,6 +357,12 @@ impl CodexProvider {
                 return TerminalOutcome::Unknown;
             }
             let params = &message["params"];
+            if message["method"] == "account/rateLimits/updated" {
+                if let Some(reading) = self.quota_update(params) {
+                    observe(ProviderEvent::RateLimits(reading));
+                }
+                continue;
+            }
             if params["threadId"] != thread_id {
                 continue;
             }
@@ -306,6 +375,23 @@ impl CodexProvider {
                     let Some(tool_id) = item["id"].as_str().filter(|id| valid_id(id)) else {
                         continue;
                     };
+                    if message["method"] == "item/completed"
+                        && item["failure"]["type"] == "usageLimitExceeded"
+                    {
+                        let mut state = self.connection.state.lock().unwrap();
+                        if state
+                            .diagnosis
+                            .as_ref()
+                            .is_some_and(|diagnosis| diagnosis.diagnostic_id == self.diagnostic_id)
+                        {
+                            state.image_limit_id =
+                                item["failure"]["limitId"].as_str().map(ToOwned::to_owned);
+                        }
+                        drop(state);
+                        observe(ProviderEvent::RateLimits(RateLimitReading::Exhausted {
+                            resets_at: rate_limits::reset(&item["failure"]),
+                        }));
+                    }
                     if message["method"] == "item/started" && item["status"] == "in_progress" {
                         observe(ProviderEvent::ImageStarted {
                             thread_id: thread_id.into(),
@@ -338,6 +424,14 @@ impl CodexProvider {
                             ImageToolTurnOutcome::VerifiedImageOutput,
                         );
                     }
+                }
+                Some("error")
+                    if params["turnId"] == turn_id
+                        && params["error"]["codexErrorInfo"] == "usageLimitExceeded" =>
+                {
+                    observe(ProviderEvent::RateLimits(RateLimitReading::Exhausted {
+                        resets_at: None,
+                    }));
                 }
                 Some("turn/completed") if params["turn"]["id"] == turn_id => {
                     let turn = &params["turn"];
@@ -450,6 +544,31 @@ pub(super) fn compact_notification(message: Value) -> Option<Value> {
                     "codexErrorInfo":bounded(&error["codexErrorInfo"], 128)
                 }}
             }}))
+        }
+        "error" if params["error"]["codexErrorInfo"] == "usageLimitExceeded" => {
+            Some(json!({"method":method,"params":{
+                "threadId":bounded(&params["threadId"],256)?,
+                "turnId":bounded(&params["turnId"],256)?,
+                "error":{"codexErrorInfo":"usageLimitExceeded"}
+            }}))
+        }
+        "account/rateLimits/updated" => {
+            let quota = &params["rateLimits"];
+            let window = |field| {
+                let value = &quota[field];
+                value["usedPercent"].as_i64().map(|percent| {
+                    json!({
+                        "usedPercent":percent,"resetsAt":rate_limits::reset(value)
+                    })
+                })
+            };
+            Some(json!({"method":method,"params":{"rateLimits":{
+                "limitId":bounded(&quota["limitId"],256),
+                "primary":window("primary"),"secondary":window("secondary"),
+                "rateLimitReachedType":bounded(&quota["rateLimitReachedType"],128),
+                "spendControlReached":quota["spendControlReached"].as_bool(),
+                "individualLimit":{"resetsAt":rate_limits::reset(&quota["individualLimit"])}
+            }}}))
         }
         "account/updated" => Some(json!({"method":method})),
         _ => None,

@@ -212,7 +212,7 @@ pub fn close_project() -> AsyncTask<CloseProject> {
     AsyncTask::new(CloseProject)
 }
 
-use gameartcraft_core::jobs::{GenerationJobView, JobError, Jobs, StartJob};
+use gameartcraft_core::jobs::{GenerationJobView, JobError, Jobs, StartJob, UsageLimitStatus};
 
 static JOURNAL_PATH: OnceLock<PathBuf> = OnceLock::new();
 
@@ -318,4 +318,53 @@ pub fn candidate_preview(
         job_id,
         result_id,
     })
+}
+
+pub enum UsageLimitOperation {
+    Status,
+    Recheck,
+    Continue(String),
+}
+pub struct GenerationUsageLimit(UsageLimitOperation);
+impl Task for GenerationUsageLimit {
+    type Output = std::result::Result<UsageLimitStatus, JobError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(match &self.0 {
+            UsageLimitOperation::Status => jobs().map(Jobs::usage_limit),
+            UsageLimitOperation::Recheck => {
+                jobs().and_then(|jobs| jobs.recheck_usage_limit(connection().provider()?.as_ref()))
+            }
+            UsageLimitOperation::Continue(project_id) => with_projects(|projects| {
+                if !projects
+                    .current()
+                    .is_some_and(|project| project.id.to_string() == *project_id)
+                {
+                    return Err(JobError::ProjectRequired);
+                }
+                jobs()?.continue_after_limit(projects, connection().provider()?)
+            })?,
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Usage limit result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn generation_usage_limit() -> AsyncTask<GenerationUsageLimit> {
+    AsyncTask::new(GenerationUsageLimit(UsageLimitOperation::Status))
+}
+#[napi]
+pub fn recheck_generation_usage_limit() -> AsyncTask<GenerationUsageLimit> {
+    AsyncTask::new(GenerationUsageLimit(UsageLimitOperation::Recheck))
+}
+#[napi]
+pub fn continue_generation_after_limit(project_id: String) -> AsyncTask<GenerationUsageLimit> {
+    AsyncTask::new(GenerationUsageLimit(UsageLimitOperation::Continue(
+        project_id,
+    )))
 }

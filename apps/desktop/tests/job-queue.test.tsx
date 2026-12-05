@@ -17,6 +17,15 @@ describe("Job Queue", () => {
     const job = jobSchema.parse(examples.job);
     const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
       jobs: {
+        usageLimit: async () => await Promise.resolve({ state: "available" }),
+        recheckUsageLimit:
+          vi.fn<
+            ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
+          >(),
+        continueAfterLimit:
+          vi.fn<
+            ContractRouterClient<typeof contract>["jobs"]["continueAfterLimit"]
+          >(),
         start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
         preview: vi
           .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
@@ -87,6 +96,17 @@ describe("Job Queue", () => {
       });
       const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
         jobs: {
+          usageLimit: async () => await Promise.resolve({ state: "available" }),
+          recheckUsageLimit:
+            vi.fn<
+              ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
+            >(),
+          continueAfterLimit:
+            vi.fn<
+              ContractRouterClient<
+                typeof contract
+              >["jobs"]["continueAfterLimit"]
+            >(),
           start:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
           preview: vi

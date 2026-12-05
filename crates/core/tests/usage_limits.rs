@@ -1,0 +1,263 @@
+use gameartcraft_core::{
+    jobs::{
+        AttemptRequest, GenerationProvider, JobError, Jobs, ProviderEvent, RateLimitReading,
+        StartJob, TerminalOutcome, UsageLimitStatus,
+    },
+    projects::Projects,
+};
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use uuid::Uuid;
+
+struct Provider {
+    quota: Mutex<Option<RateLimitReading>>,
+    submissions: AtomicUsize,
+}
+
+impl GenerationProvider for Provider {
+    fn read_rate_limits(&self) -> Option<RateLimitReading> {
+        *self.quota.lock().unwrap()
+    }
+    fn generate(
+        &self,
+        _: &AttemptRequest,
+        _: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        self.submissions.fetch_add(1, Ordering::SeqCst);
+        TerminalOutcome::Failed
+    }
+}
+
+fn input(count: u32) -> StartJob {
+    StartJob {
+        request_id: Uuid::new_v4(),
+        prompt: "Knight".into(),
+        candidate_count: count,
+    }
+}
+
+fn wait_for(predicate: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !predicate() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_continue() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(Provider {
+        quota: Mutex::new(Some(RateLimitReading::Exhausted {
+            resets_at: Some(1_900_000_000),
+        })),
+        submissions: AtomicUsize::new(0),
+    });
+    jobs.start(&projects, input(4), provider.clone()).unwrap();
+    wait_for(|| {
+        jobs.usage_limit()
+            == UsageLimitStatus::Blocked {
+                resets_at: Some(1_900_000_000),
+            }
+    });
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        jobs.start(&projects, input(1), provider.clone()),
+        Err(JobError::UsageLimitReached)
+    );
+    assert_eq!(
+        jobs.continue_after_limit(&projects, provider.clone()),
+        Err(JobError::UsageLimitReached)
+    );
+    *provider.quota.lock().unwrap() = None;
+    assert_eq!(
+        jobs.recheck_usage_limit(provider.as_ref()),
+        Err(JobError::RateLimitUnavailable)
+    );
+    assert_eq!(
+        jobs.usage_limit(),
+        UsageLimitStatus::Blocked {
+            resets_at: Some(1_900_000_000)
+        }
+    );
+    *provider.quota.lock().unwrap() = Some(RateLimitReading::Available);
+    assert_eq!(
+        jobs.recheck_usage_limit(provider.as_ref()),
+        Ok(UsageLimitStatus::AwaitingContinuation)
+    );
+    assert_eq!(
+        jobs.start(&projects, input(1), provider.clone()),
+        Err(JobError::UsageLimitReached)
+    );
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
+    jobs.continue_after_limit(&projects, provider.clone())
+        .unwrap();
+    wait_for(|| provider.submissions.load(Ordering::SeqCst) == 4);
+    assert_eq!(jobs.usage_limit(), UsageLimitStatus::Available);
+}
+
+#[cfg(unix)]
+mod protocol {
+    use super::*;
+    use gameartcraft_core::generation::providers::codex::Connection;
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    const SERVER: &str = r#"#!/bin/sh
+if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
+home=$(dirname "$0")
+while read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"method":"initialize"'*) printf '{"id":%s,"result":{"codexHome":"%s","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}\n' "$id" "$home";;
+    *'"method":"account/read"'*) printf '{"id":%s,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","email":null,"planType":"pro"}}}\n' "$id";;
+    *'"method":"modelProvider/capabilities/read"'*) printf '{"id":%s,"result":{"imageGeneration":true,"webSearch":true}}\n' "$id";;
+    *'"method":"account/rateLimits/read"'*)
+      if [ -f "$home/read-quota" ]; then
+        quota=$(cat "$home/read-quota")
+      else
+        quota='{"limitId":"codex","primary":{"usedPercent":0}}'
+      fi
+      printf '{"id":%s,"result":{"rateLimits":%s}}\n' "$id" "$quota";;
+    *'"method":"thread/start"'*)
+      printf '{"id":%s,"result":{"thread":{"id":"thread"}}}\n' "$id";;
+    *'"method":"turn/start"'*)
+      printf '%s\n' turn >> "$home/submissions"
+      printf '{"id":%s,"result":{"turn":{"id":"turn","status":"inProgress"}}}\n' "$id"
+      mkdir -p "$home/generated_images/thread"
+      cp "$home/source.png" "$home/generated_images/thread/image.png"
+      echo '{"method":"item/started","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"in_progress"}}}'
+      printf '{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"completed","savedPath":"%s/generated_images/thread/image.png"}}}\n' "$home"
+      if [ -f "$home/update-quota" ]; then
+        quota=$(cat "$home/update-quota")
+        printf '{"method":"account/rateLimits/updated","params":{"rateLimits":%s}}\n' "$quota"
+        rm "$home/update-quota"
+      fi
+      if [ -f "$home/terminal-limit" ]; then
+        echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"failed","error":{"message":"Quota exhausted","codexErrorInfo":"usageLimitExceeded"}}}}'
+        rm "$home/terminal-limit"
+      else
+        echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"completed","error":null}}}'
+      fi;;
+  esac
+done
+"#;
+
+    #[test]
+    fn app_server_reads_updates_and_errors_stop_turns_with_or_without_reset() {
+        for mode in [
+            "read-known",
+            "read-unknown",
+            "update-known",
+            "update-unknown",
+            "terminal",
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let folder = root.path().join("project");
+            fs::create_dir(&folder).unwrap();
+            let executable = root.path().join("codex");
+            fs::write(&executable, SERVER).unwrap();
+            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+            let png = include_bytes!("fixtures/populated-project/assets/knight/source.png");
+            fs::write(root.path().join("source.png"), png).unwrap();
+
+            let resets_at = mode.ends_with("-known").then_some(1_900_000_000);
+            if mode == "terminal" {
+                fs::write(root.path().join("terminal-limit"), b"").unwrap();
+            } else {
+                let quota = serde_json::json!({"limitId":"codex","primary":{"usedPercent":100,"resetsAt":resets_at}});
+                fs::write(
+                    root.path().join(if mode.starts_with("read") {
+                        "read-quota"
+                    } else {
+                        "update-quota"
+                    }),
+                    quota.to_string(),
+                )
+                .unwrap();
+            }
+            let connection = Connection::default();
+            connection.diagnose(Some(&executable)).unwrap();
+            let mut projects = Projects::default();
+            projects.create(&folder, "Project").unwrap();
+            let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+            let provider = connection.provider().unwrap();
+            let job = jobs.start(&projects, input(4), provider.clone()).unwrap();
+            wait_for(|| jobs.usage_limit() == UsageLimitStatus::Blocked { resets_at });
+            let submitted = if mode.starts_with("read") { 0 } else { 1 };
+            let count = || {
+                fs::read_to_string(root.path().join("submissions"))
+                    .unwrap_or_default()
+                    .lines()
+                    .count()
+            };
+            if submitted == 1 {
+                wait_for(|| {
+                    jobs.list(&projects).unwrap()[0].slots[0].attempts[0]
+                        .terminal
+                        .is_some()
+                });
+                let saved = jobs.list(&projects).unwrap();
+                let candidate = saved[0].slots[0].attempts[0].candidate.as_ref().unwrap();
+                assert_eq!(
+                    jobs.preview(
+                        &projects,
+                        &projects.current().unwrap().id.to_string(),
+                        &job.id.to_string(),
+                        &candidate.result_id.to_string()
+                    )
+                    .unwrap(),
+                    png
+                );
+            }
+            assert_eq!(count(), submitted, "{mode}");
+            assert_eq!(
+                jobs.start(&projects, input(1), provider.clone()),
+                Err(JobError::UsageLimitReached)
+            );
+            let _ = fs::remove_file(root.path().join("read-quota"));
+            assert_eq!(
+                jobs.recheck_usage_limit(provider.as_ref()).unwrap(),
+                UsageLimitStatus::AwaitingContinuation
+            );
+            assert_eq!(count(), submitted);
+            jobs.continue_after_limit(&projects, provider.clone())
+                .unwrap();
+            wait_for(|| {
+                jobs.list(&projects).unwrap()[0].slots.iter().all(|slot| {
+                    slot.attempts
+                        .last()
+                        .is_some_and(|attempt| attempt.terminal.is_some())
+                })
+            });
+            assert_eq!(count(), 4, "{mode}");
+            assert_eq!(jobs.list(&projects).unwrap()[0].view().verified_count, 4);
+        }
+    }
+}
+
+#[test]
+fn usage_limit_status_and_errors_match_shared_contract() {
+    let examples: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/usage-limits.json"
+    ))
+    .unwrap();
+    for status in examples["statuses"].as_array().unwrap() {
+        let decoded: UsageLimitStatus = serde_json::from_value(status.clone()).unwrap();
+        assert_eq!(serde_json::to_value(decoded).unwrap(), *status);
+    }
+    for code in examples["errors"].as_array().unwrap() {
+        let decoded: JobError = serde_json::from_value(code.clone()).unwrap();
+        assert_eq!(serde_json::to_value(decoded).unwrap(), *code);
+    }
+}

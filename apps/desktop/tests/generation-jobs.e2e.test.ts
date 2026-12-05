@@ -36,6 +36,9 @@ lines.on("line", line => {
     case "modelProvider/capabilities/read":
       response(request.id, {imageGeneration:true,webSearch:true});
       break;
+    case "account/rateLimits/read":
+      response(request.id,{rateLimits:{limitId:"codex",primary:{usedPercent:0}}});
+      break;
     case "thread/start":
       number = fs.existsSync(path.join(home,"count")) ? Number(fs.readFileSync(path.join(home,"count"),"utf-8"))+1 : 1;
       threadId = "thread-"+number;

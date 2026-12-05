@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { usageLimitSchema } from "./usage-limit";
+
 export const startJobInputSchema = z.strictObject({
   requestId: z.uuid(),
   prompt: z.string().trim().min(1).max(8192),
@@ -71,6 +73,12 @@ export const jobErrors = {
   ARTIFACT_UNAVAILABLE: {
     message: "Could not persist the generation artifact.",
   },
+  USAGE_LIMIT_REACHED: {
+    message: "Usage limit reached. Recheck and confirm continuation.",
+  },
+  RATE_LIMIT_UNAVAILABLE: {
+    message: "Could not verify the usage limit. Recheck later.",
+  },
   PROVIDER_UNAVAILABLE: {
     message: "Image generation unavailable. Recheck the AI Connection.",
   },
@@ -81,6 +89,8 @@ export const jobErrorSchema = z.enum([
   "JOURNAL_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
   "PROVIDER_UNAVAILABLE",
+  "USAGE_LIMIT_REACHED",
+  "RATE_LIMIT_UNAVAILABLE",
 ]);
 export const jobResultSchema = z.union([
   z.strictObject({ Ok: jobSchema }),
@@ -90,6 +100,12 @@ export const jobListResultSchema = z.union([
   z.strictObject({ Ok: z.array(jobSchema) }),
   z.strictObject({ Err: jobErrorSchema }),
 ]);
+
+export const usageLimitResultSchema = z.union([
+  z.strictObject({ Ok: usageLimitSchema }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+export type UsageLimitResult = z.infer<typeof usageLimitResultSchema>;
 
 export type JobResult = z.infer<typeof jobResultSchema>;
 export type JobListResult = z.infer<typeof jobListResultSchema>;
@@ -101,6 +117,12 @@ const candidatePreviewInputSchema = z.strictObject({
 });
 export type CandidatePreviewInput = z.infer<typeof candidatePreviewInputSchema>;
 export const jobsContract = {
+  usageLimit: oc.errors(jobErrors).output(usageLimitSchema),
+  recheckUsageLimit: oc.errors(jobErrors).output(usageLimitSchema),
+  continueAfterLimit: oc
+    .errors(jobErrors)
+    .input(z.strictObject({ projectId: z.uuid() }))
+    .output(usageLimitSchema),
   preview: oc
     .errors(jobErrors)
     .input(candidatePreviewInputSchema)

@@ -1,5 +1,9 @@
 //! Generation Job state and execution. Provider I/O, file storage and device
 //! persistence are adapters; only this module derives slot/job outcomes.
+mod usage_limit;
+use usage_limit::UsageLimitGate;
+pub use usage_limit::{RateLimitReading, UsageLimitStatus};
+
 use crate::{
     projects::{OwnedProject, Project, Projects},
     storage::{job_journal::JobJournal, project_files},
@@ -32,6 +36,10 @@ pub enum JobError {
     ArtifactUnavailable,
     #[error("The generation provider is not available")]
     ProviderUnavailable,
+    #[error("Usage limit reached or continuation not confirmed")]
+    UsageLimitReached,
+    #[error("Could not verify the provider usage limit")]
+    RateLimitUnavailable,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -195,6 +203,7 @@ impl AttemptRequest {
 }
 
 pub enum ProviderEvent {
+    RateLimits(RateLimitReading),
     Bound {
         thread_id: String,
         turn_id: String,
@@ -215,8 +224,15 @@ pub enum ProviderEvent {
 }
 
 pub trait GenerationProvider: Send + Sync + 'static {
+    /// Read only account metadata; never submits a generation request.
+    fn read_rate_limits(&self) -> Option<RateLimitReading> {
+        None
+    }
+
     /// Return the terminal outcome separately from image completion. The
-    /// callback returns true only after the artifact has been durably verified.
+    /// Image-completion callback returns true only after the artifact has been
+    /// durably verified; quota observations return true only when submissions
+    /// remain permitted by the core gate.
     fn generate(
         &self,
         request: &AttemptRequest,
@@ -227,6 +243,7 @@ pub trait GenerationProvider: Send + Sync + 'static {
 #[derive(Clone)]
 pub struct Jobs {
     journal: Arc<JobJournal>,
+    gate: Arc<UsageLimitGate>,
     // A single FIFO worker owns submissions; list queries never wait for a turn.
     dispatch: mpsc::Sender<QueuedJob>,
 }
@@ -242,6 +259,8 @@ impl Jobs {
         let journal = Arc::new(JobJournal::new(path)?);
         let (dispatch, queued) = mpsc::channel::<QueuedJob>();
         let worker_journal = journal.clone();
+        let gate = Arc::new(UsageLimitGate::default());
+        let worker_gate = gate.clone();
         std::thread::Builder::new()
             .name("generation-jobs".into())
             .spawn(move || {
@@ -249,6 +268,7 @@ impl Jobs {
                     let job_id = queued.job.id;
                     if let Err(error) = Self::run(
                         &worker_journal,
+                        &worker_gate,
                         queued.project,
                         queued.job,
                         queued.provider.as_ref(),
@@ -258,7 +278,55 @@ impl Jobs {
                 }
             })
             .map_err(|_| JobError::JournalUnavailable)?;
-        Ok(Self { journal, dispatch })
+        Ok(Self {
+            journal,
+            gate,
+            dispatch,
+        })
+    }
+
+    pub fn usage_limit(&self) -> UsageLimitStatus {
+        self.gate.status()
+    }
+
+    /// Retry and every new Job must use this check before enqueueing.
+    pub fn ensure_submission_allowed(&self) -> Result<(), JobError> {
+        self.gate.ensure_allowed()
+    }
+
+    pub fn recheck_usage_limit(
+        &self,
+        provider: &dyn GenerationProvider,
+    ) -> Result<UsageLimitStatus, JobError> {
+        self.gate.recheck(provider)
+    }
+
+    /// Resume only never-submitted slots; a terminal/unknown Attempt is never
+    /// replayed. The worker reloads journal snapshots before executing.
+    pub fn continue_after_limit(
+        &self,
+        projects: &Projects,
+        provider: Arc<dyn GenerationProvider>,
+    ) -> Result<UsageLimitStatus, JobError> {
+        let project = projects.lease().ok_or(JobError::ProjectRequired)?;
+        self.gate.continue_with(|| {
+            for job in self.journal.list(&project.project)?.into_iter().rev() {
+                if job
+                    .slots
+                    .iter()
+                    .any(|slot| slot.status() == SlotStatus::Waiting)
+                {
+                    self.dispatch
+                        .send(QueuedJob {
+                            project: project.clone(),
+                            job,
+                            provider: provider.clone(),
+                        })
+                        .map_err(|_| JobError::JournalUnavailable)?;
+                }
+            }
+            Ok(())
+        })
     }
 
     pub fn list(&self, projects: &Projects) -> Result<Vec<GenerationJob>, JobError> {
@@ -324,6 +392,7 @@ impl Jobs {
         {
             return Ok(job);
         }
+        self.ensure_submission_allowed()?;
         let provider = provider()?;
         let job = GenerationJob {
             id: Uuid::new_v4(),
@@ -351,18 +420,31 @@ impl Jobs {
 
     fn run(
         journal: &JobJournal,
+        gate: &UsageLimitGate,
         project: Arc<OwnedProject>,
-        mut job: GenerationJob,
+        job: GenerationJob,
         provider: &dyn GenerationProvider,
     ) -> Result<(), JobError> {
+        // A continuation can enqueue an already pending Job. The durable
+        // snapshot, not its older queued copy, decides which slots remain.
+        let mut job = journal
+            .find_request(&project.project, job.request.request_id)?
+            .ok_or(JobError::JournalUnavailable)?;
         for index in 0..job.slots.len() {
-            Self::run_slot(journal, &project.project, &mut job, index, provider)?;
+            if job.slots[index].status() != SlotStatus::Waiting {
+                continue;
+            }
+            if gate.preflight(provider).is_err() {
+                break;
+            }
+            Self::run_slot(journal, gate, &project.project, &mut job, index, provider)?;
         }
         Ok(())
     }
 
     fn run_slot(
         journal: &JobJournal,
+        gate: &UsageLimitGate,
         project: &Project,
         job: &mut GenerationJob,
         index: usize,
@@ -392,6 +474,10 @@ impl Jobs {
         let mut binary_version = String::new();
         let mut persistence_failed = false;
         let terminal = provider.generate(&request, &mut |event| {
+            if let ProviderEvent::RateLimits(reading) = event {
+                gate.observe(reading);
+                return gate.ensure_allowed().is_ok();
+            }
             if persistence_failed {
                 return false;
             }
@@ -456,6 +542,9 @@ impl Jobs {
             }
             verified
         });
+        if terminal == TerminalOutcome::UsageLimit {
+            gate.terminal_limit();
+        }
         if persistence_failed {
             return Err(JobError::JournalUnavailable);
         }

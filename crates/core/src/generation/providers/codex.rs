@@ -1,6 +1,7 @@
 //! Local Codex connection diagnostics and shared App-server transport.
 mod generation;
 pub mod login;
+mod rate_limits;
 pub use generation::{Connection, ProviderTiming};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -245,7 +246,11 @@ enum RpcFailure {
     Exited,
     Timeout,
     Incompatible,
-    Rejected { code: i64, expired: bool },
+    Rejected {
+        code: i64,
+        expired: bool,
+        usage_limit: bool,
+    },
 }
 
 impl AppServer {
@@ -396,7 +401,7 @@ impl AppServer {
                 if let Some(error) = message.get("error") {
                     let code = error["code"].as_i64().ok_or(RpcFailure::Incompatible)?;
                     let msg = error["message"].as_str().ok_or(RpcFailure::Incompatible)?;
-                    return Err(RpcFailure::Rejected { code, expired: method == "account/read" && code == -32603 && matches!(msg,
+                    return Err(RpcFailure::Rejected { code, usage_limit: error["data"]["codexErrorInfo"] == "usageLimitExceeded", expired: method == "account/read" && code == -32603 && matches!(msg,
                         "workspace routing discovery unauthorized (401)"
                         | "Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again."
                         | "Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again."

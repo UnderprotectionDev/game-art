@@ -50,6 +50,10 @@ const handler = new RPCHandler(
       },
     },
     {
+      usageLimit: async () => await core.usageLimit(),
+      recheckUsageLimit: async () => await core.recheckUsageLimit(),
+      continueAfterLimit: async (projectId) =>
+        await core.continueAfterLimit(projectId),
       start: async (input) => await core.startJob(input),
       preview: async (input) => await core.previewCandidate(input),
       list: async (projectId) => await core.listJobs(projectId),

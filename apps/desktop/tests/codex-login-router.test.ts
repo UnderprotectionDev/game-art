@@ -25,6 +25,11 @@ function routerWith(
       close: async () => await Promise.resolve(null),
     },
     {
+      usageLimit: vi.fn<Parameters<typeof createRouter>[5]["usageLimit"]>(),
+      recheckUsageLimit:
+        vi.fn<Parameters<typeof createRouter>[5]["recheckUsageLimit"]>(),
+      continueAfterLimit:
+        vi.fn<Parameters<typeof createRouter>[5]["continueAfterLimit"]>(),
       start: vi.fn<Parameters<typeof createRouter>[5]["start"]>(),
       preview: vi.fn<Parameters<typeof createRouter>[5]["preview"]>(),
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),

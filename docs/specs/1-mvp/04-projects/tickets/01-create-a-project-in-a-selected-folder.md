@@ -17,4 +17,6 @@
 
 **Review düzeltmesi (5 Aralık 2026):** Mevcut `assets/` altındaki geçerli Generation Record/PNG çiftleri manifest yayınlanmadan doğrulanır ve ilk Project'e dahil edilir; Close/Open aynı sonuçları kurtarır. Geçersiz önceden var olan kayıt manifest yayınlanmadan reddedilir ve mevcut dosya korunur. Rust entegrasyon sınamaları her iki durumu doğruladı. Mevcut dosya çakışması davranışı değişmedi.
 
+**Fiziksel macOS doğrulaması (5 Aralık 2026):** Gerçek native klasör seçicisiyle mevcut dosyalı geçici bir klasörde ve Downloads altındaki iki ayrı deneme klasöründe Project oluşturuldu; iki manifestin kimlikleri farklı, mevcut dosya ve önceden var olan manifest baytları aynı kaldı. Bir proje klasörüne ikinci Create isteği reddedildi; Open Project ile ilk Project açıldı. Arayüz açıklaması her Project için ayrı klasör gerektiğini ve çakışma halinde Open Project kullanılabileceğini belirtir.
+
 [Phase Specification](../spec.md)

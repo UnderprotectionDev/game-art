@@ -16,4 +16,6 @@
 
 **Kullanıcı geri bildirimi (5 Aralık 2026):** Klasör seçilmeden pasif kalan Open Project, doğrudan native klasör seçiciyi açacak şekilde düzeltildi; seçici iptalinde proje açılmaz. Mevcut seçim ve Retry akışı korundu. Arayüz, manifestin bulunduğu klasörün seçileceğini açıklar. Regresyon testi düzeltmeden önce başarısız, sonra başarılı; `bun run verify`, `bun run package:smoke` ve `bun run test:packaged` (7 geçti, 1 dev-only atlandı) başarılı.
 
+**Fiziksel macOS doğrulaması (5 Aralık 2026):** Gerçek klasör seçiciyle oluşturulan boş Project kapatılıp doğrudan Open Project ile tekrar açıldı. İkinci ayrı Project ve daha önce oluşturulmuş Project de açıldı; seçici iptali oturum açmadı. Mevcut manifest değişmedi. Dolu Project, süreç devri ve çökme koşulları paketlenmiş otomasyon testinde tekrar geçti.
+
 [Phase Specification](../spec.md)

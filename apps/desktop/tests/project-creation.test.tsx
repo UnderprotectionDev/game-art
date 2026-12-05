@@ -103,6 +103,21 @@ describe("Create project", () => {
     expect(screen.getByText("No folder selected")).toBeTruthy();
   });
 
+  it("explains how to open the existing project after a duplicate creation", async () => {
+    const { create, open } = setup();
+    create.mockRejectedValueOnce(new ORPCError("PROJECT_EXISTS"));
+    const name = await screen.findByRole("textbox", { name: "Project name" });
+    fireEvent.change(name, { target: { value: "Another project" } });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    await screen.findByText(example.project.folder);
+    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Use Open Project");
+    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
+    await screen.findByText("Project open");
+    expect(open).toHaveBeenCalledOnce();
+  });
+
   it("shows an invalid project error without creating a replacement", async () => {
     const { open } = setup();
     open.mockRejectedValueOnce(new ORPCError("MANIFEST_INVALID"));

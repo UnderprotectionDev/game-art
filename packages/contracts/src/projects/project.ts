@@ -48,7 +48,8 @@ export const projectErrors = {
       "Another process owns this project folder. Close it safely or choose another folder.",
   },
   PROJECT_EXISTS: {
-    message: "A project already exists in this folder. Choose another folder.",
+    message:
+      "A project already exists in this folder. Use Open Project to open it, or choose another folder for a new project.",
   },
   PROJECT_ACTIVE: { message: "A project is already active." },
   WRITE_FAILED: {

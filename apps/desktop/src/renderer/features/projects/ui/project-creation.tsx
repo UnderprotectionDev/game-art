@@ -135,8 +135,9 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
         )}
       </form.Field>
       <p className="text-caption text-workbench-muted-text">
-        Existing files in the selected folder will be preserved. To open an
-        existing project, select the folder containing gameartcraft.json.
+        Each project has its own folder. Choose or create a dedicated folder for
+        a new project; existing files are preserved. To open a project, select
+        the folder containing gameartcraft.json.
       </p>
       {chooser.isError && (
         <p role="alert">Could not select a folder. Try again.</p>

@@ -6,11 +6,20 @@ import { createRouter } from "../src/worker/ipc/router";
 function routerWith(
   started: Awaited<ReturnType<Parameters<typeof createRouter>[3]["start"]>>
 ) {
-  return createRouter("0.0.0", () => "0.0.0", vi.fn(), {
-    start: async () => await Promise.resolve(started),
-    status: () => "idle",
-    cancel: () => "cancelled",
-  });
+  return createRouter(
+    "0.0.0",
+    () => "0.0.0",
+    vi.fn(),
+    {
+      start: async () => await Promise.resolve(started),
+      status: () => "idle",
+      cancel: () => "cancelled",
+    },
+    {
+      create: vi.fn<Parameters<typeof createRouter>[4]["create"]>(),
+      current: () => null,
+    }
+  );
 }
 
 describe("Codex sign-in transport", () => {

@@ -36,7 +36,8 @@ const start = async () => {
     (port) => {
       worker.connect(port);
     },
-    async (executable) => await worker.selectCodexExecutable(executable)
+    async (executable) => await worker.selectCodexExecutable(executable),
+    async (folder) => await worker.selectProjectFolder(folder)
   );
   worker.onRestart(reconnect);
   app.once("before-quit", () => {

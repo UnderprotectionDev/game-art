@@ -1,9 +1,17 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
+import type { BrowserWindow, OpenDialogOptions } from "electron";
 
 const fixture = (account: string) => `#!/bin/sh
 if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
@@ -59,6 +67,65 @@ test("compiled Electron round trip and worker recovery", async () => {
     const page = await desktopApp.firstWindow();
     await expect(page.getByText("Application: 0.1.0")).toBeVisible();
     await expect(page.getByText("Core: 0.1.0")).toBeVisible();
+    const art = test.info().outputPath("art");
+    mkdirSync(art, { recursive: true });
+    writeFileSync(resolve(art, "existing.png"), "preserve me");
+    const name = page.getByRole("textbox", { name: "Project name" });
+    await name.fill("Ormancı Platformer");
+    const chooseFolder = page.getByRole("button", { name: "Choose folder" });
+    await desktopApp.evaluate(({ dialog }) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({
+          canceled: true,
+          filePaths: [],
+        });
+    });
+    await chooseFolder.focus();
+    await chooseFolder.press("Enter");
+    await expect(page.getByText("No folder selected")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Create Project" })
+    ).toBeDisabled();
+    await expect(chooseFolder).toBeEnabled();
+    await desktopApp.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async (
+        _window: BrowserWindow | OpenDialogOptions,
+        options?: OpenDialogOptions
+      ) => {
+        if (
+          options?.properties?.includes("openDirectory") !== true ||
+          !options.properties.includes("createDirectory")
+        ) {
+          throw new Error("Expected native folder picker");
+        }
+        return await Promise.resolve({ canceled: false, filePaths: [folder] });
+      };
+    }, art);
+    await chooseFolder.focus();
+    await chooseFolder.press("Enter");
+    await expect(page.getByText(art, { exact: true })).toBeVisible();
+    const formAccessibility = await new AxeBuilder({ page })
+      .setLegacyMode(true)
+      .analyze();
+    expect(formAccessibility.violations).toEqual([]);
+    const create = page.getByRole("button", { name: "Create Project" });
+    await create.focus();
+    await create.press("Enter");
+    await expect(page.getByText("Project created")).toBeVisible();
+    await expect(page.getByText("Ormancı Platformer")).toBeVisible();
+    await expect(
+      page.getByText(realpathSync(art), { exact: true })
+    ).toBeVisible();
+    expect(
+      JSON.parse(readFileSync(resolve(art, "gameartcraft.json"), "utf-8"))
+    ).toMatchObject({
+      schemaVersion: 1,
+      name: "Ormancı Platformer",
+    });
+    expect(readFileSync(resolve(art, "existing.png"), "utf-8")).toBe(
+      "preserve me"
+    );
+
     await expect(
       page.getByText("No ChatGPT session.", { exact: false })
     ).toBeVisible();

@@ -1,4 +1,9 @@
-import type { CodexDiagnosis, CodexLoginStatus } from "@gameartcraft/contracts";
+import type {
+  CodexDiagnosis,
+  CodexLoginStatus,
+  ProjectCreationResult,
+  projectSchema,
+} from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
 
@@ -13,10 +18,24 @@ export function createRouter(
     >;
     status: () => CodexLoginStatus;
     cancel: () => CodexLoginStatus;
+  },
+  projects: {
+    create: (name: string) => Promise<ProjectCreationResult>;
+    current: () => ReturnType<typeof projectSchema.parse> | null;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    projects: {
+      current: os.projects.current.handler(projects.current),
+      create: os.projects.create.handler(async ({ input, errors }) => {
+        const result = await projects.create(input.name);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
     codex: {
       diagnose: os.codex.diagnose.handler(diagnoseCodex),
       startLogin: os.codex.startLogin.handler(async ({ errors }) => {

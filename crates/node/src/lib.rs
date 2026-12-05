@@ -86,3 +86,50 @@ pub fn initialize_logging(directory: String) -> Result<()> {
     gameartcraft_core::diagnostics::initialize(std::path::Path::new(&directory))
         .map_err(|_| Error::from_reason("Core logging unavailable"))
 }
+
+use gameartcraft_core::projects::{CreateProjectInput, Project, ProjectError, Projects};
+use std::sync::Mutex;
+
+fn projects() -> &'static Mutex<Projects> {
+    static PROJECTS: OnceLock<Mutex<Projects>> = OnceLock::new();
+    PROJECTS.get_or_init(|| Mutex::new(Projects::default()))
+}
+
+pub struct CreateProject {
+    folder: PathBuf,
+    input: CreateProjectInput,
+}
+
+impl Task for CreateProject {
+    type Output = std::result::Result<Project, ProjectError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(projects()
+            .lock()
+            .map_err(|_| Error::from_reason("Project state unavailable"))?
+            .create(&self.folder, &self.input.name))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Project result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn create_project(folder: String, name: String) -> AsyncTask<CreateProject> {
+    AsyncTask::new(CreateProject {
+        folder: PathBuf::from(folder),
+        input: CreateProjectInput { name },
+    })
+}
+
+#[napi]
+pub fn current_project() -> Result<String> {
+    let projects = projects()
+        .lock()
+        .map_err(|_| Error::from_reason("Project state unavailable"))?;
+    serde_json::to_string(&projects.current())
+        .map_err(|_| Error::from_reason("Project state encoding failed"))
+}

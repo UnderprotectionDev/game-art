@@ -196,6 +196,16 @@ jobs:
         with:
           name: coverage
           path: coverage/
+  migrations:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Version 1 is the first persisted project format; no older format exists yet.
+      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract
   coverage-report:
     needs: coverage
     runs-on: ubuntu-latest
@@ -207,7 +217,16 @@ jobs:
       - run: test -s coverage/lcov.info && test -s coverage/rust-lcov.info
   ci-pass:
     if: always()
-    needs: [changes, quality, package-smoke, audit, coverage, coverage-report]
+    needs:
+      [
+        changes,
+        quality,
+        package-smoke,
+        audit,
+        coverage,
+        coverage-report,
+        migrations,
+      ]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful applicable checks
@@ -219,6 +238,7 @@ jobs:
           AUDIT: ${{ needs.audit.result }}
           COVERAGE: ${{ needs.coverage.result }}
           COVERAGE_REPORT: ${{ needs.coverage-report.result }}
+          MIGRATIONS: ${{ needs.migrations.result }}
           EVENT: ${{ github.event_name }}
           FORCE_PACKAGE: ${{ inputs.force_package_smoke }}
         run: |
@@ -228,6 +248,7 @@ jobs:
           test "$AUDIT" = success
           test "$COVERAGE" = success
           test "$COVERAGE_REPORT" = success
+          test "$MIGRATIONS" = success
           if [ "$PACKAGE_CHANGED" = true ] || [ "$EVENT" = workflow_dispatch ] || [ "$FORCE_PACKAGE" = true ]; then
             test "$PACKAGE" = success
           else

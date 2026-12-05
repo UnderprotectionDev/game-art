@@ -54,26 +54,36 @@ export const createCoreWorker = () => {
     worker = child;
   };
   start();
+  const select = async (
+    selection:
+      | { type: "codex:select"; executable: string }
+      | { type: "project:select"; folder: string }
+  ): Promise<boolean> => {
+    if (worker.pid === undefined) {
+      return false;
+    }
+    const { port1, port2 } = new MessageChannelMain();
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const timer = setTimeout(() => {
+      port1.close();
+      resolve(false);
+    }, 5000);
+    port1.once("message", () => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(true);
+    });
+    port1.start();
+    worker.postMessage(selection, [port2]);
+    return await promise;
+  };
   return {
     async selectCodexExecutable(executable: string): Promise<boolean> {
       selectedExecutable = executable;
-      if (worker.pid === undefined) {
-        return false;
-      }
-      const { port1, port2 } = new MessageChannelMain();
-      const { promise, resolve } = Promise.withResolvers<boolean>();
-      const timer = setTimeout(() => {
-        port1.close();
-        resolve(false);
-      }, 5000);
-      port1.once("message", () => {
-        clearTimeout(timer);
-        port1.close();
-        resolve(true);
-      });
-      port1.start();
-      worker.postMessage({ type: "codex:select", executable }, [port2]);
-      return await promise;
+      return await select({ type: "codex:select", executable });
+    },
+    async selectProjectFolder(folder: string): Promise<boolean> {
+      return await select({ type: "project:select", folder });
     },
     connect(port: Electron.MessagePortMain) {
       if (worker.pid === undefined) {

@@ -1,0 +1,17 @@
+{
+  "input": { "name": "Ormancı Platformer" },
+  "project": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "name": "Ormancı Platformer",
+    "folder": "/Users/example/Games/Ormanci/art"
+  },
+  "errors": [
+    "INVALID_NAME",
+    "INVALID_FOLDER",
+    "OWNERSHIP_BLOCKED",
+    "PROJECT_EXISTS",
+    "PROJECT_ACTIVE",
+    "WRITE_FAILED",
+    "FOLDER_REQUIRED"
+  ]
+}

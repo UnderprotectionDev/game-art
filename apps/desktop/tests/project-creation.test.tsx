@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+import type { contract } from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
+import type { ContractRouterClient } from "@orpc/contract";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import example from "../../../packages/contracts/tests/fixtures/projects.json";
+import { ProjectCreation } from "../src/renderer/features/projects/ui/project-creation";
+
+function setup() {
+  const create = vi
+    .fn<ContractRouterClient<typeof contract>["projects"]["create"]>()
+    .mockResolvedValue(example.project);
+  const current = vi
+    .fn<ContractRouterClient<typeof contract>["projects"]["current"]>()
+    .mockResolvedValue(null);
+  const chooseFolder = vi
+    .fn<() => Promise<string | null>>()
+    .mockResolvedValue(example.project.folder);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProjectCreation
+        projects={
+          createTanstackQueryUtils({ projects: { create, current } }).projects
+        }
+        chooseFolder={chooseFolder}
+      />
+    </QueryClientProvider>
+  );
+  return { create, chooseFolder };
+}
+
+describe("Create project", () => {
+  afterEach(() => {
+    cleanup();
+    onlineManager.setOnline(true);
+  });
+
+  it("creates a named project offline in a native-selected folder", async () => {
+    onlineManager.setOnline(false);
+    setup();
+    const name = await screen.findByRole("textbox", { name: "Project name" });
+    fireEvent.change(name, { target: { value: example.project.name } });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    await screen.findByText(example.project.folder);
+    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    await screen.findByText(example.project.name);
+    expect(screen.getByText("Project created")).toBeTruthy();
+  });
+
+  it("keeps the form when the folder chooser is cancelled", async () => {
+    const { chooseFolder, create } = setup();
+    chooseFolder.mockResolvedValue(null);
+    const name = await screen.findByRole("textbox", { name: "Project name" });
+    fireEvent.change(name, { target: { value: example.project.name } });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Choose folder" })
+          .disabled
+      ).toBeFalsy();
+    });
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Create Project" })
+        .disabled
+    ).toBeTruthy();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("explains a blocked folder and allows retry", async () => {
+    const { create } = setup();
+    create.mockRejectedValueOnce(new ORPCError("OWNERSHIP_BLOCKED"));
+    const name = await screen.findByRole("textbox", { name: "Project name" });
+    fireEvent.change(name, { target: { value: example.project.name } });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    await screen.findByText(example.project.folder);
+    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/another process/iu);
+    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    await screen.findByText("Project created");
+  });
+});

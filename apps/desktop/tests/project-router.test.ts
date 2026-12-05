@@ -1,0 +1,45 @@
+import { projectErrorSchema } from "@gameartcraft/contracts";
+import { call } from "@orpc/server";
+import { describe, expect, it, vi } from "vitest";
+
+import examples from "../../../packages/contracts/tests/fixtures/projects.json";
+import { createRouter } from "../src/worker/ipc/router";
+
+function routerWith(
+  result: Awaited<ReturnType<Parameters<typeof createRouter>[4]["create"]>>
+) {
+  return createRouter(
+    "0.0.0",
+    () => "0.0.0",
+    vi.fn<Parameters<typeof createRouter>[2]>(),
+    {
+      start: vi.fn<Parameters<typeof createRouter>[3]["start"]>(),
+      status: () => "idle",
+      cancel: () => "cancelled",
+    },
+    {
+      create: async () => await Promise.resolve(result),
+      current: () => ("Ok" in result ? result.Ok : null),
+    }
+  );
+}
+
+describe("Project oRPC commands", () => {
+  it("returns the created project and active project", async () => {
+    const router = routerWith({ Ok: examples.project });
+    await expect(
+      call(router.projects.create, examples.input)
+    ).resolves.toStrictEqual(examples.project);
+    await expect(
+      call(router.projects.current, undefined)
+    ).resolves.toStrictEqual(examples.project);
+  });
+
+  it.each(examples.errors)("preserves project error %s", async (example) => {
+    const code = projectErrorSchema.parse(example);
+    const router = routerWith({ Err: code });
+    await expect(
+      call(router.projects.create, examples.input)
+    ).rejects.toMatchObject({ code, defined: true });
+  });
+});

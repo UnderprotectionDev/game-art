@@ -10,6 +10,7 @@ if (!appVersion || !directory || !logs) {
 }
 const core = loadCore(directory, logs);
 let selectedExecutable: string | undefined;
+let selectedProjectFolder: string | undefined;
 const handler = new RPCHandler(
   createRouter(
     appVersion,
@@ -29,6 +30,13 @@ const handler = new RPCHandler(
       },
       status: () => core.codexLoginStatus(),
       cancel: () => core.cancelCodexLogin(),
+    },
+    {
+      create: async (name) =>
+        selectedProjectFolder === undefined
+          ? { Err: "FOLDER_REQUIRED" }
+          : await core.createProject(selectedProjectFolder, name),
+      current: () => core.currentProject(),
     }
   )
 );
@@ -43,6 +51,20 @@ process.parentPort.on("message", (event) => {
     typeof message.executable === "string"
   ) {
     selectedExecutable = message.executable;
+    const [reply] = event.ports;
+    reply?.postMessage(true, []);
+    reply?.close();
+    return;
+  }
+  if (
+    typeof message === "object" &&
+    message !== null &&
+    "type" in message &&
+    message.type === "project:select" &&
+    "folder" in message &&
+    typeof message.folder === "string"
+  ) {
+    selectedProjectFolder = message.folder;
     const [reply] = event.ports;
     reply?.postMessage(true, []);
     reply?.close();

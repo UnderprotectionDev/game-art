@@ -48,31 +48,32 @@ const handler = new RPCHandler(
     }
   )
 );
+function selection(message: unknown, type: string, key: string): string | null {
+  if (
+    typeof message === "object" &&
+    message !== null &&
+    "type" in message &&
+    message.type === type
+  ) {
+    const value: unknown = Reflect.get(message, key);
+    if (typeof value === "string") {
+      return value;
+    }
+  }
+  return null;
+}
+
 process.parentPort.on("message", (event) => {
   const message: unknown = event.data;
-  if (
-    typeof message === "object" &&
-    message !== null &&
-    "type" in message &&
-    message.type === "codex:select" &&
-    "executable" in message &&
-    typeof message.executable === "string"
-  ) {
-    selectedExecutable = message.executable;
-    const [reply] = event.ports;
-    reply?.postMessage(true, []);
-    reply?.close();
-    return;
-  }
-  if (
-    typeof message === "object" &&
-    message !== null &&
-    "type" in message &&
-    message.type === "project:select" &&
-    "folder" in message &&
-    typeof message.folder === "string"
-  ) {
-    selectedProjectFolder = message.folder;
+  const executable = selection(message, "codex:select", "executable");
+  const folder = selection(message, "project:select", "folder");
+  if (executable !== null || folder !== null) {
+    if (executable !== null) {
+      selectedExecutable = executable;
+    }
+    if (folder !== null) {
+      selectedProjectFolder = folder;
+    }
     const [reply] = event.ports;
     reply?.postMessage(true, []);
     reply?.close();

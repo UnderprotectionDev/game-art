@@ -12,12 +12,12 @@ pub struct Project {
     pub id: Uuid,
     pub name: String,
     pub folder: PathBuf,
-    pub saved_results: Vec<SavedResult>,
+    pub generation_records: Vec<GenerationRecordEntry>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SavedResult {
+pub struct GenerationRecordEntry {
     pub result_id: Uuid,
     pub source_id: Uuid,
     pub image_path: PathBuf,
@@ -120,12 +120,12 @@ impl Projects {
     pub fn open(&mut self, folder: &Path) -> Result<Project, ProjectError> {
         let (folder, ownership) = self.acquire_folder(folder)?;
         let manifest = project_files::read_manifest(&folder)?;
-        let saved_results = project_files::recover(&folder)?;
+        let generation_records = project_files::recover(&folder)?;
         let project = Project {
             id: manifest.id,
             name: manifest.name,
             folder,
-            saved_results,
+            generation_records,
         };
         self.active = Some(OwnedProject {
             project: project.clone(),
@@ -147,12 +147,12 @@ impl Projects {
             id,
             name: name.to_owned(),
         };
-        let saved_results = project_files::create(&folder, &manifest)?;
+        let generation_records = project_files::create(&folder, &manifest)?;
         let project = Project {
             id,
             name: manifest.name,
             folder,
-            saved_results,
+            generation_records,
         };
         self.active = Some(OwnedProject {
             project: project.clone(),

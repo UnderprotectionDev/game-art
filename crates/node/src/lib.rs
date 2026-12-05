@@ -90,9 +90,17 @@ pub fn initialize_logging(directory: String) -> Result<()> {
 use gameartcraft_core::projects::{CreateProjectInput, Project, ProjectError, Projects};
 use std::sync::Mutex;
 
-fn projects() -> &'static Mutex<Projects> {
+fn with_projects<T>(operation: impl FnOnce(&mut Projects) -> T) -> Result<T> {
     static PROJECTS: OnceLock<Mutex<Projects>> = OnceLock::new();
-    PROJECTS.get_or_init(|| Mutex::new(Projects::default()))
+    let mut projects = PROJECTS
+        .get_or_init(|| Mutex::new(Projects::default()))
+        .lock()
+        .map_err(|_| Error::from_reason("Project state unavailable"))?;
+    Ok(operation(&mut projects))
+}
+
+fn encode_project_result(output: &std::result::Result<Project, ProjectError>) -> Result<String> {
+    serde_json::to_string(output).map_err(|_| Error::from_reason("Project result encoding failed"))
 }
 
 pub struct CreateProject {
@@ -105,15 +113,11 @@ impl Task for CreateProject {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        Ok(projects()
-            .lock()
-            .map_err(|_| Error::from_reason("Project state unavailable"))?
-            .create(&self.folder, &self.input.name))
+        with_projects(|projects| projects.create(&self.folder, &self.input.name))
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
-        serde_json::to_string(&output)
-            .map_err(|_| Error::from_reason("Project result encoding failed"))
+        encode_project_result(&output)
     }
 }
 
@@ -132,10 +136,7 @@ impl Task for CurrentProject {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        let projects = projects()
-            .lock()
-            .map_err(|_| Error::from_reason("Project state unavailable"))?;
-        Ok(projects.current().cloned())
+        with_projects(|projects| projects.current().cloned())
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -158,15 +159,11 @@ impl Task for OpenProject {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        Ok(projects()
-            .lock()
-            .map_err(|_| Error::from_reason("Project state unavailable"))?
-            .open(&self.folder))
+        with_projects(|projects| projects.open(&self.folder))
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
-        serde_json::to_string(&output)
-            .map_err(|_| Error::from_reason("Project result encoding failed"))
+        encode_project_result(&output)
     }
 }
 
@@ -184,11 +181,7 @@ impl Task for CloseProject {
     type JsValue = ();
 
     fn compute(&mut self) -> Result<Self::Output> {
-        projects()
-            .lock()
-            .map_err(|_| Error::from_reason("Project state unavailable"))?
-            .close();
-        Ok(())
+        with_projects(Projects::close)
     }
 
     fn resolve(&mut self, _env: Env, _output: ()) -> Result<()> {

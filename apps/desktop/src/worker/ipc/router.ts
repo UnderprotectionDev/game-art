@@ -1,8 +1,8 @@
 import type {
   CodexDiagnosis,
   CodexLoginStatus,
+  Project,
   ProjectResult,
-  projectSchema,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
@@ -21,7 +21,7 @@ export function createRouter(
   },
   projects: {
     create: (name: string) => Promise<ProjectResult>;
-    current: () => Promise<ReturnType<typeof projectSchema.parse> | null>;
+    current: () => Promise<Project | null>;
     open: () => Promise<ProjectResult>;
     close: () => Promise<null>;
   }

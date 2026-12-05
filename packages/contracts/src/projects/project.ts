@@ -4,7 +4,7 @@ import { z } from "zod";
 export const createProjectInputSchema = z.strictObject({
   name: z.string().trim().min(1),
 });
-const savedResultSchema = z.strictObject({
+const generationRecordEntrySchema = z.strictObject({
   resultId: z.uuid(),
   sourceId: z.uuid(),
   imagePath: z.string().min(1),
@@ -14,8 +14,9 @@ export const projectSchema = z.strictObject({
   id: z.uuid(),
   name: z.string().min(1),
   folder: z.string().min(1),
-  savedResults: z.array(savedResultSchema),
+  generationRecords: z.array(generationRecordEntrySchema),
 });
+export type Project = z.infer<typeof projectSchema>;
 export const projectErrorSchema = z.enum([
   "INVALID_NAME",
   "INVALID_FOLDER",

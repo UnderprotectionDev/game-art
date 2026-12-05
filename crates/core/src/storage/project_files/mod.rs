@@ -1,6 +1,6 @@
 mod records;
 
-use crate::projects::{ProjectError, SavedResult};
+use crate::projects::{GenerationRecordEntry, ProjectError};
 
 pub(crate) use records::recover;
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,19 @@ fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Reject unsupported project file versions before strict deserialization.
+fn check_schema_version(bytes: &[u8], invalid: ProjectError) -> Result<(), ProjectError> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| invalid)?;
+    match value
+        .get("schemaVersion")
+        .and_then(serde_json::Value::as_u64)
+    {
+        Some(1) => Ok(()),
+        Some(_) => Err(ProjectError::UnsupportedVersion),
+        None => Err(invalid),
+    }
+}
+
 const MANIFEST_NAME: &str = "gameartcraft.json";
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -40,7 +53,10 @@ pub(crate) struct Manifest {
 
 /// Publish a complete manifest without replacing any existing directory entry.
 /// A failed write never leaves a partially written manifest at its final path.
-pub(crate) fn create(folder: &Path, manifest: &Manifest) -> Result<Vec<SavedResult>, ProjectError> {
+pub(crate) fn create(
+    folder: &Path,
+    manifest: &Manifest,
+) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
     let target = folder.join(MANIFEST_NAME);
     match fs::symlink_metadata(&target) {
         Ok(_) => return Err(ProjectError::ProjectExists),
@@ -48,7 +64,7 @@ pub(crate) fn create(folder: &Path, manifest: &Manifest) -> Result<Vec<SavedResu
         Err(_) => return Err(ProjectError::WriteFailed),
     }
     // Create and Open must agree on the same existing Generation Records.
-    let saved_results = recover(folder)?;
+    let generation_records = recover(folder)?;
     publish_manifest(folder, manifest).map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists {
             ProjectError::ProjectExists
@@ -56,7 +72,7 @@ pub(crate) fn create(folder: &Path, manifest: &Manifest) -> Result<Vec<SavedResu
             ProjectError::WriteFailed
         }
     })?;
-    Ok(saved_results)
+    Ok(generation_records)
 }
 
 fn publish_manifest(folder: &Path, manifest: &Manifest) -> io::Result<()> {
@@ -95,16 +111,7 @@ pub(crate) fn read_manifest(folder: &Path) -> Result<Manifest, ProjectError> {
         return Err(ProjectError::ManifestInvalid);
     }
     let bytes = read_bounded(&path, MAX_JSON_BYTES).map_err(|_| ProjectError::ManifestInvalid)?;
-    let value: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|_| ProjectError::ManifestInvalid)?;
-    match value
-        .get("schemaVersion")
-        .and_then(serde_json::Value::as_u64)
-    {
-        Some(1) => {}
-        Some(_) => return Err(ProjectError::UnsupportedVersion),
-        None => return Err(ProjectError::ManifestInvalid),
-    }
+    check_schema_version(&bytes, ProjectError::ManifestInvalid)?;
     let manifest: Manifest =
         serde_json::from_slice(&bytes).map_err(|_| ProjectError::ManifestInvalid)?;
     if manifest.name.trim().is_empty() || manifest.id.is_nil() {

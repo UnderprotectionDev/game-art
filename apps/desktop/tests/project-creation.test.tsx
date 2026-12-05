@@ -61,12 +61,23 @@ describe("Create project", () => {
     onlineManager.setOnline(false);
     setup();
     const name = await screen.findByRole("textbox", { name: "Project name" });
+    const submit = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Create Project",
+    });
+    expect(submit.disabled).toBeTruthy();
     fireEvent.change(name, { target: { value: example.project.name } });
+    expect(submit.disabled).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
     await screen.findByText(example.project.folder);
-    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    await waitFor(() => {
+      expect(submit.disabled).toBeFalsy();
+    });
+    fireEvent.click(submit);
     await screen.findByText(example.project.name);
     expect(screen.getByText("Project open")).toBeTruthy();
+    expect(
+      screen.getByText("This app holds write ownership of this project folder.")
+    ).toBeTruthy();
   });
 
   it("opens a saved project offline and closes it back to the launcher", async () => {

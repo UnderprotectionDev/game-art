@@ -1,5 +1,5 @@
-use super::{MAX_JSON_BYTES, read_bounded};
-use crate::projects::{ProjectError, SavedResult};
+use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
+use crate::projects::{GenerationRecordEntry, ProjectError};
 use image::{ImageDecoder, Limits, codecs::png::PngDecoder};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -170,15 +170,7 @@ fn read_png(
 
 fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
     let bytes = read_bounded(path, MAX_JSON_BYTES).map_err(record_error)?;
-    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(record_error)?;
-    match value
-        .get("schemaVersion")
-        .and_then(serde_json::Value::as_u64)
-    {
-        Some(1) => {}
-        Some(_) => return Err(ProjectError::UnsupportedVersion),
-        None => return Err(ProjectError::RecordInvalid),
-    }
+    check_schema_version(&bytes, ProjectError::RecordInvalid)?;
     let record: GenerationRecord = serde_json::from_slice(&bytes).map_err(record_error)?;
     let valid_kind = match (&record.kind, &record.generation, &record.local) {
         (RecordKind::Ai, Some(ai), None) => ai.png_status == "verified",
@@ -214,7 +206,7 @@ fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectEr
     Ok(record)
 }
 
-pub(crate) fn recover(folder: &Path) -> Result<Vec<SavedResult>, ProjectError> {
+pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
     let assets = folder.join("assets");
     match fs::symlink_metadata(&assets) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -253,7 +245,7 @@ pub(crate) fn recover(folder: &Path) -> Result<Vec<SavedResult>, ProjectError> {
                 if *hash != record.source_sha256 {
                     return Err(ProjectError::RecordInvalid);
                 }
-                results.push(SavedResult {
+                results.push(GenerationRecordEntry {
                     result_id: record.result_id,
                     source_id: record.source_id,
                     image_path: record.image_path,

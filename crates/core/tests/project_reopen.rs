@@ -48,7 +48,7 @@ fn copy_populated_project(folder: &std::path::Path) -> std::path::PathBuf {
 }
 
 #[test]
-fn recovers_saved_results_from_a_populated_project_without_a_catalog() {
+fn recovers_generation_records_from_a_populated_project_without_a_catalog() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("art");
     let fixture = copy_populated_project(&folder);
@@ -62,21 +62,21 @@ fn recovers_saved_results_from_a_populated_project_without_a_catalog() {
     let mut projects = Projects::default();
     let first = projects.open(&folder).unwrap();
     assert_eq!(first.id.to_string(), "11111111-1111-4111-8111-111111111111");
-    assert_eq!(first.saved_results.len(), 2);
+    assert_eq!(first.generation_records.len(), 2);
     assert_eq!(
-        first.saved_results[0].image_path.to_str(),
+        first.generation_records[0].image_path.to_str(),
         Some("assets/knight/candidate.png")
     );
     assert_eq!(
-        first.saved_results[0].record_path.to_str(),
+        first.generation_records[0].record_path.to_str(),
         Some("assets/knight/candidate.generation.json")
     );
     assert_eq!(
-        first.saved_results[0].result_id.to_string(),
+        first.generation_records[0].result_id.to_string(),
         "77777777-7777-4777-8777-777777777777"
     );
     assert_eq!(
-        first.saved_results[1].image_path.to_str(),
+        first.generation_records[1].image_path.to_str(),
         Some("assets/knight/source.png")
     );
     projects.close();
@@ -84,8 +84,8 @@ fn recovers_saved_results_from_a_populated_project_without_a_catalog() {
     let moved = root.path().join("moved");
     fs::rename(&folder, &moved).unwrap();
     let reopened = Projects::default().open(&moved).unwrap();
-    assert_eq!(first.saved_results, reopened.saved_results);
-    for item in reopened.saved_results {
+    assert_eq!(first.generation_records, reopened.generation_records);
+    for item in reopened.generation_records {
         for path in [item.image_path, item.record_path] {
             assert_eq!(
                 fs::read(moved.join(&path)).unwrap(),
@@ -160,7 +160,14 @@ fn rejects_unreadable_results_and_unknown_record_versions_without_repairing_file
     assert!(projects.current().is_none());
     assert_eq!(fs::read(&png).unwrap(), b"corrupted PNG");
     fs::copy(fixture.join("assets/knight/candidate.png"), &png).unwrap();
-    assert_eq!(projects.open(folder.path()).unwrap().saved_results.len(), 2);
+    assert_eq!(
+        projects
+            .open(folder.path())
+            .unwrap()
+            .generation_records
+            .len(),
+        2
+    );
 }
 
 #[test]
@@ -236,10 +243,10 @@ fn creates_with_existing_valid_records_and_recovers_the_same_results_on_open() {
     fs::remove_file(folder.path().join("gameartcraft.json")).unwrap();
     let mut projects = Projects::default();
     let created = projects.create(folder.path(), "Existing assets").unwrap();
-    assert_eq!(created.saved_results.len(), 2);
+    assert_eq!(created.generation_records.len(), 2);
     projects.close();
     assert_eq!(projects.open(folder.path()).unwrap(), created);
-    for result in created.saved_results {
+    for result in created.generation_records {
         for path in [result.image_path, result.record_path] {
             assert_eq!(
                 fs::read(folder.path().join(&path)).unwrap(),

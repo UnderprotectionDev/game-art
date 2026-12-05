@@ -20,7 +20,7 @@ export {
   projectErrors,
   projectResultSchema,
 } from "./projects/project";
-export type { ProjectResult } from "./projects/project";
+export type { Project, ProjectResult } from "./projects/project";
 
 export const versionSchema = z.object({
   appVersion: z.string().min(1),

@@ -171,7 +171,7 @@ fn creation_race(crash: bool) {
     loser.command("open");
     let reopened = loser.result().unwrap();
     assert_eq!(reopened, created);
-    assert_eq!(reopened.saved_results.len(), 2);
+    assert_eq!(reopened.generation_records.len(), 2);
     let mut third = Owner::start(&art, root.path().join("third"));
     third.command("open");
     assert_eq!(third.result(), Err(ProjectError::OwnershipBlocked));

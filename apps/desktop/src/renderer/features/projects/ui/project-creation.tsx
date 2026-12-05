@@ -63,6 +63,10 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
     },
   });
   const pending = create.isPending || chooser.isPending;
+  const ownershipBlocked =
+    create.error instanceof ORPCError &&
+    create.error.code === "OWNERSHIP_BLOCKED";
+  const submitLabel = ownershipBlocked ? "Retry" : "Create Project";
   return (
     <form
       className="flex flex-col gap-4"
@@ -104,7 +108,7 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
                 chooser.mutate();
               }}
             >
-              Choose folder
+              {ownershipBlocked ? "Choose another folder" : "Choose folder"}
             </Button>
           </div>
         )}
@@ -126,7 +130,7 @@ function CreateProjectForm({ projects, chooseFolder }: Props) {
               !createProjectInputSchema.safeParse({ name: values.name }).success
             }
           >
-            {create.isPending ? "Creating project…" : "Create Project"}
+            {create.isPending ? "Creating project…" : submitLabel}
           </Button>
         )}
       </form.Subscribe>

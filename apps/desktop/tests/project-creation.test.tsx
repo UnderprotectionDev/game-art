@@ -90,7 +90,12 @@ describe("Create project", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/another process/iu);
-    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    expect(alert.textContent).toMatch(/close it safely/iu);
+    expect(screen.getByText(example.project.folder)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Choose another folder" })
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await screen.findByText("Project created");
   });
 });

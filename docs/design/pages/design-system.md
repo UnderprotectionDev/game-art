@@ -11,7 +11,7 @@ Aşağıdaki tabloda kesinleşen seçimler kaydedilir; TBD olan görsel/yerleşi
 | Karar | İncelenecek kapsam | Seçim |
 | --- | --- | --- |
 | Marka ve görsel yön | Logo, uygulama ikonu, mood, arayüz/görsel denge | Logo: Nib — Workbench Animation Controls (20), [SVG](../assets/game-art-craft-logo.svg). Diğer marka kararları: TBD |
-| Tema | Light/dark kapsamı, varsayılan tema, canvas zemini bağımsızlığı | TBD |
+| Tema | Light/dark kapsamı, varsayılan tema, canvas zemini bağımsızlığı | Tek koyu tema; light tema yok (Paper **Foundations · Color**: "One dark theme … no light theme"). `packages/ui` globals.css yalnız bu temayı tanımlar. Canvas zemini (checker Dark/Mid/Light) UI temasından bağımsız. |
 | Renk | Surface, text, border, accent, selection, semantic feedback | TBD |
 | Tipografi | UI, yoğun tablo, ölçü/kimlik için mono/tabular; dil ve uzun metin | **Mitr** — başlık ve UI (`--font-heading`, `--font-sans`); **Atkinson Hyperlegible Mono** — ölçü, kimlik ve kısayol (`--font-mono`). İki aile de Türkçe ve İngilizce destekli, SIL OFL 1.1. |
 | Spacing & density | Toolbar, sidebar, inspector, galeri, form, yoğunluk ölçeği | TBD |
@@ -19,8 +19,16 @@ Aşağıdaki tabloda kesinleşen seçimler kaydedilir; TBD olan görsel/yerleşi
 | Shape & icons | Radius, border, elevation, ikon ailesi/stroke | Lucide React; radius, elevation ve stroke değerleri Paper’da seçilir. |
 | Görsel alanı | Checkerboard ölçüsü, zemin tonları, grid/selection overlay, thumbnail/fit | TBD |
 | Kontroller | Slider + sayısal giriş, zoom, renk seçici, kısayol tuşları | TBD |
-| Hareket | Pending, geçiş, reduced motion; canvas güncellemesinde dikkat dağıtmama | TBD |
+| Hareket | Pending, geçiş, reduced motion; canvas güncellemesinde dikkat dağıtmama | Paper **Foundations · Motion**: sonlu UI geçişleri 120 ms; reduced motion durumunda spinner dahil animasyon ve geçiş yok, pending metinle anlaşılır kalır. |
 | Metin | UI dili, hata/eylem kopyası, tarih, ölçü ve yol biçimi | Veri biçimi: Paper **Foundations · Data formatting**. Değerler mono; ölçü `32 × 32 px`, tam sayı zoom `2×` (yüzde yalnız tam sayı olmayan fit), koordinat `X 12 · Y 8`. Renk `#F0743A` / `RGBA 240 116 58 / 100%`; sayı `1,024`; dosya boyutu 1000 tabanlı, KB üstü tek ondalık (`48.2 KB`). Okunur kimlik (`A-01/R2`, `J-104 · S3`) kısaltılmaz; hash ilk 6 + son 6, uint64 seed tam; yol `~` ile ve ortadan kısaltılır; uzun prompt 2 satır + genişlet. Kısaltılan değer hover'da tam görünür, tam kopyalanır. Tarih İngilizce biçim, yerel saat dilimi, 24 saat (`Dec 4, 2026 · 14:32`, date-fns); göreli zaman yalnız son 24 saatte, tam değer hover'da. Süre `120 ms` / `2.04 s` / `1 min 12 s`. Sıfır `0`, bilinmiyor `—`, uygulanamaz "Doesn't apply" (nötr), başarısız danger durumu + sonraki adım. UI dili ve hata/eylem kopyası: TBD |
+
+Paper ile kod eşleşmesi için kesinleşen ek kararlar:
+
+- Chart serisi: Teal → Violet → Yellow → Red (Olive kullanılmaz).
+- Genel ikonlu ikincil eylem tek Utility yüzüdür; iki parçalı Forge yalnız belirlenmiş domain eylemlerindedir.
+- Paper Simple Select kısa statik listeler için Base UI Select kullanır: 40px well ve her tarayıcıda aynı Select menü malzemesi. Gerçek Native Select yalnız platform picker davranışının özellikle gerektiği durumlar için registry bileşeni olarak korunur; Paper arayüzlerinde kullanılmaz.
+- Klavye odağı normalde dışta 2px yüzey boşluğu + 2px beyaz ring; tam genişlik Accordion satırlarında 2px iç beyaz ring istisnası.
+- Data Table durum sayacı aktif durum filtresi sayısıdır (başlangıçta 0); seçim sayısı ayrı gösterilir.
 
 ## Foundations
 

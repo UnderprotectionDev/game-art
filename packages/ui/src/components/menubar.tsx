@@ -1,19 +1,19 @@
 "use client";
 
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Menubar as MenubarPrimitive } from "@base-ui/react/menubar";
-import { cn } from "cn";
-import { CheckIcon } from "lucide-react";
 import * as React from "react";
 
+import { cn } from "../lib/utils";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuSub,
@@ -22,12 +22,18 @@ import {
   DropdownMenuTrigger,
 } from "./dropdown-menu";
 
+/*
+ * Paper: Components · Navigation + menus › Card · Menubar (Parked · use the
+ * native macOS menu). The bar is a raised #50545B utility face (40px, radius
+ * 8, 3px bevel, 4px inset and gap); menus use the shared MENU recipe from
+ * dropdown-menu.
+ */
 function Menubar({ className, ...props }: MenubarPrimitive.Props) {
   return (
     <MenubarPrimitive
       data-slot="menubar"
       className={cn(
-        "flex h-8 items-center gap-0.5 rounded-lg border p-[3px]",
+        "rounded-card bg-workbench-utility shadow-raised flex h-10 w-fit items-center gap-1 px-1 pb-[3px] font-sans",
         className
       )}
       {...props}
@@ -59,7 +65,9 @@ function MenubarTrigger({
     <DropdownMenuTrigger
       data-slot="menubar-trigger"
       className={cn(
-        "hover:bg-muted aria-expanded:bg-muted flex items-center rounded-sm px-1.5 py-[2px] text-sm font-medium outline-hidden select-none",
+        // Paper: closed triggers are flat muted text; the open trigger sinks
+        // into a #141414 well with a 1px #0A0A0A edge and 600 text.
+        "rounded-control text-data text-workbench-muted-text focus-visible:ring-workbench-focus focus-visible:ring-offset-workbench-background data-popup-open:border-pixel-edge data-popup-open:bg-workbench-preview data-popup-open:text-workbench-text data-popup-open:shadow-recessed flex h-7 items-center px-[10px] leading-5 font-medium outline-hidden select-none focus-visible:ring-2 focus-visible:ring-offset-2 data-popup-open:border data-popup-open:font-semibold",
         className
       )}
       {...props}
@@ -70,8 +78,10 @@ function MenubarTrigger({
 function MenubarContent({
   className,
   align = "start",
+  // Paper: the menu starts at the bar's left edge (4px bar inset) and 8px
+  // below the bar; the 28px trigger ends 7.5px above the bar's bottom edge.
   alignOffset = -4,
-  sideOffset = 8,
+  sideOffset = 15.5,
   ...props
 }: React.ComponentProps<typeof DropdownMenuContent>) {
   return (
@@ -80,10 +90,7 @@ function MenubarContent({
       align={align}
       alignOffset={alignOffset}
       sideOffset={sideOffset}
-      className={cn(
-        "bg-popover text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 min-w-36 rounded-lg p-1 shadow-md ring-1 duration-100",
-        className
-      )}
+      className={cn("min-w-36", className)}
       {...props}
     />
   );
@@ -100,42 +107,17 @@ function MenubarItem({
       data-slot="menubar-item"
       data-inset={inset}
       data-variant={variant}
-      className={cn(
-        "group/menubar-item focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-destructive! gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4",
-        className
-      )}
+      className={cn("group/menubar-item", className)}
       {...props}
     />
   );
 }
 
 function MenubarCheckboxItem({
-  className,
-  children,
-  checked,
-  inset,
   ...props
-}: MenuPrimitive.CheckboxItem.Props & {
-  inset?: boolean;
-}) {
+}: React.ComponentProps<typeof DropdownMenuCheckboxItem>) {
   return (
-    <MenuPrimitive.CheckboxItem
-      data-slot="menubar-checkbox-item"
-      data-inset={inset}
-      className={cn(
-        "focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        className
-      )}
-      checked={checked}
-      {...props}
-    >
-      <span className="pointer-events-none absolute left-1.5 flex size-4 items-center justify-center [&_svg:not([class*='size-'])]:size-4">
-        <MenuPrimitive.CheckboxItemIndicator>
-          <CheckIcon />
-        </MenuPrimitive.CheckboxItemIndicator>
-      </span>
-      {children}
-    </MenuPrimitive.CheckboxItem>
+    <DropdownMenuCheckboxItem data-slot="menubar-checkbox-item" {...props} />
   );
 }
 
@@ -146,31 +128,9 @@ function MenubarRadioGroup({
 }
 
 function MenubarRadioItem({
-  className,
-  children,
-  inset,
   ...props
-}: MenuPrimitive.RadioItem.Props & {
-  inset?: boolean;
-}) {
-  return (
-    <MenuPrimitive.RadioItem
-      data-slot="menubar-radio-item"
-      data-inset={inset}
-      className={cn(
-        "focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className
-      )}
-      {...props}
-    >
-      <span className="pointer-events-none absolute left-1.5 flex size-4 items-center justify-center [&_svg:not([class*='size-'])]:size-4">
-        <MenuPrimitive.RadioItemIndicator>
-          <CheckIcon />
-        </MenuPrimitive.RadioItemIndicator>
-      </span>
-      {children}
-    </MenuPrimitive.RadioItem>
-  );
+}: React.ComponentProps<typeof DropdownMenuRadioItem>) {
+  return <DropdownMenuRadioItem data-slot="menubar-radio-item" {...props} />;
 }
 
 function MenubarLabel({
@@ -184,10 +144,7 @@ function MenubarLabel({
     <DropdownMenuLabel
       data-slot="menubar-label"
       data-inset={inset}
-      className={cn(
-        "px-1.5 py-1 text-sm font-medium data-inset:pl-7",
-        className
-      )}
+      className={className}
       {...props}
     />
   );
@@ -200,7 +157,7 @@ function MenubarSeparator({
   return (
     <DropdownMenuSeparator
       data-slot="menubar-separator"
-      className={cn("bg-border -mx-1 my-1 h-px", className)}
+      className={className}
       {...props}
     />
   );
@@ -214,7 +171,7 @@ function MenubarShortcut({
     <DropdownMenuShortcut
       data-slot="menubar-shortcut"
       className={cn(
-        "text-muted-foreground group-focus/menubar-item:text-accent-foreground ml-auto text-xs tracking-widest",
+        "group-data-disabled/menubar-item:text-workbench-utility-disabled-text",
         className
       )}
       {...props}
@@ -239,10 +196,7 @@ function MenubarSubTrigger({
     <DropdownMenuSubTrigger
       data-slot="menubar-sub-trigger"
       data-inset={inset}
-      className={cn(
-        "focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4",
-        className
-      )}
+      className={className}
       {...props}
     />
   );
@@ -255,10 +209,7 @@ function MenubarSubContent({
   return (
     <DropdownMenuSubContent
       data-slot="menubar-sub-content"
-      className={cn(
-        "bg-popover text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 min-w-32 rounded-lg p-1 shadow-lg ring-1 duration-100",
-        className
-      )}
+      className={className}
       {...props}
     />
   );

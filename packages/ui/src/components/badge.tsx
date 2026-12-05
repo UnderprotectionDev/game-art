@@ -1,23 +1,62 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+
+import { cn } from "../lib/utils";
+
+/*
+ * Paper: Components · Display + feedback › Card · Badge (neutral chips,
+ * counts, status tags), Card · Card (outline "Export reference" tag) and
+ * Components · Foundations + actions › Status recipe. A badge never reads as
+ * a button: no bevel, no solid fill. Status tags are flat 14% tints with
+ * glyph and label in the status colour.
+ */
+const statusTag = "gap-1.5 leading-4 [&>svg]:[stroke-width:2.25]";
 
 const badgeVariants = cva(
-  "group/badge focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:ring-[3px] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&>svg]:pointer-events-none [&>svg]:size-3!",
+  "group/badge rounded-tag text-label focus-visible:ring-workbench-focus focus-visible:ring-offset-workbench-background inline-flex h-6 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden px-2 font-sans font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-offset-2 [&>svg]:pointer-events-none [&>svg]:size-3.5",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
-        secondary:
-          "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
-        destructive:
-          "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
-        outline:
-          "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
-        ghost:
-          "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
-        link: "text-primary underline-offset-4 hover:underline",
+        // Paper "Variants": flat 8% #F2F2F2 chip, 13/18 600 #C9C9C9.
+        default: "bg-workbench-text/8 text-workbench-muted-text leading-[18px]",
+        // Paper "Meta": same chip with a mono value (64 × 64, PNG).
+        meta: "bg-workbench-text/8 text-workbench-muted-text font-mono leading-[18px]",
+        // Paper count ("+3"): min-width 26, 6px inset.
+        count:
+          "bg-workbench-text/8 text-workbench-muted-text min-w-[26px] px-[6px] leading-[18px]",
+        // Paper Card · Card "outline Export reference": 1px #404040 ring.
+        outline: "text-workbench-muted-text shadow-panel leading-4",
+        "export-ready": cn(
+          statusTag,
+          "bg-status-export-ready/14 text-status-export-ready"
+        ),
+        "ready-with-waivers": cn(
+          statusTag,
+          "bg-status-ready-with-waivers/14 text-status-ready-with-waivers"
+        ),
+        "not-assessed": cn(
+          statusTag,
+          "bg-status-not-assessed/14 text-status-not-assessed"
+        ),
+        // Paper: Blocked keeps a 14% #FF3B6B tint, glyph and label #FF8FAB.
+        blocked: cn(
+          statusTag,
+          "bg-status-blocked/14 text-workbench-danger-soft"
+        ),
+        "working-draft": cn(
+          statusTag,
+          "bg-status-working-draft/14 text-status-working-draft"
+        ),
+        processing: cn(
+          statusTag,
+          "bg-status-processing/14 text-status-processing"
+        ),
+        // Paper "2 missing": aggregate warning marker, not a status.
+        warning: cn(
+          statusTag,
+          "bg-workbench-warning/14 text-workbench-warning"
+        ),
       },
     },
     defaultVariants: {

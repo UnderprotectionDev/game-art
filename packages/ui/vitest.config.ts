@@ -29,6 +29,7 @@ export default defineConfig({
       "@shadcn/react/message-scroller",
       "@shadcn/react/questionnaire",
       "@tanstack/react-form",
+      "@tanstack/react-table",
       "lucide-react",
       "recharts",
       "storybook/test",

@@ -1,9 +1,9 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
 import * as React from "react";
 
+import { cn } from "../lib/utils";
 import { Separator } from "./separator";
 
 function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
@@ -12,7 +12,7 @@ function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
       role="list"
       data-slot="item-group"
       className={cn(
-        "group/item-group flex w-full flex-col gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2",
+        "group/item-group rounded-card bg-workbench-surface-quiet flex w-full flex-col overflow-clip",
         className
       )}
       {...props}
@@ -28,25 +28,31 @@ function ItemSeparator({
     <Separator
       data-slot="item-separator"
       orientation="horizontal"
-      className={cn("my-2", className)}
+      className={className}
       {...props}
     />
   );
 }
 
+/*
+ * Paper: Components · Display + feedback › Card · Item. List row with media,
+ * content and a trailing action: 12px row inset, 12px gap. Rows inside an
+ * ItemGroup sit on the group's flat #2A2A2A surface, divided by 1px #404040
+ * lines. Selected row (`data-selected="true"`): #2A2A2A with a 2px #5C8BF2 inset
+ * outline.
+ */
 const itemVariants = cva(
-  "group/item focus-visible:border-ring focus-visible:ring-ring/50 [a]:hover:bg-muted flex w-full flex-wrap items-center rounded-lg border text-sm transition-colors duration-100 outline-none focus-visible:ring-[3px] [a]:transition-colors",
+  "group/item text-workbench-text focus-visible:ring-workbench-focus focus-visible:ring-offset-workbench-background data-selected:bg-workbench-row-selected data-selected:outline-workbench-selection-light flex w-full flex-wrap items-center font-sans outline-none focus-visible:ring-2 focus-visible:ring-offset-2 data-selected:outline-2 data-selected:-outline-offset-2 data-selected:outline-solid",
   {
     variants: {
       variant: {
-        default: "border-transparent",
-        outline: "border-border",
-        muted: "bg-muted/50 border-transparent",
+        // Row on its group's surface.
+        default: "bg-transparent",
+        // Paper Token roles "row · flat": standalone #2A2A2A row, radius 8.
+        muted: "rounded-card bg-workbench-surface-quiet",
       },
       size: {
-        default: "gap-2.5 px-3 py-2.5",
-        sm: "gap-2.5 px-3 py-2.5",
-        xs: "gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0 in-data-[slot=menu-content]:p-0",
+        default: "gap-3 p-3",
       },
     },
     defaultVariants: {
@@ -81,14 +87,16 @@ function Item({
 }
 
 const itemMediaVariants = cva(
-  "flex shrink-0 items-center justify-center gap-2 group-has-data-[slot=item-description]/item:translate-y-0.5 group-has-data-[slot=item-description]/item:self-start [&_svg]:pointer-events-none",
+  "flex shrink-0 items-center justify-center gap-2 [&_svg]:pointer-events-none",
   {
     variants: {
       variant: {
         default: "bg-transparent",
-        icon: "[&_svg:not([class*='size-'])]:size-4",
+        // Paper: 40px #141414 thumbnail well, 1px #0A0A0A edge, radius 8.
+        icon: "rounded-card border-pixel-edge bg-workbench-preview text-workbench-text size-10 border [&_svg:not([class*='size-'])]:size-4",
+        // Paper: sprite at 32px inside the same well, never smoothed.
         image:
-          "size-10 overflow-hidden rounded-sm group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 [&_img]:size-full [&_img]:object-cover",
+          "rounded-card border-pixel-edge bg-workbench-preview size-10 overflow-hidden border [&_img]:size-8 [&_img]:object-contain [&_img]:[image-rendering:pixelated]",
       },
     },
     defaultVariants: {
@@ -117,7 +125,7 @@ function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-content"
       className={cn(
-        "flex flex-1 flex-col gap-1 group-data-[size=xs]/item:gap-0 [&+[data-slot=item-content]]:flex-none",
+        "flex min-w-0 flex-1 flex-col gap-0.5 [&+[data-slot=item-content]]:flex-none",
         className
       )}
       {...props}
@@ -130,7 +138,7 @@ function ItemTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-title"
       className={cn(
-        "line-clamp-1 flex w-fit items-center gap-2 text-sm leading-snug font-medium underline-offset-4",
+        "text-subhead text-workbench-text line-clamp-1 flex w-fit items-center gap-2 leading-5 font-semibold",
         className
       )}
       {...props}
@@ -143,7 +151,7 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="item-description"
       className={cn(
-        "text-muted-foreground [&>a:hover]:text-primary line-clamp-2 text-left text-sm leading-normal font-normal group-data-[size=xs]/item:text-xs [&>a]:underline [&>a]:underline-offset-4",
+        "text-data text-workbench-muted-text [&>a]:text-workbench-link line-clamp-2 text-left leading-[18px] font-normal [&>a]:underline [&>a]:decoration-1",
         className
       )}
       {...props}

@@ -1,6 +1,12 @@
-import { cn } from "cn";
 import * as React from "react";
 
+import { cn } from "../lib/utils";
+
+/*
+ * Paper: Components · Data + media › Card · Table (and Card · Data Table for
+ * the selected row). Flat #232323 surface, 1px #404040 ring, radius 8, no
+ * bevel; header 36 on #2A2A2A, rows 44 with 1px #404040 dividers.
+ */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
@@ -9,7 +15,13 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
     >
       <table
         data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
+        className={cn(
+          // Separate borders keep the 1px ring and radius on the table box, so
+          // the caption stays outside the surface as in Paper. Corner cells
+          // take the ring's inner radius (8 − 1) in place of Paper's clip.
+          "rounded-card border-workbench-border bg-workbench-background text-data text-workbench-muted-text w-full caption-bottom border-separate border-spacing-0 border leading-5 [&>tfoot>tr:last-child>:first-child]:rounded-bl-[7px] [&>tfoot>tr:last-child>:last-child]:rounded-br-[7px] [&>thead>tr:first-child>:first-child]:rounded-tl-[7px] [&>thead>tr:first-child>:last-child]:rounded-tr-[7px]",
+          className
+        )}
         {...props}
       />
     </div>
@@ -20,7 +32,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn("bg-workbench-surface-quiet [&_tr]:h-9", className)}
       {...props}
     />
   );
@@ -30,7 +42,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   return (
     <tbody
       data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0", className)}
+      className={cn("[&>tr:last-child>td]:border-b-0", className)}
       {...props}
     />
   );
@@ -41,7 +53,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "bg-muted/50 border-t font-medium [&>tr]:last:border-b-0",
+        "bg-workbench-surface-quiet font-semibold [&>tr:first-child>td]:border-t [&>tr:last-child>td]:border-b-0",
         className
       )}
       {...props}
@@ -54,7 +66,11 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted border-b transition-colors",
+        // Paper "Row · selected": its own radius-4 box with a 2px inset
+        // selection ring and no divider. Table rows cannot round or carry a
+        // clipped shadow, so the cells draw it: top/bottom edges on every
+        // cell, the side edges and corners on the first and last cell.
+        "data-[state=selected]:[&>td]:bg-workbench-row-selected data-[state=selected]:[&>td:first-child]:rounded-l-tag data-[state=selected]:[&>td:last-child]:rounded-r-tag h-11 data-[state=selected]:[&>td]:border-b-0 data-[state=selected]:[&>td]:shadow-[inset_0_2px_0_var(--color-workbench-selection-light),inset_0_-2px_0_var(--color-workbench-selection-light)] data-[state=selected]:[&>td:first-child]:shadow-[inset_2px_0_0_var(--color-workbench-selection-light),inset_0_2px_0_var(--color-workbench-selection-light),inset_0_-2px_0_var(--color-workbench-selection-light)] data-[state=selected]:[&>td:last-child]:shadow-[inset_-2px_0_0_var(--color-workbench-selection-light),inset_0_2px_0_var(--color-workbench-selection-light),inset_0_-2px_0_var(--color-workbench-selection-light)]",
         className
       )}
       {...props}
@@ -67,7 +83,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "text-foreground h-10 px-2 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "border-workbench-divider text-label text-workbench-muted-text border-b px-2 text-left align-middle leading-[18px] font-semibold whitespace-nowrap first:pl-3 last:pr-3 [&:has([role=checkbox])]:px-0 [&>[role=checkbox]]:mx-auto",
         className
       )}
       {...props}
@@ -80,7 +96,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "border-workbench-divider border-b px-2 align-middle whitespace-nowrap first:pl-3 last:pr-3 [&:has([role=checkbox])]:px-0 [&>[role=checkbox]]:mx-auto",
         className
       )}
       {...props}
@@ -95,7 +111,10 @@ function TableCaption({
   return (
     <caption
       data-slot="table-caption"
-      className={cn("text-muted-foreground mt-4 text-sm", className)}
+      className={cn(
+        "text-label text-workbench-faint-text mt-7 leading-[18px]",
+        className
+      )}
       {...props}
     />
   );

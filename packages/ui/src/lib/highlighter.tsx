@@ -39,10 +39,9 @@ let highlighter: Promise<HighlighterCore> | undefined;
 
 function getHighlighter() {
   highlighter ??= createHighlighterCore({
-    themes: [
-      import("shiki/themes/github-light.mjs"),
-      import("shiki/themes/github-dark.mjs"),
-    ],
+    // Single dark theme (Paper: "no light theme"). Paper defines no syntax
+    // token colours yet, so github-dark stays until it does.
+    themes: [import("shiki/themes/github-dark.mjs")],
     langs: [],
     engine: createJavaScriptRegexEngine({ forgiving: true }),
   });
@@ -86,7 +85,7 @@ export async function loadHighlighter(language: string) {
       const tokenize = (text: string) =>
         shiki.codeToTokens(text, {
           lang,
-          themes: { light: "github-light", dark: "github-dark" },
+          themes: { dark: "github-dark" },
           defaultColor: false,
           grammarState: state,
         }).tokens;
@@ -104,7 +103,7 @@ export async function loadHighlighter(language: string) {
             <span
               key={index}
               style={token.htmlStyle as React.CSSProperties}
-              className="text-(--shiki-light) dark:text-(--shiki-dark)"
+              className="text-(--shiki-dark)"
             >
               {token.content}
             </span>

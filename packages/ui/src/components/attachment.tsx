@@ -1,53 +1,48 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
 import * as React from "react";
 
+import { cn } from "../lib/utils";
 import { Button } from "./button";
 
-const attachmentVariants = cva(
-  "group/attachment bg-card text-card-foreground focus-within:ring-ring/50 has-[>a,>button]:hover:bg-muted/50 data-[state=error]:border-destructive/30 relative flex w-fit max-w-full min-w-0 shrink-0 flex-wrap rounded-xl border transition-colors focus-within:ring-1 data-[state=idle]:border-dashed",
-  {
-    variants: {
-      size: {
-        default:
-          "gap-2 text-sm has-data-[slot=attachment-content]:px-2.5 has-data-[slot=attachment-content]:py-2 has-data-[slot=attachment-media]:p-2",
-        sm: "gap-2.5 text-xs has-data-[slot=attachment-content]:px-2 has-data-[slot=attachment-content]:py-1.5 has-data-[slot=attachment-media]:p-1.5",
-        xs: "gap-1.5 rounded-lg text-xs has-data-[slot=attachment-content]:px-1.5 has-data-[slot=attachment-content]:py-1 has-data-[slot=attachment-media]:p-1",
-      },
-      orientation: {
-        horizontal: "min-w-40 items-center",
-        vertical: "w-24 flex-col has-data-[slot=attachment-content]:w-30",
-      },
-    },
-  }
-);
-
+/*
+ * Paper: Components · Editor + import › Card · Attachment rows. One 52px row
+ * per pending file in the Import Inbox: name (220), type · size (130), flat
+ * state tag (140), plain-language message (grows) and an 80px action slot.
+ * Data panel on #232323 with a 1px #404040 ring and #404040 dividers. A
+ * failed row is #333333 with a 2px #FF3B6B inset outline; Retry is its only
+ * action.
+ *
+ * State mapping (shadcn → Paper): idle → Idle, uploading → Importing,
+ * processing → Processing, error → Failed, done → Added.
+ */
 function Attachment({
   className,
   state = "done",
-  size = "default",
-  orientation = "horizontal",
   ...props
-}: React.ComponentProps<"div"> &
-  VariantProps<typeof attachmentVariants> & {
-    state?: "idle" | "uploading" | "processing" | "error" | "done";
-  }) {
+}: React.ComponentProps<"div"> & {
+  state?: "idle" | "uploading" | "processing" | "error" | "done";
+}) {
   return (
     <div
       data-slot="attachment"
       data-state={state}
-      data-size={size}
-      data-orientation={orientation}
-      className={cn(attachmentVariants({ size, orientation }), className)}
+      className={cn(
+        "group/attachment data-[state=error]:bg-workbench-panel first:rounded-t-card last:rounded-b-card relative flex min-h-[52px] w-full min-w-0 shrink-0 items-center gap-4 px-4 py-1 data-[state=error]:shadow-[inset_0_0_0_2px_var(--color-workbench-danger)]",
+        className
+      )}
       {...props}
     />
   );
 }
 
+/*
+ * Paper draws no media slot in attachment rows; only layout is kept so
+ * existing compositions still render.
+ */
 const attachmentMediaVariants = cva(
-  "bg-muted text-foreground group-data-[state=error]/attachment:bg-destructive/10 group-data-[state=error]/attachment:text-destructive relative flex aspect-square w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg group-data-[orientation=vertical]/attachment:w-full group-data-[size=sm]/attachment:w-8 group-data-[size=xs]/attachment:w-7 group-data-[size=xs]/attachment:rounded-md group-data-[orientation=vertical]/attachment:*:data-[slot=spinner]:size-6! [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 group-data-[orientation=vertical]/attachment:[&_svg:not([class*='size-'])]:size-6 group-data-[size=xs]/attachment:[&_svg:not([class*='size-'])]:size-3.5",
+  "relative flex aspect-square w-10 shrink-0 items-center justify-center overflow-hidden [&_svg]:pointer-events-none",
   {
     variants: {
       variant: {
@@ -77,6 +72,7 @@ function AttachmentMedia({
   );
 }
 
+/* Holds the FILE and TYPE · SIZE columns with the row's 16px column gap. */
 function AttachmentContent({
   className,
   ...props
@@ -84,15 +80,13 @@ function AttachmentContent({
   return (
     <div
       data-slot="attachment-content"
-      className={cn(
-        "max-w-full min-w-0 flex-1 leading-tight group-data-[orientation=vertical]/attachment:px-1",
-        className
-      )}
+      className={cn("flex min-w-0 shrink-0 items-center gap-4", className)}
       {...props}
     />
   );
 }
 
+/* Paper FILE column: 220px, Mitr 15/20 600, #F2F2F2. */
 function AttachmentTitle({
   className,
   ...props
@@ -101,7 +95,7 @@ function AttachmentTitle({
     <span
       data-slot="attachment-title"
       className={cn(
-        "group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer block max-w-full min-w-0 truncate font-medium",
+        "text-body text-workbench-text block w-[220px] min-w-0 shrink-0 truncate font-sans leading-5 font-semibold",
         className
       )}
       {...props}
@@ -109,6 +103,7 @@ function AttachmentTitle({
   );
 }
 
+/* Paper TYPE · SIZE column: 130px, Atkinson Hyperlegible Mono 13/18, #C9C9C9. */
 function AttachmentDescription({
   className,
   ...props
@@ -117,8 +112,7 @@ function AttachmentDescription({
     <span
       data-slot="attachment-description"
       className={cn(
-        "text-muted-foreground group-data-[state=error]/attachment:text-destructive/80 mt-0.5 block min-w-0 truncate text-xs",
-        "max-w-full",
+        "text-label text-workbench-muted-text block w-[130px] min-w-0 shrink-0 truncate font-mono leading-[18px]",
         className
       )}
       {...props}
@@ -126,6 +120,62 @@ function AttachmentDescription({
   );
 }
 
+/*
+ * Paper STATE column: 140px slot holding a flat 24px tag, radius 4, the state
+ * colour at 14% as fill, a 14px glyph and Mitr 13/16 600 label. Idle uses Not
+ * Assessed #BCC0C7, Importing and Processing the teal processing colour,
+ * Failed #FF3B6B fill with #FF8FAB ink, Added the export-ready green.
+ */
+function AttachmentState({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"span">) {
+  return (
+    <span data-slot="attachment-state" className="flex w-[140px] shrink-0">
+      <span
+        className={cn(
+          "rounded-tag text-label inline-flex h-6 items-center gap-1.5 px-2 font-sans leading-4 font-semibold whitespace-nowrap [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+          "bg-status-export-ready/14 text-status-export-ready",
+          "group-data-[state=idle]/attachment:bg-status-not-assessed/14 group-data-[state=idle]/attachment:text-status-not-assessed",
+          "group-data-[state=uploading]/attachment:bg-status-processing/14 group-data-[state=uploading]/attachment:text-status-processing",
+          "group-data-[state=processing]/attachment:bg-status-processing/14 group-data-[state=processing]/attachment:text-status-processing",
+          "group-data-[state=error]/attachment:bg-workbench-danger/14 group-data-[state=error]/attachment:text-workbench-danger-soft",
+          className
+        )}
+        {...props}
+      >
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/*
+ * Paper MESSAGE column: grows, Mitr 14/20, #C9C9C9; #FF8FAB on a failed row.
+ * Children are laid out in a row with a 12px gap (Importing shows a progress
+ * bar and percentage here).
+ */
+function AttachmentMessage({
+  className,
+  ...props
+}: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="attachment-message"
+      className={cn(
+        "text-data text-workbench-muted-text group-data-[state=error]/attachment:text-workbench-danger-soft flex min-w-0 flex-1 items-center gap-3 font-sans leading-5",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
+/*
+ * Paper action slot: 80px, right-aligned; render it on every row so the
+ * columns stay aligned. Only a failed row carries an action (Retry).
+ */
 function AttachmentActions({
   className,
   ...props
@@ -134,7 +184,7 @@ function AttachmentActions({
     <div
       data-slot="attachment-actions"
       className={cn(
-        "relative z-20 flex shrink-0 items-center group-data-[orientation=vertical]/attachment:absolute group-data-[orientation=vertical]/attachment:top-3 group-data-[orientation=vertical]/attachment:right-3 group-data-[orientation=vertical]/attachment:gap-1",
+        "relative z-20 flex w-[80px] shrink-0 items-center justify-end",
         className
       )}
       {...props}
@@ -142,18 +192,25 @@ function AttachmentActions({
   );
 }
 
+/*
+ * Paper Retry: raised Utility face 36px (Button secondary · compact, label
+ * Mitr 14/18 600) inside a 44 × 44 hit area.
+ */
 function AttachmentAction({
   className,
   variant,
-  size = "icon-xs",
+  size = "compact",
   ...props
 }: React.ComponentProps<typeof Button>) {
   return (
     <Button
       data-slot="attachment-action"
-      variant={variant ?? "ghost"}
+      variant={variant ?? "secondary"}
       size={size}
-      className={cn(className)}
+      className={cn(
+        "text-action-compact relative mx-[3px] my-1 leading-[18px]",
+        className
+      )}
       {...props}
     />
   );
@@ -170,7 +227,10 @@ function AttachmentTrigger({
     props: mergeProps<"button">(
       {
         type: render ? type : (type ?? "button"),
-        className: cn("absolute inset-0 z-10 outline-none", className),
+        className: cn(
+          "focus-visible:ring-workbench-focus focus-visible:ring-offset-workbench-background absolute inset-0 z-10 outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+          className
+        ),
       },
       props
     ),
@@ -181,12 +241,13 @@ function AttachmentTrigger({
   });
 }
 
+/* Paper data panel: #232323, radius 8, 1px #404040 ring, #404040 dividers. */
 function AttachmentGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="attachment-group"
       className={cn(
-        "scroll-fade-x flex min-w-0 snap-x snap-mandatory scroll-px-1 scrollbar-none gap-3 overflow-x-auto overscroll-x-contain py-1 *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start",
+        "divide-workbench-divider rounded-card bg-workbench-background flex min-w-0 flex-col divide-y overflow-clip shadow-[0_0_0_1px_var(--color-workbench-border)]",
         className
       )}
       {...props}
@@ -201,6 +262,8 @@ export {
   AttachmentContent,
   AttachmentTitle,
   AttachmentDescription,
+  AttachmentState,
+  AttachmentMessage,
   AttachmentActions,
   AttachmentAction,
   AttachmentTrigger,

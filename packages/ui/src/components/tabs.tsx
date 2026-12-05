@@ -2,8 +2,23 @@
 
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { cn } from "../lib/utils";
+import { Button } from "./button";
+
+/*
+ * Paper: Components · Navigation + menus › Card · Tabs, plus Components ·
+ * Extra primitives › Card · Tabs counter / Tabs vertical / Scrollable tabs.
+ * Paper has two tab systems, named after the shadcn variants:
+ * - `line`: page tabs, the LOCATION recipe. #191919 strip; the current tab
+ *   is a flat #333333 face (radius 6, 700 label), no ring, bevel or
+ *   underline. Horizontal 36px triggers, or a 160px vertical column of 40px
+ *   triggers.
+ * - `default`: the view switcher for compact modes. Recessed #141414 well;
+ *   the active segment is the raised #EBEBEB nav chip.
+ */
 function Tabs({
   className,
   orientation = "horizontal",
@@ -12,9 +27,9 @@ function Tabs({
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
-      data-orientation={orientation}
+      orientation={orientation}
       className={cn(
-        "group/tabs flex gap-2 data-horizontal:flex-col",
+        "group/tabs flex gap-2 data-horizontal:flex-col data-[orientation=vertical]:gap-4",
         className
       )}
       {...props}
@@ -23,12 +38,13 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list text-muted-foreground inline-flex w-fit items-center justify-center rounded-lg p-[3px] group-data-horizontal/tabs:h-8 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
+  "group/tabs-list inline-flex w-fit items-center group-data-[orientation=vertical]/tabs:flex-col group-data-[orientation=vertical]/tabs:items-stretch",
   {
     variants: {
       variant: {
-        default: "bg-muted",
-        line: "gap-1 bg-transparent",
+        default:
+          "rounded-card border-pixel-edge bg-workbench-preview shadow-recessed gap-0.5 border p-0.5",
+        line: "bg-workbench-sidebar gap-1 group-data-[orientation=vertical]/tabs:w-40 group-data-[orientation=vertical]/tabs:shrink-0 group-data-[orientation=vertical]/tabs:gap-2 group-data-[orientation=vertical]/tabs:bg-transparent",
       },
     },
     defaultVariants: {
@@ -52,15 +68,25 @@ function TabsList({
   );
 }
 
+/*
+ * State selectors use plain attribute variants (`data-[active]`) so the
+ * active face outranks the variant's inactive text. Counts sit inside the
+ * trigger; style them with
+ * `group-data-active/tabs-trigger:` (see tabs.stories.tsx).
+ */
 function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
   return (
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
       className={cn(
-        "text-foreground/60 hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring dark:text-muted-foreground dark:hover:text-foreground relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 aria-disabled:pointer-events-none aria-disabled:opacity-50 group-data-[variant=default]/tabs-list:data-active:shadow-sm group-data-[variant=line]/tabs-list:data-active:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent dark:group-data-[variant=line]/tabs-list:data-active:border-transparent dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent",
-        "data-active:bg-background data-active:text-foreground dark:data-active:border-input dark:data-active:bg-input/30 dark:data-active:text-foreground",
-        "after:bg-foreground after:absolute after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100",
+        "group/tabs-trigger rounded-control text-data focus-visible:ring-workbench-focus focus-visible:ring-offset-workbench-background data-disabled:text-workbench-utility-disabled-text! relative inline-flex shrink-0 items-center gap-2 font-sans leading-5 font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-offset-2 data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        // line · horizontal: 36px trigger, #9E9E9E label; current is flat
+        // #333333 with a #F2F2F2 700 label.
+        "group-data-[variant=line]/tabs-list:text-workbench-label-text group-data-[variant=line]/tabs-list:data-[active]:bg-workbench-panel group-data-[variant=line]/tabs-list:data-[active]:text-workbench-text group-data-[variant=line]/tabs-list:h-9 group-data-[variant=line]/tabs-list:px-3 group-data-[variant=line]/tabs-list:data-[active]:font-bold",
+        // line · vertical: 40px trigger, 15/18 #C9C9C9 500 label.
+        "group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:text-action group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:text-workbench-muted-text group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-[active]:bg-workbench-nav-row-active group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-[active]:text-workbench-text group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:h-10 group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:px-4 group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:leading-[18px]",
+        // default (view switcher): 30px segment; active is the nav chip.
+        "group-data-[variant=default]/tabs-list:text-workbench-muted-text group-data-[variant=default]/tabs-list:data-[active]:bg-workbench-nav group-data-[variant=default]/tabs-list:data-[active]:text-workbench-nav-ink group-data-[variant=default]/tabs-list:data-[active]:shadow-raised-nav group-data-[variant=default]/tabs-list:h-[30px] group-data-[variant=default]/tabs-list:px-3 group-data-[variant=default]/tabs-list:data-[active]:pb-[3px] group-data-[variant=default]/tabs-list:data-[active]:font-bold",
         className
       )}
       {...props}
@@ -68,14 +94,142 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
   );
 }
 
+/*
+ * Paper · Scrollable tabs: clip the strip (no fade), scroll by one tab with
+ * the arrows and keep a newly selected tab in view. Base UI owns selection
+ * and keyboard navigation; only the DOM's scroll position is tracked here.
+ */
+function ScrollableTabsList({
+  className,
+  ...props
+}: Omit<TabsPrimitive.List.Props, "ref">) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: true });
+
+  const updateEdges = useCallback(() => {
+    const list = listRef.current;
+    if (!list) {
+      return;
+    }
+    setEdges({
+      start: list.scrollLeft <= 1,
+      end: list.scrollLeft >= list.scrollWidth - list.clientWidth - 1,
+    });
+  }, []);
+
+  const revealActive = useCallback(() => {
+    const list = listRef.current;
+    const active = list?.querySelector<HTMLElement>(
+      '[role="tab"][data-active]'
+    );
+    if (!list || !active) {
+      return;
+    }
+    const bounds = list.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < bounds.left) {
+      list.scrollLeft += tab.left - bounds.left;
+    } else if (tab.right > bounds.right) {
+      list.scrollLeft += tab.right - bounds.right;
+    }
+  }, []);
+
+  useEffect(() => {
+    const list = listRef.current;
+    const resize = new ResizeObserver(updateEdges);
+    const selection = new MutationObserver(() => {
+      revealActive();
+      updateEdges();
+    });
+    if (list) {
+      resize.observe(list);
+      selection.observe(list, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["data-active"],
+      });
+      revealActive();
+      updateEdges();
+    }
+    return () => {
+      resize.disconnect();
+      selection.disconnect();
+    };
+  }, [updateEdges, revealActive]);
+
+  function move(direction: -1 | 1) {
+    const list = listRef.current;
+    if (!list) {
+      return;
+    }
+    const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const bounds = list.getBoundingClientRect();
+    const first = tabs.findIndex(
+      (tab) => tab.getBoundingClientRect().right > bounds.left + 1
+    );
+    const target =
+      tabs[Math.max(0, Math.min(tabs.length - 1, first + direction))];
+    if (target !== undefined) {
+      list.scrollLeft += target.getBoundingClientRect().left - bounds.left;
+    }
+    updateEdges();
+  }
+
+  const arrowClass =
+    "rounded-control size-8 [&_svg:not([class*='size-'])]:size-4";
+  return (
+    <div className={cn("flex min-w-0 items-center gap-2", className)}>
+      <Button
+        variant="secondary"
+        size="icon"
+        aria-label="Previous tab"
+        disabled={edges.start}
+        className={arrowClass}
+        onClick={() => {
+          move(-1);
+        }}
+      >
+        <ChevronLeftIcon />
+      </Button>
+      <TabsList
+        {...props}
+        ref={listRef}
+        variant="line"
+        onScroll={updateEdges}
+        className="no-scrollbar min-w-0 flex-1 overflow-x-auto"
+      />
+      <Button
+        variant="secondary"
+        size="icon"
+        aria-label="Next tab"
+        disabled={edges.end}
+        className={arrowClass}
+        onClick={() => {
+          move(1);
+        }}
+      >
+        <ChevronRightIcon />
+      </Button>
+    </div>
+  );
+}
+
 function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
     <TabsPrimitive.Panel
       data-slot="tabs-content"
-      className={cn("flex-1 text-sm outline-none", className)}
+      className={cn("flex-1 outline-none", className)}
       {...props}
     />
   );
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants };
+export {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+  ScrollableTabsList,
+  tabsListVariants,
+};

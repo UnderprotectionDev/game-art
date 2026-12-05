@@ -1,8 +1,15 @@
-import { cn } from "cn";
 import { OTPInput, OTPInputContext } from "input-otp";
 import { MinusIcon } from "lucide-react";
 import * as React from "react";
 
+import { cn } from "../lib/utils";
+
+/*
+ * Paper: Components · Forms + inputs › Card · Input OTP (parked, out of
+ * MVP). Separate 40 × 44 recessed slots (Input well, radius 8) with 12px
+ * gaps inside a group and a 16px minus separator lane 14px from each group.
+ * Active slots take the focus ring; invalid slots the danger ring.
+ */
 function InputOTP({
   className,
   containerClassName,
@@ -14,7 +21,7 @@ function InputOTP({
     <OTPInput
       data-slot="input-otp"
       containerClassName={cn(
-        "cn-input-otp flex items-center has-disabled:opacity-50",
+        "cn-input-otp group/input-otp flex items-center gap-[14px]",
         containerClassName
       )}
       spellCheck={false}
@@ -28,10 +35,7 @@ function InputOTPGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="input-otp-group"
-      className={cn(
-        "has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40 flex items-center rounded-lg has-aria-invalid:ring-3",
-        className
-      )}
+      className={cn("flex items-center gap-3", className)}
       {...props}
     />
   );
@@ -52,7 +56,7 @@ function InputOTPSlot({
       data-slot="input-otp-slot"
       data-active={isActive}
       className={cn(
-        "border-input aria-invalid:border-destructive data-[active=true]:border-ring data-[active=true]:ring-ring/50 data-[active=true]:aria-invalid:border-destructive data-[active=true]:aria-invalid:ring-destructive/20 dark:bg-input/30 dark:data-[active=true]:aria-invalid:ring-destructive/40 relative flex size-8 items-center justify-center border-y border-r text-sm transition-all outline-none first:rounded-l-lg first:border-l last:rounded-r-lg data-[active=true]:z-10 data-[active=true]:ring-3",
+        "rounded-card border-workbench-well-edge bg-workbench-preview text-subhead text-workbench-text shadow-well aria-invalid:ring-workbench-danger aria-invalid:ring-offset-workbench-background data-[active=true]:ring-workbench-focus data-[active=true]:ring-offset-workbench-background data-[active=true]:aria-invalid:ring-workbench-danger group-has-disabled/input-otp:border-workbench-disabled-edge group-has-disabled/input-otp:bg-workbench-disabled group-has-disabled/input-otp:text-workbench-utility-disabled-text relative flex h-11 w-10 shrink-0 items-center justify-center border font-mono leading-5 outline-none group-has-disabled/input-otp:shadow-none aria-invalid:ring-2 aria-invalid:ring-offset-2 data-[active=true]:z-10 data-[active=true]:ring-2 data-[active=true]:ring-offset-2",
         className
       )}
       {...props}
@@ -60,7 +64,7 @@ function InputOTPSlot({
       {char}
       {hasFakeCaret && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="animate-caret-blink bg-foreground h-4 w-px duration-1000" />
+          <div className="animate-caret-blink bg-workbench-text h-[18px] w-px duration-1000" />
         </div>
       )}
     </div>
@@ -71,7 +75,7 @@ function InputOTPSeparator({ ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="input-otp-separator"
-      className="flex items-center [&_svg:not([class*='size-'])]:size-4"
+      className="text-workbench-faint-text flex items-center [&_svg:not([class*='size-'])]:size-4"
       role="separator"
       {...props}
     >

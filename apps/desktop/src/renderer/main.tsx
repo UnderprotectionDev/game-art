@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
+import { JobQueue } from "./features/jobs/ui/job-queue";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
@@ -19,6 +20,32 @@ import { chooseCodexExecutable, chooseProjectFolder } from "./ipc/system";
 import "@gameartcraft/ui/styles.css";
 
 const queryClient = new QueryClient();
+
+function ProjectJobs({ orpc }: { orpc: CoreQueryUtils }) {
+  const project = useQuery(
+    orpc.projects.current.queryOptions({ retry: false, networkMode: "always" })
+  );
+  const diagnosis = useQuery(
+    orpc.codex.currentDiagnosis.queryOptions({
+      retry: false,
+      networkMode: "always",
+      refetchInterval: 500,
+    })
+  );
+  const result = diagnosis.data;
+  const canGenerate =
+    result?.status === "chatgptSession" &&
+    result.imageGenerationCapability === true &&
+    result.imageToolStatus !== "unavailable";
+  return project.data ? (
+    <JobQueue
+      key={project.data.id}
+      jobs={orpc.jobs}
+      projectId={project.data.id}
+      canGenerate={canGenerate}
+    />
+  ) : null;
+}
 
 function App() {
   const [orpc, setOrpc] = useState<CoreQueryUtils>();
@@ -82,6 +109,7 @@ function App() {
             chooseExecutable={chooseCodexExecutable}
           />
         )}
+        {orpc && <ProjectJobs orpc={orpc} />}
       </div>
     </main>
   );

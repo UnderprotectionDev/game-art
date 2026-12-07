@@ -4,29 +4,28 @@ import path from "node:path";
 import {
   codexDiagnosisSchema,
   codexLoginStatusSchema,
+  jobResultSchema,
+  jobListResultSchema,
+  usageLimitResultSchema,
   projectResultSchema,
+  projectCloseResultSchema,
   projectSchema,
+} from "@gameartcraft/contracts";
+import type {
+  StartJob,
+  CandidatePreviewInput,
+  CancelJobInput,
+  RetrySlot,
 } from "@gameartcraft/contracts";
 
 const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
   typeof value === "function";
 
-function hasProjectMethods(addon: object): addon is {
-  createProject: (...args: unknown[]) => unknown;
-  currentProject: (...args: unknown[]) => unknown;
-  openProject: (...args: unknown[]) => unknown;
-  closeProject: (...args: unknown[]) => unknown;
-} {
-  return (
-    "createProject" in addon &&
-    isCallable(addon.createProject) &&
-    "currentProject" in addon &&
-    isCallable(addon.currentProject) &&
-    "openProject" in addon &&
-    isCallable(addon.openProject) &&
-    "closeProject" in addon &&
-    isCallable(addon.closeProject)
-  );
+function hasMethods<const Name extends string>(
+  addon: object,
+  names: readonly Name[]
+): addon is Record<Name, (...args: unknown[]) => unknown> {
+  return names.every((name) => isCallable(Reflect.get(addon, name)));
 }
 
 const decode = (value: unknown): unknown => {
@@ -54,19 +53,29 @@ export const loadCore = (directory: string, logs: string) => {
   if (
     typeof addon !== "object" ||
     addon === null ||
-    !("initializeLogging" in addon) ||
-    !isCallable(addon.initializeLogging) ||
-    !("coreVersion" in addon) ||
-    !isCallable(addon.coreVersion) ||
-    !("diagnoseCodex" in addon) ||
-    !isCallable(addon.diagnoseCodex) ||
-    !("startCodexLogin" in addon) ||
-    !isCallable(addon.startCodexLogin) ||
-    !("codexLoginStatus" in addon) ||
-    !isCallable(addon.codexLoginStatus) ||
-    !("cancelCodexLogin" in addon) ||
-    !isCallable(addon.cancelCodexLogin) ||
-    !hasProjectMethods(addon)
+    !hasMethods(addon, [
+      "initializeLogging",
+      "coreVersion",
+      "diagnoseCodex",
+      "startCodexLogin",
+      "codexLoginStatus",
+      "cancelCodexLogin",
+      "currentCodexDiagnosis",
+      "clearCodexDiagnosis",
+      "candidatePreview",
+      "cancelGenerationJob",
+      "generationUsageLimit",
+      "recheckGenerationUsageLimit",
+      "continueGenerationAfterLimit",
+      "initializeJobs",
+      "startGenerationJob",
+      "retryGenerationSlot",
+      "listGenerationJobs",
+      "createProject",
+      "currentProject",
+      "openProject",
+      "closeProject",
+    ])
   ) {
     throw new Error("Invalid core addon");
   }
@@ -76,8 +85,19 @@ export const loadCore = (directory: string, logs: string) => {
     // Local work remains usable when the diagnostic directory is unavailable.
     console.warn("Core logging unavailable");
   }
+  addon.initializeJobs(path.join(path.dirname(logs), "jobs.sqlite3"));
   const {
+    generationUsageLimit,
+    recheckGenerationUsageLimit,
+    continueGenerationAfterLimit,
     coreVersion,
+    startGenerationJob,
+    retryGenerationSlot,
+    candidatePreview,
+    cancelGenerationJob,
+    listGenerationJobs,
+    currentCodexDiagnosis,
+    clearCodexDiagnosis,
     diagnoseCodex,
     startCodexLogin,
     codexLoginStatus,
@@ -95,6 +115,57 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async cancelJob(input: CancelJobInput) {
+      return jobResultSchema.parse(
+        decode(await cancelGenerationJob(input.projectId, input.jobId))
+      );
+    },
+    async usageLimit() {
+      return usageLimitResultSchema.parse(decode(await generationUsageLimit()));
+    },
+    async recheckUsageLimit() {
+      return usageLimitResultSchema.parse(
+        decode(await recheckGenerationUsageLimit())
+      );
+    },
+    async continueAfterLimit(projectId: string) {
+      return usageLimitResultSchema.parse(
+        decode(await continueGenerationAfterLimit(projectId))
+      );
+    },
+    async previewCandidate(input: CandidatePreviewInput) {
+      const bytes = await candidatePreview(
+        input.projectId,
+        input.jobId,
+        input.resultId
+      );
+      return Buffer.isBuffer(bytes)
+        ? `data:image/png;base64,${bytes.toString("base64")}`
+        : null;
+    },
+    async startJob(input: StartJob) {
+      return jobResultSchema.parse(
+        decode(await startGenerationJob(JSON.stringify(input)))
+      );
+    },
+    async retrySlot(input: RetrySlot) {
+      return jobResultSchema.parse(
+        decode(await retryGenerationSlot(JSON.stringify(input)))
+      );
+    },
+    async listJobs(projectId: string) {
+      return jobListResultSchema.parse(
+        decode(await listGenerationJobs(projectId))
+      );
+    },
+    currentDiagnosis() {
+      return codexDiagnosisSchema
+        .nullable()
+        .parse(decode(currentCodexDiagnosis()));
+    },
+    clearDiagnosis() {
+      clearCodexDiagnosis();
+    },
     async createProject(folder: string, name: string) {
       return projectResultSchema.parse(
         decode(await createProject(folder, name))
@@ -104,8 +175,7 @@ export const loadCore = (directory: string, logs: string) => {
       return projectResultSchema.parse(decode(await openProject(folder)));
     },
     async closeProject() {
-      await closeProject();
-      return null;
+      return projectCloseResultSchema.parse(decode(await closeProject()));
     },
     async currentProject() {
       return projectSchema.nullable().parse(decode(await currentProject()));

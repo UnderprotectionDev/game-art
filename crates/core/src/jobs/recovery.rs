@@ -1,0 +1,76 @@
+//! Reconcile device-local intent with portable, verified artifact records.
+use super::*;
+use crate::storage::project_files;
+
+pub(super) fn cancel_waiting(job: &mut GenerationJob) {
+    for slot in &mut job.slots {
+        if slot.attempts.is_empty() {
+            slot.cancelled_before_submission = true;
+        }
+    }
+}
+
+pub(super) fn reconcile(
+    journal: &JobJournal,
+    project: &Project,
+    cancel_unsubmitted: bool,
+) -> Result<(), JobError> {
+    for mut job in journal.list(project)? {
+        let before = job.clone();
+        reconcile_job(&mut job, project, cancel_unsubmitted)?;
+        if before != job {
+            journal.save(project, &job)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn reconcile_job(
+    job: &mut GenerationJob,
+    project: &Project,
+    cancel_unsubmitted: bool,
+) -> Result<(), JobError> {
+    let before = job.clone();
+    for slot in &mut job.slots {
+        for attempt in &mut slot.attempts {
+            let recovered =
+                project_files::recover_candidate(&project.folder, job.id, slot.id, attempt)
+                    .map_err(|_| JobError::ArtifactUnavailable)?;
+            let recorded_terminal = recovered.as_ref().and_then(|(_, terminal)| *terminal);
+            if let Some((candidate, terminal)) = recovered {
+                attempt.candidate = Some(candidate);
+                attempt.terminal = attempt.terminal.or(terminal);
+            } else if attempt.candidate.is_some() {
+                // Missing evidence may be a transient storage failure. Retain the
+                // candidate identity and refuse reconciliation until it is readable.
+                return Err(JobError::ArtifactUnavailable);
+            }
+            if attempt.terminal.is_none() {
+                attempt.terminal = Some(TerminalOutcome::Unknown);
+            }
+            if let Some(candidate) = &attempt.candidate
+                && recorded_terminal != attempt.terminal
+            {
+                project_files::finish_candidate(
+                    &project.folder,
+                    candidate,
+                    attempt.id,
+                    attempt.terminal.unwrap(),
+                )
+                .map_err(|_| JobError::ArtifactUnavailable)?;
+            }
+            if before
+                .slots
+                .iter()
+                .flat_map(|s| &s.attempts)
+                .any(|a| a.id == attempt.id && a != attempt)
+            {
+                tracing::info!(job_id = %job.id, slot_id = %slot.id, attempt_id = %attempt.id, terminal = ?attempt.terminal, "Generation Attempt reconciled");
+            }
+        }
+    }
+    if cancel_unsubmitted {
+        cancel_waiting(job);
+    }
+    Ok(())
+}

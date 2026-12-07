@@ -5,6 +5,7 @@ import {
   codexDiagnosisSchema,
   codexLoginStatusSchema,
 } from "./ai-connection/codex";
+import { jobsContract } from "./jobs/job";
 import { projectsContract } from "./projects/project";
 
 export {
@@ -19,8 +20,40 @@ export {
   projectErrorSchema,
   projectErrors,
   projectResultSchema,
+  projectCloseResultSchema,
+  workerShutdownResultSchema,
 } from "./projects/project";
-export type { Project, ProjectResult } from "./projects/project";
+export type {
+  Project,
+  ProjectResult,
+  ProjectCloseResult,
+  WorkerShutdownResult,
+} from "./projects/project";
+
+export {
+  jobErrors,
+  jobErrorSchema,
+  jobSchema,
+  jobResultSchema,
+  jobListResultSchema,
+  startJobInputSchema,
+  cancelJobInputSchema,
+  usageLimitResultSchema,
+  retrySlotInputSchema,
+} from "./jobs/job";
+export type {
+  GenerationJob,
+  StartJob,
+  RetrySlot,
+  JobResult,
+  JobListResult,
+  CandidatePreviewInput,
+  CancelJobInput,
+  UsageLimitResult,
+} from "./jobs/job";
+
+export { usageLimitSchema } from "./jobs/usage-limit";
+export type { UsageLimit } from "./jobs/usage-limit";
 
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
@@ -32,8 +65,10 @@ export type Version = z.infer<typeof versionSchema>;
 export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
+  jobs: jobsContract,
   codex: {
     diagnose: oc.output(codexDiagnosisSchema),
+    currentDiagnosis: oc.output(codexDiagnosisSchema.nullable()),
     // The utility worker cancels the attempt when Main cannot open the browser.
     startLogin: oc
       .errors({

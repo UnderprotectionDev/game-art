@@ -9,7 +9,10 @@ function routerWith(
   return createRouter(
     "0.0.0",
     () => "0.0.0",
-    vi.fn(),
+    {
+      diagnose: vi.fn<Parameters<typeof createRouter>[2]["diagnose"]>(),
+      current: () => null,
+    },
     {
       start: async () => await Promise.resolve(started),
       status: () => "idle",
@@ -19,7 +22,19 @@ function routerWith(
       create: vi.fn<Parameters<typeof createRouter>[4]["create"]>(),
       current: async () => await Promise.resolve(null),
       open: vi.fn<Parameters<typeof createRouter>[4]["open"]>(),
-      close: async () => await Promise.resolve(null),
+      close: async () => await Promise.resolve({ Ok: null }),
+    },
+    {
+      usageLimit: vi.fn<Parameters<typeof createRouter>[5]["usageLimit"]>(),
+      recheckUsageLimit:
+        vi.fn<Parameters<typeof createRouter>[5]["recheckUsageLimit"]>(),
+      continueAfterLimit:
+        vi.fn<Parameters<typeof createRouter>[5]["continueAfterLimit"]>(),
+      start: vi.fn<Parameters<typeof createRouter>[5]["start"]>(),
+      cancel: vi.fn<Parameters<typeof createRouter>[5]["cancel"]>(),
+      retry: vi.fn<Parameters<typeof createRouter>[5]["retry"]>(),
+      preview: vi.fn<Parameters<typeof createRouter>[5]["preview"]>(),
+      list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
     }
   );
 }

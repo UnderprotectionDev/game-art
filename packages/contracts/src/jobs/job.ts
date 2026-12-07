@@ -1,0 +1,166 @@
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+import { usageLimitSchema } from "./usage-limit";
+
+export const startJobInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  requestId: z.uuid(),
+  prompt: z.string().trim().min(1).max(8192),
+  candidateCount: z.number().int().min(1).max(4),
+});
+
+export const retrySlotInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+  slotId: z.uuid(),
+  attemptId: z.uuid(),
+});
+export type RetrySlot = z.infer<typeof retrySlotInputSchema>;
+
+const candidateSchema = z.strictObject({
+  resultId: z.uuid(),
+  sourceId: z.uuid(),
+  imagePath: z.string().min(1),
+  recordPath: z.string().min(1),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  hasAlpha: z.boolean(),
+});
+const terminalOutcomeSchema = z.enum([
+  "completed",
+  "failed",
+  "toolUnavailable",
+  "unknown",
+  "interrupted",
+  "cancelled",
+  "timeout",
+  "usageLimit",
+]);
+const attemptSchema = z.strictObject({
+  id: z.uuid(),
+  threadId: z.string().nullable(),
+  turnId: z.string().nullable(),
+  toolId: z.string().nullable(),
+  candidate: candidateSchema.nullable(),
+  terminal: terminalOutcomeSchema.nullable(),
+  artifactInvalid: z.boolean(),
+  cleanupReason: z.enum(["cancellation", "timeout"]).nullable(),
+});
+const slotSchema = z.strictObject({
+  id: z.uuid(),
+  ordinal: z.number().int().positive(),
+  status: z.enum([
+    "waiting",
+    "running",
+    "candidateAwaitingTurn",
+    "succeeded",
+    "candidateTurnIncomplete",
+    "failed",
+    "unknown",
+    "cancelled",
+  ]),
+  retryEligible: z.boolean(),
+  attempts: z.array(attemptSchema),
+});
+export const jobSchema = z.strictObject({
+  id: z.uuid(),
+  request: startJobInputSchema,
+  slots: z.array(slotSchema),
+  verifiedCount: z.number().int().nonnegative(),
+  succeededCount: z.number().int().nonnegative(),
+  canCancel: z.boolean(),
+  cancelRequested: z.boolean(),
+  persistenceFailure: z
+    .strictObject({
+      error: z.enum(["JOURNAL_UNAVAILABLE", "ARTIFACT_UNAVAILABLE"]),
+      slotId: z.uuid().nullable(),
+      attemptId: z.uuid().nullable(),
+    })
+    .nullable(),
+});
+export type GenerationJob = z.infer<typeof jobSchema>;
+export type StartJob = z.infer<typeof startJobInputSchema>;
+
+export const jobErrors = {
+  RETRY_NOT_ELIGIBLE: {
+    message: "Only the current eligible terminal attempt can be retried.",
+  },
+  PROJECT_REQUIRED: { message: "Open a project with write ownership first." },
+  INVALID_REQUEST: { message: "Enter a valid generation request." },
+  JOURNAL_UNAVAILABLE: {
+    message:
+      "Generation job journal unavailable. Reopen the project and retry.",
+  },
+  ARTIFACT_UNAVAILABLE: {
+    message: "Could not persist the generation artifact.",
+  },
+  USAGE_LIMIT_REACHED: {
+    message: "Usage limit reached. Recheck and confirm continuation.",
+  },
+  RATE_LIMIT_UNAVAILABLE: {
+    message: "Could not verify the usage limit. Recheck later.",
+  },
+  PROVIDER_UNAVAILABLE: {
+    message: "Image generation unavailable. Recheck the AI Connection.",
+  },
+};
+export const jobErrorSchema = z.enum([
+  "PROJECT_REQUIRED",
+  "RETRY_NOT_ELIGIBLE",
+  "INVALID_REQUEST",
+  "JOURNAL_UNAVAILABLE",
+  "ARTIFACT_UNAVAILABLE",
+  "PROVIDER_UNAVAILABLE",
+  "USAGE_LIMIT_REACHED",
+  "RATE_LIMIT_UNAVAILABLE",
+]);
+export const jobResultSchema = z.union([
+  z.strictObject({ Ok: jobSchema }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+export const jobListResultSchema = z.union([
+  z.strictObject({ Ok: z.array(jobSchema) }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+
+export const usageLimitResultSchema = z.union([
+  z.strictObject({ Ok: usageLimitSchema }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+export type UsageLimitResult = z.infer<typeof usageLimitResultSchema>;
+
+export type JobResult = z.infer<typeof jobResultSchema>;
+export type JobListResult = z.infer<typeof jobListResultSchema>;
+
+const candidatePreviewInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+  resultId: z.uuid(),
+});
+export type CandidatePreviewInput = z.infer<typeof candidatePreviewInputSchema>;
+export const cancelJobInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+});
+export type CancelJobInput = z.infer<typeof cancelJobInputSchema>;
+export const jobsContract = {
+  cancel: oc.errors(jobErrors).input(cancelJobInputSchema).output(jobSchema),
+  usageLimit: oc.errors(jobErrors).output(usageLimitSchema),
+  recheckUsageLimit: oc.errors(jobErrors).output(usageLimitSchema),
+  continueAfterLimit: oc
+    .errors(jobErrors)
+    .input(z.strictObject({ projectId: z.uuid() }))
+    .output(usageLimitSchema),
+  preview: oc
+    .errors(jobErrors)
+    .input(candidatePreviewInputSchema)
+    .output(z.string().startsWith("data:image/png;base64,")),
+  start: oc.errors(jobErrors).input(startJobInputSchema).output(jobSchema),
+  retry: oc.errors(jobErrors).input(retrySlotInputSchema).output(jobSchema),
+  list: oc
+    .errors(jobErrors)
+    .input(z.strictObject({ projectId: z.uuid() }))
+    .output(z.array(jobSchema)),
+};

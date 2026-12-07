@@ -3,6 +3,14 @@ import type {
   CodexLoginStatus,
   Project,
   ProjectResult,
+  ProjectCloseResult,
+  StartJob,
+  RetrySlot,
+  JobResult,
+  JobListResult,
+  CandidatePreviewInput,
+  UsageLimitResult,
+  CancelJobInput,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
@@ -10,7 +18,10 @@ import { implement } from "@orpc/server";
 export function createRouter(
   appVersion: string,
   coreVersion: () => string,
-  diagnoseCodex: () => Promise<CodexDiagnosis>,
+  connection: {
+    diagnose: () => Promise<CodexDiagnosis>;
+    current: () => CodexDiagnosis | null;
+  },
   login: {
     start: () => Promise<
       | { browserOpened: true; status: CodexLoginStatus }
@@ -23,11 +34,83 @@ export function createRouter(
     create: (name: string) => Promise<ProjectResult>;
     current: () => Promise<Project | null>;
     open: () => Promise<ProjectResult>;
-    close: () => Promise<null>;
+    close: () => Promise<ProjectCloseResult>;
+  },
+  jobs: {
+    cancel: (input: CancelJobInput) => Promise<JobResult>;
+    usageLimit: () => Promise<UsageLimitResult>;
+    recheckUsageLimit: () => Promise<UsageLimitResult>;
+    continueAfterLimit: (projectId: string) => Promise<UsageLimitResult>;
+    preview: (input: CandidatePreviewInput) => Promise<string | null>;
+    start: (input: StartJob) => Promise<JobResult>;
+    retry: (input: RetrySlot) => Promise<JobResult>;
+    list: (projectId: string) => Promise<JobListResult>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    jobs: {
+      cancel: os.jobs.cancel.handler(async ({ input, errors }) => {
+        const result = await jobs.cancel(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      usageLimit: os.jobs.usageLimit.handler(async ({ errors }) => {
+        const result = await jobs.usageLimit();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      recheckUsageLimit: os.jobs.recheckUsageLimit.handler(
+        async ({ errors }) => {
+          const result = await jobs.recheckUsageLimit();
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      continueAfterLimit: os.jobs.continueAfterLimit.handler(
+        async ({ input, errors }) => {
+          const result = await jobs.continueAfterLimit(input.projectId);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      preview: os.jobs.preview.handler(async ({ input, errors }) => {
+        const preview = await jobs.preview(input);
+        if (preview === null) {
+          throw errors.ARTIFACT_UNAVAILABLE();
+        }
+        return preview;
+      }),
+      start: os.jobs.start.handler(async ({ input, errors }) => {
+        const result = await jobs.start(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      retry: os.jobs.retry.handler(async ({ input, errors }) => {
+        const result = await jobs.retry(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      list: os.jobs.list.handler(async ({ input, errors }) => {
+        const result = await jobs.list(input.projectId);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
     projects: {
       current: os.projects.current.handler(projects.current),
       open: os.projects.open.handler(async ({ errors }) => {
@@ -37,7 +120,13 @@ export function createRouter(
         }
         return result.Ok;
       }),
-      close: os.projects.close.handler(projects.close),
+      close: os.projects.close.handler(async ({ errors }) => {
+        const result = await projects.close();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       create: os.projects.create.handler(async ({ input, errors }) => {
         const result = await projects.create(input.name);
         if ("Err" in result) {
@@ -47,7 +136,8 @@ export function createRouter(
       }),
     },
     codex: {
-      diagnose: os.codex.diagnose.handler(diagnoseCodex),
+      diagnose: os.codex.diagnose.handler(connection.diagnose),
+      currentDiagnosis: os.codex.currentDiagnosis.handler(connection.current),
       startLogin: os.codex.startLogin.handler(async ({ errors }) => {
         const started = await login.start();
         if (!started.browserOpened) {

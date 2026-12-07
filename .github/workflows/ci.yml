@@ -22,6 +22,7 @@ jobs:
       pull-requests: read
     outputs:
       package: ${{ steps.filter.outputs.package }}
+      job-recovery: ${{ steps.filter.outputs.job-recovery }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +31,15 @@ jobs:
         id: filter
         with:
           filters: |
+            job-recovery:
+              - 'apps/desktop/src/worker/**'
+              - 'apps/desktop/src/main/workers/**'
+              - 'apps/desktop/src/main/index.ts'
+              - 'crates/**'
+              - 'Cargo.*'
+              - 'packages/contracts/**'
+              - 'rust-toolchain.toml'
+              - '.github/workflows/**'
             package:
               - 'apps/desktop/**'
               - 'crates/**'
@@ -204,8 +214,19 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # Version 1 is the first persisted project format; no older format exists yet.
-      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract --test project_reopen
+      # Project JSON remains v1; job-contract tests also exercise the v1 → v2 journal migration.
+      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract --test project_reopen --test job_contract
+  job-recovery:
+    needs: changes
+    if: needs.changes.outputs.job-recovery == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test -p gameartcraft-core --locked --test generation_jobs --test codex_generation --test job_contract --test job_recovery --test usage_limits
   coverage-report:
     needs: coverage
     runs-on: ubuntu-latest
@@ -226,6 +247,7 @@ jobs:
         coverage,
         coverage-report,
         migrations,
+        job-recovery,
       ]
     runs-on: ubuntu-latest
     steps:
@@ -239,6 +261,8 @@ jobs:
           COVERAGE: ${{ needs.coverage.result }}
           COVERAGE_REPORT: ${{ needs.coverage-report.result }}
           MIGRATIONS: ${{ needs.migrations.result }}
+          JOB_RECOVERY: ${{ needs.job-recovery.result }}
+          RECOVERY_CHANGED: ${{ needs.changes.outputs.job-recovery }}
           EVENT: ${{ github.event_name }}
           FORCE_PACKAGE: ${{ inputs.force_package_smoke }}
         run: |
@@ -249,6 +273,11 @@ jobs:
           test "$COVERAGE" = success
           test "$COVERAGE_REPORT" = success
           test "$MIGRATIONS" = success
+          if [ "$RECOVERY_CHANGED" = true ] || [ "$EVENT" = workflow_dispatch ] || [ "$FORCE_PACKAGE" = true ]; then
+            test "$JOB_RECOVERY" = success
+          else
+            test "$JOB_RECOVERY" = skipped || test "$JOB_RECOVERY" = success
+          fi
           if [ "$PACKAGE_CHANGED" = true ] || [ "$EVENT" = workflow_dispatch ] || [ "$FORCE_PACKAGE" = true ]; then
             test "$PACKAGE" = success
           else

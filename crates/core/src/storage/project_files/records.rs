@@ -1,12 +1,15 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
-use crate::projects::{GenerationRecordEntry, ProjectError};
+use crate::{
+    jobs::{AttemptRequest, Candidate, GenerationAttempt, TerminalOutcome},
+    projects::{GenerationRecordEntry, ProjectError},
+};
 use image::{ImageDecoder, Limits, codecs::png::PngDecoder};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
-    io::Cursor,
+    io::{Cursor, Write},
     path::{Component, Path, PathBuf},
 };
 use uuid::Uuid;
@@ -139,14 +142,18 @@ fn read_png(
 ) -> Result<(), ProjectError> {
     let path = project_file(folder, relative)?;
     let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
-    if Sha256::digest(&bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>()
-        != hash
-    {
+    let (width, height, has_alpha, actual_hash) = inspect_png(bytes)?;
+    if actual_hash != hash || expected.is_some_and(|value| value != (width, height, has_alpha)) {
         return Err(ProjectError::RecordInvalid);
     }
+    Ok(())
+}
+
+fn inspect_png(bytes: Vec<u8>) -> Result<(u32, u32, bool, String), ProjectError> {
+    let hash = Sha256::digest(&bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_PNG_DIMENSION);
     limits.max_image_height = Some(MAX_PNG_DIMENSION);
@@ -155,17 +162,16 @@ fn read_png(
     // reading image data, and bounds the underlying png decoder allocations.
     let decoder = PngDecoder::with_limits(Cursor::new(bytes), limits).map_err(record_error)?;
     let (width, height) = decoder.dimensions();
-    if expected
-        .is_some_and(|expected| expected != (width, height, decoder.color_type().has_alpha()))
-        || decoder.total_bytes() > MAX_PNG_OUTPUT_BYTES
-    {
+    let has_alpha = decoder.color_type().has_alpha();
+    if decoder.total_bytes() > MAX_PNG_OUTPUT_BYTES {
         return Err(ProjectError::RecordInvalid);
     }
     let size = usize::try_from(decoder.total_bytes()).map_err(record_error)?;
     let mut output = Vec::new();
     output.try_reserve_exact(size).map_err(record_error)?;
     output.resize(size, 0);
-    decoder.read_image(&mut output).map_err(record_error)
+    decoder.read_image(&mut output).map_err(record_error)?;
+    Ok((width, height, has_alpha, hash))
 }
 
 fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
@@ -259,4 +265,282 @@ pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, Proje
     }
     results.sort_by(|a, b| a.record_path.cmp(&b.record_path));
     Ok(results)
+}
+
+/// Publish a verified Source and its initial Candidate record together. The
+/// temporary directory is outside assets, so incomplete writes are not visible
+/// to project recovery. A fresh attempt directory is never reused.
+pub(crate) fn publish_candidate(
+    folder: &Path,
+    artifact_root: &Path,
+    path: &Path,
+    request: &AttemptRequest,
+    attempt: &GenerationAttempt,
+    binary_version: &str,
+) -> Result<Candidate, ProjectError> {
+    if !path.is_absolute() || path.extension().and_then(|part| part.to_str()) != Some("png") {
+        return Err(ProjectError::RecordInvalid);
+    }
+    if !fs::symlink_metadata(artifact_root).is_ok_and(|metadata| metadata.is_dir()) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let root = fs::canonicalize(artifact_root).map_err(record_error)?;
+    let candidate_path = fs::canonicalize(path).map_err(record_error)?;
+    let relative = candidate_path.strip_prefix(&root).map_err(record_error)?;
+    // Reject path components which could point outside the expected tool output
+    // directory, including symlink aliases for other files.
+    let reported_relative = path
+        .strip_prefix(artifact_root)
+        .or_else(|_| path.strip_prefix(&root))
+        .map_err(record_error)?;
+    if reported_relative != relative || project_file(&root, relative)? != candidate_path {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let bytes = read_bounded(&candidate_path, MAX_PNG_BYTES).map_err(record_error)?;
+    let assets = folder.join("assets");
+    match fs::create_dir(&assets) {
+        Ok(()) => {}
+        Err(error)
+            if error.kind() == std::io::ErrorKind::AlreadyExists
+                && fs::symlink_metadata(&assets).is_ok_and(|metadata| metadata.is_dir()) => {}
+        Err(_) => return Err(ProjectError::WriteFailed),
+    }
+    let relative_directory = PathBuf::from("assets").join(request.attempt_id.to_string());
+    let final_directory = folder.join(&relative_directory);
+    let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
+    fs::create_dir(&staging).map_err(|_| ProjectError::WriteFailed)?;
+    let result = (|| {
+        let temporary_png = staging.join("source.png");
+        write_new(&temporary_png, &bytes)?;
+        let (width, height, has_alpha, sha256) = inspect_png(
+            read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?,
+        )?;
+        let image_path = relative_directory.join("source.png");
+        let candidate = Candidate {
+            result_id: Uuid::new_v4(),
+            source_id: Uuid::new_v4(),
+            record_path: image_path.with_extension("generation.json"),
+            image_path,
+            sha256,
+            width,
+            height,
+            has_alpha,
+        };
+        let record = GenerationRecord {
+            schema_version: 1,
+            result_id: candidate.result_id,
+            source_id: candidate.source_id,
+            source_path: candidate.image_path.clone(),
+            source_sha256: candidate.sha256.clone(),
+            asset_id: None,
+            revision_id: None,
+            linked_sources: vec![],
+            lineage: vec![],
+            image_path: candidate.image_path.clone(),
+            sha256: candidate.sha256.clone(),
+            width,
+            height,
+            has_alpha,
+            target_size: None,
+            kind: RecordKind::Ai,
+            generation: Some(AiGeneration {
+                job_id: request.job_id,
+                slot_id: request.slot_id,
+                attempt_id: request.attempt_id,
+                thread_id: attempt.thread_id.clone(),
+                turn_id: attempt.turn_id.clone(),
+                tool_id: attempt.tool_id.clone(),
+                provider: "codex-app-server".into(),
+                binary_version: binary_version.into(),
+                protocol_version: "v2".into(),
+                prompt: request.prompt.clone(),
+                requested_settings: BTreeMap::from([(
+                    "candidateCount".into(),
+                    serde_json::json!(request.candidate_count),
+                )]),
+                sent_settings: BTreeMap::from([(
+                    "prompt".into(),
+                    serde_json::Value::String(request.provider_prompt()),
+                )]),
+                actual_settings: BTreeMap::from([
+                    ("quality".into(), serde_json::Value::Null),
+                    ("seed".into(), serde_json::Value::Null),
+                ]),
+                references: vec![],
+                used_references: None,
+                png_status: "verified".into(),
+                turn_status: "pending".into(),
+                error_reason: None,
+                approval: "pending".into(),
+            }),
+            local: None,
+        };
+        write_new(
+            &staging.join("source.generation.json"),
+            &serde_json::to_vec_pretty(&record).map_err(record_error)?,
+        )?;
+        fs::File::open(&staging)
+            .and_then(|file| file.sync_all())
+            .map_err(|_| ProjectError::WriteFailed)?;
+        // The OS Project lock serializes all writers. Never replace an entry.
+        if fs::symlink_metadata(&final_directory).is_ok() {
+            return Err(ProjectError::WriteFailed);
+        }
+        fs::rename(&staging, &final_directory).map_err(|_| ProjectError::WriteFailed)?;
+        fs::File::open(&assets)
+            .and_then(|file| file.sync_all())
+            .map_err(|_| ProjectError::WriteFailed)?;
+        Ok(candidate)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&staging);
+    }
+    result
+}
+
+fn write_new(path: &Path, bytes: &[u8]) -> Result<(), ProjectError> {
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(path)
+        .map_err(|_| ProjectError::WriteFailed)?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|_| ProjectError::WriteFailed)
+}
+
+/// Update portable history without touching the immutable PNG or approval.
+pub(crate) fn finish_candidate(
+    folder: &Path,
+    candidate: &Candidate,
+    attempt_id: Uuid,
+    terminal: TerminalOutcome,
+) -> Result<(), ProjectError> {
+    let path = project_file(folder, &candidate.record_path)?;
+    let mut record = read_record(folder, &path)?;
+    let ai = record
+        .generation
+        .as_mut()
+        .ok_or(ProjectError::RecordInvalid)?;
+    if ai.attempt_id != attempt_id
+        || record.result_id != candidate.result_id
+        || record.sha256 != candidate.sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let status = serde_json::to_value(terminal).map_err(record_error)?;
+    let reason = status.as_str().ok_or(ProjectError::RecordInvalid)?;
+    ai.turn_status = match terminal {
+        TerminalOutcome::ToolUnavailable | TerminalOutcome::UsageLimit => "failed",
+        _ => reason,
+    }
+    .into();
+    ai.error_reason = (terminal != TerminalOutcome::Completed).then(|| reason.to_owned());
+    let staging = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
+    let result = (|| {
+        write_new(
+            &staging,
+            &serde_json::to_vec_pretty(&record).map_err(record_error)?,
+        )?;
+        fs::rename(&staging, &path).map_err(record_error)?;
+        fs::File::open(path.parent().ok_or(ProjectError::RecordInvalid)?)
+            .and_then(|file| file.sync_all())
+            .map_err(record_error)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(staging);
+    }
+    result
+}
+
+/// A bounded, real PNG preview of a persisted Candidate. Resolve only its
+/// validated journal-owned relative path; never accept arbitrary renderer paths.
+pub(crate) fn candidate_preview(
+    folder: &Path,
+    candidate: &Candidate,
+) -> Result<Vec<u8>, ProjectError> {
+    let path = project_file(folder, &candidate.image_path)?;
+    let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
+    let (width, height, alpha, hash) = inspect_png(bytes.clone())?;
+    if (width, height, alpha, hash)
+        != (
+            candidate.width,
+            candidate.height,
+            candidate.has_alpha,
+            candidate.sha256.clone(),
+        )
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    if width <= 256 && height <= 256 {
+        return Ok(bytes);
+    }
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+        .map_err(record_error)?;
+    let preview = image.resize(256, 256, image::imageops::FilterType::Nearest);
+    let mut output = Cursor::new(Vec::new());
+    preview
+        .write_to(&mut output, image::ImageFormat::Png)
+        .map_err(record_error)?;
+    Ok(output.into_inner())
+}
+
+/// Only an atomically published record matching the journal's intent qualifies.
+/// A record published before the journal update is recoverable by attempt ID.
+pub(crate) fn recover_candidate(
+    folder: &Path,
+    job_id: Uuid,
+    slot_id: Uuid,
+    attempt: &GenerationAttempt,
+) -> Result<Option<(Candidate, Option<TerminalOutcome>)>, ProjectError> {
+    let image_path = PathBuf::from("assets")
+        .join(attempt.id.to_string())
+        .join("source.png");
+    let record_path = image_path.with_extension("generation.json");
+    if !folder.join(&record_path).exists() {
+        return Ok(None);
+    }
+    let path = project_file(folder, &record_path)?;
+    let record = read_record(folder, &path)?;
+    let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
+    if ai.job_id != job_id
+        || ai.slot_id != slot_id
+        || ai.attempt_id != attempt.id
+        || ai.thread_id != attempt.thread_id
+        || ai.turn_id != attempt.turn_id
+        || ai.tool_id != attempt.tool_id
+        || record.image_path != image_path
+        || record.source_path != image_path
+        || record.source_sha256 != record.sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let candidate = Candidate {
+        result_id: record.result_id,
+        source_id: record.source_id,
+        image_path,
+        record_path,
+        sha256: record.sha256,
+        width: record.width,
+        height: record.height,
+        has_alpha: record.has_alpha,
+    };
+    if attempt
+        .candidate
+        .as_ref()
+        .is_some_and(|saved| saved != &candidate)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let terminal = if ai.turn_status == "pending" {
+        None
+    } else {
+        Some(
+            serde_json::from_value(serde_json::Value::String(
+                ai.error_reason.unwrap_or(ai.turn_status),
+            ))
+            .map_err(record_error)?,
+        )
+    };
+    Ok(Some((candidate, terminal)))
 }

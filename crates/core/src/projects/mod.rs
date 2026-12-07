@@ -3,7 +3,9 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, TryLockError},
     path::{Path, PathBuf},
+    sync::Arc,
 };
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -51,6 +53,12 @@ pub enum ProjectError {
     UnsupportedVersion,
     #[error("A saved generation record or image is invalid")]
     RecordInvalid,
+    #[error("Generation job recovery failed")]
+    JobRecoveryFailed,
+    #[error("Generation job shutdown persistence failed")]
+    JobCloseFailed,
+    #[error("Generation jobs did not drain before the deadline")]
+    JobDrainTimeout,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -59,17 +67,19 @@ pub struct CreateProjectInput {
     pub name: String,
 }
 
-struct OwnedProject {
-    project: Project,
+pub(crate) struct OwnedProject {
+    pub(crate) project: Project,
     // The OS releases ownership when this handle is dropped or the process exits.
     _ownership: File,
+    pub(crate) cancellation: CancellationToken,
+    pub(crate) recovered_jobs: std::sync::Mutex<bool>,
 }
 
 /// The execution owner's active project. Keep this owner alive for the
 /// entire duration that project operations may modify files.
 #[derive(Default)]
 pub struct Projects {
-    active: Option<OwnedProject>,
+    active: Option<Arc<OwnedProject>>,
 }
 
 fn acquire(folder: &Path) -> Result<File, ProjectError> {
@@ -99,8 +109,14 @@ impl Projects {
         self.active.as_ref().map(|owned| &owned.project)
     }
 
+    /// Background operations retain the same OS ownership handle.
+    pub(crate) fn lease(&self) -> Option<Arc<OwnedProject>> {
+        self.active.clone()
+    }
+
     pub fn close(&mut self) {
         if let Some(owned) = self.active.take() {
+            owned.cancellation.cancel();
             tracing::info!(project_id = %owned.project.id, "Project closed");
         }
     }
@@ -127,10 +143,12 @@ impl Projects {
             folder,
             generation_records,
         };
-        self.active = Some(OwnedProject {
+        self.active = Some(Arc::new(OwnedProject {
             project: project.clone(),
             _ownership: ownership,
-        });
+            cancellation: CancellationToken::new(),
+            recovered_jobs: std::sync::Mutex::new(false),
+        }));
         tracing::info!(project_id = %project.id, "Project opened");
         Ok(project)
     }
@@ -154,10 +172,12 @@ impl Projects {
             folder,
             generation_records,
         };
-        self.active = Some(OwnedProject {
+        self.active = Some(Arc::new(OwnedProject {
             project: project.clone(),
             _ownership: ownership,
-        });
+            cancellation: CancellationToken::new(),
+            recovered_jobs: std::sync::Mutex::new(false),
+        }));
         tracing::info!(project_id = %id, "Project created");
         Ok(project)
     }

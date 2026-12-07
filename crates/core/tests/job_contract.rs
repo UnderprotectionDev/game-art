@@ -1,0 +1,82 @@
+use gameartcraft_core::jobs::{
+    CancelJobInput, CandidateSlot, GenerationJob, GenerationJobView, JobError, RetrySlot, StartJob,
+};
+use serde_json::Value;
+
+#[test]
+fn job_view_matches_the_shared_contract_fixture() {
+    let examples: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/jobs.json"
+    ))
+    .unwrap();
+    let cancel: CancelJobInput = serde_json::from_value(examples["cancel"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(cancel).unwrap(), examples["cancel"]);
+    let input: StartJob = serde_json::from_value(examples["input"].clone()).unwrap();
+    let mut missing_project = examples["input"].clone();
+    missing_project.as_object_mut().unwrap().remove("projectId");
+    assert!(serde_json::from_value::<StartJob>(missing_project).is_err());
+    let retry: RetrySlot = serde_json::from_value(examples["retryInput"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(retry).unwrap(), examples["retryInput"]);
+    let mut invalid = examples["retryInput"].clone();
+    invalid["prompt"] = "changed".into();
+    assert!(serde_json::from_value::<RetrySlot>(invalid).is_err());
+    let view: GenerationJobView = serde_json::from_value(examples["job"].clone()).unwrap();
+    let job = GenerationJob {
+        id: view.id,
+        request: input,
+        slots: view
+            .slots
+            .iter()
+            .map(|slot| CandidateSlot {
+                cancelled_before_submission: false,
+                id: slot.id,
+                ordinal: slot.ordinal,
+                attempts: slot.attempts.clone(),
+            })
+            .collect(),
+    };
+    assert_eq!(serde_json::to_value(job.view()).unwrap(), examples["job"]);
+    for error in examples["errors"].as_array().unwrap() {
+        let code: JobError = serde_json::from_value(error.clone()).unwrap();
+        assert_eq!(serde_json::to_value(code).unwrap(), *error);
+    }
+}
+
+// This migration test reopens a real project, requiring Unix directory ownership.
+#[cfg(unix)]
+#[test]
+fn legacy_job_journal_migrates_project_scope_without_changing_job_identity() {
+    use gameartcraft_core::{jobs::Jobs, projects::Projects};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection.execute_batch("CREATE TABLE jobs (project_id TEXT NOT NULL, folder TEXT NOT NULL, request_id TEXT NOT NULL, job_id TEXT NOT NULL UNIQUE, snapshot TEXT NOT NULL, UNIQUE(project_id, folder, request_id)); PRAGMA user_version = 1;").unwrap();
+    let id = uuid::Uuid::new_v4();
+    let request_id = uuid::Uuid::new_v4();
+    let slot_id = uuid::Uuid::new_v4();
+    let old = serde_json::json!({"id": id, "request": {"requestId": request_id, "prompt": "Knight", "candidateCount": 1}, "slots": [{"id": slot_id, "ordinal": 1, "attempts": []}]});
+    connection
+        .execute(
+            "INSERT INTO jobs VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![
+                project.id.to_string(),
+                project.folder.to_str(),
+                request_id.to_string(),
+                id.to_string(),
+                old.to_string()
+            ],
+        )
+        .unwrap();
+    drop(connection);
+    let jobs = Jobs::new(&path).unwrap();
+    let saved = jobs.list(&projects).unwrap();
+    assert_eq!(saved[0].id, id);
+    assert_eq!(saved[0].request.request_id, request_id);
+    assert_eq!(saved[0].request.project_id, project.id);
+    assert_eq!(saved[0].slots[0].id, slot_id);
+    assert!(saved[0].slots[0].attempts.is_empty());
+}

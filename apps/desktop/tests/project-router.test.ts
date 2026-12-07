@@ -6,12 +6,16 @@ import examples from "../../../packages/contracts/tests/fixtures/projects.json";
 import { createRouter } from "../src/worker/ipc/router";
 
 function routerWith(
-  result: Awaited<ReturnType<Parameters<typeof createRouter>[4]["create"]>>
+  result: Awaited<ReturnType<Parameters<typeof createRouter>[4]["create"]>>,
+  closeResult?: Awaited<ReturnType<Parameters<typeof createRouter>[4]["close"]>>
 ) {
   return createRouter(
     "0.0.0",
     () => "0.0.0",
-    vi.fn<Parameters<typeof createRouter>[2]>(),
+    {
+      diagnose: vi.fn<Parameters<typeof createRouter>[2]["diagnose"]>(),
+      current: () => null,
+    },
     {
       start: vi.fn<Parameters<typeof createRouter>[3]["start"]>(),
       status: () => "idle",
@@ -22,7 +26,19 @@ function routerWith(
       current: async () =>
         await Promise.resolve("Ok" in result ? result.Ok : null),
       open: async () => await Promise.resolve(result),
-      close: async () => await Promise.resolve(null),
+      close: async () => await Promise.resolve(closeResult ?? { Ok: null }),
+    },
+    {
+      usageLimit: vi.fn<Parameters<typeof createRouter>[5]["usageLimit"]>(),
+      recheckUsageLimit:
+        vi.fn<Parameters<typeof createRouter>[5]["recheckUsageLimit"]>(),
+      continueAfterLimit:
+        vi.fn<Parameters<typeof createRouter>[5]["continueAfterLimit"]>(),
+      start: vi.fn<Parameters<typeof createRouter>[5]["start"]>(),
+      cancel: vi.fn<Parameters<typeof createRouter>[5]["cancel"]>(),
+      retry: vi.fn<Parameters<typeof createRouter>[5]["retry"]>(),
+      preview: vi.fn<Parameters<typeof createRouter>[5]["preview"]>(),
+      list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
     }
   );
 }
@@ -46,12 +62,25 @@ describe("Project oRPC commands", () => {
     await expect(call(router.projects.close, undefined)).resolves.toBeNull();
   });
 
+  it.each(["JOB_CLOSE_FAILED", "JOB_DRAIN_TIMEOUT"] as const)(
+    "preserves project close failure %s",
+    async (code) => {
+      const router = routerWith({ Ok: examples.project }, { Err: code });
+      await expect(
+        call(router.projects.close, undefined)
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+
   it.each(examples.errors)("preserves project error %s", async (example) => {
     const code = projectErrorSchema.parse(example);
     const router = routerWith({ Err: code });
     await expect(
       call(router.projects.create, examples.input)
-    ).rejects.toMatchObject({ code, defined: true });
+    ).rejects.toMatchObject({
+      code,
+      defined: true,
+    });
     await expect(call(router.projects.open, undefined)).rejects.toMatchObject({
       code,
       defined: true,

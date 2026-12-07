@@ -1,6 +1,8 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
+import { workerShutdownResultSchema } from "@gameartcraft/contracts";
+import type { WorkerShutdownResult } from "@gameartcraft/contracts";
 import type { UtilityProcess } from "electron";
 import { app, MessageChannelMain, utilityProcess } from "electron";
 
@@ -96,11 +98,42 @@ export const createCoreWorker = () => {
     onRestart(listener: () => void) {
       restart = listener;
     },
-    stop() {
+    async stop(): Promise<WorkerShutdownResult> {
       stopping = true;
       clearTimeout(restartTimer);
       pendingPort?.close();
-      worker.kill();
+      const unconfirmed = { Err: "WORKER_SHUTDOWN_UNCONFIRMED" } as const;
+      if (worker.pid === undefined) {
+        return unconfirmed;
+      }
+      const { port1, port2 } = new MessageChannelMain();
+      const { promise, resolve } =
+        Promise.withResolvers<WorkerShutdownResult>();
+      const timer = setTimeout(() => {
+        resolve(unconfirmed);
+      }, 20_000);
+      const exited = () => {
+        resolve(unconfirmed);
+      };
+      worker.once("exit", exited);
+      port1.once("message", (event) => {
+        const result = workerShutdownResultSchema.safeParse(event.data);
+        resolve(result.success ? result.data : unconfirmed);
+      });
+      port1.start();
+      try {
+        worker.postMessage("shutdown", [port2]);
+        return await promise;
+      } catch {
+        return unconfirmed;
+      } finally {
+        clearTimeout(timer);
+        port1.close();
+        worker.removeListener("exit", exited);
+        if (worker.pid !== undefined) {
+          worker.kill();
+        }
+      }
     },
   };
 };

@@ -21,6 +21,12 @@ const buttonVariants = cva(
         // Paper "Utility" (Button states › Button Secondary): graphite face.
         secondary:
           "bg-workbench-control text-workbench-text shadow-raised hover:bg-workbench-utility-hover hover:shadow-raised-hover active:not-aria-[haspopup]:bg-workbench-utility-pressed active:not-aria-[haspopup]:shadow-raised-pressed active:not-aria-[haspopup]:border-t-2 active:not-aria-[haspopup]:pb-px",
+        // Paper "Quiet" (Button states › Button Quiet): neutral panel face
+        // for low-emphasis actions paired under a primary (Edit locally,
+        // Reject). Danger tone tints only the label: className
+        // "text-workbench-danger-soft".
+        quiet:
+          "bg-workbench-panel text-workbench-text shadow-raised hover:bg-workbench-panel-hover hover:shadow-raised-hover active:not-aria-[haspopup]:bg-workbench-surface-quiet active:not-aria-[haspopup]:shadow-raised-pressed active:not-aria-[haspopup]:border-t-2 active:not-aria-[haspopup]:pb-px",
         // Paper "ghost is low emphasis" (Dismiss): no face.
         ghost: "text-workbench-text",
         // Paper "Danger": solid pink with dark ink.
@@ -51,7 +57,7 @@ const buttonVariants = cva(
       // Foundations · Overview › Bevel recipes: 2px bevel at 28px and below,
       // in #292D33 or the role's *-low token.
       {
-        variant: "secondary",
+        variant: ["secondary", "quiet"],
         size: ["sm", "icon-sm"],
         className:
           "shadow-raised-sm hover:shadow-[inset_0_1px_0_var(--color-workbench-raised-light-hover),inset_0_-2px_0_var(--color-pixel-utility-hover-low)]",

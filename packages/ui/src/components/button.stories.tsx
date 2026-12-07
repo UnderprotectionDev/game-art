@@ -8,7 +8,7 @@ import { Spinner } from "./spinner";
 
 /*
  * Paper: Components · Foundations + actions › Card · Button and
- * Components · Button states (Primary action, Secondary, Danger).
+ * Components · Button states (Primary action, Secondary, Quiet, Danger).
  */
 const meta = {
   title: "Components/Button",
@@ -31,6 +31,10 @@ export const Variants: Story = {
         </Button>
         <Button variant="secondary">Compare</Button>
         <Button variant="secondary">Cancel</Button>
+        <Button variant="quiet">Edit locally</Button>
+        <Button variant="quiet" className="text-workbench-danger-soft">
+          Reject
+        </Button>
         <Button variant="ghost">Dismiss</Button>
         <Button variant="destructive">
           <Trash2Icon />
@@ -91,6 +95,7 @@ export const Sizes: Story = {
 const roles = [
   { variant: "default", label: "Create", title: "Primary action" },
   { variant: "secondary", label: "Open", title: "Secondary (Utility)" },
+  { variant: "quiet", label: "Edit locally", title: "Quiet" },
   { variant: "destructive", label: "Delete", title: "Danger" },
 ] as const;
 

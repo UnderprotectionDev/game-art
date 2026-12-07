@@ -751,7 +751,7 @@ fn paused_waiting_slots_cancel_and_cannot_resurrect_after_explicit_quota_resume(
         jobs.recheck_usage_limit(provider.as_ref()).unwrap(),
         UsageLimitStatus::AwaitingContinuation
     );
-    jobs.continue_after_limit(&projects, provider.clone())
+    jobs.continue_after_limit(&projects, projects.current().unwrap().id, provider.clone())
         .unwrap();
     assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
     assert!(

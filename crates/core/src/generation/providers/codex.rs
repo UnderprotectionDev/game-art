@@ -240,6 +240,7 @@ struct AppServer {
     max_rpc_line: u64,
     codex_home: Option<PathBuf>,
     account_identity: Option<[u8; 32]>,
+    account_plan: Option<String>,
     stderr: JoinHandle<(u64, bool)>,
 }
 
@@ -291,6 +292,7 @@ impl AppServer {
             max_rpc_line: MAX_RPC_LINE,
             codex_home: None,
             account_identity: None,
+            account_plan: None,
             stderr,
         })
     }
@@ -497,6 +499,9 @@ impl AppServer {
         } else {
             None
         };
+        self.account_plan = (status == DiagnosisStatus::ChatgptSession)
+            .then(|| response["account"]["planType"].as_str().map(str::to_owned))
+            .flatten();
         Ok(if !requires_auth && status == DiagnosisStatus::NoSession {
             DiagnosisStatus::UnsupportedAccount
         } else {

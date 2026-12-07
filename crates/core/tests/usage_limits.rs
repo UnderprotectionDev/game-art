@@ -79,7 +79,7 @@ fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_cont
         Err(JobError::UsageLimitReached)
     );
     assert_eq!(
-        jobs.continue_after_limit(&projects, provider.clone()),
+        jobs.continue_after_limit(&projects, projects.current().unwrap().id, provider.clone()),
         Err(JobError::UsageLimitReached)
     );
     assert!(jobs.wait_for_project(projects.current().unwrap().id, Duration::from_secs(5)));
@@ -119,7 +119,7 @@ fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_cont
     let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
     jobs.open_project(&mut projects, &folder).unwrap();
     assert_eq!(jobs.usage_limit(), UsageLimitStatus::AwaitingContinuation);
-    jobs.continue_after_limit(&projects, provider.clone())
+    jobs.continue_after_limit(&projects, projects.current().unwrap().id, provider.clone())
         .unwrap();
     wait_for(|| provider.submissions.load(Ordering::SeqCst) == 4);
     assert_eq!(jobs.usage_limit(), UsageLimitStatus::Available);
@@ -204,6 +204,10 @@ done
             ),
             (
                 serde_json::json!({"authMode":"chatgpt","planType":"pro","reason":"unknown"}),
+                SlotStatus::Failed,
+            ),
+            (
+                serde_json::json!({"authMode":"chatgpt","planType":"plus","reason":"workspaceRoutingReady"}),
                 SlotStatus::Failed,
             ),
             (
@@ -357,7 +361,7 @@ done
             Err(JobError::RateLimitUnavailable)
         );
         assert_eq!(
-            jobs.continue_after_limit(&projects, provider.clone()),
+            jobs.continue_after_limit(&projects, projects.current().unwrap().id, provider.clone()),
             Err(JobError::UsageLimitReached)
         );
         fs::write(root.path().join("read-response"), r#"{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":0}},"image-bucket":{"primary":{"usedPercent":0}}}}"#).unwrap();
@@ -372,7 +376,8 @@ done
                 .count(),
             1
         );
-        jobs.continue_after_limit(&projects, provider).unwrap();
+        jobs.continue_after_limit(&projects, projects.current().unwrap().id, provider)
+            .unwrap();
         assert!(jobs.wait_for_project(project.id, Duration::from_secs(10)));
         assert_eq!(
             fs::read_to_string(root.path().join("submissions"))
@@ -468,7 +473,7 @@ done
                 UsageLimitStatus::AwaitingContinuation
             );
             assert_eq!(count(), submitted);
-            jobs.continue_after_limit(&projects, provider.clone())
+            jobs.continue_after_limit(&projects, projects.current().unwrap().id, provider.clone())
                 .unwrap();
             wait_for(|| {
                 jobs.list(&projects).unwrap()[0].slots.iter().all(|slot| {
@@ -539,7 +544,7 @@ fn retry_is_blocked_until_explicit_continuation_without_replaying_failed_attempt
         jobs.retry(&projects, retry, provider.clone()),
         Err(JobError::UsageLimitReached)
     );
-    jobs.continue_after_limit(&projects, provider.clone())
+    jobs.continue_after_limit(&projects, projects.current().unwrap().id, provider.clone())
         .unwrap();
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
     jobs.retry(&projects, retry, provider.clone()).unwrap();

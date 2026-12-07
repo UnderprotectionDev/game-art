@@ -190,7 +190,7 @@ impl GenerationProvider for CodexProvider {
                     let queue = server.generation_notifications.as_ref().unwrap();
                     if queue
                         .iter()
-                        .any(|message| message["method"] == "account/updated")
+                        .any(|message| account_changed(message, server.account_plan.as_deref()))
                     {
                         None
                     } else {
@@ -335,7 +335,7 @@ impl CodexProvider {
         // The core gate decides if the observed account evidence permits it.
         if let Some(queue) = &mut server.generation_notifications {
             for message in queue.drain(..) {
-                if message["method"] == "account/updated" {
+                if account_changed(&message, server.account_plan.as_deref()) {
                     self.connection.clear_if(self.diagnostic_id);
                     return TerminalOutcome::Failed;
                 }
@@ -426,7 +426,7 @@ impl CodexProvider {
                 }
                 _ => return TerminalOutcome::Timeout,
             };
-            if message["method"] == "account/updated" {
+            if account_changed(&message, server.account_plan.as_deref()) {
                 // Never publish old-turn evidence to another account.
                 self.connection.clear_if(self.diagnostic_id);
                 return TerminalOutcome::Unknown;
@@ -582,6 +582,13 @@ async fn next_notification(server: &mut AppServer) -> Result<Value, super::RpcFa
     }
 }
 
+/// Every account update is invalidation evidence, except routing discovery
+/// for the plan that account/read reported on this App-server.
+fn account_changed(message: &Value, plan: Option<&str>) -> bool {
+    message["method"] == "account/updated"
+        && (plan.is_none() || message["routingPlan"].as_str() != plan)
+}
+
 /// Retain only bounded event correlation and status, not inline images,
 /// provider error text or agent messages.
 pub(super) fn compact_notification(message: Value) -> Option<Value> {
@@ -650,20 +657,15 @@ pub(super) fn compact_notification(message: Value) -> Option<Value> {
         }
         // The pinned AccountUpdatedNotification schema defines this reason
         // as initial routing discovery for the same authenticated owner.
-        // It is commonly emitted during account/read/capability discovery on
-        // a new App-server. The account identity is still checked separately.
-        // Keep all other updates (including absent/unknown reasons or a
-        // different auth mode) as invalidation evidence.
-        "account/updated"
-            if params["reason"] == "workspaceRoutingReady"
-                && params["authMode"] == "chatgpt"
-                && params["planType"]
-                    .as_str()
-                    .is_some_and(super::valid_plan_type) =>
-        {
-            None
+        // It can arrive before account/read answers, so retain its plan and
+        // let `account_changed` compare it once the account is known.
+        "account/updated" => {
+            let routing_plan = (params["reason"] == "workspaceRoutingReady"
+                && params["authMode"] == "chatgpt")
+                .then(|| bounded(&params["planType"], 64))
+                .flatten();
+            Some(json!({"method":method,"routingPlan":routing_plan}))
         }
-        "account/updated" => Some(json!({"method":method})),
         _ => None,
     }
 }

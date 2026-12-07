@@ -469,6 +469,11 @@ impl Jobs {
         Ok(project)
     }
 
+    /// How long a session close waits for owned work. It must exceed the
+    /// provider cleanup budget (grace, interrupt, shutdown: 15 s) and stay
+    /// below the Electron main worker shutdown timeout (20 s).
+    pub const CLOSE_DRAIN_TIMEOUT: Duration = Duration::from_secs(18);
+
     /// Preserve the close outcome across the native and IPC boundaries.
     pub fn close_project_session(
         &self,
@@ -610,9 +615,13 @@ impl Jobs {
     pub fn continue_after_limit(
         &self,
         projects: &Projects,
+        project_id: Uuid,
         provider: Arc<dyn GenerationProvider>,
     ) -> Result<UsageLimitStatus, JobError> {
-        let project = projects.lease().ok_or(JobError::ProjectRequired)?;
+        let project = projects
+            .lease()
+            .filter(|project| project.project.id == project_id)
+            .ok_or(JobError::ProjectRequired)?;
         self.reconcile(projects)?;
         self.gate.continue_with(|| {
             for job in self.journal.list(&project.project)?.into_iter().rev() {
@@ -634,6 +643,21 @@ impl Jobs {
         };
         self.reconcile(projects)?;
         self.journal.list(project)
+    }
+
+    /// List for a caller that names the Project it expects to be open.
+    pub fn list_project(
+        &self,
+        projects: &Projects,
+        project_id: Uuid,
+    ) -> Result<Vec<GenerationJob>, JobError> {
+        if projects
+            .current()
+            .is_none_or(|project| project.id != project_id)
+        {
+            return Err(JobError::ProjectRequired);
+        }
+        self.list(projects)
     }
 
     pub fn preview(

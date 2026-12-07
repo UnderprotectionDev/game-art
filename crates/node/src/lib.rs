@@ -209,7 +209,7 @@ impl Task for CloseProject {
         with_projects(|projects| {
             jobs()
                 .map_err(|_| ProjectError::JobCloseFailed)?
-                .close_project_session(projects, std::time::Duration::from_secs(18))
+                .close_project_session(projects, Jobs::CLOSE_DRAIN_TIMEOUT)
         })
     }
 
@@ -307,14 +307,12 @@ impl Task for ListGenerationJobs {
 
     fn compute(&mut self) -> Result<Self::Output> {
         with_projects(|projects| {
-            if !projects
-                .current()
-                .is_some_and(|project| project.id.to_string() == self.project_id)
-            {
-                return Err(JobError::ProjectRequired);
-            }
+            let project_id = self
+                .project_id
+                .parse()
+                .map_err(|_| JobError::InvalidRequest)?;
             let jobs = jobs()?;
-            jobs.list(projects)
+            jobs.list_project(projects, project_id)
                 .map(|list| list.iter().map(|job| jobs.view(job)).collect())
         })
     }
@@ -379,13 +377,8 @@ impl Task for GenerationUsageLimit {
                 jobs().and_then(|jobs| jobs.recheck_usage_limit(connection().provider()?.as_ref()))
             }
             UsageLimitOperation::Continue(project_id) => with_projects(|projects| {
-                if !projects
-                    .current()
-                    .is_some_and(|project| project.id.to_string() == *project_id)
-                {
-                    return Err(JobError::ProjectRequired);
-                }
-                jobs()?.continue_after_limit(projects, connection().provider()?)
+                let project_id = project_id.parse().map_err(|_| JobError::InvalidRequest)?;
+                jobs()?.continue_after_limit(projects, project_id, connection().provider()?)
             })?,
         })
     }

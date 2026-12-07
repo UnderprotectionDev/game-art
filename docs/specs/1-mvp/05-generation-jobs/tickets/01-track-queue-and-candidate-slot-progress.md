@@ -17,6 +17,8 @@
 - [x] Turn completed ancak görüntü hatalı/eksik olduğunda başarı gösterilmez; gerçek araç PNG’si ile terminal olay ayrı ayrı doğrulanır.
 - [ ] Sahte sağlayıcıyla PNG hazır/turn bekleniyor, PNG + terminal başarı, PNG mevcut/terminal hata, terminal başarı/PNG yok, kesin başarısız ve sonucu belirsiz durumları ayrı gösterilir. PNG mevcutken onay mümkün; iş sonucu yanlış başarıya dönüşmez.
 
+**Kanıt sınırı (7 Aralık 2026 review):** “Gerçek araç tamamlanma olayı” kutusu sahte App-server olaylarıyla doğrulandı; gerçek sağlayıcı kabulü 06.02’dedir.
+
 ## Yerel uygulama ve doğrulama (5 Aralık 2026, macOS arm64)
 
 - Rust `jobs::Jobs` tek FIFO yürütücü ve Candidate Slot başına Generation Attempt sahibi. `storage/job_journal` cihazdaki ayrı SQLite v2 dosyasında proje kimliği/canonical klasör ve request ID ile tek Job kaydeder; deneme niyeti sağlayıcı gönderiminden önce yazılır. Aynı ID yeniden çağrıldığında mevcut Job döner, yeniden AI isteği açılmaz. Proje dizinindeki mevcut OS yazma kilidi queued/running işi boyunca aynı sahiplik handle'ında tutulur. Bağımsız iki Rust süreciyle ilk deneme sürerken Project Close sonrasında bile ikinci Open ve Start engellendi; tek Job/Attempt ve sağlayıcı kayıt dosyasında tek istek görüldü, ilk iş sonlanınca açılış gerçekleşti.

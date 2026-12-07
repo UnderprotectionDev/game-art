@@ -6,12 +6,14 @@
 
 - [05.01 Track Queue and Candidate Slot Progress](01-track-queue-and-candidate-slot-progress.md) — iş, aday sırası ve gönderim günlüğü.
 
-**Status:** completed
+**Status:** implemented — automatic retry permission path not defined or verified
 
 - [x] Yalnız başarısız sıra için aynı işte yeni deneme açılır; sonucu belirsiz istek otomatik tekrarlanmaz.
 - [x] Sahte sağlayıcı dört sıradan üçünü tamamlar. Yeniden denemede yalnız eksik sıra için yeni istek gözlenir.
-- [x] Kesin başarısız sıra kullanıcı yeniden denediğinde veya otomatik denemeye izin verildiğinde yeni Generation Attempt alır. İzin yokken kendiliğinden gönderim yapılmaz.
+- [ ] Kesin başarısız sıra kullanıcı yeniden denediğinde veya otomatik denemeye izin verildiğinde yeni Generation Attempt alır. İzin yokken kendiliğinden gönderim yapılmaz.
 - [x] Aday mevcut ancak turn tamamlanamadı durumunda otomatik retry yok; uzlaştırmadan yeni deneme yok. Kullanıcının açık yeni denemesi aynı slota bağlanır, ilk aday ve hash’i korunur.
+
+**Açık kabul kutusu (7 Aralık 2026 review):** Kullanıcının açık yeniden denemesi ve izinsiz otomatik gönderim yapılmaması doğrulandı. Otomatik denemeye izin veren bir politika tanımlı olmadığı için maddenin bu yarısı doğrulanmadı.
 
 ## Yerel uygulama ve doğrulama (5 Aralık 2026, macOS arm64)
 

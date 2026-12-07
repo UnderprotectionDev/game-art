@@ -40,6 +40,11 @@ const decode = (value: unknown): unknown => {
   }
 };
 
+const pngDataUrl = (bytes: unknown) =>
+  Buffer.isBuffer(bytes)
+    ? `data:image/png;base64,${bytes.toString("base64")}`
+    : null;
+
 export const loadCore = (directory: string, logs: string) => {
   let abi = "";
   if (process.platform === "win32") {
@@ -142,15 +147,11 @@ export const loadCore = (directory: string, logs: string) => {
         input.jobId,
         input.resultId
       );
-      return Buffer.isBuffer(bytes)
-        ? `data:image/png;base64,${bytes.toString("base64")}`
-        : null;
+      return pngDataUrl(bytes);
     },
     async previewReference(input: ReferencePreviewInput) {
       const bytes = await referencePreview(input.projectId, input.revisionId);
-      return Buffer.isBuffer(bytes)
-        ? `data:image/png;base64,${bytes.toString("base64")}`
-        : null;
+      return pngDataUrl(bytes);
     },
     async startJob(input: StartJob) {
       return jobResultSchema.parse(

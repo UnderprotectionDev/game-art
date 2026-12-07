@@ -21,7 +21,7 @@ import "@gameartcraft/ui/styles.css";
 
 const queryClient = new QueryClient();
 
-function ProjectJobs({ orpc }: { orpc: CoreQueryUtils }) {
+function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
   const project = useQuery(
     orpc.projects.current.queryOptions({ retry: false, networkMode: "always" })
   );
@@ -32,15 +32,39 @@ function ProjectJobs({ orpc }: { orpc: CoreQueryUtils }) {
       refetchInterval: 500,
     })
   );
-  return project.data ? (
-    <JobQueue
-      key={project.data.id}
-      jobs={orpc.jobs}
-      projectId={project.data.id}
-      generationRecords={project.data.generationRecords}
-      diagnosis={diagnosis.isError ? undefined : (diagnosis.data ?? undefined)}
-    />
-  ) : null;
+  return (
+    <div
+      className={
+        project.data
+          ? "grid items-start gap-4 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]"
+          : "mx-auto max-w-[620px]"
+      }
+    >
+      <aside aria-label="Project and connection" className="min-w-0 space-y-4">
+        <ProjectCreation
+          projects={orpc.projects}
+          chooseFolder={chooseProjectFolder}
+        />
+        <ConnectionDiagnostics
+          codex={orpc.codex}
+          chooseExecutable={chooseCodexExecutable}
+        />
+      </aside>
+      {project.data && (
+        <div className="min-w-0">
+          <JobQueue
+            key={project.data.id}
+            jobs={orpc.jobs}
+            projectId={project.data.id}
+            generationRecords={project.data.generationRecords}
+            diagnosis={
+              diagnosis.isError ? undefined : (diagnosis.data ?? undefined)
+            }
+          />
+        </div>
+      )}
+    </div>
+  );
 }
 
 function App() {
@@ -64,7 +88,7 @@ function App() {
   }
   return (
     <main className="bg-workbench-background text-workbench-text flex min-h-screen flex-col">
-      <header className="border-workbench-divider flex items-center justify-between gap-2 border-b px-6 py-3">
+      <header className="border-workbench-divider bg-workbench-sidebar flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-6">
         <p className="text-subhead font-semibold">GameArtCraft</p>
         {version && (
           <div className="text-caption text-workbench-muted-text flex flex-wrap gap-x-3 gap-y-1 font-mono">
@@ -73,7 +97,7 @@ function App() {
           </div>
         )}
       </header>
-      <div className="mx-auto w-full max-w-[620px] flex-1 px-6 py-6">
+      <div className="mx-auto w-full max-w-[1800px] flex-1 px-4 py-4 sm:px-6 sm:py-6">
         {!version && (
           <Card className="mb-3">
             <CardContent className="flex flex-wrap items-center justify-between gap-3">
@@ -93,19 +117,7 @@ function App() {
             </CardContent>
           </Card>
         )}
-        {orpc && (
-          <ProjectCreation
-            projects={orpc.projects}
-            chooseFolder={chooseProjectFolder}
-          />
-        )}
-        {orpc && (
-          <ConnectionDiagnostics
-            codex={orpc.codex}
-            chooseExecutable={chooseCodexExecutable}
-          />
-        )}
-        {orpc && <ProjectJobs orpc={orpc} />}
+        {orpc && <ProjectWorkspace orpc={orpc} />}
       </div>
     </main>
   );

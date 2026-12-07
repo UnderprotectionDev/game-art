@@ -6,6 +6,8 @@ import {
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
 
+export const pixelArtTargetSize = { width: 32, height: 32 } as const;
+
 export function GenerationSettingsFields({
   settings,
   onChange,
@@ -17,8 +19,8 @@ export function GenerationSettingsFields({
 }) {
   const isPixelArt = settings.artType === "pixelArt";
   return (
-    <>
-      <Field>
+    <div className="grid gap-3 @xs:grid-cols-2">
+      <Field className="min-w-0">
         <FieldLabel htmlFor="generation-art-type">Art type</FieldLabel>
         <NativeSelect
           id="generation-art-type"
@@ -30,7 +32,7 @@ export function GenerationSettingsFields({
               ...settings,
               artType: pixelArt ? "pixelArt" : "hd",
               grid: pixelArt ? "auto" : "none",
-              targetSize: pixelArt ? { width: 32, height: 32 } : null,
+              targetSize: pixelArt ? { ...pixelArtTargetSize } : null,
             });
           }}
         >
@@ -38,7 +40,7 @@ export function GenerationSettingsFields({
           <NativeSelectOption value="hd">HD</NativeSelectOption>
         </NativeSelect>
       </Field>
-      <Field>
+      <Field className="min-w-0">
         <FieldLabel htmlFor="generation-background">Background</FieldLabel>
         <NativeSelect
           id="generation-background"
@@ -58,10 +60,12 @@ export function GenerationSettingsFields({
             No background preference
           </NativeSelectOption>
         </NativeSelect>
-        <p className="text-caption">Actual alpha is verified on the Source.</p>
       </Field>
+      <p className="text-caption text-workbench-muted-text @xs:col-span-2">
+        Actual alpha is verified on the Source.
+      </p>
       {!isPixelArt && (
-        <Field>
+        <Field className="@xs:col-span-2">
           <FieldLabel htmlFor="generation-target-mode">Target Size</FieldLabel>
           <NativeSelect
             id="generation-target-mode"
@@ -87,7 +91,7 @@ export function GenerationSettingsFields({
         </Field>
       )}
       {settings.targetSize && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 @xs:col-span-2">
           {(["width", "height"] as const).map((dimension) => (
             <Field key={dimension}>
               <FieldLabel htmlFor={`generation-target-${dimension}`}>
@@ -121,11 +125,11 @@ export function GenerationSettingsFields({
           ))}
         </div>
       )}
-      <p className="text-caption">
+      <p className="text-caption text-workbench-muted-text @xs:col-span-2">
         Target Size is a local preparation goal, not the AI Source resolution.
       </p>
       {isPixelArt && (
-        <Field>
+        <Field className="@xs:col-span-2">
           <FieldLabel htmlFor="generation-grid">Pixel grid</FieldLabel>
           <NativeSelect
             id="generation-grid"
@@ -147,6 +151,6 @@ export function GenerationSettingsFields({
           </NativeSelect>
         </Field>
       )}
-    </>
+    </div>
   );
 }

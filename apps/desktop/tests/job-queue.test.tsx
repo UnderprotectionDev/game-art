@@ -85,6 +85,11 @@ describe("Job Queue", () => {
     const capabilities = screen.getByRole("region", {
       name: "Generation controls",
     });
+    const details = within(capabilities).getByRole("button", {
+      name: "Capability details",
+    });
+    expect(details).toHaveProperty("ariaExpanded", "true");
+    await within(capabilities).findByText("Native controls unavailable");
     const descriptions = [
       "Native controls unavailable",
       "Quality",
@@ -120,9 +125,10 @@ describe("Job Queue", () => {
     const button = screen.getByRole<HTMLButtonElement>("button", {
       name: "Generate candidates",
     });
-    const status = within(
-      screen.getByRole("region", { name: "Generation controls" })
-    ).getByRole("status");
+    const controls = screen.getByRole("region", {
+      name: "Generation controls",
+    });
+    const status = within(controls).getByRole("status");
     await waitFor(() => {
       expect(button).toHaveProperty("disabled", false);
     });
@@ -172,7 +178,10 @@ describe("Job Queue", () => {
       expect({
         message: status.textContent,
         disabled: button.disabled,
-      }).toStrictEqual({ message, disabled });
+        referenceGeneration: controls.textContent.includes(
+          "Reference generation from an approved Revision is available in this composer"
+        ),
+      }).toStrictEqual({ message, disabled, referenceGeneration: !disabled });
     }
     expect(prompt).toHaveProperty("value", "Knight");
     expect(start).not.toHaveBeenCalled();

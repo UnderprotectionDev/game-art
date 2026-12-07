@@ -9,6 +9,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
 } from "@gameartcraft/ui/components/card";
@@ -69,20 +70,22 @@ function Preview({
     })
   );
   return (
-    <figure className="space-y-1">
+    <figure className="min-w-0 space-y-2">
       {preview.data !== undefined && (
-        <img
-          src={preview.data}
-          alt="Verified candidate"
-          className="max-h-32 max-w-full object-contain"
-        />
+        <div className="rounded-card bg-workbench-preview shadow-recessed flex min-h-40 items-center justify-center overflow-hidden p-3">
+          <img
+            src={preview.data}
+            alt="Verified candidate"
+            className="h-40 max-w-full object-contain"
+          />
+        </div>
       )}
       {preview.isError && (
         <p role="alert">
           Candidate preview unavailable. The saved record has not been changed.
         </p>
       )}
-      <figcaption className="text-caption text-workbench-muted-text break-all">
+      <figcaption className="text-caption text-workbench-muted-text">
         {candidate.width} × {candidate.height} · Candidate available for review
       </figcaption>
     </figure>
@@ -143,13 +146,27 @@ function JobDetail({
   canGenerate: boolean;
 }) {
   return (
-    <article className="border-workbench-divider space-y-3 border-t pt-3">
-      <h3 className="text-subhead break-all">{job.request.prompt}</h3>
-      <p className="text-caption font-mono break-all">{job.id}</p>
-      <p>
-        {job.verifiedCount}/{job.slots.length} candidates ready ·{" "}
-        {job.succeededCount}/{job.slots.length} successful
-      </p>
+    <article className="border-workbench-divider space-y-4 border-t pt-4">
+      <div className="space-y-1">
+        <h3 className="text-subhead leading-6 wrap-break-word">
+          {job.request.prompt}
+        </h3>
+        <p className="text-caption text-workbench-muted-text font-mono break-all">
+          {job.id}
+        </p>
+      </div>
+      <div className="bg-workbench-strip rounded-card flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <p className="text-label">
+          {job.verifiedCount}/{job.slots.length} candidates ready ·{" "}
+          {job.succeededCount}/{job.slots.length} successful
+        </p>
+        {job.request.settings?.targetSize && (
+          <Badge variant="outline">
+            Target {job.request.settings.targetSize.width} ×{" "}
+            {job.request.settings.targetSize.height}
+          </Badge>
+        )}
+      </div>
       {job.persistenceFailure && (
         <p role="alert" className="break-all">
           {jobErrors[job.persistenceFailure.error].message} Job {job.id} · Slot{" "}
@@ -166,13 +183,13 @@ function JobDetail({
           requested={job.cancelRequested}
         />
       )}
-      <ol className="grid gap-2">
+      <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,205px),1fr))] gap-3">
         {job.slots.map((slot) => {
           const attempt = slot.attempts.at(-1);
           return (
             <li
               key={slot.id}
-              className="rounded-card bg-workbench-surface-quiet space-y-2 p-3"
+              className="rounded-card bg-workbench-strip border-workbench-divider min-w-0 space-y-3 border p-3"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <strong>Slot {slot.ordinal}</strong>
@@ -184,7 +201,7 @@ function JobDetail({
               </div>
               {slot.attempts.map((recorded) => (
                 <div key={recorded.id} className="space-y-1">
-                  <p className="text-caption font-mono break-all">
+                  <p className="text-caption text-workbench-muted-text font-mono break-all">
                     Attempt {recorded.id} · Turn:{" "}
                     {recorded.terminal ?? "pending"}
                   </p>
@@ -261,44 +278,70 @@ export function JobQueue({
     })
   );
   return (
-    <Card className="mt-3">
-      <CardHeader>
-        <CardTitle>
-          <h2>Generation Jobs</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <UsageLimitNotice
-          jobs={jobs}
-          projectId={projectId}
-          status={usage.data}
-          canGenerate={canGenerate}
-        />
-        {usage.isError && (
-          <p role="alert">Could not check submission status.</p>
-        )}
-        <GenerationCapabilities availability={availability} />
-        <GenerateForm
-          jobs={jobs}
-          projectId={projectId}
-          canGenerate={generationAllowed}
-          generationRecords={generationRecords}
-        />
-        {listing.isError && (
-          <p role="alert">Generation job journal unavailable.</p>
-        )}
-        {listing.isPending && <output>Loading jobs…</output>}
-        {listing.data?.length === 0 && <p>No generation jobs yet.</p>}
-        {listing.data?.map((job) => (
-          <JobDetail
-            key={job.id}
-            job={job}
+    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+      <Card className="min-w-0">
+        <CardHeader>
+          <CardTitle>
+            <h2>Generate</h2>
+          </CardTitle>
+          <CardDescription>
+            Describe a new asset or use an approved Revision as a reference.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <UsageLimitNotice
+            jobs={jobs}
+            projectId={projectId}
+            status={usage.data}
+            canGenerate={canGenerate}
+          />
+          {usage.isError && (
+            <p role="alert">Could not check submission status.</p>
+          )}
+          <GenerationCapabilities availability={availability} />
+          <GenerateForm
             jobs={jobs}
             projectId={projectId}
             canGenerate={generationAllowed}
+            generationRecords={generationRecords}
           />
-        ))}
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+      <Card className="min-w-0">
+        <CardHeader>
+          <CardTitle>
+            <h2>Generation Jobs</h2>
+          </CardTitle>
+          <CardDescription>
+            Compare candidate Sources and track each attempt independently.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {listing.isError && (
+            <p role="alert">Generation job journal unavailable.</p>
+          )}
+          {listing.isPending && <output>Loading jobs…</output>}
+          {listing.data?.length === 0 && (
+            <div className="border-workbench-divider rounded-card text-workbench-muted-text space-y-1 border border-dashed p-5 text-center">
+              <p className="text-label text-workbench-text">
+                No generation jobs yet.
+              </p>
+              <p className="text-caption">
+                Your candidates and generation progress will appear here.
+              </p>
+            </div>
+          )}
+          {listing.data?.map((job) => (
+            <JobDetail
+              key={job.id}
+              job={job}
+              jobs={jobs}
+              projectId={projectId}
+              canGenerate={generationAllowed}
+            />
+          ))}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

@@ -175,15 +175,46 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
     await expect(page.getByText("Project open")).toBeVisible();
+    const composerHeading = page.getByRole("heading", {
+      name: "Generate",
+      exact: true,
+    });
+    const jobsHeading = page.getByRole("heading", {
+      name: "Generation Jobs",
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const wideComposer = await composerHeading.boundingBox();
+    const wideJobs = await jobsHeading.boundingBox();
+    if (!wideComposer || !wideJobs) {
+      throw new Error("Desktop workspace headings are not visible");
+    }
+    expect(wideJobs.x).toBeGreaterThan(wideComposer.x);
+    await page.setViewportSize({ width: 700, height: 660 });
+    const narrowComposer = await composerHeading.boundingBox();
+    const narrowJobs = await jobsHeading.boundingBox();
+    if (!narrowComposer || !narrowJobs) {
+      throw new Error("Narrow workspace headings are not visible");
+    }
+    expect(narrowJobs.y).toBeGreaterThan(narrowComposer.y);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth
+      )
+    ).toBe(true);
     const controls = page.getByRole("region", { name: "Generation controls" });
     await expect(
       controls.getByText("First generation will verify the image tool.")
     ).toBeVisible();
+    const capabilityDetails = controls.getByRole("button", {
+      name: "Capability details",
+    });
+    await expect(capabilityDetails).toHaveAttribute("aria-expanded", "true");
     await expect(
       controls.getByText("Native controls unavailable")
     ).toBeVisible();
     await expect(controls.getByText(/Target Size:.*32 × 32/u)).toBeVisible();
     await expect(controls.getByRole("combobox")).toHaveCount(0);
+    await capabilityDetails.click();
     await page.getByLabel("Prompt", { exact: true }).fill("Tiny knight");
     const generate = page.getByRole("button", { name: "Generate candidates" });
     await generate.focus();

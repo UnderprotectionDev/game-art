@@ -17,7 +17,10 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { GenerationSettingsFields } from "../components/generation-settings-fields";
+import {
+  GenerationSettingsFields,
+  pixelArtTargetSize,
+} from "../components/generation-settings-fields";
 
 type JobsQueryUtils = CoreQueryUtils["jobs"];
 
@@ -31,7 +34,7 @@ const defaultValues: Omit<StartJob, "requestId" | "projectId"> = {
   candidateCount: 4,
   settings: {
     artType: "pixelArt",
-    targetSize: { width: 32, height: 32 },
+    targetSize: { ...pixelArtTargetSize },
     grid: "auto",
     transparentBackground: true,
   },
@@ -55,11 +58,16 @@ function ReferencePreview({
   return data === undefined ? (
     <output>Loading Reference…</output>
   ) : (
-    <img
-      className="size-24 object-contain [image-rendering:pixelated]"
-      src={data}
-      alt="Selected approved Revision"
-    />
+    <div className="rounded-card bg-workbench-preview shadow-recessed flex items-center gap-3 p-2">
+      <img
+        className="size-20 shrink-0 object-contain [image-rendering:pixelated]"
+        src={data}
+        alt="Selected approved Revision"
+      />
+      <p className="text-caption text-workbench-muted-text">
+        Approved Revision · unchanged by generation
+      </p>
+    </div>
   );
 }
 
@@ -143,7 +151,7 @@ export function GenerateForm({
   );
   return (
     <form
-      className="flex flex-col gap-3"
+      className="@container flex min-w-0 flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (canGenerate && !start.isPending && referenceReady) {
@@ -157,6 +165,7 @@ export function GenerateForm({
             <FieldLabel htmlFor="generation-prompt">Prompt</FieldLabel>
             <Textarea
               id="generation-prompt"
+              placeholder="Describe the subject, pose, style or details…"
               value={field.state.value}
               onBlur={field.handleBlur}
               onChange={(event) => {
@@ -237,6 +246,9 @@ export function GenerateForm({
               }}
               disabled={!canGenerate || start.isPending}
             />
+            <p className="text-caption text-workbench-muted-text">
+              Each candidate uses a separate generation turn.
+            </p>
           </Field>
         )}
       </form.Field>

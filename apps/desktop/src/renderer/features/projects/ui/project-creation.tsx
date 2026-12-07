@@ -36,7 +36,7 @@ export function ProjectCreation(props: Props) {
     close.error instanceof ORPCError ? close.error.code : undefined
   );
   return (
-    <Card className="mb-3">
+    <Card>
       <CardContent className="flex flex-col gap-3">
         <h2 className="text-subhead font-semibold">Project</h2>
         {current.isPending && <output>Checking project…</output>}

@@ -14,8 +14,8 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10
 
 **Artboard’lar**
 
-- [ ] `01.1 · Open or create · First launch · 1440`
-- [ ] `01.1 · Open or create · Offline · 1440`
+- [x] `01.1 · Open or create · First launch · 1440`
+- [x] `01.1 · Open or create · Offline · 1440`
 
 ### İçerik ve eylemler
 
@@ -31,10 +31,10 @@ Create Project / Open Project; yerel klasör modeli kısa açıklama; [AI Connec
 
 **Artboard’lar**
 
-- [ ] `01.2 · Project folder · Create with existing folder · 1440`
-- [ ] `01.2 · Project folder · Opening and checking ownership · 1440`
-- [ ] `01.2 · Project folder · Write ownership blocked · 1440`
-- [ ] `01.2 · Project folder · Reopened · 1440`
+- [x] `01.2 · Project folder · Create with existing folder · 1440`
+- [x] `01.2 · Project folder · Opening and checking ownership · 1440`
+- [x] `01.2 · Project folder · Write ownership blocked · 1440`
+- [x] `01.2 · Project folder · Reopened · 1440`
 
 ### İçerik ve eylemler
 
@@ -55,9 +55,9 @@ Project adı, klasör seçimi ve seçilen tam yol; native klasör seçiciyle mev
 
 **Artboard’lar**
 
-- [ ] `01.3 · Import PNG · File selected · 1440`
-- [ ] `01.3 · Import PNG · Imported candidate offline · 1440`
-- [ ] `01.3 · Import PNG · Invalid PNG or copy failed · 1440`
+- [x] `01.3 · Import PNG · File selected · 1440`
+- [x] `01.3 · Import PNG · Imported candidate offline · 1440`
+- [x] `01.3 · Import PNG · Invalid PNG or copy failed · 1440`
 
 ### İçerik ve eylemler
 

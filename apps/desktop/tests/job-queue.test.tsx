@@ -32,7 +32,13 @@ const verifiedDiagnosis: CodexDiagnosis = {
   imageToolStatus: "verified",
 };
 
-function generationQueue(generationRecords: Project["generationRecords"] = []) {
+function generationQueue(
+  generationRecords: Project["generationRecords"] = [],
+  referencePreview: ContractRouterClient<
+    typeof contract
+  >["jobs"]["referencePreview"] = async () =>
+    await Promise.resolve("data:image/png;base64,fixture")
+) {
   const start = vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>();
   const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
     jobs: {
@@ -48,8 +54,7 @@ function generationQueue(generationRecords: Project["generationRecords"] = []) {
         >(),
       start,
       retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
-      referencePreview: async () =>
-        await Promise.resolve("data:image/png;base64,fixture"),
+      referencePreview,
       preview:
         vi.fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>(),
       list: async () => await Promise.resolve([]),
@@ -91,6 +96,8 @@ describe("Job Queue", () => {
       "32 × 32",
       "Alpha",
       "Single reference",
+      "Reference generation from an approved Revision is available",
+      "AI Edit is not yet available",
     ];
     expect({
       missing: descriptions.filter(
@@ -199,7 +206,9 @@ describe("Job Queue", () => {
     start.mockRejectedValue(new Error("No acknowledgement"));
     render(view(verifiedDiagnosis));
     await screen.findByText("No generation jobs yet.");
-    const select = screen.getByLabelText("Character Reference (optional)");
+    const select = screen.getByLabelText(
+      "Approved Revision Reference (optional)"
+    );
     expect(within(select).getAllByRole("option")).toHaveLength(2);
     fireEvent.change(select, { target: { value: revisionId } });
     await screen.findByRole("img", { name: "Selected approved Revision" });
@@ -226,6 +235,66 @@ describe("Job Queue", () => {
     expect(start.mock.calls[1]?.[0].requestId).not.toBe(
       start.mock.calls[0]?.[0].requestId
     );
+  });
+
+  it("blocks both button and form submission until a selected Reference is verified", async () => {
+    const revisionId = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
+    const pending = Promise.withResolvers<string>();
+    const { start, view } = generationQueue(
+      [
+        {
+          resultId: "c44f290b-d0ab-492a-a2fa-1153cc773bcf",
+          sourceId: "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+          imagePath: "assets/chest/revision.png",
+          recordPath: "assets/chest/revision.generation.json",
+          approvedRevision: {
+            revisionId,
+            sourceId: "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+            assetId: "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+            sha256:
+              "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46",
+          },
+        },
+      ],
+      async () => await pending.promise
+    );
+    start.mockRejectedValue(new Error("No acknowledgement"));
+    render(view(verifiedDiagnosis));
+    await screen.findByText("No generation jobs yet.");
+    const prompt = screen.getByLabelText("Prompt");
+    fireEvent.change(prompt, { target: { value: "Open the chest" } });
+    const select = screen.getByLabelText(
+      "Approved Revision Reference (optional)"
+    );
+    const generate = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Generate candidates",
+    });
+    await waitFor(() => {
+      expect(generate.disabled).toBeFalsy();
+    });
+    fireEvent.change(select, { target: { value: revisionId } });
+    await screen.findByText("Loading Reference…");
+    const form = prompt.closest("form");
+    if (!form) {
+      throw new Error("Expected generation form");
+    }
+    expect(generate.disabled).toBeTruthy();
+    fireEvent.submit(form);
+    expect(start).not.toHaveBeenCalled();
+    pending.reject(new Error("Revision unavailable"));
+    await screen.findByRole("alert");
+    expect(generate.disabled).toBeTruthy();
+    fireEvent.submit(form);
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.change(select, { target: { value: "" } });
+    await waitFor(() => {
+      expect(generate.disabled).toBeFalsy();
+    });
+    fireEvent.submit(form);
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledOnce();
+    });
+    expect(start.mock.calls[0]?.[0]).not.toHaveProperty("referenceRevisionId");
   });
 
   it("submits selected local preparation settings and reuses a request ID only for identical inputs", async () => {

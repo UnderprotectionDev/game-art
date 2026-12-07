@@ -13,7 +13,7 @@ import {
 } from "@gameartcraft/ui/components/native-select";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
-import { useForm } from "@tanstack/react-form";
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
@@ -38,22 +38,13 @@ const defaultValues: Omit<StartJob, "requestId" | "projectId"> = {
 };
 
 function ReferencePreview({
-  jobs,
-  projectId,
-  revisionId,
+  unavailable,
+  data,
 }: {
-  jobs: JobsQueryUtils;
-  projectId: string;
-  revisionId: string;
+  unavailable: boolean;
+  data: string | undefined;
 }) {
-  const preview = useQuery(
-    jobs.referencePreview.queryOptions({
-      input: { projectId, revisionId },
-      networkMode: "always",
-      retry: false,
-    })
-  );
-  if (preview.isError) {
+  if (unavailable) {
     return (
       <p role="alert">
         The approved Revision is unavailable. Select another reference or remove
@@ -61,12 +52,12 @@ function ReferencePreview({
       </p>
     );
   }
-  return preview.data === undefined ? (
+  return data === undefined ? (
     <output>Loading Reference…</output>
   ) : (
     <img
       className="size-24 object-contain [image-rendering:pixelated]"
-      src={preview.data}
+      src={data}
       alt="Selected approved Revision"
     />
   );
@@ -98,9 +89,20 @@ export function GenerateForm({
     defaultValues,
     validators: { onMount: inputSchema, onChange: inputSchema },
     onSubmit: ({ value }) => {
+      const { referenceRevisionId, ...fields } = inputSchema.parse(value);
+      // Validate the exact selection again after form validation, which may yield.
+      if (referenceRevisionId !== undefined) {
+        const state = queries.getQueryState(
+          jobs.referencePreview.queryOptions({
+            input: { projectId, revisionId: referenceRevisionId },
+          }).queryKey
+        );
+        if (state?.status !== "success" || state.fetchStatus !== "idle") {
+          return;
+        }
+      }
       // A retry of an unacknowledged transport request keeps its request ID.
       const previous = start.variables;
-      const { referenceRevisionId, ...fields } = inputSchema.parse(value);
       const input =
         referenceRevisionId === undefined
           ? fields
@@ -121,6 +123,21 @@ export function GenerateForm({
       start.mutate({ ...input, projectId, requestId });
     },
   });
+  const revisionId = useSelector(
+    form.store,
+    (state) => state.values.referenceRevisionId
+  );
+  const preview = useQuery(
+    jobs.referencePreview.queryOptions({
+      input: { projectId, revisionId: revisionId ?? "" },
+      enabled: revisionId !== undefined,
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const referenceSelected = revisionId !== undefined;
+  const referenceReady =
+    !referenceSelected || (preview.isSuccess && preview.fetchStatus === "idle");
   const code = jobErrorSchema.safeParse(
     start.error instanceof ORPCError ? start.error.code : undefined
   );
@@ -129,7 +146,7 @@ export function GenerateForm({
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (canGenerate && !start.isPending) {
+        if (canGenerate && !start.isPending && referenceReady) {
           void form.handleSubmit();
         }
       }}
@@ -151,12 +168,13 @@ export function GenerateForm({
           </Field>
         )}
       </form.Field>
-      {generationRecords.some((record) => record.approvedRevision) && (
+      {(referenceSelected ||
+        generationRecords.some((record) => record.approvedRevision)) && (
         <form.Field name="referenceRevisionId">
           {(field) => (
             <Field>
               <FieldLabel htmlFor="generation-reference">
-                Character Reference (optional)
+                Approved Revision Reference (optional)
               </FieldLabel>
               <NativeSelect
                 id="generation-reference"
@@ -181,11 +199,10 @@ export function GenerateForm({
                     )
                 )}
               </NativeSelect>
-              {field.state.value !== undefined && (
+              {referenceSelected && (
                 <ReferencePreview
-                  jobs={jobs}
-                  projectId={projectId}
-                  revisionId={field.state.value}
+                  unavailable={preview.isError}
+                  data={referenceReady ? preview.data : undefined}
                 />
               )}
             </Field>
@@ -234,7 +251,9 @@ export function GenerateForm({
         {(canSubmit) => (
           <Button
             type="submit"
-            disabled={!canSubmit || !canGenerate || start.isPending}
+            disabled={
+              !canSubmit || !canGenerate || start.isPending || !referenceReady
+            }
           >
             {start.isPending ? "Starting generation…" : "Generate candidates"}
           </Button>

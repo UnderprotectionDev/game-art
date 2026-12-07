@@ -263,7 +263,7 @@ impl AttemptRequest {
         let prefix = "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.";
         let prefix = if self.reference.is_some() {
             format!(
-                "{prefix} Use the attached character Reference to preserve the character identity while following the requested pose. Create a new independent image."
+                "{prefix} Use the attached Reference to preserve the subject identity while following the requested pose or other changes. Create a new independent image."
             )
         } else {
             prefix.to_owned()

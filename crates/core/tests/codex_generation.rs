@@ -251,7 +251,7 @@ fn real_acceptance(prompt: &str, count: u32, reference: bool) {
         assert_eq!(record["generation"]["prompt"], prompt);
         if reference {
             let expected = json!([{
-                "role": "character",
+                "role": "reference",
                 "sourceId":"b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
                 "assetId":"81ca6336-3809-4716-a15d-1eaa75f5fe6b",
                 "revisionId":revision,

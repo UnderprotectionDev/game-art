@@ -39,8 +39,8 @@ export function GenerationCapabilities({
         </ul>
         <p className="text-caption">
           Documented provider capabilities; individual modes are not verified by
-          the general image tool check. Reference and edit workflows are not yet
-          available in this composer.
+          the general image tool check. Reference generation from an approved
+          Revision is available in this composer. AI Edit is not yet available.
         </p>
       </div>
       <div className="space-y-1">

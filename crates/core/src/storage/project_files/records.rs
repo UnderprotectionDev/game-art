@@ -56,6 +56,50 @@ struct AiGeneration {
     approval: String,
 }
 
+// Provider metadata is evidence only when the reported image matches the
+// single sent Revision. An explicit empty report differs from no report.
+fn verified_used_references(
+    sent: &[Reference],
+    observed: Option<&[ObservedInputImage]>,
+) -> Option<Vec<Reference>> {
+    observed.and_then(|images| match images {
+        [] => Some(vec![]),
+        [image]
+            if sent.len() == 1
+                && image.matches_sent_reference
+                && image.sha256 == sent[0].sha256 =>
+        {
+            Some(sent.to_vec())
+        }
+        _ => None,
+    })
+}
+
+impl AiGeneration {
+    fn reference_evidence_valid(&self) -> bool {
+        match &self.sent_references {
+            Some(sent) => {
+                sent == &self.references
+                    && self.used_references
+                        == verified_used_references(sent, self.observed_input_images.as_deref())
+                    && self.observed_input_images.as_ref().is_none_or(|images| {
+                        images.iter().all(|image| {
+                            !image.matches_sent_reference
+                                || (sent.len() == 1 && image.sha256 == sent[0].sha256)
+                        })
+                    })
+            }
+            // Pre-reference records did not persist sent/observed metadata.
+            // An explicit empty used list was valid in those records.
+            None => {
+                self.observed_input_images.is_none()
+                    && self.references.is_empty()
+                    && self.used_references.as_ref().is_none_or(Vec::is_empty)
+            }
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct LocalGeneration {
@@ -144,15 +188,15 @@ fn read_png(
 ) -> Result<(), ProjectError> {
     let path = project_file(folder, relative)?;
     let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
-    let (width, height, has_alpha, actual_hash) = inspect_png(bytes)?;
+    let (width, height, has_alpha, actual_hash) = inspect_png(&bytes)?;
     if actual_hash != hash || expected.is_some_and(|value| value != (width, height, has_alpha)) {
         return Err(ProjectError::RecordInvalid);
     }
     Ok(())
 }
 
-fn inspect_png(bytes: Vec<u8>) -> Result<(u32, u32, bool, String), ProjectError> {
-    let hash = Sha256::digest(&bytes)
+fn inspect_png(bytes: &[u8]) -> Result<(u32, u32, bool, String), ProjectError> {
+    let hash = Sha256::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
@@ -181,7 +225,9 @@ fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectEr
     check_schema_version(&bytes, ProjectError::RecordInvalid)?;
     let record: GenerationRecord = serde_json::from_slice(&bytes).map_err(record_error)?;
     let valid_kind = match (&record.kind, &record.generation, &record.local) {
-        (RecordKind::Ai, Some(ai), None) => ai.png_status == "verified",
+        (RecordKind::Ai, Some(ai), None) => {
+            ai.png_status == "verified" && ai.reference_evidence_valid()
+        }
         (RecordKind::Local, None, Some(local)) => local.local_seed.as_ref().is_none_or(|seed| {
             seed.parse::<u64>()
                 .is_ok_and(|number| number.to_string() == *seed)
@@ -295,6 +341,13 @@ pub(crate) fn resolve_reference(
     project: &Project,
     revision_id: Uuid,
 ) -> Result<ResolvedReference, ProjectError> {
+    resolve_reference_with_dimensions(project, revision_id).map(|(reference, _, _)| reference)
+}
+
+fn resolve_reference_with_dimensions(
+    project: &Project,
+    revision_id: Uuid,
+) -> Result<(ResolvedReference, u32, u32), ProjectError> {
     let mut matches = project.generation_records.iter().filter(|entry| {
         entry
             .approved_revision
@@ -319,7 +372,7 @@ pub(crate) fn resolve_reference(
         MAX_PNG_BYTES,
     )
     .map_err(record_error)?;
-    if inspect_png(bytes.clone())?
+    if inspect_png(&bytes)?
         != (
             record.width,
             record.height,
@@ -329,13 +382,17 @@ pub(crate) fn resolve_reference(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    Ok(ResolvedReference { identity, bytes })
+    Ok((
+        ResolvedReference { identity, bytes },
+        record.width,
+        record.height,
+    ))
 }
 
 impl From<&RevisionReference> for Reference {
     fn from(reference: &RevisionReference) -> Self {
         Self {
-            role: "character".into(),
+            role: "reference".into(),
             asset_id: Some(reference.asset_id),
             revision_id: Some(reference.revision_id),
             source_id: reference.source_id,
@@ -392,7 +449,7 @@ pub(crate) fn publish_candidate(
         let temporary_png = staging.join("source.png");
         write_new(&temporary_png, &bytes)?;
         let (width, height, has_alpha, sha256) = inspect_png(
-            read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?,
+            &read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?,
         )?;
         let image_path = relative_directory.join("source.png");
         let candidate = Candidate {
@@ -420,19 +477,8 @@ pub(crate) fn publish_candidate(
             .iter()
             .map(|reference| Reference::from(&reference.identity))
             .collect();
-        let used_references = observed_input_images.as_ref().and_then(|images| {
-            if images.is_empty() {
-                Some(vec![])
-            } else if images.len() == 1
-                && references.len() == 1
-                && images[0].matches_sent_reference
-                && images[0].sha256 == references[0].sha256
-            {
-                Some(references.clone())
-            } else {
-                None
-            }
-        });
+        let used_references =
+            verified_used_references(&references, observed_input_images.as_deref());
         let record = GenerationRecord {
             schema_version: 1,
             result_id: candidate.result_id,
@@ -578,7 +624,7 @@ pub(crate) fn candidate_preview(
 ) -> Result<Vec<u8>, ProjectError> {
     let path = project_file(folder, &candidate.image_path)?;
     let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
-    let (width, height, alpha, hash) = inspect_png(bytes.clone())?;
+    let (width, height, alpha, hash) = inspect_png(&bytes)?;
     if (width, height, alpha, hash)
         != (
             candidate.width,
@@ -596,8 +642,7 @@ pub(crate) fn reference_preview(
     project: &Project,
     revision_id: Uuid,
 ) -> Result<Vec<u8>, ProjectError> {
-    let reference = resolve_reference(project, revision_id)?;
-    let (width, height, _, _) = inspect_png(reference.bytes.clone())?;
+    let (reference, width, height) = resolve_reference_with_dimensions(project, revision_id)?;
     preview_png(reference.bytes, width, height)
 }
 
@@ -635,16 +680,30 @@ pub(crate) fn recover_candidate(
     let record = read_record(folder, &path)?;
     let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
     if let Some(reference) = reference {
-        let expected = vec![Reference::from(reference)];
-        if ai.references != expected
-            || ai.sent_references.as_ref() != Some(&expected)
-            || ai
-                .used_references
-                .as_ref()
-                .is_some_and(|used| !used.is_empty() && used != &expected)
+        let mut expected = Reference::from(reference);
+        // Earlier records used the character role for the same Revision identity.
+        if ai
+            .references
+            .first()
+            .is_some_and(|reference| reference.role == "character")
         {
+            expected.role = "character".into();
+        }
+        let expected = vec![expected];
+        if ai.references != expected || ai.sent_references.as_ref() != Some(&expected) {
             return Err(ProjectError::RecordInvalid);
         }
+    } else if !ai.references.is_empty()
+        || ai
+            .sent_references
+            .as_ref()
+            .is_some_and(|sent| !sent.is_empty())
+        || ai
+            .used_references
+            .as_ref()
+            .is_some_and(|used| !used.is_empty())
+    {
+        return Err(ProjectError::RecordInvalid);
     }
     if ai.job_id != job_id
         || ai.slot_id != slot_id

@@ -312,7 +312,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
 
     // Select a previously approved Revision by identity, not a renderer path.
     const revision = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
-    const reference = page.getByLabel("Character Reference (optional)");
+    const reference = page.getByLabel("Approved Revision Reference (optional)");
     await reference.selectOption(revision);
     await expect(
       page.getByRole("img", { name: "Selected approved Revision" })
@@ -333,7 +333,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       input: [
         {
           type: "text",
-          text: expect.stringContaining("Use the attached character Reference"),
+          text: expect.stringContaining("Use the attached Reference"),
           text_elements: [],
         },
         {
@@ -350,7 +350,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     );
     const expected = [
       {
-        role: "character",
+        role: "reference",
         sourceId: "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
         assetId: "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
         revisionId: revision,

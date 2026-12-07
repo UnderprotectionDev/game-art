@@ -13,6 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@gameartcraft/ui/components/card";
+import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -72,13 +73,7 @@ function Preview({
   return (
     <figure className="min-w-0 space-y-2">
       {preview.data !== undefined && (
-        <div className="rounded-card bg-workbench-preview shadow-recessed flex min-h-40 items-center justify-center overflow-hidden p-3">
-          <img
-            src={preview.data}
-            alt="Verified candidate"
-            className="h-40 max-w-full object-contain"
-          />
-        </div>
+        <PreviewWell src={preview.data} alt="Verified candidate" />
       )}
       {preview.isError && (
         <p role="alert">

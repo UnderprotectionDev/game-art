@@ -11,11 +11,16 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
+import { PngImport } from "./features/candidates/ui/png-import";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
-import { chooseCodexExecutable, chooseProjectFolder } from "./ipc/system";
+import {
+  chooseCodexExecutable,
+  chooseProjectFolder,
+  chooseImportPng,
+} from "./ipc/system";
 
 import "@gameartcraft/ui/styles.css";
 
@@ -51,9 +56,13 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
         />
       </aside>
       {project.data && (
-        <div className="min-w-0">
+        <div key={project.data.id} className="min-w-0 space-y-4">
+          <PngImport
+            assets={orpc.assets}
+            projectId={project.data.id}
+            choosePng={chooseImportPng}
+          />
           <JobQueue
-            key={project.data.id}
             jobs={orpc.jobs}
             projectId={project.data.id}
             generationRecords={project.data.generationRecords}

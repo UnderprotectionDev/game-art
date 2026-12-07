@@ -6,7 +6,8 @@ export function installConnection(
   url: string,
   connect: (port: MessagePortMain) => void,
   selectCodexExecutable: (executable: string) => Promise<boolean>,
-  selectProjectFolder: (folder: string) => Promise<boolean>
+  selectProjectFolder: (folder: string) => Promise<boolean>,
+  selectImportPng: (file: string) => Promise<boolean>
 ) {
   const sendPort = () => {
     if (window.isDestroyed() || window.webContents.getURL() !== url) {
@@ -16,22 +17,20 @@ export function installConnection(
     connect(port1);
     window.webContents.postMessage("core:port", null, [port2]);
   };
+  const isTrustedSender = (
+    event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent
+  ) =>
+    event.sender === window.webContents &&
+    event.senderFrame === window.webContents.mainFrame &&
+    event.senderFrame.url === url;
   const request = (event: Electron.IpcMainEvent) => {
-    if (
-      event.sender === window.webContents &&
-      event.senderFrame === window.webContents.mainFrame &&
-      event.senderFrame.url === url
-    ) {
+    if (isTrustedSender(event)) {
       sendPort();
     }
   };
   ipcMain.on("core:connect", request);
   ipcMain.handle("codex:choose-executable", async (event) => {
-    if (
-      event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame ||
-      event.senderFrame.url !== url
-    ) {
+    if (!isTrustedSender(event)) {
       return false;
     }
     const result = await dialog.showOpenDialog(window, {
@@ -45,11 +44,7 @@ export function installConnection(
     return await selectCodexExecutable(executable);
   });
   ipcMain.handle("project:choose-folder", async (event) => {
-    if (
-      event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame ||
-      event.senderFrame.url !== url
-    ) {
+    if (!isTrustedSender(event)) {
       return null;
     }
     const result = await dialog.showOpenDialog(window, {
@@ -65,10 +60,33 @@ export function installConnection(
     }
     return folder;
   });
+  ipcMain.handle("import:choose-png", async (event) => {
+    if (!isTrustedSender(event)) {
+      return null;
+    }
+    const result = await dialog.showOpenDialog(window, {
+      title: "Import PNG",
+      properties: ["openFile"],
+      filters: [{ name: "PNG images", extensions: ["png"] }],
+    });
+    const [file] = result.filePaths;
+    if (
+      result.canceled ||
+      file === undefined ||
+      result.filePaths.length !== 1
+    ) {
+      return null;
+    }
+    if (!(await selectImportPng(file))) {
+      throw new Error("Core PNG selection unavailable");
+    }
+    return file;
+  });
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
     ipcMain.removeHandler("codex:choose-executable");
     ipcMain.removeHandler("project:choose-folder");
+    ipcMain.removeHandler("import:choose-png");
   });
   return sendPort;
 }

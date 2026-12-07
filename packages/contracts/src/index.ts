@@ -5,6 +5,7 @@ import {
   codexDiagnosisSchema,
   codexLoginStatusSchema,
 } from "./ai-connection/codex";
+import { assetsContract } from "./assets/import-png";
 import { jobsContract } from "./jobs/job";
 import { projectsContract } from "./projects/project";
 
@@ -58,6 +59,22 @@ export type {
 export { usageLimitSchema } from "./jobs/usage-limit";
 export type { UsageLimit } from "./jobs/usage-limit";
 
+export {
+  importErrorSchema,
+  importErrors,
+  projectAssetsInputSchema,
+  importedSourceInputSchema,
+  importResultSchema,
+  importedCandidatesResultSchema,
+} from "./assets/import-png";
+export type { Candidate } from "./assets/candidate";
+export type {
+  ProjectAssetsInput,
+  ImportedSourceInput,
+  ImportResult,
+  ImportedCandidatesResult,
+} from "./assets/import-png";
+
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
   coreVersion: z.string().min(1),
@@ -68,6 +85,7 @@ export type Version = z.infer<typeof versionSchema>;
 export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
+  assets: assetsContract,
   jobs: jobsContract,
   codex: {
     diagnose: oc.output(codexDiagnosisSchema),

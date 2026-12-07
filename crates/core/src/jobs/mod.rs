@@ -102,18 +102,7 @@ pub enum CleanupReason {
     Timeout,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Candidate {
-    pub result_id: Uuid,
-    pub source_id: Uuid,
-    pub image_path: PathBuf,
-    pub record_path: PathBuf,
-    pub sha256: String,
-    pub width: u32,
-    pub height: u32,
-    pub has_alpha: bool,
-}
+pub use crate::assets::Candidate;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

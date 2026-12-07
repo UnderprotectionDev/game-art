@@ -1,3 +1,4 @@
+pub mod assets;
 pub mod diagnostics;
 pub mod generation;
 pub mod jobs;

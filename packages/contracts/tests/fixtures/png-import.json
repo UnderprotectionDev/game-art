@@ -1,0 +1,33 @@
+{
+  "input": { "projectId": "11111111-1111-4111-8111-111111111111" },
+  "sourceInput": {
+    "projectId": "11111111-1111-4111-8111-111111111111",
+    "resultId": "33333333-3333-4333-8333-333333333333"
+  },
+  "candidate": {
+    "resultId": "33333333-3333-4333-8333-333333333333",
+    "sourceId": "22222222-2222-4222-8222-222222222222",
+    "imagePath": "assets/33333333-3333-4333-8333-333333333333/source.png",
+    "recordPath": "assets/33333333-3333-4333-8333-333333333333/source.generation.json",
+    "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+    "width": 2,
+    "height": 2,
+    "hasAlpha": true
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "FILE_REQUIRED",
+    "FILE_UNREADABLE",
+    "INVALID_PNG",
+    "COPY_FAILED",
+    "ARTIFACT_UNAVAILABLE"
+  ],
+  "invalidInputs": [
+    {
+      "projectId": "11111111-1111-4111-8111-111111111111",
+      "path": "/arbitrary.png"
+    },
+    { "projectId": "not-a-project" },
+    {}
+  ]
+}

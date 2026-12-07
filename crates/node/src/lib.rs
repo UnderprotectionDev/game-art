@@ -460,3 +460,69 @@ impl Task for CancelGenerationJob {
 pub fn cancel_generation_job(project_id: String, job_id: String) -> AsyncTask<CancelGenerationJob> {
     AsyncTask::new(CancelGenerationJob { project_id, job_id })
 }
+
+use gameartcraft_core::assets::{
+    self, Candidate, ImportError, ImportPngInput, ImportedSourceInput,
+};
+
+pub struct ImportPng {
+    input: ImportPngInput,
+    path: PathBuf,
+}
+impl Task for ImportPng {
+    type Output = std::result::Result<Candidate, ImportError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| assets::import_png(projects, self.input, &self.path))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("PNG import result encoding failed"))
+    }
+}
+#[napi]
+pub fn import_png(input: String, path: String) -> Result<AsyncTask<ImportPng>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid PNG import input"))?;
+    Ok(AsyncTask::new(ImportPng {
+        input,
+        path: PathBuf::from(path),
+    }))
+}
+
+pub struct ListImports(ImportPngInput);
+impl Task for ListImports {
+    type Output = std::result::Result<Vec<Candidate>, ImportError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| assets::list_imports(projects, self.0))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Imported candidates encoding failed"))
+    }
+}
+#[napi]
+pub fn list_imports(input: String) -> Result<AsyncTask<ListImports>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid import list input"))?;
+    Ok(AsyncTask::new(ListImports(input)))
+}
+
+pub struct ImportedSourcePreview(ImportedSourceInput);
+impl Task for ImportedSourcePreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| assets::imported_source_preview(projects, self.0).ok())
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn imported_source_preview(input: String) -> Result<AsyncTask<ImportedSourcePreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid imported source input"))?;
+    Ok(AsyncTask::new(ImportedSourcePreview(input)))
+}

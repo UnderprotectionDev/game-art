@@ -12,6 +12,10 @@ import type {
   ReferencePreviewInput,
   UsageLimitResult,
   CancelJobInput,
+  ImportPngInput,
+  ImportedSourceInput,
+  ImportResult,
+  ImportedCandidatesResult,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
@@ -47,10 +51,42 @@ export function createRouter(
     start: (input: StartJob) => Promise<JobResult>;
     retry: (input: RetrySlot) => Promise<JobResult>;
     list: (projectId: string) => Promise<JobListResult>;
+  },
+  assets: {
+    importPng: (input: ImportPngInput) => Promise<ImportResult>;
+    listImports: (input: ImportPngInput) => Promise<ImportedCandidatesResult>;
+    importedSourcePreview: (
+      input: ImportedSourceInput
+    ) => Promise<string | null>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    assets: {
+      importPng: os.assets.importPng.handler(async ({ input, errors }) => {
+        const result = await assets.importPng(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      listImports: os.assets.listImports.handler(async ({ input, errors }) => {
+        const result = await assets.listImports(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      importedSourcePreview: os.assets.importedSourcePreview.handler(
+        async ({ input, errors }) => {
+          const preview = await assets.importedSourcePreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+    },
     jobs: {
       cancel: os.jobs.cancel.handler(async ({ input, errors }) => {
         const result = await jobs.cancel(input);

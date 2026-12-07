@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { candidateSchema } from "../assets/candidate";
 import { usageLimitSchema } from "./usage-limit";
 
 const targetDimension = z.number().int().positive().max(4_294_967_295);
@@ -40,16 +41,6 @@ export const retrySlotInputSchema = z.strictObject({
 });
 export type RetrySlot = z.infer<typeof retrySlotInputSchema>;
 
-const candidateSchema = z.strictObject({
-  resultId: z.uuid(),
-  sourceId: z.uuid(),
-  imagePath: z.string().min(1),
-  recordPath: z.string().min(1),
-  sha256: z.string().regex(/^[0-9a-f]{64}$/u),
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
-  hasAlpha: z.boolean(),
-});
 const terminalOutcomeSchema = z.enum([
   "completed",
   "failed",

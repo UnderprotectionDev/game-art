@@ -5,6 +5,8 @@ import {
   codexDiagnosisSchema,
   codexLoginStatusSchema,
   jobResultSchema,
+  importResultSchema,
+  importedCandidatesResultSchema,
   jobListResultSchema,
   usageLimitResultSchema,
   projectResultSchema,
@@ -13,6 +15,8 @@ import {
 } from "@gameartcraft/contracts";
 import type {
   StartJob,
+  ImportPngInput,
+  ImportedSourceInput,
   CandidatePreviewInput,
   ReferencePreviewInput,
   CancelJobInput,
@@ -78,6 +82,9 @@ export const loadCore = (directory: string, logs: string) => {
       "startGenerationJob",
       "retryGenerationSlot",
       "listGenerationJobs",
+      "importPng",
+      "listImports",
+      "importedSourcePreview",
       "createProject",
       "currentProject",
       "openProject",
@@ -110,6 +117,9 @@ export const loadCore = (directory: string, logs: string) => {
     startCodexLogin,
     codexLoginStatus,
     cancelCodexLogin,
+    importPng,
+    listImports,
+    importedSourcePreview,
     createProject,
     currentProject,
     openProject,
@@ -123,6 +133,19 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async importPng(input: ImportPngInput, file: string) {
+      return importResultSchema.parse(
+        decode(await importPng(JSON.stringify(input), file))
+      );
+    },
+    async listImports(input: ImportPngInput) {
+      return importedCandidatesResultSchema.parse(
+        decode(await listImports(JSON.stringify(input)))
+      );
+    },
+    async importedSourcePreview(input: ImportedSourceInput) {
+      return pngDataUrl(await importedSourcePreview(JSON.stringify(input)));
+    },
     async cancelJob(input: CancelJobInput) {
       return jobResultSchema.parse(
         decode(await cancelGenerationJob(input.projectId, input.jobId))

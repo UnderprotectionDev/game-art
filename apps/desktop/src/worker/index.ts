@@ -12,6 +12,12 @@ const core = loadCore(directory, logs);
 let selectedExecutable: string | undefined;
 let selectedProjectFolder: string | undefined;
 let shuttingDown = false;
+let selectedImport: { file: string; projectId: string } | undefined;
+let importSelectionVersion = 0;
+function clearImportSelection() {
+  selectedImport = undefined;
+  importSelectionVersion += 1;
+}
 const handler = new RPCHandler(
   createRouter(
     appVersion,
@@ -46,6 +52,7 @@ const handler = new RPCHandler(
           ? { Err: "FOLDER_REQUIRED" }
           : await core.openProject(selectedProjectFolder),
       close: async () => {
+        clearImportSelection();
         selectedProjectFolder = undefined;
         return await core.closeProject();
       },
@@ -70,6 +77,22 @@ const handler = new RPCHandler(
       preview: async (input) => await core.previewCandidate(input),
       referencePreview: async (input) => await core.previewReference(input),
       list: async (projectId) => await core.listJobs(projectId),
+    },
+    {
+      async importPng(input) {
+        const selected = selectedImport;
+        clearImportSelection();
+        if (shuttingDown) {
+          return { Err: "PROJECT_REQUIRED" };
+        }
+        if (selected === undefined || selected.projectId !== input.projectId) {
+          return { Err: "FILE_REQUIRED" };
+        }
+        return await core.importPng(input, selected.file);
+      },
+      listImports: async (input) => await core.listImports(input),
+      importedSourcePreview: async (input) =>
+        await core.importedSourcePreview(input),
     }
   )
 );
@@ -92,6 +115,7 @@ process.parentPort.on("message", (event) => {
   const message: unknown = event.data;
   if (message === "shutdown") {
     shuttingDown = true;
+    clearImportSelection();
     const [reply] = event.ports;
     void (async () => {
       try {
@@ -105,6 +129,32 @@ process.parentPort.on("message", (event) => {
     return;
   }
   if (shuttingDown) {
+    return;
+  }
+  const file = selection(message, "import:select", "file");
+  if (file !== null) {
+    clearImportSelection();
+    const version = importSelectionVersion;
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        const project = await core.currentProject();
+        if (
+          project !== null &&
+          version === importSelectionVersion &&
+          !shuttingDown
+        ) {
+          selectedImport = { file, projectId: project.id };
+          reply?.postMessage(true, []);
+        } else {
+          reply?.postMessage(false, []);
+        }
+      } catch {
+        reply?.postMessage(false, []);
+      } finally {
+        reply?.close();
+      }
+    })();
     return;
   }
   const executable = selection(message, "codex:select", "executable");

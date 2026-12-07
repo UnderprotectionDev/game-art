@@ -1,7 +1,8 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
+    assets::{Candidate, ImportError},
     generation::{ResolvedReference, RevisionReference, TargetSize},
-    jobs::{AttemptRequest, Candidate, GenerationAttempt, ObservedInputImage, TerminalOutcome},
+    jobs::{AttemptRequest, GenerationAttempt, ObservedInputImage, TerminalOutcome},
     projects::{GenerationRecordEntry, Project, ProjectError},
 };
 use image::{ImageDecoder, Limits, codecs::png::PngDecoder};
@@ -260,7 +261,10 @@ fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectEr
     Ok(record)
 }
 
-pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+fn recover_records<T>(
+    folder: &Path,
+    map: impl Fn(GenerationRecord) -> Option<T>,
+) -> Result<Vec<T>, ProjectError> {
     let assets = folder.join("assets");
     match fs::symlink_metadata(&assets) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -299,22 +303,158 @@ pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, Proje
                 if *hash != record.source_sha256 {
                     return Err(ProjectError::RecordInvalid);
                 }
-                let approved_revision = approved_revision(&record);
-                results.push(GenerationRecordEntry {
-                    approved_revision,
-                    result_id: record.result_id,
-                    source_id: record.source_id,
-                    image_path: record.image_path,
-                    record_path: path
-                        .strip_prefix(folder)
-                        .map_err(record_error)?
-                        .to_path_buf(),
-                });
+                if let Some(result) = map(record) {
+                    results.push(result);
+                }
             }
         }
     }
+    Ok(results)
+}
+
+pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+    let mut results = recover_records(folder, |record| {
+        Some(GenerationRecordEntry {
+            approved_revision: approved_revision(&record),
+            result_id: record.result_id,
+            source_id: record.source_id,
+            record_path: record.image_path.with_extension("generation.json"),
+            image_path: record.image_path,
+        })
+    })?;
     results.sort_by(|a, b| a.record_path.cmp(&b.record_path));
     Ok(results)
+}
+
+fn imported_candidate(record: GenerationRecord) -> Option<Candidate> {
+    if !matches!(record.kind, RecordKind::Import)
+        || record.asset_id.is_some()
+        || record.source_path != record.image_path
+        || record.source_sha256 != record.sha256
+    {
+        return None;
+    }
+    Some(Candidate {
+        result_id: record.result_id,
+        source_id: record.source_id,
+        record_path: record.image_path.with_extension("generation.json"),
+        image_path: record.image_path,
+        width: record.width,
+        height: record.height,
+        has_alpha: record.has_alpha,
+        sha256: record.sha256,
+    })
+}
+
+pub(crate) fn list_imports(folder: &Path) -> Result<Vec<Candidate>, ProjectError> {
+    let mut results = recover_records(folder, imported_candidate)?;
+    results.sort_by(|a, b| a.record_path.cmp(&b.record_path));
+    Ok(results)
+}
+
+fn imported_candidate_by_id(folder: &Path, result_id: Uuid) -> Result<Candidate, ProjectError> {
+    let relative = PathBuf::from("assets")
+        .join(result_id.to_string())
+        .join("source.generation.json");
+    let path = match project_file(folder, &relative) {
+        Ok(path) => path,
+        Err(_) => {
+            return list_imports(folder)?
+                .into_iter()
+                .find(|candidate| candidate.result_id == result_id)
+                .ok_or(ProjectError::RecordInvalid);
+        }
+    };
+    let candidate =
+        imported_candidate(read_record(folder, &path)?).ok_or(ProjectError::RecordInvalid)?;
+    if candidate.result_id != result_id {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(candidate)
+}
+
+pub(crate) fn read_imported_source(
+    folder: &Path,
+    result_id: Uuid,
+) -> Result<Vec<u8>, ProjectError> {
+    let candidate = imported_candidate_by_id(folder, result_id)?;
+    let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    if inspect_png(&bytes)?
+        != (
+            candidate.width,
+            candidate.height,
+            candidate.has_alpha,
+            candidate.sha256,
+        )
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(bytes)
+}
+
+pub(crate) fn imported_source_preview(
+    folder: &Path,
+    result_id: Uuid,
+) -> Result<Vec<u8>, ProjectError> {
+    let bytes = read_imported_source(folder, result_id)?;
+    // Always encode a bounded preview, including small images with large metadata.
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+        .map_err(record_error)?;
+    let preview = if image.width() > 256 || image.height() > 256 {
+        image.resize(256, 256, image::imageops::FilterType::Nearest)
+    } else {
+        image
+    };
+    let mut output = Cursor::new(Vec::new());
+    preview
+        .write_to(&mut output, image::ImageFormat::Png)
+        .map_err(record_error)?;
+    Ok(output.into_inner())
+}
+
+pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, ImportError> {
+    if !fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+        return Err(ImportError::FileUnreadable);
+    }
+    let bytes = read_bounded(path, MAX_PNG_BYTES).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::InvalidData {
+            ImportError::InvalidPng
+        } else {
+            ImportError::FileUnreadable
+        }
+    })?;
+    inspect_png(&bytes).map_err(|_| ImportError::InvalidPng)?;
+    let result_id = Uuid::new_v4();
+    publish_source(folder, result_id, result_id, &bytes, |candidate| {
+        Ok(GenerationRecord {
+            schema_version: 1,
+            result_id: candidate.result_id,
+            source_id: candidate.source_id,
+            source_path: candidate.image_path.clone(),
+            source_sha256: candidate.sha256.clone(),
+            asset_id: None,
+            revision_id: None,
+            linked_sources: vec![],
+            lineage: vec![],
+            image_path: candidate.image_path.clone(),
+            sha256: candidate.sha256.clone(),
+            width: candidate.width,
+            height: candidate.height,
+            has_alpha: candidate.has_alpha,
+            target_size: None,
+            kind: RecordKind::Import,
+            generation: None,
+            local: None,
+        })
+    })
+    .map_err(|error| {
+        if error == ProjectError::RecordInvalid {
+            ImportError::InvalidPng
+        } else {
+            ImportError::CopyFailed
+        }
+    })
 }
 
 fn approved_revision(record: &GenerationRecord) -> Option<RevisionReference> {
@@ -433,6 +573,99 @@ pub(crate) fn publish_candidate(
         return Err(ProjectError::RecordInvalid);
     }
     let bytes = read_bounded(&candidate_path, MAX_PNG_BYTES).map_err(record_error)?;
+    publish_source(
+        folder,
+        request.attempt_id,
+        Uuid::new_v4(),
+        &bytes,
+        |candidate| {
+            let mut requested_settings = BTreeMap::from([(
+                "candidateCount".into(),
+                serde_json::json!(request.candidate_count),
+            )]);
+            if let Some(settings) = request.settings {
+                let fields: BTreeMap<String, serde_json::Value> =
+                    serde_json::from_value(serde_json::to_value(settings).map_err(record_error)?)
+                        .map_err(record_error)?;
+                requested_settings.extend(fields);
+            }
+            let references: Vec<Reference> = request
+                .reference
+                .iter()
+                .map(|reference| Reference::from(&reference.identity))
+                .collect();
+            let used_references =
+                verified_used_references(&references, observed_input_images.as_deref());
+            Ok(GenerationRecord {
+                schema_version: 1,
+                result_id: candidate.result_id,
+                source_id: candidate.source_id,
+                source_path: candidate.image_path.clone(),
+                source_sha256: candidate.sha256.clone(),
+                asset_id: None,
+                revision_id: None,
+                linked_sources: references
+                    .iter()
+                    .map(|reference| reference.source_id)
+                    .collect(),
+                lineage: references
+                    .iter()
+                    .filter_map(|reference| reference.revision_id)
+                    .collect(),
+                image_path: candidate.image_path.clone(),
+                sha256: candidate.sha256.clone(),
+                width: candidate.width,
+                height: candidate.height,
+                has_alpha: candidate.has_alpha,
+                target_size: request.settings.and_then(|settings| settings.target_size),
+                kind: RecordKind::Ai,
+                generation: Some(AiGeneration {
+                    job_id: request.job_id,
+                    slot_id: request.slot_id,
+                    attempt_id: request.attempt_id,
+                    thread_id: attempt.thread_id.clone(),
+                    turn_id: attempt.turn_id.clone(),
+                    tool_id: attempt.tool_id.clone(),
+                    provider: "codex-app-server".into(),
+                    binary_version: binary_version.into(),
+                    protocol_version: "v2".into(),
+                    prompt: request.prompt.clone(),
+                    requested_settings,
+                    sent_settings: BTreeMap::from([(
+                        "prompt".into(),
+                        serde_json::Value::String(request.provider_prompt()),
+                    )]),
+                    actual_settings: BTreeMap::from([
+                        ("quality".into(), serde_json::Value::Null),
+                        ("seed".into(), serde_json::Value::Null),
+                        ("exactSourceSize".into(), serde_json::Value::Null),
+                        ("mask".into(), serde_json::Value::Null),
+                        ("partialImages".into(), serde_json::Value::Null),
+                        ("artType".into(), serde_json::Value::Null),
+                        ("transparentBackground".into(), serde_json::Value::Null),
+                    ]),
+                    sent_references: Some(references.clone()),
+                    references,
+                    used_references,
+                    observed_input_images,
+                    png_status: "verified".into(),
+                    turn_status: "pending".into(),
+                    error_reason: None,
+                    approval: "pending".into(),
+                }),
+                local: None,
+            })
+        },
+    )
+}
+
+fn publish_source(
+    folder: &Path,
+    directory_id: Uuid,
+    result_id: Uuid,
+    bytes: &[u8],
+    record: impl FnOnce(&Candidate) -> Result<GenerationRecord, ProjectError>,
+) -> Result<Candidate, ProjectError> {
     let assets = folder.join("assets");
     match fs::create_dir(&assets) {
         Ok(()) => {}
@@ -441,19 +674,19 @@ pub(crate) fn publish_candidate(
                 && fs::symlink_metadata(&assets).is_ok_and(|metadata| metadata.is_dir()) => {}
         Err(_) => return Err(ProjectError::WriteFailed),
     }
-    let relative_directory = PathBuf::from("assets").join(request.attempt_id.to_string());
+    let relative_directory = PathBuf::from("assets").join(directory_id.to_string());
     let final_directory = folder.join(&relative_directory);
     let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
     fs::create_dir(&staging).map_err(|_| ProjectError::WriteFailed)?;
     let result = (|| {
         let temporary_png = staging.join("source.png");
-        write_new(&temporary_png, &bytes)?;
+        write_new(&temporary_png, bytes)?;
         let (width, height, has_alpha, sha256) = inspect_png(
             &read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?,
         )?;
         let image_path = relative_directory.join("source.png");
         let candidate = Candidate {
-            result_id: Uuid::new_v4(),
+            result_id,
             source_id: Uuid::new_v4(),
             record_path: image_path.with_extension("generation.json"),
             image_path,
@@ -462,82 +695,7 @@ pub(crate) fn publish_candidate(
             height,
             has_alpha,
         };
-        let mut requested_settings = BTreeMap::from([(
-            "candidateCount".into(),
-            serde_json::json!(request.candidate_count),
-        )]);
-        if let Some(settings) = request.settings {
-            let fields: BTreeMap<String, serde_json::Value> =
-                serde_json::from_value(serde_json::to_value(settings).map_err(record_error)?)
-                    .map_err(record_error)?;
-            requested_settings.extend(fields);
-        }
-        let references: Vec<Reference> = request
-            .reference
-            .iter()
-            .map(|reference| Reference::from(&reference.identity))
-            .collect();
-        let used_references =
-            verified_used_references(&references, observed_input_images.as_deref());
-        let record = GenerationRecord {
-            schema_version: 1,
-            result_id: candidate.result_id,
-            source_id: candidate.source_id,
-            source_path: candidate.image_path.clone(),
-            source_sha256: candidate.sha256.clone(),
-            asset_id: None,
-            revision_id: None,
-            linked_sources: references
-                .iter()
-                .map(|reference| reference.source_id)
-                .collect(),
-            lineage: references
-                .iter()
-                .filter_map(|reference| reference.revision_id)
-                .collect(),
-            image_path: candidate.image_path.clone(),
-            sha256: candidate.sha256.clone(),
-            width,
-            height,
-            has_alpha,
-            target_size: request.settings.and_then(|settings| settings.target_size),
-            kind: RecordKind::Ai,
-            generation: Some(AiGeneration {
-                job_id: request.job_id,
-                slot_id: request.slot_id,
-                attempt_id: request.attempt_id,
-                thread_id: attempt.thread_id.clone(),
-                turn_id: attempt.turn_id.clone(),
-                tool_id: attempt.tool_id.clone(),
-                provider: "codex-app-server".into(),
-                binary_version: binary_version.into(),
-                protocol_version: "v2".into(),
-                prompt: request.prompt.clone(),
-                requested_settings,
-                sent_settings: BTreeMap::from([(
-                    "prompt".into(),
-                    serde_json::Value::String(request.provider_prompt()),
-                )]),
-                actual_settings: BTreeMap::from([
-                    ("quality".into(), serde_json::Value::Null),
-                    ("seed".into(), serde_json::Value::Null),
-                    ("exactSourceSize".into(), serde_json::Value::Null),
-                    ("mask".into(), serde_json::Value::Null),
-                    ("partialImages".into(), serde_json::Value::Null),
-                    ("artType".into(), serde_json::Value::Null),
-                    ("transparentBackground".into(), serde_json::Value::Null),
-                ]),
-                sent_references: Some(references.clone()),
-                references,
-                used_references,
-                observed_input_images,
-                png_status: "verified".into(),
-                turn_status: "pending".into(),
-                error_reason: None,
-                approval: "pending".into(),
-            }),
-            local: None,
-        };
+        let record = record(&candidate)?;
         write_new(
             &staging.join("source.generation.json"),
             &serde_json::to_vec_pretty(&record).map_err(record_error)?,

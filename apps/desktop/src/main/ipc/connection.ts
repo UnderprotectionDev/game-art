@@ -6,7 +6,8 @@ export function installConnection(
   url: string,
   connect: (port: MessagePortMain) => void,
   selectCodexExecutable: (executable: string) => Promise<boolean>,
-  selectProjectFolder: (folder: string) => Promise<boolean>
+  selectProjectFolder: (folder: string) => Promise<boolean>,
+  selectImportPng: (file: string) => Promise<boolean>
 ) {
   const sendPort = () => {
     if (window.isDestroyed() || window.webContents.getURL() !== url) {
@@ -65,10 +66,37 @@ export function installConnection(
     }
     return folder;
   });
+  ipcMain.handle("import:choose-png", async (event) => {
+    if (
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame ||
+      event.senderFrame.url !== url
+    ) {
+      return null;
+    }
+    const result = await dialog.showOpenDialog(window, {
+      title: "Import PNG",
+      properties: ["openFile"],
+      filters: [{ name: "PNG images", extensions: ["png"] }],
+    });
+    const [file] = result.filePaths;
+    if (
+      result.canceled ||
+      file === undefined ||
+      result.filePaths.length !== 1
+    ) {
+      return null;
+    }
+    if (!(await selectImportPng(file))) {
+      throw new Error("Core PNG selection unavailable");
+    }
+    return file;
+  });
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
     ipcMain.removeHandler("codex:choose-executable");
     ipcMain.removeHandler("project:choose-folder");
+    ipcMain.removeHandler("import:choose-png");
   });
   return sendPort;
 }

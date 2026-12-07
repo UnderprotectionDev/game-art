@@ -5,7 +5,7 @@ use crate::{
     jobs::{AttemptRequest, GenerationAttempt, ObservedInputImage, TerminalOutcome},
     projects::{GenerationRecordEntry, Project, ProjectError},
 };
-use image::{ImageDecoder, Limits, codecs::png::PngDecoder};
+use image::{DynamicImage, ImageDecoder, Limits, codecs::png::PngDecoder};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -196,11 +196,14 @@ fn read_png(
     Ok(())
 }
 
-fn inspect_png(bytes: &[u8]) -> Result<(u32, u32, bool, String), ProjectError> {
-    let hash = Sha256::digest(bytes)
+fn png_hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+        .collect()
+}
+
+fn bounded_png_decoder(bytes: &[u8]) -> Result<PngDecoder<Cursor<&[u8]>>, ProjectError> {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_PNG_DIMENSION);
     limits.max_image_height = Some(MAX_PNG_DIMENSION);
@@ -208,20 +211,29 @@ fn inspect_png(bytes: &[u8]) -> Result<(u32, u32, bool, String), ProjectError> {
     // with_limits validates dimensions directly from the header, before
     // reading image data, and bounds the underlying png decoder allocations.
     let decoder = PngDecoder::with_limits(Cursor::new(bytes), limits).map_err(record_error)?;
-    let (width, height) = decoder.dimensions();
-    let has_alpha = decoder.color_type().has_alpha();
     if decoder.total_bytes() > MAX_PNG_OUTPUT_BYTES {
         return Err(ProjectError::RecordInvalid);
     }
+    Ok(decoder)
+}
+
+fn inspect_png(bytes: &[u8]) -> Result<(u32, u32, bool, String), ProjectError> {
+    let decoder = bounded_png_decoder(bytes)?;
+    let (width, height) = decoder.dimensions();
+    let has_alpha = decoder.color_type().has_alpha();
+    read_png_pixels(decoder)?;
+    Ok((width, height, has_alpha, png_hash(bytes)))
+}
+
+fn read_png_pixels(decoder: impl ImageDecoder) -> Result<(), ProjectError> {
     let size = usize::try_from(decoder.total_bytes()).map_err(record_error)?;
     let mut output = Vec::new();
     output.try_reserve_exact(size).map_err(record_error)?;
     output.resize(size, 0);
-    decoder.read_image(&mut output).map_err(record_error)?;
-    Ok((width, height, has_alpha, hash))
+    decoder.read_image(&mut output).map_err(record_error)
 }
 
-fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
+fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
     let bytes = read_bounded(path, MAX_JSON_BYTES).map_err(record_error)?;
     check_schema_version(&bytes, ProjectError::RecordInvalid)?;
     let record: GenerationRecord = serde_json::from_slice(&bytes).map_err(record_error)?;
@@ -251,13 +263,22 @@ fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectEr
     {
         return Err(ProjectError::RecordInvalid);
     }
+    Ok(record)
+}
+
+fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
+    let record = read_record_metadata(folder, path)?;
     read_png(
         folder,
         &record.image_path,
         &record.sha256,
         Some((record.width, record.height, record.has_alpha)),
     )?;
-    read_png(folder, &record.source_path, &record.source_sha256, None)?;
+    if record.source_path != record.image_path {
+        read_png(folder, &record.source_path, &record.source_sha256, None)?;
+    } else if record.source_sha256 != record.sha256 {
+        return Err(ProjectError::RecordInvalid);
+    }
     Ok(record)
 }
 
@@ -365,31 +386,43 @@ fn imported_candidate_by_id(folder: &Path, result_id: Uuid) -> Result<Candidate,
                 .ok_or(ProjectError::RecordInvalid);
         }
     };
-    let candidate =
-        imported_candidate(read_record(folder, &path)?).ok_or(ProjectError::RecordInvalid)?;
+    let candidate = imported_candidate(read_record_metadata(folder, &path)?)
+        .ok_or(ProjectError::RecordInvalid)?;
     if candidate.result_id != result_id {
         return Err(ProjectError::RecordInvalid);
     }
     Ok(candidate)
 }
 
+fn imported_bytes(folder: &Path, result_id: Uuid) -> Result<(Candidate, Vec<u8>), ProjectError> {
+    let candidate = imported_candidate_by_id(folder, result_id)?;
+    let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    Ok((candidate, bytes))
+}
+
+fn verified_candidate_decoder<'a>(
+    candidate: &Candidate,
+    bytes: &'a [u8],
+) -> Result<PngDecoder<Cursor<&'a [u8]>>, ProjectError> {
+    let decoder = bounded_png_decoder(bytes)?;
+    if decoder.dimensions() != (candidate.width, candidate.height)
+        || decoder.color_type().has_alpha() != candidate.has_alpha
+        || png_hash(bytes) != candidate.sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(decoder)
+}
+
 pub(crate) fn read_imported_source(
     folder: &Path,
     result_id: Uuid,
 ) -> Result<Vec<u8>, ProjectError> {
-    let candidate = imported_candidate_by_id(folder, result_id)?;
-    let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
-        .map_err(record_error)?;
-    if inspect_png(&bytes)?
-        != (
-            candidate.width,
-            candidate.height,
-            candidate.has_alpha,
-            candidate.sha256,
-        )
-    {
-        return Err(ProjectError::RecordInvalid);
-    }
+    let (candidate, bytes) = imported_bytes(folder, result_id)?;
+    // Decode to prove the verified PNG is readable, keeping our Source byte-for-byte.
+    let decoder = verified_candidate_decoder(&candidate, &bytes)?;
+    read_png_pixels(decoder)?;
     Ok(bytes)
 }
 
@@ -397,20 +430,11 @@ pub(crate) fn imported_source_preview(
     folder: &Path,
     result_id: Uuid,
 ) -> Result<Vec<u8>, ProjectError> {
-    let bytes = read_imported_source(folder, result_id)?;
+    let (candidate, bytes) = imported_bytes(folder, result_id)?;
+    let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
+        .map_err(record_error)?;
     // Always encode a bounded preview, including small images with large metadata.
-    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-        .map_err(record_error)?;
-    let preview = if image.width() > 256 || image.height() > 256 {
-        image.resize(256, 256, image::imageops::FilterType::Nearest)
-    } else {
-        image
-    };
-    let mut output = Cursor::new(Vec::new());
-    preview
-        .write_to(&mut output, image::ImageFormat::Png)
-        .map_err(record_error)?;
-    Ok(output.into_inner())
+    encode_preview(image)
 }
 
 pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, ImportError> {
@@ -674,6 +698,13 @@ fn publish_source(
                 && fs::symlink_metadata(&assets).is_ok_and(|metadata| metadata.is_dir()) => {}
         Err(_) => return Err(ProjectError::WriteFailed),
     }
+    // Open both parent directories before publication, and persist the assets
+    // directory entry before publishing a Candidate in it.
+    let asset_directory = fs::File::open(&assets).map_err(|_| ProjectError::WriteFailed)?;
+    let project_directory = fs::File::open(folder).map_err(|_| ProjectError::WriteFailed)?;
+    project_directory
+        .sync_all()
+        .map_err(|_| ProjectError::WriteFailed)?;
     let relative_directory = PathBuf::from("assets").join(directory_id.to_string());
     let final_directory = folder.join(&relative_directory);
     let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
@@ -708,9 +739,24 @@ fn publish_source(
             return Err(ProjectError::WriteFailed);
         }
         fs::rename(&staging, &final_directory).map_err(|_| ProjectError::WriteFailed)?;
-        fs::File::open(&assets)
-            .and_then(|file| file.sync_all())
-            .map_err(|_| ProjectError::WriteFailed)?;
+        // Rename is the visibility/commit point: both validated files are now
+        // published together. A subsequent sync error means crash durability
+        // is uncertain, not that the Candidate failed to publish. Returning a
+        // copy failure would offer a misleading retry of an existing result.
+        for (directory, parent) in [
+            (&asset_directory, "assets"),
+            (&project_directory, "project"),
+        ] {
+            if let Err(error) = directory.sync_all() {
+                tracing::warn!(
+                    result_id = %candidate.result_id,
+                    source_id = %candidate.source_id,
+                    parent,
+                    kind = ?error.kind(),
+                    "Published Candidate directory durability unconfirmed"
+                );
+            }
+        }
         Ok(candidate)
     })();
     if result.is_err() {
@@ -782,18 +828,13 @@ pub(crate) fn candidate_preview(
 ) -> Result<Vec<u8>, ProjectError> {
     let path = project_file(folder, &candidate.image_path)?;
     let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
-    let (width, height, alpha, hash) = inspect_png(&bytes)?;
-    if (width, height, alpha, hash)
-        != (
-            candidate.width,
-            candidate.height,
-            candidate.has_alpha,
-            candidate.sha256.clone(),
-        )
-    {
-        return Err(ProjectError::RecordInvalid);
+    let decoder = verified_candidate_decoder(candidate, &bytes)?;
+    if candidate.width <= 256 && candidate.height <= 256 {
+        read_png_pixels(decoder)?;
+        return Ok(bytes);
     }
-    preview_png(bytes, width, height)
+    let image = DynamicImage::from_decoder(decoder).map_err(record_error)?;
+    encode_preview(image)
 }
 
 pub(crate) fn reference_preview(
@@ -808,9 +849,16 @@ fn preview_png(bytes: Vec<u8>, width: u32, height: u32) -> Result<Vec<u8>, Proje
     if width <= 256 && height <= 256 {
         return Ok(bytes);
     }
-    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-        .map_err(record_error)?;
-    let preview = image.resize(256, 256, image::imageops::FilterType::Nearest);
+    let image = DynamicImage::from_decoder(bounded_png_decoder(&bytes)?).map_err(record_error)?;
+    encode_preview(image)
+}
+
+fn encode_preview(image: DynamicImage) -> Result<Vec<u8>, ProjectError> {
+    let preview = if image.width() > 256 || image.height() > 256 {
+        image.resize(256, 256, image::imageops::FilterType::Nearest)
+    } else {
+        image
+    };
     let mut output = Cursor::new(Vec::new());
     preview
         .write_to(&mut output, image::ImageFormat::Png)

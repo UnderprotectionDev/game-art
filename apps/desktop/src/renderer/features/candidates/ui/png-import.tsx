@@ -36,19 +36,20 @@ function ImportedCandidate({
     assets.importedSourcePreview.queryOptions({
       input: { projectId, resultId: candidate.resultId },
       retry: false,
+      gcTime: 0,
       networkMode: "always",
     })
   );
   return (
     <figure className="border-workbench-divider rounded-card min-w-0 space-y-2 border p-3">
       <Badge variant="working-draft">Pending approval</Badge>
-      {preview.isPending && <output>Loading source preview…</output>}
-      {preview.isError && (
+      {!preview.isFetchedAfterMount && <output>Loading source preview…</output>}
+      {preview.isFetchedAfterMount && preview.isError && (
         <p role="alert">
           Imported source preview unavailable. Check the saved project files.
         </p>
       )}
-      {preview.isSuccess && (
+      {preview.isFetchedAfterMount && preview.isSuccess && (
         <div className="bg-workbench-preview shadow-recessed rounded-card flex min-h-40 items-center justify-center overflow-hidden p-3">
           <img
             src={preview.data}
@@ -88,6 +89,7 @@ export function PngImport({
   const list = assets.listImports.queryOptions({
     input,
     retry: false,
+    gcTime: 0,
     networkMode: "always",
   });
   const imports = useQuery(list);
@@ -148,8 +150,10 @@ export function PngImport({
             )}
           </p>
         )}
-        {imports.isPending && <output>Reading saved imports…</output>}
-        {imports.isError && (
+        {!imports.isFetchedAfterMount && (
+          <output>Reading saved imports…</output>
+        )}
+        {imports.isFetchedAfterMount && imports.isError && (
           <div className="flex flex-wrap items-center gap-2">
             <p role="alert">
               {errorMessage(
@@ -167,23 +171,27 @@ export function PngImport({
             </Button>
           </div>
         )}
-        {imports.isSuccess && imports.data.length === 0 && (
-          <p className="text-caption text-workbench-muted-text">
-            No imported candidates yet.
-          </p>
-        )}
-        {imports.isSuccess && imports.data.length > 0 && (
-          <div className="grid gap-3 xl:grid-cols-2">
-            {imports.data.map((candidate) => (
-              <ImportedCandidate
-                key={candidate.resultId}
-                assets={assets}
-                projectId={projectId}
-                candidate={candidate}
-              />
-            ))}
-          </div>
-        )}
+        {imports.isFetchedAfterMount &&
+          imports.isSuccess &&
+          imports.data.length === 0 && (
+            <p className="text-caption text-workbench-muted-text">
+              No imported candidates yet.
+            </p>
+          )}
+        {imports.isFetchedAfterMount &&
+          imports.isSuccess &&
+          imports.data.length > 0 && (
+            <div className="grid gap-3 xl:grid-cols-2">
+              {imports.data.map((candidate) => (
+                <ImportedCandidate
+                  key={candidate.resultId}
+                  assets={assets}
+                  projectId={projectId}
+                  candidate={candidate}
+                />
+              ))}
+            </div>
+          )}
       </CardContent>
     </Card>
   );

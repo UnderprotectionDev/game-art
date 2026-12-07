@@ -12,6 +12,8 @@ import { resolve } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
 
+import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json" with { type: "json" };
+
 const fixture = resolve(
   import.meta.dirname,
   "../../../crates/core/tests/fixtures/populated-project/assets/knight/source.png"
@@ -104,14 +106,19 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     await expect(page.getByText("2 × 2 px")).toBeVisible();
     const preview = page.getByRole("img", { name: "Imported source preview" });
     await expect(preview).toBeVisible();
-    await expect
-      .poll(
-        async () =>
-          await preview.evaluate(
-            (image: HTMLImageElement) => image.naturalWidth
-          )
-      )
-      .toBe(2);
+    const previewPixels = async () =>
+      await preview.evaluate((image: HTMLImageElement) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d");
+        if (!context || canvas.width !== 2 || canvas.height !== 2) {
+          return null;
+        }
+        context.drawImage(image, 0, 0);
+        return [...context.getImageData(0, 0, 2, 2).data];
+      });
+    await expect.poll(previewPixels).toEqual(importExamples.preview.rgba);
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     expect(readFileSync(external)).toEqual(original);
     const entries = readdirSync(resolve(folder, "assets"));
@@ -129,6 +136,12 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     await page.getByRole("button", { name: "Close Project" }).press("Enter");
     await expect(page.getByText("No folder selected")).toBeVisible();
     renameSync(external, resolve(root, "moved.png"));
+    // Reload the closed workspace before reopening: no list or preview cache
+    // from the original renderer/QueryClient can satisfy this assertion.
+    await page.reload();
+    await page.context().setOffline(true);
+    expect(await page.evaluate(() => navigator.onLine)).toBeFalsy();
+    await expect(page.getByText("No folder selected")).toBeVisible();
     await desktopApp.evaluate(({ dialog }, filePath) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [filePath] });
@@ -138,14 +151,7 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     await expect(page.getByText("Pending approval")).toBeVisible();
     await expect(page.getByText(id, { exact: true })).toBeVisible();
     await expect(preview).toBeVisible();
-    await expect
-      .poll(
-        async () =>
-          await preview.evaluate(
-            (image: HTMLImageElement) => image.naturalWidth
-          )
-      )
-      .toBe(2);
+    await expect.poll(previewPixels).toEqual(importExamples.preview.rgba);
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     expect(readFileSync(sourcePath)).toEqual(original);
     expect(readFileSync(recordPath)).toEqual(bytes);

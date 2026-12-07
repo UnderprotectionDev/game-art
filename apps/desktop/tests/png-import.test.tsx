@@ -38,20 +38,30 @@ function setup(initial: Candidate[] = []) {
   const importedSourcePreview = vi
     .fn<Assets["importedSourcePreview"]>()
     .mockResolvedValue(preview);
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <PngImport
-        assets={
-          createTanstackQueryUtils({
-            assets: { importPng, listImports, importedSourcePreview },
-          }).assets
-        }
-        projectId={examples.input.projectId}
-        choosePng={choose}
-      />
-    </QueryClientProvider>
-  );
-  return { choose, importPng, importedSourcePreview };
+  const queryClient = new QueryClient();
+  const renderFeature = () =>
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PngImport
+          assets={
+            createTanstackQueryUtils({
+              assets: { importPng, listImports, importedSourcePreview },
+            }).assets
+          }
+          projectId={examples.input.projectId}
+          choosePng={choose}
+        />
+      </QueryClientProvider>
+    );
+  const mounted = renderFeature();
+  return {
+    choose,
+    importPng,
+    importedSourcePreview,
+    listImports,
+    mounted,
+    renderFeature,
+  };
 }
 
 describe("Import PNG", () => {
@@ -81,6 +91,19 @@ describe("Import PNG", () => {
     await screen.findByRole("img", { name: "Imported source preview" });
     expect(screen.getByText("Pending approval")).toBeTruthy();
     expect(screen.getByText(examples.candidate.imagePath)).toBeTruthy();
+  });
+
+  it("does not show cached Candidates while reopening a project with the same identity", async () => {
+    const { listImports, mounted, renderFeature } = setup([examples.candidate]);
+    await screen.findByRole("img", { name: "Imported source preview" });
+    mounted.unmount();
+
+    const next = Promise.withResolvers<Candidate[]>();
+    listImports.mockReturnValueOnce(next.promise);
+    renderFeature();
+    expect(screen.queryByText("Pending approval")).toBeNull();
+    next.resolve([]);
+    await screen.findByText("No imported candidates yet.");
   });
 
   it("does not create a candidate on cancellation or invalid PNG; another selection can succeed", async () => {

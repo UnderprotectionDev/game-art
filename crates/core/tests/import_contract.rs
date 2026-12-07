@@ -1,5 +1,9 @@
 use gameartcraft_core::assets::{Candidate, ImportError, ImportPngInput, ImportedSourceInput};
+#[cfg(unix)]
+use gameartcraft_core::{assets, projects::Projects};
 use serde_json::Value;
+#[cfg(unix)]
+use std::fs;
 
 #[test]
 fn png_import_commands_and_candidate_round_trip_shared_examples() {
@@ -34,4 +38,55 @@ fn png_import_commands_and_candidate_round_trip_shared_examples() {
     for invalid in fixture["invalidInputs"].as_array().unwrap() {
         assert!(serde_json::from_value::<ImportPngInput>(invalid.clone()).is_err());
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn imported_source_preview_matches_shared_png_pixels_and_missing_artifact_error() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/png-import.json"
+    ))
+    .unwrap();
+    let png: Vec<u8> = serde_json::from_value(fixture["preview"]["pngBytes"].clone()).unwrap();
+    let rgba: Vec<u8> = serde_json::from_value(fixture["preview"]["rgba"].clone()).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    fs::write(&external, png).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Preview").unwrap();
+    let candidate = assets::import_png(
+        &projects,
+        ImportPngInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let input = ImportedSourceInput {
+        project_id: project.id,
+        result_id: candidate.result_id,
+    };
+    let preview = assets::imported_source_preview(&projects, input).unwrap();
+    let image = image::load_from_memory_with_format(&preview, image::ImageFormat::Png)
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(image.dimensions(), (2, 2));
+    assert_eq!(image.into_raw(), rgba);
+    let saved = folder.join(candidate.image_path);
+    image::RgbaImage::from_pixel(2, 2, image::Rgba([255, 0, 0, 255]))
+        .save(&saved)
+        .unwrap();
+    let error = assets::imported_source_preview(&projects, input).unwrap_err();
+    assert_eq!(
+        serde_json::to_value(error).unwrap(),
+        fixture["preview"]["error"]
+    );
+    fs::remove_file(saved).unwrap();
+    let error = assets::imported_source_preview(&projects, input).unwrap_err();
+    assert_eq!(
+        serde_json::to_value(error).unwrap(),
+        fixture["preview"]["error"]
+    );
 }

@@ -120,3 +120,43 @@ fn invalid_or_missing_png_does_not_publish_a_candidate_and_project_scope_is_requ
         Err(ImportError::ProjectRequired)
     );
 }
+
+#[test]
+fn preview_is_bounded_without_modifying_the_original_source() {
+    let root = tempfile::tempdir().unwrap();
+    let external = root.path().join("large.png");
+    image::RgbaImage::from_pixel(1024, 512, image::Rgba([64, 128, 192, 255]))
+        .save(&external)
+        .unwrap();
+    let original = fs::read(&external).unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Preview").unwrap();
+    let candidate = assets::import_png(
+        &projects,
+        ImportPngInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let preview = assets::imported_source_preview(
+        &projects,
+        ImportedSourceInput {
+            project_id: project.id,
+            result_id: candidate.result_id,
+        },
+    )
+    .unwrap();
+    let preview = image::load_from_memory_with_format(&preview, image::ImageFormat::Png)
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(preview.dimensions(), (256, 128));
+    assert!(preview.pixels().all(|pixel| pixel.0 == [64, 128, 192, 255]));
+    assert_eq!(fs::read(&external).unwrap(), original);
+    assert_eq!(
+        fs::read(folder.join(&candidate.image_path)).unwrap(),
+        original
+    );
+}

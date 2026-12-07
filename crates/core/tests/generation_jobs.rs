@@ -1,3 +1,6 @@
+// These integration tests require the Unix project directory lock.
+#![cfg(unix)]
+
 use gameartcraft_core::{
     jobs::{
         AttemptRequest, GenerationProvider, JobError, Jobs, ProviderEvent, RetrySlot, SlotStatus,

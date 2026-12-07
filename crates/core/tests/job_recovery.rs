@@ -1,3 +1,5 @@
+// Project-backed recovery tests require Unix directory ownership; the clock test does not.
+#[cfg(unix)]
 use gameartcraft_core::{
     jobs::{
         AttemptRequest, GenerationProvider, Jobs, ProviderEvent, SlotStatus, StartJob,
@@ -5,6 +7,8 @@ use gameartcraft_core::{
     },
     projects::Projects,
 };
+use std::time::Duration;
+#[cfg(unix)]
 use std::{
     path::PathBuf,
     sync::{
@@ -12,14 +16,17 @@ use std::{
         atomic::{AtomicUsize, Ordering},
     },
     thread,
-    time::{Duration, Instant},
+    time::Instant,
 };
+#[cfg(unix)]
 use uuid::Uuid;
 
+#[cfg(unix)]
 struct Provider {
     root: PathBuf,
     submissions: AtomicUsize,
 }
+#[cfg(unix)]
 impl GenerationProvider for Provider {
     fn generate(
         &self,
@@ -50,6 +57,7 @@ impl GenerationProvider for Provider {
         TerminalOutcome::Interrupted
     }
 }
+#[cfg(unix)]
 #[test]
 fn cancelling_a_job_preserves_verified_candidate_and_stops_remaining_submissions() {
     let root = tempfile::tempdir().unwrap();
@@ -435,6 +443,7 @@ fn fake_clock_bounds_the_verified_turn_and_uses_a_separate_normal_turn_budget() 
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn closing_project_cancels_all_queued_jobs_and_releases_ownership() {
     let root = tempfile::tempdir().unwrap();
@@ -498,7 +507,9 @@ fn closing_project_cancels_all_queued_jobs_and_releases_ownership() {
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
 }
 
+#[cfg(unix)]
 struct FailedProvider;
+#[cfg(unix)]
 impl GenerationProvider for FailedProvider {
     fn generate(
         &self,
@@ -509,6 +520,7 @@ impl GenerationProvider for FailedProvider {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn cancellation_reaches_running_and_queued_retries_for_the_same_job() {
     use gameartcraft_core::jobs::RetrySlot;
@@ -582,6 +594,7 @@ fn cancellation_reaches_running_and_queued_retries_for_the_same_job() {
     assert!(!jobs.view(&saved).can_cancel);
 }
 
+#[cfg(unix)]
 #[test]
 fn fake_clock_timeout_preserves_only_verified_candidate_without_replay() {
     use gameartcraft_core::generation::providers::codex::{CleanupAction, ProviderTiming};
@@ -692,6 +705,7 @@ fn fake_clock_timeout_preserves_only_verified_candidate_without_replay() {
     assert_eq!(provider.kills.load(Ordering::SeqCst), 1);
 }
 
+#[cfg(unix)]
 #[test]
 fn paused_waiting_slots_cancel_and_cannot_resurrect_after_explicit_quota_resume() {
     use gameartcraft_core::jobs::{RateLimitReading, UsageLimitStatus};
@@ -769,6 +783,7 @@ fn paused_waiting_slots_cancel_and_cannot_resurrect_after_explicit_quota_resume(
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
 }
 
+#[cfg(unix)]
 #[test]
 fn closing_during_quota_preflight_never_sends_the_delayed_generation() {
     use gameartcraft_core::jobs::RateLimitReading;
@@ -836,6 +851,7 @@ fn closing_during_quota_preflight_never_sends_the_delayed_generation() {
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
 }
 
+#[cfg(unix)]
 #[test]
 fn normal_timeout_interruption_is_not_a_user_cancel_or_a_false_terminal_result() {
     use gameartcraft_core::jobs::CleanupReason;
@@ -875,6 +891,7 @@ fn normal_timeout_interruption_is_not_a_user_cancel_or_a_false_terminal_result()
     assert_eq!(attempt.cleanup_reason, Some(CleanupReason::Timeout));
 }
 
+#[cfg(unix)]
 #[test]
 fn core_open_does_not_leave_a_project_active_on_job_recovery_failure() {
     use gameartcraft_core::projects::ProjectError;

@@ -115,3 +115,23 @@ fn active_project_prevents_creation_in_another_folder() {
     assert_eq!(projects.current(), Some(&project));
     assert_eq!(fs::read_dir(second.path()).unwrap().count(), 0);
 }
+
+// Windows portability does not yet support the Unix directory-lock mechanism.
+// Until a Windows ownership strategy is verified, both commands fail closed.
+#[cfg(windows)]
+#[test]
+fn unavailable_directory_ownership_leaves_project_files_untouched() {
+    use gameartcraft_core::projects::ProjectError;
+    let root = tempfile::tempdir().unwrap();
+    let existing = root.path().join("existing.png");
+    fs::write(&existing, b"existing bytes").unwrap();
+    let mut projects = Projects::default();
+    assert_eq!(
+        projects.create(root.path(), "Project"),
+        Err(ProjectError::InvalidFolder)
+    );
+    assert_eq!(projects.open(root.path()), Err(ProjectError::InvalidFolder));
+    assert!(projects.current().is_none());
+    assert_eq!(fs::read(existing).unwrap(), b"existing bytes");
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+}

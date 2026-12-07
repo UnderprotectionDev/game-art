@@ -42,6 +42,8 @@ fn job_view_matches_the_shared_contract_fixture() {
     }
 }
 
+// This migration test reopens a real project, requiring Unix directory ownership.
+#[cfg(unix)]
 #[test]
 fn legacy_job_journal_migrates_project_scope_without_changing_job_identity() {
     use gameartcraft_core::{jobs::Jobs, projects::Projects};

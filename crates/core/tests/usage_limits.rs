@@ -1,10 +1,14 @@
+// Project-backed usage-limit tests require Unix directory ownership.
+use gameartcraft_core::jobs::{JobError, UsageLimitStatus};
+#[cfg(unix)]
 use gameartcraft_core::{
     jobs::{
-        AttemptRequest, GenerationProvider, JobError, Jobs, ProviderEvent, RateLimitReading,
-        StartJob, TerminalOutcome, UsageLimitStatus,
+        AttemptRequest, GenerationProvider, Jobs, ProviderEvent, RateLimitReading, StartJob,
+        TerminalOutcome,
     },
     projects::Projects,
 };
+#[cfg(unix)]
 use std::{
     sync::{
         Arc, Mutex,
@@ -13,13 +17,16 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+#[cfg(unix)]
 use uuid::Uuid;
 
+#[cfg(unix)]
 struct Provider {
     quota: Mutex<Option<RateLimitReading>>,
     submissions: AtomicUsize,
 }
 
+#[cfg(unix)]
 impl GenerationProvider for Provider {
     fn read_rate_limits(&self) -> Option<RateLimitReading> {
         *self.quota.lock().unwrap()
@@ -34,6 +41,7 @@ impl GenerationProvider for Provider {
     }
 }
 
+#[cfg(unix)]
 fn input(projects: &Projects, count: u32) -> StartJob {
     StartJob {
         project_id: projects.current().unwrap().id,
@@ -43,6 +51,7 @@ fn input(projects: &Projects, count: u32) -> StartJob {
     }
 }
 
+#[cfg(unix)]
 fn wait_for(predicate: impl Fn() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while !predicate() {
@@ -51,6 +60,7 @@ fn wait_for(predicate: impl Fn() -> bool) {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_continue() {
     let root = tempfile::tempdir().unwrap();
@@ -504,6 +514,7 @@ fn usage_limit_status_and_errors_match_shared_contract() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn retry_is_blocked_until_explicit_continuation_without_replaying_failed_attempt() {
     use gameartcraft_core::jobs::{RetrySlot, SlotStatus};

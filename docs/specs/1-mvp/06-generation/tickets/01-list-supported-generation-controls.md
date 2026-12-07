@@ -6,9 +6,9 @@
 
 - [03.03 Verify Image Tool Availability](../../03-codex-connection/tickets/03-verify-image-tool-availability.md) — oturumdaki görsel aracının doğrulama durumu.
 
-**Status:** implemented — real session and Target Size acceptance pending (06.02 / 12)
+**Status:** implemented — local Target Size preparation acceptance pending (12)
 
-- [ ] Oturumda desteklenen üretim seçenekleri mevcut App-server destek matrisi ve oturum denetimine dayanarak listelenir.
+- [x] Oturumda desteklenen üretim seçenekleri mevcut App-server destek matrisi ve oturum denetimine dayanarak listelenir.
 - [x] App-server’da desteklenmeyen veya belirsiz kalan kontroller seçilebilir gösterilmez.
 - [ ] Hedef ölçü sağlayıcının çıktı çözünürlüğünden bağımsız seçilir; 32×32 hedef doğrudan üretilmez, adaydan yerel olarak hazırlanır.
 - [x] Yetenek listesinde native kalite/size/mask/partial/seed kapalı; yerel Target Size, alfa ve referans seçenekleri ayrı görünür.
@@ -21,5 +21,10 @@
 - RTL ve sahte App-server ile paketlenmiş Electron testleri oturumun ilk turn öncesi, doğrulanmış, araç yok ve bilinmeyen durumlarının görünümünü ve gönderim engelini sınar. Gerçek oturum/üretim çağrısı veya dağıtım yapılmadı. Birinci kabul kutusu 06.02 gerçek oturum kabulünü, üçüncü kutu 06.02 hedef girdisi/kaydı ve 12. faz yerel hazırlık kabulünü bekler.
 
 - Doğrulama: kilitli Bun kurulumu, `bun run verify` (Vitest, rapor testleri, Rust workspace; gerçek-provider testleri ignored), `bun run package:smoke`, `bun run test:packaged` (9 geçti, 1 dev-only atlandı), `bun run test:electron` (10/10) ve `bun run knip` geçti. Hosted CI, imzalı dağıtım ve gerçek sağlayıcı kabulü yapılmadı.
+
+## Entegrasyon kabulü (7 Aralık 2026)
+
+- 06.02 gerçek Codex 0.172.0 oturumunda dört bağımsız Candidate üretildi; 32×32 yerel hedefe karşı 1312×1199 (üç Source) ve 1536×1024 (bir Source) çıktı. Gerçek Source ve Target Size ayrı kaydedildi; native alanlar gönderilmedi. Son paket (`0d40b90`, macOS arm64) gerçek sağlayıcıyla ilk iş öncesi/sonrası capability durumunun bağlantı ve Generation Composer üzerinde değiştiğini doğruladı.
+- Üçüncü kutu kısmen sınandı: hedef seçimi ve ayrımı doğrulandı, ancak Target Size'a fiili grid/yerel hazırlama 10/12. faz kapsamındadır. Burada erken uygulanmadı veya geçmiş sayılmadı.
 
 [Phase Specification](../spec.md)

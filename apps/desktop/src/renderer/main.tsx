@@ -79,7 +79,7 @@ function App() {
 
   const { data: version, isError } = useQuery(
     orpc
-      ? orpc.version.queryOptions({ retry: false })
+      ? orpc.version.queryOptions({ retry: false, networkMode: "always" })
       : { queryKey: ["core", "connecting"], queryFn: skipToken }
   );
   let message = "Connecting to core…";

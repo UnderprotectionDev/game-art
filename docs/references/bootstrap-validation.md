@@ -37,7 +37,7 @@ Genel unused denetimi etkin. Aşağıdaki ön kurulum paketleri henüz ürün ak
 | İstisna | Neden / kaldırma zamanı |
 | --- | --- |
 | Desktop `@orpc/tanstack-query` | 05 üretim işleri oRPC Query entegrasyonu; skeleton sürüm okuması QueryClient ile çalışır. |
-| Desktop `@tanstack/react-form`, `@tanstack/react-hotkeys`, `@tanstack/react-store`, `@tanstack/store` | 04 proje/06 üretim formu; 10–16 editör durumu ve kısayollar. |
+| Desktop `@tanstack/react-hotkeys`, `@tanstack/react-store`, `@tanstack/store` | 10–16 editör durumu ve kısayollar. |
 | Desktop `@tanstack/react-table`, `@tanstack/react-virtual` | 05 job listesi ve 17 Library tablosu/galerisi. |
 | Desktop `@xyflow/react` | MVP 2: 71 Project Canvas veya 82 Recipes. |
 | Desktop `electron-updater` | 21.03 ve yayın kararı; şimdilik ağ kontrolü yok. |

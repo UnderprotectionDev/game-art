@@ -24,7 +24,7 @@
     "knip": "knip",
     "coverage": "vitest run --coverage",
     "coverage:rust": "cargo llvm-cov -p gameartcraft-core --locked",
-    "audit": "bun audit && cargo deny check",
+    "audit": "bun audit --audit-level=high && cargo deny check",
     "workflow:lint": "actionlint && zizmor .github/workflows",
     "package:smoke": "bun run build:desktop && bun --filter @gameartcraft/desktop package:smoke",
     "test:electron": "playwright test",

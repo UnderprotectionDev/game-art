@@ -310,6 +310,7 @@ export function ConnectionDiagnostics({
   const diagnosis = useQuery(
     codex.diagnose.queryOptions({
       retry: false,
+      networkMode: "always",
       staleTime: Number.POSITIVE_INFINITY,
     })
   );

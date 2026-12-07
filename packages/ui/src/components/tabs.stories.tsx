@@ -89,6 +89,13 @@ export const Line: Story = {
       </Tabs>
     </StorySection>
   ),
+  play: async ({ canvasElement }) => {
+    // Line tabs sit on the page: no strip box behind the triggers.
+    const list = within(canvasElement).getByRole("tablist");
+    await expect(getComputedStyle(list).backgroundColor).toBe(
+      "rgba(0, 0, 0, 0)"
+    );
+  },
 };
 
 export const ViewSwitcher: Story = {
@@ -191,6 +198,12 @@ export const VerticalInteraction: Story = {
     await expect(
       canvas.getByRole("tab", { name: "Export defaults" })
     ).toHaveFocus();
+    const active = getComputedStyle(
+      canvas.getByRole("tab", { name: "General" })
+    );
+    await expect(active.borderTopWidth).toBe("1px");
+    await expect(active.borderTopColor).toBe("rgb(10, 10, 10)");
+    await expect(active.boxShadow).toContain("rgb(41, 45, 51) 0px -2px");
   },
 };
 
@@ -217,6 +230,21 @@ export const ScrollableInteraction: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const list = canvas.getByRole("tablist");
+    const rail = list.parentElement;
+    if (!rail) {
+      throw new TypeError("Scrollable tabs rail is missing");
+    }
+    // One recessed rail frames the arrows and the strip; the strip itself
+    // draws no second frame and the active tab is the raised nav chip.
+    await expect(getComputedStyle(rail).borderTopColor).toBe("rgb(10, 10, 10)");
+    await expect(getComputedStyle(list).borderTopWidth).toBe("0px");
+    // The strip keeps 4px around the triggers so the focus ring isn't clipped.
+    await expect(getComputedStyle(list).paddingTop).toBe("4px");
+    await expect(getComputedStyle(list).paddingLeft).toBe("4px");
+    const active = canvas.getByRole("tab", { name: "Ember Lantern" });
+    await expect(getComputedStyle(active).backgroundColor).toBe(
+      "rgb(235, 235, 235)"
+    );
     await expect(
       canvas.getByRole("button", { name: "Previous tab" })
     ).toBeDisabled();

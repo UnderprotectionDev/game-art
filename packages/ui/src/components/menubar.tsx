@@ -25,7 +25,7 @@ import {
 /*
  * Paper: Components · Navigation + menus › Card · Menubar (Parked · use the
  * native macOS menu). The bar is a raised #50545B utility face (40px, radius
- * 8, 3px bevel, 4px inset and gap); menus use the shared MENU recipe from
+ * 7, 2px bevel, 4px inset and gap); menus use the shared MENU recipe from
  * dropdown-menu.
  */
 function Menubar({ className, ...props }: MenubarPrimitive.Props) {
@@ -33,7 +33,7 @@ function Menubar({ className, ...props }: MenubarPrimitive.Props) {
     <MenubarPrimitive
       data-slot="menubar"
       className={cn(
-        "rounded-card bg-workbench-utility shadow-raised flex h-10 w-fit items-center gap-1 px-1 pb-[3px] font-sans",
+        "rounded-button border-pixel-edge bg-workbench-utility shadow-raised flex h-10 w-fit items-center gap-1 border px-1 pb-0.5 font-sans",
         className
       )}
       {...props}

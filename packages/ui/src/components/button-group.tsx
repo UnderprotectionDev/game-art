@@ -7,19 +7,19 @@ import { Separator } from "./separator";
 
 /*
  * Paper: Components · Forms + inputs › Card · Button Group (Joined ·
- * Secondary). Joined buttons share one 8px outer contour with square inner
+ * Secondary). Joined buttons share one 7px outer contour with square inner
  * corners, divided by 1px pixel-edge separators. A disabled segment is the
  * Button disabled face (#383B40, #7A7A7A text, no bevel or top light).
  */
 const buttonGroupVariants = cva(
-  "has-[select[aria-hidden=true]:last-child]:[&>[data-slot=select-trigger]:last-of-type]:rounded-r-card flex w-fit items-stretch *:focus-visible:relative *:focus-visible:z-10 has-[>[data-slot=button-group]]:gap-2 [&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit [&>input]:flex-1",
+  "has-[select[aria-hidden=true]:last-child]:[&>[data-slot=select-trigger]:last-of-type]:rounded-r-button flex w-fit items-stretch *:focus-visible:relative *:focus-visible:z-10 has-[>[data-slot=button-group]]:gap-2 [&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit [&>input]:flex-1",
   {
     variants: {
       orientation: {
         horizontal:
-          "[&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-card! *:data-slot:rounded-r-none [&>[data-slot]~[data-slot]]:rounded-l-none [&>[data-slot]~[data-slot]]:border-l-0",
+          "[&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-button! *:data-slot:rounded-r-none [&>[data-slot]:has(+[data-slot=button-group-separator])]:border-r-0 [&>[data-slot]~[data-slot]]:rounded-l-none [&>[data-slot]~[data-slot]]:border-l-0",
         vertical:
-          "[&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-card! flex-col *:data-slot:rounded-b-none [&>[data-slot]~[data-slot]]:rounded-t-none [&>[data-slot]~[data-slot]]:border-t-0",
+          "[&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-button! flex-col *:data-slot:rounded-b-none [&>[data-slot]:has(+[data-slot=button-group-separator])]:border-b-0 [&>[data-slot]~[data-slot]]:rounded-t-none [&>[data-slot]~[data-slot]]:border-t-0",
       },
     },
     defaultVariants: {
@@ -54,7 +54,7 @@ function ButtonGroupText({
     props: mergeProps<"div">(
       {
         className: cn(
-          "rounded-card bg-workbench-control text-data text-workbench-text flex items-center gap-2 px-3 font-sans leading-5 font-semibold [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
+          "rounded-button border-pixel-edge bg-workbench-control text-data text-workbench-text flex items-center gap-2 border px-3 font-sans leading-5 font-semibold [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
           className
         ),
       },

@@ -12,10 +12,10 @@ import { Button } from "./button";
  * Paper: Components · Navigation + menus › Card · Tabs, plus Components ·
  * Extra primitives › Card · Tabs counter / Tabs vertical / Scrollable tabs.
  * Paper has two tab systems, named after the shadcn variants:
- * - `line`: page tabs, the LOCATION recipe. #191919 strip; the current tab
+ * - `line`: page tabs, the LOCATION recipe. No strip box; the current tab
  *   is a flat #333333 face (radius 6, 700 label), no ring, bevel or
- *   underline. Horizontal 36px triggers, or a 160px vertical column of 40px
- *   triggers.
+ *   underline. Horizontal 36px triggers. Vertical is a 160px column of 40px
+ *   triggers whose current tab is the active nav row (1px frame, 2px bevel).
  * - `default`: the view switcher for compact modes. Recessed #141414 well;
  *   the active segment is the raised #EBEBEB nav chip.
  */
@@ -44,7 +44,7 @@ const tabsListVariants = cva(
       variant: {
         default:
           "rounded-card border-pixel-edge bg-workbench-preview shadow-recessed gap-0.5 border p-0.5",
-        line: "bg-workbench-sidebar gap-1 group-data-[orientation=vertical]/tabs:w-40 group-data-[orientation=vertical]/tabs:shrink-0 group-data-[orientation=vertical]/tabs:gap-2 group-data-[orientation=vertical]/tabs:bg-transparent",
+        line: "gap-1 group-data-[orientation=vertical]/tabs:w-40 group-data-[orientation=vertical]/tabs:shrink-0 group-data-[orientation=vertical]/tabs:gap-2",
       },
     },
     defaultVariants: {
@@ -83,10 +83,11 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
         // line · horizontal: 36px trigger, #9E9E9E label; current is flat
         // #333333 with a #F2F2F2 700 label.
         "group-data-[variant=line]/tabs-list:text-workbench-label-text group-data-[variant=line]/tabs-list:data-[active]:bg-workbench-panel group-data-[variant=line]/tabs-list:data-[active]:text-workbench-text group-data-[variant=line]/tabs-list:h-9 group-data-[variant=line]/tabs-list:px-3 group-data-[variant=line]/tabs-list:data-[active]:font-bold",
-        // line · vertical: 40px trigger, 15/18 #C9C9C9 500 label.
-        "group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:text-action group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:text-workbench-muted-text group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-[active]:bg-workbench-nav-row-active group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-[active]:text-workbench-text group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:h-10 group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:px-4 group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:leading-[18px]",
+        // line · vertical: 40px trigger, 15/18 #C9C9C9 500 label; current is
+        // the active nav row material (1px frame, 2px lower bevel).
+        "group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:text-action group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:text-workbench-muted-text group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-[active]:bg-workbench-nav-row-active group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-[active]:border-pixel-edge group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-[active]:shadow-active-nav-row group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-[active]:rounded-button group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-[active]:text-workbench-text group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:h-10 group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:border group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:border-transparent group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:px-4 group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:leading-[18px] group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-disabled:shadow-none! group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:data-[active]:pb-0.5",
         // default (view switcher): 30px segment; active is the nav chip.
-        "group-data-[variant=default]/tabs-list:text-workbench-muted-text group-data-[variant=default]/tabs-list:data-[active]:bg-workbench-nav group-data-[variant=default]/tabs-list:data-[active]:text-workbench-nav-ink group-data-[variant=default]/tabs-list:data-[active]:shadow-raised-nav group-data-[variant=default]/tabs-list:h-[30px] group-data-[variant=default]/tabs-list:px-3 group-data-[variant=default]/tabs-list:data-[active]:pb-[3px] group-data-[variant=default]/tabs-list:data-[active]:font-bold",
+        "group-data-[variant=default]/tabs-list:text-workbench-muted-text group-data-[variant=default]/tabs-list:data-[active]:bg-workbench-nav group-data-[variant=default]/tabs-list:data-[active]:text-workbench-nav-ink group-data-[variant=default]/tabs-list:data-[active]:border-pixel-edge group-data-[variant=default]/tabs-list:data-[active]:shadow-raised-nav group-data-[variant=default]/tabs-list:h-[30px] group-data-[variant=default]/tabs-list:border group-data-[variant=default]/tabs-list:border-transparent group-data-[variant=default]/tabs-list:px-3 group-data-[variant=default]/tabs-list:data-disabled:shadow-none! group-data-[variant=default]/tabs-list:data-[active]:pb-0.5 group-data-[variant=default]/tabs-list:data-[active]:font-bold",
         className
       )}
       {...props}
@@ -95,10 +96,16 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
 }
 
 /*
- * Paper · Scrollable tabs: clip the strip (no fade), scroll by one tab with
- * the arrows and keep a newly selected tab in view. Base UI owns selection
+ * Paper · Scrollable tabs: one recessed rail (the view switcher well) holds
+ * both arrows and the clipped strip (no fade); the active tab is the raised
+ * nav chip. Scroll by one tab with the arrows and keep a newly selected tab
+ * in view. Base UI owns selection
  * and keyboard navigation; only the DOM's scroll position is tracked here.
  */
+// Matches the strip's `px-1`: tabs scroll to the inner edge, not under the
+// focus-ring padding.
+const STRIP_INSET = 4;
+
 function ScrollableTabsList({
   className,
   ...props
@@ -126,11 +133,12 @@ function ScrollableTabsList({
       return;
     }
     const bounds = list.getBoundingClientRect();
+    const inset = STRIP_INSET;
     const tab = active.getBoundingClientRect();
-    if (tab.left < bounds.left) {
-      list.scrollLeft += tab.left - bounds.left;
-    } else if (tab.right > bounds.right) {
-      list.scrollLeft += tab.right - bounds.right;
+    if (tab.left < bounds.left + inset) {
+      list.scrollLeft += tab.left - bounds.left - inset;
+    } else if (tab.right > bounds.right - inset) {
+      list.scrollLeft += tab.right - bounds.right + inset;
     }
   }, []);
 
@@ -165,21 +173,29 @@ function ScrollableTabsList({
     }
     const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
     const bounds = list.getBoundingClientRect();
+    const inset = STRIP_INSET;
     const first = tabs.findIndex(
-      (tab) => tab.getBoundingClientRect().right > bounds.left + 1
+      (tab) => tab.getBoundingClientRect().right > bounds.left + inset + 1
     );
     const target =
       tabs[Math.max(0, Math.min(tabs.length - 1, first + direction))];
     if (target !== undefined) {
-      list.scrollLeft += target.getBoundingClientRect().left - bounds.left;
+      list.scrollLeft +=
+        target.getBoundingClientRect().left - bounds.left - inset;
     }
     updateEdges();
   }
 
   const arrowClass =
-    "rounded-control size-8 [&_svg:not([class*='size-'])]:size-4";
+    "rounded-control size-[30px] [&_svg:not([class*='size-'])]:size-4";
   return (
-    <div className={cn("flex min-w-0 items-center gap-2", className)}>
+    <div
+      data-slot="scrollable-tabs-list"
+      className={cn(
+        "rounded-card border-pixel-edge bg-workbench-preview shadow-recessed flex h-10 min-w-0 items-center border p-1",
+        className
+      )}
+    >
       <Button
         variant="secondary"
         size="icon"
@@ -195,9 +211,12 @@ function ScrollableTabsList({
       <TabsList
         {...props}
         ref={listRef}
-        variant="line"
+        variant="default"
         onScroll={updateEdges}
-        className="no-scrollbar min-w-0 flex-1 overflow-x-auto"
+        // 4px of padding (cancelled by the negative margin) keeps the 2px
+        // focus ring and its 2px gap inside the scroll box, so it isn't
+        // clipped.
+        className="no-scrollbar -my-1 min-w-0 flex-1 overflow-x-auto rounded-none border-0 bg-transparent px-1 py-1 shadow-none"
       />
       <Button
         variant="secondary"

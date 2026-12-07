@@ -136,6 +136,8 @@
   --color-workbench-sidebar: var(--color-neutral-925);
   --color-workbench-panel: var(--color-neutral-800);
   --color-workbench-panel-hover: var(--color-neutral-750);
+  /* Menu highlight: one step above the location face so they never match. */
+  --color-workbench-menu-highlight: var(--color-neutral-700);
   --color-workbench-surface-quiet: var(--color-neutral-825);
   --color-workbench-row-selected: var(--color-workbench-surface-quiet);
   --color-workbench-nav-row-active: var(--color-workbench-panel);
@@ -299,6 +301,7 @@
   /* Paper · radius (Foundations · Overview: 8 button / card, 6 small control, 4 tag; 12 overlay) */
   --radius-tag: 4px;
   --radius-control: 6px;
+  --radius-button: 7px;
   --radius-card: 8px;
   --radius-overlay: 12px;
 
@@ -308,34 +311,38 @@
    */
   --shadow-raised:
     inset 0 1px 0 var(--color-workbench-raised-light),
-    inset 0 -3px 0 var(--color-pixel-utility-low);
-  --shadow-raised-sm:
-    inset 0 1px 0 var(--color-workbench-raised-light),
     inset 0 -2px 0 var(--color-pixel-utility-low);
+  --shadow-raised-sm: var(--shadow-raised);
+  --shadow-button-hover: var(--shadow-raised-hover);
+  --shadow-button-action: var(--shadow-raised-action);
+  --shadow-button-danger: var(--shadow-raised-danger);
   --shadow-raised-hover:
     inset 0 1px 0 var(--color-workbench-raised-light-hover),
-    inset 0 -3px 0 var(--color-pixel-utility-hover-low);
+    inset 0 -2px 0 var(--color-pixel-utility-hover-low);
   --shadow-raised-pressed:
     inset 0 2px 2px var(--color-workbench-pressed-shade),
     inset 0 -1px 0 var(--color-pixel-utility-low);
   --shadow-raised-action:
     inset 0 1px 0 var(--color-workbench-action-light),
-    inset 0 -3px 0 var(--color-pixel-action-low);
+    inset 0 -2px 0 var(--color-pixel-action-low);
   --shadow-raised-action-pressed:
     inset 0 2px 2px var(--color-workbench-pressed-shade),
     inset 0 -1px 0 var(--color-pixel-action-pressed-low);
   --shadow-raised-danger:
     inset 0 1px 0 var(--color-workbench-danger-light),
-    inset 0 -3px 0 var(--color-pixel-danger-low);
+    inset 0 -2px 0 var(--color-pixel-danger-low);
   --shadow-raised-danger-pressed:
     inset 0 2px 2px var(--color-workbench-pressed-shade),
     inset 0 -1px 0 var(--color-pixel-danger-pressed-low);
   --shadow-raised-selection:
     inset 0 1px 0 var(--color-workbench-selection-light),
-    inset 0 -3px 0 var(--color-pixel-selection-low);
+    inset 0 -2px 0 var(--color-pixel-selection-low);
+  --shadow-active-nav-row:
+    inset 0 1px 0 color-mix(in srgb, var(--color-neutral-0) 8%, transparent),
+    inset 0 -2px 0 var(--color-pixel-utility-low);
   --shadow-raised-nav:
     inset 0 1px 0 var(--color-workbench-nav-light),
-    inset 0 -3px 0 var(--color-workbench-nav-edge);
+    inset 0 -2px 0 var(--color-workbench-nav-edge);
   --shadow-well:
     inset 0 2px 3px var(--color-workbench-well-shade-deep),
     inset 0 -1px 0 var(--color-workbench-well-light),

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { expect } from "storybook/test";
 
 import { cn } from "../lib/utils";
 import ember from "../storybook/assets/ember-lantern.png";
@@ -145,6 +146,20 @@ function EditorShell() {
 }
 
 export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    const grips = canvasElement.querySelectorAll(
+      "[data-slot=resizable-handle-grip]"
+    );
+    await expect(grips).toHaveLength(2);
+    await Promise.all(
+      Array.from(grips, async (grip) => {
+        const style = getComputedStyle(grip);
+        await expect(style.borderBottomWidth).toBe("1px");
+        await expect(style.borderBottomColor).toBe("rgb(10, 10, 10)");
+        await expect(style.boxShadow).toContain("rgb(41, 45, 51) 0px -2px");
+      })
+    );
+  },
   render: () => (
     <div className="flex w-[1264px] flex-col gap-3">
       <div className="flex justify-between">

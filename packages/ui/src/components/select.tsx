@@ -11,7 +11,7 @@ import { cn } from "../lib/utils";
  * 40px recessed well (radius 8, 1px pixel edge); the list is the menu
  * material: #141414 surface, 1px pixel edge, hard 4px drop shadow, radius
  * 12, 8px inset, 2px row gap, 36px rows with a fixed 16px check lane on the
- * left. The highlighted row is a flat panel fill with a 1px control-outline
+ * left. The highlighted row is a flat #444444 fill (no ring)
  * ring.
  */
 const Select = SelectPrimitive.Root;
@@ -129,7 +129,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "group/select-item rounded-control text-data text-workbench-text data-disabled:text-workbench-utility-disabled-text data-highlighted:bg-workbench-panel data-highlighted:inset-ring-workbench-control-outline relative flex h-9 w-full shrink-0 cursor-default items-center gap-3 px-2 leading-5 font-medium outline-hidden select-none aria-selected:font-semibold data-disabled:pointer-events-none data-highlighted:inset-ring [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/select-item rounded-control text-data text-workbench-text data-disabled:text-workbench-utility-disabled-text data-highlighted:bg-workbench-menu-highlight relative flex h-9 w-full shrink-0 cursor-default items-center gap-3 px-2 leading-5 font-medium outline-hidden select-none aria-selected:font-semibold data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}

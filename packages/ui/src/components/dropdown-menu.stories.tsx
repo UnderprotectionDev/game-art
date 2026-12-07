@@ -7,6 +7,7 @@ import {
   StarIcon,
   TrashIcon,
 } from "lucide-react";
+import { expect, within } from "storybook/test";
 
 import { StorySection } from "../storybook/state-grid";
 import { Button } from "./button";
@@ -109,7 +110,26 @@ export const Open: Story = {
       </div>
     </StorySection>
   ),
+  play: async ({ canvasElement }) => {
+    // Menu highlight is a flat #444444 row: no ring, one step above the
+    // #333333 location face.
+    const item = await within(canvasElement.ownerDocument.body).findByRole(
+      "menuitem",
+      { name: /Compare Revisions/u }
+    );
+    const style = getComputedStyle(item);
+    await expect(style.backgroundColor).toBe("rgb(68, 68, 68)");
+    await expect(style.boxShadow).toBe("none");
+  },
 };
+
+function radioIndicator(item: HTMLElement) {
+  const span = item.querySelector("span");
+  if (!span) {
+    throw new TypeError("Radio item indicator is missing");
+  }
+  return getComputedStyle(span);
+}
 
 export const RadioItems: Story = {
   render: () => (
@@ -139,4 +159,22 @@ export const RadioItems: Story = {
       </div>
     </StorySection>
   ),
+  play: async ({ canvasElement }) => {
+    // Unchecked radio items show nothing; the checked one is the raised
+    // RadioGroup chip (nav face, #0A0A0A edge).
+    const body = within(canvasElement.ownerDocument.body);
+    const [unchecked, checked] = await Promise.all([
+      body.findByRole("menuitemradio", { name: /1×/u }),
+      body.findByRole("menuitemradio", { name: /2×/u }),
+    ]);
+    await expect(radioIndicator(unchecked).backgroundColor).toBe(
+      "rgba(0, 0, 0, 0)"
+    );
+    await expect(radioIndicator(checked).backgroundColor).toBe(
+      "rgb(235, 235, 235)"
+    );
+    await expect(radioIndicator(checked).borderTopColor).toBe(
+      "rgb(10, 10, 10)"
+    );
+  },
 };

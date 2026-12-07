@@ -52,7 +52,7 @@ function Slider({
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}
-            className="bg-workbench-nav has-focus-visible:ring-workbench-focus has-focus-visible:ring-offset-workbench-background data-disabled:bg-workbench-utility-disabled relative block size-[18px] shrink-0 rounded-full shadow-[inset_0_1px_0_var(--color-workbench-nav-light),inset_0_-2px_0_var(--color-workbench-nav-edge)] select-none after:absolute after:-inset-[13px] has-focus-visible:ring-2 has-focus-visible:ring-offset-2 data-disabled:pointer-events-none data-disabled:shadow-none"
+            className="bg-workbench-nav has-focus-visible:ring-workbench-focus has-focus-visible:ring-offset-workbench-background data-disabled:bg-workbench-utility-disabled border-pixel-edge shadow-raised-nav relative block size-[18px] shrink-0 rounded-full border select-none after:absolute after:-inset-[13px] has-focus-visible:ring-2 has-focus-visible:ring-offset-2 data-disabled:pointer-events-none data-disabled:shadow-none"
           />
         ))}
       </SliderPrimitive.Control>

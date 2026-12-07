@@ -55,6 +55,10 @@ Seçilen tipografi: Mitr 400 gövde (15/24), 500 kompakt bölüm başlığı (20
 ## Components
 
 ### DS.4 · Actions & forms
+Paper ve shadcn/ui ortak Button tanımı: Primary, Secondary (Utility), Quiet ve Destructive yüzlerinde 1 px koyu çerçeve (pixel-edge), 7 px köşe, 1 px üst ışık ve role göre renklendirilen 2 px alt iç gölge kullanılır. Basıldığında alt gölge 1 px olur. Klavye odağı çerçevenin dışında görünür. Disabled durumunda çerçeve kalır ve iç gölgeler kalkar. Ghost ve Link metin eylemleridir.
+
+Materials örneklerindeki Raised, Quiet, Recessed, Active nav row, Nav chip, Editor selection ve Menu aynı 1 px pixel-edge çerçeveyi kullanır. Recessed iç gölgesini, Menu 4 px dış gölgesini korur. Birleşik düğmelerde dış köşe 7 px, iç köşe düzdür ve eylemler arasında tek 1 px çizgi bulunur.
+
 - [ ] Button (primary, secondary, quiet, destructive, icon), Input, Textarea, Select, Checkbox/Switch, Radio, number field, Slider, swatch picker.
 - [ ] Default, hover, pressed, selected, focus, disabled (neden + çözüm), invalid, pending. Renk/seçim yalnız renkle belirtilmez.
 - [ ] Ölçü W×H ve oran/pad/crop; read-only gerçek ölçü ile düzenlenebilir hedef; min/max/validation.

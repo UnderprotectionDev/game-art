@@ -27,6 +27,24 @@ describe("Generation Job contract", () => {
     }
   });
 
+  it("accepts exactly one approved Revision identity, never a path", () => {
+    expect(startJobInputSchema.parse(examples.referenceInput)).toStrictEqual(
+      examples.referenceInput
+    );
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.referenceInput,
+        referenceRevisionId: "/tmp/reference.png",
+      }).success
+    ).toBeFalsy();
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.referenceInput,
+        referencePath: "/tmp/reference.png",
+      }).success
+    ).toBeFalsy();
+  });
+
   it("targets a single current attempt by durable IDs", () => {
     expect(retrySlotInputSchema.parse(examples.retryInput)).toStrictEqual(
       examples.retryInput

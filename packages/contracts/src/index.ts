@@ -50,6 +50,7 @@ export type {
   JobResult,
   JobListResult,
   CandidatePreviewInput,
+  ReferencePreviewInput,
   CancelJobInput,
   UsageLimitResult,
 } from "./jobs/job";

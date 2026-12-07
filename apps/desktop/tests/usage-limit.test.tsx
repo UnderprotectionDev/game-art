@@ -54,6 +54,8 @@ describe("Generation usage limit", () => {
           start,
           retry:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
+          referencePreview: async () =>
+            await Promise.resolve("data:image/png;base64,fixture"),
           preview: async () =>
             await Promise.resolve("data:image/png;base64,AAAA"),
           list: async () => await Promise.resolve([job]),

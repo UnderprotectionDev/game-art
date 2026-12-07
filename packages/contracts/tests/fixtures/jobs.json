@@ -135,5 +135,21 @@
       },
       null
     ]
+  },
+  "referenceInput": {
+    "projectId": "77777777-7777-4777-8777-777777777777",
+    "requestId": "11111111-1111-4111-8111-111111111111",
+    "prompt": "Knight",
+    "candidateCount": 1,
+    "settings": {
+      "artType": "pixelArt",
+      "targetSize": {
+        "width": 32,
+        "height": 32
+      },
+      "grid": "auto",
+      "transparentBackground": true
+    },
+    "referenceRevisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83"
   }
 }

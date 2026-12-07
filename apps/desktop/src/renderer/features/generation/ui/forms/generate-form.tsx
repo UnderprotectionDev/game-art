@@ -1,4 +1,4 @@
-import type { StartJob } from "@gameartcraft/contracts";
+import type { Project, StartJob } from "@gameartcraft/contracts";
 import {
   jobErrorSchema,
   jobErrors,
@@ -7,10 +7,14 @@ import {
 import { Button } from "@gameartcraft/ui/components/button";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
 import { Input } from "@gameartcraft/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@gameartcraft/ui/components/native-select";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import { GenerationSettingsFields } from "../components/generation-settings-fields";
@@ -33,14 +37,51 @@ const defaultValues: Omit<StartJob, "requestId" | "projectId"> = {
   },
 };
 
+function ReferencePreview({
+  jobs,
+  projectId,
+  revisionId,
+}: {
+  jobs: JobsQueryUtils;
+  projectId: string;
+  revisionId: string;
+}) {
+  const preview = useQuery(
+    jobs.referencePreview.queryOptions({
+      input: { projectId, revisionId },
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  if (preview.isError) {
+    return (
+      <p role="alert">
+        The approved Revision is unavailable. Select another reference or remove
+        it.
+      </p>
+    );
+  }
+  return preview.data === undefined ? (
+    <output>Loading Reference…</output>
+  ) : (
+    <img
+      className="size-24 object-contain [image-rendering:pixelated]"
+      src={preview.data}
+      alt="Selected approved Revision"
+    />
+  );
+}
+
 export function GenerateForm({
   jobs,
   projectId,
   canGenerate,
+  generationRecords,
 }: {
   jobs: JobsQueryUtils;
   projectId: string;
   canGenerate: boolean;
+  generationRecords: Project["generationRecords"];
 }) {
   const queries = useQueryClient();
   const start = useMutation(
@@ -59,7 +100,11 @@ export function GenerateForm({
     onSubmit: ({ value }) => {
       // A retry of an unacknowledged transport request keeps its request ID.
       const previous = start.variables;
-      const input = inputSchema.parse(value);
+      const { referenceRevisionId, ...fields } = inputSchema.parse(value);
+      const input =
+        referenceRevisionId === undefined
+          ? fields
+          : { ...fields, referenceRevisionId };
       const requestId =
         start.isError &&
         previous &&
@@ -106,6 +151,47 @@ export function GenerateForm({
           </Field>
         )}
       </form.Field>
+      {generationRecords.some((record) => record.approvedRevision) && (
+        <form.Field name="referenceRevisionId">
+          {(field) => (
+            <Field>
+              <FieldLabel htmlFor="generation-reference">
+                Character Reference (optional)
+              </FieldLabel>
+              <NativeSelect
+                id="generation-reference"
+                value={field.state.value ?? ""}
+                onChange={(event) => {
+                  field.handleChange(event.target.value || undefined);
+                }}
+                onBlur={field.handleBlur}
+                disabled={!canGenerate || start.isPending}
+              >
+                <NativeSelectOption value="">No reference</NativeSelectOption>
+                {generationRecords.map(
+                  (record) =>
+                    record.approvedRevision && (
+                      <NativeSelectOption
+                        key={record.resultId}
+                        value={record.approvedRevision.revisionId}
+                      >
+                        {record.imagePath} · Revision{" "}
+                        {record.approvedRevision.revisionId}
+                      </NativeSelectOption>
+                    )
+                )}
+              </NativeSelect>
+              {field.state.value !== undefined && (
+                <ReferencePreview
+                  jobs={jobs}
+                  projectId={projectId}
+                  revisionId={field.state.value}
+                />
+              )}
+            </Field>
+          )}
+        </form.Field>
+      )}
       <form.Field name="settings">
         {(field) => (
           <GenerationSettingsFields

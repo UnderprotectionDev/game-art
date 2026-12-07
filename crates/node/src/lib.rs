@@ -360,6 +360,32 @@ pub fn candidate_preview(
     })
 }
 
+pub struct ReferencePreview {
+    project_id: String,
+    revision_id: String,
+}
+impl Task for ReferencePreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| {
+            let project_id = self.project_id.parse().ok()?;
+            let revision_id = self.revision_id.parse().ok()?;
+            projects.reference_preview(project_id, revision_id).ok()
+        })
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn reference_preview(project_id: String, revision_id: String) -> AsyncTask<ReferencePreview> {
+    AsyncTask::new(ReferencePreview {
+        project_id,
+        revision_id,
+    })
+}
+
 pub enum UsageLimitOperation {
     Status,
     Recheck,

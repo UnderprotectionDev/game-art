@@ -24,6 +24,8 @@ pub struct GenerationRecordEntry {
     pub source_id: Uuid,
     pub image_path: PathBuf,
     pub record_path: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_revision: Option<crate::generation::RevisionReference>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
@@ -107,6 +109,18 @@ fn acquire(folder: &Path) -> Result<File, ProjectError> {
 impl Projects {
     pub fn current(&self) -> Option<&Project> {
         self.active.as_ref().map(|owned| &owned.project)
+    }
+
+    pub fn reference_preview(
+        &self,
+        project_id: Uuid,
+        revision_id: Uuid,
+    ) -> Result<Vec<u8>, ProjectError> {
+        let project = self
+            .current()
+            .filter(|project| project.id == project_id)
+            .ok_or(ProjectError::RecordInvalid)?;
+        project_files::reference_preview(project, revision_id)
     }
 
     /// Background operations retain the same OS ownership handle.

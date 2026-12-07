@@ -37,6 +37,7 @@ function ProjectJobs({ orpc }: { orpc: CoreQueryUtils }) {
       key={project.data.id}
       jobs={orpc.jobs}
       projectId={project.data.id}
+      generationRecords={project.data.generationRecords}
       diagnosis={diagnosis.isError ? undefined : (diagnosis.data ?? undefined)}
     />
   ) : null;

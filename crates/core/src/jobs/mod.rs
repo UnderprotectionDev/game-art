@@ -5,7 +5,7 @@ use usage_limit::UsageLimitGate;
 pub use usage_limit::{RateLimitReading, UsageLimitStatus};
 
 use crate::{
-    generation::GenerationSettings,
+    generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
     storage::{job_journal::JobJournal, project_files},
 };
@@ -37,6 +37,8 @@ pub struct StartJob {
     /// lack of evidence instead of inventing settings on recovery.
     #[serde(default)]
     pub settings: Option<GenerationSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_revision_id: Option<Uuid>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -172,6 +174,8 @@ impl CandidateSlot {
 pub struct GenerationJob {
     pub id: Uuid,
     pub request: StartJob,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<RevisionReference>,
     pub slots: Vec<CandidateSlot>,
 }
 
@@ -250,12 +254,20 @@ pub struct AttemptRequest {
     pub prompt: String,
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
+    pub reference: Option<ResolvedReference>,
     pub cancellation: CancellationToken,
 }
 
 impl AttemptRequest {
     pub fn provider_prompt(&self) -> String {
         let prefix = "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.";
+        let prefix = if self.reference.is_some() {
+            format!(
+                "{prefix} Use the attached character Reference to preserve the character identity while following the requested pose. Create a new independent image."
+            )
+        } else {
+            prefix.to_owned()
+        };
         match self.settings {
             Some(settings) => format!(
                 "{prefix}\n\n{}\n\n{}",
@@ -265,6 +277,13 @@ impl AttemptRequest {
             None => format!("{prefix}\n\n{}", self.prompt),
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ObservedInputImage {
+    pub sha256: String,
+    pub matches_sent_reference: bool,
 }
 
 pub enum ProviderEvent {
@@ -286,9 +305,9 @@ pub enum ProviderEvent {
         turn_id: String,
         tool_id: String,
         path: PathBuf,
-        // Only explicit provider metadata proves an empty reference list.
-        // Reference generation will extend this evidence with matched inputs.
-        input_images_reported_empty: bool,
+        // Absent or malformed metadata is not evidence of image use. Keep
+        // reported SHA-256 values separately from the matched Revision.
+        observed_input_images: Option<Vec<ObservedInputImage>>,
     },
 }
 
@@ -741,6 +760,14 @@ impl Jobs {
         if !input.settings.is_some_and(GenerationSettings::valid) {
             return Err(JobError::InvalidRequest);
         }
+        let reference = input
+            .reference_revision_id
+            .map(|id| {
+                project_files::resolve_reference(&project.project, id)
+                    .map(|reference| reference.identity)
+                    .map_err(|_| JobError::InvalidRequest)
+            })
+            .transpose()?;
         self.ensure_submission_allowed()?;
         let provider = provider()?;
         let job = GenerationJob {
@@ -754,6 +781,7 @@ impl Jobs {
                 })
                 .collect(),
             request: input,
+            reference,
         };
         let (job, inserted) = self.journal.insert(&project.project, job)?;
         if inserted {
@@ -872,6 +900,19 @@ impl Jobs {
             });
             // Persist the intent before the provider can receive a request.
             journal.save(project, job)?;
+            let reference = match (&job.reference, job.request.reference_revision_id) {
+                (None, None) => None,
+                (Some(expected), Some(id)) => match project_files::resolve_reference(project, id) {
+                    Ok(reference) if &reference.identity == expected => Some(reference),
+                    _ => {
+                        let attempt = job.slots[index].attempts.last_mut().unwrap();
+                        attempt.artifact_invalid = true;
+                        attempt.terminal = Some(TerminalOutcome::Failed);
+                        return journal.save(project, job);
+                    }
+                },
+                _ => return Err(JobError::ArtifactUnavailable),
+            };
             let request = AttemptRequest {
                 job_id: job.id,
                 slot_id,
@@ -879,6 +920,7 @@ impl Jobs {
                 prompt: job.request.prompt.clone(),
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,
+                reference,
                 cancellation: cancellation.clone(),
             };
             let mut artifact_root = None;
@@ -933,7 +975,7 @@ impl Jobs {
                         turn_id,
                         tool_id,
                         path,
-                        input_images_reported_empty,
+                        observed_input_images,
                     } if attempt.thread_id.as_ref() == Some(&thread_id)
                         && attempt.turn_id.as_ref() == Some(&turn_id)
                         && attempt.tool_id.as_ref() == Some(&tool_id)
@@ -947,7 +989,7 @@ impl Jobs {
                                 &request,
                                 attempt,
                                 &binary_version,
-                                input_images_reported_empty,
+                                observed_input_images,
                             ) {
                                 Ok(candidate) => {
                                     attempt.candidate = Some(candidate);

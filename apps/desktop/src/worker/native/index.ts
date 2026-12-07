@@ -14,6 +14,7 @@ import {
 import type {
   StartJob,
   CandidatePreviewInput,
+  ReferencePreviewInput,
   CancelJobInput,
   RetrySlot,
 } from "@gameartcraft/contracts";
@@ -63,6 +64,7 @@ export const loadCore = (directory: string, logs: string) => {
       "currentCodexDiagnosis",
       "clearCodexDiagnosis",
       "candidatePreview",
+      "referencePreview",
       "cancelGenerationJob",
       "generationUsageLimit",
       "recheckGenerationUsageLimit",
@@ -94,6 +96,7 @@ export const loadCore = (directory: string, logs: string) => {
     startGenerationJob,
     retryGenerationSlot,
     candidatePreview,
+    referencePreview,
     cancelGenerationJob,
     listGenerationJobs,
     currentCodexDiagnosis,
@@ -139,6 +142,12 @@ export const loadCore = (directory: string, logs: string) => {
         input.jobId,
         input.resultId
       );
+      return Buffer.isBuffer(bytes)
+        ? `data:image/png;base64,${bytes.toString("base64")}`
+        : null;
+    },
+    async previewReference(input: ReferencePreviewInput) {
+      const bytes = await referencePreview(input.projectId, input.revisionId);
       return Buffer.isBuffer(bytes)
         ? `data:image/png;base64,${bytes.toString("base64")}`
         : null;

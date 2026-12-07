@@ -46,6 +46,7 @@ fn one_request_creates_one_persistent_job_with_independent_slots() {
         prompt: "A knight".into(),
         candidate_count: 4,
         settings: Some(Default::default()),
+        reference_revision_id: None,
     };
     let first = jobs
         .start(&projects, input.clone(), provider.clone())
@@ -128,7 +129,7 @@ impl GenerationProvider for ImageProvider {
             thread_id: "thread".into(),
             turn_id: turn.into(),
             tool_id: item.into(),
-            input_images_reported_empty: false,
+            observed_input_images: None,
             path: self.artifact_root.join("source.png"),
         };
         assert!(!observe(event("another-turn", "image")));
@@ -163,6 +164,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
             prompt: "Knight".into(),
             candidate_count: 1,
             settings: Some(Default::default()),
+            reference_revision_id: None,
         },
         Arc::new(ImageProvider {
             artifact_root: artifact_root.clone(),
@@ -330,7 +332,7 @@ impl GenerationProvider for FourOutcomes {
                 thread_id: format!("thread-{index}"),
                 turn_id: format!("turn-{index}"),
                 tool_id: "image".into(),
-                input_images_reported_empty: false,
+                observed_input_images: None,
                 path: self.root.join(if index == 0 {
                     "valid.png"
                 } else {
@@ -369,6 +371,7 @@ fn successful_terminal_does_not_rescue_missing_or_invalid_png_and_unknown_stays_
                 prompt: "Knight".into(),
                 candidate_count: 4,
                 settings: Some(Default::default()),
+                reference_revision_id: None,
             },
             provider.clone(),
         )
@@ -490,6 +493,7 @@ mod ownership {
                 prompt: "Contender".into(),
                 candidate_count: 1,
                 settings: Some(Default::default()),
+                reference_revision_id: None,
             },
             Arc::new(BlockingProvider {
                 requests: root.join("requests"),
@@ -518,6 +522,7 @@ mod ownership {
                 prompt: "Knight".into(),
                 candidate_count: 1,
                 settings: Some(Default::default()),
+                reference_revision_id: None,
             },
             Arc::new(BlockingProvider {
                 requests: root.path().join("requests"),
@@ -600,6 +605,7 @@ fn retries_only_the_explicit_failed_slot_in_the_same_job() {
                 prompt: "Knight".into(),
                 candidate_count: 4,
                 settings: Some(Default::default()),
+                reference_revision_id: None,
             },
             provider.clone(),
         )
@@ -706,7 +712,7 @@ impl GenerationProvider for RetryProvider {
             thread_id: "thread".into(),
             turn_id,
             tool_id: "image".into(),
-            input_images_reported_empty: false,
+            observed_input_images: None,
             path: self.artifact_root.join("source.png"),
         }));
         TerminalOutcome::Completed
@@ -752,6 +758,7 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
                 prompt: "Knight".into(),
                 candidate_count: 2,
                 settings: Some(Default::default()),
+                reference_revision_id: None,
             },
             Arc::new(FailThenWait {
                 entered,
@@ -796,6 +803,7 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
                 prompt: "Barrier".into(),
                 candidate_count: 1,
                 settings: Some(Default::default()),
+                reference_revision_id: None,
             },
             Arc::new(Provider(AtomicUsize::new(0))),
         )
@@ -845,6 +853,7 @@ fn stale_start_command_cannot_target_a_different_open_project() {
         prompt: "Knight".into(),
         candidate_count: 1,
         settings: Some(Default::default()),
+        reference_revision_id: None,
     };
     let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
     jobs.close_project_session(&mut projects, Duration::from_secs(5))
@@ -891,6 +900,7 @@ fn terminal_persistence_failure(journal_failure: bool) {
                 prompt: "Knight".into(),
                 candidate_count: 2,
                 settings: Some(Default::default()),
+                reference_revision_id: None,
             },
             Arc::new(ImageProvider {
                 artifact_root,
@@ -1002,7 +1012,7 @@ fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
                 turn_id: turn,
                 tool_id: "image".into(),
                 path: self.root.join("source.png"),
-                input_images_reported_empty: true,
+                observed_input_images: Some(vec![]),
             }));
             TerminalOutcome::Completed
         }
@@ -1059,6 +1069,7 @@ fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
                     prompt: prompt.into(),
                     candidate_count: count,
                     settings: Some(settings),
+                    reference_revision_id: None,
                 },
                 provider.clone(),
             )

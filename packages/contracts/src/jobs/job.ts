@@ -29,6 +29,7 @@ export const startJobInputSchema = z.strictObject({
   prompt: z.string().trim().min(1).max(8192),
   candidateCount: z.number().int().min(1).max(4),
   settings: generationSettingsSchema,
+  referenceRevisionId: z.uuid().optional(),
 });
 
 export const retrySlotInputSchema = z.strictObject({
@@ -163,6 +164,11 @@ const candidatePreviewInputSchema = z.strictObject({
   resultId: z.uuid(),
 });
 export type CandidatePreviewInput = z.infer<typeof candidatePreviewInputSchema>;
+const referencePreviewInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  revisionId: z.uuid(),
+});
+export type ReferencePreviewInput = z.infer<typeof referencePreviewInputSchema>;
 export const cancelJobInputSchema = z.strictObject({
   projectId: z.uuid(),
   jobId: z.uuid(),
@@ -179,6 +185,10 @@ export const jobsContract = {
   preview: oc
     .errors(jobErrors)
     .input(candidatePreviewInputSchema)
+    .output(z.string().startsWith("data:image/png;base64,")),
+  referencePreview: oc
+    .errors(jobErrors)
+    .input(referencePreviewInputSchema)
     .output(z.string().startsWith("data:image/png;base64,")),
   start: oc.errors(jobErrors).input(startJobInputSchema).output(jobSchema),
   retry: oc.errors(jobErrors).input(retrySlotInputSchema).output(jobSchema),

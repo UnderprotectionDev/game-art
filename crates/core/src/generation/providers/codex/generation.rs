@@ -5,8 +5,8 @@ use super::{
     diagnose_blocking, rate_limits, version,
 };
 use crate::jobs::{
-    AttemptRequest, CleanupReason, GenerationProvider, JobError, ProviderEvent, RateLimitReading,
-    TerminalOutcome,
+    AttemptRequest, CleanupReason, GenerationProvider, JobError, ObservedInputImage, ProviderEvent,
+    RateLimitReading, TerminalOutcome,
 };
 use serde_json::{Value, json};
 use std::{
@@ -320,6 +320,23 @@ impl CodexProvider {
             return TerminalOutcome::Failed;
         }
         let _cleanup = Scratch(scratch.clone());
+        let mut input =
+            vec![json!({"type":"text","text":request.provider_prompt(),"text_elements":[]})];
+        let reference_path = if let Some(reference) = &request.reference {
+            let path = scratch.join("reference.png");
+            if std::fs::write(&path, &reference.bytes).is_err() {
+                return TerminalOutcome::Failed;
+            }
+            // The local input is a verified copy, never an approved project PNG.
+            // Canonicalize because macOS aliases /var and /private/var.
+            let Ok(path) = std::fs::canonicalize(path) else {
+                return TerminalOutcome::Failed;
+            };
+            input.push(json!({"type":"localImage","path":path}));
+            Some(path)
+        } else {
+            None
+        };
         let thread = tokio::select! {
             biased;
             () = request.cancellation.cancelled() => return TerminalOutcome::Cancelled,
@@ -364,7 +381,7 @@ impl CodexProvider {
                 "turn/start",
                 json!({
                     "threadId":thread_id,
-                    "input":[{"type":"text","text":request.provider_prompt(),"text_elements":[]}]
+                    "input":input
                 }),
             ) => turn,
         };
@@ -492,9 +509,39 @@ impl CodexProvider {
                             turn_id: turn_id.into(),
                             tool_id: tool_id.into(),
                             path,
-                            input_images_reported_empty: item["inputImages"]
-                                .as_array()
-                                .is_some_and(Vec::is_empty),
+                            observed_input_images: item["inputImages"].as_array().and_then(
+                                |images| {
+                                    images
+                                        .iter()
+                                        .map(|image| {
+                                            let hash = image["sha256"].as_str()?;
+                                            let path = image["path"].as_str()?;
+                                            if hash.len() != 64
+                                                || !hash.bytes().all(|byte| {
+                                                    byte.is_ascii_digit()
+                                                        || (b'a'..=b'f').contains(&byte)
+                                                })
+                                                || !Path::new(path).is_absolute()
+                                            {
+                                                return None;
+                                            }
+                                            Some(ObservedInputImage {
+                                                sha256: hash.to_owned(),
+                                                matches_sent_reference: request
+                                                    .reference
+                                                    .as_ref()
+                                                    .is_some_and(|reference| {
+                                                        reference.identity.sha256 == hash
+                                                    })
+                                                    && reference_path
+                                                        .as_ref()
+                                                        .and_then(|path| path.to_str())
+                                                        == Some(path),
+                                            })
+                                        })
+                                        .collect()
+                                },
+                            ),
                         })
                         && !verified
                     {
@@ -611,15 +658,29 @@ pub(super) fn compact_notification(message: Value) -> Option<Value> {
                     "resetsAt":failure["resetsAt"].as_i64()
                 })
             });
+            // Experimental inputImages metadata is path + pre-normalization
+            // SHA-256. Keep only a bounded projection, never inline image data.
+            let input_images = item["inputImages"].as_array().and_then(|images| {
+                if images.len() > 16 {
+                    return None;
+                }
+                images
+                    .iter()
+                    .map(|image| {
+                        Some(json!({
+                            "path": bounded(&image["path"], 4096)?,
+                            "sha256": bounded(&image["sha256"], 64)?
+                        }))
+                    })
+                    .collect::<Option<Vec<_>>>()
+            });
             Some(json!({"method":method,"params":{
                 "threadId":bounded(&params["threadId"], 256)?,
                 "turnId":bounded(&params["turnId"], 256)?,
                 "item":{"id":bounded(&item["id"], 256)?,"type":"imageGeneration",
                     "status":bounded(&item["status"], 32)?,"savedPath":bounded(&item["savedPath"], 4096),
                     "failure":limit,
-                    // Text requests have no references to match. Preserve
-                    // explicit empty evidence, not unbounded input metadata.
-                    "inputImages":item["inputImages"].as_array().filter(|images| images.is_empty())}
+                    "inputImages":input_images}
             }}))
         }
         "turn/completed" => {

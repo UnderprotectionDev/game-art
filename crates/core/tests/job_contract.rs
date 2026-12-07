@@ -9,6 +9,14 @@ fn job_view_matches_the_shared_contract_fixture() {
         "../../../packages/contracts/tests/fixtures/jobs.json"
     ))
     .unwrap();
+    let reference: StartJob = serde_json::from_value(examples["referenceInput"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(reference).unwrap(),
+        examples["referenceInput"]
+    );
+    let mut invalid_ref = examples["referenceInput"].clone();
+    invalid_ref["referenceRevisionId"] = "/tmp/reference.png".into();
+    assert!(serde_json::from_value::<StartJob>(invalid_ref).is_err());
     let cancel: CancelJobInput = serde_json::from_value(examples["cancel"].clone()).unwrap();
     assert_eq!(serde_json::to_value(cancel).unwrap(), examples["cancel"]);
     let input: StartJob = serde_json::from_value(examples["input"].clone()).unwrap();
@@ -24,6 +32,7 @@ fn job_view_matches_the_shared_contract_fixture() {
     let job = GenerationJob {
         id: view.id,
         request: input,
+        reference: None,
         slots: view
             .slots
             .iter()

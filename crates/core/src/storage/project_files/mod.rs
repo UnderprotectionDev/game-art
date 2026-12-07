@@ -4,6 +4,7 @@ use crate::projects::{GenerationRecordEntry, ProjectError};
 
 pub(crate) use records::{
     candidate_preview, finish_candidate, publish_candidate, recover, recover_candidate,
+    reference_preview, resolve_reference,
 };
 use serde::{Deserialize, Serialize};
 use std::{

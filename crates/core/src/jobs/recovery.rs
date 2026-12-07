@@ -33,9 +33,14 @@ pub(super) fn reconcile_job(
     let before = job.clone();
     for slot in &mut job.slots {
         for attempt in &mut slot.attempts {
-            let recovered =
-                project_files::recover_candidate(&project.folder, job.id, slot.id, attempt)
-                    .map_err(|_| JobError::ArtifactUnavailable)?;
+            let recovered = project_files::recover_candidate(
+                &project.folder,
+                job.id,
+                slot.id,
+                attempt,
+                job.reference.as_ref(),
+            )
+            .map_err(|_| JobError::ArtifactUnavailable)?;
             let recorded_terminal = recovered.as_ref().and_then(|(_, terminal)| *terminal);
             if let Some((candidate, terminal)) = recovered {
                 attempt.candidate = Some(candidate);

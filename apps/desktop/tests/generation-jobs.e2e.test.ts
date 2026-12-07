@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import {
+  cpSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -15,6 +17,7 @@ function providerFixture(home: string, png: string) {
   // thread/start and turn/start is counted outside project storage.
   return `#!/usr/bin/env node
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import readline from "node:readline";
 const home = ${JSON.stringify(home)};
@@ -70,8 +73,15 @@ lines.on("line", line => {
       const artifact = path.join(home,"generated_images",threadId,"image.png");
       fs.mkdirSync(path.dirname(artifact),{recursive:true});
       fs.copyFileSync(png,artifact);
+      const reference = request.params.input.find(input => input.type === "localImage");
+      let inputImages = number === 1 ? [] : number === 3 ? ["unrecognized-reference"] : undefined;
+      if (reference) {
+        const bytes = fs.readFileSync(reference.path);
+        fs.writeFileSync(path.join(home,"reference-"+number+".png"), bytes);
+        inputImages = number === 9 ? undefined : [{path:reference.path,sha256:number === 10 ? "0".repeat(64) : crypto.createHash("sha256").update(bytes).digest("hex")}];
+      }
       const started = {type:"imageGeneration",id:"image",status:"in_progress"};
-      const completed = {type:"imageGeneration",id:"image",status:"completed",savedPath:artifact,...(number === 1 ? {inputImages:[]} : number === 3 ? {inputImages:["unrecognized-reference"]} : {})};
+      const completed = {type:"imageGeneration",id:"image",status:"completed",savedPath:artifact,...(inputImages === undefined ? {} : {inputImages})};
       notify("item/started",{threadId,turnId,item:started});
       notify("item/completed",{threadId:"foreign-thread",turnId,item:completed});
       notify("item/completed",{threadId,turnId,item:completed});
@@ -111,6 +121,19 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
   mkdirSync(home, { recursive: true });
   mkdirSync(fixtures, { recursive: true });
   mkdirSync(folder, { recursive: true });
+  const approvedFixture = resolve(
+    import.meta.dirname,
+    "../../../crates/core/tests/fixtures/approved-knight"
+  );
+  cpSync(resolve(approvedFixture, "assets"), resolve(folder, "assets"), {
+    recursive: true,
+  });
+  const approvedPng = readFileSync(
+    resolve(folder, "assets/knight/revision.png")
+  );
+  const approvedRecord = readFileSync(
+    resolve(folder, "assets/knight/revision.generation.json")
+  );
   const png = resolve(
     import.meta.dirname,
     "../../../crates/core/tests/fixtures/populated-project/assets/knight/source.png"
@@ -199,15 +222,17 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
         input: [{ type: "text", text: sentPrompt, text_elements: [] }],
       });
     }
-    const records = readdirSync(resolve(folder, "assets")).map((dir) => {
-      const record: unknown = JSON.parse(
-        readFileSync(
-          resolve(folder, "assets", dir, "source.generation.json"),
-          "utf-8"
-        )
-      );
-      return record;
-    });
+    const records = readdirSync(resolve(folder, "assets"))
+      .filter((dir) => dir !== "knight")
+      .map((dir) => {
+        const record: unknown = JSON.parse(
+          readFileSync(
+            resolve(folder, "assets", dir, "source.generation.json"),
+            "utf-8"
+          )
+        );
+        return record;
+      });
     expect(records).toHaveLength(3);
     for (const number of [1, 2, 3]) {
       expect(records).toContainEqual(
@@ -285,6 +310,121 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     ).toBeVisible();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("7");
 
+    // Select a previously approved Revision by identity, not a renderer path.
+    const revision = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
+    const reference = page.getByLabel("Character Reference (optional)");
+    await reference.selectOption(revision);
+    await expect(
+      page.getByRole("img", { name: "Selected approved Revision" })
+    ).toBeVisible();
+    await page
+      .getByLabel("Prompt", { exact: true })
+      .fill("Raise the knight's sword overhead");
+    await page.getByLabel("Candidate count (1–4)").fill("1");
+    await generate.click();
+    await expect(
+      page.getByText("1/1 candidates ready · 1/1 successful")
+    ).toBeVisible();
+    const wire: unknown = JSON.parse(
+      readFileSync(resolve(home, "request-8.json"), "utf-8")
+    );
+    expect(wire).toEqual({
+      threadId: "thread-8",
+      input: [
+        {
+          type: "text",
+          text: expect.stringContaining("Use the attached character Reference"),
+          text_elements: [],
+        },
+        {
+          type: "localImage",
+          path: expect.stringMatching(/gameartcraft-turn-.*\/reference\.png$/u),
+        },
+      ],
+    });
+    const sent = readFileSync(resolve(home, "reference-8.png"));
+    expect(sent).toEqual(approvedPng);
+    const hash = createHash("sha256").update(sent).digest("hex");
+    expect(hash).toBe(
+      "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46"
+    );
+    const expected = [
+      {
+        role: "character",
+        sourceId: "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+        assetId: "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+        revisionId: revision,
+        sourceVersion: revision,
+        sha256: hash,
+      },
+    ];
+    const allRecords = () =>
+      readdirSync(resolve(folder, "assets"))
+        .filter((dir) => dir !== "knight")
+        .map(
+          (dir) =>
+            JSON.parse(
+              readFileSync(
+                resolve(folder, "assets", dir, "source.generation.json"),
+                "utf-8"
+              )
+            ) as unknown
+        );
+    expect(allRecords()).toContainEqual(
+      expect.objectContaining({
+        sourceId: expect.not.stringMatching(
+          /^b85a670f-ae81-4c1d-99e9-51fe8ea47abc$/u
+        ),
+        assetId: null,
+        revisionId: null,
+        generation: expect.objectContaining({
+          turnId: "turn-8",
+          references: expected,
+          sentReferences: expected,
+          usedReferences: expected,
+          observedInputImages: [{ sha256: hash, matchesSentReference: true }],
+        }),
+      })
+    );
+    expect(readFileSync(resolve(folder, "assets/knight/revision.png"))).toEqual(
+      approvedPng
+    );
+    expect(
+      readFileSync(resolve(folder, "assets/knight/revision.generation.json"))
+    ).toEqual(approvedRecord);
+    // Older providers may omit evidence; a conflicting reported hash is
+    // retained independently and must not be described as verified use.
+    const verifyUnknownReference = async (number: number, prompt: string) => {
+      await page.getByLabel("Prompt", { exact: true }).fill(prompt);
+      await generate.click();
+      await expect(
+        page.getByText("1/1 candidates ready · 1/1 successful")
+      ).toHaveCount(number - 7);
+      expect(allRecords()).toContainEqual(
+        expect.objectContaining({
+          generation: expect.objectContaining({
+            turnId: `turn-${number}`,
+            references: expected,
+            sentReferences: expected,
+            usedReferences: null,
+            ...(number === 10
+              ? {
+                  observedInputImages: [
+                    { sha256: "0".repeat(64), matchesSentReference: false },
+                  ],
+                }
+              : {}),
+          }),
+        })
+      );
+    };
+    await verifyUnknownReference(9, "Missing reference evidence");
+    await verifyUnknownReference(10, "Mismatched reference evidence");
+    await reference.selectOption("");
+    await expect(
+      page.getByRole("img", { name: "Selected approved Revision" })
+    ).toHaveCount(0);
+
     // Explicit tool error, not a generic missing PNG or an agent message.
     await page.getByRole("button", { name: "Recheck" }).click();
     await expect(
@@ -307,7 +447,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       controls.getByText("Image generation unavailable in this session.")
     ).toBeVisible();
     await expect(generate).toBeDisabled();
-    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("8");
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("11");
   } finally {
     await desktopApp.close();
   }

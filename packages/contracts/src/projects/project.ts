@@ -4,11 +4,18 @@ import { z } from "zod";
 export const createProjectInputSchema = z.strictObject({
   name: z.string().trim().min(1),
 });
+const approvedRevisionSchema = z.strictObject({
+  assetId: z.uuid(),
+  revisionId: z.uuid(),
+  sourceId: z.uuid(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+});
 const generationRecordEntrySchema = z.strictObject({
   resultId: z.uuid(),
   sourceId: z.uuid(),
   imagePath: z.string().min(1),
   recordPath: z.string().min(1),
+  approvedRevision: approvedRevisionSchema.optional(),
 });
 export const projectSchema = z.strictObject({
   id: z.uuid(),

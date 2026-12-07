@@ -1,5 +1,9 @@
 import { jobErrors } from "@gameartcraft/contracts";
-import type { CodexDiagnosis, GenerationJob } from "@gameartcraft/contracts";
+import type {
+  CodexDiagnosis,
+  GenerationJob,
+  Project,
+} from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
@@ -223,14 +227,18 @@ function JobDetail({
   );
 }
 
+const emptyGenerationRecords: Project["generationRecords"] = [];
+
 export function JobQueue({
   jobs,
   projectId,
   diagnosis,
+  generationRecords = emptyGenerationRecords,
 }: {
   jobs: JobsQueryUtils;
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
+  generationRecords?: Project["generationRecords"];
 }) {
   const availability = generationAvailability(diagnosis);
   const canGenerate =
@@ -274,6 +282,7 @@ export function JobQueue({
           jobs={jobs}
           projectId={projectId}
           canGenerate={generationAllowed}
+          generationRecords={generationRecords}
         />
         {listing.isError && (
           <p role="alert">Generation job journal unavailable.</p>

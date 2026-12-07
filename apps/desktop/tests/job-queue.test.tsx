@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import type { CodexDiagnosis, contract } from "@gameartcraft/contracts";
+import type {
+  CodexDiagnosis,
+  Project,
+  contract,
+} from "@gameartcraft/contracts";
 import { jobSchema } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -28,7 +32,7 @@ const verifiedDiagnosis: CodexDiagnosis = {
   imageToolStatus: "verified",
 };
 
-function generationQueue() {
+function generationQueue(generationRecords: Project["generationRecords"] = []) {
   const start = vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>();
   const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
     jobs: {
@@ -44,6 +48,8 @@ function generationQueue() {
         >(),
       start,
       retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
+      referencePreview: async () =>
+        await Promise.resolve("data:image/png;base64,fixture"),
       preview:
         vi.fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>(),
       list: async () => await Promise.resolve([]),
@@ -57,6 +63,7 @@ function generationQueue() {
         jobs={utils.jobs}
         projectId="77777777-7777-4777-8777-777777777777"
         diagnosis={diagnosis}
+        generationRecords={generationRecords}
       />
     </QueryClientProvider>
   );
@@ -164,6 +171,63 @@ describe("Job Queue", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it("selects only an approved Revision and removes the reference from the next request", async () => {
+    const revisionId = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
+    const approved = {
+      resultId: "c44f290b-d0ab-492a-a2fa-1153cc773bcf",
+      sourceId: "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+      imagePath: "assets/knight/revision.png",
+      recordPath: "assets/knight/revision.generation.json",
+    };
+    const { start, view } = generationQueue([
+      {
+        ...approved,
+        approvedRevision: {
+          revisionId,
+          sourceId: approved.sourceId,
+          assetId: "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+          sha256:
+            "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46",
+        },
+      },
+      {
+        ...approved,
+        resultId: "11111111-1111-4111-8111-111111111111",
+        imagePath: "assets/candidate.png",
+      },
+    ]);
+    start.mockRejectedValue(new Error("No acknowledgement"));
+    render(view(verifiedDiagnosis));
+    await screen.findByText("No generation jobs yet.");
+    const select = screen.getByLabelText("Character Reference (optional)");
+    expect(within(select).getAllByRole("option")).toHaveLength(2);
+    fireEvent.change(select, { target: { value: revisionId } });
+    await screen.findByRole("img", { name: "Selected approved Revision" });
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "New pose" },
+    });
+    const generate = screen.getByRole("button", {
+      name: "Generate candidates",
+    });
+    fireEvent.click(generate);
+    await screen.findByRole("alert");
+    expect(start.mock.calls[0]?.[0]).toMatchObject({
+      referenceRevisionId: revisionId,
+    });
+    fireEvent.change(select, { target: { value: "" } });
+    expect(
+      screen.queryByRole("img", { name: "Selected approved Revision" })
+    ).toBeNull();
+    fireEvent.click(generate);
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledTimes(2);
+    });
+    expect(start.mock.calls[1]?.[0]).not.toHaveProperty("referenceRevisionId");
+    expect(start.mock.calls[1]?.[0].requestId).not.toBe(
+      start.mock.calls[0]?.[0].requestId
+    );
+  });
+
   it("submits selected local preparation settings and reuses a request ID only for identical inputs", async () => {
     const { start, view } = generationQueue();
     start.mockRejectedValue(new Error("No acknowledgement"));
@@ -248,6 +312,8 @@ describe("Job Queue", () => {
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
           retry:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
+          referencePreview: async () =>
+            await Promise.resolve("data:image/png;base64,fixture"),
           preview: vi
             .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
             .mockResolvedValue("data:image/png;base64,AAAA"),
@@ -353,6 +419,8 @@ describe("Job Queue", () => {
           >(),
         start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
         retry,
+        referencePreview: async () =>
+          await Promise.resolve("data:image/png;base64,fixture"),
         preview: vi
           .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
           .mockResolvedValue("data:image/png;base64,AAAA"),
@@ -411,6 +479,8 @@ describe("Job Queue", () => {
           >(),
         retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
         start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
+        referencePreview: async () =>
+          await Promise.resolve("data:image/png;base64,fixture"),
         preview: vi
           .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
           .mockResolvedValue("data:image/png;base64,AAAA"),
@@ -500,6 +570,8 @@ describe("Job Queue", () => {
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
           retry:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
+          referencePreview: async () =>
+            await Promise.resolve("data:image/png;base64,fixture"),
           preview: vi
             .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
             .mockResolvedValue("data:image/png;base64,AAAA"),

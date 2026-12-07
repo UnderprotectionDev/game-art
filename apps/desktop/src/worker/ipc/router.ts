@@ -9,6 +9,7 @@ import type {
   JobResult,
   JobListResult,
   CandidatePreviewInput,
+  ReferencePreviewInput,
   UsageLimitResult,
   CancelJobInput,
 } from "@gameartcraft/contracts";
@@ -42,6 +43,7 @@ export function createRouter(
     recheckUsageLimit: () => Promise<UsageLimitResult>;
     continueAfterLimit: (projectId: string) => Promise<UsageLimitResult>;
     preview: (input: CandidatePreviewInput) => Promise<string | null>;
+    referencePreview: (input: ReferencePreviewInput) => Promise<string | null>;
     start: (input: StartJob) => Promise<JobResult>;
     retry: (input: RetrySlot) => Promise<JobResult>;
     list: (projectId: string) => Promise<JobListResult>;
@@ -89,6 +91,15 @@ export function createRouter(
         }
         return preview;
       }),
+      referencePreview: os.jobs.referencePreview.handler(
+        async ({ input, errors }) => {
+          const preview = await jobs.referencePreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
       start: os.jobs.start.handler(async ({ input, errors }) => {
         const result = await jobs.start(input);
         if ("Err" in result) {

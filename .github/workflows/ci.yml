@@ -54,11 +54,8 @@ jobs:
               - 'rust-toolchain.toml'
               - '.github/workflows/**'
   quality:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-15]
-    runs-on: ${{ matrix.os }}
+    name: quality (ubuntu-latest)
+    runs-on: ubuntu-latest
     steps: &quality-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,8 +105,10 @@ jobs:
     steps: *quality-steps
   package-smoke:
     needs: changes
-    if: needs.changes.outputs.package == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true
+    name: macOS quality and package smoke
     runs-on: macos-15
+    env:
+      RUN_PACKAGE: ${{ needs.changes.outputs.package == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,15 +128,21 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
       - run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - run: test "$(uname -m)" = arm64
+      - run: bun run test
+      - run: cargo test --workspace --locked
+      - run: cargo build --workspace --locked
+      - if: env.RUN_PACKAGE == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
           key: electron-${{ runner.os }}-${{ runner.arch }}-45.5.0-${{ hashFiles('bun.lock') }}
-      - run: test "$(uname -m)" = arm64
-      - run: node apps/desktop/node_modules/electron/install.js
-      - name: Validate patched node-gyp header download and checksum
+      - if: env.RUN_PACKAGE == 'true'
+        run: node apps/desktop/node_modules/electron/install.js
+      - if: env.RUN_PACKAGE == 'true'
+        name: Validate patched node-gyp header download and checksum
         run: |
           set -euo pipefail
           scratch="$(mktemp -d)"
@@ -145,9 +150,12 @@ jobs:
           version="$(cat .node-version)"
           node apps/desktop/node_modules/node-gyp/bin/node-gyp.js install --target="$version" --devdir="$scratch"
           test -s "$scratch/$version/include/node/node.h"
-      - run: bun run package:smoke
-      - run: bun run test:packaged
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: env.RUN_PACKAGE == 'true'
+        run: bun run package:smoke
+      - if: env.RUN_PACKAGE == 'true'
+        run: bun run test:packaged
+      - if: env.RUN_PACKAGE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-macos-smoke
           path: apps/desktop/dist/mac-arm64/GameArtCraft.app
@@ -274,7 +282,6 @@ jobs:
       - name: Require successful applicable checks
         env:
           CHANGES: ${{ needs.changes.result }}
-          PACKAGE_CHANGED: ${{ needs.changes.outputs.package }}
           PACKAGE: ${{ needs.package-smoke.result }}
           QUALITY: ${{ needs.quality.result }}
           AUDIT: ${{ needs.audit.result }}
@@ -298,8 +305,4 @@ jobs:
           else
             test "$JOB_RECOVERY" = skipped || test "$JOB_RECOVERY" = success
           fi
-          if [ "$PACKAGE_CHANGED" = true ] || [ "$EVENT" = workflow_dispatch ] || [ "$FORCE_PACKAGE" = true ]; then
-            test "$PACKAGE" = success
-          else
-            test "$PACKAGE" = skipped || test "$PACKAGE" = success
-          fi
+          test "$PACKAGE" = success

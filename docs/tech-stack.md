@@ -278,7 +278,7 @@ Kaynaklar: [oRPC yayınları](https://github.com/middleapi/orpc/releases) · [oR
 | rusqlite_migration | **2.9.0** | 1.89; rusqlite ^0.43.0 ile uyumlu, katalog ve iş günlüğünün sıralı şema geçişleri. |
 | image | **0.25.10** | 1.88; yalnız ihtiyaç duyulan görüntü formatları etkinleştirilir. |
 | png | **0.18.1** | 1.73; image 0.25.10'un png ^0.18 aralığına uyar. |
-| serde / serde_json | **1.0.229 / 1.0.154** | 1.56 / 1.71; JSON belge ve komut verileri. |
+| serde / serde_json | **1.0.229 / 1.0.157** | 1.56 / 1.71; JSON belge ve komut verileri. 1.0.157, RUSTSEC-2026-0649 ve RUSTSEC-2026-0650 güvenlik düzeltmelerini içerir. |
 | tracing / tracing-subscriber | **0.1.44 / 0.3.23** | 1.65; yerel yapılandırılmış tanılama. |
 | tokio / tokio-util | **1.54.1 / 0.7.20** | 1.85; uzun ömürlü Rust iş motorunun asenkron I/O, süreç yönetimi ve iptal işaretleri. |
 | rayon | **1.12.0** | 1.80; CPU yoğun görüntü işleri için sınırlı ayrı havuz gerektiğinde. |

@@ -39,6 +39,17 @@ describe("Generation Job contract", () => {
     ).toBeFalsy();
   });
 
+  it("rejects each unsupported native generation control", () => {
+    for (const [key, value] of Object.entries(
+      examples.unsupportedNativeControls
+    )) {
+      expect(
+        startJobInputSchema.safeParse({ ...examples.input, [key]: value })
+          .success
+      ).toBeFalsy();
+    }
+  });
+
   it("rejects invalid candidate counts and extra input paths", () => {
     expect(
       startJobInputSchema.safeParse({ ...examples.input, candidateCount: 0 })

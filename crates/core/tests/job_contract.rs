@@ -42,6 +42,22 @@ fn job_view_matches_the_shared_contract_fixture() {
     }
 }
 
+#[test]
+fn start_job_rejects_each_unsupported_native_generation_control() {
+    let examples: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/jobs.json"
+    ))
+    .unwrap();
+    for (key, value) in examples["unsupportedNativeControls"].as_object().unwrap() {
+        let mut invalid = examples["input"].clone();
+        invalid[key] = value.clone();
+        assert!(
+            serde_json::from_value::<StartJob>(invalid).is_err(),
+            "{key}"
+        );
+    }
+}
+
 // This migration test reopens a real project, requiring Unix directory ownership.
 #[cfg(unix)]
 #[test]

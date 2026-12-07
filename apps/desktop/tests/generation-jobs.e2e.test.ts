@@ -145,6 +145,15 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
     await expect(page.getByText("Project open")).toBeVisible();
+    const controls = page.getByRole("region", { name: "Generation controls" });
+    await expect(
+      controls.getByText("First generation will verify the image tool.")
+    ).toBeVisible();
+    await expect(
+      controls.getByText("Native controls unavailable")
+    ).toBeVisible();
+    await expect(controls.getByText(/Target Size:.*32 × 32/u)).toBeVisible();
+    await expect(controls.getByRole("combobox")).toHaveCount(0);
     await page.getByLabel("Prompt", { exact: true }).fill("Tiny knight");
     const generate = page.getByRole("button", { name: "Generate candidates" });
     await generate.focus();
@@ -160,6 +169,11 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     ).toBeVisible();
     await expect(
       page.getByText(/Image tool verified in a turn/u)
+    ).toBeVisible();
+    await expect(
+      controls.getByText(
+        "Image tool verified in this session. Individual turns may still fail."
+      )
     ).toBeVisible();
     writeFileSync(resolve(home, "release"), "yes");
     await expect(
@@ -232,6 +246,9 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     ).toBeVisible();
     await expect(
       page.getByText(/Generation and AI Edit are unavailable/u)
+    ).toBeVisible();
+    await expect(
+      controls.getByText("Image generation unavailable in this session.")
     ).toBeVisible();
     await expect(generate).toBeDisabled();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("8");

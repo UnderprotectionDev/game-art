@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { contract } from "@gameartcraft/contracts";
+import type { CodexDiagnosis, contract } from "@gameartcraft/contracts";
 import { jobSchema } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -10,14 +10,159 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
+const verifiedDiagnosis: CodexDiagnosis = {
+  diagnosticId: "11111111-1111-4111-8111-111111111111",
+  canSignIn: false,
+  capabilityCheckFailed: false,
+  status: "chatgptSession",
+  executable: "/fixture/codex",
+  version: "0.174.0",
+  imageGenerationCapability: true,
+  imageToolStatus: "verified",
+};
+
+function generationQueue() {
+  const start = vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>();
+  const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
+    jobs: {
+      cancel: vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
+      usageLimit: async () => await Promise.resolve({ state: "available" }),
+      recheckUsageLimit:
+        vi.fn<
+          ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
+        >(),
+      continueAfterLimit:
+        vi.fn<
+          ContractRouterClient<typeof contract>["jobs"]["continueAfterLimit"]
+        >(),
+      start,
+      retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
+      preview:
+        vi.fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>(),
+      list: async () => await Promise.resolve([]),
+    },
+  };
+  const utils = createTanstackQueryUtils(client);
+  const queryClient = new QueryClient();
+  const view = (diagnosis: CodexDiagnosis | undefined) => (
+    <QueryClientProvider client={queryClient}>
+      <JobQueue
+        jobs={utils.jobs}
+        projectId="77777777-7777-4777-8777-777777777777"
+        diagnosis={diagnosis}
+      />
+    </QueryClientProvider>
+  );
+  return { start, view };
+}
+
 describe("Job Queue", () => {
   afterEach(cleanup);
+
+  it("lists native limits and local preparation separately without selectable native parameters", async () => {
+    const { view } = generationQueue();
+    render(view(verifiedDiagnosis));
+    await screen.findByText("No generation jobs yet.");
+    const capabilities = screen.getByRole("region", {
+      name: "Generation controls",
+    });
+    const descriptions = [
+      "Native controls unavailable",
+      "Quality",
+      "Exact source size",
+      "Mask",
+      "Partial images",
+      "AI seed",
+      "Target Size",
+      "32 × 32",
+      "Alpha",
+      "Single reference",
+    ];
+    expect({
+      missing: descriptions.filter(
+        (label) => !capabilities.textContent.includes(label)
+      ),
+      selectableNativeControls: screen.queryAllByLabelText(
+        /Quality|Exact source size|Mask|Partial images|AI seed/u
+      ).length,
+    }).toStrictEqual({ missing: [], selectableNativeControls: 0 });
+  });
+
+  it("distinguishes matrix support from first-turn and current session evidence", async () => {
+    const { start, view } = generationQueue();
+    const { rerender } = render(
+      view({ ...verifiedDiagnosis, imageToolStatus: "unknown" })
+    );
+    await screen.findByText("No generation jobs yet.");
+    const prompt = screen.getByRole("textbox", { name: "Prompt" });
+    fireEvent.change(prompt, { target: { value: "Knight" } });
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Generate candidates",
+    });
+    const status = within(
+      screen.getByRole("region", { name: "Generation controls" })
+    ).getByRole("status");
+    await waitFor(() => {
+      expect(button).toHaveProperty("disabled", false);
+    });
+    const scenarios: [CodexDiagnosis | undefined, string, boolean][] = [
+      [
+        { ...verifiedDiagnosis, imageToolStatus: "unknown" },
+        "First generation will verify the image tool.",
+        false,
+      ],
+      [
+        verifiedDiagnosis,
+        "Image tool verified in this session. Individual turns may still fail.",
+        false,
+      ],
+      [
+        { ...verifiedDiagnosis, imageToolStatus: "unavailable" },
+        "Image generation unavailable in this session.",
+        true,
+      ],
+      [
+        { ...verifiedDiagnosis, imageGenerationCapability: false },
+        "Image generation unavailable in this session.",
+        true,
+      ],
+      [
+        {
+          ...verifiedDiagnosis,
+          capabilityCheckFailed: true,
+          imageGenerationCapability: null,
+        },
+        "Session capability not verified. Check AI Connection.",
+        true,
+      ],
+      [
+        { ...verifiedDiagnosis, status: "apiKeySession" },
+        "Session capability not verified. Check AI Connection.",
+        true,
+      ],
+      [
+        undefined,
+        "Session capability not verified. Check AI Connection.",
+        true,
+      ],
+    ];
+    for (const [diagnosis, message, disabled] of scenarios) {
+      rerender(view(diagnosis));
+      expect({
+        message: status.textContent,
+        disabled: button.disabled,
+      }).toStrictEqual({ message, disabled });
+    }
+    expect(prompt).toHaveProperty("value", "Knight");
+    expect(start).not.toHaveBeenCalled();
+  });
 
   it.each([false, true])(
     "shows verified candidate and independent pending terminal without claiming success (persistence failure: %s)",
@@ -62,13 +207,14 @@ describe("Job Queue", () => {
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
             projectId="77777777-7777-4777-8777-777777777777"
-            canGenerate={false}
+            diagnosis={undefined}
           />
         </QueryClientProvider>
       );
       await expect(
         screen.findByText("Verified candidate / waiting for turn")
       ).resolves.toBeTruthy();
+
       await expect(
         screen.findByText("1/1 candidates ready · 0/1 successful")
       ).resolves.toBeTruthy();
@@ -166,7 +312,7 @@ describe("Job Queue", () => {
         <JobQueue
           jobs={createTanstackQueryUtils(client).jobs}
           projectId={examples.retryInput.projectId}
-          canGenerate
+          diagnosis={verifiedDiagnosis}
         />
       </QueryClientProvider>
     );
@@ -227,7 +373,7 @@ describe("Job Queue", () => {
         <JobQueue
           jobs={createTanstackQueryUtils(client).jobs}
           projectId={examples.cancel.projectId}
-          canGenerate={false}
+          diagnosis={undefined}
         />
       </QueryClientProvider>
     );
@@ -313,7 +459,7 @@ describe("Job Queue", () => {
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
             projectId="77777777-7777-4777-8777-777777777777"
-            canGenerate={false}
+            diagnosis={undefined}
           />
         </QueryClientProvider>
       );

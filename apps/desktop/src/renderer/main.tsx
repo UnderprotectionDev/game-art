@@ -32,17 +32,12 @@ function ProjectJobs({ orpc }: { orpc: CoreQueryUtils }) {
       refetchInterval: 500,
     })
   );
-  const result = diagnosis.data;
-  const canGenerate =
-    result?.status === "chatgptSession" &&
-    result.imageGenerationCapability === true &&
-    result.imageToolStatus !== "unavailable";
   return project.data ? (
     <JobQueue
       key={project.data.id}
       jobs={orpc.jobs}
       projectId={project.data.id}
-      canGenerate={canGenerate}
+      diagnosis={diagnosis.isError ? undefined : (diagnosis.data ?? undefined)}
     />
   ) : null;
 }

@@ -1,4 +1,10 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -48,6 +54,7 @@ lines.on("line", line => {
       break;
     case "turn/start": {
       fs.writeFileSync(path.join(home,"count"),String(number));
+      fs.writeFileSync(path.join(home,"request-"+number+".json"),JSON.stringify(request.params));
       const failure = fs.existsSync(path.join(home,"unavailable"));
       const terminal = (status, error) => notify("turn/completed",{threadId,turn:{id:turnId,status,error}});
       if (failure) {
@@ -64,7 +71,7 @@ lines.on("line", line => {
       fs.mkdirSync(path.dirname(artifact),{recursive:true});
       fs.copyFileSync(png,artifact);
       const started = {type:"imageGeneration",id:"image",status:"in_progress"};
-      const completed = {type:"imageGeneration",id:"image",status:"completed",savedPath:artifact};
+      const completed = {type:"imageGeneration",id:"image",status:"completed",savedPath:artifact,...(number === 1 ? {inputImages:[]} : number === 3 ? {inputImages:["unrecognized-reference"]} : {})};
       notify("item/started",{threadId,turnId,item:started});
       notify("item/completed",{threadId:"foreign-thread",turnId,item:completed});
       notify("item/completed",{threadId,turnId,item:completed});
@@ -181,6 +188,55 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     ).toBeVisible();
     await expect(page.getByText("Failed", { exact: true })).toBeVisible();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("4");
+    const sentPrompt =
+      "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\nCreate pixel art. Request a transparent background.\n\nTiny knight";
+    for (const number of [1, 2, 3, 4]) {
+      const wire: unknown = JSON.parse(
+        readFileSync(resolve(home, `request-${number}.json`), "utf-8")
+      );
+      expect(wire).toStrictEqual({
+        threadId: `thread-${number}`,
+        input: [{ type: "text", text: sentPrompt, text_elements: [] }],
+      });
+    }
+    const records = readdirSync(resolve(folder, "assets")).map((dir) => {
+      const record: unknown = JSON.parse(
+        readFileSync(
+          resolve(folder, "assets", dir, "source.generation.json"),
+          "utf-8"
+        )
+      );
+      return record;
+    });
+    expect(records).toHaveLength(3);
+    for (const number of [1, 2, 3]) {
+      expect(records).toContainEqual(
+        expect.objectContaining({
+          width: 2,
+          height: 2,
+          hasAlpha: true,
+          targetSize: { width: 32, height: 32 },
+          generation: expect.objectContaining({
+            turnId: `turn-${number}`,
+            threadId: `thread-${number}`,
+            toolId: "image",
+            prompt: "Tiny knight",
+            pngStatus: "verified",
+            turnStatus: "completed",
+            requestedSettings: {
+              candidateCount: 4,
+              artType: "pixelArt",
+              targetSize: { width: 32, height: 32 },
+              grid: "auto",
+              transparentBackground: true,
+            },
+            sentSettings: { prompt: sentPrompt },
+            references: [],
+            usedReferences: number === 1 ? [] : null,
+          }),
+        })
+      );
+    }
 
     // Retry is a new attempt of slot 4, not a second Generation Job.
     const priorAttempts = await page.getByText(/^Attempt /u).allTextContents();

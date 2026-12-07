@@ -1,5 +1,6 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
+    generation::TargetSize,
     jobs::{AttemptRequest, Candidate, GenerationAttempt, TerminalOutcome},
     projects::{GenerationRecordEntry, ProjectError},
 };
@@ -13,13 +14,6 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 use uuid::Uuid;
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Size {
-    width: u32,
-    height: u32,
-}
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -91,7 +85,7 @@ struct GenerationRecord {
     height: u32,
     has_alpha: bool,
     sha256: String,
-    target_size: Option<Size>,
+    target_size: Option<TargetSize>,
     kind: RecordKind,
     generation: Option<AiGeneration>,
     local: Option<LocalGeneration>,
@@ -277,6 +271,7 @@ pub(crate) fn publish_candidate(
     request: &AttemptRequest,
     attempt: &GenerationAttempt,
     binary_version: &str,
+    input_images_reported_empty: bool,
 ) -> Result<Candidate, ProjectError> {
     if !path.is_absolute() || path.extension().and_then(|part| part.to_str()) != Some("png") {
         return Err(ProjectError::RecordInvalid);
@@ -326,6 +321,16 @@ pub(crate) fn publish_candidate(
             height,
             has_alpha,
         };
+        let mut requested_settings = BTreeMap::from([(
+            "candidateCount".into(),
+            serde_json::json!(request.candidate_count),
+        )]);
+        if let Some(settings) = request.settings {
+            let fields: BTreeMap<String, serde_json::Value> =
+                serde_json::from_value(serde_json::to_value(settings).map_err(record_error)?)
+                    .map_err(record_error)?;
+            requested_settings.extend(fields);
+        }
         let record = GenerationRecord {
             schema_version: 1,
             result_id: candidate.result_id,
@@ -341,7 +346,7 @@ pub(crate) fn publish_candidate(
             width,
             height,
             has_alpha,
-            target_size: None,
+            target_size: request.settings.and_then(|settings| settings.target_size),
             kind: RecordKind::Ai,
             generation: Some(AiGeneration {
                 job_id: request.job_id,
@@ -354,10 +359,7 @@ pub(crate) fn publish_candidate(
                 binary_version: binary_version.into(),
                 protocol_version: "v2".into(),
                 prompt: request.prompt.clone(),
-                requested_settings: BTreeMap::from([(
-                    "candidateCount".into(),
-                    serde_json::json!(request.candidate_count),
-                )]),
+                requested_settings,
                 sent_settings: BTreeMap::from([(
                     "prompt".into(),
                     serde_json::Value::String(request.provider_prompt()),
@@ -365,9 +367,14 @@ pub(crate) fn publish_candidate(
                 actual_settings: BTreeMap::from([
                     ("quality".into(), serde_json::Value::Null),
                     ("seed".into(), serde_json::Value::Null),
+                    ("exactSourceSize".into(), serde_json::Value::Null),
+                    ("mask".into(), serde_json::Value::Null),
+                    ("partialImages".into(), serde_json::Value::Null),
+                    ("artType".into(), serde_json::Value::Null),
+                    ("transparentBackground".into(), serde_json::Value::Null),
                 ]),
                 references: vec![],
-                used_references: None,
+                used_references: input_images_reported_empty.then(Vec::new),
                 png_status: "verified".into(),
                 turn_status: "pending".into(),
                 error_reason: None,

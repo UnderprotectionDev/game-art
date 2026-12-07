@@ -492,6 +492,9 @@ impl CodexProvider {
                             turn_id: turn_id.into(),
                             tool_id: tool_id.into(),
                             path,
+                            input_images_reported_empty: item["inputImages"]
+                                .as_array()
+                                .is_some_and(Vec::is_empty),
                         })
                         && !verified
                     {
@@ -613,7 +616,10 @@ pub(super) fn compact_notification(message: Value) -> Option<Value> {
                 "turnId":bounded(&params["turnId"], 256)?,
                 "item":{"id":bounded(&item["id"], 256)?,"type":"imageGeneration",
                     "status":bounded(&item["status"], 32)?,"savedPath":bounded(&item["savedPath"], 4096),
-                    "failure":limit}
+                    "failure":limit,
+                    // Text requests have no references to match. Preserve
+                    // explicit empty evidence, not unbounded input metadata.
+                    "inputImages":item["inputImages"].as_array().filter(|images| images.is_empty())}
             }}))
         }
         "turn/completed" => {

@@ -49,6 +49,7 @@ impl GenerationProvider for Provider {
             thread_id: "thread".into(),
             turn_id: "turn".into(),
             tool_id: "image".into(),
+            input_images_reported_empty: false,
             path: self.root.join("valid.png")
         }));
         while !request.cancellation.is_cancelled() {
@@ -80,6 +81,7 @@ fn cancelling_a_job_preserves_verified_candidate_and_stops_remaining_submissions
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 4,
+                settings: Some(Default::default()),
             },
             provider.clone(),
         )
@@ -166,6 +168,7 @@ mod crash {
                 thread_id: "thread".into(),
                 turn_id: "turn".into(),
                 tool_id: "image".into(),
+                input_images_reported_empty: false,
                 path: self.root.join("valid.png")
             }));
             if self.mode == "terminal-window" {
@@ -214,6 +217,7 @@ mod crash {
                 request_id: Uuid::new_v4(),
                 prompt: "private prompt fixture".into(),
                 candidate_count: 1,
+                settings: Some(Default::default()),
             },
             Arc::new(CrashProvider {
                 root: root.clone(),
@@ -469,6 +473,7 @@ fn closing_project_cancels_all_queued_jobs_and_releases_ownership() {
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 4,
+                settings: Some(Default::default()),
             },
             provider.clone(),
         )
@@ -542,6 +547,7 @@ fn cancellation_reaches_running_and_queued_retries_for_the_same_job() {
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 2,
+            settings: Some(Default::default()),
         },
         Arc::new(FailedProvider),
     )
@@ -626,6 +632,7 @@ fn fake_clock_timeout_preserves_only_verified_candidate_without_replay() {
                 thread_id: "thread".into(),
                 turn_id: "turn".into(),
                 tool_id: "image".into(),
+                input_images_reported_empty: false,
                 path: self.root.join("valid.png"),
             };
             assert!(observe(complete()));
@@ -670,6 +677,7 @@ fn fake_clock_timeout_preserves_only_verified_candidate_without_replay() {
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 1,
+                settings: Some(Default::default()),
             },
             provider.clone(),
         )
@@ -744,6 +752,7 @@ fn paused_waiting_slots_cancel_and_cannot_resurrect_after_explicit_quota_resume(
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 4,
+                settings: Some(Default::default()),
             },
             provider.clone(),
         )
@@ -828,6 +837,7 @@ fn closing_during_quota_preflight_never_sends_the_delayed_generation() {
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 4,
+            settings: Some(Default::default()),
         },
         provider.clone(),
     )
@@ -879,6 +889,7 @@ fn normal_timeout_interruption_is_not_a_user_cancel_or_a_false_terminal_result()
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 1,
+            settings: Some(Default::default()),
         },
         Arc::new(TimedInterrupted),
     )

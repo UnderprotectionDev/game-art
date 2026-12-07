@@ -37,6 +37,7 @@ export {
   jobResultSchema,
   jobListResultSchema,
   startJobInputSchema,
+  generationSettingsSchema,
   cancelJobInputSchema,
   usageLimitResultSchema,
   retrySlotInputSchema,
@@ -44,6 +45,7 @@ export {
 export type {
   GenerationJob,
   StartJob,
+  GenerationSettings,
   RetrySlot,
   JobResult,
   JobListResult,

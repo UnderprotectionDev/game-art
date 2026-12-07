@@ -48,6 +48,7 @@ fn input(projects: &Projects, count: u32) -> StartJob {
         request_id: Uuid::new_v4(),
         prompt: "Knight".into(),
         candidate_count: count,
+        settings: Some(Default::default()),
     }
 }
 

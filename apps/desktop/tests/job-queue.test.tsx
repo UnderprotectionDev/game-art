@@ -164,6 +164,58 @@ describe("Job Queue", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it("submits selected local preparation settings and reuses a request ID only for identical inputs", async () => {
+    const { start, view } = generationQueue();
+    start.mockRejectedValue(new Error("No acknowledgement"));
+    render(view(verifiedDiagnosis));
+    await screen.findByText("No generation jobs yet.");
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "A creature" },
+    });
+    fireEvent.change(screen.getByLabelText("Target width"), {
+      target: { value: "64" },
+    });
+    const generate = screen.getByRole("button", {
+      name: "Generate candidates",
+    });
+    fireEvent.click(generate);
+    await screen.findByRole("alert");
+    expect(start.mock.calls[0]?.[0]).toMatchObject({
+      prompt: "A creature",
+      candidateCount: 4,
+      settings: {
+        artType: "pixelArt",
+        targetSize: { width: 64, height: 32 },
+        grid: "auto",
+        transparentBackground: true,
+      },
+    });
+    fireEvent.click(generate);
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(start.mock.calls[1]?.[0]).toStrictEqual(start.mock.calls[0]?.[0]);
+    });
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByLabelText("Art type"), {
+      target: { value: "hd" },
+    });
+    fireEvent.click(generate);
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledTimes(3);
+      expect(start.mock.calls[2]?.[0]).toMatchObject({
+        settings: {
+          artType: "hd",
+          targetSize: null,
+          grid: "none",
+          transparentBackground: true,
+        },
+      });
+      expect(start.mock.calls[2]?.[0].requestId).not.toBe(
+        start.mock.calls[0]?.[0].requestId
+      );
+    });
+  });
+
   it.each([false, true])(
     "shows verified candidate and independent pending terminal without claiming success (persistence failure: %s)",
     async (failed) => {

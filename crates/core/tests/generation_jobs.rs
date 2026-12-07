@@ -45,11 +45,33 @@ fn one_request_creates_one_persistent_job_with_independent_slots() {
         request_id: Uuid::new_v4(),
         prompt: "A knight".into(),
         candidate_count: 4,
+        settings: Some(Default::default()),
     };
     let first = jobs
         .start(&projects, input.clone(), provider.clone())
         .unwrap();
-    let duplicate = jobs.start(&projects, input, provider.clone()).unwrap();
+    let duplicate = jobs
+        .start(&projects, input.clone(), provider.clone())
+        .unwrap();
+    let mut changed = input.clone();
+    changed
+        .settings
+        .as_mut()
+        .unwrap()
+        .target_size
+        .as_mut()
+        .unwrap()
+        .width = 64;
+    assert_eq!(
+        jobs.start(&projects, changed, provider.clone()),
+        Err(JobError::InvalidRequest)
+    );
+    let mut changed = input;
+    changed.prompt = "A chest".into();
+    assert_eq!(
+        jobs.start(&projects, changed, provider.clone()),
+        Err(JobError::InvalidRequest)
+    );
     assert_eq!(first.id, duplicate.id);
     assert_eq!(first.slots.len(), 4);
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -106,6 +128,7 @@ impl GenerationProvider for ImageProvider {
             thread_id: "thread".into(),
             turn_id: turn.into(),
             tool_id: item.into(),
+            input_images_reported_empty: false,
             path: self.artifact_root.join("source.png"),
         };
         assert!(!observe(event("another-turn", "image")));
@@ -139,6 +162,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 1,
+            settings: Some(Default::default()),
         },
         Arc::new(ImageProvider {
             artifact_root: artifact_root.clone(),
@@ -171,8 +195,38 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
     let record: serde_json::Value =
         serde_json::from_slice(&std::fs::read(folder.join(&candidate.record_path)).unwrap())
             .unwrap();
+    assert_eq!(
+        record["targetSize"],
+        serde_json::json!({"width":32,"height":32})
+    );
+    assert_eq!(
+        record["generation"]["requestedSettings"]["artType"],
+        "pixelArt"
+    );
+    assert_eq!(record["generation"]["requestedSettings"]["grid"], "auto");
+    assert_eq!(
+        record["generation"]["requestedSettings"]["transparentBackground"],
+        true
+    );
+    assert_eq!(
+        record["generation"]["requestedSettings"]["candidateCount"],
+        1
+    );
+    assert_eq!(
+        record["generation"]["sentSettings"]["prompt"],
+        "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\nCreate pixel art. Request a transparent background.\n\nKnight"
+    );
+    assert_eq!(
+        record["generation"]["actualSettings"]["quality"],
+        serde_json::Value::Null
+    );
     assert_eq!(record["generation"]["turnStatus"], "pending");
     assert_eq!(record["generation"]["approval"], "pending");
+    assert_eq!(record["generation"]["references"], serde_json::json!([]));
+    assert_eq!(
+        record["generation"]["usedReferences"],
+        serde_json::Value::Null
+    );
     let retry = RetrySlot {
         project_id: projects.current().unwrap().id,
         job_id: saved[0].id,
@@ -276,6 +330,7 @@ impl GenerationProvider for FourOutcomes {
                 thread_id: format!("thread-{index}"),
                 turn_id: format!("turn-{index}"),
                 tool_id: "image".into(),
+                input_images_reported_empty: false,
                 path: self.root.join(if index == 0 {
                     "valid.png"
                 } else {
@@ -313,6 +368,7 @@ fn successful_terminal_does_not_rescue_missing_or_invalid_png_and_unknown_stays_
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 4,
+                settings: Some(Default::default()),
             },
             provider.clone(),
         )
@@ -433,6 +489,7 @@ mod ownership {
                 request_id: Uuid::new_v4(),
                 prompt: "Contender".into(),
                 candidate_count: 1,
+                settings: Some(Default::default()),
             },
             Arc::new(BlockingProvider {
                 requests: root.join("requests"),
@@ -460,6 +517,7 @@ mod ownership {
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 1,
+                settings: Some(Default::default()),
             },
             Arc::new(BlockingProvider {
                 requests: root.path().join("requests"),
@@ -541,6 +599,7 @@ fn retries_only_the_explicit_failed_slot_in_the_same_job() {
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 4,
+                settings: Some(Default::default()),
             },
             provider.clone(),
         )
@@ -647,6 +706,7 @@ impl GenerationProvider for RetryProvider {
             thread_id: "thread".into(),
             turn_id,
             tool_id: "image".into(),
+            input_images_reported_empty: false,
             path: self.artifact_root.join("source.png"),
         }));
         TerminalOutcome::Completed
@@ -691,6 +751,7 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 2,
+                settings: Some(Default::default()),
             },
             Arc::new(FailThenWait {
                 entered,
@@ -734,6 +795,7 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
                 request_id: Uuid::new_v4(),
                 prompt: "Barrier".into(),
                 candidate_count: 1,
+                settings: Some(Default::default()),
             },
             Arc::new(Provider(AtomicUsize::new(0))),
         )
@@ -782,6 +844,7 @@ fn stale_start_command_cannot_target_a_different_open_project() {
         request_id: Uuid::new_v4(),
         prompt: "Knight".into(),
         candidate_count: 1,
+        settings: Some(Default::default()),
     };
     let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
     jobs.close_project_session(&mut projects, Duration::from_secs(5))
@@ -827,6 +890,7 @@ fn terminal_persistence_failure(journal_failure: bool) {
                 request_id: Uuid::new_v4(),
                 prompt: "Knight".into(),
                 candidate_count: 2,
+                settings: Some(Default::default()),
             },
             Arc::new(ImageProvider {
                 artifact_root,
@@ -898,4 +962,191 @@ fn terminal_persistence_failure(journal_failure: bool) {
         std::fs::read(folder.join(&candidate.image_path)).unwrap(),
         original
     );
+}
+
+#[test]
+fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
+    use gameartcraft_core::generation::{ArtType, GenerationSettings, Grid};
+    use serde_json::{Value, json};
+    use std::collections::HashSet;
+
+    struct TextProvider {
+        root: PathBuf,
+        requests: std::sync::Mutex<Vec<(Uuid, String, GenerationSettings)>>,
+    }
+    impl GenerationProvider for TextProvider {
+        fn generate(
+            &self,
+            request: &AttemptRequest,
+            observe: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            self.requests.lock().unwrap().push((
+                request.attempt_id,
+                request.provider_prompt(),
+                request.settings.unwrap(),
+            ));
+            let turn = request.attempt_id.to_string();
+            observe(ProviderEvent::Bound {
+                thread_id: format!("thread-{turn}"),
+                turn_id: turn.clone(),
+                artifact_root: self.root.clone(),
+                binary_version: "0.174.0".into(),
+            });
+            observe(ProviderEvent::ImageStarted {
+                thread_id: format!("thread-{turn}"),
+                turn_id: turn.clone(),
+                tool_id: "image".into(),
+            });
+            assert!(observe(ProviderEvent::ImageCompleted {
+                thread_id: format!("thread-{turn}"),
+                turn_id: turn,
+                tool_id: "image".into(),
+                path: self.root.join("source.png"),
+                input_images_reported_empty: true,
+            }));
+            TerminalOutcome::Completed
+        }
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    let artifact_root = root.path().join("provider");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::create_dir(&artifact_root).unwrap();
+    std::fs::write(
+        artifact_root.join("source.png"),
+        include_bytes!("fixtures/populated-project/assets/knight/source.png"),
+    )
+    .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(TextProvider {
+        root: artifact_root,
+        requests: Default::default(),
+    });
+    let pixel_art = GenerationSettings::default();
+    let hd = GenerationSettings {
+        art_type: ArtType::Hd,
+        target_size: None,
+        grid: Grid::None,
+        transparent_background: false,
+    };
+    let mut result_ids = HashSet::new();
+    let mut source_ids = HashSet::new();
+    let mut turn_ids = HashSet::new();
+    for (prompt, count, settings, direction) in [
+        (
+            "A knight",
+            4,
+            pixel_art,
+            "Create pixel art. Request a transparent background.",
+        ),
+        ("A creature", 1, hd, "Create HD artwork, not pixel art."),
+        (
+            "A merchant NPC",
+            1,
+            pixel_art,
+            "Create pixel art. Request a transparent background.",
+        ),
+    ] {
+        let accepted = jobs
+            .start(
+                &projects,
+                StartJob {
+                    project_id: project.id,
+                    request_id: Uuid::new_v4(),
+                    prompt: prompt.into(),
+                    candidate_count: count,
+                    settings: Some(settings),
+                },
+                provider.clone(),
+            )
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let saved = loop {
+            let job = jobs
+                .list(&projects)
+                .unwrap()
+                .into_iter()
+                .find(|job| job.id == accepted.id)
+                .unwrap();
+            if job
+                .slots
+                .iter()
+                .all(|slot| slot.status() == SlotStatus::Succeeded)
+            {
+                break job;
+            }
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(saved.request, accepted.request);
+        assert_eq!(saved.slots.len(), count as usize);
+        for slot in saved.slots {
+            assert_eq!(slot.attempts.len(), 1);
+            let attempt = &slot.attempts[0];
+            assert!(turn_ids.insert(attempt.turn_id.clone().unwrap()));
+            let candidate = attempt.candidate.as_ref().unwrap();
+            assert!(result_ids.insert(candidate.result_id));
+            assert!(source_ids.insert(candidate.source_id));
+            let record: Value = serde_json::from_slice(
+                &std::fs::read(folder.join(&candidate.record_path)).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(record["targetSize"], json!(settings.target_size));
+            assert_eq!(record["width"], 2);
+            assert_eq!(record["height"], 2);
+            assert_eq!(record["resultId"], json!(candidate.result_id));
+            assert_eq!(record["sourceId"], json!(candidate.source_id));
+            let generation = &record["generation"];
+            assert_eq!(generation["jobId"], json!(accepted.id));
+            assert_eq!(generation["slotId"], json!(slot.id));
+            assert_eq!(generation["attemptId"], json!(attempt.id));
+            assert_eq!(generation["turnId"], json!(attempt.turn_id));
+            assert_eq!(generation["prompt"], prompt);
+            assert_eq!(
+                generation["requestedSettings"]["artType"],
+                json!(settings.art_type)
+            );
+            assert_eq!(
+                generation["requestedSettings"]["grid"],
+                json!(settings.grid)
+            );
+            assert_eq!(
+                generation["requestedSettings"]["targetSize"],
+                json!(settings.target_size)
+            );
+            assert_eq!(generation["requestedSettings"]["candidateCount"], count);
+            assert_eq!(generation["usedReferences"], json!([]));
+            let requests = provider.requests.lock().unwrap();
+            let (_, sent, sent_settings) = requests
+                .iter()
+                .find(|request| request.0 == attempt.id)
+                .unwrap();
+            assert_eq!(*sent_settings, settings);
+            assert_eq!(
+                sent,
+                &format!(
+                    "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\n{direction}\n\n{prompt}"
+                )
+            );
+            assert_eq!(generation["sentSettings"], json!({"prompt": sent}));
+            assert_eq!(generation["actualSettings"]["artType"], Value::Null);
+            assert_eq!(
+                generation["actualSettings"]["transparentBackground"],
+                Value::Null
+            );
+            assert_eq!(generation["turnStatus"], "completed");
+        }
+    }
+    assert_eq!(provider.requests.lock().unwrap().len(), 6);
+    assert_eq!(result_ids.len(), 6);
+    assert_eq!(source_ids.len(), 6);
+    assert_eq!(turn_ids.len(), 6);
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
+    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 6);
 }

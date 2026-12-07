@@ -5,6 +5,7 @@ use usage_limit::UsageLimitGate;
 pub use usage_limit::{RateLimitReading, UsageLimitStatus};
 
 use crate::{
+    generation::GenerationSettings,
     projects::{OwnedProject, Project, ProjectError, Projects},
     storage::{job_journal::JobJournal, project_files},
 };
@@ -32,6 +33,10 @@ pub struct StartJob {
     pub request_id: Uuid,
     pub prompt: String,
     pub candidate_count: u32,
+    /// Older journal snapshots did not capture these choices. Preserve that
+    /// lack of evidence instead of inventing settings on recovery.
+    #[serde(default)]
+    pub settings: Option<GenerationSettings>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -244,15 +249,21 @@ pub struct AttemptRequest {
     pub attempt_id: Uuid,
     pub prompt: String,
     pub candidate_count: u32,
+    pub settings: Option<GenerationSettings>,
     pub cancellation: CancellationToken,
 }
 
 impl AttemptRequest {
     pub fn provider_prompt(&self) -> String {
-        format!(
-            "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\n{}",
-            self.prompt
-        )
+        let prefix = "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.";
+        match self.settings {
+            Some(settings) => format!(
+                "{prefix}\n\n{}\n\n{}",
+                settings.prompt_direction(),
+                self.prompt
+            ),
+            None => format!("{prefix}\n\n{}", self.prompt),
+        }
     }
 }
 
@@ -275,6 +286,9 @@ pub enum ProviderEvent {
         turn_id: String,
         tool_id: String,
         path: PathBuf,
+        // Only explicit provider metadata proves an empty reference list.
+        // Reference generation will extend this evidence with matched inputs.
+        input_images_reported_empty: bool,
     },
 }
 
@@ -718,7 +732,14 @@ impl Jobs {
             .journal
             .find_request(&project.project, input.request_id)?
         {
-            return Ok(job);
+            return if job.request == input {
+                Ok(job)
+            } else {
+                Err(JobError::InvalidRequest)
+            };
+        }
+        if !input.settings.is_some_and(GenerationSettings::valid) {
+            return Err(JobError::InvalidRequest);
         }
         self.ensure_submission_allowed()?;
         let provider = provider()?;
@@ -857,6 +878,7 @@ impl Jobs {
                 attempt_id,
                 prompt: job.request.prompt.clone(),
                 candidate_count: job.request.candidate_count,
+                settings: job.request.settings,
                 cancellation: cancellation.clone(),
             };
             let mut artifact_root = None;
@@ -911,6 +933,7 @@ impl Jobs {
                         turn_id,
                         tool_id,
                         path,
+                        input_images_reported_empty,
                     } if attempt.thread_id.as_ref() == Some(&thread_id)
                         && attempt.turn_id.as_ref() == Some(&turn_id)
                         && attempt.tool_id.as_ref() == Some(&tool_id)
@@ -924,6 +947,7 @@ impl Jobs {
                                 &request,
                                 attempt,
                                 &binary_version,
+                                input_images_reported_empty,
                             ) {
                                 Ok(candidate) => {
                                     attempt.candidate = Some(candidate);

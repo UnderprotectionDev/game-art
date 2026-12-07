@@ -1,3 +1,4 @@
+import type { StartJob } from "@gameartcraft/contracts";
 import {
   jobErrorSchema,
   jobErrors,
@@ -12,6 +13,7 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import { GenerationSettingsFields } from "../components/generation-settings-fields";
 
 type JobsQueryUtils = CoreQueryUtils["jobs"];
 
@@ -19,6 +21,17 @@ const inputSchema = startJobInputSchema.omit({
   requestId: true,
   projectId: true,
 });
+
+const defaultValues: Omit<StartJob, "requestId" | "projectId"> = {
+  prompt: "",
+  candidateCount: 4,
+  settings: {
+    artType: "pixelArt",
+    targetSize: { width: 32, height: 32 },
+    grid: "auto",
+    transparentBackground: true,
+  },
+};
 
 export function GenerateForm({
   jobs,
@@ -41,19 +54,26 @@ export function GenerateForm({
     })
   );
   const form = useForm({
-    defaultValues: { prompt: "", candidateCount: 4 },
+    defaultValues,
     validators: { onMount: inputSchema, onChange: inputSchema },
     onSubmit: ({ value }) => {
       // A retry of an unacknowledged transport request keeps its request ID.
       const previous = start.variables;
+      const input = inputSchema.parse(value);
       const requestId =
         start.isError &&
-        previous?.projectId === projectId &&
-        previous.prompt === value.prompt &&
-        previous.candidateCount === value.candidateCount
+        previous &&
+        JSON.stringify(startJobInputSchema.parse(previous)) ===
+          JSON.stringify(
+            startJobInputSchema.parse({
+              ...input,
+              projectId,
+              requestId: previous.requestId,
+            })
+          )
           ? previous.requestId
           : crypto.randomUUID();
-      start.mutate({ ...value, projectId, requestId });
+      start.mutate({ ...input, projectId, requestId });
     },
   });
   const code = jobErrorSchema.safeParse(
@@ -84,6 +104,15 @@ export function GenerateForm({
               disabled={!canGenerate || start.isPending}
             />
           </Field>
+        )}
+      </form.Field>
+      <form.Field name="settings">
+        {(field) => (
+          <GenerationSettingsFields
+            settings={field.state.value}
+            onChange={field.handleChange}
+            disabled={!canGenerate || start.isPending}
+          />
         )}
       </form.Field>
       <form.Field name="candidateCount">

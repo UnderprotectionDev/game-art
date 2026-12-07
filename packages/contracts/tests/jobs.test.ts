@@ -50,6 +50,29 @@ describe("Generation Job contract", () => {
     }
   });
 
+  it("keeps local Target Size and grid distinct from Source dimensions and art type", () => {
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.input,
+        settings: examples.settingsExamples.validHd,
+      }).success
+    ).toBeTruthy();
+    for (const settings of examples.settingsExamples.invalid) {
+      expect(
+        startJobInputSchema.safeParse({ ...examples.input, settings }).success
+      ).toBeFalsy();
+    }
+  });
+
+  it("represents absent settings on legacy jobs without inventing defaults", () => {
+    expect(
+      jobSchema.safeParse({
+        ...examples.job,
+        request: { ...examples.input, settings: null },
+      }).success
+    ).toBeTruthy();
+  });
+
   it("rejects invalid candidate counts and extra input paths", () => {
     expect(
       startJobInputSchema.safeParse({ ...examples.input, candidateCount: 0 })

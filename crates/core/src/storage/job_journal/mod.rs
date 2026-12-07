@@ -130,7 +130,11 @@ impl JobJournal {
             return Ok((job, true));
         }
         let saved: String = connection.query_row("SELECT snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 AND request_id = ?3", params![project_id, folder, job.request.request_id.to_string()], |row| row.get(0)).map_err(unavailable)?;
-        Ok((serde_json::from_str(&saved).map_err(unavailable)?, false))
+        let saved: GenerationJob = serde_json::from_str(&saved).map_err(unavailable)?;
+        if saved.request != job.request {
+            return Err(JobError::InvalidRequest);
+        }
+        Ok((saved, false))
     }
 
     pub(crate) fn save(&self, project: &Project, job: &GenerationJob) -> Result<(), JobError> {

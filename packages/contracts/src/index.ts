@@ -62,14 +62,14 @@ export type { UsageLimit } from "./jobs/usage-limit";
 export {
   importErrorSchema,
   importErrors,
-  importPngInputSchema,
+  projectAssetsInputSchema,
   importedSourceInputSchema,
   importResultSchema,
   importedCandidatesResultSchema,
 } from "./assets/import-png";
+export type { Candidate } from "./assets/candidate";
 export type {
-  Candidate,
-  ImportPngInput,
+  ProjectAssetsInput,
   ImportedSourceInput,
   ImportResult,
   ImportedCandidatesResult,

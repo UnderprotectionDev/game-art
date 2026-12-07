@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@gameartcraft/ui/components/card";
+import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -32,11 +33,12 @@ function ImportedCandidate({
   projectId: string;
   candidate: Candidate;
 }) {
+  // Reopening the same Project must not show cached results before a new core
+  // read, so every read below renders only once fetched after mount.
   const preview = useQuery(
     assets.importedSourcePreview.queryOptions({
       input: { projectId, resultId: candidate.resultId },
       retry: false,
-      gcTime: 0,
       networkMode: "always",
     })
   );
@@ -50,13 +52,7 @@ function ImportedCandidate({
         </p>
       )}
       {preview.isFetchedAfterMount && preview.isSuccess && (
-        <div className="bg-workbench-preview shadow-recessed rounded-card flex min-h-40 items-center justify-center overflow-hidden p-3">
-          <img
-            src={preview.data}
-            alt="Imported source preview"
-            className="h-40 max-w-full object-contain"
-          />
-        </div>
+        <PreviewWell src={preview.data} alt="Imported source preview" />
       )}
       <figcaption className="flex flex-col gap-2">
         <p className="text-caption text-workbench-muted-text">
@@ -89,7 +85,6 @@ export function PngImport({
   const list = assets.listImports.queryOptions({
     input,
     retry: false,
-    gcTime: 0,
     networkMode: "always",
   });
   const imports = useQuery(list);
@@ -132,7 +127,7 @@ export function PngImport({
             Import PNG
           </Button>
         </div>
-        {chooser.data !== undefined && chooser.data !== null && (
+        {importPng.isSuccess && typeof chooser.data === "string" && (
           <div className="text-caption min-w-0">
             <p>External file</p>
             <p className="font-mono break-all">{chooser.data}</p>

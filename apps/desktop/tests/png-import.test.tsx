@@ -15,6 +15,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/png-import.json";
@@ -125,5 +126,21 @@ describe("Import PNG", () => {
     expect(screen.queryByText("Pending approval")).toBeNull();
     fireEvent.click(button);
     await screen.findByText("Pending approval");
+  });
+
+  it("imports by keyboard and shows the external path only for a successful import", async () => {
+    const user = userEvent.setup();
+    const { importPng } = setup();
+    importPng.mockRejectedValueOnce(new ORPCError("INVALID_PNG"));
+    const button = await screen.findByRole("button", { name: "Import PNG" });
+    await user.tab();
+    expect(document.activeElement).toBe(button);
+    await user.keyboard("{Enter}");
+    await screen.findByRole("alert");
+    expect(screen.queryByText(file)).toBeNull();
+    button.focus();
+    await user.keyboard(" ");
+    await screen.findByText("Pending approval");
+    expect(screen.getByText(file)).toBeTruthy();
   });
 });

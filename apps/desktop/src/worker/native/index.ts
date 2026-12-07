@@ -15,7 +15,7 @@ import {
 } from "@gameartcraft/contracts";
 import type {
   StartJob,
-  ImportPngInput,
+  ProjectAssetsInput,
   ImportedSourceInput,
   CandidatePreviewInput,
   ReferencePreviewInput,
@@ -133,12 +133,12 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
-    async importPng(input: ImportPngInput, file: string) {
+    async importPng(input: ProjectAssetsInput, file: string) {
       return importResultSchema.parse(
         decode(await importPng(JSON.stringify(input), file))
       );
     },
-    async listImports(input: ImportPngInput) {
+    async listImports(input: ProjectAssetsInput) {
       return importedCandidatesResultSchema.parse(
         decode(await listImports(JSON.stringify(input)))
       );

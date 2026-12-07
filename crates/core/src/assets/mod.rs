@@ -21,7 +21,7 @@ pub struct Candidate {
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ImportPngInput {
+pub struct ProjectAssetsInput {
     pub project_id: Uuid,
 }
 
@@ -56,14 +56,27 @@ fn active(projects: &Projects, project_id: Uuid) -> Result<&Project, ImportError
         .ok_or(ImportError::ProjectRequired)
 }
 
+/// A user-visible failure must have a matching log record. Only identities
+/// and the error code are logged, never paths or image content.
+fn log_failure(
+    project_id: Uuid,
+    result_id: Option<Uuid>,
+    operation: &'static str,
+    error: ImportError,
+) {
+    tracing::warn!(%project_id, ?result_id, operation, ?error, "Imported asset operation failed");
+}
+
 /// Import a single native-selected file into the actively owned Project.
 pub fn import_png(
     projects: &Projects,
-    input: ImportPngInput,
+    input: ProjectAssetsInput,
     path: &Path,
 ) -> Result<Candidate, ImportError> {
-    let project = active(projects, input.project_id)?;
-    let candidate = project_files::import_png(&project.folder, path)?;
+    let project = active(projects, input.project_id)
+        .inspect_err(|&error| log_failure(input.project_id, None, "import", error))?;
+    let candidate = project_files::import_png(&project.folder, path)
+        .inspect_err(|&error| log_failure(project.id, None, "import", error))?;
     tracing::info!(project_id = %project.id, result_id = %candidate.result_id, source_id = %candidate.source_id, "PNG imported");
     Ok(candidate)
 }
@@ -71,26 +84,26 @@ pub fn import_png(
 /// Imports are derived from portable project records, not the AI job journal.
 pub fn list_imports(
     projects: &Projects,
-    input: ImportPngInput,
+    input: ProjectAssetsInput,
 ) -> Result<Vec<Candidate>, ImportError> {
-    let project = active(projects, input.project_id)?;
-    project_files::list_imports(&project.folder).map_err(|_| ImportError::ArtifactUnavailable)
-}
-
-pub fn read_imported_source(
-    projects: &Projects,
-    input: ImportedSourceInput,
-) -> Result<Vec<u8>, ImportError> {
-    let project = active(projects, input.project_id)?;
-    project_files::read_imported_source(&project.folder, input.result_id)
-        .map_err(|_| ImportError::ArtifactUnavailable)
+    active(projects, input.project_id)
+        .and_then(|project| {
+            project_files::list_imports(&project.folder)
+                .map_err(|_| ImportError::ArtifactUnavailable)
+        })
+        .inspect_err(|&error| log_failure(input.project_id, None, "list", error))
 }
 
 pub fn imported_source_preview(
     projects: &Projects,
     input: ImportedSourceInput,
 ) -> Result<Vec<u8>, ImportError> {
-    let project = active(projects, input.project_id)?;
-    project_files::imported_source_preview(&project.folder, input.result_id)
-        .map_err(|_| ImportError::ArtifactUnavailable)
+    active(projects, input.project_id)
+        .and_then(|project| {
+            project_files::imported_source_preview(&project.folder, input.result_id)
+                .map_err(|_| ImportError::ArtifactUnavailable)
+        })
+        .inspect_err(|&error| {
+            log_failure(input.project_id, Some(input.result_id), "preview", error)
+        })
 }

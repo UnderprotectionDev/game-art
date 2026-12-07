@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   contract,
-  importPngInputSchema,
+  projectAssetsInputSchema,
   importedSourceInputSchema,
   importResultSchema,
   importedCandidatesResultSchema,
@@ -12,7 +12,7 @@ import examples from "./fixtures/png-import.json";
 
 describe("Single PNG import contracts", () => {
   it("validates shared project-scoped commands, candidate and errors", () => {
-    expect(importPngInputSchema.parse(examples.input)).toStrictEqual(
+    expect(projectAssetsInputSchema.parse(examples.input)).toStrictEqual(
       examples.input
     );
     expect(importedSourceInputSchema.parse(examples.sourceInput)).toStrictEqual(
@@ -31,7 +31,7 @@ describe("Single PNG import contracts", () => {
       });
     }
     for (const invalid of examples.invalidInputs) {
-      expect(importPngInputSchema.safeParse(invalid).success).toBeFalsy();
+      expect(projectAssetsInputSchema.safeParse(invalid).success).toBeFalsy();
     }
   });
 

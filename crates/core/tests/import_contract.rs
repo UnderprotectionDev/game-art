@@ -1,4 +1,4 @@
-use gameartcraft_core::assets::{Candidate, ImportError, ImportPngInput, ImportedSourceInput};
+use gameartcraft_core::assets::{Candidate, ImportError, ImportedSourceInput, ProjectAssetsInput};
 #[cfg(unix)]
 use gameartcraft_core::{assets, projects::Projects};
 use serde_json::Value;
@@ -11,7 +11,7 @@ fn png_import_commands_and_candidate_round_trip_shared_examples() {
         "../../../packages/contracts/tests/fixtures/png-import.json"
     ))
     .unwrap();
-    let input: ImportPngInput = serde_json::from_value(fixture["input"].clone()).unwrap();
+    let input: ProjectAssetsInput = serde_json::from_value(fixture["input"].clone()).unwrap();
     assert_eq!(serde_json::to_value(input).unwrap(), fixture["input"]);
     let source_input: ImportedSourceInput =
         serde_json::from_value(fixture["sourceInput"].clone()).unwrap();
@@ -36,7 +36,7 @@ fn png_import_commands_and_candidate_round_trip_shared_examples() {
         );
     }
     for invalid in fixture["invalidInputs"].as_array().unwrap() {
-        assert!(serde_json::from_value::<ImportPngInput>(invalid.clone()).is_err());
+        assert!(serde_json::from_value::<ProjectAssetsInput>(invalid.clone()).is_err());
     }
 }
 
@@ -58,7 +58,7 @@ fn imported_source_preview_matches_shared_png_pixels_and_missing_artifact_error(
     let project = projects.create(&folder, "Preview").unwrap();
     let candidate = assets::import_png(
         &projects,
-        ImportPngInput {
+        ProjectAssetsInput {
             project_id: project.id,
         },
         &external,

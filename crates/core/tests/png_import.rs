@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use gameartcraft_core::{
-    assets::{self, ImportError, ImportPngInput, ImportedSourceInput},
+    assets::{self, ImportError, ImportedSourceInput, ProjectAssetsInput},
     projects::Projects,
 };
 use std::fs;
@@ -17,7 +17,7 @@ fn imports_a_png_without_a_provider_and_recovers_the_same_immutable_source() {
     fs::create_dir(&folder).unwrap();
     let mut projects = Projects::default();
     let project = projects.create(&folder, "Offline").unwrap();
-    let input = ImportPngInput {
+    let input = ProjectAssetsInput {
         project_id: project.id,
     };
     let candidate = assets::import_png(&projects, input, &external).unwrap();
@@ -62,10 +62,8 @@ fn imports_a_png_without_a_provider_and_recovers_the_same_immutable_source() {
         project_id: project.id,
         result_id: candidate.result_id,
     };
-    assert_eq!(
-        assets::read_imported_source(&reopened, source_input).unwrap(),
-        PNG
-    );
+    assets::imported_source_preview(&reopened, source_input).unwrap();
+    assert_eq!(fs::read(folder.join(&candidate.image_path)).unwrap(), PNG);
     assert_eq!(
         fs::read(folder.join(&candidate.record_path)).unwrap(),
         record_bytes
@@ -79,7 +77,7 @@ fn invalid_or_missing_png_does_not_publish_a_candidate_and_project_scope_is_requ
     fs::create_dir(&folder).unwrap();
     let mut projects = Projects::default();
     let project = projects.create(&folder, "Offline").unwrap();
-    let input = ImportPngInput {
+    let input = ProjectAssetsInput {
         project_id: project.id,
     };
     let external = root.path().join("not-png.png");
@@ -99,7 +97,7 @@ fn invalid_or_missing_png_does_not_publish_a_candidate_and_project_scope_is_requ
     );
     assert!(assets::list_imports(&projects, input).unwrap().is_empty());
     fs::write(&external, PNG).unwrap();
-    let other = ImportPngInput {
+    let other = ProjectAssetsInput {
         project_id: uuid::Uuid::new_v4(),
     };
     assert_eq!(
@@ -135,7 +133,7 @@ fn preview_is_bounded_without_modifying_the_original_source() {
     let project = projects.create(&folder, "Preview").unwrap();
     let candidate = assets::import_png(
         &projects,
-        ImportPngInput {
+        ProjectAssetsInput {
             project_id: project.id,
         },
         &external,
@@ -158,5 +156,43 @@ fn preview_is_bounded_without_modifying_the_original_source() {
     assert_eq!(
         fs::read(folder.join(&candidate.image_path)).unwrap(),
         original
+    );
+}
+
+#[test]
+fn a_damaged_record_or_missing_source_does_not_hide_other_imports() {
+    let root = tempfile::tempdir().unwrap();
+    let external = root.path().join("fern.png");
+    fs::write(&external, PNG).unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Damaged").unwrap();
+    let input = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let kept = assets::import_png(&projects, input, &external).unwrap();
+    let missing = assets::import_png(&projects, input, &external).unwrap();
+    fs::remove_file(folder.join(&missing.image_path)).unwrap();
+    let damaged = folder.join("assets/damaged");
+    fs::create_dir(&damaged).unwrap();
+    fs::write(damaged.join("source.generation.json"), b"{").unwrap();
+
+    let listed = assets::list_imports(&projects, input).unwrap();
+    assert_eq!(listed.len(), 2);
+    assert!(listed.contains(&kept) && listed.contains(&missing));
+    let preview = |result_id| {
+        assets::imported_source_preview(
+            &projects,
+            ImportedSourceInput {
+                project_id: project.id,
+                result_id,
+            },
+        )
+    };
+    assert!(preview(kept.result_id).is_ok());
+    assert_eq!(
+        preview(missing.result_id),
+        Err(ImportError::ArtifactUnavailable)
     );
 }

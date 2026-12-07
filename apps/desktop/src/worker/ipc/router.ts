@@ -12,7 +12,7 @@ import type {
   ReferencePreviewInput,
   UsageLimitResult,
   CancelJobInput,
-  ImportPngInput,
+  ProjectAssetsInput,
   ImportedSourceInput,
   ImportResult,
   ImportedCandidatesResult,
@@ -53,8 +53,10 @@ export function createRouter(
     list: (projectId: string) => Promise<JobListResult>;
   },
   assets: {
-    importPng: (input: ImportPngInput) => Promise<ImportResult>;
-    listImports: (input: ImportPngInput) => Promise<ImportedCandidatesResult>;
+    importPng: (input: ProjectAssetsInput) => Promise<ImportResult>;
+    listImports: (
+      input: ProjectAssetsInput
+    ) => Promise<ImportedCandidatesResult>;
     importedSourcePreview: (
       input: ImportedSourceInput
     ) => Promise<string | null>;

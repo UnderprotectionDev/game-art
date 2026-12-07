@@ -3,13 +3,12 @@ import { z } from "zod";
 
 import { candidateSchema } from "./candidate";
 
-export const importPngInputSchema = z.strictObject({ projectId: z.uuid() });
-export const importedSourceInputSchema = importPngInputSchema.extend({
+export const projectAssetsInputSchema = z.strictObject({ projectId: z.uuid() });
+export const importedSourceInputSchema = projectAssetsInputSchema.extend({
   resultId: z.uuid(),
 });
-export type ImportPngInput = z.infer<typeof importPngInputSchema>;
+export type ProjectAssetsInput = z.infer<typeof projectAssetsInputSchema>;
 export type ImportedSourceInput = z.infer<typeof importedSourceInputSchema>;
-export type Candidate = z.infer<typeof candidateSchema>;
 
 export const importErrorSchema = z.enum([
   "PROJECT_REQUIRED",
@@ -54,11 +53,11 @@ export type ImportedCandidatesResult = z.infer<
 export const assetsContract = {
   importPng: oc
     .errors(importErrors)
-    .input(importPngInputSchema)
+    .input(projectAssetsInputSchema)
     .output(candidateSchema),
   listImports: oc
     .errors(importErrors)
-    .input(importPngInputSchema)
+    .input(projectAssetsInputSchema)
     .output(z.array(candidateSchema)),
   importedSourcePreview: oc
     .errors({ ARTIFACT_UNAVAILABLE: importErrors.ARTIFACT_UNAVAILABLE })

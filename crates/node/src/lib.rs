@@ -462,11 +462,11 @@ pub fn cancel_generation_job(project_id: String, job_id: String) -> AsyncTask<Ca
 }
 
 use gameartcraft_core::assets::{
-    self, Candidate, ImportError, ImportPngInput, ImportedSourceInput,
+    self, Candidate, ImportError, ImportedSourceInput, ProjectAssetsInput,
 };
 
 pub struct ImportPng {
-    input: ImportPngInput,
+    input: ProjectAssetsInput,
     path: PathBuf,
 }
 impl Task for ImportPng {
@@ -490,7 +490,7 @@ pub fn import_png(input: String, path: String) -> Result<AsyncTask<ImportPng>> {
     }))
 }
 
-pub struct ListImports(ImportPngInput);
+pub struct ListImports(ProjectAssetsInput);
 impl Task for ListImports {
     type Output = std::result::Result<Vec<Candidate>, ImportError>;
     type JsValue = String;

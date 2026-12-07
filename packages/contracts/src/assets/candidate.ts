@@ -10,3 +10,4 @@ export const candidateSchema = z.strictObject({
   height: z.number().int().positive(),
   hasAlpha: z.boolean(),
 });
+export type Candidate = z.infer<typeof candidateSchema>;

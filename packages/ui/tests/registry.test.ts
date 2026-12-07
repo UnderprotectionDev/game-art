@@ -21,7 +21,7 @@ describe("Base Nova registry", () => {
     const components = Object.keys(registry).filter(
       (file) => !file.endsWith(".stories.tsx")
     );
-    expect(components).toHaveLength(65);
+    expect(components).toHaveLength(66);
     expect(registry["../src/components/form.tsx"]).toHaveProperty("useAppForm");
     expect(registry["../src/components/sonner.tsx"]).toHaveProperty("Toaster");
   });

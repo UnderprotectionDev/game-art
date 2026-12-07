@@ -17,22 +17,20 @@ export function installConnection(
     connect(port1);
     window.webContents.postMessage("core:port", null, [port2]);
   };
+  const isTrustedSender = (
+    event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent
+  ) =>
+    event.sender === window.webContents &&
+    event.senderFrame === window.webContents.mainFrame &&
+    event.senderFrame.url === url;
   const request = (event: Electron.IpcMainEvent) => {
-    if (
-      event.sender === window.webContents &&
-      event.senderFrame === window.webContents.mainFrame &&
-      event.senderFrame.url === url
-    ) {
+    if (isTrustedSender(event)) {
       sendPort();
     }
   };
   ipcMain.on("core:connect", request);
   ipcMain.handle("codex:choose-executable", async (event) => {
-    if (
-      event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame ||
-      event.senderFrame.url !== url
-    ) {
+    if (!isTrustedSender(event)) {
       return false;
     }
     const result = await dialog.showOpenDialog(window, {
@@ -46,11 +44,7 @@ export function installConnection(
     return await selectCodexExecutable(executable);
   });
   ipcMain.handle("project:choose-folder", async (event) => {
-    if (
-      event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame ||
-      event.senderFrame.url !== url
-    ) {
+    if (!isTrustedSender(event)) {
       return null;
     }
     const result = await dialog.showOpenDialog(window, {
@@ -67,11 +61,7 @@ export function installConnection(
     return folder;
   });
   ipcMain.handle("import:choose-png", async (event) => {
-    if (
-      event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame ||
-      event.senderFrame.url !== url
-    ) {
+    if (!isTrustedSender(event)) {
       return null;
     }
     const result = await dialog.showOpenDialog(window, {

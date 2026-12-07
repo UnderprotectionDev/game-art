@@ -27,6 +27,24 @@ describe("Generation Job contract", () => {
     }
   });
 
+  it("accepts exactly one approved Revision identity, never a path", () => {
+    expect(startJobInputSchema.parse(examples.referenceInput)).toStrictEqual(
+      examples.referenceInput
+    );
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.referenceInput,
+        referenceRevisionId: "/tmp/reference.png",
+      }).success
+    ).toBeFalsy();
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.referenceInput,
+        referencePath: "/tmp/reference.png",
+      }).success
+    ).toBeFalsy();
+  });
+
   it("targets a single current attempt by durable IDs", () => {
     expect(retrySlotInputSchema.parse(examples.retryInput)).toStrictEqual(
       examples.retryInput
@@ -37,6 +55,40 @@ describe("Generation Job contract", () => {
         prompt: "changed",
       }).success
     ).toBeFalsy();
+  });
+
+  it("rejects each unsupported native generation control", () => {
+    for (const [key, value] of Object.entries(
+      examples.unsupportedNativeControls
+    )) {
+      expect(
+        startJobInputSchema.safeParse({ ...examples.input, [key]: value })
+          .success
+      ).toBeFalsy();
+    }
+  });
+
+  it("keeps local Target Size and grid distinct from Source dimensions and art type", () => {
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.input,
+        settings: examples.settingsExamples.validHd,
+      }).success
+    ).toBeTruthy();
+    for (const settings of examples.settingsExamples.invalid) {
+      expect(
+        startJobInputSchema.safeParse({ ...examples.input, settings }).success
+      ).toBeFalsy();
+    }
+  });
+
+  it("represents absent settings on legacy jobs without inventing defaults", () => {
+    expect(
+      jobSchema.safeParse({
+        ...examples.job,
+        request: { ...examples.input, settings: null },
+      }).success
+    ).toBeTruthy();
   });
 
   it("rejects invalid candidate counts and extra input paths", () => {

@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import type { contract } from "@gameartcraft/contracts";
+import type {
+  CodexDiagnosis,
+  Project,
+  contract,
+} from "@gameartcraft/contracts";
 import { jobSchema } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -10,14 +14,349 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
+const verifiedDiagnosis: CodexDiagnosis = {
+  diagnosticId: "11111111-1111-4111-8111-111111111111",
+  canSignIn: false,
+  capabilityCheckFailed: false,
+  status: "chatgptSession",
+  executable: "/fixture/codex",
+  version: "0.174.0",
+  imageGenerationCapability: true,
+  imageToolStatus: "verified",
+};
+
+function generationQueue(
+  generationRecords: Project["generationRecords"] = [],
+  referencePreview: ContractRouterClient<
+    typeof contract
+  >["jobs"]["referencePreview"] = async () =>
+    await Promise.resolve("data:image/png;base64,fixture")
+) {
+  const start = vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>();
+  const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
+    jobs: {
+      cancel: vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
+      usageLimit: async () => await Promise.resolve({ state: "available" }),
+      recheckUsageLimit:
+        vi.fn<
+          ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
+        >(),
+      continueAfterLimit:
+        vi.fn<
+          ContractRouterClient<typeof contract>["jobs"]["continueAfterLimit"]
+        >(),
+      start,
+      retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
+      referencePreview,
+      preview:
+        vi.fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>(),
+      list: async () => await Promise.resolve([]),
+    },
+  };
+  const utils = createTanstackQueryUtils(client);
+  const queryClient = new QueryClient();
+  const view = (diagnosis: CodexDiagnosis | undefined) => (
+    <QueryClientProvider client={queryClient}>
+      <JobQueue
+        jobs={utils.jobs}
+        projectId="77777777-7777-4777-8777-777777777777"
+        diagnosis={diagnosis}
+        generationRecords={generationRecords}
+      />
+    </QueryClientProvider>
+  );
+  return { start, view };
+}
+
 describe("Job Queue", () => {
   afterEach(cleanup);
+
+  it("lists native limits and local preparation separately without selectable native parameters", async () => {
+    const { view } = generationQueue();
+    render(view(verifiedDiagnosis));
+    await screen.findByText("No generation jobs yet.");
+    const capabilities = screen.getByRole("region", {
+      name: "Generation controls",
+    });
+    const details = within(capabilities).getByRole("button", {
+      name: "Capability details",
+    });
+    expect(details).toHaveProperty("ariaExpanded", "true");
+    await within(capabilities).findByText("Native controls unavailable");
+    const descriptions = [
+      "Native controls unavailable",
+      "Quality",
+      "Exact source size",
+      "Mask",
+      "Partial images",
+      "AI seed",
+      "Target Size",
+      "32 × 32",
+      "Alpha",
+      "Single reference",
+      "Reference generation from an approved Revision is available",
+      "AI Edit is not yet available",
+    ];
+    expect({
+      missing: descriptions.filter(
+        (label) => !capabilities.textContent.includes(label)
+      ),
+      selectableNativeControls: screen.queryAllByLabelText(
+        /Quality|Exact source size|Mask|Partial images|AI seed/u
+      ).length,
+    }).toStrictEqual({ missing: [], selectableNativeControls: 0 });
+  });
+
+  it("distinguishes matrix support from first-turn and current session evidence", async () => {
+    const { start, view } = generationQueue();
+    const { rerender } = render(
+      view({ ...verifiedDiagnosis, imageToolStatus: "unknown" })
+    );
+    await screen.findByText("No generation jobs yet.");
+    const prompt = screen.getByRole("textbox", { name: "Prompt" });
+    fireEvent.change(prompt, { target: { value: "Knight" } });
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Generate candidates",
+    });
+    const controls = screen.getByRole("region", {
+      name: "Generation controls",
+    });
+    const status = within(controls).getByRole("status");
+    await waitFor(() => {
+      expect(button).toHaveProperty("disabled", false);
+    });
+    const scenarios: [CodexDiagnosis | undefined, string, boolean][] = [
+      [
+        { ...verifiedDiagnosis, imageToolStatus: "unknown" },
+        "First generation will verify the image tool.",
+        false,
+      ],
+      [
+        verifiedDiagnosis,
+        "Image tool verified in this session. Individual turns may still fail.",
+        false,
+      ],
+      [
+        { ...verifiedDiagnosis, imageToolStatus: "unavailable" },
+        "Image generation unavailable in this session.",
+        true,
+      ],
+      [
+        { ...verifiedDiagnosis, imageGenerationCapability: false },
+        "Image generation unavailable in this session.",
+        true,
+      ],
+      [
+        {
+          ...verifiedDiagnosis,
+          capabilityCheckFailed: true,
+          imageGenerationCapability: null,
+        },
+        "Session capability not verified. Check AI Connection.",
+        true,
+      ],
+      [
+        { ...verifiedDiagnosis, status: "apiKeySession" },
+        "Session capability not verified. Check AI Connection.",
+        true,
+      ],
+      [
+        undefined,
+        "Session capability not verified. Check AI Connection.",
+        true,
+      ],
+    ];
+    for (const [diagnosis, message, disabled] of scenarios) {
+      rerender(view(diagnosis));
+      expect({
+        message: status.textContent,
+        disabled: button.disabled,
+        referenceGeneration: controls.textContent.includes(
+          "Reference generation from an approved Revision is available in this composer"
+        ),
+      }).toStrictEqual({ message, disabled, referenceGeneration: !disabled });
+    }
+    expect(prompt).toHaveProperty("value", "Knight");
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("selects only an approved Revision and removes the reference from the next request", async () => {
+    const revisionId = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
+    const approved = {
+      resultId: "c44f290b-d0ab-492a-a2fa-1153cc773bcf",
+      sourceId: "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+      imagePath: "assets/knight/revision.png",
+      recordPath: "assets/knight/revision.generation.json",
+    };
+    const { start, view } = generationQueue([
+      {
+        ...approved,
+        approvedRevision: {
+          revisionId,
+          sourceId: approved.sourceId,
+          assetId: "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+          sha256:
+            "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46",
+        },
+      },
+      {
+        ...approved,
+        resultId: "11111111-1111-4111-8111-111111111111",
+        imagePath: "assets/candidate.png",
+      },
+    ]);
+    start.mockRejectedValue(new Error("No acknowledgement"));
+    render(view(verifiedDiagnosis));
+    await screen.findByText("No generation jobs yet.");
+    const select = screen.getByLabelText(
+      "Approved Revision Reference (optional)"
+    );
+    expect(within(select).getAllByRole("option")).toHaveLength(2);
+    fireEvent.change(select, { target: { value: revisionId } });
+    await screen.findByRole("img", { name: "Selected approved Revision" });
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "New pose" },
+    });
+    const generate = screen.getByRole("button", {
+      name: "Generate candidates",
+    });
+    fireEvent.click(generate);
+    await screen.findByRole("alert");
+    expect(start.mock.calls[0]?.[0]).toMatchObject({
+      referenceRevisionId: revisionId,
+    });
+    fireEvent.change(select, { target: { value: "" } });
+    expect(
+      screen.queryByRole("img", { name: "Selected approved Revision" })
+    ).toBeNull();
+    fireEvent.click(generate);
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledTimes(2);
+    });
+    expect(start.mock.calls[1]?.[0]).not.toHaveProperty("referenceRevisionId");
+    expect(start.mock.calls[1]?.[0].requestId).not.toBe(
+      start.mock.calls[0]?.[0].requestId
+    );
+  });
+
+  it("blocks both button and form submission until a selected Reference is verified", async () => {
+    const revisionId = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
+    const pending = Promise.withResolvers<string>();
+    const { start, view } = generationQueue(
+      [
+        {
+          resultId: "c44f290b-d0ab-492a-a2fa-1153cc773bcf",
+          sourceId: "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+          imagePath: "assets/chest/revision.png",
+          recordPath: "assets/chest/revision.generation.json",
+          approvedRevision: {
+            revisionId,
+            sourceId: "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+            assetId: "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+            sha256:
+              "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46",
+          },
+        },
+      ],
+      async () => await pending.promise
+    );
+    start.mockRejectedValue(new Error("No acknowledgement"));
+    render(view(verifiedDiagnosis));
+    await screen.findByText("No generation jobs yet.");
+    const prompt = screen.getByLabelText("Prompt");
+    fireEvent.change(prompt, { target: { value: "Open the chest" } });
+    const select = screen.getByLabelText(
+      "Approved Revision Reference (optional)"
+    );
+    const generate = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Generate candidates",
+    });
+    await waitFor(() => {
+      expect(generate.disabled).toBeFalsy();
+    });
+    fireEvent.change(select, { target: { value: revisionId } });
+    await screen.findByText("Loading Reference…");
+    const form = prompt.closest("form");
+    if (!form) {
+      throw new Error("Expected generation form");
+    }
+    expect(generate.disabled).toBeTruthy();
+    fireEvent.submit(form);
+    expect(start).not.toHaveBeenCalled();
+    pending.reject(new Error("Revision unavailable"));
+    await screen.findByRole("alert");
+    expect(generate.disabled).toBeTruthy();
+    fireEvent.submit(form);
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.change(select, { target: { value: "" } });
+    await waitFor(() => {
+      expect(generate.disabled).toBeFalsy();
+    });
+    fireEvent.submit(form);
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledOnce();
+    });
+    expect(start.mock.calls[0]?.[0]).not.toHaveProperty("referenceRevisionId");
+  });
+
+  it("submits selected local preparation settings and reuses a request ID only for identical inputs", async () => {
+    const { start, view } = generationQueue();
+    start.mockRejectedValue(new Error("No acknowledgement"));
+    render(view(verifiedDiagnosis));
+    await screen.findByText("No generation jobs yet.");
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "A creature" },
+    });
+    fireEvent.change(screen.getByLabelText("Target width"), {
+      target: { value: "64" },
+    });
+    const generate = screen.getByRole("button", {
+      name: "Generate candidates",
+    });
+    fireEvent.click(generate);
+    await screen.findByRole("alert");
+    expect(start.mock.calls[0]?.[0]).toMatchObject({
+      prompt: "A creature",
+      candidateCount: 4,
+      settings: {
+        artType: "pixelArt",
+        targetSize: { width: 64, height: 32 },
+        grid: "auto",
+        transparentBackground: true,
+      },
+    });
+    fireEvent.click(generate);
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(start.mock.calls[1]?.[0]).toStrictEqual(start.mock.calls[0]?.[0]);
+    });
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByLabelText("Art type"), {
+      target: { value: "hd" },
+    });
+    fireEvent.click(generate);
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledTimes(3);
+      expect(start.mock.calls[2]?.[0]).toMatchObject({
+        settings: {
+          artType: "hd",
+          targetSize: null,
+          grid: "none",
+          transparentBackground: true,
+        },
+      });
+      expect(start.mock.calls[2]?.[0].requestId).not.toBe(
+        start.mock.calls[0]?.[0].requestId
+      );
+    });
+  });
 
   it.each([false, true])(
     "shows verified candidate and independent pending terminal without claiming success (persistence failure: %s)",
@@ -51,6 +390,8 @@ describe("Job Queue", () => {
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
           retry:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
+          referencePreview: async () =>
+            await Promise.resolve("data:image/png;base64,fixture"),
           preview: vi
             .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
             .mockResolvedValue("data:image/png;base64,AAAA"),
@@ -62,13 +403,14 @@ describe("Job Queue", () => {
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
             projectId="77777777-7777-4777-8777-777777777777"
-            canGenerate={false}
+            diagnosis={undefined}
           />
         </QueryClientProvider>
       );
       await expect(
         screen.findByText("Verified candidate / waiting for turn")
       ).resolves.toBeTruthy();
+
       await expect(
         screen.findByText("1/1 candidates ready · 0/1 successful")
       ).resolves.toBeTruthy();
@@ -155,6 +497,8 @@ describe("Job Queue", () => {
           >(),
         start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
         retry,
+        referencePreview: async () =>
+          await Promise.resolve("data:image/png;base64,fixture"),
         preview: vi
           .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
           .mockResolvedValue("data:image/png;base64,AAAA"),
@@ -166,7 +510,7 @@ describe("Job Queue", () => {
         <JobQueue
           jobs={createTanstackQueryUtils(client).jobs}
           projectId={examples.retryInput.projectId}
-          canGenerate
+          diagnosis={verifiedDiagnosis}
         />
       </QueryClientProvider>
     );
@@ -213,6 +557,8 @@ describe("Job Queue", () => {
           >(),
         retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
         start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
+        referencePreview: async () =>
+          await Promise.resolve("data:image/png;base64,fixture"),
         preview: vi
           .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
           .mockResolvedValue("data:image/png;base64,AAAA"),
@@ -227,7 +573,7 @@ describe("Job Queue", () => {
         <JobQueue
           jobs={createTanstackQueryUtils(client).jobs}
           projectId={examples.cancel.projectId}
-          canGenerate={false}
+          diagnosis={undefined}
         />
       </QueryClientProvider>
     );
@@ -302,6 +648,8 @@ describe("Job Queue", () => {
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
           retry:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
+          referencePreview: async () =>
+            await Promise.resolve("data:image/png;base64,fixture"),
           preview: vi
             .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
             .mockResolvedValue("data:image/png;base64,AAAA"),
@@ -313,7 +661,7 @@ describe("Job Queue", () => {
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
             projectId="77777777-7777-4777-8777-777777777777"
-            canGenerate={false}
+            diagnosis={undefined}
           />
         </QueryClientProvider>
       );

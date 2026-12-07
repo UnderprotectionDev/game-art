@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import type { contract, UsageLimit } from "@gameartcraft/contracts";
+import type {
+  CodexDiagnosis,
+  contract,
+  UsageLimit,
+} from "@gameartcraft/contracts";
 import { jobSchema } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -9,6 +13,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
+
+const verifiedDiagnosis: CodexDiagnosis = {
+  diagnosticId: "11111111-1111-4111-8111-111111111111",
+  canSignIn: false,
+  capabilityCheckFailed: false,
+  status: "chatgptSession",
+  executable: "/fixture/codex",
+  version: "0.174.0",
+  imageGenerationCapability: true,
+  imageToolStatus: "verified",
+};
 
 describe("Generation usage limit", () => {
   afterEach(cleanup);
@@ -39,6 +54,8 @@ describe("Generation usage limit", () => {
           start,
           retry:
             vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
+          referencePreview: async () =>
+            await Promise.resolve("data:image/png;base64,fixture"),
           preview: async () =>
             await Promise.resolve("data:image/png;base64,AAAA"),
           list: async () => await Promise.resolve([job]),
@@ -52,7 +69,7 @@ describe("Generation usage limit", () => {
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
             projectId="77777777-7777-4777-8777-777777777777"
-            canGenerate
+            diagnosis={verifiedDiagnosis}
           />
         </QueryClientProvider>
       );

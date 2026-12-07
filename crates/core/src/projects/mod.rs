@@ -24,6 +24,8 @@ pub struct GenerationRecordEntry {
     pub source_id: Uuid,
     pub image_path: PathBuf,
     pub record_path: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_revision: Option<crate::generation::RevisionReference>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
@@ -69,8 +71,7 @@ pub struct CreateProjectInput {
 
 pub(crate) struct OwnedProject {
     pub(crate) project: Project,
-    // The OS releases ownership when this handle is dropped or the process exits.
-    _ownership: File,
+    _ownership: ProjectOwnership,
     pub(crate) cancellation: CancellationToken,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
 }
@@ -82,10 +83,24 @@ pub struct Projects {
     active: Option<Arc<OwnedProject>>,
 }
 
-fn acquire(folder: &Path) -> Result<File, ProjectError> {
+struct ProjectOwnership(File);
+
+impl Drop for ProjectOwnership {
+    fn drop(&mut self) {
+        // Release on the last lease, even if a concurrent fork/exec briefly
+        // inherited the descriptor. Closing alone waits for every duplicate.
+        // Process crashes still release ownership through the OS.
+        if let Err(error) = self.0.unlock() {
+            tracing::warn!(%error, "Project ownership unlock failed");
+        }
+    }
+}
+
+fn acquire(folder: &Path) -> Result<ProjectOwnership, ProjectError> {
     let file = File::open(folder).map_err(|_| ProjectError::InvalidFolder)?;
     match file.try_lock() {
         Ok(()) => {
+            let ownership = ProjectOwnership(file);
             // Test effective filesystem permissions (including ACLs and
             // read-only volumes), not just the directory's mode bits.
             // Never open, truncate or replace a user's existing file.
@@ -97,7 +112,7 @@ fn acquire(folder: &Path) -> Result<File, ProjectError> {
                 .map_err(|_| ProjectError::FolderNotWritable)?;
             drop(probe_file);
             fs::remove_file(probe).map_err(|_| ProjectError::FolderNotWritable)?;
-            Ok(file)
+            Ok(ownership)
         }
         Err(TryLockError::WouldBlock) => Err(ProjectError::OwnershipBlocked),
         Err(TryLockError::Error(_)) => Err(ProjectError::WriteFailed),
@@ -107,6 +122,18 @@ fn acquire(folder: &Path) -> Result<File, ProjectError> {
 impl Projects {
     pub fn current(&self) -> Option<&Project> {
         self.active.as_ref().map(|owned| &owned.project)
+    }
+
+    pub fn reference_preview(
+        &self,
+        project_id: Uuid,
+        revision_id: Uuid,
+    ) -> Result<Vec<u8>, ProjectError> {
+        let project = self
+            .current()
+            .filter(|project| project.id == project_id)
+            .ok_or(ProjectError::RecordInvalid)?;
+        project_files::reference_preview(project, revision_id)
     }
 
     /// Background operations retain the same OS ownership handle.
@@ -121,7 +148,7 @@ impl Projects {
         }
     }
 
-    fn acquire_folder(&self, folder: &Path) -> Result<(PathBuf, File), ProjectError> {
+    fn acquire_folder(&self, folder: &Path) -> Result<(PathBuf, ProjectOwnership), ProjectError> {
         if self.active.is_some() {
             return Err(ProjectError::ProjectActive);
         }
@@ -180,5 +207,30 @@ impl Projects {
         }));
         tracing::info!(project_id = %id, "Project created");
         Ok(project)
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn last_project_lease_releases_lock_even_with_inherited_descriptor() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut projects = Projects::default();
+        projects.create(folder.path(), "Project").unwrap();
+        let lease = projects.lease().unwrap();
+        // Model a descriptor inherited during another thread's fork/exec.
+        let inherited = lease._ownership.0.try_clone().unwrap();
+        projects.close();
+
+        let mut contender = Projects::default();
+        assert_eq!(
+            contender.open(folder.path()),
+            Err(ProjectError::OwnershipBlocked)
+        );
+        drop(lease);
+        contender.open(folder.path()).unwrap();
+        drop(inherited);
     }
 }

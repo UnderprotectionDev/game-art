@@ -8,8 +8,8 @@ import { createCoreWorker } from "./workers/core-worker";
 
 const start = async () => {
   const window = new BrowserWindow({
-    width: 700,
-    height: 660,
+    width: 1440,
+    height: 900,
     webPreferences: {
       preload: path.join(app.getAppPath(), "out/preload/index.cjs"),
       sandbox: true,

@@ -310,6 +310,7 @@ export function ConnectionDiagnostics({
   const diagnosis = useQuery(
     codex.diagnose.queryOptions({
       retry: false,
+      networkMode: "always",
       staleTime: Number.POSITIVE_INFINITY,
     })
   );
@@ -354,11 +355,11 @@ export function ConnectionDiagnostics({
       <header className="space-y-1">
         <h1
           id="ai-connection-heading"
-          className="text-heading leading-10 font-semibold"
+          className="text-subhead leading-6 font-semibold"
         >
           AI Connection
         </h1>
-        <p className="text-body text-workbench-muted-text leading-6">
+        <p className="text-caption text-workbench-muted-text">
           Connect your existing ChatGPT account through Codex.
         </p>
       </header>

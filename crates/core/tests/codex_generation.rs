@@ -50,6 +50,8 @@ read -r line
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 1,
+            settings: Some(Default::default()),
+            reference_revision_id: None,
         },
         connection.provider().unwrap(),
     )
@@ -69,4 +71,228 @@ read -r line
     assert_eq!(observed.diagnostic_id, first.diagnostic_id);
     assert_eq!(observed.image_tool_status, ImageToolStatus::Unavailable);
     assert!(connection.provider().is_err());
+}
+
+/// Explicitly opt in to spending image-generation quota. Each test creates a
+/// fresh retained evidence directory; normal CI never executes these tests.
+/// GAC_TEST_CODEX=/absolute/path/to/codex GAC_TEST_REAL_GENERATION=1 \
+/// cargo test -p gameartcraft-core --test codex_generation real_codex_four_candidates -- --ignored --exact --nocapture
+#[test]
+#[ignore = "manual quota-consuming acceptance; requires an explicitly selected CLI and opt-in"]
+fn real_codex_four_candidates() {
+    real_acceptance(
+        "A tiny game sprite of a knight holding a sword and shield, centered, readable silhouette",
+        4,
+        false,
+    );
+}
+
+#[test]
+#[ignore = "manual quota-consuming acceptance; requires an explicitly selected CLI and opt-in"]
+fn real_codex_creature() {
+    real_acceptance(
+        "A small forest creature with moss-covered ears and a friendly expression, isolated game sprite",
+        1,
+        false,
+    );
+}
+
+#[test]
+#[ignore = "manual quota-consuming acceptance; requires an explicitly selected CLI and opt-in"]
+fn real_codex_npc() {
+    real_acceptance(
+        "A cheerful village blacksmith NPC wearing a leather apron, isolated game sprite",
+        1,
+        false,
+    );
+}
+
+#[test]
+#[ignore = "manual quota-consuming acceptance; requires an explicitly selected CLI and opt-in"]
+fn real_codex_reference() {
+    real_acceptance(
+        "Create a new pose of exactly the attached knight with the same distinctive helmet, red plume, shield and armor. Raise the sword overhead in a triumphant pose. Keep the isolated character readable as a tiny game sprite.",
+        1,
+        true,
+    );
+}
+
+fn real_acceptance(prompt: &str, count: u32, reference: bool) {
+    use gameartcraft_core::jobs::UsageLimitStatus;
+    use serde_json::{Value, json};
+    use std::{collections::HashSet, path::Path};
+
+    assert_eq!(
+        std::env::var("GAC_TEST_REAL_GENERATION").as_deref(),
+        Ok("1")
+    );
+    let executable =
+        std::env::var_os("GAC_TEST_CODEX").expect("Select the installed CLI explicitly");
+    let connection = Connection::default();
+    let initial = connection.diagnose(Some(Path::new(&executable))).unwrap();
+    assert_eq!(initial.image_tool_status, ImageToolStatus::Unknown);
+    let provider = connection
+        .provider()
+        .expect("An eligible ChatGPT session is required");
+    // Retain the portable project and matching device journal for inspection.
+    let root = tempfile::tempdir().unwrap().keep();
+    eprintln!("Acceptance evidence folder: {}", root.display());
+    let folder = root.join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let revision: Option<Uuid> = if reference {
+        let knight = folder.join("assets/knight");
+        fs::create_dir_all(&knight).unwrap();
+        fs::write(
+            folder.join("gameartcraft.json"),
+            include_bytes!("fixtures/approved-knight/gameartcraft.json"),
+        )
+        .unwrap();
+        fs::write(
+            knight.join("revision.png"),
+            include_bytes!("fixtures/approved-knight/assets/knight/revision.png"),
+        )
+        .unwrap();
+        fs::write(
+            knight.join("revision.generation.json"),
+            include_bytes!("fixtures/approved-knight/assets/knight/revision.generation.json"),
+        )
+        .unwrap();
+        let project = projects.open(&folder).unwrap();
+        Some(
+            project.generation_records[0]
+                .approved_revision
+                .as_ref()
+                .unwrap()
+                .revision_id,
+        )
+    } else {
+        projects.create(&folder, "Generation acceptance").unwrap();
+        None
+    };
+    let jobs = Jobs::new(&root.join("jobs.sqlite3")).unwrap();
+    let job = jobs
+        .start(
+            &projects,
+            StartJob {
+                project_id: projects.current().unwrap().id,
+                request_id: Uuid::new_v4(),
+                prompt: prompt.into(),
+                candidate_count: count,
+                settings: Some(Default::default()),
+                reference_revision_id: revision,
+            },
+            provider,
+        )
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(u64::from(count) * 660);
+    let finished = loop {
+        let saved = jobs.list(&projects).unwrap().remove(0);
+        assert_eq!(saved.id, job.id);
+        if saved.slots.iter().all(|slot| {
+            !matches!(
+                slot.status(),
+                SlotStatus::Waiting | SlotStatus::Running | SlotStatus::CandidateAwaitingTurn
+            )
+        }) {
+            break saved;
+        }
+        assert_eq!(
+            jobs.usage_limit(),
+            UsageLimitStatus::Available,
+            "Quota stopped submissions"
+        );
+        assert!(Instant::now() < deadline, "Acceptance timed out");
+        thread::sleep(Duration::from_millis(500));
+    };
+    assert_eq!(
+        connection.current().unwrap().diagnostic_id,
+        initial.diagnostic_id
+    );
+    assert_eq!(
+        connection.current().unwrap().image_tool_status,
+        ImageToolStatus::Verified
+    );
+    assert_eq!(finished.slots.len(), count as usize);
+    let mut turns = HashSet::new();
+    let mut results = HashSet::new();
+    let mut sources = HashSet::new();
+    for slot in &finished.slots {
+        assert_eq!(slot.attempts.len(), 1);
+        let attempt = &slot.attempts[0];
+        let terminal = attempt
+            .terminal
+            .expect("Terminal outcome is recorded separately");
+        eprintln!(
+            "slot {} attempt {} terminal {:?}",
+            slot.ordinal, attempt.id, terminal
+        );
+        assert!(turns.insert(attempt.turn_id.as_ref().expect("Bound turn")));
+        let candidate = attempt.candidate.as_ref().expect("Verified PNG");
+        assert!(results.insert(candidate.result_id));
+        assert!(sources.insert(candidate.source_id));
+        let record: Value =
+            serde_json::from_slice(&fs::read(folder.join(&candidate.record_path)).unwrap())
+                .unwrap();
+        assert_eq!(record["resultId"], json!(candidate.result_id));
+        assert_eq!(record["sourceId"], json!(candidate.source_id));
+        assert_eq!(record["sha256"], candidate.sha256);
+        assert_eq!(record["width"], candidate.width);
+        assert_eq!(record["height"], candidate.height);
+        assert_eq!(record["targetSize"], json!({"width":32,"height":32}));
+        assert_eq!(record["generation"]["jobId"], json!(job.id));
+        assert_eq!(record["generation"]["slotId"], json!(slot.id));
+        assert_eq!(record["generation"]["attemptId"], json!(attempt.id));
+        assert_eq!(record["generation"]["turnId"], json!(attempt.turn_id));
+        assert_eq!(record["generation"]["threadId"], json!(attempt.thread_id));
+        assert_eq!(record["generation"]["toolId"], json!(attempt.tool_id));
+        assert_eq!(record["generation"]["pngStatus"], "verified");
+        assert_ne!(record["generation"]["turnStatus"], "pending");
+        assert_eq!(record["generation"]["prompt"], prompt);
+        if reference {
+            let expected = json!([{
+                "role": "reference",
+                "sourceId":"b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+                "assetId":"81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+                "revisionId":revision,
+                "sourceVersion":revision,
+                "sha256":"df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46"
+            }]);
+            assert_eq!(record["generation"]["references"], expected);
+            assert_eq!(record["generation"]["sentReferences"], expected);
+            let used = &record["generation"]["usedReferences"];
+            eprintln!("Provider reference evidence: {used}");
+            assert!(
+                record["generation"]["observedInputImages"].is_null() || *used == expected,
+                "Reported reference differs from the requested image"
+            );
+            assert_ne!(
+                candidate.source_id.to_string(),
+                "b85a670f-ae81-4c1d-99e9-51fe8ea47abc"
+            );
+            assert_ne!(
+                candidate.sha256,
+                "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46"
+            );
+            assert!(record["assetId"].is_null());
+            assert!(record["revisionId"].is_null());
+            assert_eq!(
+                fs::read(folder.join("assets/knight/revision.png")).unwrap(),
+                include_bytes!("fixtures/approved-knight/assets/knight/revision.png")
+            );
+            assert_eq!(
+                fs::read(folder.join("assets/knight/revision.generation.json")).unwrap(),
+                include_bytes!("fixtures/approved-knight/assets/knight/revision.generation.json")
+            );
+        }
+    }
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
+    assert_eq!(
+        projects.open(&folder).unwrap().generation_records.len(),
+        count as usize + usize::from(reference)
+    );
+    assert_eq!(jobs.list(&projects).unwrap()[0], finished);
 }

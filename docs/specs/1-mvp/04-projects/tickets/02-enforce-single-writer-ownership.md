@@ -15,4 +15,6 @@
 
 **Review düzeltmesi (5 Aralık 2026):** Dolu fixture ile aynı yarış, normal bırakma ve SIGKILL deneyleri gerçek bağımsız Rust süreçleri ve Electron örneklerinde genişletildi. Bekleyen süreç yalnız `PROJECT_EXISTS` sonucunu değil, başarılı Open ile aynı Project'i ve iki sonucu elde etti. Üçüncü bağımsız süreç bu sahip Close yapana kadar engellendi, ardından açabildi. Manifest, PNG'ler, kayıtlar ve mevcut klasör girdileri korundu.
 
+**PR #11 CI düzeltmesi:** macOS paralel job recovery testlerinde, eşzamanlı alt süreç başlatılırken miras alınan dizin tanıtıcısı kilidin bırakılmasını geciktirebiliyordu. Rust `projects` mevcut OS kilidini son sahiplik lease’i bırakıldığında açıkça çözer; aktif lease varken ikinci yazan engellenir. Tanıtıcı kopyasıyla deterministik regresyon testi düzeltme öncesi başarısız, sonrası başarılı; 50 paralel job recovery suite çalıştırması ve `bun run verify` başarılı.
+
 [Phase Specification](../spec.md)

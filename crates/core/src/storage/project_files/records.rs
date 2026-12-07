@@ -1,7 +1,8 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
-    jobs::{AttemptRequest, Candidate, GenerationAttempt, TerminalOutcome},
-    projects::{GenerationRecordEntry, ProjectError},
+    generation::{ResolvedReference, RevisionReference, TargetSize},
+    jobs::{AttemptRequest, Candidate, GenerationAttempt, ObservedInputImage, TerminalOutcome},
+    projects::{GenerationRecordEntry, Project, ProjectError},
 };
 use image::{ImageDecoder, Limits, codecs::png::PngDecoder};
 use serde::{Deserialize, Serialize};
@@ -14,17 +15,14 @@ use std::{
 };
 use uuid::Uuid;
 
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Size {
-    width: u32,
-    height: u32,
-}
-
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Reference {
     role: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    asset_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    revision_id: Option<Uuid>,
     source_id: Uuid,
     source_version: String,
     sha256: String,
@@ -47,11 +45,59 @@ struct AiGeneration {
     sent_settings: BTreeMap<String, serde_json::Value>,
     actual_settings: BTreeMap<String, serde_json::Value>,
     references: Vec<Reference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sent_references: Option<Vec<Reference>>,
     used_references: Option<Vec<Reference>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    observed_input_images: Option<Vec<ObservedInputImage>>,
     png_status: String,
     turn_status: String,
     error_reason: Option<String>,
     approval: String,
+}
+
+// Provider metadata is evidence only when the reported image matches the
+// single sent Revision. An explicit empty report differs from no report.
+fn verified_used_references(
+    sent: &[Reference],
+    observed: Option<&[ObservedInputImage]>,
+) -> Option<Vec<Reference>> {
+    observed.and_then(|images| match images {
+        [] => Some(vec![]),
+        [image]
+            if sent.len() == 1
+                && image.matches_sent_reference
+                && image.sha256 == sent[0].sha256 =>
+        {
+            Some(sent.to_vec())
+        }
+        _ => None,
+    })
+}
+
+impl AiGeneration {
+    fn reference_evidence_valid(&self) -> bool {
+        match &self.sent_references {
+            Some(sent) => {
+                sent == &self.references
+                    && self.used_references
+                        == verified_used_references(sent, self.observed_input_images.as_deref())
+                    && self.observed_input_images.as_ref().is_none_or(|images| {
+                        images.iter().all(|image| {
+                            !image.matches_sent_reference
+                                || (sent.len() == 1 && image.sha256 == sent[0].sha256)
+                        })
+                    })
+            }
+            // Pre-reference records did not persist sent/observed metadata.
+            // An explicit empty used list was valid in those records.
+            None => {
+                self.observed_input_images.is_none()
+                    && self.references.is_empty()
+                    && self.used_references.as_ref().is_none_or(Vec::is_empty)
+            }
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -91,7 +137,7 @@ struct GenerationRecord {
     height: u32,
     has_alpha: bool,
     sha256: String,
-    target_size: Option<Size>,
+    target_size: Option<TargetSize>,
     kind: RecordKind,
     generation: Option<AiGeneration>,
     local: Option<LocalGeneration>,
@@ -142,15 +188,15 @@ fn read_png(
 ) -> Result<(), ProjectError> {
     let path = project_file(folder, relative)?;
     let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
-    let (width, height, has_alpha, actual_hash) = inspect_png(bytes)?;
+    let (width, height, has_alpha, actual_hash) = inspect_png(&bytes)?;
     if actual_hash != hash || expected.is_some_and(|value| value != (width, height, has_alpha)) {
         return Err(ProjectError::RecordInvalid);
     }
     Ok(())
 }
 
-fn inspect_png(bytes: Vec<u8>) -> Result<(u32, u32, bool, String), ProjectError> {
-    let hash = Sha256::digest(&bytes)
+fn inspect_png(bytes: &[u8]) -> Result<(u32, u32, bool, String), ProjectError> {
+    let hash = Sha256::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
@@ -179,7 +225,9 @@ fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectEr
     check_schema_version(&bytes, ProjectError::RecordInvalid)?;
     let record: GenerationRecord = serde_json::from_slice(&bytes).map_err(record_error)?;
     let valid_kind = match (&record.kind, &record.generation, &record.local) {
-        (RecordKind::Ai, Some(ai), None) => ai.png_status == "verified",
+        (RecordKind::Ai, Some(ai), None) => {
+            ai.png_status == "verified" && ai.reference_evidence_valid()
+        }
         (RecordKind::Local, None, Some(local)) => local.local_seed.as_ref().is_none_or(|seed| {
             seed.parse::<u64>()
                 .is_ok_and(|number| number.to_string() == *seed)
@@ -251,7 +299,9 @@ pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, Proje
                 if *hash != record.source_sha256 {
                     return Err(ProjectError::RecordInvalid);
                 }
+                let approved_revision = approved_revision(&record);
                 results.push(GenerationRecordEntry {
+                    approved_revision,
                     result_id: record.result_id,
                     source_id: record.source_id,
                     image_path: record.image_path,
@@ -267,6 +317,91 @@ pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, Proje
     Ok(results)
 }
 
+fn approved_revision(record: &GenerationRecord) -> Option<RevisionReference> {
+    if record
+        .generation
+        .as_ref()
+        .is_some_and(|ai| ai.approval != "approved")
+    {
+        return None;
+    }
+    let asset_id = record.asset_id.filter(|id| !id.is_nil())?;
+    let revision_id = record.revision_id.filter(|id| !id.is_nil())?;
+    Some(RevisionReference {
+        asset_id,
+        revision_id,
+        source_id: record.source_id,
+        sha256: record.sha256.clone(),
+    })
+}
+
+/// Resolve only an approved Revision recovered in the owned Project. Validate
+/// the record and the exact bytes independently on every attempt.
+pub(crate) fn resolve_reference(
+    project: &Project,
+    revision_id: Uuid,
+) -> Result<ResolvedReference, ProjectError> {
+    resolve_reference_with_dimensions(project, revision_id).map(|(reference, _, _)| reference)
+}
+
+fn resolve_reference_with_dimensions(
+    project: &Project,
+    revision_id: Uuid,
+) -> Result<(ResolvedReference, u32, u32), ProjectError> {
+    let mut matches = project.generation_records.iter().filter(|entry| {
+        entry
+            .approved_revision
+            .as_ref()
+            .is_some_and(|revision| revision.revision_id == revision_id)
+    });
+    let entry = matches.next().ok_or(ProjectError::RecordInvalid)?;
+    if matches.next().is_some() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let record_path = project_file(&project.folder, &entry.record_path)?;
+    let record = read_record(&project.folder, &record_path)?;
+    let identity = approved_revision(&record).ok_or(ProjectError::RecordInvalid)?;
+    if entry.approved_revision.as_ref() != Some(&identity)
+        || entry.result_id != record.result_id
+        || entry.image_path != record.image_path
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let bytes = read_bounded(
+        &project_file(&project.folder, &record.image_path)?,
+        MAX_PNG_BYTES,
+    )
+    .map_err(record_error)?;
+    if inspect_png(&bytes)?
+        != (
+            record.width,
+            record.height,
+            record.has_alpha,
+            identity.sha256.clone(),
+        )
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok((
+        ResolvedReference { identity, bytes },
+        record.width,
+        record.height,
+    ))
+}
+
+impl From<&RevisionReference> for Reference {
+    fn from(reference: &RevisionReference) -> Self {
+        Self {
+            role: "reference".into(),
+            asset_id: Some(reference.asset_id),
+            revision_id: Some(reference.revision_id),
+            source_id: reference.source_id,
+            source_version: reference.revision_id.to_string(),
+            sha256: reference.sha256.clone(),
+        }
+    }
+}
+
 /// Publish a verified Source and its initial Candidate record together. The
 /// temporary directory is outside assets, so incomplete writes are not visible
 /// to project recovery. A fresh attempt directory is never reused.
@@ -277,6 +412,7 @@ pub(crate) fn publish_candidate(
     request: &AttemptRequest,
     attempt: &GenerationAttempt,
     binary_version: &str,
+    observed_input_images: Option<Vec<ObservedInputImage>>,
 ) -> Result<Candidate, ProjectError> {
     if !path.is_absolute() || path.extension().and_then(|part| part.to_str()) != Some("png") {
         return Err(ProjectError::RecordInvalid);
@@ -313,7 +449,7 @@ pub(crate) fn publish_candidate(
         let temporary_png = staging.join("source.png");
         write_new(&temporary_png, &bytes)?;
         let (width, height, has_alpha, sha256) = inspect_png(
-            read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?,
+            &read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?,
         )?;
         let image_path = relative_directory.join("source.png");
         let candidate = Candidate {
@@ -326,6 +462,23 @@ pub(crate) fn publish_candidate(
             height,
             has_alpha,
         };
+        let mut requested_settings = BTreeMap::from([(
+            "candidateCount".into(),
+            serde_json::json!(request.candidate_count),
+        )]);
+        if let Some(settings) = request.settings {
+            let fields: BTreeMap<String, serde_json::Value> =
+                serde_json::from_value(serde_json::to_value(settings).map_err(record_error)?)
+                    .map_err(record_error)?;
+            requested_settings.extend(fields);
+        }
+        let references: Vec<Reference> = request
+            .reference
+            .iter()
+            .map(|reference| Reference::from(&reference.identity))
+            .collect();
+        let used_references =
+            verified_used_references(&references, observed_input_images.as_deref());
         let record = GenerationRecord {
             schema_version: 1,
             result_id: candidate.result_id,
@@ -334,14 +487,20 @@ pub(crate) fn publish_candidate(
             source_sha256: candidate.sha256.clone(),
             asset_id: None,
             revision_id: None,
-            linked_sources: vec![],
-            lineage: vec![],
+            linked_sources: references
+                .iter()
+                .map(|reference| reference.source_id)
+                .collect(),
+            lineage: references
+                .iter()
+                .filter_map(|reference| reference.revision_id)
+                .collect(),
             image_path: candidate.image_path.clone(),
             sha256: candidate.sha256.clone(),
             width,
             height,
             has_alpha,
-            target_size: None,
+            target_size: request.settings.and_then(|settings| settings.target_size),
             kind: RecordKind::Ai,
             generation: Some(AiGeneration {
                 job_id: request.job_id,
@@ -354,10 +513,7 @@ pub(crate) fn publish_candidate(
                 binary_version: binary_version.into(),
                 protocol_version: "v2".into(),
                 prompt: request.prompt.clone(),
-                requested_settings: BTreeMap::from([(
-                    "candidateCount".into(),
-                    serde_json::json!(request.candidate_count),
-                )]),
+                requested_settings,
                 sent_settings: BTreeMap::from([(
                     "prompt".into(),
                     serde_json::Value::String(request.provider_prompt()),
@@ -365,9 +521,16 @@ pub(crate) fn publish_candidate(
                 actual_settings: BTreeMap::from([
                     ("quality".into(), serde_json::Value::Null),
                     ("seed".into(), serde_json::Value::Null),
+                    ("exactSourceSize".into(), serde_json::Value::Null),
+                    ("mask".into(), serde_json::Value::Null),
+                    ("partialImages".into(), serde_json::Value::Null),
+                    ("artType".into(), serde_json::Value::Null),
+                    ("transparentBackground".into(), serde_json::Value::Null),
                 ]),
-                references: vec![],
-                used_references: None,
+                sent_references: Some(references.clone()),
+                references,
+                used_references,
+                observed_input_images,
                 png_status: "verified".into(),
                 turn_status: "pending".into(),
                 error_reason: None,
@@ -461,7 +624,7 @@ pub(crate) fn candidate_preview(
 ) -> Result<Vec<u8>, ProjectError> {
     let path = project_file(folder, &candidate.image_path)?;
     let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
-    let (width, height, alpha, hash) = inspect_png(bytes.clone())?;
+    let (width, height, alpha, hash) = inspect_png(&bytes)?;
     if (width, height, alpha, hash)
         != (
             candidate.width,
@@ -472,6 +635,18 @@ pub(crate) fn candidate_preview(
     {
         return Err(ProjectError::RecordInvalid);
     }
+    preview_png(bytes, width, height)
+}
+
+pub(crate) fn reference_preview(
+    project: &Project,
+    revision_id: Uuid,
+) -> Result<Vec<u8>, ProjectError> {
+    let (reference, width, height) = resolve_reference_with_dimensions(project, revision_id)?;
+    preview_png(reference.bytes, width, height)
+}
+
+fn preview_png(bytes: Vec<u8>, width: u32, height: u32) -> Result<Vec<u8>, ProjectError> {
     if width <= 256 && height <= 256 {
         return Ok(bytes);
     }
@@ -492,6 +667,7 @@ pub(crate) fn recover_candidate(
     job_id: Uuid,
     slot_id: Uuid,
     attempt: &GenerationAttempt,
+    reference: Option<&RevisionReference>,
 ) -> Result<Option<(Candidate, Option<TerminalOutcome>)>, ProjectError> {
     let image_path = PathBuf::from("assets")
         .join(attempt.id.to_string())
@@ -503,6 +679,32 @@ pub(crate) fn recover_candidate(
     let path = project_file(folder, &record_path)?;
     let record = read_record(folder, &path)?;
     let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
+    if let Some(reference) = reference {
+        let mut expected = Reference::from(reference);
+        // Earlier records used the character role for the same Revision identity.
+        if ai
+            .references
+            .first()
+            .is_some_and(|reference| reference.role == "character")
+        {
+            expected.role = "character".into();
+        }
+        let expected = vec![expected];
+        if ai.references != expected || ai.sent_references.as_ref() != Some(&expected) {
+            return Err(ProjectError::RecordInvalid);
+        }
+    } else if !ai.references.is_empty()
+        || ai
+            .sent_references
+            .as_ref()
+            .is_some_and(|sent| !sent.is_empty())
+        || ai
+            .used_references
+            .as_ref()
+            .is_some_and(|used| !used.is_empty())
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
     if ai.job_id != job_id
         || ai.slot_id != slot_id
         || ai.attempt_id != attempt.id

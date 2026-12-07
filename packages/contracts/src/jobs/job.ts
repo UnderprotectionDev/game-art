@@ -3,11 +3,33 @@ import { z } from "zod";
 
 import { usageLimitSchema } from "./usage-limit";
 
+const targetDimension = z.number().int().positive().max(4_294_967_295);
+export const generationSettingsSchema = z
+  .strictObject({
+    artType: z.enum(["pixelArt", "hd"]),
+    targetSize: z
+      .strictObject({ width: targetDimension, height: targetDimension })
+      .nullable(),
+    grid: z.enum(["auto", "none"]),
+    transparentBackground: z.boolean(),
+  })
+  .refine(
+    ({ artType, targetSize, grid }) =>
+      artType === "pixelArt" ? targetSize !== null : grid === "none",
+    {
+      message:
+        "Choose a Target Size for pixel art; HD does not use pixel grid correction.",
+    }
+  );
+export type GenerationSettings = z.infer<typeof generationSettingsSchema>;
+
 export const startJobInputSchema = z.strictObject({
   projectId: z.uuid(),
   requestId: z.uuid(),
   prompt: z.string().trim().min(1).max(8192),
   candidateCount: z.number().int().min(1).max(4),
+  settings: generationSettingsSchema,
+  referenceRevisionId: z.uuid().optional(),
 });
 
 export const retrySlotInputSchema = z.strictObject({
@@ -66,7 +88,9 @@ const slotSchema = z.strictObject({
 });
 export const jobSchema = z.strictObject({
   id: z.uuid(),
-  request: startJobInputSchema,
+  request: startJobInputSchema.extend({
+    settings: generationSettingsSchema.nullable(),
+  }),
   slots: z.array(slotSchema),
   verifiedCount: z.number().int().nonnegative(),
   succeededCount: z.number().int().nonnegative(),
@@ -140,6 +164,11 @@ const candidatePreviewInputSchema = z.strictObject({
   resultId: z.uuid(),
 });
 export type CandidatePreviewInput = z.infer<typeof candidatePreviewInputSchema>;
+const referencePreviewInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  revisionId: z.uuid(),
+});
+export type ReferencePreviewInput = z.infer<typeof referencePreviewInputSchema>;
 export const cancelJobInputSchema = z.strictObject({
   projectId: z.uuid(),
   jobId: z.uuid(),
@@ -156,6 +185,10 @@ export const jobsContract = {
   preview: oc
     .errors(jobErrors)
     .input(candidatePreviewInputSchema)
+    .output(z.string().startsWith("data:image/png;base64,")),
+  referencePreview: oc
+    .errors(jobErrors)
+    .input(referencePreviewInputSchema)
     .output(z.string().startsWith("data:image/png;base64,")),
   start: oc.errors(jobErrors).input(startJobInputSchema).output(jobSchema),
   retry: oc.errors(jobErrors).input(retrySlotInputSchema).output(jobSchema),

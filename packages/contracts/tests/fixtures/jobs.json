@@ -3,7 +3,23 @@
     "projectId": "77777777-7777-4777-8777-777777777777",
     "requestId": "11111111-1111-4111-8111-111111111111",
     "prompt": "Knight",
-    "candidateCount": 1
+    "candidateCount": 1,
+    "settings": {
+      "artType": "pixelArt",
+      "targetSize": {
+        "width": 32,
+        "height": 32
+      },
+      "grid": "auto",
+      "transparentBackground": true
+    }
+  },
+  "unsupportedNativeControls": {
+    "quality": "high",
+    "size": "32x32",
+    "mask": "mask.png",
+    "partial_images": 1,
+    "seed": 42
   },
   "retryInput": {
     "projectId": "77777777-7777-4777-8777-777777777777",
@@ -17,7 +33,16 @@
       "projectId": "77777777-7777-4777-8777-777777777777",
       "requestId": "11111111-1111-4111-8111-111111111111",
       "prompt": "Knight",
-      "candidateCount": 1
+      "candidateCount": 1,
+      "settings": {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 32,
+          "height": 32
+        },
+        "grid": "auto",
+        "transparentBackground": true
+      }
     },
     "slots": [
       {
@@ -65,5 +90,66 @@
   "cancel": {
     "projectId": "77777777-7777-4777-8777-777777777777",
     "jobId": "22222222-2222-4222-8222-222222222222"
+  },
+  "settingsExamples": {
+    "validHd": {
+      "artType": "hd",
+      "targetSize": null,
+      "grid": "none",
+      "transparentBackground": false
+    },
+    "invalid": [
+      {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 0,
+          "height": 32
+        },
+        "grid": "auto",
+        "transparentBackground": true
+      },
+      {
+        "artType": "hd",
+        "targetSize": {
+          "width": 32,
+          "height": 32
+        },
+        "grid": "auto",
+        "transparentBackground": true
+      },
+      {
+        "artType": "pixelArt",
+        "targetSize": null,
+        "grid": "auto",
+        "transparentBackground": true
+      },
+      {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 32,
+          "height": 32
+        },
+        "grid": "auto",
+        "transparentBackground": true,
+        "seed": 42
+      },
+      null
+    ]
+  },
+  "referenceInput": {
+    "projectId": "77777777-7777-4777-8777-777777777777",
+    "requestId": "11111111-1111-4111-8111-111111111111",
+    "prompt": "Knight",
+    "candidateCount": 1,
+    "settings": {
+      "artType": "pixelArt",
+      "targetSize": {
+        "width": 32,
+        "height": 32
+      },
+      "grid": "auto",
+      "transparentBackground": true
+    },
+    "referenceRevisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83"
   }
 }

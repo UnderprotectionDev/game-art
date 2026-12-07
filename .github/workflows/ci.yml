@@ -57,12 +57,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        os: [ubuntu-latest, macos-15]
     runs-on: ${{ matrix.os }}
-    # Windows is an architecture-portability report until platform scope adds it
-    # (Tech Stack: ci.yml). Its result stays visible but does not block ci-pass.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
-    steps:
+    steps: &quality-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -81,11 +78,34 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
       - run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: bun run verify
+      # Linux coverage runs Vitest and the Rust core tests.
+      - if: runner.os == 'Linux'
+        run: |
+          bun run format:check
+          bun run lint
+          bun run typecheck
+          bun test scripts/check-report.test.ts
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --exclude gameartcraft-core --locked
+          cargo test -p gameartcraft-core --doc --locked
+      - if: runner.os != 'Linux'
+        run: bun run test
+      - if: runner.os != 'Linux'
+        run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
-      - run: bun run build:web
-      - run: bun run build:storybook
-      - run: bun run knip
+      # The coverage job builds and tests the web app on Linux.
+      - if: runner.os == 'Windows'
+        run: bun run build:web
+      - if: runner.os == 'Linux'
+        run: bun run build:storybook
+      - if: runner.os == 'Linux'
+        run: bun run knip
+  windows-portability:
+    name: quality (windows-latest)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps: *quality-steps
   package-smoke:
     needs: changes
     if: needs.changes.outputs.package == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true
@@ -207,7 +227,7 @@ jobs:
           name: coverage
           path: coverage/
   migrations:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -219,7 +239,7 @@ jobs:
   job-recovery:
     needs: changes
     if: needs.changes.outputs.job-recovery == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

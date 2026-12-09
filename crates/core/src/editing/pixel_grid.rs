@@ -111,6 +111,8 @@ pub enum PixelGridError {
     ProcessingLimit,
     #[error("The saved palette is unavailable")]
     PaletteUnavailable,
+    #[error("HD artwork is not grid-corrected")]
+    HdUnsupported,
     #[error("Could not save the grid correction")]
     WriteFailed,
 }
@@ -227,6 +229,11 @@ impl GridSourceOperation {
         &self,
     ) -> Result<(Candidate, GridSource, Rgba16Image, bool, Option<Palette>), PixelGridError> {
         ensure_open(&self.project.cancellation)?;
+        if project_files::grid_source_is_hd(&self.project.project.folder, self.input.result_id)
+            .map_err(|_| PixelGridError::ArtifactUnavailable)?
+        {
+            return Err(PixelGridError::HdUnsupported);
+        }
         let (candidate, source, bytes, palette) =
             project_files::grid_source_bytes(&self.project.project.folder, self.input.result_id)
                 .map_err(|_| PixelGridError::ArtifactUnavailable)?;

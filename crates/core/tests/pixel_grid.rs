@@ -2,7 +2,7 @@
 
 use gameartcraft_core::{
     assets::{self, ProjectAssetsInput},
-    editing::{self, ApplyPixelGridInput, GridFit},
+    editing::{self, ApplyPixelGridInput, GridFit, PixelGridError},
     generation::TargetSize,
     projects::Projects,
 };
@@ -487,6 +487,67 @@ fn grid_can_be_applied_to_a_saved_generation_source_without_using_a_provider() {
     );
     projects.close();
     assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 3);
+}
+
+#[test]
+fn hd_generation_source_is_not_grid_corrected() {
+    use gameartcraft_core::assets::ImportedSourceInput;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/populated-project");
+    fs::create_dir_all(folder.join("assets/knight")).unwrap();
+    fs::copy(
+        fixture.join("gameartcraft.json"),
+        folder.join("gameartcraft.json"),
+    )
+    .unwrap();
+    for entry in fs::read_dir(fixture.join("assets/knight")).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(
+            entry.path(),
+            folder.join("assets/knight").join(entry.file_name()),
+        )
+        .unwrap();
+    }
+    let record_path = folder.join("assets/knight/source.generation.json");
+    let mut record: serde_json::Value =
+        serde_json::from_slice(&fs::read(&record_path).unwrap()).unwrap();
+    record["generation"]["requestedSettings"]["artType"] = serde_json::json!("hd");
+    fs::write(&record_path, serde_json::to_vec(&record).unwrap()).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.open(&folder).unwrap();
+    let source_id = uuid::Uuid::parse_str("33333333-3333-4333-8333-333333333333").unwrap();
+    assert_eq!(
+        editing::inspect_pixel_grid(
+            &projects,
+            ImportedSourceInput {
+                project_id: project.id,
+                result_id: source_id,
+            },
+        )
+        .err(),
+        Some(PixelGridError::HdUnsupported)
+    );
+    assert_eq!(
+        editing::apply_pixel_grid(
+            &projects,
+            ApplyPixelGridInput {
+                project_id: project.id,
+                result_id: source_id,
+                target_size: TargetSize {
+                    width: 32,
+                    height: 32,
+                },
+                manual_grid: None,
+                fit: GridFit::Pad,
+                palette_id: None,
+                alpha_threshold: None,
+            },
+        )
+        .err(),
+        Some(PixelGridError::HdUnsupported)
+    );
 }
 
 #[test]

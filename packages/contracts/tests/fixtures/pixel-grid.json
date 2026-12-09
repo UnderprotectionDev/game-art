@@ -54,6 +54,7 @@
     "INVALID_GRID",
     "PROCESSING_LIMIT",
     "PALETTE_UNAVAILABLE",
+    "HD_UNSUPPORTED",
     "WRITE_FAILED"
   ],
   "fractionalGrid": {

@@ -795,6 +795,13 @@ fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, Projec
     Ok(record)
 }
 
+/// HD artwork is never grid-corrected, palette-forced or scaled automatically.
+pub(crate) fn grid_source_is_hd(folder: &Path, id: Uuid) -> Result<bool, ProjectError> {
+    Ok(grid_input_record(folder, id)?
+        .generation
+        .is_some_and(|ai| ai.requested_settings.get("artType") == Some(&serde_json::json!("hd"))))
+}
+
 pub(crate) fn grid_source_bytes(
     folder: &Path,
     id: Uuid,

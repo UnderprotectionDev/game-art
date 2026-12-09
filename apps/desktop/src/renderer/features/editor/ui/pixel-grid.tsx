@@ -19,6 +19,7 @@ import {
 } from "@gameartcraft/ui/components/native-select";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
+import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/store";
@@ -28,11 +29,12 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import { connectGridCanvas } from "../canvas/grid-canvas";
 import {
   gridIsValid,
+  initialGridDraft,
   initialGridSettings,
   manualGrid,
   numericValue,
 } from "../store/grid-settings";
-import type { GridSettings } from "../store/grid-settings";
+import type { GridDraft, GridSettings } from "../store/grid-settings";
 import { IntegerScaleControls } from "./integer-scale";
 
 type Editing = Pick<
@@ -279,10 +281,10 @@ function GridControls({
   initialTarget,
   inspection,
 }: Props & { inspection: PixelGridInspection }) {
-  const store = useCreateStore(
-    initialGridSettings(initialTarget, inspection.detectedGrid)
-  );
-  const settings = useSelector(store);
+  const store = useCreateStore(initialGridSettings(inspection.detectedGrid));
+  const grid = useSelector(store);
+  const form = useForm({ defaultValues: initialGridDraft(initialTarget) });
+  const draft = useSelector(form.store, (state) => state.values);
   const client = useQueryClient();
   const resultList = editing.listPixelGridResults.queryOptions({
     input: { projectId },
@@ -314,53 +316,73 @@ function GridControls({
   const manualId = useId();
   const fitId = useId();
   const paletteId = useId();
-  const update = <Key extends keyof GridSettings>(
+  const updateGrid = <Key extends keyof GridSettings>(
     key: Key,
     value: GridSettings[Key]
   ) => {
     apply.reset();
     store.setState((last) => ({ ...last, [key]: value }));
   };
-  const numberField = (
-    key:
-      | "width"
-      | "height"
-      | "pitchX"
-      | "pitchY"
-      | "phaseX"
-      | "phaseY"
-      | "alphaThreshold",
+  const updateText = (
+    key: "width" | "height" | "paletteId" | "alphaThreshold",
+    value: string
+  ) => {
+    apply.reset();
+    form.setFieldValue(key, value);
+  };
+  const updateFit = (value: GridDraft["fit"]) => {
+    apply.reset();
+    form.setFieldValue("fit", value);
+  };
+  const gridField = (
+    key: "pitchX" | "pitchY" | "phaseX" | "phaseY",
     label: string,
     min: number,
     max: number
   ) => (
     <NumberField
       label={label}
-      step={key.startsWith("pitch") || key.startsWith("phase") ? 0.25 : 1}
-      value={settings[key]}
+      step={0.25}
+      value={grid[key]}
       min={min}
       max={max}
       disabled={apply.isPending}
       onChange={(value) => {
-        update(key, value);
+        updateGrid(key, value);
       }}
     />
   );
-  const manual = manualGrid(settings);
+  const draftField = (
+    key: "width" | "height" | "alphaThreshold",
+    label: string,
+    min: number,
+    max: number
+  ) => (
+    <NumberField
+      label={label}
+      step={1}
+      value={draft[key]}
+      min={min}
+      max={max}
+      disabled={apply.isPending}
+      onChange={(value) => {
+        updateText(key, value);
+      }}
+    />
+  );
+  const manual = manualGrid(grid);
   const request = applyPixelGridInputSchema.safeParse({
     projectId,
     resultId: candidate.resultId,
     targetSize: {
-      width: numericValue(settings.width),
-      height: numericValue(settings.height),
+      width: numericValue(draft.width),
+      height: numericValue(draft.height),
     },
     manualGrid: manual,
-    fit: settings.fit,
-    paletteId: settings.paletteId || null,
+    fit: draft.fit,
+    paletteId: draft.paletteId || null,
     alphaThreshold:
-      settings.alphaThreshold === ""
-        ? null
-        : numericValue(settings.alphaThreshold),
+      draft.alphaThreshold === "" ? null : numericValue(draft.alphaThreshold),
   });
   const valid =
     request.success &&
@@ -404,35 +426,35 @@ function GridControls({
       >
         <p className="text-caption">Target Size (pixels)</p>
         <div className="grid grid-cols-2 gap-2">
-          {numberField("width", "Target width", 1, 128)}
-          {numberField("height", "Target height", 1, 128)}
+          {draftField("width", "Target width", 1, 128)}
+          {draftField("height", "Target height", 1, 128)}
         </div>
         <Field orientation="horizontal">
           <Checkbox
             id={manualId}
-            checked={settings.manual}
+            checked={grid.manual}
             disabled={apply.isPending}
             onCheckedChange={(value) => {
-              update("manual", value);
+              updateGrid("manual", value);
             }}
           />
           <FieldLabel htmlFor={manualId}>Manual grid</FieldLabel>
         </Field>
-        {settings.manual && (
+        {grid.manual && (
           <div className="grid grid-cols-2 gap-2">
-            {numberField("pitchX", "Grid pitch X", 1, inspection.source.width)}
-            {numberField("pitchY", "Grid pitch Y", 1, inspection.source.height)}
-            {numberField(
+            {gridField("pitchX", "Grid pitch X", 1, inspection.source.width)}
+            {gridField("pitchY", "Grid pitch Y", 1, inspection.source.height)}
+            {gridField(
               "phaseX",
               "Grid phase X",
               0,
-              Math.max(0, Number(settings.pitchX) - 0.25)
+              Math.max(0, Number(grid.pitchX) - 0.25)
             )}
-            {numberField(
+            {gridField(
               "phaseY",
               "Grid phase Y",
               0,
-              Math.max(0, Number(settings.pitchY) - 0.25)
+              Math.max(0, Number(grid.pitchY) - 0.25)
             )}
             <p className="text-caption col-span-2">
               Enter the grid phase or drag the grid overlay.
@@ -443,10 +465,10 @@ function GridControls({
           <FieldLabel htmlFor={fitId}>Aspect fit</FieldLabel>
           <NativeSelect
             id={fitId}
-            value={settings.fit}
+            value={draft.fit}
             disabled={apply.isPending}
             onChange={(event) => {
-              update("fit", event.target.value === "crop" ? "crop" : "pad");
+              updateFit(event.target.value === "crop" ? "crop" : "pad");
             }}
           >
             <NativeSelectOption value="pad">
@@ -461,10 +483,10 @@ function GridControls({
           <FieldLabel htmlFor={paletteId}>Grid palette</FieldLabel>
           <NativeSelect
             id={paletteId}
-            value={settings.paletteId}
+            value={draft.paletteId}
             disabled={apply.isPending}
             onChange={(event) => {
-              update("paletteId", event.target.value);
+              updateText("paletteId", event.target.value);
             }}
           >
             <NativeSelectOption value="">
@@ -480,7 +502,7 @@ function GridControls({
           </NativeSelect>
         </Field>
         {palettes.isError && <p role="alert">Saved palettes unavailable.</p>}
-        {numberField("alphaThreshold", "Alpha threshold (optional)", 0, 255)}
+        {draftField("alphaThreshold", "Alpha threshold (optional)", 0, 255)}
         {!valid && (
           <p role="alert">
             Enter valid target dimensions, grid pitch and phase.

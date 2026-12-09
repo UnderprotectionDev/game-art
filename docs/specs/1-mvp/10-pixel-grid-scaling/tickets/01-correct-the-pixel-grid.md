@@ -6,7 +6,7 @@
 
 - [07.01 Single PNG Import](../../07-png-import/tickets/01-single-png-import.md) — yerel düzenlemeye alınmış PNG ve korunmuş kaynak.
 
-**Status:** completed — all ticket acceptance criteria verified; guide precedence and broader calibration remain open in 12.03
+**Status:** completed for local acceptance — the approved-guide precedence in the spec and broader calibration are not implemented and remain open in 12.03
 
 - [x] Kenarları yumuşamış 32×32 hedefli adayda her grid hücresi tek bir renge indirilir ve sonuç 32×32 olarak okunur.
 - [x] Düzeltme yereldir ve çevrimdışı çalışır; Source değişmez.
@@ -15,7 +15,7 @@
 - [x] Aynı gerçek kaynak 16×16, 32×32, 64×64, 128×128 hedefleri için hazırlanır; yeniden açılan PNG her hedefi tam karşılar. Native provider size alanı gönderilmez.
 - [x] Grid pitch/phase belirsiz ise aday uyarılır; elle grid ölçüsü/kayma ve pad/crop seçimi özgün Source’u değiştirmez.
 
-**Yerel doğrulama (9 Aralık 2026, macOS arm64):** Rust `editing` korunmuş Source'u Project yazma sahipliği ile okur; X/Y pitch/phase önerisini alfa ağırlıklı kenar ve hücre içi tutarlılıktan hesaplar. Güven yetersizse alan örneklemesi kullanılır ve sonuç inceleme bekler. Elle pitch/phase, saydam pad veya açık crop, isteğe bağlı kaydedilmiş Palette ve alfa eşiği aynı Source üzerinden tekrar uygulanır. Arka plan saydamlığının kendi başına onay anlamına gelmediği gibi, otomatik grid tahmini de onay değildir; görünür Source silueti crop alanı dışında kalırsa uyarı verilir. Sürüm 1 yerel tarif, hedef ölçü, ayarlar, Source hash/kimliği ve ayrı Candidate PNG/kimliği saklanır; PNG yeniden decode edilip doğrulanır. HD adaya bu işlem kendiliğinden uygulanmaz.
+**Yerel doğrulama (9 Aralık 2026, macOS arm64):** Rust `editing` korunmuş Source'u Project yazma sahipliği ile okur; X/Y pitch/phase önerisini alfa ağırlıklı kenar ve hücre içi tutarlılıktan hesaplar. Güven yetersizse alan örneklemesi kullanılır ve sonuç inceleme bekler. Elle pitch/phase, saydam pad veya açık crop, isteğe bağlı kaydedilmiş Palette ve alfa eşiği aynı Source üzerinden tekrar uygulanır. Arka plan saydamlığının kendi başına onay anlamına gelmediği gibi, otomatik grid tahmini de onay değildir; görünür Source silueti crop alanı dışında kalırsa uyarı verilir. Sürüm 1 yerel tarif, hedef ölçü, ayarlar, Source hash/kimliği ve ayrı Candidate PNG/kimliği saklanır; PNG yeniden decode edilip doğrulanır. HD adaya bu işlem kendiliğinden uygulanmaz: Rust çekirdeği `artType: hd` kayıtlarında inceleme ve uygulamayı `HD_UNSUPPORTED` ile reddeder; arayüz de araçları gizler.
 
 - `cargo test -p gameartcraft-core --locked --test pixel_grid`: 7 entegrasyon testi; sürümlü 128×128 yumuşak grid fixture'ında decode edilen 32×32 PNG'nin **her** RGBA değeri, belirsiz fixture'da 16/32/64/128 exact ölçüler, pad/crop ve kayma, deterministik tekrar, Source'un byte düzeyinde korunması, proje yeniden açılışı, 16-bit alfa ağırlıklı alan örneklemesi, palet/eşik ve saklanmış AI kayıt fixture'ından yerel hazırlama. Ortak TS/Rust sözleşme örnekleri ve oRPC hata/yanıt testleri geçti.
 - RTL Strict Mode testinde callback ref temizliği ve frame kuyruğu, aç/kapat/yeniden bağlanma, ayar değişikliği başına tek draw, offline gönderim, yazma hatası ve belirsizlik uyarısı doğrulandı. Gizli Electron kabul testi gerçek Canvas 2D draw sayısını, çevrimdışı klavye etkileşimini, kaydedilmiş 32×32 PNG'nin yeniden decode edilmesini, Source PNG/kaydının değişmediğini, yeniden açılışı ve boş AI Job listesini doğruladı; sahte sağlayıcı çalıştırılmadı.

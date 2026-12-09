@@ -61,6 +61,7 @@ export const pixelGridErrorSchema = z.enum([
   "INVALID_GRID",
   "PROCESSING_LIMIT",
   "PALETTE_UNAVAILABLE",
+  "HD_UNSUPPORTED",
   "WRITE_FAILED",
 ]);
 export const pixelGridErrors = {
@@ -77,6 +78,9 @@ export const pixelGridErrors = {
   },
   PALETTE_UNAVAILABLE: {
     message: "The saved palette is unavailable. Choose another palette.",
+  },
+  HD_UNSUPPORTED: {
+    message: "HD artwork is not grid-corrected or scaled automatically.",
   },
   WRITE_FAILED: {
     message:

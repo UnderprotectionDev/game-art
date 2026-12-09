@@ -69,6 +69,7 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
       .fill("Offline lock");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
     await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     await expect(page.getByText("No saved palettes yet.")).toBeVisible();
     await page
       .getByRole("textbox", { name: "Palette name" })
@@ -82,6 +83,7 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, fixture);
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
     await expect(
       page.getByRole("img", { name: "Imported source preview" })

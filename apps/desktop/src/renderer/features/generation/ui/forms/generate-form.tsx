@@ -483,6 +483,12 @@ export function GenerateForm({
               )}
             </NativeSelect>
             <ProfileSummary selection={selection} readFailed={readFailed} />
+            {!savedProfile && !readFailed && (
+              <p className="text-caption text-workbench-muted-text">
+                Create a reusable profile in Art Direction. Off uses only this
+                job&apos;s settings.
+              </p>
+            )}
           </Field>
         )}
       </form.Field>

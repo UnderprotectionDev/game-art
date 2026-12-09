@@ -120,7 +120,17 @@ function SavedProfile({
   );
   return (
     <div className="space-y-3">
-      <p className="font-medium">{profile.name}</p>
+      <div className="border-workbench-divider border-b pb-3">
+        <p className="text-caption text-workbench-muted-text">
+          Saved Style Profile
+        </p>
+        <p className="text-subhead font-semibold wrap-break-word">
+          {profile.name}
+        </p>
+        <p className="text-caption text-workbench-muted-text">
+          Select this profile in Generate &amp; Jobs, or leave it Off.
+        </p>
+      </div>
       <p>{profile.artType === "pixelArt" ? "Pixel art" : "HD"}</p>
       <p className="break-words whitespace-pre-wrap">
         {profile.rules || "No written rules."}
@@ -221,7 +231,7 @@ function ProfileDraft({
     palettes.some((palette) => palette.id === selectedPalette);
   return (
     <form
-      className="flex flex-col gap-3"
+      className="@container flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (!save.isPending && referenceReady && paletteReady) {
@@ -229,9 +239,13 @@ function ProfileDraft({
         }
       }}
     >
-      <p className="text-caption text-workbench-muted-text">
-        No saved Style Profile yet.
-      </p>
+      <div className="space-y-1">
+        <h3 className="text-subhead font-semibold">Create a Style Profile</h3>
+        <p className="text-caption text-workbench-muted-text">
+          <span>No saved Style Profile yet.</span> Give your style a name and
+          describe how assets should look.
+        </p>
+      </div>
       <form.Field name="name">
         {(field) => (
           <Field>
@@ -240,6 +254,7 @@ function ProfileDraft({
             </FieldLabel>
             <Input
               id="style-profile-name"
+              placeholder="e.g. Alevli"
               value={field.state.value}
               disabled={save.isPending}
               onChange={(event) => {
@@ -256,6 +271,7 @@ function ProfileDraft({
             <FieldLabel htmlFor="style-profile-rules">Written rules</FieldLabel>
             <Textarea
               id="style-profile-rules"
+              placeholder="e.g. Warm outlines, strong silhouettes"
               value={field.state.value}
               disabled={save.isPending}
               onChange={(event) => {
@@ -266,65 +282,69 @@ function ProfileDraft({
           </Field>
         )}
       </form.Field>
-      <form.Field name="artType">
-        {(field) => (
-          <Field>
-            <FieldLabel htmlFor="style-profile-art-type">
-              Profile art type
-            </FieldLabel>
-            <NativeSelect
-              id="style-profile-art-type"
-              value={field.state.value}
-              disabled={save.isPending}
-              onChange={(event) => {
-                save.reset();
-                field.handleChange(
-                  event.target.value === "hd" ? "hd" : "pixelArt"
-                );
-              }}
-            >
-              <NativeSelectOption value="pixelArt">
-                Pixel art
-              </NativeSelectOption>
-              <NativeSelectOption value="hd">HD</NativeSelectOption>
-            </NativeSelect>
-          </Field>
-        )}
-      </form.Field>
-      <form.Field name="paletteId">
-        {(field) => {
-          const selected = palettes.find(
-            (palette) => palette.id === field.state.value
-          );
-          return (
+      <div className="grid min-w-0 gap-3 @sm:grid-cols-2">
+        <form.Field name="artType">
+          {(field) => (
             <Field>
-              <FieldLabel htmlFor="style-profile-palette">
-                Profile palette
+              <FieldLabel htmlFor="style-profile-art-type">
+                Profile art type
               </FieldLabel>
               <NativeSelect
-                id="style-profile-palette"
-                value={field.state.value ?? ""}
+                id="style-profile-art-type"
+                className="w-full"
+                value={field.state.value}
                 disabled={save.isPending}
                 onChange={(event) => {
                   save.reset();
-                  field.handleChange(event.target.value || null);
-                  if (!event.target.value) {
-                    form.setFieldValue("paletteLock", false);
-                  }
+                  field.handleChange(
+                    event.target.value === "hd" ? "hd" : "pixelArt"
+                  );
                 }}
               >
-                <NativeSelectOption value="">No palette</NativeSelectOption>
-                {palettes.map((palette) => (
-                  <NativeSelectOption key={palette.id} value={palette.id}>
-                    {palette.name}
-                  </NativeSelectOption>
-                ))}
+                <NativeSelectOption value="pixelArt">
+                  Pixel art
+                </NativeSelectOption>
+                <NativeSelectOption value="hd">HD</NativeSelectOption>
               </NativeSelect>
-              {selected && <ProfilePalette palette={selected} />}
             </Field>
-          );
-        }}
-      </form.Field>
+          )}
+        </form.Field>
+        <form.Field name="paletteId">
+          {(field) => {
+            const selected = palettes.find(
+              (palette) => palette.id === field.state.value
+            );
+            return (
+              <Field>
+                <FieldLabel htmlFor="style-profile-palette">
+                  Profile palette
+                </FieldLabel>
+                <NativeSelect
+                  id="style-profile-palette"
+                  className="w-full"
+                  value={field.state.value ?? ""}
+                  disabled={save.isPending}
+                  onChange={(event) => {
+                    save.reset();
+                    field.handleChange(event.target.value || null);
+                    if (!event.target.value) {
+                      form.setFieldValue("paletteLock", false);
+                    }
+                  }}
+                >
+                  <NativeSelectOption value="">No palette</NativeSelectOption>
+                  {palettes.map((palette) => (
+                    <NativeSelectOption key={palette.id} value={palette.id}>
+                      {palette.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                {selected && <ProfilePalette palette={selected} />}
+              </Field>
+            );
+          }}
+        </form.Field>
+      </div>
       <form.Field name="paletteLock">
         {(field) => (
           <Field orientation="horizontal">
@@ -449,13 +469,14 @@ export function SavedStyleProfile({
   const available =
     palettes.isFetchedAfterMount && palettes.isSuccess ? palettes.data : [];
   return (
-    <section aria-label="Style Profile">
+    <section aria-label="Style Profile" className="min-w-0">
       <Card>
         <CardHeader>
-          <CardTitle>Style Profile</CardTitle>
+          <CardTitle>
+            <h2>Style Profile</h2>
+          </CardTitle>
           <CardDescription>
-            Save optional project art direction for reuse. Saving does not start
-            a generation.
+            Reuse art direction in any generation job; saving is local.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">

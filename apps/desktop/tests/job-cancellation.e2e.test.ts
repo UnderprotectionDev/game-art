@@ -111,6 +111,9 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
     await expect(page.getByText("Project open")).toBeVisible();
+    await page
+      .getByRole("tab", { name: "Generate & Jobs", exact: true })
+      .click();
     await page.getByLabel("Prompt", { exact: true }).fill("Knight");
     await page.getByRole("button", { name: "Generate candidates" }).click();
     await expect(
@@ -130,6 +133,9 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     await page.getByRole("button", { name: "Close Project" }).click();
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Open Project" }).click();
+    await page
+      .getByRole("tab", { name: "Generate & Jobs", exact: true })
+      .click();
     await expect(
       page.getByText("Candidate available / turn incomplete", { exact: true })
     ).toBeVisible();
@@ -194,6 +200,9 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     }, folder);
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Open Project" }).click();
+    await page
+      .getByRole("tab", { name: "Generate & Jobs", exact: true })
+      .click();
     await expect(
       page.getByText("Candidate available / turn incomplete", { exact: true })
     ).toHaveCount(3);

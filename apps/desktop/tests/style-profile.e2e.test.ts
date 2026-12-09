@@ -73,6 +73,41 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    const libraryTab = page.getByRole("tab", { name: "Library", exact: true });
+    const artDirectionTab = page.getByRole("tab", {
+      name: "Art Direction",
+      exact: true,
+    });
+    const profileName = page.getByRole("textbox", {
+      name: "Style Profile name",
+    });
+    await expect(libraryTab).toHaveAttribute("aria-selected", "true");
+    await expect(profileName).toHaveCount(0);
+    await libraryTab.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(artDirectionTab).toHaveAttribute("aria-selected", "true");
+    await expect(profileName).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Create a Style Profile" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Generate candidates" })
+    ).toHaveCount(0);
+    await profileName.fill("Unsaved draft");
+    await libraryTab.click();
+    await artDirectionTab.click();
+    await expect(profileName).toHaveValue("Unsaved draft");
+    await page.setViewportSize({ width: 700, height: 660 });
+    await expect(profileName).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth
+          )
+      )
+      .toBe(true);
     await expect(page.getByText("No saved palettes yet.")).toBeVisible();
     await page
       .getByRole("textbox", { name: "Palette name" })
@@ -172,6 +207,7 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, moved);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     await expect(
       page
         .getByRole("region", { name: "Style Profile" })

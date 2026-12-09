@@ -32,4 +32,6 @@ Review sonrası `bun run verify` (115 Vitest, 25 report, 113 Rust testi, Clippy,
 
 **Son entegrasyon doğrulaması (9 Aralık 2026, macOS arm64):** Ürün kodu `4d6a711af3ac7d1dfbf91e8685e1c7d37fa26fb8` üzerinde entegrasyon dalında `bun run verify` (115 Vitest, 25 report, Rust workspace ve Clippy), `bun run package:smoke`, `bun run test:packaged` (14 geçti, 1 dev-only atlandı), `bun run test:electron` (15/15), `bun run knip`, yerel migration, job-recovery ve pixel-regression komutları ile `bun run workflow:lint` tekrar geçti. Her iki ticket'ın yerel kabul senaryosu aynı unsigned paket üzerinde doğrulandı. Standards ve Spec incelemelerindeki bulgular düzeltildi; gerçek AI çağrısı veya dağıtım yapılmadı. Sonraki commit yalnız doğrulama kaydını içerir.
 
+**UI iyileştirmesi (9 Aralık 2026):** Profil oluşturma ve Palette yönetimine Art Direction sekmesinden, iş başına Style Profile seçimi ve kayıtlı işlere Generate & Jobs sekmesinden ulaşılır. AI Connection ayrı görünür; profil ve iş ayarları sekme değiştirildiğinde mevcut form taslağında kalır. Core davranışı ve üretim sözleşmesi değişmedi. Aynı paketli Alevli/Off kabul senaryosu ve önceki iş, iptal ve bağlantı regresyonları yeni gezinme yoluyla tekrar geçti.
+
 [Phase Specification](../spec.md)

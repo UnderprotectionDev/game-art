@@ -126,6 +126,7 @@ test("compiled Electron round trip and worker recovery", async () => {
       "preserve me"
     );
 
+    await page.getByRole("tab", { name: "AI Connection", exact: true }).click();
     await expect(
       page.getByText("No ChatGPT session.", { exact: false })
     ).toBeVisible();

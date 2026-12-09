@@ -115,7 +115,9 @@ export function PngImport({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Imported candidates</CardTitle>
+        <CardTitle>
+          <h2>Imported candidates</h2>
+        </CardTitle>
         <CardDescription>
           Import a single PNG for local editing. The original file is not
           changed and no AI connection is required.

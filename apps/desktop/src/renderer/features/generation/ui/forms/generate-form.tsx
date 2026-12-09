@@ -25,6 +25,7 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import { isProfileReferenceApproved } from "../../../styles/ui/profile-reference";
 import {
   GenerationSettingsFields,
   pixelArtTargetSize,
@@ -111,23 +112,6 @@ function ReferencePreview({
   );
 }
 
-function profileReferenceMatches(
-  profile: StyleProfile | null,
-  records: Project["generationRecords"]
-) {
-  const reference = profile?.reference ?? null;
-  return (
-    reference === null ||
-    records.some(
-      ({ approvedRevision }) =>
-        approvedRevision?.revisionId === reference.revisionId &&
-        approvedRevision.assetId === reference.assetId &&
-        approvedRevision.sourceId === reference.sourceId &&
-        approvedRevision.sha256 === reference.sha256
-    )
-  );
-}
-
 function resolveSelection(
   input: Omit<StartJob, "requestId" | "projectId">,
   savedProfile: StyleProfile | null,
@@ -144,7 +128,9 @@ function resolveSelection(
   const palette = palettes.find((item) => item.id === paletteId);
   const revisionId =
     profile?.reference?.revisionId ?? input.referenceRevisionId;
-  const referenceMatches = profileReferenceMatches(profile, records);
+  const referenceMatches =
+    !profile?.reference ||
+    isProfileReferenceApproved(profile.reference, records);
   const profileUnavailable =
     input.styleProfileId !== undefined && profile === null;
   const paletteUnavailable = paletteId !== undefined && palette === undefined;

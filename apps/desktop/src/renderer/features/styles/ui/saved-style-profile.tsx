@@ -32,11 +32,13 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { isProfileReferenceApproved } from "./profile-reference";
 
 type Styles = Pick<
   CoreQueryUtils["styles"],
   "getStyleProfile" | "saveStyleProfile" | "listPalettes"
 >;
+
 type Jobs = Pick<CoreQueryUtils["jobs"], "referencePreview">;
 type Records = Project["generationRecords"];
 
@@ -104,14 +106,9 @@ function SavedProfile({
 }) {
   const palette = palettes.find((item) => item.id === profile.paletteId);
   const revisionId = profile.reference?.revisionId ?? null;
-  const expected = profile.reference;
-  const matches = generationRecords.some(
-    ({ approvedRevision }) =>
-      expected !== null &&
-      approvedRevision?.revisionId === expected.revisionId &&
-      approvedRevision.assetId === expected.assetId &&
-      approvedRevision.sourceId === expected.sourceId &&
-      approvedRevision.sha256 === expected.sha256
+  const matches = isProfileReferenceApproved(
+    profile.reference,
+    generationRecords
   );
   const preview = useReferencePreview(
     jobs,

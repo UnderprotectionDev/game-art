@@ -12,18 +12,36 @@ const core = loadCore(directory, logs);
 let selectedExecutable: string | undefined;
 let selectedProjectFolder: string | undefined;
 let shuttingDown = false;
-let selectedImport: { file: string; projectId: string } | undefined;
-let importSelectionVersion = 0;
-let selectedExport: { file: string; projectId: string } | undefined;
-let exportSelectionVersion = 0;
-function clearExportSelection() {
-  selectedExport = undefined;
-  exportSelectionVersion += 1;
+// Each action owns a separate single-use selection. Closing a project or
+// choosing again invalidates any in-flight lookup of the previous project.
+function createPngSelection() {
+  let selected: { file: string; projectId: string } | undefined;
+  let version = 0;
+  const clear = () => {
+    selected = undefined;
+    version += 1;
+  };
+  return {
+    clear,
+    consume() {
+      const value = selected;
+      clear();
+      return value;
+    },
+    async select(file: string) {
+      clear();
+      const selectingVersion = version;
+      const project = await core.currentProject();
+      if (project === null || selectingVersion !== version || shuttingDown) {
+        return false;
+      }
+      selected = { file, projectId: project.id };
+      return true;
+    },
+  };
 }
-function clearImportSelection() {
-  selectedImport = undefined;
-  importSelectionVersion += 1;
-}
+const importSelection = createPngSelection();
+const exportSelection = createPngSelection();
 const handler = new RPCHandler(
   createRouter(
     appVersion,
@@ -58,8 +76,8 @@ const handler = new RPCHandler(
           ? { Err: "FOLDER_REQUIRED" }
           : await core.openProject(selectedProjectFolder),
       close: async () => {
-        clearImportSelection();
-        clearExportSelection();
+        importSelection.clear();
+        exportSelection.clear();
         selectedProjectFolder = undefined;
         return await core.closeProject();
       },
@@ -87,8 +105,7 @@ const handler = new RPCHandler(
     },
     {
       async importPng(input) {
-        const selected = selectedImport;
-        clearImportSelection();
+        const selected = importSelection.consume();
         if (shuttingDown) {
           return { Err: "PROJECT_REQUIRED" };
         }
@@ -141,8 +158,7 @@ const handler = new RPCHandler(
     },
     {
       async inspectPng(input) {
-        const selected = selectedExport;
-        clearExportSelection();
+        const selected = exportSelection.consume();
         if (shuttingDown) {
           return { Err: "PROJECT_REQUIRED" };
         }
@@ -173,8 +189,8 @@ process.parentPort.on("message", (event) => {
   const message: unknown = event.data;
   if (message === "shutdown") {
     shuttingDown = true;
-    clearImportSelection();
-    clearExportSelection();
+    importSelection.clear();
+    exportSelection.clear();
     const [reply] = event.ports;
     void (async () => {
       try {
@@ -190,50 +206,16 @@ process.parentPort.on("message", (event) => {
   if (shuttingDown) {
     return;
   }
-  const file = selection(message, "import:select", "file");
-  if (file !== null) {
-    clearImportSelection();
-    const version = importSelectionVersion;
-    const [reply] = event.ports;
-    void (async () => {
-      try {
-        const project = await core.currentProject();
-        if (
-          project !== null &&
-          version === importSelectionVersion &&
-          !shuttingDown
-        ) {
-          selectedImport = { file, projectId: project.id };
-          reply?.postMessage(true, []);
-        } else {
-          reply?.postMessage(false, []);
-        }
-      } catch {
-        reply?.postMessage(false, []);
-      } finally {
-        reply?.close();
-      }
-    })();
-    return;
-  }
+  const importFile = selection(message, "import:select", "file");
   const exportFile = selection(message, "export:select", "file");
-  if (exportFile !== null) {
-    clearExportSelection();
-    const version = exportSelectionVersion;
+  const selectedFile = importFile ?? exportFile;
+  if (selectedFile !== null) {
+    const slot = importFile === null ? exportSelection : importSelection;
     const [reply] = event.ports;
     void (async () => {
       try {
-        const project = await core.currentProject();
-        if (
-          project !== null &&
-          version === exportSelectionVersion &&
-          !shuttingDown
-        ) {
-          selectedExport = { file: exportFile, projectId: project.id };
-          reply?.postMessage(true, []);
-        } else {
-          reply?.postMessage(false, []);
-        }
+        const accepted = await slot.select(selectedFile);
+        reply?.postMessage(accepted, []);
       } catch {
         reply?.postMessage(false, []);
       } finally {

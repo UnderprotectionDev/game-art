@@ -252,7 +252,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Project JSON remains v1; job-contract tests also exercise the v1 → v2 journal migration.
-      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract --test project_reopen --test job_contract --test png_import --test import_contract --test saved_palettes
+      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract --test project_reopen --test job_contract --test png_import --test import_contract --test saved_palettes --test style_profile
   job-recovery:
     needs: changes
     if: needs.changes.outputs.job-recovery == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true

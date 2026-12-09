@@ -8,9 +8,15 @@
 - [08.01 Save a Palette](../../08-palette-lock/tickets/01-save-a-palette.md) — projede kayıtlı palet.
 - [08.02 Apply Palette Lock](../../08-palette-lock/tickets/02-apply-palette-lock.md) — Alevli profilinde seçilen palet kilidi.
 
-**Status:** ready-for-agent
+**Status:** completed
 
-- [ ] Kurallar, palet seçimi ve referanslar bir adla saklanır.
-- [ ] “Alevli” profili 16 renklik kilitli palet ve pixel art sanat türüyle kaydedilir ve proje yeniden açıldığında seçilebilir.
+- [x] Kurallar, palet seçimi ve referanslar bir adla saklanır.
+- [x] “Alevli” profili 16 renklik kilitli palet ve pixel art sanat türüyle kaydedilir ve proje yeniden açıldığında seçilebilir.
+
+**Yerel doğrulama (9 Aralık 2026, macOS arm64):** Rust `styles`, açık Project kimliğiyle tek isteğe bağlı Style Profile oluşturur. Ad, yazılı kurallar, Art Type, isteğe bağlı kayıtlı Palette UUID'si, Palette Lock ve isteğe bağlı doğrulanmış onaylı Revision kimliği `style-profile.json` içinde v1 olarak atomik kaydedilir. Kaydetme manifesti, Palette veya özgün Revision'ı değiştirmez; ikinci profil oluşturma ve mevcut dosyanın üzerine yazma reddedilir. MVP'nin tek Reference yolu kullanılır. `styles.saveStyleProfile` / `styles.getStyleProfile` ortak oRPC/Zod, worker ve napi-rs AsyncTask üzerinden Rust sahibine ulaşır. Art Direction yüzeyinde TanStack Form taslağı, Query kalıcı profil/palet ve mevcut Reference önizlemesini yönetir; kayıt sonrası ve yeniden açılışta Alevli profili aynı kimlikle seçime hazır görünür. Üretim işinde seçim/kapama 09.02'nin kapsamındadır; profil kaydı AI çağrısı yapmaz. [Yerel kayıt sınırı](../../../../tech-stack.md#yerel-veri-ve-arka-plan-işleri).
+
+Rust entegrasyon testleri (3/3) isimli kilitli 16 renkli Palette, pixel art, kurallar ve SHA-256 ile sabitlenmiş Reference'ı klasör taşınıp yeniden açıldığında kurtardı; yanlış proje/palet/referans, boş ad, paletsiz kilit, ikinci kayıt isteği ve mevcut kullanıcı dosyasının korunması sınandı. TS/Rust ortak sözleşme fixture'ı, renderer çevrimdışı klavye ile kaydetme ve yeniden okuma, hata halinde taslağın korunması ve iptal doğrulandı. Unsigned paketlenmiş Electron'da yalnız native klasör seçicisi taklit edilerek Alevli, 16 renkli Ember 16, Palette Lock ve onaylı Revision gerçek core ile kaydedildi; klasör taşınıp renderer yeniden yüklenince aynı profil, 16 renk, kurallar, sanat türü ve Reference önizlemesi tekrar görünür oldu. Manifest, Palette, profil, Revision PNG ve Generation Record byte'ları korunmuştu; Axe ihlali ve sağlayıcı çağrısı yoktu.
+
+`bun run verify` (112 Vitest, 25 report, Rust workspace ve Clippy), `bun run package:smoke`, `bun run test:packaged` (13 geçti, 1 dev-only atlandı), `bun run knip` (mevcut yapılandırma önerileri), yerel migrations ve `bun run workflow:lint` geçti. Mevcut Palette Lock paket testi, yeni Profile Palette Lock kontrolünden ayrılması için tam erişilebilir adla seçimi sınar. Fiziksel native seçici, Windows, hosted CI ve imzalı dağıtım doğrulanmadı; gerçek AI çağrısı yapılmadı.
 
 [Phase Specification](../spec.md)

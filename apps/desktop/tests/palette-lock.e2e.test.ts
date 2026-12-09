@@ -105,7 +105,10 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     const select = page.getByRole("combobox", { name: "Palette for lock" });
-    const checkbox = page.getByRole("checkbox", { name: "Palette Lock" });
+    const checkbox = page.getByRole("checkbox", {
+      name: "Palette Lock",
+      exact: true,
+    });
     const apply = page.getByRole("button", { name: "Apply palette settings" });
     await expect(select).toBeVisible();
     await checkbox.press("Space");

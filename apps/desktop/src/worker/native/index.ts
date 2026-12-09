@@ -6,6 +6,8 @@ import {
   paletteLockResultSchema,
   paletteLockListResultSchema,
   savePaletteResultSchema,
+  saveStyleProfileResultSchema,
+  getStyleProfileResultSchema,
   listPalettesResultSchema,
   codexLoginStatusSchema,
   jobResultSchema,
@@ -21,6 +23,8 @@ import type {
   StartJob,
   ApplyPaletteLockInput,
   SavePaletteInput,
+  SaveStyleProfileInput,
+  GetStyleProfileInput,
   ListPalettesInput,
   ProjectAssetsInput,
   ImportedSourceInput,
@@ -94,6 +98,8 @@ export const loadCore = (directory: string, logs: string) => {
       "listPaletteLockResults",
       "paletteLockPreview",
       "savePalette",
+      "saveStyleProfile",
+      "getStyleProfile",
       "listPalettes",
       "listImports",
       "importedSourcePreview",
@@ -134,6 +140,8 @@ export const loadCore = (directory: string, logs: string) => {
     listPaletteLockResults,
     paletteLockPreview,
     savePalette,
+    saveStyleProfile,
+    getStyleProfile,
     listPalettes,
     listImports,
     importedSourcePreview,
@@ -162,6 +170,16 @@ export const loadCore = (directory: string, logs: string) => {
     },
     async paletteLockPreview(input: ImportedSourceInput) {
       return pngDataUrl(await paletteLockPreview(JSON.stringify(input)));
+    },
+    async saveStyleProfile(input: SaveStyleProfileInput) {
+      return saveStyleProfileResultSchema.parse(
+        decode(await saveStyleProfile(JSON.stringify(input)))
+      );
+    },
+    async getStyleProfile(input: GetStyleProfileInput) {
+      return getStyleProfileResultSchema.parse(
+        decode(await getStyleProfile(JSON.stringify(input)))
+      );
     },
     async savePalette(input: SavePaletteInput) {
       return savePaletteResultSchema.parse(

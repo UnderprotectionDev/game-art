@@ -16,6 +16,7 @@ import { PaletteLock } from "./features/editor/ui/palette-lock";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import { SavedPalettes } from "./features/styles/ui/saved-palettes";
+import { SavedStyleProfile } from "./features/styles/ui/saved-style-profile";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -61,6 +62,12 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
       {openProject && (
         <div key={openProject.id} className="min-w-0 space-y-4">
           <SavedPalettes styles={orpc.styles} projectId={openProject.id} />
+          <SavedStyleProfile
+            styles={orpc.styles}
+            jobs={orpc.jobs}
+            projectId={openProject.id}
+            generationRecords={openProject.generationRecords}
+          />
           <PngImport
             assets={orpc.assets}
             projectId={openProject.id}

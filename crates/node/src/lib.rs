@@ -567,6 +567,48 @@ pub fn list_palettes(input: String) -> Result<AsyncTask<ListPalettes>> {
     Ok(AsyncTask::new(ListPalettes(input)))
 }
 
+use gameartcraft_core::styles::{
+    GetStyleProfileInput, SaveStyleProfileInput, StyleProfile, StyleProfileError,
+};
+
+pub struct SaveStyleProfile(SaveStyleProfileInput);
+impl Task for SaveStyleProfile {
+    type Output = std::result::Result<StyleProfile, StyleProfileError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| styles::save_style_profile(projects, self.0.clone()))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Style Profile result encoding failed"))
+    }
+}
+#[napi]
+pub fn save_style_profile(input: String) -> Result<AsyncTask<SaveStyleProfile>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Style Profile input"))?;
+    Ok(AsyncTask::new(SaveStyleProfile(input)))
+}
+
+pub struct GetStyleProfile(GetStyleProfileInput);
+impl Task for GetStyleProfile {
+    type Output = std::result::Result<Option<StyleProfile>, StyleProfileError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| styles::get_style_profile(projects, self.0))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Style Profile result encoding failed"))
+    }
+}
+#[napi]
+pub fn get_style_profile(input: String) -> Result<AsyncTask<GetStyleProfile>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Style Profile input"))?;
+    Ok(AsyncTask::new(GetStyleProfile(input)))
+}
+
 use gameartcraft_core::editing::{
     self, ApplyPaletteLockInput, PaletteLockError, PaletteLockResult,
 };

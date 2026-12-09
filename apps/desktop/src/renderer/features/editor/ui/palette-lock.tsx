@@ -80,7 +80,7 @@ export function PaletteLock({
   candidate,
 }: {
   editing: Editing;
-  styles: CoreQueryUtils["styles"];
+  styles: Pick<CoreQueryUtils["styles"], "listPalettes">;
   projectId: string;
   candidate: Candidate;
 }) {

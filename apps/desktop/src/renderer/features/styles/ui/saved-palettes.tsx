@@ -54,7 +54,7 @@ export function SavedPalettes({
   styles,
   projectId,
 }: {
-  styles: CoreQueryUtils["styles"];
+  styles: Pick<CoreQueryUtils["styles"], "listPalettes" | "savePalette">;
   projectId: string;
 }) {
   const queries = useQueryClient();

@@ -4,7 +4,7 @@ import { z } from "zod";
 export const createProjectInputSchema = z.strictObject({
   name: z.string().trim().min(1),
 });
-const approvedRevisionSchema = z.strictObject({
+export const approvedRevisionSchema = z.strictObject({
   assetId: z.uuid(),
   revisionId: z.uuid(),
   sourceId: z.uuid(),

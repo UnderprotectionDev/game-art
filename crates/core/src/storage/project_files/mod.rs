@@ -1,3 +1,6 @@
+mod style_profile;
+pub(crate) use style_profile::{get_style_profile, save_style_profile};
+
 mod palettes;
 mod records;
 pub(crate) use palettes::{list_palettes, save_palette};

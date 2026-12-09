@@ -45,6 +45,10 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[6]["importedSourcePreview"]>(),
     },
     {
+      saveStyleProfile:
+        vi.fn<Parameters<typeof createRouter>[7]["saveStyleProfile"]>(),
+      getStyleProfile:
+        vi.fn<Parameters<typeof createRouter>[7]["getStyleProfile"]>(),
       savePalette: vi.fn<Parameters<typeof createRouter>[7]["savePalette"]>(),
       listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
     },

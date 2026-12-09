@@ -4,10 +4,11 @@ import { z } from "zod";
 import { candidateSchema } from "../assets/candidate";
 import { usageLimitSchema } from "./usage-limit";
 
+export const artTypeSchema = z.enum(["pixelArt", "hd"]);
 const targetDimension = z.number().int().positive().max(4_294_967_295);
 export const generationSettingsSchema = z
   .strictObject({
-    artType: z.enum(["pixelArt", "hd"]),
+    artType: artTypeSchema,
     targetSize: z
       .strictObject({ width: targetDimension, height: targetDimension })
       .nullable(),

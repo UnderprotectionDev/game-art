@@ -20,4 +20,6 @@ Red-green Rust testleri 320×96 Source ve Palette Lock sonucu, 320×320 scale so
 
 **Entegrasyon doğrulaması (9 Aralık 2026, macOS arm64, `309d0f3a4156c29288f5d6492b07bc8e8303e192`):** Standards incelemesinde iki tekrar eden PNG seçim akışı ortaklaştırıldı, Import ve Export seçimleri ayrı kaldı. Spec incelemesi kapsam içi kod eksikliği bulmadı. Birleşik sürümde `bun run verify`, `bun run knip`, `bun run package:smoke`, `bun run test:packaged` (16 geçti, 1 dev-only atlandı), `bun run test:electron` (17/17), actionlint ve çevrimdışı zizmor geçti. Retina veya fiziksel ekran değişimi bu koşularla kapatılmadı.
 
+**Tech Stack inceleme düzeltmesi (9 Aralık 2026):** Ortak viewer konumu `structure.md` ve `pixel-regression` yol filtresine eklendi; editöre özgü TanStack Form taslağı editörde kaldı. Strict Mode yeniden bağlanma sonrasında tek pointer hareketinin bir kez işlendiği ve grid phase değerinin doğru güncellendiği Vitest ile doğrulandı. Fiziksel kabul maddeleri açık.
+
 [Phase Specification](../spec.md)

@@ -1,5 +1,5 @@
 import { pixelGridSchema } from "@gameartcraft/contracts";
-import type { ApplyPixelGridInput, PixelGrid } from "@gameartcraft/contracts";
+import type { PixelGrid } from "@gameartcraft/contracts";
 
 /** Only the grid measurement the canvas overlay shares with the inputs; the
  * remaining apply fields are TanStack Form drafts. */
@@ -9,26 +9,6 @@ export interface GridSettings {
   pitchY: string;
   phaseX: string;
   phaseY: string;
-}
-
-export interface GridDraft {
-  width: string;
-  height: string;
-  fit: ApplyPixelGridInput["fit"];
-  paletteId: string;
-  alphaThreshold: string;
-}
-
-export function initialGridDraft(
-  target: ApplyPixelGridInput["targetSize"] | undefined
-): GridDraft {
-  return {
-    width: String(target?.width ?? 32),
-    height: String(target?.height ?? 32),
-    fit: "pad",
-    paletteId: "",
-    alphaThreshold: "",
-  };
 }
 
 export function initialGridSettings(estimate: PixelGrid | null): GridSettings {

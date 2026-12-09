@@ -27,13 +27,12 @@ import { useId } from "react";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import {
   gridIsValid,
-  initialGridDraft,
   initialGridSettings,
   manualGrid,
   numericValue,
-} from "../store/grid-settings";
-import type { GridDraft, GridSettings } from "../store/grid-settings";
-import { ImageViewer } from "./image-viewer";
+} from "../../image-viewer/store/grid-settings";
+import type { GridSettings } from "../../image-viewer/store/grid-settings";
+import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 import { IntegerScaleControls } from "./integer-scale";
 
 type Editing = Pick<
@@ -53,6 +52,24 @@ interface Props {
   projectId: string;
   candidate: Candidate;
   initialTarget?: ApplyPixelGridInput["targetSize"];
+}
+
+interface GridDraft {
+  width: string;
+  height: string;
+  fit: ApplyPixelGridInput["fit"];
+  paletteId: string;
+  alphaThreshold: string;
+}
+
+function initialGridDraft(target: Props["initialTarget"]): GridDraft {
+  return {
+    width: String(target?.width ?? 32),
+    height: String(target?.height ?? 32),
+    fit: "pad",
+    paletteId: "",
+    alphaThreshold: "",
+  };
 }
 
 function message(error: unknown, fallback: string) {

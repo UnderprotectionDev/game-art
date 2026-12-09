@@ -14,7 +14,7 @@ import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { ImageViewer } from "../../editor/ui/image-viewer";
+import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 
 export function ExportInspection({
   exports,

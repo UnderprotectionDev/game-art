@@ -17,7 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { ImageViewer } from "./image-viewer";
+import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 
 type Editing = Pick<
   CoreQueryUtils["editing"],

@@ -45,6 +45,7 @@ jobs:
               - 'crates/**'
               - 'Cargo.*'
               - 'apps/desktop/src/renderer/features/editor/**'
+              - 'apps/desktop/src/renderer/features/image-viewer/**'
               - 'apps/desktop/tests/pixel-grid*.test.*'
               - 'apps/desktop/tests/export-inspection*.test.*'
               - 'apps/desktop/src/renderer/features/exports/**'

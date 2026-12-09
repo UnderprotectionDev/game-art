@@ -103,6 +103,36 @@ fn inspection_contract_matches_shared_examples() {
 }
 
 #[test]
+fn prepared_inspection_does_not_run_after_project_close() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Inspection").unwrap();
+    let input = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let path = root.path().join("delivery.png");
+    fs::write(&path, include_bytes!("fixtures/export-inspection/32.png")).unwrap();
+
+    let inspection = exports::prepare_png_inspection(&projects, input).unwrap();
+    projects.close();
+    assert_eq!(
+        inspection.run(&path).unwrap_err(),
+        ExportInspectionError::ProjectRequired
+    );
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        exports::inspect_png(&projects, input, &path)
+            .unwrap()
+            .dimensions
+            .width,
+        32
+    );
+    assert!(!folder.join("assets").exists());
+}
+
+#[test]
 fn inspection_rejects_files_outside_the_existing_decode_budgets() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");

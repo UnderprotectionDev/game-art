@@ -13,8 +13,8 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { numericValue } from "../store/grid-settings";
-import { ImageViewer } from "./image-viewer";
+import { numericValue } from "../../image-viewer/store/grid-settings";
+import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 
 type Editing = Pick<
   CoreQueryUtils["editing"],

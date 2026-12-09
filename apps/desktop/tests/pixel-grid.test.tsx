@@ -12,7 +12,13 @@ import {
   QueryClientProvider,
   onlineManager,
 } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -249,6 +255,34 @@ describe("pixel grid editor", () => {
         name: "Target width",
       }).value
     ).toBe("32");
+  });
+
+  it("processes a grid pointer movement once after Strict Mode reattachment", async () => {
+    const { user } = setupGridEditor();
+    const open = screen.getByRole("button", { name: "Correct pixel grid" });
+    await user.click(open);
+    await screen.findByRole("img", { name: "Source grid overlay" });
+    await user.click(screen.getByRole("button", { name: "Close grid editor" }));
+    await user.click(open);
+    const canvas = await screen.findByRole<HTMLCanvasElement>("img", {
+      name: "Source grid overlay",
+    });
+    await user.click(screen.getByRole("checkbox", { name: "Manual grid" }));
+    // jsdom does not perform layout or pointer capture.
+    const capture = vi.fn<(pointerId: number) => void>();
+    Object.defineProperty(canvas, "setPointerCapture", { value: capture });
+    const bounds = vi
+      .spyOn(canvas, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 100, 100));
+    fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 10, clientY: 10 });
+    expect(capture).toHaveBeenCalledExactlyOnceWith(1);
+    fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 23, clientY: 10 });
+    expect(bounds).toHaveBeenCalledOnce();
+    expect(
+      screen.getByRole<HTMLInputElement>("spinbutton", { name: "Grid phase X" })
+        .value
+    ).toBe("0.25");
+    fireEvent.pointerUp(canvas, { pointerId: 1 });
   });
 
   it("does not offer 1:1 for a preview whose decoded dimensions differ from the Source", async () => {

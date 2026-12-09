@@ -4,6 +4,11 @@ import type { Store } from "@tanstack/store";
 import { gridIsValid, manualGrid } from "../store/grid-settings";
 import type { GridSettings } from "../store/grid-settings";
 
+/** Widest Fit presentation, in CSS pixels. */
+const fitMaxCssWidth = 256;
+/** Longest magnified backing-store edge; 1:1 is never capped by it. */
+const maxRasterEdge = 2048;
+
 export type Zoom = "fit" | 1 | 2 | 4 | 8;
 export interface ViewSettings {
   zoom: Zoom;
@@ -59,7 +64,10 @@ export function connectImageCanvas(
     }
     const { zoom } = view.get();
     const availableWidth = canvas.parentElement?.clientWidth ?? 0;
-    const fitWidth = availableWidth > 0 ? Math.min(256, availableWidth) : 256;
+    const fitWidth =
+      availableWidth > 0
+        ? Math.min(fitMaxCssWidth, availableWidth)
+        : fitMaxCssWidth;
     const shownScale =
       zoom === "fit"
         ? (fitWidth * dpr) / Math.max(source.width, source.height)
@@ -73,7 +81,7 @@ export function connectImageCanvas(
             zoom,
             Math.max(
               1,
-              Math.floor(2048 / Math.max(source.width, source.height))
+              Math.floor(maxRasterEdge / Math.max(source.width, source.height))
             )
           );
     const width = Math.max(1, Math.round(source.width * scale));

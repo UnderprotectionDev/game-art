@@ -863,7 +863,10 @@ impl Task for InspectExportPng {
     type JsValue = NativeInspectedPng;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| exports::inspect_png(projects, self.input, &self.path))
+        Ok(
+            with_projects(|projects| exports::prepare_png_inspection(projects, self.input))?
+                .and_then(|inspection| inspection.run(&self.path)),
+        )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         let result = serde_json::to_string(&output.as_ref().map(|file| file.dimensions))

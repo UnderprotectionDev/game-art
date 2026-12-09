@@ -62,6 +62,10 @@
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       ├── components/
 │   │   │   │   │   │       └── forms/
+│   │   │   │   │   ├── image-viewer/
+│   │   │   │   │   │   ├── canvas/
+│   │   │   │   │   │   ├── store/
+│   │   │   │   │   │   └── ui/
 │   │   │   │   │   ├── jobs/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/

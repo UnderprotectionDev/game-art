@@ -6,7 +6,7 @@
 
 - [10.01 Correct the Pixel Grid](01-correct-the-pixel-grid.md) — hedef grid’e oturtulmuş pikseller.
 
-**Status:** implemented — export verification deferred to PNG export
+**Status:** completed — local scale acceptance verified; export verification deferred to PNG export
 
 - [x] 32×32 sprite 64×64'e büyütüldüğünde her kaynak piksel aynı renk ve saydamlıkta 2×2 blok olur.
 - [x] 32×32 temizlenmiş sprite 64×64'e çıkarılır ve tekrar açılan PNG'de her kaynak pikselin aynı RGBA değerli 2×2 blok olduğu doğrulanır; grid ve ölçek işlemleri AI isteği oluşturmaz.
@@ -17,5 +17,7 @@
 - RTL ve gizli paketlenmiş Electron: çevrimdışı klavye etkileşimi, geçersiz çarpan, hata/tekrar, doğru Candidate kimliği, 64×64 doğrulanmış sonuç ve yeniden açılış; disk PNG'sinin Canvas decode'unda 4096 eşleşen görüntü pikseli. Canvas premultiply eder; ham RGBA kanalları için Rust PNG decode kanıtı kullanılır. Sahte sağlayıcı çalıştırılmadı ve AI Job listesi boş kaldı.
 - Düzeltme turu: `integer_scale` artık 4/4 entegrasyon testi içerir. Tech Stack kapsamındaki 32 vakalık sınırlı `proptest` rastgele RGBA8 değerleri, 1–8 piksel W/H ve 2–5 tam sayı çarpanlarıyla public import → grid Apply → scale Apply → PNG yeniden decode yolunda her bloğun renk/alfa eşitliğini kontrol eder; ayrı literal RGBA16 testi korunur. Scale preview aynı doğrulanmış PNG’yi ikinci kez decode etmez.
 - **Açık (sonraki faz):** PNG Export hazır olduğunda teslim edilen PNG'nin yeniden decode edilip blokların aynı biçimde doğrulanması. Bu dilimde gerçek AI çağrısı veya dağıtım yapılmadı.
+
+**Nihai entegrasyon doğrulaması (9 Aralık 2026, macOS arm64, `ff0d1d5` ürün kodu):** `bun run verify` (146 Vitest, 25 rapor testi, Rust workspace ve Clippy), `bun run knip`, `bun run workflow:lint`, yerel `pixel-regression` kapsamı (12 grid, 4 integer scale, 4 palette lock, 6 reference generation), `bun run package:smoke`, gizli `bun run test:packaged` (15 geçti, 1 dev-only atlandı) ve gizli `bun run test:electron` (16/16) geçti. Hosted CI veya imzalı dağıtım yapılmadı. Ticket kutuları yalnız yerel doğrulanan davranışlar için kapalıdır.
 
 [Phase Specification](../spec.md)

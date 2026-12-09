@@ -34,4 +34,6 @@ Review sonrası `bun run verify` (115 Vitest, 25 report, 113 Rust testi, Clippy,
 
 **UI iyileştirmesi (9 Aralık 2026):** Profil oluşturma ve Palette yönetimine Art Direction sekmesinden, iş başına Style Profile seçimi ve kayıtlı işlere Generate & Jobs sekmesinden ulaşılır. AI Connection ayrı görünür; profil ve iş ayarları sekme değiştirildiğinde mevcut form taslağında kalır. Core davranışı ve üretim sözleşmesi değişmedi. Aynı paketli Alevli/Off kabul senaryosu ve önceki iş, iptal ve bağlantı regresyonları yeni gezinme yoluyla tekrar geçti.
 
+**Manuel kabul (9 Aralık 2026, macOS arm64, paketli `dbed5a0`):** Computer Use ile aynı ayrı fixture Project'te Alevli/Styled knight (Pixel art, bir aday) ve Off/Forest guardian (HD, bir aday) işleri test sağlayıcısıyla başlatıldı; ikisi de 1/1 başarılı, yalnız ilk işte Palette Lock verified. İki iş yeniden açılışta ayrı göründü; Off varsayılanı korundu. Çakışan bağımsız Revision seçildiğinde Choose one Reference uyarısı ve devre dışı Generate doğrulandı; No reference sonrası profil referansı ve etkin düğme geri geldi. Test sağlayıcısının iki gerçek wire isteğinde ilkinde kurallar, palet ve tek localImage, ikincide hiçbiri yoktu. Kilitli PNG'nin bütün görünür RGB'leri 16 renk kümesine üye, alfa değişmez; Off PNG özgün Source ile byte-eşit. Gerçek kota kullanılmadı.
+
 [Phase Specification](../spec.md)

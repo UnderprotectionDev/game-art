@@ -25,6 +25,7 @@ import { createRoot } from "react-dom/client";
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { PngImport } from "./features/candidates/ui/png-import";
 import { PaletteLock } from "./features/editor/ui/palette-lock";
+import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import { SavedPalettes } from "./features/styles/ui/saved-palettes";
@@ -131,12 +132,20 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
               projectId={openProject.id}
               choosePng={chooseImportPng}
               renderCandidateTools={(candidate) => (
-                <PaletteLock
-                  editing={orpc.editing}
-                  styles={orpc.styles}
-                  projectId={openProject.id}
-                  candidate={candidate}
-                />
+                <>
+                  <PixelGridEditor
+                    editing={orpc.editing}
+                    styles={orpc.styles}
+                    projectId={openProject.id}
+                    candidate={candidate}
+                  />
+                  <PaletteLock
+                    editing={orpc.editing}
+                    styles={orpc.styles}
+                    projectId={openProject.id}
+                    candidate={candidate}
+                  />
+                </>
               )}
             />
           </section>
@@ -174,6 +183,15 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
               styles={orpc.styles}
               projectId={openProject.id}
               generationRecords={openProject.generationRecords}
+              renderCandidateTools={(candidate, target) => (
+                <PixelGridEditor
+                  editing={orpc.editing}
+                  styles={orpc.styles}
+                  projectId={openProject.id}
+                  candidate={candidate}
+                  initialTarget={target}
+                />
+              )}
               diagnosis={
                 diagnosis.isError ? undefined : (diagnosis.data ?? undefined)
               }

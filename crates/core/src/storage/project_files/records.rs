@@ -1,13 +1,17 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
     assets::{Candidate, ImportError},
-    editing::{PALETTE_LOCK_VERSION, PaletteLockRecipe, PaletteLockResult},
+    editing::{
+        GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
+        PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
+    },
     generation::{ResolvedReference, RevisionReference, TargetSize},
     jobs::{
         ArtDirection, AttemptRequest, GenerationAttempt, JobError, ObservedInputImage, Preparation,
         StartJob, TerminalOutcome,
     },
     projects::{GenerationRecordEntry, Project, ProjectError},
+    styles::Palette,
 };
 use image::{DynamicImage, ImageDecoder, Limits, codecs::png::PngDecoder};
 use serde::{Deserialize, Serialize};
@@ -221,9 +225,9 @@ fn project_file(folder: &Path, relative: &Path) -> Result<PathBuf, ProjectError>
 // Recovery validates one PNG at a time. Bound encoded input, decoder
 // allocations, dimensions and the expanded output independently.
 pub(crate) const MAX_PNG_BYTES: u64 = 128 * 1024 * 1024;
-const MAX_PNG_DIMENSION: u32 = 16_384;
+pub(crate) const MAX_PNG_DIMENSION: u32 = 16_384;
 pub(crate) const MAX_PNG_OUTPUT_BYTES: u64 = 128 * 1024 * 1024;
-const MAX_PNG_DECODER_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_PNG_DECODER_BYTES: u64 = 64 * 1024 * 1024;
 
 fn read_png(
     folder: &Path,
@@ -319,7 +323,39 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
                 && (recipe.palette.is_some() || record.source_sha256 == record.sha256)
         })
     });
-    if !valid_kind
+    let grid_valid = record.local.as_ref().is_none_or(|local| {
+        if !PixelGridRecipe::is_operation(local) {
+            return true;
+        }
+        PixelGridRecipe::from_record(local).is_some_and(|recipe| {
+            record.lineage == [recipe.input_result_id]
+                && recipe.input_result_id != record.result_id
+                && record.source_path != record.image_path
+                && record.target_size == Some(recipe.target_size)
+                && (record.width, record.height)
+                    == (recipe.target_size.width, recipe.target_size.height)
+        })
+    });
+    let scale_valid = record.local.as_ref().is_none_or(|local| {
+        if !IntegerScaleRecipe::is_operation(local) {
+            return true;
+        }
+        IntegerScaleRecipe::from_record(local).is_some_and(|recipe| {
+            record.lineage == [recipe.input_result_id]
+                && recipe.input_result_id != record.result_id
+                && record.source_path != record.image_path
+                && recipe.target_size() == record.target_size
+                && record.target_size
+                    == Some(TargetSize {
+                        width: record.width,
+                        height: record.height,
+                    })
+                && record.has_alpha
+        })
+    });
+    if !scale_valid
+        || !valid_kind
+        || !grid_valid
         || !palette_lock_valid
         || record.result_id.is_nil()
         || record.source_id.is_nil()
@@ -381,10 +417,19 @@ fn read_record_cancellable(
 ) -> Result<GenerationRecord, ProjectError> {
     let record = read_record_metadata(folder, path)?;
     validate_palette_lock_lineage(folder, &record)?;
+    validate_grid_lineage(folder, &record)?;
+    validate_scale_lineage(folder, &record)?;
     let palette = record
         .generation
         .as_ref()
-        .and_then(AiGeneration::locked_palette);
+        .and_then(AiGeneration::locked_palette)
+        .or_else(|| {
+            record
+                .local
+                .as_ref()
+                .and_then(PixelGridRecipe::from_record)
+                .and_then(|recipe| recipe.palette)
+        });
     read_png(
         folder,
         &record.image_path,
@@ -664,6 +709,38 @@ pub(crate) fn publish_local_result(
     bytes: &[u8],
     local: LocalGeneration,
 ) -> Result<Candidate, ProjectError> {
+    publish_derived_result(
+        folder,
+        &GridSource::from(source.clone()),
+        source.result_id,
+        bytes,
+        local,
+        None,
+    )
+}
+
+pub(crate) fn publish_grid_result(
+    folder: &Path,
+    input: &Candidate,
+    source: &GridSource,
+    bytes: &[u8],
+    local: LocalGeneration,
+    target: TargetSize,
+) -> Result<Candidate, ProjectError> {
+    if input.source_id != source.source_id {
+        return Err(ProjectError::RecordInvalid);
+    }
+    publish_derived_result(folder, source, input.result_id, bytes, local, Some(target))
+}
+
+fn publish_derived_result(
+    folder: &Path,
+    source: &GridSource,
+    input_result_id: Uuid,
+    bytes: &[u8],
+    local: LocalGeneration,
+    target_size: Option<TargetSize>,
+) -> Result<Candidate, ProjectError> {
     let expected_hash = png_hash(bytes);
     let id = Uuid::new_v4();
     publish_result(
@@ -686,19 +763,311 @@ pub(crate) fn publish_local_result(
                 asset_id: None,
                 revision_id: None,
                 linked_sources: vec![],
-                lineage: vec![source.result_id],
+                lineage: vec![input_result_id],
                 image_path: candidate.image_path.clone(),
                 sha256: candidate.sha256.clone(),
                 width: candidate.width,
                 height: candidate.height,
                 has_alpha: candidate.has_alpha,
-                target_size: None,
+                target_size,
                 kind: RecordKind::Local,
                 generation: None,
                 local: Some(local),
             })
         },
     )
+}
+
+/// Resolve an imported or generated Candidate's immutable Source, including
+/// the raw PNG retained when generated palette preparation created a result.
+fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectError> {
+    let record = record_by_id(folder, id)?;
+    if !matches!(record.kind, RecordKind::Import | RecordKind::Ai)
+        || record
+            .generation
+            .as_ref()
+            .is_some_and(|ai| ai.preparation == Some(Preparation::Pending))
+        || (matches!(record.kind, RecordKind::Import)
+            && (record.source_path != record.image_path || record.source_sha256 != record.sha256))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(record)
+}
+
+/// HD artwork is never grid-corrected, palette-forced or scaled automatically.
+pub(crate) fn grid_source_is_hd(folder: &Path, id: Uuid) -> Result<bool, ProjectError> {
+    Ok(grid_input_record(folder, id)?
+        .generation
+        .is_some_and(|ai| ai.requested_settings.get("artType") == Some(&serde_json::json!("hd"))))
+}
+
+pub(crate) fn grid_source_bytes(
+    folder: &Path,
+    id: Uuid,
+) -> Result<(Candidate, GridSource, Vec<u8>, Option<Palette>), ProjectError> {
+    let record = grid_input_record(folder, id)?;
+    let (source, bytes) = grid_source_for_record(folder, &record)?;
+    let palette = record
+        .generation
+        .as_ref()
+        .and_then(AiGeneration::locked_palette);
+    Ok((candidate_for_record(&record), source, bytes, palette))
+}
+
+fn grid_source_for_record(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<(GridSource, Vec<u8>), ProjectError> {
+    let bytes = read_bounded(&project_file(folder, &record.source_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    let decoder = bounded_png_decoder(&bytes)?;
+    let (width, height) = decoder.dimensions();
+    let has_alpha = decoder.color_type().has_alpha();
+    if png_hash(&bytes) != record.source_sha256
+        || (record.source_path == record.image_path
+            && (record.sha256 != record.source_sha256
+                || (width, height, has_alpha) != (record.width, record.height, record.has_alpha)))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let source = GridSource {
+        source_id: record.source_id,
+        image_path: record.source_path.clone(),
+        sha256: record.source_sha256.clone(),
+        width,
+        height,
+        has_alpha,
+    };
+    Ok((source, bytes))
+}
+
+fn validate_grid_lineage(folder: &Path, record: &GenerationRecord) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| PixelGridRecipe::is_operation(local))
+    else {
+        return Ok(());
+    };
+    let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    validated_grid_source(folder, record, &settings)?;
+    Ok(())
+}
+
+fn validated_grid_source(
+    folder: &Path,
+    record: &GenerationRecord,
+    settings: &PixelGridRecipe,
+) -> Result<GridSource, ProjectError> {
+    let input = grid_input_record(folder, settings.input_result_id)?;
+    if input.source_id != record.source_id
+        || input.source_path != record.source_path
+        || input.source_sha256 != record.source_sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let (source, _) = grid_source_for_record(folder, &input)?;
+    if !settings.valid_for(source.width, source.height) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(source)
+}
+
+pub(crate) fn list_grid_results(folder: &Path) -> Result<Vec<PixelGridResult>, ProjectError> {
+    let mut results = Vec::new();
+    for (path, kind) in record_entries(folder)? {
+        if !kind.is_file() {
+            continue;
+        }
+        let Ok(record) = read_record_metadata(folder, &path) else {
+            continue;
+        };
+        let Some(local) = record
+            .local
+            .as_ref()
+            .filter(|local| PixelGridRecipe::is_operation(local))
+        else {
+            continue;
+        };
+        if record.asset_id.is_some() {
+            continue;
+        }
+        let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+        validate_grid_lineage(folder, &record)?;
+        results.push(PixelGridResult {
+            candidate: candidate_for_record(&record),
+            settings,
+        });
+    }
+    results.sort_by(|a, b| a.candidate.record_path.cmp(&b.candidate.record_path));
+    Ok(results)
+}
+
+pub(crate) fn grid_result_preview(folder: &Path, result_id: Uuid) -> Result<Vec<u8>, ProjectError> {
+    let (_, image) = read_corrected_candidate(folder, result_id)?;
+    encode_preview(image)
+}
+
+// A scale operation must consume the corrected Candidate rather than the
+// original Source. Both remain immutable and lineage retains both identities.
+fn local_record_by_id(
+    folder: &Path,
+    id: Uuid,
+    matches_operation: fn(&LocalGeneration) -> bool,
+) -> Result<GenerationRecord, ProjectError> {
+    let record = record_by_id(folder, id)?;
+    if record.asset_id.is_some() || !record.local.as_ref().is_some_and(matches_operation) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(record)
+}
+
+fn record_by_id(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectError> {
+    let mut found = None;
+    for (path, kind) in record_entries(folder)? {
+        if !kind.is_file() {
+            continue;
+        }
+        let Ok(record) = read_record_metadata(folder, &path) else {
+            continue;
+        };
+        if record.result_id == id {
+            if found.is_some() {
+                return Err(ProjectError::RecordInvalid);
+            }
+            found = Some(record);
+        }
+    }
+    found.ok_or(ProjectError::RecordInvalid)
+}
+
+fn candidate_for_record(record: &GenerationRecord) -> Candidate {
+    Candidate {
+        result_id: record.result_id,
+        source_id: record.source_id,
+        record_path: record.image_path.with_extension("generation.json"),
+        image_path: record.image_path.clone(),
+        sha256: record.sha256.clone(),
+        width: record.width,
+        height: record.height,
+        has_alpha: record.has_alpha,
+    }
+}
+
+pub(crate) fn read_corrected_candidate(
+    folder: &Path,
+    id: Uuid,
+) -> Result<(Candidate, DynamicImage), ProjectError> {
+    let record = local_record_by_id(folder, id, PixelGridRecipe::is_operation)?;
+    let settings =
+        PixelGridRecipe::from_record(record.local.as_ref().ok_or(ProjectError::RecordInvalid)?)
+            .ok_or(ProjectError::RecordInvalid)?;
+    validated_grid_source(folder, &record, &settings)?;
+    let candidate = candidate_for_record(&record);
+    let image_path = project_file(folder, &candidate.image_path)?;
+    let bytes = read_bounded(&image_path, MAX_PNG_BYTES).map_err(record_error)?;
+    let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
+        .map_err(record_error)?;
+    if let Some(palette) = &settings.palette {
+        crate::editing::verify_membership(
+            &image,
+            palette,
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .map_err(record_error)?;
+    }
+    Ok((candidate, image))
+}
+
+pub(crate) fn publish_scaled_result(
+    folder: &Path,
+    input: &Candidate,
+    bytes: &[u8],
+    local: LocalGeneration,
+    target: TargetSize,
+) -> Result<Candidate, ProjectError> {
+    let record = local_record_by_id(folder, input.result_id, PixelGridRecipe::is_operation)?;
+    let grid =
+        PixelGridRecipe::from_record(record.local.as_ref().ok_or(ProjectError::RecordInvalid)?)
+            .ok_or(ProjectError::RecordInvalid)?;
+    let source = validated_grid_source(folder, &record, &grid)?;
+    if candidate_for_record(&record) != *input
+        || source.source_id != input.source_id
+        || record.source_path != source.image_path
+        || record.source_sha256 != source.sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    publish_derived_result(folder, &source, input.result_id, bytes, local, Some(target))
+}
+
+fn validate_scale_lineage(folder: &Path, record: &GenerationRecord) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| IntegerScaleRecipe::is_operation(local))
+    else {
+        return Ok(());
+    };
+    let settings = IntegerScaleRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    let input = local_record_by_id(
+        folder,
+        settings.input_result_id,
+        PixelGridRecipe::is_operation,
+    )?;
+    validate_grid_lineage(folder, &input)?;
+    if input.source_id != record.source_id
+        || input.source_path != record.source_path
+        || input.source_sha256 != record.source_sha256
+        || (input.width, input.height) != (settings.input_size.width, settings.input_size.height)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(())
+}
+
+pub(crate) fn list_scale_results(
+    folder: &Path,
+    id: Uuid,
+) -> Result<Vec<IntegerScaleResult>, ProjectError> {
+    let mut results = Vec::new();
+    for (path, kind) in record_entries(folder)? {
+        if !kind.is_file() {
+            continue;
+        }
+        let Ok(record) = read_record_metadata(folder, &path) else {
+            continue;
+        };
+        let Some(settings) = record
+            .local
+            .as_ref()
+            .and_then(IntegerScaleRecipe::from_record)
+        else {
+            continue;
+        };
+        if record.asset_id.is_some() || settings.input_result_id != id {
+            continue;
+        }
+        validate_scale_lineage(folder, &record)?;
+        results.push(IntegerScaleResult {
+            candidate: candidate_for_record(&record),
+            settings,
+        });
+    }
+    results.sort_by(|a, b| a.candidate.record_path.cmp(&b.candidate.record_path));
+    Ok(results)
+}
+
+pub(crate) fn scale_result_preview(folder: &Path, id: Uuid) -> Result<Vec<u8>, ProjectError> {
+    let record = local_record_by_id(folder, id, IntegerScaleRecipe::is_operation)?;
+    let candidate = candidate_for_record(&record);
+    validate_scale_lineage(folder, &record)?;
+    let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
+        .map_err(record_error)?;
+    encode_preview(image)
 }
 
 fn palette_lock_result(record: GenerationRecord) -> Option<PaletteLockResult> {

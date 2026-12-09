@@ -6,7 +6,9 @@ import {
   codexLoginStatusSchema,
 } from "./ai-connection/codex";
 import { assetsContract } from "./assets/import-png";
+import { integerScaleContract } from "./editing/integer-scale";
 import { editingContract } from "./editing/palette-lock";
+import { pixelGridContract } from "./editing/pixel-grid";
 import { jobsContract } from "./jobs/job";
 import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
@@ -124,6 +126,39 @@ export type {
   PaletteLockResult,
 } from "./editing/palette-lock";
 
+export {
+  applyPixelGridInputSchema,
+  pixelGridErrorSchema,
+  pixelGridErrors,
+  pixelGridInspectionResultSchema,
+  pixelGridResultSchema,
+  pixelGridSchema,
+  pixelGridListResultSchema,
+} from "./editing/pixel-grid";
+export type {
+  ApplyPixelGridInput,
+  PixelGrid,
+  PixelGridInspection,
+  PixelGridResult,
+  PixelGridInspectionResult,
+  ApplyPixelGridResult,
+  PixelGridListResult,
+} from "./editing/pixel-grid";
+
+export {
+  applyIntegerScaleInputSchema,
+  integerScaleErrorSchema,
+  integerScaleErrors,
+  integerScaleResultSchema,
+  integerScaleListResultSchema,
+} from "./editing/integer-scale";
+export type {
+  ApplyIntegerScaleInput,
+  ApplyIntegerScaleResult,
+  IntegerScaleResult,
+  IntegerScaleListResult,
+} from "./editing/integer-scale";
+
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
   coreVersion: z.string().min(1),
@@ -136,7 +171,11 @@ export const contract = {
   projects: projectsContract,
   assets: assetsContract,
   styles: { ...stylesContract, ...styleProfileContract },
-  editing: editingContract,
+  editing: {
+    ...editingContract,
+    ...pixelGridContract,
+    ...integerScaleContract,
+  },
   jobs: jobsContract,
   codex: {
     diagnose: oc.output(codexDiagnosisSchema),

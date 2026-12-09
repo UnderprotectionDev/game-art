@@ -672,3 +672,176 @@ pub fn palette_lock_preview(input: String) -> Result<AsyncTask<PaletteLockPrevie
         .map_err(|_| Error::from_reason("Invalid palette lock preview input"))?;
     Ok(AsyncTask::new(PaletteLockPreview(input)))
 }
+
+use gameartcraft_core::editing::{
+    ApplyPixelGridInput, GridInspection, PixelGridError, PixelGridResult,
+};
+
+pub struct InspectPixelGrid(ImportedSourceInput);
+impl Task for InspectPixelGrid {
+    type Output = std::result::Result<GridInspection, PixelGridError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_grid_source(projects, self.0))?
+                .and_then(editing::GridSourceOperation::inspect),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Grid inspection encoding failed"))
+    }
+}
+#[napi]
+pub fn inspect_pixel_grid(input: String) -> Result<AsyncTask<InspectPixelGrid>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid grid inspection input"))?;
+    Ok(AsyncTask::new(InspectPixelGrid(input)))
+}
+
+pub struct ApplyPixelGrid(ApplyPixelGridInput);
+impl Task for ApplyPixelGrid {
+    type Output = std::result::Result<PixelGridResult, PixelGridError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_pixel_grid(projects, self.0))?
+                .and_then(editing::PixelGridOperation::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Grid result encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_pixel_grid(input: String) -> Result<AsyncTask<ApplyPixelGrid>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid grid correction input"))?;
+    Ok(AsyncTask::new(ApplyPixelGrid(input)))
+}
+
+pub struct ListPixelGridResults(ProjectAssetsInput);
+impl Task for ListPixelGridResults {
+    type Output = std::result::Result<Vec<PixelGridResult>, PixelGridError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_grid_list(projects, self.0))?
+                .and_then(editing::GridListOperation::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("Grid list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_pixel_grid_results(input: String) -> Result<AsyncTask<ListPixelGridResults>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid grid list input"))?;
+    Ok(AsyncTask::new(ListPixelGridResults(input)))
+}
+
+pub struct PixelGridPreview(ImportedSourceInput, bool);
+impl Task for PixelGridPreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        if self.1 {
+            Ok(
+                with_projects(|projects| editing::prepare_grid_source(projects, self.0))?
+                    .and_then(editing::GridSourceOperation::preview)
+                    .ok(),
+            )
+        } else {
+            Ok(
+                with_projects(|projects| editing::prepare_grid_result_preview(projects, self.0))?
+                    .and_then(editing::GridResultPreview::run)
+                    .ok(),
+            )
+        }
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn grid_source_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid grid source preview input"))?;
+    Ok(AsyncTask::new(PixelGridPreview(input, true)))
+}
+#[napi]
+pub fn pixel_grid_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid grid result preview input"))?;
+    Ok(AsyncTask::new(PixelGridPreview(input, false)))
+}
+
+use gameartcraft_core::editing::{ApplyIntegerScaleInput, IntegerScaleError, IntegerScaleResult};
+
+pub struct ApplyIntegerScale(ApplyIntegerScaleInput);
+impl Task for ApplyIntegerScale {
+    type Output = std::result::Result<IntegerScaleResult, IntegerScaleError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_integer_scale(projects, self.0))?
+                .and_then(editing::IntegerScaleOperation::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Integer scale encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_integer_scale(input: String) -> Result<AsyncTask<ApplyIntegerScale>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid integer scale input"))?;
+    Ok(AsyncTask::new(ApplyIntegerScale(input)))
+}
+
+pub struct ListIntegerScaleResults(ImportedSourceInput);
+impl Task for ListIntegerScaleResults {
+    type Output = std::result::Result<Vec<IntegerScaleResult>, IntegerScaleError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_integer_scale_preview(projects, self.0))?
+                .and_then(editing::IntegerScaleRead::list),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Integer scale list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_integer_scale_results(input: String) -> Result<AsyncTask<ListIntegerScaleResults>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid integer scale list input"))?;
+    Ok(AsyncTask::new(ListIntegerScaleResults(input)))
+}
+
+pub struct IntegerScalePreview(ImportedSourceInput);
+impl Task for IntegerScalePreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_integer_scale_preview(projects, self.0))?
+                .and_then(editing::IntegerScaleRead::run)
+                .ok(),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn integer_scale_preview(input: String) -> Result<AsyncTask<IntegerScalePreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid integer scale preview input"))?;
+    Ok(AsyncTask::new(IntegerScalePreview(input)))
+}

@@ -1,3 +1,9 @@
+mod integer_scale;
+pub use integer_scale::*;
+
+mod pixel_grid;
+pub use pixel_grid::*;
+
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
     projects::{OwnedProject, Project, Projects},

@@ -4,6 +4,11 @@ import path from "node:path";
 import {
   codexDiagnosisSchema,
   paletteLockResultSchema,
+  pixelGridInspectionResultSchema,
+  pixelGridResultSchema,
+  integerScaleResultSchema,
+  integerScaleListResultSchema,
+  pixelGridListResultSchema,
   paletteLockListResultSchema,
   savePaletteResultSchema,
   saveStyleProfileResultSchema,
@@ -22,6 +27,8 @@ import {
 import type {
   StartJob,
   ApplyPaletteLockInput,
+  ApplyPixelGridInput,
+  ApplyIntegerScaleInput,
   SavePaletteInput,
   SaveStyleProfileInput,
   GetStyleProfileInput,
@@ -95,6 +102,15 @@ export const loadCore = (directory: string, logs: string) => {
       "listGenerationJobs",
       "importPng",
       "applyPaletteLock",
+      "inspectPixelGrid",
+      "gridSourcePreview",
+      "applyPixelGrid",
+      "listPixelGridResults",
+      "pixelGridPreview",
+      "applyIntegerScale",
+      "listIntegerScaleResults",
+      "integerScalePreview",
+
       "listPaletteLockResults",
       "paletteLockPreview",
       "savePalette",
@@ -137,6 +153,15 @@ export const loadCore = (directory: string, logs: string) => {
     cancelCodexLogin,
     importPng,
     applyPaletteLock,
+    inspectPixelGrid,
+    gridSourcePreview,
+    applyPixelGrid,
+    listPixelGridResults,
+    pixelGridPreview,
+    applyIntegerScale,
+    listIntegerScaleResults,
+    integerScalePreview,
+
     listPaletteLockResults,
     paletteLockPreview,
     savePalette,
@@ -158,6 +183,40 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async inspectPixelGrid(input: ImportedSourceInput) {
+      return pixelGridInspectionResultSchema.parse(
+        decode(await inspectPixelGrid(JSON.stringify(input)))
+      );
+    },
+    async gridSourcePreview(input: ImportedSourceInput) {
+      return pngDataUrl(await gridSourcePreview(JSON.stringify(input)));
+    },
+    async applyPixelGrid(input: ApplyPixelGridInput) {
+      return pixelGridResultSchema.parse(
+        decode(await applyPixelGrid(JSON.stringify(input)))
+      );
+    },
+    async listPixelGridResults(input: ProjectAssetsInput) {
+      return pixelGridListResultSchema.parse(
+        decode(await listPixelGridResults(JSON.stringify(input)))
+      );
+    },
+    async applyIntegerScale(input: ApplyIntegerScaleInput) {
+      return integerScaleResultSchema.parse(
+        decode(await applyIntegerScale(JSON.stringify(input)))
+      );
+    },
+    async listIntegerScaleResults(input: ImportedSourceInput) {
+      return integerScaleListResultSchema.parse(
+        decode(await listIntegerScaleResults(JSON.stringify(input)))
+      );
+    },
+    async integerScalePreview(input: ImportedSourceInput) {
+      return pngDataUrl(await integerScalePreview(JSON.stringify(input)));
+    },
+    async pixelGridPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await pixelGridPreview(JSON.stringify(input)));
+    },
     async applyPaletteLock(input: ApplyPaletteLockInput) {
       return paletteLockResultSchema.parse(
         decode(await applyPaletteLock(JSON.stringify(input)))

@@ -1,5 +1,6 @@
 import { jobErrors } from "@gameartcraft/contracts";
 import type {
+  ApplyPixelGridInput,
   CodexDiagnosis,
   GenerationJob,
   Project,
@@ -15,6 +16,7 @@ import {
 } from "@gameartcraft/ui/components/card";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { GenerationCapabilities } from "../../generation/ui/components/generation-capabilities";
@@ -26,6 +28,10 @@ import { UsageLimitNotice } from "./usage-limit-notice";
 type Slot = GenerationJob["slots"][number];
 type Candidate = NonNullable<Slot["attempts"][number]["candidate"]>;
 type JobsQueryUtils = CoreQueryUtils["jobs"];
+type RenderCandidateTools = (
+  candidate: Candidate,
+  target: ApplyPixelGridInput["targetSize"] | undefined
+) => ReactNode;
 const labels: Record<Slot["status"], string> = {
   waiting: "Waiting",
   running: "Running",
@@ -159,11 +165,13 @@ function JobDetail({
   jobs,
   projectId,
   canGenerate,
+  renderCandidateTools,
 }: {
   job: GenerationJob;
   jobs: JobsQueryUtils;
   projectId: string;
   canGenerate: boolean;
+  renderCandidateTools?: RenderCandidateTools;
 }) {
   return (
     <article className="border-workbench-divider space-y-4 border-t pt-4">
@@ -259,6 +267,14 @@ function JobDetail({
                       preparation={recorded.preparation}
                     />
                   )}
+                  {recorded.candidate &&
+                    recorded.terminal &&
+                    recorded.preparation !== "pending" &&
+                    job.request.settings?.artType !== "hd" &&
+                    renderCandidateTools?.(
+                      recorded.candidate,
+                      job.request.settings?.targetSize ?? undefined
+                    )}
                 </div>
               ))}
               {slot.retryEligible && attempt && (
@@ -291,12 +307,14 @@ export function JobQueue({
   projectId,
   diagnosis,
   generationRecords = emptyGenerationRecords,
+  renderCandidateTools,
 }: {
   jobs: JobsQueryUtils;
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
   generationRecords?: Project["generationRecords"];
+  renderCandidateTools?: RenderCandidateTools;
 }) {
   const availability = generationAvailability(diagnosis);
   const canGenerate =
@@ -380,6 +398,7 @@ export function JobQueue({
               jobs={jobs}
               projectId={projectId}
               canGenerate={generationAllowed}
+              renderCandidateTools={renderCandidateTools}
             />
           ))}
         </CardContent>

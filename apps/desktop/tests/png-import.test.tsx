@@ -21,8 +21,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import examples from "../../../packages/contracts/tests/fixtures/png-import.json";
 import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
 
-type Client = ContractRouterClient<typeof contract>;
-type Assets = Client["assets"];
+type Assets = ContractRouterClient<typeof contract>["assets"];
 const file = "/Downloads/fern.png";
 const preview = "data:image/png;base64,aW1hZ2U=";
 function setup(initial: Candidate[] = []) {
@@ -40,30 +39,16 @@ function setup(initial: Candidate[] = []) {
   const importedSourcePreview = vi
     .fn<Assets["importedSourcePreview"]>()
     .mockResolvedValue(preview);
-  const utils = createTanstackQueryUtils({
-    assets: { importPng, listImports, importedSourcePreview },
-    styles: {
-      savePalette: vi.fn<Client["styles"]["savePalette"]>(),
-      listPalettes: vi
-        .fn<Client["styles"]["listPalettes"]>()
-        .mockResolvedValue([]),
-    },
-    editing: {
-      applyPaletteLock: vi.fn<Client["editing"]["applyPaletteLock"]>(),
-      listPaletteLockResults: vi
-        .fn<Client["editing"]["listPaletteLockResults"]>()
-        .mockResolvedValue([]),
-      paletteLockPreview: vi.fn<Client["editing"]["paletteLockPreview"]>(),
-    },
-  });
   const queryClient = new QueryClient();
   const renderFeature = () =>
     render(
       <QueryClientProvider client={queryClient}>
         <PngImport
-          assets={utils.assets}
-          styles={utils.styles}
-          editing={utils.editing}
+          assets={
+            createTanstackQueryUtils({
+              assets: { importPng, listImports, importedSourcePreview },
+            }).assets
+          }
           projectId={examples.input.projectId}
           choosePng={choose}
         />

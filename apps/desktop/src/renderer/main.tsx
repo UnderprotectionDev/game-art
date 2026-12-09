@@ -12,6 +12,7 @@ import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { PngImport } from "./features/candidates/ui/png-import";
+import { PaletteLock } from "./features/editor/ui/palette-lock";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import { SavedPalettes } from "./features/styles/ui/saved-palettes";
@@ -38,6 +39,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
       refetchInterval: 500,
     })
   );
+  const openProject = project.data;
   return (
     <div
       className={
@@ -56,20 +58,26 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
           chooseExecutable={chooseCodexExecutable}
         />
       </aside>
-      {project.data && (
-        <div key={project.data.id} className="min-w-0 space-y-4">
-          <SavedPalettes styles={orpc.styles} projectId={project.data.id} />
+      {openProject && (
+        <div key={openProject.id} className="min-w-0 space-y-4">
+          <SavedPalettes styles={orpc.styles} projectId={openProject.id} />
           <PngImport
             assets={orpc.assets}
-            editing={orpc.editing}
-            styles={orpc.styles}
-            projectId={project.data.id}
+            projectId={openProject.id}
             choosePng={chooseImportPng}
+            renderCandidateTools={(candidate) => (
+              <PaletteLock
+                editing={orpc.editing}
+                styles={orpc.styles}
+                projectId={openProject.id}
+                candidate={candidate}
+              />
+            )}
           />
           <JobQueue
             jobs={orpc.jobs}
-            projectId={project.data.id}
-            generationRecords={project.data.generationRecords}
+            projectId={openProject.id}
+            generationRecords={openProject.generationRecords}
             diagnosis={
               diagnosis.isError ? undefined : (diagnosis.data ?? undefined)
             }

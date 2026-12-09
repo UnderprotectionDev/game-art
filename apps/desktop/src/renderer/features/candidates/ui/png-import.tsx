@@ -12,9 +12,9 @@ import {
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { PaletteLock } from "../../editor/ui/palette-lock";
 
 type AssetsQueryUtils = CoreQueryUtils["assets"];
 
@@ -29,14 +29,12 @@ function ImportedCandidate({
   assets,
   projectId,
   candidate,
-  editing,
-  styles,
+  tools,
 }: {
   assets: AssetsQueryUtils;
   projectId: string;
   candidate: Candidate;
-  editing: CoreQueryUtils["editing"];
-  styles: CoreQueryUtils["styles"];
+  tools?: ReactNode;
 }) {
   // Reopening the same Project must not show cached results before a new core
   // read, so every read below renders only once fetched after mount.
@@ -72,12 +70,7 @@ function ImportedCandidate({
           <dd className="font-mono break-all">{candidate.imagePath}</dd>
         </dl>
       </figcaption>
-      <PaletteLock
-        editing={editing}
-        styles={styles}
-        projectId={projectId}
-        candidate={candidate}
-      />
+      {tools}
     </figure>
   );
 }
@@ -86,14 +79,12 @@ export function PngImport({
   assets,
   projectId,
   choosePng,
-  styles,
-  editing,
+  renderCandidateTools,
 }: {
   assets: AssetsQueryUtils;
   projectId: string;
   choosePng: () => Promise<string | null>;
-  styles: CoreQueryUtils["styles"];
-  editing: CoreQueryUtils["editing"];
+  renderCandidateTools?: (candidate: Candidate) => ReactNode;
 }) {
   const queries = useQueryClient();
   const input = { projectId };
@@ -198,8 +189,7 @@ export function PngImport({
                   assets={assets}
                   projectId={projectId}
                   candidate={candidate}
-                  styles={styles}
-                  editing={editing}
+                  tools={renderCandidateTools?.(candidate)}
                 />
               ))}
             </div>

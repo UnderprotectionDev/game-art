@@ -11,13 +11,13 @@ import {
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
+import { Swatches } from "@gameartcraft/ui/components/swatches";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { Swatches } from "../../styles/ui/components/swatches";
 
 type Editing = CoreQueryUtils["editing"];
 

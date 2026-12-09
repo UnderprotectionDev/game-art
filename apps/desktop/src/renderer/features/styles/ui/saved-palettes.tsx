@@ -17,6 +17,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
+import { Swatches } from "@gameartcraft/ui/components/swatches";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
@@ -24,7 +25,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { Swatches } from "./components/swatches";
 
 function parseColors(text: string) {
   return text.split(/[\s,]+/u).filter(Boolean);

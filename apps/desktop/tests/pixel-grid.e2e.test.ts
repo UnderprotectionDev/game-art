@@ -124,7 +124,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
       String(initiallyDrawn + 1)
     );
     await phase.press("ArrowUp");
-    await expect(phase).toHaveValue("1");
+    await expect(phase).toHaveValue("0.25");
     await expect(canvas).toHaveAttribute(
       "data-draws",
       String(initiallyDrawn + 2)

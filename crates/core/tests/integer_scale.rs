@@ -190,10 +190,10 @@ fn rectangular_grid_enlarges_transparent_and_partial_alpha_pixels_and_rejects_co
                 height: 2,
             },
             manual_grid: Some(PixelGrid {
-                pitch_x: 1,
-                pitch_y: 1,
-                phase_x: 0,
-                phase_y: 0,
+                pitch_x: 1.0,
+                pitch_y: 1.0,
+                phase_x: 0.0,
+                phase_y: 0.0,
             }),
             fit: GridFit::Pad,
             palette_id: None,
@@ -231,4 +231,55 @@ fn rectangular_grid_enlarges_transparent_and_partial_alpha_pixels_and_rejects_co
         editing::apply_integer_scale(&projects, input),
         Err(IntegerScaleError::ProjectRequired)
     );
+}
+
+use proptest::prelude::*;
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 32,
+        failure_persistence: Some(Box::new(proptest::test_runner::FileFailurePersistence::WithSource("proptest-regressions"))),
+        ..ProptestConfig::default()
+    })]
+    #[test]
+    fn local_grid_and_scale_preserve_decoded_rgba_blocks(
+        (width, height, pixels) in (1_u32..9, 1_u32..9).prop_flat_map(|(w, h)| {
+            (Just(w), Just(h), prop::collection::vec(any::<[u8; 4]>(), (w * h) as usize))
+        }),
+        factor in 2_u32..6,
+    ) {
+        use gameartcraft_core::editing::{ApplyIntegerScaleInput, PixelGrid};
+        use image::{Rgba, RgbaImage};
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("art");
+        fs::create_dir(&folder).unwrap();
+        let external = root.path().join("source.png");
+        RgbaImage::from_fn(width, height, |x, y| Rgba(pixels[(y * width + x) as usize]))
+            .save(&external).unwrap();
+        let mut projects = Projects::default();
+        let project = projects.create(&folder, "Scale property").unwrap();
+        let source = assets::import_png(&projects, ProjectAssetsInput { project_id: project.id }, &external).unwrap();
+        let corrected = editing::apply_pixel_grid(&projects, ApplyPixelGridInput {
+            project_id: project.id, result_id: source.result_id,
+            target_size: TargetSize { width, height },
+            manual_grid: Some(PixelGrid { pitch_x: 1.0, pitch_y: 1.0, phase_x: 0.0, phase_y: 0.0 }),
+            fit: GridFit::Pad, palette_id: None, alpha_threshold: None,
+        }).unwrap();
+        let grid = image::open(folder.join(&corrected.candidate.image_path)).unwrap().into_rgba8();
+        prop_assert_eq!(grid.dimensions(), (width, height));
+        let scaled = editing::apply_integer_scale(&projects, ApplyIntegerScaleInput {
+            project_id: project.id, result_id: corrected.candidate.result_id, factor
+        }).unwrap();
+        let expanded = image::open(folder.join(&scaled.candidate.image_path)).unwrap().into_rgba8();
+        prop_assert_eq!(expanded.dimensions(), (width * factor, height * factor));
+        for (x, y, pixel) in grid.enumerate_pixels() {
+            let expected = pixels[(y * width + x) as usize];
+            prop_assert_eq!(pixel.0, if expected[3] == 0 { [0; 4] } else { expected });
+            for dy in 0..factor {
+                for dx in 0..factor {
+                    prop_assert_eq!(expanded.get_pixel(x * factor + dx, y * factor + dy), pixel);
+                }
+            }
+        }
+    }
 }

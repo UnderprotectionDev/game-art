@@ -132,6 +132,7 @@ export {
   pixelGridErrors,
   pixelGridInspectionResultSchema,
   pixelGridResultSchema,
+  pixelGridSchema,
   pixelGridListResultSchema,
 } from "./editing/pixel-grid";
 export type {

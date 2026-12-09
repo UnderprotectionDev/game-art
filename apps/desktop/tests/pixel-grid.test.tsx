@@ -147,13 +147,12 @@ describe("pixel grid editor", () => {
     // draw in the Strict Mode reattached canvas.
     const pitch = screen.getByRole("spinbutton", { name: "Grid pitch X" });
     await user.clear(pitch);
-    await user.type(pitch, "2");
+    await user.type(pitch, "1.75");
     for (const draw of callbacks.values()) {
       draw(0);
     }
     callbacks.clear();
     expect(draws).toHaveBeenCalledTimes(2);
-    await user.click(screen.getByRole("checkbox", { name: "Manual grid" }));
     const apply = await screen.findByRole("button", {
       name: "Apply grid correction",
     });
@@ -162,6 +161,14 @@ describe("pixel grid editor", () => {
     await screen.findByText(
       "Could not save the grid correction. Check storage and permissions."
     );
+    expect(applyPixelGrid).toHaveBeenCalledWith(
+      {
+        ...examples.input,
+        manualGrid: { pitchX: 1.75, pitchY: 1, phaseX: 0, phaseY: 0 },
+      },
+      expect.anything()
+    );
+    await user.click(screen.getByRole("checkbox", { name: "Manual grid" }));
     apply.focus();
     await user.keyboard("{Enter}");
     await screen.findByText("Result 32 × 32 px");

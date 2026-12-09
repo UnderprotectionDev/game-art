@@ -55,5 +55,11 @@
     "PROCESSING_LIMIT",
     "PALETTE_UNAVAILABLE",
     "WRITE_FAILED"
-  ]
+  ],
+  "fractionalGrid": {
+    "pitchX": 1.75,
+    "pitchY": 1.5,
+    "phaseX": 0.25,
+    "phaseY": 0.75
+  }
 }

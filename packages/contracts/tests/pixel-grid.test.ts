@@ -26,6 +26,35 @@ describe("local pixel grid contract", () => {
     });
   });
 
+  it("roundtrips fractional pitch and phase through all grid contracts", () => {
+    const input = { ...examples.input, manualGrid: examples.fractionalGrid };
+    const inspection = {
+      ...examples.inspection,
+      detectedGrid: examples.fractionalGrid,
+    };
+    const result = {
+      ...examples.result,
+      settings: {
+        ...examples.result.settings,
+        manualGrid: examples.fractionalGrid,
+        detectedGrid: examples.fractionalGrid,
+      },
+    };
+    expect(applyPixelGridInputSchema.parse(input)).toStrictEqual(input);
+    expect(
+      pixelGridInspectionResultSchema.parse({ Ok: inspection })
+    ).toStrictEqual({ Ok: inspection });
+    expect(pixelGridResultSchema.parse({ Ok: result })).toStrictEqual({
+      Ok: result,
+    });
+    expect(
+      applyPixelGridInputSchema.safeParse({
+        ...input,
+        manualGrid: { ...examples.fractionalGrid, pitchX: 1.1 },
+      }).success
+    ).toBeFalsy();
+  });
+
   it.each(examples.errors)("preserves error %s", (code) => {
     expect(pixelGridResultSchema.parse({ Err: code })).toStrictEqual({
       Err: code,

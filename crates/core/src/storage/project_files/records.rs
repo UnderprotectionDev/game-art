@@ -2,8 +2,8 @@ use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
     assets::{Candidate, ImportError},
     editing::{
-        IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION, PaletteLockRecipe,
-        PaletteLockResult, PixelGridRecipe, PixelGridResult,
+        GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
+        PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
     },
     generation::{ResolvedReference, RevisionReference, TargetSize},
     jobs::{
@@ -709,22 +709,33 @@ pub(crate) fn publish_local_result(
     bytes: &[u8],
     local: LocalGeneration,
 ) -> Result<Candidate, ProjectError> {
-    publish_target_result(folder, source, bytes, local, None)
+    publish_derived_result(
+        folder,
+        &GridSource::from(source.clone()),
+        source.result_id,
+        bytes,
+        local,
+        None,
+    )
 }
 
-pub(crate) fn publish_target_result(
+pub(crate) fn publish_grid_result(
     folder: &Path,
-    source: &Candidate,
+    input: &Candidate,
+    source: &GridSource,
     bytes: &[u8],
     local: LocalGeneration,
-    target_size: Option<TargetSize>,
+    target: TargetSize,
 ) -> Result<Candidate, ProjectError> {
-    publish_derived_result(folder, source, source.result_id, bytes, local, target_size)
+    if input.source_id != source.source_id {
+        return Err(ProjectError::RecordInvalid);
+    }
+    publish_derived_result(folder, source, input.result_id, bytes, local, Some(target))
 }
 
 fn publish_derived_result(
     folder: &Path,
-    source: &Candidate,
+    source: &GridSource,
     input_result_id: Uuid,
     bytes: &[u8],
     local: LocalGeneration,
@@ -770,38 +781,37 @@ fn publish_derived_result(
 /// Resolve an imported or generated Candidate's immutable Source, including
 /// the raw PNG retained when generated palette preparation created a result.
 fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectError> {
-    let mut found = None;
-    for (path, kind) in record_entries(folder)? {
-        if !kind.is_file() {
-            continue;
-        }
-        let Ok(record) = read_record_metadata(folder, &path) else {
-            continue;
-        };
-        if record.result_id == id {
-            if found.is_some()
-                || !matches!(record.kind, RecordKind::Import | RecordKind::Ai)
-                || record
-                    .generation
-                    .as_ref()
-                    .is_some_and(|ai| ai.preparation == Some(Preparation::Pending))
-                || (matches!(record.kind, RecordKind::Import)
-                    && (record.source_path != record.image_path
-                        || record.source_sha256 != record.sha256))
-            {
-                return Err(ProjectError::RecordInvalid);
-            }
-            found = Some(record);
-        }
+    let record = record_by_id(folder, id)?;
+    if !matches!(record.kind, RecordKind::Import | RecordKind::Ai)
+        || record
+            .generation
+            .as_ref()
+            .is_some_and(|ai| ai.preparation == Some(Preparation::Pending))
+        || (matches!(record.kind, RecordKind::Import)
+            && (record.source_path != record.image_path || record.source_sha256 != record.sha256))
+    {
+        return Err(ProjectError::RecordInvalid);
     }
-    found.ok_or(ProjectError::RecordInvalid)
+    Ok(record)
 }
 
 pub(crate) fn grid_source_bytes(
     folder: &Path,
     id: Uuid,
-) -> Result<(Candidate, Vec<u8>, Option<Palette>), ProjectError> {
+) -> Result<(Candidate, GridSource, Vec<u8>, Option<Palette>), ProjectError> {
     let record = grid_input_record(folder, id)?;
+    let (source, bytes) = grid_source_for_record(folder, &record)?;
+    let palette = record
+        .generation
+        .as_ref()
+        .and_then(AiGeneration::locked_palette);
+    Ok((candidate_for_record(&record), source, bytes, palette))
+}
+
+fn grid_source_for_record(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<(GridSource, Vec<u8>), ProjectError> {
     let bytes = read_bounded(&project_file(folder, &record.source_path)?, MAX_PNG_BYTES)
         .map_err(record_error)?;
     let decoder = bounded_png_decoder(&bytes)?;
@@ -814,21 +824,15 @@ pub(crate) fn grid_source_bytes(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    let source = Candidate {
-        result_id: record.result_id,
+    let source = GridSource {
         source_id: record.source_id,
-        record_path: record.image_path.with_extension("generation.json"),
-        image_path: record.source_path,
-        sha256: record.source_sha256,
+        image_path: record.source_path.clone(),
+        sha256: record.source_sha256.clone(),
         width,
         height,
         has_alpha,
     };
-    let palette = record
-        .generation
-        .as_ref()
-        .and_then(AiGeneration::locked_palette);
-    Ok((source, bytes, palette))
+    Ok((source, bytes))
 }
 
 fn validate_grid_lineage(folder: &Path, record: &GenerationRecord) -> Result<(), ProjectError> {
@@ -840,6 +844,15 @@ fn validate_grid_lineage(folder: &Path, record: &GenerationRecord) -> Result<(),
         return Ok(());
     };
     let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    validated_grid_source(folder, record, &settings)?;
+    Ok(())
+}
+
+fn validated_grid_source(
+    folder: &Path,
+    record: &GenerationRecord,
+    settings: &PixelGridRecipe,
+) -> Result<GridSource, ProjectError> {
     let input = grid_input_record(folder, settings.input_result_id)?;
     if input.source_id != record.source_id
         || input.source_path != record.source_path
@@ -847,7 +860,11 @@ fn validate_grid_lineage(folder: &Path, record: &GenerationRecord) -> Result<(),
     {
         return Err(ProjectError::RecordInvalid);
     }
-    Ok(())
+    let (source, _) = grid_source_for_record(folder, &input)?;
+    if !settings.valid_for(source.width, source.height) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(source)
 }
 
 pub(crate) fn list_grid_results(folder: &Path) -> Result<Vec<PixelGridResult>, ProjectError> {
@@ -872,16 +889,7 @@ pub(crate) fn list_grid_results(folder: &Path) -> Result<Vec<PixelGridResult>, P
         let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
         validate_grid_lineage(folder, &record)?;
         results.push(PixelGridResult {
-            candidate: Candidate {
-                result_id: record.result_id,
-                source_id: record.source_id,
-                record_path: record.image_path.with_extension("generation.json"),
-                image_path: record.image_path,
-                sha256: record.sha256,
-                width: record.width,
-                height: record.height,
-                has_alpha: record.has_alpha,
-            },
+            candidate: candidate_for_record(&record),
             settings,
         });
     }
@@ -901,6 +909,14 @@ fn local_record_by_id(
     id: Uuid,
     matches_operation: fn(&LocalGeneration) -> bool,
 ) -> Result<GenerationRecord, ProjectError> {
+    let record = record_by_id(folder, id)?;
+    if record.asset_id.is_some() || !record.local.as_ref().is_some_and(matches_operation) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(record)
+}
+
+fn record_by_id(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectError> {
     let mut found = None;
     for (path, kind) in record_entries(folder)? {
         if !kind.is_file() {
@@ -910,10 +926,7 @@ fn local_record_by_id(
             continue;
         };
         if record.result_id == id {
-            if found.is_some()
-                || record.asset_id.is_some()
-                || !record.local.as_ref().is_some_and(matches_operation)
-            {
+            if found.is_some() {
                 return Err(ProjectError::RecordInvalid);
             }
             found = Some(record);
@@ -943,12 +956,8 @@ pub(crate) fn read_corrected_candidate(
     let settings =
         PixelGridRecipe::from_record(record.local.as_ref().ok_or(ProjectError::RecordInvalid)?)
             .ok_or(ProjectError::RecordInvalid)?;
-    validate_grid_lineage(folder, &record)?;
+    validated_grid_source(folder, &record, &settings)?;
     let candidate = candidate_for_record(&record);
-    let (source, _, _) = grid_source_bytes(folder, settings.input_result_id)?;
-    if !settings.valid_for(source.width, source.height) {
-        return Err(ProjectError::RecordInvalid);
-    }
     let image_path = project_file(folder, &candidate.image_path)?;
     let bytes = read_bounded(&image_path, MAX_PNG_BYTES).map_err(record_error)?;
     let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
@@ -975,7 +984,7 @@ pub(crate) fn publish_scaled_result(
     let grid =
         PixelGridRecipe::from_record(record.local.as_ref().ok_or(ProjectError::RecordInvalid)?)
             .ok_or(ProjectError::RecordInvalid)?;
-    let (source, _, _) = grid_source_bytes(folder, grid.input_result_id)?;
+    let source = validated_grid_source(folder, &record, &grid)?;
     if candidate_for_record(&record) != *input
         || source.source_id != input.source_id
         || record.source_path != source.image_path
@@ -1046,7 +1055,7 @@ pub(crate) fn list_scale_results(
 pub(crate) fn scale_result_preview(folder: &Path, id: Uuid) -> Result<Vec<u8>, ProjectError> {
     let record = local_record_by_id(folder, id, IntegerScaleRecipe::is_operation)?;
     let candidate = candidate_for_record(&record);
-    read_record(folder, &project_file(folder, &candidate.record_path)?)?;
+    validate_scale_lineage(folder, &record)?;
     let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
         .map_err(record_error)?;
     let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)

@@ -12,8 +12,8 @@ pub(crate) use records::{
     bounded_png_decoder, candidate_preview, encode_preview, finish_candidate, grid_result_preview,
     grid_source_bytes, import_png, imported_bytes, imported_source_preview, list_grid_results,
     list_imports, list_palette_lock_results, list_scale_results, mark_preparation,
-    publish_candidate, publish_local_result, publish_prepared_candidate, publish_scaled_result,
-    publish_target_result, read_corrected_candidate, read_palette_lock_result,
+    publish_candidate, publish_grid_result, publish_local_result, publish_prepared_candidate,
+    publish_scaled_result, read_corrected_candidate, read_palette_lock_result,
     read_provider_artifact, recover, recover_candidate, reference_preview, resolve_reference,
     scale_result_preview, validate_effective_input, verified_candidate_decoder,
 };

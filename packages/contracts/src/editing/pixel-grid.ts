@@ -12,26 +12,26 @@ const targetSizeSchema = z.strictObject({
   width: z.number().int().min(1).max(128),
   height: z.number().int().min(1).max(128),
 });
-const gridSchema = z
+export const pixelGridSchema = z
   .strictObject({
-    pitchX: z.number().int().min(1).max(16_384),
-    pitchY: z.number().int().min(1).max(16_384),
-    phaseX: z.number().int().nonnegative(),
-    phaseY: z.number().int().nonnegative(),
+    pitchX: z.number().multipleOf(0.25).min(1).max(16_384),
+    pitchY: z.number().multipleOf(0.25).min(1).max(16_384),
+    phaseX: z.number().multipleOf(0.25).nonnegative(),
+    phaseY: z.number().multipleOf(0.25).nonnegative(),
   })
   .refine((grid) => grid.phaseX < grid.pitchX && grid.phaseY < grid.pitchY);
 const fitSchema = z.enum(["pad", "crop"]);
 const thresholdSchema = z.number().int().min(0).max(255).nullable();
 export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   targetSize: targetSizeSchema,
-  manualGrid: gridSchema.nullable(),
+  manualGrid: pixelGridSchema.nullable(),
   fit: fitSchema,
   paletteId: z.uuid().nullable(),
   alphaThreshold: thresholdSchema,
 });
 const inspectionSchema = z.strictObject({
   source: candidateSchema.omit({ resultId: true, recordPath: true }),
-  detectedGrid: gridSchema.nullable(),
+  detectedGrid: pixelGridSchema.nullable(),
   inheritedPalette: paletteSchema.nullable(),
 });
 const resultSchema = z
@@ -40,8 +40,8 @@ const resultSchema = z
     settings: z.strictObject({
       inputResultId: z.uuid(),
       targetSize: targetSizeSchema,
-      manualGrid: gridSchema.nullable(),
-      detectedGrid: gridSchema.nullable(),
+      manualGrid: pixelGridSchema.nullable(),
+      detectedGrid: pixelGridSchema.nullable(),
       fit: fitSchema,
       silhouetteCropped: z.boolean(),
       palette: paletteSchema.nullable(),
@@ -104,7 +104,7 @@ export type PixelGridInspectionResult = z.infer<
 >;
 export type ApplyPixelGridResult = z.infer<typeof pixelGridResultSchema>;
 export type PixelGridListResult = z.infer<typeof pixelGridListResultSchema>;
-export type PixelGrid = z.infer<typeof gridSchema>;
+export type PixelGrid = z.infer<typeof pixelGridSchema>;
 
 const preview = oc
   .errors({ ARTIFACT_UNAVAILABLE: pixelGridErrors.ARTIFACT_UNAVAILABLE })

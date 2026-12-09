@@ -96,10 +96,10 @@ fn uncertain_source_can_be_reprepared_at_exact_sizes_with_manual_grid_and_fit() 
             height: 16,
         },
         manual_grid: Some(PixelGrid {
-            pitch_x: 2,
-            pitch_y: 2,
-            phase_x: 0,
-            phase_y: 0,
+            pitch_x: 2.0,
+            pitch_y: 2.0,
+            phase_x: 0.0,
+            phase_y: 0.0,
         }),
         fit: GridFit::Pad,
         palette_id: None,
@@ -141,10 +141,10 @@ fn uncertain_source_can_be_reprepared_at_exact_sizes_with_manual_grid_and_fit() 
         &projects,
         ApplyPixelGridInput {
             manual_grid: Some(PixelGrid {
-                pitch_x: 2,
-                pitch_y: 2,
-                phase_x: 1,
-                phase_y: 1,
+                pitch_x: 2.0,
+                pitch_y: 2.0,
+                phase_x: 1.0,
+                phase_y: 1.0,
             }),
             ..input
         },
@@ -156,10 +156,10 @@ fn uncertain_source_can_be_reprepared_at_exact_sizes_with_manual_grid_and_fit() 
             &projects,
             ApplyPixelGridInput {
                 manual_grid: Some(PixelGrid {
-                    pitch_x: 0,
-                    pitch_y: 2,
-                    phase_x: 0,
-                    phase_y: 0
+                    pitch_x: 0.0,
+                    pitch_y: 2.0,
+                    phase_x: 0.0,
+                    phase_y: 0.0
                 }),
                 ..input
             }
@@ -279,6 +279,22 @@ fn roundtrips_shared_pixel_grid_contract() {
         serde_json::to_value(Ok::<_, PixelGridError>(vec![result])).unwrap(),
         json!({"Ok": [fixture["result"]]})
     );
+    let mut fractional_input = fixture["input"].clone();
+    fractional_input["manualGrid"] = fixture["fractionalGrid"].clone();
+    let input: ApplyPixelGridInput = serde_json::from_value(fractional_input.clone()).unwrap();
+    assert_eq!(serde_json::to_value(input).unwrap(), fractional_input);
+    let mut fractional_inspection = fixture["inspection"].clone();
+    fractional_inspection["detectedGrid"] = fixture["fractionalGrid"].clone();
+    let inspection: GridInspection = serde_json::from_value(fractional_inspection.clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(inspection).unwrap(),
+        fractional_inspection
+    );
+    let mut fractional_result = fixture["result"].clone();
+    fractional_result["settings"]["manualGrid"] = fixture["fractionalGrid"].clone();
+    fractional_result["settings"]["detectedGrid"] = fixture["fractionalGrid"].clone();
+    let result: PixelGridResult = serde_json::from_value(fractional_result.clone()).unwrap();
+    assert_eq!(serde_json::to_value(result).unwrap(), fractional_result);
     for code in fixture["errors"].as_array().unwrap() {
         let error: PixelGridError = serde_json::from_value(code.clone()).unwrap();
         assert_eq!(
@@ -324,10 +340,10 @@ fn crop_warning_considers_the_original_visible_silhouette_not_only_sampled_cente
                 height: 16,
             },
             manual_grid: Some(PixelGrid {
-                pitch_x: 2,
-                pitch_y: 2,
-                phase_x: 0,
-                phase_y: 0,
+                pitch_x: 2.0,
+                pitch_y: 2.0,
+                phase_x: 0.0,
+                phase_y: 0.0,
             }),
             fit: GridFit::Crop,
             palette_id: None,
@@ -511,7 +527,14 @@ fn archived_real_candidates_are_prepared_locally_at_exact_target_sizes() {
             result_id: source.result_id,
         };
         let inspection = editing::inspect_pixel_grid(&projects, identity).unwrap();
-        if name == "uncertain-draft.png" {
+        if name == "clean-guided.png" {
+            let grid = inspection.detected_grid.expect("regular archived grid");
+            eprintln!("Archived clean-guided grid: {grid:?}");
+            assert!((grid.pitch_x - 39.34).abs() < 0.75, "{grid:?}");
+            assert!((grid.pitch_y - 39.34).abs() < 0.75, "{grid:?}");
+            assert!((grid.phase_x - 37.0).abs() < 2.0, "{grid:?}");
+            assert!((grid.phase_y - 37.0).abs() < 2.0, "{grid:?}");
+        } else {
             assert!(
                 inspection.detected_grid.is_none(),
                 "uneven grid requires review"
@@ -555,4 +578,264 @@ fn archived_real_candidates_are_prepared_locally_at_exact_target_sizes() {
             .len(),
         14
     );
+}
+
+#[test]
+fn trusted_grid_noninteger_fit_uses_only_cell_colors() {
+    use gameartcraft_core::editing::PixelGrid;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("grid.png");
+    let colors = [
+        Rgba([255, 0, 0, 255]),
+        Rgba([0, 0, 255, 127]),
+        Rgba([10, 20, 30, 255]),
+    ];
+    RgbaImage::from_fn(6, 2, |x, _| colors[(x / 2) as usize])
+        .save(&external)
+        .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Grid").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let result = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            target_size: TargetSize {
+                width: 5,
+                height: 2,
+            },
+            manual_grid: Some(PixelGrid {
+                pitch_x: 2.0,
+                pitch_y: 2.0,
+                phase_x: 0.0,
+                phase_y: 0.0,
+            }),
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    let decoded = image::open(folder.join(&result.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(decoded.dimensions(), (5, 2));
+    for y in 0..2 {
+        assert_eq!(
+            (0..5).map(|x| *decoded.get_pixel(x, y)).collect::<Vec<_>>(),
+            vec![colors[0], colors[0], colors[1], colors[2], colors[2]]
+        );
+    }
+}
+
+#[test]
+fn reopen_rejects_grid_pitch_larger_than_original_source() {
+    use gameartcraft_core::editing::PixelGrid;
+    use gameartcraft_core::projects::ProjectError;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    RgbaImage::from_pixel(4, 4, Rgba([200, 100, 50, 255]))
+        .save(&external)
+        .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Grid").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let corrected = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            target_size: TargetSize {
+                width: 16,
+                height: 16,
+            },
+            manual_grid: Some(PixelGrid {
+                pitch_x: 2.0,
+                pitch_y: 2.0,
+                phase_x: 0.0,
+                phase_y: 0.0,
+            }),
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    projects.close();
+    let path = folder.join(&corrected.candidate.record_path);
+    let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    record["local"]["parameters"]["manualGrid"]["pitchX"] = serde_json::json!(5.0);
+    fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
+    assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+}
+
+#[test]
+fn fractional_manual_grid_samples_shifted_cells_and_reopens() {
+    use gameartcraft_core::editing::PixelGrid;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    let colors = [
+        Rgba([10, 20, 30, 255]),
+        Rgba([40, 80, 120, 180]),
+        Rgba([240, 12, 7, 255]),
+    ];
+    RgbaImage::from_fn(7, 2, |x, _| {
+        colors[match x {
+            0..=1 => 0,
+            2..=4 => 1,
+            _ => 2,
+        }]
+    })
+    .save(&external)
+    .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Grid").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let input = ApplyPixelGridInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        target_size: TargetSize {
+            width: 3,
+            height: 1,
+        },
+        manual_grid: Some(PixelGrid {
+            pitch_x: 2.25,
+            pitch_y: 2.0,
+            phase_x: 0.25,
+            phase_y: 0.0,
+        }),
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let corrected = editing::apply_pixel_grid(&projects, input).unwrap();
+    let decoded = image::open(folder.join(&corrected.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(decoded.pixels().copied().collect::<Vec<_>>(), colors);
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        editing::list_pixel_grid_results(&projects, scope).unwrap(),
+        vec![corrected]
+    );
+}
+
+#[test]
+fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source() {
+    use gameartcraft_core::assets::ImportedSourceInput;
+    use sha2::{Digest, Sha256};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/populated-project");
+    let assets = folder.join("assets/knight");
+    fs::create_dir_all(&assets).unwrap();
+    fs::copy(
+        fixture.join("gameartcraft.json"),
+        folder.join("gameartcraft.json"),
+    )
+    .unwrap();
+    let raw = fs::read(fixture.join("assets/knight/source.png")).unwrap();
+    fs::write(assets.join("source.png"), &raw).unwrap();
+    let prepared_path = assets.join("result.png");
+    RgbaImage::from_pixel(2, 2, Rgba([255, 0, 0, 255]))
+        .save(&prepared_path)
+        .unwrap();
+    let prepared = fs::read(&prepared_path).unwrap();
+    let prepared_hash: String = Sha256::digest(&prepared)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let mut record: serde_json::Value = serde_json::from_slice(
+        &fs::read(fixture.join("assets/knight/source.generation.json")).unwrap(),
+    )
+    .unwrap();
+    let selected_id = uuid::Uuid::new_v4();
+    record["resultId"] = serde_json::json!(selected_id);
+    record["imagePath"] = serde_json::json!("assets/knight/result.png");
+    record["sha256"] = serde_json::json!(prepared_hash);
+    record["generation"]["preparation"] = serde_json::json!("locked");
+    record["generation"]["paletteLockAlgorithmVersion"] = serde_json::json!("1");
+    record["generation"]["requestedSettings"]["paletteLock"] = serde_json::json!(true);
+    record["generation"]["requestedSettings"]["palette"] = serde_json::json!({
+        "id": uuid::Uuid::new_v4(), "name": "Red", "colors": ["#FF0000"]
+    });
+    let record_bytes = serde_json::to_vec(&record).unwrap();
+    fs::write(assets.join("result.generation.json"), &record_bytes).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.open(&folder).unwrap();
+    let inspection = editing::inspect_pixel_grid(
+        &projects,
+        ImportedSourceInput {
+            project_id: project.id,
+            result_id: selected_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        inspection.source.sha256,
+        record["sourceSha256"].as_str().unwrap()
+    );
+    assert_ne!(inspection.source.sha256, prepared_hash);
+    assert_eq!(
+        inspection.source.image_path,
+        std::path::Path::new("assets/knight/source.png")
+    );
+    let corrected = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: selected_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(corrected.settings.input_result_id, selected_id);
+    assert_eq!(corrected.settings.palette, inspection.inherited_palette);
+    let saved: serde_json::Value =
+        serde_json::from_slice(&fs::read(folder.join(&corrected.candidate.record_path)).unwrap())
+            .unwrap();
+    assert_eq!(saved["lineage"], serde_json::json!([selected_id]));
+    assert_eq!(saved["sourcePath"], record["sourcePath"]);
+    assert_eq!(saved["sourceSha256"], record["sourceSha256"]);
+    assert_eq!(fs::read(&prepared_path).unwrap(), prepared);
+    assert_eq!(
+        fs::read(assets.join("result.generation.json")).unwrap(),
+        record_bytes
+    );
+    assert_eq!(fs::read(assets.join("source.png")).unwrap(), raw);
+    projects.close();
+    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 2);
 }

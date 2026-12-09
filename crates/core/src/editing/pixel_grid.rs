@@ -15,21 +15,24 @@ use uuid::Uuid;
 
 type Rgba16Image = ImageBuffer<Rgba<u16>, Vec<u16>>;
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PixelGrid {
-    pub pitch_x: u32,
-    pub pitch_y: u32,
-    pub phase_x: u32,
-    pub phase_y: u32,
+    pub pitch_x: f64,
+    pub pitch_y: f64,
+    pub phase_x: f64,
+    pub phase_y: f64,
 }
 
 impl PixelGrid {
     fn valid(self, width: u32, height: u32) -> bool {
-        (1..=width).contains(&self.pitch_x)
-            && (1..=height).contains(&self.pitch_y)
-            && self.phase_x < self.pitch_x
-            && self.phase_y < self.pitch_y
+        (1.0..=f64::from(width)).contains(&self.pitch_x)
+            && (1.0..=f64::from(height)).contains(&self.pitch_y)
+            && (0.0..self.pitch_x).contains(&self.phase_x)
+            && (0.0..self.pitch_y).contains(&self.phase_y)
+            && [self.pitch_x, self.pitch_y, self.phase_x, self.phase_y]
+                .into_iter()
+                .all(|value| (value * 4.0).fract() == 0.0)
     }
 }
 
@@ -40,7 +43,7 @@ pub enum GridFit {
     Crop,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ApplyPixelGridInput {
     pub project_id: Uuid,
@@ -80,7 +83,7 @@ impl From<Candidate> for GridSource {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GridInspection {
     pub source: GridSource,
@@ -88,7 +91,7 @@ pub struct GridInspection {
     pub inherited_palette: Option<Palette>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PixelGridResult {
     pub candidate: Candidate,
@@ -112,7 +115,7 @@ pub enum PixelGridError {
     WriteFailed,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PixelGridRecipe {
     pub input_result_id: Uuid,
@@ -220,12 +223,14 @@ pub fn prepare_grid_source(
 }
 
 impl GridSourceOperation {
-    fn load(&self) -> Result<(Candidate, Rgba16Image, bool, Option<Palette>), PixelGridError> {
+    fn load(
+        &self,
+    ) -> Result<(Candidate, GridSource, Rgba16Image, bool, Option<Palette>), PixelGridError> {
         ensure_open(&self.project.cancellation)?;
-        let (source, bytes, palette) =
+        let (candidate, source, bytes, palette) =
             project_files::grid_source_bytes(&self.project.project.folder, self.input.result_id)
                 .map_err(|_| PixelGridError::ArtifactUnavailable)?;
-        let decoder = project_files::verified_candidate_decoder(&source, &bytes)
+        let decoder = project_files::bounded_png_decoder(&bytes)
             .map_err(|_| PixelGridError::ArtifactUnavailable)?;
         let (width, height) = decoder.dimensions();
         if u64::from(width) * u64::from(height) * 8 > project_files::MAX_PNG_OUTPUT_BYTES {
@@ -236,15 +241,15 @@ impl GridSourceOperation {
         let image = DynamicImage::from_decoder(decoder)
             .map_err(|_| PixelGridError::ArtifactUnavailable)?
             .into_rgba16();
-        Ok((source, image, sixteen_bit, palette))
+        Ok((candidate, source, image, sixteen_bit, palette))
     }
 
     pub fn inspect(self) -> Result<GridInspection, PixelGridError> {
         let result = (|| {
-            let (source, image, _, inherited_palette) = self.load()?;
+            let (_, source, image, _, inherited_palette) = self.load()?;
             let detected_grid = detect(&image, &self.project.cancellation)?;
             Ok(GridInspection {
-                source: source.into(),
+                source,
                 detected_grid,
                 inherited_palette,
             })
@@ -254,7 +259,7 @@ impl GridSourceOperation {
 
     pub fn preview(self) -> Result<Vec<u8>, PixelGridError> {
         let result = (|| {
-            let (_, image, sixteen_bit, _) = self.load()?;
+            let (_, _, image, sixteen_bit, _) = self.load()?;
             ensure_open(&self.project.cancellation)?;
             project_files::encode_preview(dynamic(image, sixteen_bit))
                 .map_err(|_| PixelGridError::ArtifactUnavailable)
@@ -315,7 +320,7 @@ impl PixelGridOperation {
         if !valid_target(input.target_size) {
             return Err(PixelGridError::InvalidGrid);
         }
-        let (source, image, sixteen_bit, inherited_palette) = self.source.load()?;
+        let (candidate, source, image, sixteen_bit, inherited_palette) = self.source.load()?;
         if input
             .manual_grid
             .is_some_and(|grid| !grid.valid(source.width, source.height))
@@ -356,7 +361,7 @@ impl PixelGridOperation {
         let bytes = super::encode_verified_png(&output).map_err(|_| PixelGridError::WriteFailed)?;
         ensure_open(token)?;
         let settings = PixelGridRecipe {
-            input_result_id: source.result_id,
+            input_result_id: candidate.result_id,
             target_size: input.target_size,
             manual_grid: input.manual_grid,
             detected_grid,
@@ -365,12 +370,13 @@ impl PixelGridOperation {
             palette,
             alpha_threshold: input.alpha_threshold,
         };
-        let candidate = project_files::publish_target_result(
+        let candidate = project_files::publish_grid_result(
             &self.source.project.project.folder,
+            &candidate,
             &source,
             &bytes,
             settings.to_record(),
-            Some(input.target_size),
+            input.target_size,
         )
         .map_err(|_| PixelGridError::WriteFailed)?;
         Ok(PixelGridResult {
@@ -384,12 +390,29 @@ pub fn list_pixel_grid_results(
     projects: &Projects,
     input: ProjectAssetsInput,
 ) -> Result<Vec<PixelGridResult>, PixelGridError> {
-    let project = lease(projects, input.project_id)?;
-    project_files::list_grid_results(&project.project.folder)
-        .map_err(|_| PixelGridError::ArtifactUnavailable)
-        .inspect_err(
-            |error| tracing::warn!(project_id = %input.project_id, ?error, "Grid list failed"),
-        )
+    prepare_grid_list(projects, input)?.run()
+}
+
+pub struct GridListOperation {
+    project: Arc<OwnedProject>,
+}
+
+pub fn prepare_grid_list(
+    projects: &Projects,
+    input: ProjectAssetsInput,
+) -> Result<GridListOperation, PixelGridError> {
+    Ok(GridListOperation {
+        project: lease(projects, input.project_id)?,
+    })
+}
+
+impl GridListOperation {
+    pub fn run(self) -> Result<Vec<PixelGridResult>, PixelGridError> {
+        ensure_open(&self.project.cancellation)?;
+        project_files::list_grid_results(&self.project.project.folder)
+            .map_err(|_| PixelGridError::ArtifactUnavailable)
+            .inspect_err(|error| tracing::warn!(project_id = %self.project.project.id, ?error, "Grid list failed"))
+    }
 }
 
 pub struct GridResultPreview {
@@ -473,7 +496,7 @@ fn detect(
     Ok(consistent_blocks(image, grid, token)?.then_some(grid))
 }
 
-fn axis_grid(edges: &[u64]) -> Option<(u32, u32)> {
+fn axis_grid(edges: &[u64]) -> Option<(f64, f64)> {
     let total = edges.iter().sum::<u64>() as f64;
     if total == 0.0 {
         return None;
@@ -517,33 +540,70 @@ fn axis_grid(edges: &[u64]) -> Option<(u32, u32)> {
             }
         }
     }
-    best.map(|(pitch, phase)| (pitch as u32, phase as u32))
-}
-
-fn cell_origin(pitch: u32, phase: u32) -> i64 {
-    if phase == 0 {
-        0
-    } else {
-        i64::from(phase) - i64::from(pitch)
+    // Quarter-pixel folding captures large grids whose pixel boundaries drift
+    // relative to integer Source coordinates. Require repeated, distinct
+    // boundaries and concentrated edge energy (not just a favorable phase).
+    let mut fractional = None;
+    for pitch in 48..=512.min(edges.len() / 3 * 4) {
+        let mut phases = vec![0_u64; pitch];
+        for (index, &energy) in edges.iter().enumerate() {
+            phases[index * 4 % pitch] += energy;
+        }
+        // Three-Source-pixel window centered on the estimated boundary.
+        let radius = 6;
+        let mut energy: u64 = (0..=2 * radius)
+            .map(|i| phases[(pitch + i - radius) % pitch])
+            .sum();
+        for phase in 0..pitch {
+            let fraction = energy as f64 / total;
+            let baseline = (2 * radius + 1) as f64 / pitch as f64;
+            let score = (fraction - baseline) / (1.0 - baseline);
+            if fraction >= 0.65 && score >= 0.5 && score > best_score + 1e-9 {
+                let mut boundaries = std::collections::BTreeSet::new();
+                for (index, &value) in edges.iter().enumerate() {
+                    if value as f64 / total < 0.005 {
+                        continue;
+                    }
+                    let delta = index as i64 * 4 - phase as i64;
+                    let boundary = (delta as f64 / pitch as f64).round() as i64;
+                    if (delta - boundary * pitch as i64).abs() <= radius as i64 {
+                        boundaries.insert(boundary);
+                    }
+                }
+                if boundaries.len() >= 3 {
+                    fractional = Some((pitch as f64 / 4.0, phase as f64 / 4.0));
+                    best_score = score;
+                }
+            }
+            energy -= phases[(pitch + phase - radius) % pitch];
+            energy += phases[(phase + radius + 1) % pitch];
+        }
     }
+    fractional.or_else(|| best.map(|(pitch, phase)| (pitch as f64, phase as f64)))
 }
 
-/// The clipped cell bounds include edge fragments, so phase adjustment
-/// does not silently discard the original Source's outermost cells.
-fn cell_bounds(index: u32, origin: i64, pitch: u32, limit: u32) -> (u32, u32) {
-    let start = origin + i64::from(index) * i64::from(pitch);
+fn cell_origin(pitch: f64, phase: f64) -> f64 {
+    // Only include cells containing at least one Source pixel center.
+    if phase <= 0.5 { phase } else { phase - pitch }
+}
+
+/// Pixel centers belong to half-open fractional cells, including edge
+/// fragments. This creates no empty cells even for subpixel offsets.
+fn cell_bounds(index: u32, origin: f64, pitch: f64, limit: u32) -> (u32, u32) {
+    let bound = |edge: f64| (edge - 0.5).ceil().clamp(0.0, f64::from(limit)) as u32;
     (
-        start.max(0) as u32,
-        (start + i64::from(pitch)).min(i64::from(limit)) as u32,
+        bound(origin + f64::from(index) * pitch),
+        bound(origin + f64::from(index + 1) * pitch),
     )
 }
 
 fn logical_size(image: &Rgba16Image, grid: PixelGrid) -> (u32, u32) {
-    let ox = cell_origin(grid.pitch_x, grid.phase_x);
-    let oy = cell_origin(grid.pitch_y, grid.phase_y);
+    let count = |limit: u32, pitch, phase| {
+        ((f64::from(limit) - 0.5 - cell_origin(pitch, phase)) / pitch).floor() as u32 + 1
+    };
     (
-        ((i64::from(image.width()) - ox) as u32).div_ceil(grid.pitch_x),
-        ((i64::from(image.height()) - oy) as u32).div_ceil(grid.pitch_y),
+        count(image.width(), grid.pitch_x, grid.phase_x),
+        count(image.height(), grid.pitch_y, grid.phase_y),
     )
 }
 
@@ -590,7 +650,7 @@ fn sample_cells(
     let oy = cell_origin(grid.pitch_y, grid.phase_y);
     let (width, height) = logical_size(image, grid);
     let mut logical = Rgba16Image::new(width, height);
-    let center = |index: u32, origin: i64, pitch: u32, limit: u32| {
+    let center = |index: u32, origin: f64, pitch: f64, limit: u32| {
         let (left, right) = cell_bounds(index, origin, pitch, limit);
         (left + right) / 2
     };
@@ -611,7 +671,7 @@ fn sample_cells(
 }
 
 /// Resample the logical cells (or the untrusted Source directly) into the
-/// exact target using area-weighted visible colors and independent alpha.
+/// exact target: nearest for trusted cells, alpha-weighted area otherwise.
 fn fit_image(
     image: &Rgba16Image,
     source: &Rgba16Image,
@@ -635,7 +695,19 @@ fn fit_image(
             let top = (f64::from(y) - oy) / scale;
             let right = (f64::from(x + 1) - ox) / scale;
             let bottom = (f64::from(y + 1) - oy) / scale;
-            output.put_pixel(x, y, sample_area(image, left, top, right, bottom, token)?);
+            let pixel = if grid.is_some() {
+                let cx = (left + right) / 2.0;
+                let cy = (top + bottom) / 2.0;
+                if cx >= 0.0 && cx < w && cy >= 0.0 && cy < h {
+                    let p = *image.get_pixel(cx.floor() as u32, cy.floor() as u32);
+                    if p[3] == 0 { Rgba([0; 4]) } else { p }
+                } else {
+                    Rgba([0; 4])
+                }
+            } else {
+                sample_area(image, left, top, right, bottom, token)?
+            };
+            output.put_pixel(x, y, pixel);
         }
     }
     let mut cropped = false;
@@ -645,10 +717,10 @@ fn fit_image(
         let logical_pixel = |x, y| {
             grid.map_or((x, y), |grid| {
                 (
-                    ((i64::from(x) - cell_origin(grid.pitch_x, grid.phase_x))
-                        / i64::from(grid.pitch_x)) as u32,
-                    ((i64::from(y) - cell_origin(grid.pitch_y, grid.phase_y))
-                        / i64::from(grid.pitch_y)) as u32,
+                    ((f64::from(x) + 0.5 - cell_origin(grid.pitch_x, grid.phase_x)) / grid.pitch_x)
+                        .floor() as u32,
+                    ((f64::from(y) + 0.5 - cell_origin(grid.pitch_y, grid.phase_y)) / grid.pitch_y)
+                        .floor() as u32,
                 )
             })
         };

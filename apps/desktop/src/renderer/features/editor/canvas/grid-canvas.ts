@@ -114,15 +114,17 @@ export function connectGridCanvas(
     const phaseX = wrap(
       drag.phaseX +
         Math.round(
-          ((event.clientX - drag.x) * canvas.width) / rect.width / scale
-        ),
+          ((event.clientX - drag.x) * canvas.width * 4) / rect.width / scale
+        ) /
+          4,
       grid.pitchX
     );
     const phaseY = wrap(
       drag.phaseY +
         Math.round(
-          ((event.clientY - drag.y) * canvas.height) / rect.height / scale
-        ),
+          ((event.clientY - drag.y) * canvas.height * 4) / rect.height / scale
+        ) /
+          4,
       grid.pitchY
     );
     store.setState((previous) => ({

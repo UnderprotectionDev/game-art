@@ -106,6 +106,7 @@ function NumberField({
   min,
   max,
   disabled,
+  step,
 }: {
   label: string;
   value: string;
@@ -113,6 +114,7 @@ function NumberField({
   min: number;
   max: number;
   disabled: boolean;
+  step: number;
 }) {
   const id = useId();
   return (
@@ -121,7 +123,7 @@ function NumberField({
       <Input
         id={id}
         type="number"
-        step={1}
+        step={step}
         min={min}
         max={max}
         value={value}
@@ -334,6 +336,7 @@ function GridControls({
   ) => (
     <NumberField
       label={label}
+      step={key.startsWith("pitch") || key.startsWith("phase") ? 0.25 : 1}
       value={settings[key]}
       min={min}
       max={max}
@@ -423,13 +426,13 @@ function GridControls({
               "phaseX",
               "Grid phase X",
               0,
-              Math.max(0, Number(settings.pitchX) - 1)
+              Math.max(0, Number(settings.pitchX) - 0.25)
             )}
             {numberField(
               "phaseY",
               "Grid phase Y",
               0,
-              Math.max(0, Number(settings.pitchY) - 1)
+              Math.max(0, Number(settings.pitchY) - 0.25)
             )}
             <p className="text-caption col-span-2">
               Enter the grid phase or drag the grid overlay.

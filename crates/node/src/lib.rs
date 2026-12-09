@@ -726,7 +726,10 @@ impl Task for ListPixelGridResults {
     type Output = std::result::Result<Vec<PixelGridResult>, PixelGridError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| editing::list_pixel_grid_results(projects, self.0))
+        Ok(
+            with_projects(|projects| editing::prepare_grid_list(projects, self.0))?
+                .and_then(editing::GridListOperation::run),
+        )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output).map_err(|_| Error::from_reason("Grid list encoding failed"))

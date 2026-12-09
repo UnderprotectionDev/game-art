@@ -1,3 +1,4 @@
+import { pixelGridSchema } from "@gameartcraft/contracts";
 import type { ApplyPixelGridInput, PixelGrid } from "@gameartcraft/contracts";
 
 export interface GridSettings {
@@ -49,17 +50,8 @@ export function manualGrid(settings: GridSettings): PixelGrid | null {
 
 export function gridIsValid(grid: PixelGrid, width: number, height: number) {
   return (
-    Number.isInteger(grid.pitchX) &&
-    Number.isInteger(grid.pitchY) &&
-    Number.isInteger(grid.phaseX) &&
-    Number.isInteger(grid.phaseY) &&
-    grid.pitchX > 0 &&
+    pixelGridSchema.safeParse(grid).success &&
     grid.pitchX <= width &&
-    grid.pitchY > 0 &&
-    grid.pitchY <= height &&
-    grid.phaseX >= 0 &&
-    grid.phaseX < grid.pitchX &&
-    grid.phaseY >= 0 &&
-    grid.phaseY < grid.pitchY
+    grid.pitchY <= height
   );
 }

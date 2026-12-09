@@ -15,6 +15,7 @@
 
 - Rust `integer_scale` entegrasyon testi: 32×32 grid → 64×64 PNG'yi yeniden açıp her 2×2 RGBA bloğunu karşılaştırır; 3×2 → 9×6 örneğinde opak, kısmi alfa ve tam saydam pikselleri, deterministik tekrarı, bozuk girdi, geçersiz çarpan, işleme limiti, kapalı Project, değişmez Source/grid ve yeniden açılışı sınar. `pixel_grid` testi 16-bit kanalları 3×3 blokta birebir doğrular. Ortak TS/Rust sözleşme ve oRPC hata kodları sınanır. CI `pixel-regression` iki çekirdek test takımını çalıştırır.
 - RTL ve gizli paketlenmiş Electron: çevrimdışı klavye etkileşimi, geçersiz çarpan, hata/tekrar, doğru Candidate kimliği, 64×64 doğrulanmış sonuç ve yeniden açılış; disk PNG'sinin Canvas decode'unda 4096 eşleşen görüntü pikseli. Canvas premultiply eder; ham RGBA kanalları için Rust PNG decode kanıtı kullanılır. Sahte sağlayıcı çalıştırılmadı ve AI Job listesi boş kaldı.
+- Düzeltme turu: `integer_scale` artık 4/4 entegrasyon testi içerir. Tech Stack kapsamındaki 32 vakalık sınırlı `proptest` rastgele RGBA8 değerleri, 1–8 piksel W/H ve 2–5 tam sayı çarpanlarıyla public import → grid Apply → scale Apply → PNG yeniden decode yolunda her bloğun renk/alfa eşitliğini kontrol eder; ayrı literal RGBA16 testi korunur. Scale preview aynı doğrulanmış PNG’yi ikinci kez decode etmez.
 - **Açık (sonraki faz):** PNG Export hazır olduğunda teslim edilen PNG'nin yeniden decode edilip blokların aynı biçimde doğrulanması. Bu dilimde gerçek AI çağrısı veya dağıtım yapılmadı.
 
 [Phase Specification](../spec.md)

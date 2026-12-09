@@ -56,6 +56,9 @@ test("offline grid correction preserves the Source and remounts one canvas contr
   );
   try {
     const page = await app.firstWindow();
+    await expect(
+      page.getByRole("textbox", { name: "Project name" })
+    ).toBeVisible();
     await page.context().setOffline(true);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
@@ -112,33 +115,25 @@ test("offline grid correction preserves the Source and remounts one canvas contr
     await expect(canvas).toHaveCount(0);
     await open.press("Enter");
     await expect(canvas).toHaveAttribute("data-draws", /^\d+$/u);
+    const initiallyDrawn = Number(await canvas.getAttribute("data-draws"));
     await page.getByRole("checkbox", { name: "Manual grid" }).press("Space");
     const phase = page.getByRole("spinbutton", { name: "Grid phase X" });
     await expect(phase).toBeVisible();
-    await page.evaluate(async () => {
-      const { promise, resolve: nextFrame } = Promise.withResolvers<boolean>();
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          nextFrame(true);
-        });
-      });
-      await promise;
-    });
-    const before = Number(await canvas.getAttribute("data-draws"));
+    await expect(canvas).toHaveAttribute(
+      "data-draws",
+      String(initiallyDrawn + 1)
+    );
     await phase.press("ArrowUp");
     await expect(phase).toHaveValue("1");
-    await expect(canvas).toHaveAttribute("data-draws", String(before + 1));
-    await page.evaluate(async () => {
-      const { promise, resolve: nextFrame } = Promise.withResolvers<boolean>();
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          nextFrame(true);
-        });
-      });
-      await promise;
-    });
-    await expect(canvas).toHaveAttribute("data-draws", String(before + 1));
+    await expect(canvas).toHaveAttribute(
+      "data-draws",
+      String(initiallyDrawn + 2)
+    );
     await page.getByRole("checkbox", { name: "Manual grid" }).press("Space");
+    await expect(canvas).toHaveAttribute(
+      "data-draws",
+      String(initiallyDrawn + 3)
+    );
     await page
       .getByRole("button", { name: "Apply grid correction" })
       .press("Enter");
@@ -196,7 +191,9 @@ test("offline grid correction preserves the Source and remounts one canvas contr
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await open.press("Enter");
     await expect(page.getByText("Result 32 × 32 px")).toBeVisible();
-    const accessibility = await new AxeBuilder({ page }).analyze();
+    const accessibility = await new AxeBuilder({ page })
+      .setLegacyMode(true)
+      .analyze();
     expect(accessibility.violations).toEqual([]);
     expect(existsSync(marker)).toBe(false);
     await page

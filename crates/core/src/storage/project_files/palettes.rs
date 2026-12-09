@@ -1,0 +1,109 @@
+use super::{MAX_JSON_BYTES, read_bounded};
+use crate::styles::{Palette, PaletteError, validate_palette};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs, io,
+    io::Write,
+    path::{Path, PathBuf},
+};
+use uuid::Uuid;
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PaletteRecord {
+    schema_version: u32,
+    palette: Palette,
+}
+
+fn directory(folder: &Path, create: bool) -> io::Result<Option<PathBuf>> {
+    let directory = folder.join("palettes");
+    if create {
+        match fs::create_dir(&directory) {
+            Ok(()) => fs::File::open(folder)?.sync_all()?,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    match fs::symlink_metadata(&directory) {
+        Ok(metadata) if metadata.is_dir() => Ok(Some(directory)),
+        Ok(_) => Err(io::ErrorKind::InvalidData.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+pub(crate) fn save_palette(folder: &Path, palette: &Palette) -> Result<(), PaletteError> {
+    let publish = || -> io::Result<()> {
+        let bytes = serde_json::to_vec_pretty(&PaletteRecord {
+            schema_version: 1,
+            palette: palette.clone(),
+        })?;
+        if bytes.len() as u64 > MAX_JSON_BYTES {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let directory = directory(folder, true)?.ok_or(io::ErrorKind::NotFound)?;
+        let target = directory.join(format!("{}.json", palette.id));
+        let stage = directory.join(format!(".{}.tmp", Uuid::new_v4()));
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&stage)?;
+        let result = (|| {
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            fs::hard_link(&stage, target)
+        })();
+        drop(file);
+        if let Err(error) = fs::remove_file(stage) {
+            tracing::warn!(kind = ?error.kind(), "Palette staging cleanup failed");
+        }
+        result?;
+        // A visible publication is successful; don't encourage duplicate saves
+        // if a post-publication durability check fails.
+        if let Err(error) = fs::File::open(directory).and_then(|dir| dir.sync_all()) {
+            tracing::warn!(palette_id = %palette.id, kind = ?error.kind(), "Palette directory sync failed");
+        }
+        Ok(())
+    };
+    publish().map_err(|_| PaletteError::WriteFailed)
+}
+
+pub(crate) fn list_palettes(folder: &Path) -> Result<Vec<Palette>, PaletteError> {
+    let read = || -> io::Result<Vec<Palette>> {
+        let Some(directory) = directory(folder, false)? else {
+            return Ok(vec![]);
+        };
+        let mut palettes = Vec::new();
+        for entry in fs::read_dir(directory)? {
+            let entry = entry?;
+            let path = entry.path();
+            // Unrelated user files and incomplete staging writes are not records.
+            let Some(id) = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .and_then(|stem| Uuid::parse_str(stem).ok())
+            else {
+                continue;
+            };
+            if path.file_name().and_then(|name| name.to_str()) != Some(&format!("{id}.json")) {
+                continue;
+            }
+            if !entry.file_type()?.is_file() {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            let record: PaletteRecord =
+                serde_json::from_slice(&read_bounded(&path, MAX_JSON_BYTES)?)?;
+            if record.schema_version != 1
+                || record.palette.id != id
+                || id.is_nil()
+                || validate_palette(&record.palette.name, &record.palette.colors).is_err()
+            {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            palettes.push(record.palette);
+        }
+        palettes.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+        Ok(palettes)
+    };
+    read().map_err(|_| PaletteError::ReadFailed)
+}

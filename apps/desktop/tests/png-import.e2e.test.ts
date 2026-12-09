@@ -75,7 +75,9 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline art");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
     await expect(page.getByText("Project open")).toBeVisible();
     const importButton = page.getByRole("button", { name: "Import PNG" });
 

@@ -1,4 +1,6 @@
+mod palettes;
 mod records;
+pub(crate) use palettes::{list_palettes, save_palette};
 
 use crate::projects::{GenerationRecordEntry, ProjectError};
 

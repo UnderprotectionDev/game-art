@@ -1,0 +1,76 @@
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+const paletteNameSchema = z
+  .string()
+  .refine((name) => name.trim().length > 0, "Enter a palette name.");
+const paletteColorsSchema = z
+  .array(
+    z
+      .string()
+      .length(7)
+      .regex(/^#[0-9a-fA-F]{6}$/u)
+  )
+  .min(1)
+  .refine(
+    (colors) =>
+      new Set(colors.map((color) => color.toLowerCase())).size ===
+      colors.length,
+    "Enter distinct colors."
+  );
+
+export const listPalettesInputSchema = z.strictObject({ projectId: z.uuid() });
+export const savePaletteInputSchema = listPalettesInputSchema.extend({
+  name: paletteNameSchema,
+  colors: paletteColorsSchema,
+});
+const paletteSchema = z.strictObject({
+  id: z.uuid(),
+  name: paletteNameSchema,
+  colors: paletteColorsSchema,
+});
+export const paletteErrorSchema = z.enum([
+  "PROJECT_REQUIRED",
+  "INVALID_NAME",
+  "INVALID_COLORS",
+  "WRITE_FAILED",
+  "READ_FAILED",
+]);
+export const paletteErrors = {
+  PROJECT_REQUIRED: { message: "Open the project first." },
+  INVALID_NAME: { message: "Enter a palette name." },
+  INVALID_COLORS: {
+    message: "Enter distinct RGB hex colors, such as #123ABC.",
+  },
+  WRITE_FAILED: {
+    message:
+      "Could not save the palette. Check storage and permissions, then retry.",
+  },
+  READ_FAILED: {
+    message: "Could not read saved palettes. Check the project files.",
+  },
+};
+export const savePaletteResultSchema = z.union([
+  z.strictObject({ Ok: paletteSchema }),
+  z.strictObject({ Err: paletteErrorSchema }),
+]);
+export const listPalettesResultSchema = z.union([
+  z.strictObject({ Ok: z.array(paletteSchema) }),
+  z.strictObject({ Err: paletteErrorSchema }),
+]);
+export type ListPalettesInput = z.infer<typeof listPalettesInputSchema>;
+export type SavePaletteInput = z.infer<typeof savePaletteInputSchema>;
+export type Palette = z.infer<typeof paletteSchema>;
+export type SavePaletteResult = z.infer<typeof savePaletteResultSchema>;
+export type ListPalettesResult = z.infer<typeof listPalettesResultSchema>;
+
+export const stylesContract = {
+  savePalette: oc
+    .errors(paletteErrors)
+    .input(savePaletteInputSchema)
+    .output(paletteSchema),
+  listPalettes: oc
+    .errors(paletteErrors)
+    .input(listPalettesInputSchema)
+    .output(z.array(paletteSchema)),
+};

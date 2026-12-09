@@ -1,0 +1,95 @@
+{
+  "listInput": {
+    "projectId": "a9ef0b5d-ff6c-4c8c-a117-755cb99a0eb9"
+  },
+  "saveInput": {
+    "projectId": "a9ef0b5d-ff6c-4c8c-a117-755cb99a0eb9",
+    "name": "Ember 16",
+    "colors": [
+      "#1a1010",
+      "#342020",
+      "#563232",
+      "#784343",
+      "#9a5454",
+      "#bc6565",
+      "#de7676",
+      "#ff8787",
+      "#100f1a",
+      "#202034",
+      "#323256",
+      "#434378",
+      "#54549a",
+      "#6565bc",
+      "#7676de",
+      "#8787ff"
+    ]
+  },
+  "palette": {
+    "id": "0bcdfc21-2414-4572-80cb-906e6b7cc057",
+    "name": "Ember 16",
+    "colors": [
+      "#1a1010",
+      "#342020",
+      "#563232",
+      "#784343",
+      "#9a5454",
+      "#bc6565",
+      "#de7676",
+      "#ff8787",
+      "#100f1a",
+      "#202034",
+      "#323256",
+      "#434378",
+      "#54549a",
+      "#6565bc",
+      "#7676de",
+      "#8787ff"
+    ]
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "INVALID_NAME",
+    "INVALID_COLORS",
+    "WRITE_FAILED",
+    "READ_FAILED"
+  ],
+  "invalidInputs": [
+    {
+      "projectId": "a9ef0b5d-ff6c-4c8c-a117-755cb99a0eb9",
+      "name": " ",
+      "colors": [
+        "#1a1010",
+        "#342020",
+        "#563232",
+        "#784343",
+        "#9a5454",
+        "#bc6565",
+        "#de7676",
+        "#ff8787",
+        "#100f1a",
+        "#202034",
+        "#323256",
+        "#434378",
+        "#54549a",
+        "#6565bc",
+        "#7676de",
+        "#8787ff"
+      ]
+    },
+    {
+      "projectId": "a9ef0b5d-ff6c-4c8c-a117-755cb99a0eb9",
+      "name": "Ember 16",
+      "colors": []
+    },
+    {
+      "projectId": "a9ef0b5d-ff6c-4c8c-a117-755cb99a0eb9",
+      "name": "Ember 16",
+      "colors": ["#xyzxyz"]
+    },
+    {
+      "projectId": "a9ef0b5d-ff6c-4c8c-a117-755cb99a0eb9",
+      "name": "Ember 16",
+      "colors": ["#abcdef", "#ABCDEF"]
+    }
+  ]
+}

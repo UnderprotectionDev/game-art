@@ -526,3 +526,43 @@ pub fn imported_source_preview(input: String) -> Result<AsyncTask<ImportedSource
         .map_err(|_| Error::from_reason("Invalid imported source input"))?;
     Ok(AsyncTask::new(ImportedSourcePreview(input)))
 }
+
+use gameartcraft_core::styles::{self, ListPalettesInput, Palette, PaletteError, SavePaletteInput};
+
+pub struct SavePalette(SavePaletteInput);
+impl Task for SavePalette {
+    type Output = std::result::Result<Palette, PaletteError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| styles::save_palette(projects, self.0.clone()))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Palette result encoding failed"))
+    }
+}
+#[napi]
+pub fn save_palette(input: String) -> Result<AsyncTask<SavePalette>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid palette input"))?;
+    Ok(AsyncTask::new(SavePalette(input)))
+}
+
+pub struct ListPalettes(ListPalettesInput);
+impl Task for ListPalettes {
+    type Output = std::result::Result<Vec<Palette>, PaletteError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| styles::list_palettes(projects, self.0))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Palettes result encoding failed"))
+    }
+}
+#[napi]
+pub fn list_palettes(input: String) -> Result<AsyncTask<ListPalettes>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid palette list input"))?;
+    Ok(AsyncTask::new(ListPalettes(input)))
+}

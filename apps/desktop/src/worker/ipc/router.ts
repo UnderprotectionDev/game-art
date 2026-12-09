@@ -1,5 +1,9 @@
 import type {
   CodexDiagnosis,
+  SavePaletteInput,
+  SavePaletteResult,
+  ListPalettesInput,
+  ListPalettesResult,
   CodexLoginStatus,
   Project,
   ProjectResult,
@@ -60,10 +64,32 @@ export function createRouter(
     importedSourcePreview: (
       input: ImportedSourceInput
     ) => Promise<string | null>;
+  },
+  styles: {
+    savePalette: (input: SavePaletteInput) => Promise<SavePaletteResult>;
+    listPalettes: (input: ListPalettesInput) => Promise<ListPalettesResult>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    styles: {
+      savePalette: os.styles.savePalette.handler(async ({ input, errors }) => {
+        const result = await styles.savePalette(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      listPalettes: os.styles.listPalettes.handler(
+        async ({ input, errors }) => {
+          const result = await styles.listPalettes(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
     assets: {
       importPng: os.assets.importPng.handler(async ({ input, errors }) => {
         const result = await assets.importPng(input);

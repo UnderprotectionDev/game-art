@@ -8,6 +8,7 @@ import {
 import { assetsContract } from "./assets/import-png";
 import { jobsContract } from "./jobs/job";
 import { projectsContract } from "./projects/project";
+import { stylesContract } from "./styles/palette";
 
 export {
   codexDiagnosisSchema,
@@ -75,6 +76,22 @@ export type {
   ImportedCandidatesResult,
 } from "./assets/import-png";
 
+export {
+  listPalettesInputSchema,
+  savePaletteInputSchema,
+  savePaletteResultSchema,
+  listPalettesResultSchema,
+  paletteErrorSchema,
+  paletteErrors,
+} from "./styles/palette";
+export type {
+  Palette,
+  ListPalettesInput,
+  SavePaletteInput,
+  SavePaletteResult,
+  ListPalettesResult,
+} from "./styles/palette";
+
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
   coreVersion: z.string().min(1),
@@ -86,6 +103,7 @@ export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
   assets: assetsContract,
+  styles: stylesContract,
   jobs: jobsContract,
   codex: {
     diagnose: oc.output(codexDiagnosisSchema),

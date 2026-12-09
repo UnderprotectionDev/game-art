@@ -3,6 +3,8 @@ import path from "node:path";
 
 import {
   codexDiagnosisSchema,
+  savePaletteResultSchema,
+  listPalettesResultSchema,
   codexLoginStatusSchema,
   jobResultSchema,
   importResultSchema,
@@ -15,6 +17,8 @@ import {
 } from "@gameartcraft/contracts";
 import type {
   StartJob,
+  SavePaletteInput,
+  ListPalettesInput,
   ProjectAssetsInput,
   ImportedSourceInput,
   CandidatePreviewInput,
@@ -83,6 +87,8 @@ export const loadCore = (directory: string, logs: string) => {
       "retryGenerationSlot",
       "listGenerationJobs",
       "importPng",
+      "savePalette",
+      "listPalettes",
       "listImports",
       "importedSourcePreview",
       "createProject",
@@ -118,6 +124,8 @@ export const loadCore = (directory: string, logs: string) => {
     codexLoginStatus,
     cancelCodexLogin,
     importPng,
+    savePalette,
+    listPalettes,
     listImports,
     importedSourcePreview,
     createProject,
@@ -133,6 +141,16 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async savePalette(input: SavePaletteInput) {
+      return savePaletteResultSchema.parse(
+        decode(await savePalette(JSON.stringify(input)))
+      );
+    },
+    async listPalettes(input: ListPalettesInput) {
+      return listPalettesResultSchema.parse(
+        decode(await listPalettes(JSON.stringify(input)))
+      );
+    },
     async importPng(input: ProjectAssetsInput, file: string) {
       return importResultSchema.parse(
         decode(await importPng(JSON.stringify(input), file))

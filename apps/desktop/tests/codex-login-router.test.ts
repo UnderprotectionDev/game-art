@@ -61,6 +61,12 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["applyPixelGrid"]>(),
       listPixelGridResults:
         vi.fn<Parameters<typeof createRouter>[8]["listPixelGridResults"]>(),
+      applyIntegerScale:
+        vi.fn<Parameters<typeof createRouter>[8]["applyIntegerScale"]>(),
+      listIntegerScaleResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listIntegerScaleResults"]>(),
+      integerScalePreview:
+        vi.fn<Parameters<typeof createRouter>[8]["integerScalePreview"]>(),
       pixelGridPreview:
         vi.fn<Parameters<typeof createRouter>[8]["pixelGridPreview"]>(),
       applyPaletteLock:

@@ -2,6 +2,9 @@ import type {
   CodexDiagnosis,
   ApplyPaletteLockInput,
   ApplyPixelGridInput,
+  ApplyIntegerScaleInput,
+  ApplyIntegerScaleResult,
+  IntegerScaleListResult,
   ApplyPixelGridResult,
   PixelGridInspectionResult,
   PixelGridListResult,
@@ -97,6 +100,13 @@ export function createRouter(
     listPixelGridResults: (
       input: ProjectAssetsInput
     ) => Promise<PixelGridListResult>;
+    applyIntegerScale: (
+      input: ApplyIntegerScaleInput
+    ) => Promise<ApplyIntegerScaleResult>;
+    listIntegerScaleResults: (
+      input: ImportedSourceInput
+    ) => Promise<IntegerScaleListResult>;
+    integerScalePreview: (input: ImportedSourceInput) => Promise<string | null>;
     pixelGridPreview: (input: ImportedSourceInput) => Promise<string | null>;
     applyPaletteLock: (
       input: ApplyPaletteLockInput
@@ -144,6 +154,33 @@ export function createRouter(
             throw errors[result.Err]();
           }
           return result.Ok;
+        }
+      ),
+      applyIntegerScale: os.editing.applyIntegerScale.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyIntegerScale(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listIntegerScaleResults: os.editing.listIntegerScaleResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listIntegerScaleResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      integerScalePreview: os.editing.integerScalePreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.integerScalePreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
         }
       ),
       pixelGridPreview: os.editing.pixelGridPreview.handler(

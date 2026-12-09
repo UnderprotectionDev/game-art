@@ -6,6 +6,8 @@ import {
   paletteLockResultSchema,
   pixelGridInspectionResultSchema,
   pixelGridResultSchema,
+  integerScaleResultSchema,
+  integerScaleListResultSchema,
   pixelGridListResultSchema,
   paletteLockListResultSchema,
   savePaletteResultSchema,
@@ -26,6 +28,7 @@ import type {
   StartJob,
   ApplyPaletteLockInput,
   ApplyPixelGridInput,
+  ApplyIntegerScaleInput,
   SavePaletteInput,
   SaveStyleProfileInput,
   GetStyleProfileInput,
@@ -104,6 +107,9 @@ export const loadCore = (directory: string, logs: string) => {
       "applyPixelGrid",
       "listPixelGridResults",
       "pixelGridPreview",
+      "applyIntegerScale",
+      "listIntegerScaleResults",
+      "integerScalePreview",
 
       "listPaletteLockResults",
       "paletteLockPreview",
@@ -152,6 +158,9 @@ export const loadCore = (directory: string, logs: string) => {
     applyPixelGrid,
     listPixelGridResults,
     pixelGridPreview,
+    applyIntegerScale,
+    listIntegerScaleResults,
+    integerScalePreview,
 
     listPaletteLockResults,
     paletteLockPreview,
@@ -191,6 +200,19 @@ export const loadCore = (directory: string, logs: string) => {
       return pixelGridListResultSchema.parse(
         decode(await listPixelGridResults(JSON.stringify(input)))
       );
+    },
+    async applyIntegerScale(input: ApplyIntegerScaleInput) {
+      return integerScaleResultSchema.parse(
+        decode(await applyIntegerScale(JSON.stringify(input)))
+      );
+    },
+    async listIntegerScaleResults(input: ImportedSourceInput) {
+      return integerScaleListResultSchema.parse(
+        decode(await listIntegerScaleResults(JSON.stringify(input)))
+      );
+    },
+    async integerScalePreview(input: ImportedSourceInput) {
+      return pngDataUrl(await integerScalePreview(JSON.stringify(input)));
     },
     async pixelGridPreview(input: ImportedSourceInput) {
       return pngDataUrl(await pixelGridPreview(JSON.stringify(input)));

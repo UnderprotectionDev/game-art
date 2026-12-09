@@ -2,10 +2,13 @@ import {
   projectErrorSchema,
   pixelGridResultSchema,
   pixelGridErrorSchema,
+  integerScaleResultSchema,
+  integerScaleErrorSchema,
 } from "@gameartcraft/contracts";
 import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
 
+import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json";
 import examples from "../../../packages/contracts/tests/fixtures/projects.json";
@@ -74,6 +77,12 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["applyPixelGrid"]>(),
       listPixelGridResults:
         vi.fn<Parameters<typeof createRouter>[8]["listPixelGridResults"]>(),
+      applyIntegerScale:
+        vi.fn<Parameters<typeof createRouter>[8]["applyIntegerScale"]>(),
+      listIntegerScaleResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listIntegerScaleResults"]>(),
+      integerScalePreview:
+        vi.fn<Parameters<typeof createRouter>[8]["integerScalePreview"]>(),
       pixelGridPreview:
         vi.fn<Parameters<typeof createRouter>[8]["pixelGridPreview"]>(),
       applyPaletteLock:
@@ -221,6 +230,62 @@ describe("Pixel grid oRPC commands", () => {
           ...gridExamples.input,
           fit: "pad",
         })
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Integer scale oRPC commands", () => {
+  it("returns exact scaled Candidate, scoped results and preview", async () => {
+    const parsed = integerScaleResultSchema.parse({ Ok: scaleExamples.result });
+    if (!("Ok" in parsed)) {
+      throw new Error("Invalid contract fixture");
+    }
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      applyIntegerScale: vi
+        .fn<Parameters<typeof createRouter>[8]["applyIntegerScale"]>()
+        .mockResolvedValue(parsed),
+      listIntegerScaleResults: vi
+        .fn<Parameters<typeof createRouter>[8]["listIntegerScaleResults"]>()
+        .mockResolvedValue({ Ok: [parsed.Ok] }),
+      integerScalePreview: vi
+        .fn<Parameters<typeof createRouter>[8]["integerScalePreview"]>()
+        .mockResolvedValue(importExamples.preview.dataUrl),
+    });
+    await expect(
+      call(router.editing.applyIntegerScale, scaleExamples.input)
+    ).resolves.toStrictEqual(scaleExamples.result);
+    await expect(
+      call(router.editing.listIntegerScaleResults, {
+        projectId: scaleExamples.input.projectId,
+        resultId: scaleExamples.input.resultId,
+      })
+    ).resolves.toStrictEqual([scaleExamples.result]);
+    await expect(
+      call(router.editing.integerScalePreview, {
+        projectId: scaleExamples.input.projectId,
+        resultId: scaleExamples.result.candidate.resultId,
+      })
+    ).resolves.toBe(importExamples.preview.dataUrl);
+    await expect(
+      call(router.editing.applyIntegerScale, {
+        ...scaleExamples.input,
+        factor: 1.5,
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it.each(scaleExamples.errors)(
+    "preserves typed scale error %s",
+    async (example) => {
+      const code = integerScaleErrorSchema.parse(example);
+      const router = routerWith({ Ok: examples.project }, undefined, null, {
+        applyIntegerScale: vi
+          .fn<Parameters<typeof createRouter>[8]["applyIntegerScale"]>()
+          .mockResolvedValue({ Err: code }),
+      });
+      await expect(
+        call(router.editing.applyIntegerScale, scaleExamples.input)
       ).rejects.toMatchObject({ code, defined: true });
     }
   );

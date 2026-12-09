@@ -115,6 +115,14 @@ const handler = new RPCHandler(
           : await core.applyPixelGrid(input),
       listPixelGridResults: async (input) =>
         await core.listPixelGridResults(input),
+      applyIntegerScale: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyIntegerScale(input),
+      listIntegerScaleResults: async (input) =>
+        await core.listIntegerScaleResults(input),
+      integerScalePreview: async (input) =>
+        await core.integerScalePreview(input),
       pixelGridPreview: async (input) => await core.pixelGridPreview(input),
       applyPaletteLock: async (input) =>
         shuttingDown

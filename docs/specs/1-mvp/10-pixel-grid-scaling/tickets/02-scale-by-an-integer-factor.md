@@ -6,9 +6,15 @@
 
 - [10.01 Correct the Pixel Grid](01-correct-the-pixel-grid.md) — hedef grid’e oturtulmuş pikseller.
 
-**Status:** ready-for-agent
+**Status:** implemented — export verification deferred to PNG export
 
-- [ ] 32×32 sprite 64×64'e büyütüldüğünde her kaynak piksel aynı renk ve saydamlıkta 2×2 blok olur.
-- [ ] 32×32 temizlenmiş sprite 64×64'e çıkarılır ve tekrar açılan PNG'de her kaynak pikselin aynı RGBA değerli 2×2 blok olduğu doğrulanır; grid ve ölçek işlemleri AI isteği oluşturmaz.
+- [x] 32×32 sprite 64×64'e büyütüldüğünde her kaynak piksel aynı renk ve saydamlıkta 2×2 blok olur.
+- [x] 32×32 temizlenmiş sprite 64×64'e çıkarılır ve tekrar açılan PNG'de her kaynak pikselin aynı RGBA değerli 2×2 blok olduğu doğrulanır; grid ve ölçek işlemleri AI isteği oluşturmaz.
+
+**Yerel doğrulama (9 Aralık 2026, macOS arm64):** Grid düzeltmesinin kaydedilmiş Candidate PNG'si girdi olarak alınır; immutable Source ve grid Candidate PNG/kayıtları değişmez. Tam sayı çarpanı (en az 2) için Rust çekirdeği RGBA8/RGBA16 kanallarını nearest blok tekrarıyla korur; ölçü/işleme bütçesini aşan veya bozuk girdiyi yeni sonuç oluşturmadan reddeder. Encoder PNG'yi yeniden decode edip ölçü, renk tipi ve bütün kanalları doğrular; staging dosyası da decode ve hash kontrolünden geçer. Yeni Candidate, özgün Source kimliği/yolu/hash'i, grid Candidate lineage'ı, girdi ölçüsü, çarpan ve sürümlü yerel tarif ile taşınabilir Generation Record'a kaydedilir. AI Job/Attempt oluşturulmaz.
+
+- Rust `integer_scale` entegrasyon testi: 32×32 grid → 64×64 PNG'yi yeniden açıp her 2×2 RGBA bloğunu karşılaştırır; 3×2 → 9×6 örneğinde opak, kısmi alfa ve tam saydam pikselleri, deterministik tekrarı, bozuk girdi, geçersiz çarpan, işleme limiti, kapalı Project, değişmez Source/grid ve yeniden açılışı sınar. `pixel_grid` testi 16-bit kanalları 3×3 blokta birebir doğrular. Ortak TS/Rust sözleşme ve oRPC hata kodları sınanır. CI `pixel-regression` iki çekirdek test takımını çalıştırır.
+- RTL ve gizli paketlenmiş Electron: çevrimdışı klavye etkileşimi, geçersiz çarpan, hata/tekrar, doğru Candidate kimliği, 64×64 doğrulanmış sonuç ve yeniden açılış; disk PNG'sinin Canvas decode'unda 4096 eşleşen görüntü pikseli. Canvas premultiply eder; ham RGBA kanalları için Rust PNG decode kanıtı kullanılır. Sahte sağlayıcı çalıştırılmadı ve AI Job listesi boş kaldı.
+- **Açık (sonraki faz):** PNG Export hazır olduğunda teslim edilen PNG'nin yeniden decode edilip blokların aynı biçimde doğrulanması. Bu dilimde gerçek AI çağrısı veya dağıtım yapılmadı.
 
 [Phase Specification](../spec.md)

@@ -6,6 +6,7 @@ import {
   codexLoginStatusSchema,
 } from "./ai-connection/codex";
 import { assetsContract } from "./assets/import-png";
+import { integerScaleContract } from "./editing/integer-scale";
 import { editingContract } from "./editing/palette-lock";
 import { pixelGridContract } from "./editing/pixel-grid";
 import { jobsContract } from "./jobs/job";
@@ -143,6 +144,20 @@ export type {
   PixelGridListResult,
 } from "./editing/pixel-grid";
 
+export {
+  applyIntegerScaleInputSchema,
+  integerScaleErrorSchema,
+  integerScaleErrors,
+  integerScaleResultSchema,
+  integerScaleListResultSchema,
+} from "./editing/integer-scale";
+export type {
+  ApplyIntegerScaleInput,
+  ApplyIntegerScaleResult,
+  IntegerScaleResult,
+  IntegerScaleListResult,
+} from "./editing/integer-scale";
+
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
   coreVersion: z.string().min(1),
@@ -155,7 +170,11 @@ export const contract = {
   projects: projectsContract,
   assets: assetsContract,
   styles: { ...stylesContract, ...styleProfileContract },
-  editing: { ...editingContract, ...pixelGridContract },
+  editing: {
+    ...editingContract,
+    ...pixelGridContract,
+    ...integerScaleContract,
+  },
   jobs: jobsContract,
   codex: {
     diagnose: oc.output(codexDiagnosisSchema),

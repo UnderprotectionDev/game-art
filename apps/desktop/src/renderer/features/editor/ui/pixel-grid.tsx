@@ -33,6 +33,7 @@ import {
   numericValue,
 } from "../store/grid-settings";
 import type { GridSettings } from "../store/grid-settings";
+import { IntegerScaleControls } from "./integer-scale";
 
 type Editing = Pick<
   CoreQueryUtils["editing"],
@@ -41,6 +42,9 @@ type Editing = Pick<
   | "applyPixelGrid"
   | "listPixelGridResults"
   | "pixelGridPreview"
+  | "applyIntegerScale"
+  | "listIntegerScaleResults"
+  | "integerScalePreview"
 >;
 interface Props {
   editing: Editing;
@@ -190,7 +194,17 @@ function SavedGridResult({
         <p role="alert">Saved grid result preview unavailable.</p>
       )}
       {preview.isFetchedAfterMount && preview.isSuccess && (
-        <PreviewWell src={preview.data} alt="Grid correction result preview" />
+        <>
+          <PreviewWell
+            src={preview.data}
+            alt="Grid correction result preview"
+          />
+          <IntegerScaleControls
+            editing={editing}
+            projectId={projectId}
+            candidate={candidate}
+          />
+        </>
       )}
     </figure>
   );

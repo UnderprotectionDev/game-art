@@ -383,6 +383,22 @@ fn uncertain_area_sampling_weights_visible_colors_and_preserves_sixteen_bit_alph
         image.into_rgba16().get_pixel(0, 0).0,
         [34_567, 123, 45, 16_667]
     );
+    let scaled = editing::apply_integer_scale(
+        &projects,
+        editing::ApplyIntegerScaleInput {
+            project_id: project.id,
+            result_id: result.candidate.result_id,
+            factor: 3,
+        },
+    )
+    .unwrap();
+    let decoded = image::open(folder.join(&scaled.candidate.image_path)).unwrap();
+    assert_eq!(decoded.color(), image::ColorType::Rgba16);
+    let decoded = decoded.into_rgba16();
+    assert_eq!(decoded.dimensions(), (3, 3));
+    for pixel in decoded.pixels() {
+        assert_eq!(pixel.0, [34_567, 123, 45, 16_667]);
+    }
 }
 
 #[test]

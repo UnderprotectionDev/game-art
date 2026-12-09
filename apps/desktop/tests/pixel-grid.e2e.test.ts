@@ -16,7 +16,7 @@ const fixture = resolve(
   "../../../crates/core/tests/fixtures/pixel-grid-soft.png"
 );
 
-test("offline grid correction preserves the Source and remounts one canvas controller", async () => {
+test("offline grid correction and integer scale preserve the Source and remount one canvas controller", async () => {
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
@@ -179,6 +179,83 @@ test("offline grid correction preserves the Source and remounts one canvas contr
       height: 32,
       first: [230, 40, 30, 255],
     });
+    const gridRecordPath = resolve(
+      folder,
+      "assets",
+      resultDirectory,
+      "result.generation.json"
+    );
+    const gridRecord = readFileSync(gridRecordPath);
+    const factor = page.getByRole("spinbutton", {
+      name: "Integer scale factor",
+    });
+    await expect(factor).toHaveValue("2");
+    await expect(page.getByText("Target 64 × 64 px")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Apply integer scale" })
+      .press("Enter");
+    await expect(page.getByText("Scaled result 64 × 64 px")).toBeVisible();
+    await expect(page.getByText("Verified 2 × 2 RGBA blocks")).toBeVisible();
+    const scaledDirectory = readdirSync(resolve(folder, "assets")).find(
+      (id) => id !== sourceDirectory && id !== resultDirectory
+    );
+    if (scaledDirectory === undefined) {
+      throw new Error("No scaled Candidate");
+    }
+    const scaled = readFileSync(
+      resolve(folder, "assets", scaledDirectory, "result.png")
+    );
+    const blocks = await page.evaluate(
+      async ([before, after]) => {
+        // oxlint-disable-next-line unicorn/consistent-function-scoping -- This helper must execute inside the browser evaluation.
+        const decode = async (png: number[]) => {
+          const image = await createImageBitmap(
+            new Blob([new Uint8Array(png)], { type: "image/png" })
+          );
+          const decodedCanvas = new OffscreenCanvas(image.width, image.height);
+          const context = decodedCanvas.getContext("2d");
+          if (!context) {
+            throw new Error("Canvas unavailable");
+          }
+          context.drawImage(image, 0, 0);
+          image.close();
+          return context.getImageData(
+            0,
+            0,
+            decodedCanvas.width,
+            decodedCanvas.height
+          );
+        };
+        const input = await decode(before);
+        const result = await decode(after);
+        // Browser Canvas premultiplies RGBA. The Rust seam independently
+        // compares every raw channel of the re-decoded PNG without conversion.
+        let matching = 0;
+        for (let y = 0; y < result.height; y += 1) {
+          for (let x = 0; x < result.width; x += 1) {
+            const expected =
+              (Math.floor(y / 2) * input.width + Math.floor(x / 2)) * 4;
+            const actual = (y * result.width + x) * 4;
+            if (
+              result.data
+                .slice(actual, actual + 4)
+                .every(
+                  (value, channel) => value === input.data[expected + channel]
+                )
+            ) {
+              matching += 1;
+            }
+          }
+        }
+        return { width: result.width, height: result.height, matching };
+      },
+      [[...bytes], [...scaled]]
+    );
+    expect(blocks).toEqual({ width: 64, height: 64, matching: 4096 });
+    expect(
+      readFileSync(resolve(folder, "assets", resultDirectory, "result.png"))
+    ).toEqual(bytes);
+    expect(readFileSync(gridRecordPath)).toEqual(gridRecord);
     expect(readFileSync(sourcePath)).toEqual(original);
     expect(readFileSync(recordPath)).toEqual(originalRecord);
     expect(readFileSync(fixture)).toEqual(original);
@@ -191,6 +268,7 @@ test("offline grid correction preserves the Source and remounts one canvas contr
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await open.press("Enter");
     await expect(page.getByText("Result 32 × 32 px")).toBeVisible();
+    await expect(page.getByText("Scaled result 64 × 64 px")).toBeVisible();
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .analyze();

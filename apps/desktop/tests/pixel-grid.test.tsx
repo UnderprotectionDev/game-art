@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import { pixelGridResultSchema } from "@gameartcraft/contracts";
+import {
+  integerScaleResultSchema,
+  pixelGridResultSchema,
+} from "@gameartcraft/contracts";
 import type { contract } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
@@ -14,8 +17,10 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import examples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import importExample from "../../../packages/contracts/tests/fixtures/png-import.json";
+import { IntegerScaleControls } from "../src/renderer/features/editor/ui/integer-scale";
 import { PixelGridEditor } from "../src/renderer/features/editor/ui/pixel-grid";
 
 type Client = ContractRouterClient<typeof contract>;
@@ -94,6 +99,11 @@ describe("pixel grid editor", () => {
                 applyPixelGrid.mock.calls.length > 1 ? [result] : []
               )
           ),
+        applyIntegerScale: vi.fn<Client["editing"]["applyIntegerScale"]>(),
+        listIntegerScaleResults: vi
+          .fn<Client["editing"]["listIntegerScaleResults"]>()
+          .mockResolvedValue([]),
+        integerScalePreview: vi.fn<Client["editing"]["integerScalePreview"]>(),
         pixelGridPreview: vi
           .fn<Client["editing"]["pixelGridPreview"]>()
           .mockResolvedValue(importExample.preview.dataUrl),
@@ -155,13 +165,72 @@ describe("pixel grid editor", () => {
     apply.focus();
     await user.keyboard("{Enter}");
     await screen.findByText("Result 32 × 32 px");
-    expect(
-      screen.getByText(
-        "Grid uncertain — area-sampled candidate; review required."
-      )
-    ).toBeTruthy();
+    await screen.findByText(
+      "Grid uncertain — area-sampled candidate; review required."
+    );
     expect(applyPixelGrid).toHaveBeenLastCalledWith(
       examples.input,
+      expect.anything()
+    );
+  });
+
+  it("scales only the corrected Candidate offline and shows saved verification or failure", async () => {
+    onlineManager.setOnline(false);
+    const user = userEvent.setup();
+    const scale = integerScaleResultSchema.parse({ Ok: scaleExamples.result });
+    if (!("Ok" in scale)) {
+      throw new Error("Invalid scale fixture");
+    }
+    const applyIntegerScale = vi
+      .fn<Client["editing"]["applyIntegerScale"]>()
+      .mockRejectedValueOnce(new ORPCError("WRITE_FAILED"))
+      .mockResolvedValueOnce(scale.Ok);
+    const queries = createTanstackQueryUtils({
+      editing: {
+        applyIntegerScale,
+        listIntegerScaleResults: vi
+          .fn<Client["editing"]["listIntegerScaleResults"]>()
+          .mockImplementation(
+            async () =>
+              await Promise.resolve(
+                applyIntegerScale.mock.calls.length > 1 ? [scale.Ok] : []
+              )
+          ),
+        integerScalePreview: vi
+          .fn<Client["editing"]["integerScalePreview"]>()
+          .mockResolvedValue(importExample.preview.dataUrl),
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <IntegerScaleControls
+          editing={queries.editing}
+          projectId={scaleExamples.input.projectId}
+          candidate={examples.result.candidate}
+        />
+      </QueryClientProvider>
+    );
+    const factor = await screen.findByRole("spinbutton", {
+      name: "Integer scale factor",
+    });
+    await user.clear(factor);
+    await user.type(factor, "1.5");
+    const scaleButton = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Apply integer scale",
+    });
+    expect(scaleButton.disabled).toBeTruthy();
+    await user.clear(factor);
+    await user.type(factor, "2");
+    await screen.findByText("Target 64 × 64 px");
+    scaleButton.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByText("Could not save and verify the scaled Candidate.");
+    scaleButton.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByText("Scaled result 64 × 64 px");
+    await screen.findByText("Verified 2 × 2 RGBA blocks");
+    expect(applyIntegerScale).toHaveBeenLastCalledWith(
+      scaleExamples.input,
       expect.anything()
     );
   });

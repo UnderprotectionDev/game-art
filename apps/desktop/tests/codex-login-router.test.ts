@@ -53,6 +53,16 @@ function routerWith(
       listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
     },
     {
+      inspectPixelGrid:
+        vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
+      gridSourcePreview:
+        vi.fn<Parameters<typeof createRouter>[8]["gridSourcePreview"]>(),
+      applyPixelGrid:
+        vi.fn<Parameters<typeof createRouter>[8]["applyPixelGrid"]>(),
+      listPixelGridResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listPixelGridResults"]>(),
+      pixelGridPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["pixelGridPreview"]>(),
       applyPaletteLock:
         vi.fn<Parameters<typeof createRouter>[8]["applyPaletteLock"]>(),
       listPaletteLockResults:

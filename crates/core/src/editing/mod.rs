@@ -1,3 +1,6 @@
+mod pixel_grid;
+pub use pixel_grid::*;
+
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
     projects::{OwnedProject, Project, Projects},

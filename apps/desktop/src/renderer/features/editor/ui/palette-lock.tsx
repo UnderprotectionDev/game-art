@@ -19,7 +19,10 @@ import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 
-type Editing = CoreQueryUtils["editing"];
+type Editing = Pick<
+  CoreQueryUtils["editing"],
+  "applyPaletteLock" | "listPaletteLockResults" | "paletteLockPreview"
+>;
 
 function message(error: unknown, fallback: string) {
   const code = paletteLockErrorSchema.safeParse(

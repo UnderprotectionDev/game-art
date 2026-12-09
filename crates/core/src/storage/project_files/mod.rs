@@ -8,10 +8,11 @@ pub(crate) use palettes::{list_palettes, save_palette};
 use crate::projects::{GenerationRecordEntry, ProjectError};
 
 pub(crate) use records::{
-    LocalGeneration, MAX_PNG_BYTES, MAX_PNG_OUTPUT_BYTES, bounded_png_decoder, candidate_preview,
-    encode_preview, finish_candidate, import_png, imported_bytes, imported_source_preview,
-    list_imports, list_palette_lock_results, mark_preparation, publish_candidate,
-    publish_local_result, publish_prepared_candidate, read_palette_lock_result,
+    LocalGeneration, MAX_PNG_BYTES, MAX_PNG_DIMENSION, MAX_PNG_OUTPUT_BYTES, bounded_png_decoder,
+    candidate_preview, encode_preview, finish_candidate, grid_result_preview, grid_source_bytes,
+    import_png, imported_bytes, imported_source_preview, list_grid_results, list_imports,
+    list_palette_lock_results, mark_preparation, publish_candidate, publish_local_result,
+    publish_prepared_candidate, publish_target_result, read_palette_lock_result,
     read_provider_artifact, recover, recover_candidate, reference_preview, resolve_reference,
     validate_effective_input, verified_candidate_decoder,
 };

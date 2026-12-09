@@ -1,6 +1,10 @@
 import type {
   CodexDiagnosis,
   ApplyPaletteLockInput,
+  ApplyPixelGridInput,
+  ApplyPixelGridResult,
+  PixelGridInspectionResult,
+  PixelGridListResult,
   ApplyPaletteLockResult,
   PaletteLockListResult,
   SavePaletteInput,
@@ -83,6 +87,17 @@ export function createRouter(
     listPalettes: (input: ListPalettesInput) => Promise<ListPalettesResult>;
   },
   editing: {
+    inspectPixelGrid: (
+      input: ImportedSourceInput
+    ) => Promise<PixelGridInspectionResult>;
+    gridSourcePreview: (input: ImportedSourceInput) => Promise<string | null>;
+    applyPixelGrid: (
+      input: ApplyPixelGridInput
+    ) => Promise<ApplyPixelGridResult>;
+    listPixelGridResults: (
+      input: ProjectAssetsInput
+    ) => Promise<PixelGridListResult>;
+    pixelGridPreview: (input: ImportedSourceInput) => Promise<string | null>;
     applyPaletteLock: (
       input: ApplyPaletteLockInput
     ) => Promise<ApplyPaletteLockResult>;
@@ -95,6 +110,51 @@ export function createRouter(
   const os = implement(contract);
   return os.router({
     editing: {
+      inspectPixelGrid: os.editing.inspectPixelGrid.handler(
+        async ({ input, errors }) => {
+          const result = await editing.inspectPixelGrid(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      gridSourcePreview: os.editing.gridSourcePreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.gridSourcePreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+      applyPixelGrid: os.editing.applyPixelGrid.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyPixelGrid(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listPixelGridResults: os.editing.listPixelGridResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listPixelGridResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      pixelGridPreview: os.editing.pixelGridPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.pixelGridPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
       applyPaletteLock: os.editing.applyPaletteLock.handler(
         async ({ input, errors }) => {
           const result = await editing.applyPaletteLock(input);

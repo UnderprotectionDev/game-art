@@ -1,0 +1,209 @@
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+
+import { AxeBuilder } from "@axe-core/playwright";
+import { test, expect, _electron as electron } from "@playwright/test";
+
+const fixture = resolve(
+  import.meta.dirname,
+  "../../../crates/core/tests/fixtures/pixel-grid-soft.png"
+);
+
+test("offline grid correction preserves the Source and remounts one canvas controller", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const folder = test.info().outputPath("project");
+  mkdirSync(folder, { recursive: true });
+  const bin = test.info().outputPath("bin");
+  mkdirSync(bin);
+  const marker = test.info().outputPath("provider-called");
+  writeFileSync(
+    resolve(bin, "codex"),
+    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
+    { mode: 0o755 }
+  );
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PROVIDER_MARKER = marker;
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    await page.context().setOffline(true);
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Offline grid");
+    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, fixture);
+    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await expect(
+      page.getByRole("img", { name: "Imported source preview" })
+    ).toBeVisible();
+    const [sourceDirectory] = readdirSync(resolve(folder, "assets"));
+    if (sourceDirectory === undefined) {
+      throw new Error("No imported Source");
+    }
+    const sourcePath = resolve(folder, "assets", sourceDirectory, "source.png");
+    const recordPath = resolve(
+      folder,
+      "assets",
+      sourceDirectory,
+      "source.generation.json"
+    );
+    const original = readFileSync(sourcePath);
+    const originalRecord = readFileSync(recordPath);
+    await page.evaluate(() => {
+      // oxlint-disable-next-line typescript/unbound-method -- Instrument this method while preserving its receiver below.
+      const originalDraw = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = new Proxy(originalDraw, {
+        apply(target, receiver: CanvasRenderingContext2D, args: unknown[]) {
+          if (
+            receiver.canvas.getAttribute("aria-label") === "Source grid overlay"
+          ) {
+            const count = Number(receiver.canvas.dataset.draws ?? 0);
+            receiver.canvas.dataset.draws = String(count + 1);
+          }
+          Reflect.apply(target, receiver, args);
+        },
+      });
+    });
+    const open = page.getByRole("button", { name: "Correct pixel grid" });
+    const canvas = page.getByRole("img", { name: "Source grid overlay" });
+    await open.press("Enter");
+    await expect(canvas).toHaveAttribute("data-draws", /^\d+$/u);
+    await page
+      .getByRole("button", { name: "Close grid editor" })
+      .press("Enter");
+    await expect(canvas).toHaveCount(0);
+    await open.press("Enter");
+    await expect(canvas).toHaveAttribute("data-draws", /^\d+$/u);
+    await page.getByRole("checkbox", { name: "Manual grid" }).press("Space");
+    const phase = page.getByRole("spinbutton", { name: "Grid phase X" });
+    await expect(phase).toBeVisible();
+    await page.evaluate(async () => {
+      const { promise, resolve: nextFrame } = Promise.withResolvers<boolean>();
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          nextFrame(true);
+        });
+      });
+      await promise;
+    });
+    const before = Number(await canvas.getAttribute("data-draws"));
+    await phase.press("ArrowUp");
+    await expect(phase).toHaveValue("1");
+    await expect(canvas).toHaveAttribute("data-draws", String(before + 1));
+    await page.evaluate(async () => {
+      const { promise, resolve: nextFrame } = Promise.withResolvers<boolean>();
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          nextFrame(true);
+        });
+      });
+      await promise;
+    });
+    await expect(canvas).toHaveAttribute("data-draws", String(before + 1));
+    await page.getByRole("checkbox", { name: "Manual grid" }).press("Space");
+    await page
+      .getByRole("button", { name: "Apply grid correction" })
+      .press("Enter");
+    await expect(page.getByText("Result 32 × 32 px")).toBeVisible();
+    const resultDirectory = readdirSync(resolve(folder, "assets")).find(
+      (id) => id !== sourceDirectory
+    );
+    if (resultDirectory === undefined) {
+      throw new Error("No local grid result");
+    }
+    const bytes = readFileSync(
+      resolve(folder, "assets", resultDirectory, "result.png")
+    );
+    const output = await page.evaluate(
+      async (png) => {
+        const image = await createImageBitmap(
+          new Blob([new Uint8Array(png)], { type: "image/png" })
+        );
+        const decodedCanvas = document.createElement("canvas");
+        decodedCanvas.width = image.width;
+        decodedCanvas.height = image.height;
+        const context = decodedCanvas.getContext("2d");
+        if (!context) {
+          throw new Error("Canvas unavailable");
+        }
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(
+          0,
+          0,
+          image.width,
+          image.height
+        ).data;
+        return {
+          width: image.width,
+          height: image.height,
+          first: [pixels[0], pixels[1], pixels[2], pixels[3]],
+        };
+      },
+      [...bytes]
+    );
+    expect(output).toEqual({
+      width: 32,
+      height: 32,
+      first: [230, 40, 30, 255],
+    });
+    expect(readFileSync(sourcePath)).toEqual(original);
+    expect(readFileSync(recordPath)).toEqual(originalRecord);
+    expect(readFileSync(fixture)).toEqual(original);
+    await page.getByRole("button", { name: "Close Project" }).press("Enter");
+    await expect(page.getByText("No folder selected")).toBeVisible();
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await open.press("Enter");
+    await expect(page.getByText("Result 32 × 32 px")).toBeVisible();
+    const accessibility = await new AxeBuilder({ page }).analyze();
+    expect(accessibility.violations).toEqual([]);
+    expect(existsSync(marker)).toBe(false);
+    await page
+      .getByRole("tab", { name: "Generate & Jobs", exact: true })
+      .click();
+    await expect(page.getByText("No generation jobs yet.")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});

@@ -776,10 +776,20 @@ describe("Job Queue", () => {
     ["failed", "completed", false, true, "Turn completed / invalid PNG"],
     ["failed", "failed", false, false, "Failed"],
     ["unknown", "unknown", false, false, "Unknown outcome"],
+    [
+      "preparationFailed",
+      "completed",
+      true,
+      false,
+      "Source saved / preparation incomplete",
+    ],
   ] as const)(
     "shows %s independently of the artifact (%s)",
     async (status, terminal, hasCandidate, artifactInvalid, label) => {
-      const original = jobSchema.parse(examples.job);
+      const sourceOnly = status === "preparationFailed";
+      const original = jobSchema.parse(
+        sourceOnly ? examples.styledJob : examples.job
+      );
       const [slot] = original.slots;
       if (slot === undefined || slot.attempts[0] === undefined) {
         throw new Error("Fixture must contain one slot and attempt");
@@ -790,7 +800,7 @@ describe("Job Queue", () => {
           {
             ...slot,
             status,
-            retryEligible: status !== "succeeded",
+            retryEligible: status !== "succeeded" && !sourceOnly,
             attempts: [
               {
                 ...slot.attempts[0],
@@ -801,7 +811,7 @@ describe("Job Queue", () => {
             ],
           },
         ],
-        verifiedCount: hasCandidate ? 1 : 0,
+        verifiedCount: hasCandidate && !sourceOnly ? 1 : 0,
         succeededCount: status === "succeeded" ? 1 : 0,
       });
       const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
@@ -849,9 +859,31 @@ describe("Job Queue", () => {
           `${job.verifiedCount}/1 candidates ready · ${job.succeededCount}/1 successful`
         )
       ).resolves.toBeTruthy();
-      expect(
-        screen.queryAllByText(/Candidate available for review/u)
-      ).toHaveLength(hasCandidate ? 1 : 0);
+      await waitFor(() => {
+        expect({
+          candidatePreview: screen.queryAllByText(
+            /Candidate available for review/u
+          ).length,
+          lockIntent: screen.queryAllByText("Ember 16 · Palette Lock requested")
+            .length,
+          processingLimit: screen.queryAllByText(
+            "Palette Lock processing budget exceeded; Source retained"
+          ).length,
+          verifiedLock: screen.queryByText("Palette Lock verified"),
+          sourcePreview: screen.queryAllByRole("img", {
+            name: "Verified Source",
+          }).length,
+          retryHidden:
+            screen.queryByRole("button", { name: /Retry slot/u }) === null,
+        }).toStrictEqual({
+          candidatePreview: hasCandidate && !sourceOnly ? 1 : 0,
+          lockIntent: sourceOnly ? 1 : 0,
+          processingLimit: sourceOnly ? 1 : 0,
+          verifiedLock: null,
+          sourcePreview: sourceOnly ? 1 : 0,
+          retryHidden: !job.slots[0]?.retryEligible,
+        });
+      });
     }
   );
 });

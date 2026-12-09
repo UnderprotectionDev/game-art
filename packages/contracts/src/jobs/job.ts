@@ -65,6 +65,16 @@ const attemptSchema = z.strictObject({
   candidate: candidateSchema.nullable(),
   terminal: terminalOutcomeSchema.nullable(),
   artifactInvalid: z.boolean(),
+  preparation: z
+    .enum([
+      "pending",
+      "locked",
+      "processingLimit",
+      "cancelled",
+      "failed",
+      "interrupted",
+    ])
+    .optional(),
   cleanupReason: z.enum(["cancellation", "timeout"]).nullable(),
 });
 const slotSchema = z.strictObject({
@@ -76,6 +86,7 @@ const slotSchema = z.strictObject({
     "candidateAwaitingTurn",
     "succeeded",
     "candidateTurnIncomplete",
+    "preparationFailed",
     "failed",
     "unknown",
     "cancelled",
@@ -117,6 +128,10 @@ export const jobErrors = {
   },
   PROJECT_REQUIRED: { message: "Open a project with write ownership first." },
   INVALID_REQUEST: { message: "Enter a valid generation request." },
+  INPUT_TOO_LARGE: {
+    message:
+      "The combined prompt, Style Profile and Palette exceed the generation record budget.",
+  },
   JOURNAL_UNAVAILABLE: {
     message:
       "Generation job journal unavailable. Reopen the project and retry.",
@@ -138,6 +153,7 @@ export const jobErrorSchema = z.enum([
   "PROJECT_REQUIRED",
   "RETRY_NOT_ELIGIBLE",
   "INVALID_REQUEST",
+  "INPUT_TOO_LARGE",
   "JOURNAL_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
   "PROVIDER_UNAVAILABLE",

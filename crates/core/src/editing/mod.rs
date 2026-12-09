@@ -319,7 +319,7 @@ fn rgb_colors(palette: &Palette) -> Option<Vec<[u8; 3]>> {
         .collect()
 }
 
-fn verify_membership(
+pub(crate) fn verify_membership(
     image: &DynamicImage,
     palette: &Palette,
     cancellation: &CancellationToken,

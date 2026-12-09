@@ -83,6 +83,7 @@
     "PROJECT_REQUIRED",
     "RETRY_NOT_ELIGIBLE",
     "INVALID_REQUEST",
+    "INPUT_TOO_LARGE",
     "JOURNAL_UNAVAILABLE",
     "ARTIFACT_UNAVAILABLE",
     "PROVIDER_UNAVAILABLE"
@@ -208,7 +209,7 @@
       {
         "id": "33333333-3333-4333-8333-333333333333",
         "ordinal": 1,
-        "status": "candidateAwaitingTurn",
+        "status": "preparationFailed",
         "retryEligible": false,
         "attempts": [
           {
@@ -226,16 +227,17 @@
               "height": 2,
               "hasAlpha": true
             },
-            "terminal": null,
+            "terminal": "completed",
             "artifactInvalid": false,
-            "cleanupReason": null
+            "cleanupReason": null,
+            "preparation": "processingLimit"
           }
         ]
       }
     ],
-    "verifiedCount": 1,
+    "verifiedCount": 0,
     "succeededCount": 0,
-    "canCancel": true,
+    "canCancel": false,
     "cancelRequested": false,
     "persistenceFailure": null,
     "artDirection": {

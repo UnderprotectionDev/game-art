@@ -69,6 +69,7 @@ impl Jobs {
             return Err(JobError::JournalUnavailable);
         }
         input.eligible_index(&job)?;
+        project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
         self.ensure_submission_allowed()?;
         let provider = provider()?;
         self.enqueue(project, job.clone(), provider, Some(input))?;

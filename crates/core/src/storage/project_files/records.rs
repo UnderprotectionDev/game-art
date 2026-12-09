@@ -3,7 +3,10 @@ use crate::{
     assets::{Candidate, ImportError},
     editing::{PALETTE_LOCK_VERSION, PaletteLockRecipe, PaletteLockResult},
     generation::{ResolvedReference, RevisionReference, TargetSize},
-    jobs::{ArtDirection, AttemptRequest, GenerationAttempt, ObservedInputImage, TerminalOutcome},
+    jobs::{
+        ArtDirection, AttemptRequest, GenerationAttempt, JobError, ObservedInputImage, Preparation,
+        StartJob, TerminalOutcome,
+    },
     projects::{GenerationRecordEntry, Project, ProjectError},
 };
 use image::{DynamicImage, ImageDecoder, Limits, codecs::png::PngDecoder};
@@ -48,6 +51,8 @@ struct AiGeneration {
     actual_settings: BTreeMap<String, serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     palette_lock_algorithm_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preparation: Option<Preparation>,
     references: Vec<Reference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sent_references: Option<Vec<Reference>>,
@@ -87,19 +92,33 @@ impl AiGeneration {
             Some(_) => return false,
         };
         if !requested_lock {
-            return self.palette_lock_algorithm_version.is_none();
+            return self.preparation.is_none() && self.palette_lock_algorithm_version.is_none();
         }
-        let palette = self
-            .requested_settings
+        let palette_valid = self.requested_palette().is_some_and(|palette| {
+            !palette.id.is_nil()
+                && crate::styles::validate_palette(&palette.name, &palette.colors).is_ok()
+        });
+        palette_valid
+            && if self.preparation.is_some_and(Preparation::incomplete) {
+                self.palette_lock_algorithm_version.is_none()
+                    && record.source_path == record.image_path
+                    && record.source_sha256 == record.sha256
+            } else {
+                self.palette_lock_algorithm_version.as_deref() == Some(PALETTE_LOCK_VERSION)
+                    && record.source_path != record.image_path
+            }
+    }
+
+    fn requested_palette(&self) -> Option<crate::styles::Palette> {
+        self.requested_settings
             .get("palette")
             .cloned()
-            .and_then(|value| serde_json::from_value::<crate::styles::Palette>(value).ok());
-        self.palette_lock_algorithm_version.as_deref() == Some(PALETTE_LOCK_VERSION)
-            && palette.as_ref().is_some_and(|palette| {
-                !palette.id.is_nil()
-                    && crate::styles::validate_palette(&palette.name, &palette.colors).is_ok()
-            })
-            && record.source_path != record.image_path
+            .and_then(|value| serde_json::from_value(value).ok())
+    }
+
+    fn locked_palette(&self) -> Option<crate::styles::Palette> {
+        self.palette_lock_algorithm_version.as_ref()?;
+        self.requested_palette()
     }
 
     fn reference_evidence_valid(&self) -> bool {
@@ -211,12 +230,27 @@ fn read_png(
     relative: &Path,
     hash: &str,
     expected: Option<(u32, u32, bool)>,
+    palette: Option<&crate::styles::Palette>,
 ) -> Result<(), ProjectError> {
     let path = project_file(folder, relative)?;
     let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
-    let (width, height, has_alpha, actual_hash) = inspect_png(&bytes)?;
-    if actual_hash != hash || expected.is_some_and(|value| value != (width, height, has_alpha)) {
+    let decoder = bounded_png_decoder(&bytes)?;
+    let (width, height) = decoder.dimensions();
+    let has_alpha = decoder.color_type().has_alpha();
+    if png_hash(&bytes) != hash || expected.is_some_and(|value| value != (width, height, has_alpha))
+    {
         return Err(ProjectError::RecordInvalid);
+    }
+    if let Some(palette) = palette {
+        let image = DynamicImage::from_decoder(decoder).map_err(record_error)?;
+        crate::editing::verify_membership(
+            &image,
+            palette,
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .map_err(record_error)?;
+    } else {
+        read_png_pixels(decoder)?;
     }
     Ok(())
 }
@@ -340,14 +374,25 @@ fn validate_palette_lock_lineage(
 fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
     let record = read_record_metadata(folder, path)?;
     validate_palette_lock_lineage(folder, &record)?;
+    let palette = record
+        .generation
+        .as_ref()
+        .and_then(AiGeneration::locked_palette);
     read_png(
         folder,
         &record.image_path,
         &record.sha256,
         Some((record.width, record.height, record.has_alpha)),
+        palette.as_ref(),
     )?;
     if record.source_path != record.image_path {
-        read_png(folder, &record.source_path, &record.source_sha256, None)?;
+        read_png(
+            folder,
+            &record.source_path,
+            &record.source_sha256,
+            None,
+            None,
+        )?;
     } else if record.source_sha256 != record.sha256 {
         return Err(ProjectError::RecordInvalid);
     }
@@ -385,6 +430,43 @@ fn record_entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Project
     Ok(records)
 }
 
+/// A process may stop after the prepared record was published but before
+/// removing its provisional raw record. Both must remain readable; expose the
+/// committed result only, without deleting evidence during portable recovery.
+fn superseded_preparation(folder: &Path, record: &GenerationRecord) -> Result<bool, ProjectError> {
+    let Some(ai) = record
+        .generation
+        .as_ref()
+        .filter(|ai| ai.preparation == Some(Preparation::Pending))
+    else {
+        return Ok(false);
+    };
+    let path = record.source_path.with_file_name("result.generation.json");
+    match fs::symlink_metadata(folder.join(&path)) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(_) => return Err(ProjectError::RecordInvalid),
+        Ok(_) => {}
+    }
+    let prepared = read_record(folder, &project_file(folder, &path)?)?;
+    let prepared_ai = prepared
+        .generation
+        .as_ref()
+        .ok_or(ProjectError::RecordInvalid)?;
+    if prepared_ai.preparation != Some(Preparation::Locked)
+        || prepared_ai.job_id != ai.job_id
+        || prepared_ai.slot_id != ai.slot_id
+        || prepared_ai.attempt_id != ai.attempt_id
+        || prepared_ai.requested_settings != ai.requested_settings
+        || prepared_ai.references != ai.references
+        || prepared.source_id != record.source_id
+        || prepared.source_path != record.source_path
+        || prepared.source_sha256 != record.source_sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(true)
+}
+
 fn recover_records<T>(
     folder: &Path,
     map: impl Fn(GenerationRecord) -> Option<T>,
@@ -406,7 +488,9 @@ fn recover_records<T>(
         if *hash != record.source_sha256 {
             return Err(ProjectError::RecordInvalid);
         }
-        if let Some(result) = map(record) {
+        if !superseded_preparation(folder, &record)?
+            && let Some(result) = map(record)
+        {
             results.push(result);
         }
     }
@@ -789,31 +873,39 @@ pub(crate) fn read_provider_artifact(
     read_bounded(&candidate_path, MAX_PNG_BYTES).map_err(record_error)
 }
 
-/// Publish a verified Source and its initial Candidate record together. If
-/// editing prepared a locked Candidate, the raw Source and result share the
-/// same atomic publication and record; neither can be observed half-written.
+/// The effective direction is stored both as structured settings and in the
+/// sent prompt. Measure JSON escaping as well as bulk palette/name/rules data;
+/// reserve space for provider evidence, identifiers and record formatting.
+pub(crate) fn validate_effective_input(
+    input: &StartJob,
+    direction: Option<&ArtDirection>,
+) -> Result<(), JobError> {
+    let size = serde_json::to_vec_pretty(&(input, direction))
+        .map_err(|_| JobError::InvalidRequest)?
+        .len() as u64;
+    if size.saturating_mul(2).saturating_add(1024 * 1024) > MAX_JSON_BYTES {
+        return Err(JobError::InputTooLarge);
+    }
+    Ok(())
+}
+
+/// Publish the verified Source and its initial record before local preparation.
 pub(crate) fn publish_candidate(
     folder: &Path,
     bytes: &[u8],
-    locked: Option<&[u8]>,
     request: &AttemptRequest,
     attempt: &GenerationAttempt,
     binary_version: &str,
     observed_input_images: Option<Vec<ObservedInputImage>>,
+    preparation: Option<Preparation>,
 ) -> Result<Candidate, ProjectError> {
-    let source = if locked.is_some() {
-        ResultSource::Prepared(bytes)
-    } else {
-        ResultSource::Original
-    };
-    let prepared_bytes = locked.unwrap_or(bytes);
     publish_result(
         folder,
         request.attempt_id,
         Uuid::new_v4(),
-        prepared_bytes,
+        bytes,
         AfterRename::Fail,
-        source,
+        ResultSource::Original,
         |candidate| {
             let mut requested_settings = BTreeMap::from([(
                 "candidateCount".into(),
@@ -845,16 +937,8 @@ pub(crate) fn publish_candidate(
                 schema_version: 1,
                 result_id: candidate.result_id,
                 source_id: candidate.source_id,
-                source_path: if locked.is_some() {
-                    candidate.image_path.with_file_name("source.png")
-                } else {
-                    candidate.image_path.clone()
-                },
-                source_sha256: if locked.is_some() {
-                    png_hash(bytes)
-                } else {
-                    candidate.sha256.clone()
-                },
+                source_path: candidate.image_path.clone(),
+                source_sha256: candidate.sha256.clone(),
                 asset_id: None,
                 revision_id: None,
                 linked_sources: references
@@ -897,7 +981,8 @@ pub(crate) fn publish_candidate(
                         ("artType".into(), serde_json::Value::Null),
                         ("transparentBackground".into(), serde_json::Value::Null),
                     ]),
-                    palette_lock_algorithm_version: locked.map(|_| PALETTE_LOCK_VERSION.to_owned()),
+                    palette_lock_algorithm_version: None,
+                    preparation,
                     sent_references: Some(references.clone()),
                     references,
                     used_references,
@@ -913,10 +998,96 @@ pub(crate) fn publish_candidate(
     )
 }
 
-enum ResultSource<'a> {
+/// The raw record remains recoverable until both the prepared PNG and its
+/// separate record have been durably published. A crash before publication
+/// leaves the verified Source; after publication recovery prefers the prepared
+/// record. Distinct result IDs make the brief overlap valid portable history.
+pub(crate) fn publish_prepared_candidate(
+    folder: &Path,
+    source: &Candidate,
+    bytes: &[u8],
+) -> Result<Candidate, ProjectError> {
+    let source_record = project_file(folder, &source.record_path)?;
+    let mut record = read_record(folder, &source_record)?;
+    let ai = record
+        .generation
+        .as_mut()
+        .ok_or(ProjectError::RecordInvalid)?;
+    if ai.preparation != Some(Preparation::Pending) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    ai.preparation = Some(Preparation::Locked);
+    ai.palette_lock_algorithm_version = Some(PALETTE_LOCK_VERSION.into());
+    let (width, height, has_alpha, sha256) = inspect_png(bytes)?;
+    record.result_id = Uuid::new_v4();
+    record.image_path = source.image_path.with_file_name("result.png");
+    record.width = width;
+    record.height = height;
+    record.has_alpha = has_alpha;
+    record.sha256 = sha256.clone();
+    let image_path = folder.join(&record.image_path);
+    let record_path = image_path.with_extension("generation.json");
+    let parent = image_path.parent().ok_or(ProjectError::WriteFailed)?;
+    let directory = fs::File::open(parent).map_err(|_| ProjectError::WriteFailed)?;
+    let png_temp = parent.join(format!(".{}.tmp", Uuid::new_v4()));
+    let record_temp = parent.join(format!(".{}.tmp", Uuid::new_v4()));
+    let result = (|| {
+        write_new(&png_temp, bytes)?;
+        let record_bytes = serde_json::to_vec_pretty(&record).map_err(record_error)?;
+        if record_bytes.len() as u64 > MAX_JSON_BYTES {
+            return Err(ProjectError::WriteFailed);
+        }
+        write_new(&record_temp, &record_bytes)?;
+        fs::hard_link(&png_temp, &image_path).map_err(|_| ProjectError::WriteFailed)?;
+        directory
+            .sync_all()
+            .map_err(|_| ProjectError::WriteFailed)?;
+        fs::hard_link(&record_temp, &record_path).map_err(|_| ProjectError::WriteFailed)?;
+        directory
+            .sync_all()
+            .map_err(|_| ProjectError::WriteFailed)?;
+        // Only the provisional record is removed; the original PNG never changes.
+        fs::remove_file(&source_record).map_err(|_| ProjectError::WriteFailed)?;
+        directory
+            .sync_all()
+            .map_err(|_| ProjectError::WriteFailed)?;
+        Ok(Candidate {
+            result_id: record.result_id,
+            source_id: source.source_id,
+            record_path: record.image_path.with_extension("generation.json"),
+            image_path: record.image_path,
+            sha256,
+            width,
+            height,
+            has_alpha,
+        })
+    })();
+    let _ = fs::remove_file(png_temp);
+    let _ = fs::remove_file(record_temp);
+    result
+}
+
+pub(crate) fn mark_preparation(
+    folder: &Path,
+    source: &Candidate,
+    preparation: Preparation,
+) -> Result<(), ProjectError> {
+    let path = project_file(folder, &source.record_path)?;
+    let mut record = read_record(folder, &path)?;
+    let ai = record
+        .generation
+        .as_mut()
+        .ok_or(ProjectError::RecordInvalid)?;
+    if ai.preparation != Some(Preparation::Pending) || !preparation.incomplete() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    ai.preparation = Some(preparation);
+    replace_record(&path, &record)
+}
+
+enum ResultSource {
     Original,
     Local(Uuid),
-    Prepared(&'a [u8]),
 }
 
 fn publish_result(
@@ -925,7 +1096,7 @@ fn publish_result(
     result_id: Uuid,
     bytes: &[u8],
     after_rename: AfterRename,
-    source: ResultSource<'_>,
+    source: ResultSource,
     record: impl FnOnce(&Candidate) -> Result<GenerationRecord, ProjectError>,
 ) -> Result<Candidate, ProjectError> {
     let assets = folder.join("assets");
@@ -951,10 +1122,6 @@ fn publish_result(
         let (filename, source_id) = match source {
             ResultSource::Original => ("source.png", Uuid::new_v4()),
             ResultSource::Local(id) => ("result.png", id),
-            ResultSource::Prepared(source_bytes) => {
-                write_new(&staging.join("source.png"), source_bytes)?;
-                ("result.png", Uuid::new_v4())
-            }
         };
         let temporary_png = staging.join(filename);
         write_new(&temporary_png, bytes)?;
@@ -1058,13 +1225,18 @@ pub(crate) fn finish_candidate(
     }
     .into();
     ai.error_reason = (terminal != TerminalOutcome::Completed).then(|| reason.to_owned());
+    replace_record(&path, &record)
+}
+
+fn replace_record(path: &Path, record: &GenerationRecord) -> Result<(), ProjectError> {
     let staging = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
     let result = (|| {
-        write_new(
-            &staging,
-            &serde_json::to_vec_pretty(&record).map_err(record_error)?,
-        )?;
-        fs::rename(&staging, &path).map_err(record_error)?;
+        let bytes = serde_json::to_vec_pretty(record).map_err(record_error)?;
+        if bytes.len() as u64 > MAX_JSON_BYTES {
+            return Err(ProjectError::WriteFailed);
+        }
+        write_new(&staging, &bytes)?;
+        fs::rename(&staging, path).map_err(record_error)?;
         fs::File::open(path.parent().ok_or(ProjectError::RecordInvalid)?)
             .and_then(|file| file.sync_all())
             .map_err(record_error)
@@ -1131,6 +1303,12 @@ pub(crate) fn encode_preview(image: DynamicImage) -> Result<Vec<u8>, ProjectErro
     Ok(output.into_inner())
 }
 
+pub(crate) struct RecoveredCandidate {
+    pub(crate) candidate: Candidate,
+    pub(crate) terminal: Option<TerminalOutcome>,
+    pub(crate) preparation: Option<Preparation>,
+}
+
 /// Only an atomically published record matching the journal's intent qualifies.
 /// A record published before the journal update is recoverable by attempt ID.
 pub(crate) fn recover_candidate(
@@ -1140,13 +1318,18 @@ pub(crate) fn recover_candidate(
     attempt: &GenerationAttempt,
     reference: Option<&RevisionReference>,
     direction: Option<&ArtDirection>,
-) -> Result<Option<(Candidate, Option<TerminalOutcome>)>, ProjectError> {
+) -> Result<Option<RecoveredCandidate>, ProjectError> {
     let locked = direction.and_then(ArtDirection::locked_palette).is_some();
     let source_path = PathBuf::from("assets")
         .join(attempt.id.to_string())
         .join("source.png");
-    let image_path = if locked {
-        source_path.with_file_name("result.png")
+    let prepared_path = source_path.with_file_name("result.png");
+    let prepared = locked
+        && folder
+            .join(prepared_path.with_extension("generation.json"))
+            .exists();
+    let image_path = if prepared {
+        prepared_path
     } else {
         source_path.clone()
     };
@@ -1191,8 +1374,9 @@ pub(crate) fn recover_candidate(
         || ai.tool_id != attempt.tool_id
         || record.image_path != image_path
         || record.source_path != source_path
-        || (!locked && record.source_sha256 != record.sha256)
-        || ai.palette_lock_algorithm_version.as_deref() != locked.then_some(PALETTE_LOCK_VERSION)
+        || (!prepared && record.source_sha256 != record.sha256)
+        || ai.palette_lock_algorithm_version.as_deref() != prepared.then_some(PALETTE_LOCK_VERSION)
+        || (locked && !prepared && !ai.preparation.is_some_and(Preparation::incomplete))
         || direction.is_some_and(|direction| {
             ai.requested_settings.get("styleProfile") != Some(&serde_json::json!(direction.profile))
                 || ai.requested_settings.get("palette")
@@ -1234,5 +1418,15 @@ pub(crate) fn recover_candidate(
             .map_err(record_error)?,
         )
     };
-    Ok(Some((candidate, terminal)))
+    let preparation = if locked && prepared {
+        // Legacy successfully locked records predate the preparation field.
+        Some(Preparation::Locked)
+    } else {
+        ai.preparation
+    };
+    Ok(Some(RecoveredCandidate {
+        candidate,
+        terminal,
+        preparation,
+    }))
 }

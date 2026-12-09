@@ -213,7 +213,7 @@ mod crash {
         let mut projects = Projects::default();
         projects.create(&root.join("project"), "Project").unwrap();
         gameartcraft_core::diagnostics::initialize(&root.join("logs")).unwrap();
-        let style_profile_id = (mode == "image-locked").then(|| {
+        let style_profile_id = (mode == "image-locked" || mode == "image-preparing").then(|| {
             use gameartcraft_core::{
                 generation::ArtType,
                 styles::{self, SavePaletteInput, SaveStyleProfileInput},
@@ -224,7 +224,11 @@ mod crash {
                 SavePaletteInput {
                     project_id,
                     name: "Ember".into(),
-                    colors: vec!["#FF0000".into()],
+                    colors: if mode == "image-preparing" {
+                        (0..256).map(|n| format!("#{n:02X}0000")).collect()
+                    } else {
+                        vec!["#FF0000".into()]
+                    },
                 },
             )
             .unwrap();
@@ -292,6 +296,11 @@ mod crash {
             include_bytes!("fixtures/populated-project/assets/knight/source.png"),
         )
         .unwrap();
+        if mode == "image-preparing" {
+            image::RgbaImage::from_pixel(1024, 1024, image::Rgba([127, 100, 30, 255]))
+                .save(root.join("valid.png"))
+                .unwrap();
+        }
         let worker = Worker(
             Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "crash::child_process"])
@@ -382,6 +391,50 @@ mod crash {
     }
 
     #[test]
+    fn crash_during_local_preparation_recovers_verified_source_without_retry() {
+        use gameartcraft_core::jobs::Preparation;
+        let root = tempfile::tempdir().unwrap();
+        let worker = launch(root.path(), "image-preparing");
+        fs::write(root.path().join("publish"), b"publish").unwrap();
+        let folder = root.path().join("project");
+        wait_for(|| {
+            fs::read_dir(folder.join("assets")).is_ok_and(|mut dirs| {
+                dirs.any(|entry| {
+                    entry.is_ok_and(|entry| entry.path().join("source.generation.json").is_file())
+                })
+            })
+        });
+        drop(worker);
+        let mut projects = Projects::default();
+        let project = projects.open(&folder).unwrap();
+        assert_eq!(project.generation_records.len(), 1);
+        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+        let recovered = jobs.list(&projects).unwrap();
+        let slot = &recovered[0].slots[0];
+        assert_eq!(slot.status(), SlotStatus::PreparationFailed);
+        let attempt = &slot.attempts[0];
+        assert_eq!(attempt.preparation, Some(Preparation::Interrupted));
+        assert_eq!(attempt.terminal, Some(TerminalOutcome::Unknown));
+        let source = attempt.candidate.as_ref().unwrap();
+        assert_eq!(
+            fs::read(folder.join(&source.image_path)).unwrap(),
+            fs::read(root.path().join("valid.png")).unwrap()
+        );
+        assert!(!slot.retry_eligible());
+        assert_eq!(
+            fs::read_to_string(root.path().join("requests"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
+        let record: serde_json::Value =
+            serde_json::from_slice(&fs::read(folder.join(&source.record_path)).unwrap()).unwrap();
+        assert_eq!(record["generation"]["preparation"], "interrupted");
+        assert_eq!(record["generation"]["turnStatus"], "unknown");
+    }
+
+    #[test]
     fn crash_after_locked_candidate_publication_recovers_source_and_prepared_result() {
         let root = tempfile::tempdir().unwrap();
         let worker = launch(root.path(), "image-locked");
@@ -389,7 +442,16 @@ mod crash {
         connection.execute_batch("BEGIN IMMEDIATE").unwrap();
         fs::write(root.path().join("publish"), b"publish").unwrap();
         let folder = root.path().join("project");
-        wait_for(|| fs::read_dir(folder.join("assets")).is_ok_and(|mut dir| dir.next().is_some()));
+        wait_for(|| {
+            fs::read_dir(folder.join("assets")).is_ok_and(|mut dirs| {
+                dirs.any(|entry| {
+                    entry.is_ok_and(|entry| {
+                        entry.path().join("result.generation.json").is_file()
+                            && !entry.path().join("source.generation.json").exists()
+                    })
+                })
+            })
+        });
         drop(worker);
         connection.execute_batch("ROLLBACK").unwrap();
         let mut projects = Projects::default();

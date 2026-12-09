@@ -1,6 +1,7 @@
 declare global {
   interface Window {
     gameArtCraftDesktop: {
+      chooseExportPng: () => Promise<string | null>;
       chooseImportPng: () => Promise<string | null>;
       chooseProjectFolder: () => Promise<string | null>;
       chooseCodexExecutable: () => Promise<boolean>;
@@ -18,4 +19,8 @@ export async function chooseProjectFolder() {
 
 export async function chooseImportPng() {
   return await window.gameArtCraftDesktop.chooseImportPng();
+}
+
+export async function chooseExportPng() {
+  return await window.gameArtCraftDesktop.chooseExportPng();
 }

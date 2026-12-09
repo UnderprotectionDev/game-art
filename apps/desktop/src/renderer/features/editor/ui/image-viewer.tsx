@@ -25,6 +25,7 @@ export function ImageViewer({
   identity,
   gridStore,
   detectedGrid = null,
+  initialZoom = "fit",
 }: {
   width: number;
   height: number;
@@ -34,8 +35,12 @@ export function ImageViewer({
   identity: string;
   gridStore?: Store<GridSettings>;
   detectedGrid?: PixelGrid | null;
+  initialZoom?: Zoom;
 }) {
-  const view = useCreateStore<ViewSettings>({ zoom: "fit", status: "loading" });
+  const view = useCreateStore<ViewSettings>({
+    zoom: initialZoom,
+    status: "loading",
+  });
   const { zoom, status } = useSelector(view);
   const attach = useCallback(
     (canvas: HTMLCanvasElement | null) => {

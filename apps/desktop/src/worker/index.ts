@@ -14,6 +14,12 @@ let selectedProjectFolder: string | undefined;
 let shuttingDown = false;
 let selectedImport: { file: string; projectId: string } | undefined;
 let importSelectionVersion = 0;
+let selectedExport: { file: string; projectId: string } | undefined;
+let exportSelectionVersion = 0;
+function clearExportSelection() {
+  selectedExport = undefined;
+  exportSelectionVersion += 1;
+}
 function clearImportSelection() {
   selectedImport = undefined;
   importSelectionVersion += 1;
@@ -53,6 +59,7 @@ const handler = new RPCHandler(
           : await core.openProject(selectedProjectFolder),
       close: async () => {
         clearImportSelection();
+        clearExportSelection();
         selectedProjectFolder = undefined;
         return await core.closeProject();
       },
@@ -131,6 +138,19 @@ const handler = new RPCHandler(
       listPaletteLockResults: async (input) =>
         await core.listPaletteLockResults(input),
       paletteLockPreview: async (input) => await core.paletteLockPreview(input),
+    },
+    {
+      async inspectPng(input) {
+        const selected = selectedExport;
+        clearExportSelection();
+        if (shuttingDown) {
+          return { Err: "PROJECT_REQUIRED" };
+        }
+        if (selected === undefined || selected.projectId !== input.projectId) {
+          return { Err: "FILE_REQUIRED" };
+        }
+        return await core.inspectExportPng(input, selected.file);
+      },
     }
   )
 );
@@ -154,6 +174,7 @@ process.parentPort.on("message", (event) => {
   if (message === "shutdown") {
     shuttingDown = true;
     clearImportSelection();
+    clearExportSelection();
     const [reply] = event.ports;
     void (async () => {
       try {
@@ -183,6 +204,32 @@ process.parentPort.on("message", (event) => {
           !shuttingDown
         ) {
           selectedImport = { file, projectId: project.id };
+          reply?.postMessage(true, []);
+        } else {
+          reply?.postMessage(false, []);
+        }
+      } catch {
+        reply?.postMessage(false, []);
+      } finally {
+        reply?.close();
+      }
+    })();
+    return;
+  }
+  const exportFile = selection(message, "export:select", "file");
+  if (exportFile !== null) {
+    clearExportSelection();
+    const version = exportSelectionVersion;
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        const project = await core.currentProject();
+        if (
+          project !== null &&
+          version === exportSelectionVersion &&
+          !shuttingDown
+        ) {
+          selectedExport = { file: exportFile, projectId: project.id };
           reply?.postMessage(true, []);
         } else {
           reply?.postMessage(false, []);

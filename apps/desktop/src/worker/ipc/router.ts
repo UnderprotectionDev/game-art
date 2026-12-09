@@ -33,6 +33,7 @@ import type {
   ProjectAssetsInput,
   ImportedSourceInput,
   ImportResult,
+  InspectPngResult,
   ImportedCandidatesResult,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
@@ -115,10 +116,22 @@ export function createRouter(
       input: ProjectAssetsInput
     ) => Promise<PaletteLockListResult>;
     paletteLockPreview: (input: ImportedSourceInput) => Promise<string | null>;
+  },
+  exports: {
+    inspectPng: (input: ProjectAssetsInput) => Promise<InspectPngResult>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    exports: {
+      inspectPng: os.exports.inspectPng.handler(async ({ input, errors }) => {
+        const result = await exports.inspectPng(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
     editing: {
       inspectPixelGrid: os.editing.inspectPixelGrid.handler(
         async ({ input, errors }) => {

@@ -26,6 +26,7 @@ import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-di
 import { PngImport } from "./features/candidates/ui/png-import";
 import { PaletteLock } from "./features/editor/ui/palette-lock";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
+import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import { SavedPalettes } from "./features/styles/ui/saved-palettes";
@@ -36,6 +37,7 @@ import {
   chooseCodexExecutable,
   chooseProjectFolder,
   chooseImportPng,
+  chooseExportPng,
 } from "./ipc/system";
 
 import "@gameartcraft/ui/styles.css";
@@ -126,6 +128,11 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
               id="library-heading"
               title="Library"
               description="Import PNGs and review your local candidates. No AI connection required."
+            />
+            <ExportInspection
+              exports={orpc.exports}
+              projectId={openProject.id}
+              choosePng={chooseExportPng}
             />
             <PngImport
               assets={orpc.assets}

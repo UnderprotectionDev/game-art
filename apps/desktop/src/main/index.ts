@@ -44,7 +44,8 @@ const start = async () => {
     },
     async (executable) => await worker.selectCodexExecutable(executable),
     async (folder) => await worker.selectProjectFolder(folder),
-    async (file) => await worker.selectImportPng(file)
+    async (file) => await worker.selectImportPng(file),
+    async (file) => await worker.selectExportPng(file)
   );
   worker.onRestart(reconnect);
   let stopped = false;

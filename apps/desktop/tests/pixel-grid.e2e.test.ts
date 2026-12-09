@@ -233,7 +233,12 @@ test("offline grid correction and integer scale preserve the Source and remount 
     await expect(page.getByText("Target Size 32 × 32 px")).toBeVisible();
     const gridView = page.getByRole("group", { name: "Grid result view" });
     await expect(gridView.getByText("Actual Size 32 × 32 px")).toBeVisible();
+    await gridView.getByRole("button", { name: "4×" }).press("Enter");
     await gridView.getByRole("button", { name: "1:1" }).press("Enter");
+    await expect(
+      sourceView.getByText("Actual Size 128 × 128 px")
+    ).toBeVisible();
+    await expect(page.getByText("Target Size 32 × 32 px")).toBeVisible();
     const gridCanvas = gridView.getByRole("img");
     await expect(gridCanvas).toHaveAttribute("width", "32");
     await expect(gridCanvas).toHaveAttribute("height", "32");

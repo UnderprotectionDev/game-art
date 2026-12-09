@@ -287,7 +287,7 @@ fn inspect_png(bytes: &[u8]) -> Result<(u32, u32, bool, String), ProjectError> {
     Ok((width, height, has_alpha, png_hash(bytes)))
 }
 
-fn read_png_pixels(decoder: impl ImageDecoder) -> Result<(), ProjectError> {
+pub(crate) fn read_png_pixels(decoder: impl ImageDecoder) -> Result<(), ProjectError> {
     let size = usize::try_from(decoder.total_bytes()).map_err(record_error)?;
     let mut output = Vec::new();
     output.try_reserve_exact(size).map_err(record_error)?;

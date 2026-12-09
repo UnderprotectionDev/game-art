@@ -17,6 +17,7 @@ import {
   codexLoginStatusSchema,
   jobResultSchema,
   importResultSchema,
+  exportDimensionsResultSchema,
   importedCandidatesResultSchema,
   jobListResultSchema,
   usageLimitResultSchema,
@@ -35,6 +36,7 @@ import type {
   ListPalettesInput,
   ProjectAssetsInput,
   ImportedSourceInput,
+  InspectPngResult,
   CandidatePreviewInput,
   ReferencePreviewInput,
   CancelJobInput,
@@ -101,6 +103,7 @@ export const loadCore = (directory: string, logs: string) => {
       "retryGenerationSlot",
       "listGenerationJobs",
       "importPng",
+      "inspectExportPng",
       "applyPaletteLock",
       "inspectPixelGrid",
       "gridSourcePreview",
@@ -152,6 +155,7 @@ export const loadCore = (directory: string, logs: string) => {
     codexLoginStatus,
     cancelCodexLogin,
     importPng,
+    inspectExportPng,
     applyPaletteLock,
     inspectPixelGrid,
     gridSourcePreview,
@@ -249,6 +253,28 @@ export const loadCore = (directory: string, logs: string) => {
       return listPalettesResultSchema.parse(
         decode(await listPalettes(JSON.stringify(input)))
       );
+    },
+    async inspectExportPng(
+      input: ProjectAssetsInput,
+      file: string
+    ): Promise<InspectPngResult> {
+      const output = await inspectExportPng(JSON.stringify(input), file);
+      if (
+        typeof output !== "object" ||
+        output === null ||
+        !("result" in output)
+      ) {
+        throw new TypeError("Invalid export inspection result");
+      }
+      const result = exportDimensionsResultSchema.parse(decode(output.result));
+      if ("Err" in result) {
+        return result;
+      }
+      const preview = pngDataUrl("png" in output ? output.png : null);
+      if (preview === null) {
+        throw new TypeError("Missing inspected PNG");
+      }
+      return { Ok: { ...result.Ok, preview } };
     },
     async importPng(input: ProjectAssetsInput, file: string) {
       return importResultSchema.parse(

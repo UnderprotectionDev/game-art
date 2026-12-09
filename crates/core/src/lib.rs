@@ -1,9 +1,11 @@
 pub mod assets;
 pub mod diagnostics;
+pub mod editing;
 pub mod generation;
 pub mod jobs;
 pub mod projects;
 mod storage;
+pub mod styles;
 
 /// Version of the compiled, provider-independent core.
 pub const fn version() -> &'static str {

@@ -43,6 +43,18 @@ function routerWith(
       listImports: vi.fn<Parameters<typeof createRouter>[6]["listImports"]>(),
       importedSourcePreview:
         vi.fn<Parameters<typeof createRouter>[6]["importedSourcePreview"]>(),
+    },
+    {
+      savePalette: vi.fn<Parameters<typeof createRouter>[7]["savePalette"]>(),
+      listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
+    },
+    {
+      applyPaletteLock:
+        vi.fn<Parameters<typeof createRouter>[8]["applyPaletteLock"]>(),
+      listPaletteLockResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listPaletteLockResults"]>(),
+      paletteLockPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["paletteLockPreview"]>(),
     }
   );
 }

@@ -6,8 +6,10 @@ import {
   codexLoginStatusSchema,
 } from "./ai-connection/codex";
 import { assetsContract } from "./assets/import-png";
+import { editingContract } from "./editing/palette-lock";
 import { jobsContract } from "./jobs/job";
 import { projectsContract } from "./projects/project";
+import { stylesContract } from "./styles/palette";
 
 export {
   codexDiagnosisSchema,
@@ -75,6 +77,36 @@ export type {
   ImportedCandidatesResult,
 } from "./assets/import-png";
 
+export {
+  listPalettesInputSchema,
+  savePaletteInputSchema,
+  savePaletteResultSchema,
+  listPalettesResultSchema,
+  paletteErrorSchema,
+  paletteErrors,
+} from "./styles/palette";
+export type {
+  Palette,
+  ListPalettesInput,
+  SavePaletteInput,
+  SavePaletteResult,
+  ListPalettesResult,
+} from "./styles/palette";
+
+export {
+  applyPaletteLockInputSchema,
+  paletteLockErrorSchema,
+  paletteLockErrors,
+  paletteLockResultSchema,
+  paletteLockListResultSchema,
+} from "./editing/palette-lock";
+export type {
+  ApplyPaletteLockInput,
+  ApplyPaletteLockResult,
+  PaletteLockListResult,
+  PaletteLockResult,
+} from "./editing/palette-lock";
+
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
   coreVersion: z.string().min(1),
@@ -86,6 +118,8 @@ export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
   assets: assetsContract,
+  styles: stylesContract,
+  editing: editingContract,
   jobs: jobsContract,
   codex: {
     diagnose: oc.output(codexDiagnosisSchema),

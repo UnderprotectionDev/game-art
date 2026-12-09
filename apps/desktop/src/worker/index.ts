@@ -93,6 +93,22 @@ const handler = new RPCHandler(
       listImports: async (input) => await core.listImports(input),
       importedSourcePreview: async (input) =>
         await core.importedSourcePreview(input),
+    },
+    {
+      savePalette: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.savePalette(input),
+      listPalettes: async (input) => await core.listPalettes(input),
+    },
+    {
+      applyPaletteLock: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyPaletteLock(input),
+      listPaletteLockResults: async (input) =>
+        await core.listPaletteLockResults(input),
+      paletteLockPreview: async (input) => await core.paletteLockPreview(input),
     }
   )
 );

@@ -23,6 +23,7 @@ jobs:
     outputs:
       package: ${{ steps.filter.outputs.package }}
       job-recovery: ${{ steps.filter.outputs.job-recovery }}
+      pixel-regression: ${{ steps.filter.outputs.pixel-regression }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +38,14 @@ jobs:
               - 'apps/desktop/src/main/index.ts'
               - 'crates/**'
               - 'Cargo.*'
+              - 'packages/contracts/**'
+              - 'rust-toolchain.toml'
+              - '.github/workflows/**'
+            pixel-regression:
+              - 'crates/**'
+              - 'Cargo.*'
+              - 'apps/desktop/src/renderer/features/editor/**'
+              - 'apps/desktop/src/renderer/features/exports/**'
               - 'packages/contracts/**'
               - 'rust-toolchain.toml'
               - '.github/workflows/**'
@@ -243,7 +252,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Project JSON remains v1; job-contract tests also exercise the v1 → v2 journal migration.
-      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract --test project_reopen --test job_contract --test png_import --test import_contract
+      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract --test project_reopen --test job_contract --test png_import --test import_contract --test saved_palettes
   job-recovery:
     needs: changes
     if: needs.changes.outputs.job-recovery == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true
@@ -255,6 +264,20 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test -p gameartcraft-core --locked --test generation_jobs --test codex_generation --test job_contract --test job_recovery --test usage_limits
+  pixel-regression:
+    needs: changes
+    if: needs.changes.outputs.pixel-regression == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test -p gameartcraft-core --locked --test palette_lock
   coverage-report:
     needs: coverage
     runs-on: ubuntu-latest
@@ -276,6 +299,7 @@ jobs:
         coverage-report,
         migrations,
         job-recovery,
+        pixel-regression,
       ]
     runs-on: ubuntu-latest
     steps:
@@ -289,6 +313,8 @@ jobs:
           COVERAGE_REPORT: ${{ needs.coverage-report.result }}
           MIGRATIONS: ${{ needs.migrations.result }}
           JOB_RECOVERY: ${{ needs.job-recovery.result }}
+          PIXEL_REGRESSION: ${{ needs.pixel-regression.result }}
+          PIXELS_CHANGED: ${{ needs.changes.outputs.pixel-regression }}
           RECOVERY_CHANGED: ${{ needs.changes.outputs.job-recovery }}
           EVENT: ${{ github.event_name }}
           FORCE_PACKAGE: ${{ inputs.force_package_smoke }}
@@ -304,5 +330,10 @@ jobs:
             test "$JOB_RECOVERY" = success
           else
             test "$JOB_RECOVERY" = skipped || test "$JOB_RECOVERY" = success
+          fi
+          if [ "$PIXELS_CHANGED" = true ] || [ "$EVENT" = workflow_dispatch ] || [ "$FORCE_PACKAGE" = true ]; then
+            test "$PIXEL_REGRESSION" = success
+          else
+            test "$PIXEL_REGRESSION" = skipped || test "$PIXEL_REGRESSION" = success
           fi
           test "$PACKAGE" = success

@@ -3,6 +3,10 @@ import path from "node:path";
 
 import {
   codexDiagnosisSchema,
+  paletteLockResultSchema,
+  paletteLockListResultSchema,
+  savePaletteResultSchema,
+  listPalettesResultSchema,
   codexLoginStatusSchema,
   jobResultSchema,
   importResultSchema,
@@ -15,6 +19,9 @@ import {
 } from "@gameartcraft/contracts";
 import type {
   StartJob,
+  ApplyPaletteLockInput,
+  SavePaletteInput,
+  ListPalettesInput,
   ProjectAssetsInput,
   ImportedSourceInput,
   CandidatePreviewInput,
@@ -83,6 +90,11 @@ export const loadCore = (directory: string, logs: string) => {
       "retryGenerationSlot",
       "listGenerationJobs",
       "importPng",
+      "applyPaletteLock",
+      "listPaletteLockResults",
+      "paletteLockPreview",
+      "savePalette",
+      "listPalettes",
       "listImports",
       "importedSourcePreview",
       "createProject",
@@ -118,6 +130,11 @@ export const loadCore = (directory: string, logs: string) => {
     codexLoginStatus,
     cancelCodexLogin,
     importPng,
+    applyPaletteLock,
+    listPaletteLockResults,
+    paletteLockPreview,
+    savePalette,
+    listPalettes,
     listImports,
     importedSourcePreview,
     createProject,
@@ -133,6 +150,29 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async applyPaletteLock(input: ApplyPaletteLockInput) {
+      return paletteLockResultSchema.parse(
+        decode(await applyPaletteLock(JSON.stringify(input)))
+      );
+    },
+    async listPaletteLockResults(input: ProjectAssetsInput) {
+      return paletteLockListResultSchema.parse(
+        decode(await listPaletteLockResults(JSON.stringify(input)))
+      );
+    },
+    async paletteLockPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await paletteLockPreview(JSON.stringify(input)));
+    },
+    async savePalette(input: SavePaletteInput) {
+      return savePaletteResultSchema.parse(
+        decode(await savePalette(JSON.stringify(input)))
+      );
+    },
+    async listPalettes(input: ListPalettesInput) {
+      return listPalettesResultSchema.parse(
+        decode(await listPalettes(JSON.stringify(input)))
+      );
+    },
     async importPng(input: ProjectAssetsInput, file: string) {
       return importResultSchema.parse(
         decode(await importPng(JSON.stringify(input), file))

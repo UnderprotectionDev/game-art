@@ -12,6 +12,7 @@ import {
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 
@@ -28,10 +29,12 @@ function ImportedCandidate({
   assets,
   projectId,
   candidate,
+  tools,
 }: {
   assets: AssetsQueryUtils;
   projectId: string;
   candidate: Candidate;
+  tools?: ReactNode;
 }) {
   // Reopening the same Project must not show cached results before a new core
   // read, so every read below renders only once fetched after mount.
@@ -67,6 +70,7 @@ function ImportedCandidate({
           <dd className="font-mono break-all">{candidate.imagePath}</dd>
         </dl>
       </figcaption>
+      {tools}
     </figure>
   );
 }
@@ -75,10 +79,12 @@ export function PngImport({
   assets,
   projectId,
   choosePng,
+  renderCandidateTools,
 }: {
   assets: AssetsQueryUtils;
   projectId: string;
   choosePng: () => Promise<string | null>;
+  renderCandidateTools?: (candidate: Candidate) => ReactNode;
 }) {
   const queries = useQueryClient();
   const input = { projectId };
@@ -183,6 +189,7 @@ export function PngImport({
                   assets={assets}
                   projectId={projectId}
                   candidate={candidate}
+                  tools={renderCandidateTools?.(candidate)}
                 />
               ))}
             </div>

@@ -50,6 +50,18 @@ function routerWith(
       importPng: vi.fn<Parameters<typeof createRouter>[6]["importPng"]>(),
       listImports: vi.fn<Parameters<typeof createRouter>[6]["listImports"]>(),
       importedSourcePreview: async () => await Promise.resolve(preview),
+    },
+    {
+      savePalette: vi.fn<Parameters<typeof createRouter>[7]["savePalette"]>(),
+      listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
+    },
+    {
+      applyPaletteLock:
+        vi.fn<Parameters<typeof createRouter>[8]["applyPaletteLock"]>(),
+      listPaletteLockResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listPaletteLockResults"]>(),
+      paletteLockPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["paletteLockPreview"]>(),
     }
   );
 }
@@ -79,7 +91,10 @@ describe("Project oRPC commands", () => {
       const router = routerWith({ Ok: examples.project }, { Err: code });
       await expect(
         call(router.projects.close, undefined)
-      ).rejects.toMatchObject({ code, defined: true });
+      ).rejects.toMatchObject({
+        code,
+        defined: true,
+      });
     }
   );
 

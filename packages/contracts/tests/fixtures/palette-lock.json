@@ -1,0 +1,73 @@
+{
+  "input": {
+    "projectId": "11111111-1111-4111-8111-111111111111",
+    "resultId": "33333333-3333-4333-8333-333333333333",
+    "paletteId": "0bcdfc21-2414-4572-80cb-906e6b7cc057"
+  },
+  "unlockedInput": {
+    "projectId": "11111111-1111-4111-8111-111111111111",
+    "resultId": "33333333-3333-4333-8333-333333333333",
+    "paletteId": null
+  },
+  "listInput": {
+    "projectId": "11111111-1111-4111-8111-111111111111"
+  },
+  "previewInput": {
+    "projectId": "11111111-1111-4111-8111-111111111111",
+    "resultId": "44444444-4444-4444-8444-444444444444"
+  },
+  "result": {
+    "candidate": {
+      "resultId": "44444444-4444-4444-8444-444444444444",
+      "sourceId": "22222222-2222-4222-8222-222222222222",
+      "imagePath": "assets/44444444-4444-4444-8444-444444444444/result.png",
+      "recordPath": "assets/44444444-4444-4444-8444-444444444444/result.generation.json",
+      "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+      "width": 2,
+      "height": 2,
+      "hasAlpha": true
+    },
+    "inputResultId": "33333333-3333-4333-8333-333333333333",
+    "palette": {
+      "id": "0bcdfc21-2414-4572-80cb-906e6b7cc057",
+      "name": "Ember 16",
+      "colors": [
+        "#000000",
+        "#FF0000",
+        "#00FF00",
+        "#0000FF",
+        "#FFFFFF",
+        "#112233",
+        "#223344",
+        "#334455",
+        "#445566",
+        "#556677",
+        "#667788",
+        "#778899",
+        "#8899AA",
+        "#99AABB",
+        "#AABBCC",
+        "#BBCCDD"
+      ]
+    }
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "PALETTE_UNAVAILABLE",
+    "ARTIFACT_UNAVAILABLE",
+    "WRITE_FAILED",
+    "PROCESSING_LIMIT"
+  ],
+  "preview": {
+    "pngBytes": [
+      137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 4,
+      0, 0, 0, 1, 8, 6, 0, 0, 0, 249, 60, 15, 205, 0, 0, 0, 28, 73, 68, 65, 84,
+      120, 1, 1, 17, 0, 238, 255, 0, 0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0,
+      127, 17, 18, 19, 0, 44, 3, 4, 178, 24, 131, 138, 142, 0, 0, 0, 0, 73, 69,
+      78, 68, 174, 66, 96, 130
+    ],
+    "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAAHElEQVR4AQERAO7/AAAAAP//AAD/AP8AfxESEwAsAwSyGIOKjgAAAABJRU5ErkJggg==",
+    "rgba": [0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 127, 17, 18, 19, 0],
+    "error": "ARTIFACT_UNAVAILABLE"
+  }
+}

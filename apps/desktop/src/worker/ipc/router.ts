@@ -1,5 +1,12 @@
 import type {
   CodexDiagnosis,
+  ApplyPaletteLockInput,
+  ApplyPaletteLockResult,
+  PaletteLockListResult,
+  SavePaletteInput,
+  SavePaletteResult,
+  ListPalettesInput,
+  ListPalettesResult,
   CodexLoginStatus,
   Project,
   ProjectResult,
@@ -60,10 +67,70 @@ export function createRouter(
     importedSourcePreview: (
       input: ImportedSourceInput
     ) => Promise<string | null>;
+  },
+  styles: {
+    savePalette: (input: SavePaletteInput) => Promise<SavePaletteResult>;
+    listPalettes: (input: ListPalettesInput) => Promise<ListPalettesResult>;
+  },
+  editing: {
+    applyPaletteLock: (
+      input: ApplyPaletteLockInput
+    ) => Promise<ApplyPaletteLockResult>;
+    listPaletteLockResults: (
+      input: ProjectAssetsInput
+    ) => Promise<PaletteLockListResult>;
+    paletteLockPreview: (input: ImportedSourceInput) => Promise<string | null>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    editing: {
+      applyPaletteLock: os.editing.applyPaletteLock.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyPaletteLock(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listPaletteLockResults: os.editing.listPaletteLockResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listPaletteLockResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      paletteLockPreview: os.editing.paletteLockPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.paletteLockPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+    },
+    styles: {
+      savePalette: os.styles.savePalette.handler(async ({ input, errors }) => {
+        const result = await styles.savePalette(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      listPalettes: os.styles.listPalettes.handler(
+        async ({ input, errors }) => {
+          const result = await styles.listPalettes(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
     assets: {
       importPng: os.assets.importPng.handler(async ({ input, errors }) => {
         const result = await assets.importPng(input);

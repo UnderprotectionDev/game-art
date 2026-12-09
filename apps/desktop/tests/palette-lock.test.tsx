@@ -17,7 +17,7 @@ import imported from "../../../packages/contracts/tests/fixtures/png-import.json
 import { PaletteLock } from "../src/renderer/features/editor/ui/palette-lock";
 
 type Client = ContractRouterClient<typeof contract>;
-const preview = "data:image/png;base64,aW1hZ2U=";
+const preview = examples.preview.dataUrl;
 describe("Palette Lock", () => {
   afterEach(() => {
     cleanup();
@@ -94,5 +94,39 @@ describe("Palette Lock", () => {
       examples.input,
       expect.anything()
     );
+  });
+
+  it("never labels an unavailable result as verified", async () => {
+    const queries = createTanstackQueryUtils({
+      editing: {
+        applyPaletteLock: vi.fn<Client["editing"]["applyPaletteLock"]>(),
+        listPaletteLockResults: vi
+          .fn<Client["editing"]["listPaletteLockResults"]>()
+          .mockResolvedValue([examples.result]),
+        paletteLockPreview: vi
+          .fn<Client["editing"]["paletteLockPreview"]>()
+          .mockRejectedValue(new ORPCError("ARTIFACT_UNAVAILABLE")),
+      },
+      styles: {
+        listPalettes: vi
+          .fn<Client["styles"]["listPalettes"]>()
+          .mockResolvedValue([examples.result.palette]),
+        savePalette: vi.fn<Client["styles"]["savePalette"]>(),
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PaletteLock
+          editing={queries.editing}
+          styles={queries.styles}
+          projectId={examples.input.projectId}
+          candidate={imported.candidate}
+        />
+      </QueryClientProvider>
+    );
+    await expect(
+      screen.findByText("Saved result preview unavailable.")
+    ).resolves.toBeTruthy();
+    expect(screen.queryByText("Palette Lock verified")).toBeNull();
   });
 });

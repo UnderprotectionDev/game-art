@@ -21,6 +21,7 @@ export const paletteLockErrorSchema = z.enum([
   "PALETTE_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
   "WRITE_FAILED",
+  "PROCESSING_LIMIT",
 ]);
 export const paletteLockErrors = {
   PROJECT_REQUIRED: { message: "Open the project first." },
@@ -30,6 +31,10 @@ export const paletteLockErrors = {
   },
   ARTIFACT_UNAVAILABLE: {
     message: "The saved candidate is unavailable. Check the project files.",
+  },
+  PROCESSING_LIMIT: {
+    message:
+      "This image and palette exceed the local processing budget. Choose a smaller palette or image.",
   },
   WRITE_FAILED: {
     message:

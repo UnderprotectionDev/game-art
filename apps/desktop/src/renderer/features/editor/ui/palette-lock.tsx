@@ -48,10 +48,15 @@ function SavedResult({
     <figure className="border-workbench-divider rounded-card space-y-2 border p-3">
       <figcaption className="space-y-1">
         <p className="font-medium">
-          {result.palette
-            ? "Palette Lock verified"
-            : "Palette Lock off — colors unchanged"}
+          {result.palette ? "Palette Lock on" : "Palette Lock off"}
         </p>
+        {preview.isFetchedAfterMount && preview.isSuccess && (
+          <p>
+            {result.palette
+              ? "Palette Lock verified"
+              : "Palette Lock off — colors unchanged"}
+          </p>
+        )}
         {result.palette && <p>{result.palette.name}</p>}
         <p className="text-caption break-all">
           Result: {result.candidate.imagePath}

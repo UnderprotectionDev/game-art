@@ -1,11 +1,17 @@
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
-    projects::{Project, Projects},
+    projects::{OwnedProject, Project, Projects},
     storage::project_files,
-    styles::{ListPalettesInput, Palette, list_palettes},
+    styles::{Palette, palette_for_project, validate_palette},
 };
-use image::DynamicImage;
+use image::{DynamicImage, ImageDecoder};
 use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, HashSet},
+    io::Cursor,
+    sync::Arc,
+};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -35,6 +41,8 @@ pub enum PaletteLockError {
     PaletteUnavailable,
     #[error("The saved candidate is unavailable")]
     ArtifactUnavailable,
+    #[error("Image and palette combination exceeds processing budget")]
+    ProcessingLimit,
     #[error("Could not save the palette lock result")]
     WriteFailed,
 }
@@ -46,38 +54,195 @@ fn active(projects: &Projects, project_id: Uuid) -> Result<&Project, PaletteLock
         .ok_or(PaletteLockError::ProjectRequired)
 }
 
+/// The operation retains write ownership, not the native Projects mutex.
+pub struct PaletteLockOperation {
+    project: Arc<OwnedProject>,
+    input: ApplyPaletteLockInput,
+}
+
+pub fn prepare_palette_lock(
+    projects: &Projects,
+    input: ApplyPaletteLockInput,
+) -> Result<PaletteLockOperation, PaletteLockError> {
+    let project = active_lease(projects, input.project_id)?;
+    Ok(PaletteLockOperation { project, input })
+}
+
+fn active_lease(
+    projects: &Projects,
+    project_id: Uuid,
+) -> Result<Arc<OwnedProject>, PaletteLockError> {
+    projects
+        .lease()
+        .filter(|project| project.project.id == project_id)
+        .ok_or(PaletteLockError::ProjectRequired)
+}
+
+fn ensure_open(cancellation: &CancellationToken) -> Result<(), PaletteLockError> {
+    if cancellation.is_cancelled() {
+        Err(PaletteLockError::ProjectRequired)
+    } else {
+        Ok(())
+    }
+}
+
 pub fn apply_palette_lock(
     projects: &Projects,
     input: ApplyPaletteLockInput,
 ) -> Result<PaletteLockResult, PaletteLockError> {
-    let result = (|| {
-        let project = active(projects, input.project_id)?;
-        let palette = input
+    prepare_palette_lock(projects, input)?.run()
+}
+
+impl PaletteLockOperation {
+    pub fn run(self) -> Result<PaletteLockResult, PaletteLockError> {
+        let result = self.apply();
+        let input = self.input;
+        match &result {
+            Ok(result) => {
+                tracing::info!(project_id = %input.project_id, result_id = %result.candidate.result_id, input_result_id = %input.result_id, palette_id = ?input.palette_id, "Palette lock result saved")
+            }
+            Err(error) => {
+                tracing::warn!(project_id = %input.project_id, input_result_id = %input.result_id, palette_id = ?input.palette_id, ?error, "Palette lock failed")
+            }
+        }
+        result
+    }
+
+    fn apply(&self) -> Result<PaletteLockResult, PaletteLockError> {
+        let cancellation = &self.project.cancellation;
+        ensure_open(cancellation)?;
+        let folder = &self.project.project.folder;
+        let palette = self
+            .input
             .palette_id
             .map(|id| {
-                list_palettes(
-                    projects,
-                    ListPalettesInput {
-                        project_id: input.project_id,
-                    },
-                )
-                .map_err(|_| PaletteLockError::PaletteUnavailable)?
-                .into_iter()
-                .find(|palette| palette.id == id)
-                .ok_or(PaletteLockError::PaletteUnavailable)
+                palette_for_project(&self.project.project, id)
+                    .map_err(|_| PaletteLockError::PaletteUnavailable)?
+                    .ok_or(PaletteLockError::PaletteUnavailable)
             })
             .transpose()?;
-        project_files::apply_palette_lock(&project.folder, input.result_id, palette)
-    })();
-    match &result {
-        Ok(result) => {
-            tracing::info!(project_id = %input.project_id, result_id = %result.candidate.result_id, input_result_id = %input.result_id, palette_id = ?input.palette_id, "Palette lock result saved")
+        let (source, original) = project_files::imported_bytes(folder, self.input.result_id)
+            .map_err(|_| PaletteLockError::ArtifactUnavailable)?;
+        let decoder = project_files::verified_candidate_decoder(&source, &original)
+            .map_err(|_| PaletteLockError::ArtifactUnavailable)?;
+        if let Some(palette) = &palette {
+            let rgba_bytes =
+                if decoder.color_type().bytes_per_pixel() > decoder.color_type().channel_count() {
+                    8
+                } else {
+                    4
+                };
+            let pixels = u64::from(source.width) * u64::from(source.height);
+            // Bound the brute-force exact RGB comparisons independently of the
+            // PNG memory budget. No restriction on reusable palette size.
+            const MAX_COLOR_COMPARISONS: u64 = 256 * 1024 * 1024;
+            if pixels.saturating_mul(palette.colors.len() as u64) > MAX_COLOR_COMPARISONS
+                || pixels * rgba_bytes > project_files::MAX_PNG_OUTPUT_BYTES
+            {
+                return Err(PaletteLockError::ProcessingLimit);
+            }
         }
-        Err(error) => {
-            tracing::warn!(project_id = %input.project_id, input_result_id = %input.result_id, palette_id = ?input.palette_id, ?error, "Palette lock failed")
+        ensure_open(cancellation)?;
+        let image = DynamicImage::from_decoder(decoder)
+            .map_err(|_| PaletteLockError::ArtifactUnavailable)?;
+        let bytes = if let Some(palette) = &palette {
+            let constrained = constrain_colors(image, palette, cancellation)?;
+            ensure_open(cancellation)?;
+            encode_verified_png(&constrained)?
+        } else {
+            original
+        };
+        ensure_open(cancellation)?;
+        let recipe = PaletteLockRecipe {
+            input_result_id: source.result_id,
+            palette,
+        };
+        let candidate =
+            project_files::publish_local_result(folder, &source, &bytes, recipe.to_record())
+                .map_err(|_| PaletteLockError::WriteFailed)?;
+        Ok(PaletteLockResult {
+            candidate,
+            input_result_id: recipe.input_result_id,
+            palette: recipe.palette,
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct PaletteLockRecipe {
+    pub(crate) input_result_id: Uuid,
+    // Explicit null records the unlocked operation. Missing is corruption.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub(crate) palette: Option<Palette>,
+}
+
+impl PaletteLockRecipe {
+    const OPERATION: &str = "paletteLock";
+    const VERSION: &str = "1";
+
+    pub(crate) fn is_operation(record: &project_files::LocalGeneration) -> bool {
+        record.operation == Self::OPERATION
+    }
+
+    pub(crate) fn from_record(record: &project_files::LocalGeneration) -> Option<Self> {
+        if !Self::is_operation(record)
+            || record.algorithm_version != Self::VERSION
+            || record.selection_id.is_some()
+            || record.selection_sha256.is_some()
+            || record.local_seed.is_some()
+        {
+            return None;
+        }
+        let recipe: Self = serde_json::from_value(serde_json::json!(record.parameters)).ok()?;
+        if recipe.input_result_id.is_nil()
+            || recipe.palette.as_ref().is_some_and(|palette| {
+                palette.id.is_nil() || validate_palette(&palette.name, &palette.colors).is_err()
+            })
+        {
+            return None;
+        }
+        Some(recipe)
+    }
+
+    fn to_record(&self) -> project_files::LocalGeneration {
+        project_files::LocalGeneration {
+            selection_id: None,
+            selection_sha256: None,
+            operation: Self::OPERATION.into(),
+            parameters: BTreeMap::from([
+                (
+                    "inputResultId".into(),
+                    serde_json::json!(self.input_result_id),
+                ),
+                ("palette".into(), serde_json::json!(self.palette)),
+            ]),
+            local_seed: None,
+            algorithm_version: Self::VERSION.into(),
         }
     }
-    result
+}
+
+fn encode_verified_png(image: &DynamicImage) -> Result<Vec<u8>, PaletteLockError> {
+    let mut output = Cursor::new(Vec::new());
+    image
+        .write_to(&mut output, image::ImageFormat::Png)
+        .map_err(|_| PaletteLockError::WriteFailed)?;
+    let bytes = output.into_inner();
+    if bytes.len() as u64 > project_files::MAX_PNG_BYTES {
+        return Err(PaletteLockError::WriteFailed);
+    }
+    let decoded = DynamicImage::from_decoder(
+        project_files::bounded_png_decoder(&bytes).map_err(|_| PaletteLockError::WriteFailed)?,
+    )
+    .map_err(|_| PaletteLockError::WriteFailed)?;
+    if (decoded.width(), decoded.height()) != (image.width(), image.height())
+        || decoded.color() != image.color()
+        || decoded.as_bytes() != image.as_bytes()
+    {
+        return Err(PaletteLockError::WriteFailed);
+    }
+    Ok(bytes)
 }
 
 pub fn list_palette_lock_results(
@@ -89,46 +254,139 @@ pub fn list_palette_lock_results(
         .inspect_err(|error| tracing::warn!(project_id = %input.project_id, ?error, "Palette lock list failed"))
 }
 
+pub struct PaletteLockPreview {
+    project: Arc<OwnedProject>,
+    input: ImportedSourceInput,
+}
+
+pub fn prepare_palette_lock_preview(
+    projects: &Projects,
+    input: ImportedSourceInput,
+) -> Result<PaletteLockPreview, PaletteLockError> {
+    Ok(PaletteLockPreview {
+        project: active_lease(projects, input.project_id)?,
+        input,
+    })
+}
+
 pub fn palette_lock_preview(
     projects: &Projects,
     input: ImportedSourceInput,
 ) -> Result<Vec<u8>, PaletteLockError> {
-    active(projects, input.project_id)
-        .and_then(|project| project_files::palette_lock_preview(&project.folder, input.result_id).map_err(|_| PaletteLockError::ArtifactUnavailable))
-        .inspect_err(|error| tracing::warn!(project_id = %input.project_id, result_id = %input.result_id, ?error, "Palette lock preview failed"))
+    prepare_palette_lock_preview(projects, input)?.run()
 }
 
-// Version 1: nearest squared RGB distance, ties resolved by saved palette order.
-// Alpha is never quantized; hidden RGB of fully transparent pixels is untouched.
-pub(crate) fn constrain_colors(image: DynamicImage, palette: &Palette) -> Option<DynamicImage> {
-    let colors = palette
+impl PaletteLockPreview {
+    pub fn run(self) -> Result<Vec<u8>, PaletteLockError> {
+        let result = (|| {
+            let cancellation = &self.project.cancellation;
+            ensure_open(cancellation)?;
+            let (result, image) = project_files::read_palette_lock_result(
+                &self.project.project.folder,
+                self.input.result_id,
+            )
+            .map_err(|_| PaletteLockError::ArtifactUnavailable)?;
+            if let Some(palette) = &result.palette {
+                verify_membership(&image, palette, cancellation)?;
+            }
+            ensure_open(cancellation)?;
+            project_files::encode_preview(image).map_err(|_| PaletteLockError::ArtifactUnavailable)
+        })();
+        result.inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, result_id = %self.input.result_id, ?error, "Palette lock preview failed"))
+    }
+}
+
+fn rgb_colors(palette: &Palette) -> Option<Vec<[u8; 3]>> {
+    palette
         .colors
         .iter()
         .map(|color| {
             let rgb = u32::from_str_radix(color.get(1..)?, 16).ok()?;
             Some([(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8])
         })
-        .collect::<Option<Vec<_>>>()?;
+        .collect()
+}
+
+fn verify_membership(
+    image: &DynamicImage,
+    palette: &Palette,
+    cancellation: &CancellationToken,
+) -> Result<(), PaletteLockError> {
+    let colors = rgb_colors(palette).ok_or(PaletteLockError::ArtifactUnavailable)?;
+    match image {
+        DynamicImage::ImageRgba8(image) => {
+            check_pixels(image.pixels().map(|p| &p.0), colors, cancellation)
+        }
+        DynamicImage::ImageRgba16(image) => check_pixels(
+            image.pixels().map(|p| &p.0),
+            colors
+                .into_iter()
+                .map(|rgb| rgb.map(|v| u16::from(v) * 257)),
+            cancellation,
+        ),
+        _ => Err(PaletteLockError::ArtifactUnavailable),
+    }
+}
+
+fn check_pixels<'a, T: Copy + Eq + std::hash::Hash + Default + 'a>(
+    pixels: impl Iterator<Item = &'a [T; 4]>,
+    colors: impl IntoIterator<Item = [T; 3]>,
+    cancellation: &CancellationToken,
+) -> Result<(), PaletteLockError> {
+    let colors: HashSet<_> = colors.into_iter().collect();
+    for (index, pixel) in pixels.enumerate() {
+        if index % 1024 == 0 {
+            ensure_open(cancellation)?;
+        }
+        if pixel[3] != T::default() && !colors.contains(&[pixel[0], pixel[1], pixel[2]]) {
+            return Err(PaletteLockError::ArtifactUnavailable);
+        }
+    }
+    Ok(())
+}
+
+// Version 1: nearest squared RGB distance, ties resolved by saved palette order.
+// Alpha is never quantized; hidden RGB of fully transparent pixels is untouched.
+fn constrain_colors(
+    image: DynamicImage,
+    palette: &Palette,
+    cancellation: &CancellationToken,
+) -> Result<DynamicImage, PaletteLockError> {
+    let colors = rgb_colors(palette).ok_or(PaletteLockError::WriteFailed)?;
     let sixteen_bit = image.color().bytes_per_pixel() > image.color().channel_count();
     if sixteen_bit {
         let colors = colors
-            .iter()
+            .into_iter()
             .map(|rgb| rgb.map(|v| u16::from(v) * 257))
             .collect::<Vec<_>>();
         let mut rgba = image.into_rgba16();
-        for pixel in rgba.pixels_mut().filter(|pixel| pixel.0[3] != 0) {
-            let rgb = nearest([pixel.0[0], pixel.0[1], pixel.0[2]], &colors)?;
-            pixel.0[..3].copy_from_slice(&rgb);
-        }
-        Some(DynamicImage::ImageRgba16(rgba))
+        map_pixels(rgba.pixels_mut().map(|p| &mut p.0), &colors, cancellation)?;
+        Ok(DynamicImage::ImageRgba16(rgba))
     } else {
         let mut rgba = image.into_rgba8();
-        for pixel in rgba.pixels_mut().filter(|pixel| pixel.0[3] != 0) {
-            let rgb = nearest([pixel.0[0], pixel.0[1], pixel.0[2]], &colors)?;
-            pixel.0[..3].copy_from_slice(&rgb);
-        }
-        Some(DynamicImage::ImageRgba8(rgba))
+        map_pixels(rgba.pixels_mut().map(|p| &mut p.0), &colors, cancellation)?;
+        Ok(DynamicImage::ImageRgba8(rgba))
     }
+}
+
+fn map_pixels<'a, T: Copy + Into<i64> + Eq + Default + 'a>(
+    pixels: impl Iterator<Item = &'a mut [T; 4]>,
+    colors: &[[T; 3]],
+    cancellation: &CancellationToken,
+) -> Result<(), PaletteLockError> {
+    // Check cancellation after at most this many candidate comparisons.
+    let chunk = (16_384 / colors.len().max(1)).max(1);
+    for (index, pixel) in pixels.enumerate() {
+        if index % chunk == 0 {
+            ensure_open(cancellation)?;
+        }
+        if pixel[3] != T::default() {
+            let rgb = nearest([pixel[0], pixel[1], pixel[2]], colors)
+                .ok_or(PaletteLockError::WriteFailed)?;
+            pixel[..3].copy_from_slice(&rgb);
+        }
+    }
+    Ok(())
 }
 
 fn nearest<T: Copy + Into<i64>>(rgb: [T; 3], colors: &[[T; 3]]) -> Option<[T; 3]> {

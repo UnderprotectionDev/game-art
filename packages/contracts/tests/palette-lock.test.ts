@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -19,10 +21,14 @@ describe("Palette Lock contract", () => {
     ).toStrictEqual(examples.unlockedInput);
     expect(
       paletteLockResultSchema.parse({ Ok: examples.result })
-    ).toStrictEqual({ Ok: examples.result });
+    ).toStrictEqual({
+      Ok: examples.result,
+    });
     expect(
       paletteLockListResultSchema.parse({ Ok: [examples.result] })
-    ).toStrictEqual({ Ok: [examples.result] });
+    ).toStrictEqual({
+      Ok: [examples.result],
+    });
   });
 
   it("exposes typed procedure inputs and errors", () => {
@@ -45,5 +51,16 @@ describe("Palette Lock contract", () => {
         examples.listInput
       )
     ).toStrictEqual(examples.listInput);
+  });
+
+  it("accepts the shared real PNG preview and declares the unavailable error", () => {
+    const dataUrl = `data:image/png;base64,${Buffer.from(examples.preview.pngBytes).toString("base64")}`;
+    expect(dataUrl).toBe(examples.preview.dataUrl);
+    expect(
+      contract.editing.paletteLockPreview["~orpc"].outputSchema?.parse(dataUrl)
+    ).toBe(examples.preview.dataUrl);
+    expect(
+      contract.editing.paletteLockPreview["~orpc"].errorMap
+    ).toHaveProperty(paletteLockErrorSchema.parse(examples.preview.error));
   });
 });

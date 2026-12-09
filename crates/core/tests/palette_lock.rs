@@ -137,7 +137,152 @@ fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
         vec![0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 127, 17, 18, 19, 0]
     );
     assert_eq!(results.len(), 2);
+    let shared_fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/palette-lock.json"
+    ))
+    .unwrap();
+    let shared_png: Vec<u8> =
+        serde_json::from_value(shared_fixture["preview"]["pngBytes"].clone()).unwrap();
+    let shared_rgba: Vec<u8> =
+        serde_json::from_value(shared_fixture["preview"]["rgba"].clone()).unwrap();
+    assert_eq!(preview, shared_png);
+    assert_eq!(
+        image::load_from_memory(&shared_png)
+            .unwrap()
+            .into_rgba8()
+            .into_raw(),
+        shared_rgba
+    );
     assert!(results.contains(&result) && results.contains(&unlocked));
+    // A valid PNG and hash are not enough: an inconsistent saved palette
+    // snapshot must not be accepted as a currently verified result.
+    let record_path = folder.join(&result.candidate.record_path);
+    let mut inconsistent = record.clone();
+    inconsistent["local"]["parameters"]["palette"]["colors"] = serde_json::json!(["#FFFFFF"]);
+    fs::write(&record_path, serde_json::to_vec(&inconsistent).unwrap()).unwrap();
+    assert_eq!(
+        editing::palette_lock_preview(
+            &projects,
+            gameartcraft_core::assets::ImportedSourceInput {
+                project_id: project.id,
+                result_id: result.candidate.result_id,
+            },
+        ),
+        Err(PaletteLockError::ArtifactUnavailable)
+    );
+    // Missing PNG matches the preview-specific shared contract error.
+    fs::write(&record_path, serde_json::to_vec(&record).unwrap()).unwrap();
+    let png_path = folder.join(&result.candidate.image_path);
+    let result_bytes = fs::read(&png_path).unwrap();
+    fs::remove_file(&png_path).unwrap();
+    let error = editing::palette_lock_preview(
+        &projects,
+        gameartcraft_core::assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: result.candidate.result_id,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        serde_json::to_value(error).unwrap(),
+        shared_fixture["preview"]["error"]
+    );
+    fs::write(&png_path, result_bytes).unwrap();
+    // Invalid recipe versions, shape and lineage are recovery errors, not
+    // silently omitted results.
+    for invalid in [
+        ("algorithmVersion", serde_json::json!("unknown")),
+        (
+            "parameters",
+            serde_json::json!({"palette": null, "inputResultId": Uuid::new_v4(), "extra": true}),
+        ),
+        (
+            "parameters",
+            serde_json::json!({"palette": null, "inputResultId": Uuid::new_v4()}),
+        ),
+    ] {
+        let mut invalid_record = record.clone();
+        invalid_record["local"][invalid.0] = invalid.1;
+        fs::write(&record_path, serde_json::to_vec(&invalid_record).unwrap()).unwrap();
+        projects.close();
+        assert_eq!(
+            projects.open(&folder),
+            Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
+        );
+    }
+    // Two mutually consistent but fabricated lineage fields still cannot
+    // substitute for the actual imported Candidate.
+    let mut invalid_record = record;
+    let fabricated_id = Uuid::new_v4();
+    invalid_record["local"]["parameters"]["inputResultId"] = serde_json::json!(fabricated_id);
+    invalid_record["lineage"] = serde_json::json!([fabricated_id]);
+    fs::write(&record_path, serde_json::to_vec(&invalid_record).unwrap()).unwrap();
+    assert_eq!(
+        projects.open(&folder),
+        Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
+    );
+}
+
+#[test]
+fn expensive_work_is_bounded_and_closed_project_lease_cancels_before_publication() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("large.png");
+    image::RgbaImage::from_pixel(1024, 1024, image::Rgba([23, 45, 67, 255]))
+        .save(&external)
+        .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Offline").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            project_id: project.id,
+            name: "Large palette".into(),
+            colors: (0..300).map(|color| format!("#{color:06x}")).collect(),
+        },
+    )
+    .unwrap();
+    let input = ApplyPaletteLockInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        palette_id: Some(palette.id),
+    };
+    assert_eq!(
+        editing::apply_palette_lock(&projects, input),
+        Err(PaletteLockError::ProcessingLimit)
+    );
+    assert!(
+        editing::list_palette_lock_results(&projects, scope)
+            .unwrap()
+            .is_empty()
+    );
+
+    let op = editing::prepare_palette_lock(
+        &projects,
+        ApplyPaletteLockInput {
+            palette_id: None,
+            ..input
+        },
+    )
+    .unwrap();
+    projects.close();
+    let mut contender = Projects::default();
+    assert_eq!(
+        contender.open(&folder),
+        Err(gameartcraft_core::projects::ProjectError::OwnershipBlocked)
+    );
+    assert_eq!(op.run(), Err(PaletteLockError::ProjectRequired));
+    contender.open(&folder).unwrap();
+    assert!(
+        editing::list_palette_lock_results(&contender, scope)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]

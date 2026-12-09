@@ -96,3 +96,13 @@ pub fn list_palettes(
             |error| tracing::warn!(project_id = %input.project_id, ?error, "Palette list failed"),
         )
 }
+
+/// Read the immutable saved Palette selected by the editing operation.
+pub(crate) fn palette_for_project(
+    project: &Project,
+    id: Uuid,
+) -> Result<Option<Palette>, PaletteError> {
+    Ok(project_files::list_palettes(&project.folder)?
+        .into_iter()
+        .find(|palette| palette.id == id))
+}

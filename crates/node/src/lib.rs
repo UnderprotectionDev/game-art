@@ -576,7 +576,10 @@ impl Task for ApplyPaletteLock {
     type Output = std::result::Result<PaletteLockResult, PaletteLockError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| editing::apply_palette_lock(projects, self.0))
+        Ok(
+            with_projects(|projects| editing::prepare_palette_lock(projects, self.0))?
+                .and_then(editing::PaletteLockOperation::run),
+        )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -612,7 +615,11 @@ impl Task for PaletteLockPreview {
     type Output = Option<Vec<u8>>;
     type JsValue = Option<napi::bindgen_prelude::Buffer>;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| editing::palette_lock_preview(projects, self.0).ok())
+        Ok(
+            with_projects(|projects| editing::prepare_palette_lock_preview(projects, self.0))?
+                .and_then(editing::PaletteLockPreview::run)
+                .ok(),
+        )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         Ok(output.map(napi::bindgen_prelude::Buffer::from))

@@ -55,6 +55,19 @@
     "PROJECT_REQUIRED",
     "PALETTE_UNAVAILABLE",
     "ARTIFACT_UNAVAILABLE",
-    "WRITE_FAILED"
-  ]
+    "WRITE_FAILED",
+    "PROCESSING_LIMIT"
+  ],
+  "preview": {
+    "pngBytes": [
+      137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 4,
+      0, 0, 0, 1, 8, 6, 0, 0, 0, 249, 60, 15, 205, 0, 0, 0, 28, 73, 68, 65, 84,
+      120, 1, 1, 17, 0, 238, 255, 0, 0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0,
+      127, 17, 18, 19, 0, 44, 3, 4, 178, 24, 131, 138, 142, 0, 0, 0, 0, 73, 69,
+      78, 68, 174, 66, 96, 130
+    ],
+    "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAAHElEQVR4AQERAO7/AAAAAP//AAD/AP8AfxESEwAsAwSyGIOKjgAAAABJRU5ErkJggg==",
+    "rgba": [0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 127, 17, 18, 19, 0],
+    "error": "ARTIFACT_UNAVAILABLE"
+  }
 }

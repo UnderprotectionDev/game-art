@@ -4,6 +4,14 @@ import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
+import type { Locator } from "@playwright/test";
+
+async function activate(button: Locator) {
+  await expect(button).toBeEnabled();
+  await button.focus();
+  await expect(button).toBeFocused();
+  await button.press("Enter");
+}
 
 test("reopens current delivery PNG at actual size without creating an imported Candidate", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -49,8 +57,8 @@ test("reopens current delivery PNG at actual size without creating an imported C
     await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Export inspection");
-    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
     await expect(page.getByText("Project open")).toBeVisible();
     const open = page.getByRole("button", { name: "Open exported PNG" });
     const viewer = page.getByRole("group", {
@@ -66,7 +74,7 @@ test("reopens current delivery PNG at actual size without creating an imported C
     const reopen = async (size: number) => {
       const original = readFileSync(resolve(fixtures, `${size}.png`));
       writeFileSync(delivery, original);
-      await open.press("Enter");
+      await activate(open);
       await expect(
         viewer.getByText(`Actual Size ${size} × ${size} px`)
       ).toBeVisible();
@@ -78,7 +86,9 @@ test("reopens current delivery PNG at actual size without creating an imported C
         "aria-pressed",
         "true"
       );
-      await viewer.getByRole("button", { name: "4×" }).press("Enter");
+      const enlarged = viewer.getByRole("button", { name: "4×" });
+      await activate(enlarged);
+      await expect(enlarged).toHaveAttribute("aria-pressed", "true");
       await expect
         .poll(
           async () =>
@@ -88,7 +98,18 @@ test("reopens current delivery PNG at actual size without creating an imported C
             )
         )
         .toBeCloseTo(size * 4, 0);
-      await viewer.getByRole("button", { name: "1:1" }).press("Enter");
+      const actualSize = viewer.getByRole("button", { name: "1:1" });
+      await activate(actualSize);
+      await expect(actualSize).toHaveAttribute("aria-pressed", "true");
+      await expect
+        .poll(
+          async () =>
+            await canvas.evaluate((element: HTMLCanvasElement) => ({
+              width: element.width,
+              height: element.height,
+            }))
+        )
+        .toEqual({ width: size, height: size });
       const expected = Array.from({ length: size * size }, (_, i) =>
         (Math.floor(i / size) + (i % size)) % 2 === 0
           ? [19, 43, 91, 255]
@@ -132,7 +153,7 @@ test("reopens current delivery PNG at actual size without creating an imported C
     const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
     expect(axe.violations).toEqual([]);
     writeFileSync(delivery, "Invalid PNG");
-    await open.press("Enter");
+    await activate(open);
     await expect(page.getByRole("alert")).toContainText("Choose a valid PNG");
     await expect(viewer).toHaveCount(0);
     await expect(page.getByText("No imported candidates yet.")).toBeVisible();

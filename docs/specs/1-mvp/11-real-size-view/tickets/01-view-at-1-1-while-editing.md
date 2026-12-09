@@ -18,4 +18,6 @@ Red-green Rust testleri 320×96 Source ve Palette Lock sonucu, 320×320 scale so
 
 **Açık:** Chromium ölçek emülasyonu gerçek ekran taşınmasının kanıtı değildir. Fiziksel Retina ve farklı ölçekli ekranlar arasında pencere taşıma, yeniden açılmış PNG için fiziksel çizim, ekran görüntüsü ve yazılı manuel kanıt alınmadı; son iki kabul maddesi bu nedenle açık. Teslim PNG'sini tekrar açma 11.02 sınırındadır. Gerçek AI çağrısı, imza veya dağıtım yapılmadı.
 
+**Entegrasyon doğrulaması (9 Aralık 2026, macOS arm64, `309d0f3a4156c29288f5d6492b07bc8e8303e192`):** Standards incelemesinde iki tekrar eden PNG seçim akışı ortaklaştırıldı, Import ve Export seçimleri ayrı kaldı. Spec incelemesi kapsam içi kod eksikliği bulmadı. Birleşik sürümde `bun run verify`, `bun run knip`, `bun run package:smoke`, `bun run test:packaged` (16 geçti, 1 dev-only atlandı), `bun run test:electron` (17/17), actionlint ve çevrimdışı zizmor geçti. Retina veya fiziksel ekran değişimi bu koşularla kapatılmadı.
+
 [Phase Specification](../spec.md)

@@ -308,7 +308,8 @@ impl PaletteLockPreview {
                 verify_membership(&image, palette, cancellation)?;
             }
             ensure_open(cancellation)?;
-            project_files::encode_preview(image).map_err(|_| PaletteLockError::ArtifactUnavailable)
+            project_files::encode_editor_image(image)
+                .map_err(|_| PaletteLockError::ArtifactUnavailable)
         })();
         result.inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, result_id = %self.input.result_id, ?error, "Palette lock preview failed"))
     }

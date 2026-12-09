@@ -900,3 +900,39 @@ fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source(
     projects.close();
     assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 2);
 }
+
+#[test]
+fn editing_source_preview_preserves_every_pixel_beyond_thumbnail_size() {
+    use gameartcraft_core::assets::ImportedSourceInput;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    let image = RgbaImage::from_fn(320, 96, |x, y| {
+        Rgba([(x % 251) as u8, y as u8, (x % 2 * 255) as u8, 255])
+    });
+    image.save(&external).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Actual size").unwrap();
+    let candidate = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let preview = editing::prepare_grid_source(
+        &projects,
+        ImportedSourceInput {
+            project_id: project.id,
+            result_id: candidate.result_id,
+        },
+    )
+    .unwrap()
+    .preview()
+    .unwrap();
+    let decoded = image::load_from_memory(&preview).unwrap().into_rgba8();
+    assert_eq!(decoded.dimensions(), (320, 96));
+    assert!(decoded == image);
+}

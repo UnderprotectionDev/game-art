@@ -22,17 +22,51 @@ describe("Palette Lock", () => {
   afterEach(() => {
     cleanup();
     onlineManager.setOnline(true);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("selects a named saved palette, applies the lock offline by keyboard, and shows the saved result", async () => {
     onlineManager.setOnline(false);
     const user = userEvent.setup();
+    // jsdom has no PNG decoder or Canvas 2D implementation.
+    const context = {
+      drawImage: vi.fn<() => void>(),
+      clearRect: vi.fn<() => void>(),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the drawing-surface methods used by the viewer are needed in jsdom.
+      context as unknown as CanvasRenderingContext2D
+    );
+    vi.stubGlobal(
+      "Image",
+      class LoadedImage extends EventTarget {
+        readonly naturalWidth = 4;
+        readonly naturalHeight = 1;
+        private value = "";
+        get src() {
+          return this.value;
+        }
+        set src(value: string) {
+          this.value = value;
+          this.dispatchEvent(new Event("load"));
+        }
+      }
+    );
+    vi.stubGlobal("requestAnimationFrame", () => 1);
+    vi.stubGlobal("cancelAnimationFrame", () => {
+      /* no frame delivered */
+    });
+    const result = {
+      ...examples.result,
+      candidate: { ...examples.result.candidate, width: 4, height: 1 },
+    };
     let results: (typeof examples.result)[] = [];
     const applyPaletteLock = vi
       .fn<Client["editing"]["applyPaletteLock"]>()
       .mockImplementation(async () => {
-        results = [examples.result];
-        return await Promise.resolve(examples.result);
+        results = [result];
+        return await Promise.resolve(result);
       });
     const listPaletteLockResults = vi
       .fn<Client["editing"]["listPaletteLockResults"]>()
@@ -85,10 +119,11 @@ describe("Palette Lock", () => {
     expect(alert.textContent).toContain("Choose a saved palette");
     apply.focus();
     await user.keyboard("{Enter}");
-    const image = await screen.findByRole("img", {
-      name: "Palette lock result preview",
-    });
-    expect(image.getAttribute("src")).toBe(preview);
+    await screen.findByText("Actual Size 4 × 1 px");
+    const actualSize = screen.getByRole("button", { name: "1:1" });
+    actualSize.focus();
+    await user.keyboard("{Enter}");
+    expect(actualSize.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("Palette Lock verified")).toBeTruthy();
     expect(applyPaletteLock).toHaveBeenLastCalledWith(
       examples.input,

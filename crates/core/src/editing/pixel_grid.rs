@@ -268,7 +268,7 @@ impl GridSourceOperation {
         let result = (|| {
             let (_, _, image, sixteen_bit, _) = self.load()?;
             ensure_open(&self.project.cancellation)?;
-            project_files::encode_preview(dynamic(image, sixteen_bit))
+            project_files::encode_editor_image(dynamic(image, sixteen_bit))
                 .map_err(|_| PixelGridError::ArtifactUnavailable)
         })();
         result.inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, result_id = %self.input.result_id, ?error, "Grid Source preview failed"))

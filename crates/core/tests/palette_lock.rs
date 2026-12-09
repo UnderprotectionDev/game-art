@@ -363,3 +363,46 @@ proptest::proptest! {
         proptest::prop_assert_eq!(fs::read(folder.join(source.image_path)).unwrap(), bytes);
     }
 }
+
+#[test]
+fn palette_edit_preview_keeps_actual_dimensions_beyond_gallery_thumbnail() {
+    use gameartcraft_core::assets::ImportedSourceInput;
+    use image::{Rgba, RgbaImage};
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("palette.png");
+    let image = RgbaImage::from_fn(320, 96, |x, y| Rgba([(x % 251) as u8, y as u8, 20, 127]));
+    image.save(&external).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Palette").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let result = editing::apply_palette_lock(
+        &projects,
+        ApplyPaletteLockInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            palette_id: None,
+        },
+    )
+    .unwrap();
+    let preview = editing::palette_lock_preview(
+        &projects,
+        ImportedSourceInput {
+            project_id: project.id,
+            result_id: result.candidate.result_id,
+        },
+    )
+    .unwrap();
+    let decoded = image::load_from_memory(&preview).unwrap().into_rgba8();
+    assert_eq!(decoded.dimensions(), (320, 96));
+    assert!(decoded == image);
+}

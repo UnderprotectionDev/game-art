@@ -1065,9 +1065,8 @@ pub(crate) fn scale_result_preview(folder: &Path, id: Uuid) -> Result<Vec<u8>, P
     validate_scale_lineage(folder, &record)?;
     let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
         .map_err(record_error)?;
-    let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
-        .map_err(record_error)?;
-    encode_preview(image)
+    read_png_pixels(verified_candidate_decoder(&candidate, &bytes)?)?;
+    Ok(bytes)
 }
 
 fn palette_lock_result(record: GenerationRecord) -> Option<PaletteLockResult> {
@@ -1678,8 +1677,13 @@ pub(crate) fn encode_preview(image: DynamicImage) -> Result<Vec<u8>, ProjectErro
             image::imageops::FilterType::Nearest,
         )
     };
+    encode_editor_image(preview)
+}
+
+/// Editor images keep their native dimensions; gallery previews remain bounded.
+pub(crate) fn encode_editor_image(image: DynamicImage) -> Result<Vec<u8>, ProjectError> {
     let mut output = Cursor::new(Vec::new());
-    preview
+    image
         .write_to(&mut output, image::ImageFormat::Png)
         .map_err(record_error)?;
     Ok(output.into_inner())

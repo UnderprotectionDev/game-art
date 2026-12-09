@@ -19,4 +19,6 @@ Rust entegrasyon testleri (3/3) isimli kilitli 16 renkli Palette, pixel art, kur
 
 `bun run verify` (112 Vitest, 25 report, Rust workspace ve Clippy), `bun run package:smoke`, `bun run test:packaged` (13 geçti, 1 dev-only atlandı), `bun run knip` (mevcut yapılandırma önerileri), yerel migrations ve `bun run workflow:lint` geçti. Mevcut Palette Lock paket testi, yeni Profile Palette Lock kontrolünden ayrılması için tam erişilebilir adla seçimi sınar. Fiziksel native seçici, Windows, hosted CI ve imzalı dağıtım doğrulanmadı; gerçek AI çağrısı yapılmadı.
 
+**Son entegrasyon doğrulaması (9 Aralık 2026, macOS arm64):** Ürün kodu `4d6a711af3ac7d1dfbf91e8685e1c7d37fa26fb8` üzerinde entegrasyon dalında `bun run verify` (115 Vitest, 25 report, Rust workspace ve Clippy), `bun run package:smoke`, `bun run test:packaged` (14 geçti, 1 dev-only atlandı), `bun run test:electron` (15/15), `bun run knip`, yerel migration, job-recovery ve pixel-regression komutları ile `bun run workflow:lint` tekrar geçti. Her iki ticket'ın yerel kabul senaryosu aynı unsigned paket üzerinde doğrulandı. Standards ve Spec incelemelerindeki bulgular düzeltildi; gerçek AI çağrısı veya dağıtım yapılmadı. Sonraki commit yalnız doğrulama kaydını içerir.
+
 [Phase Specification](../spec.md)

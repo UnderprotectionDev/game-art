@@ -30,4 +30,6 @@
 
 Review sonrası `bun run verify` (115 Vitest, 25 report, 113 Rust testi, Clippy, migration), `bun run package:smoke`, `bun run test:packaged` (14 geçti, 1 dev-only atlandı), `bun run knip` (mevcut yapılandırma önerileri) ve `bun run workflow:lint` geçti. Yeni hazırlık hata yolları Rust ve RTL sınırında sınandı; paketli senaryo başarılı Alevli/Off akışını yeniden doğruladı. Encode hatası ayrıca enjekte edilmedi; gerçek AI, Windows, fiziksel native seçici, hosted CI ve imzalı dağıtım doğrulanmadı.
 
+**Son entegrasyon doğrulaması (9 Aralık 2026, macOS arm64):** Ürün kodu `4d6a711af3ac7d1dfbf91e8685e1c7d37fa26fb8` üzerinde entegrasyon dalında `bun run verify` (115 Vitest, 25 report, Rust workspace ve Clippy), `bun run package:smoke`, `bun run test:packaged` (14 geçti, 1 dev-only atlandı), `bun run test:electron` (15/15), `bun run knip`, yerel migration, job-recovery ve pixel-regression komutları ile `bun run workflow:lint` tekrar geçti. Her iki ticket'ın yerel kabul senaryosu aynı unsigned paket üzerinde doğrulandı. Standards ve Spec incelemelerindeki bulgular düzeltildi; gerçek AI çağrısı veya dağıtım yapılmadı. Sonraki commit yalnız doğrulama kaydını içerir.
+
 [Phase Specification](../spec.md)

@@ -143,10 +143,14 @@ fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_cont
 #[cfg(unix)]
 mod protocol {
     use super::*;
-    use gameartcraft_core::generation::providers::codex::Connection;
-    use std::{fs, os::unix::fs::PermissionsExt};
+    use gameartcraft_core::generation::providers::codex::{Connection, DiagnosisStatus};
+    use std::{
+        fs,
+        os::unix::fs::symlink,
+        path::{Path, PathBuf},
+    };
 
-    const SERVER: &str = r#"#!/bin/sh
+    const SERVER: &str = r#"
 if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
 home=$(dirname "$0")
 while read -r line; do
@@ -209,6 +213,19 @@ while read -r line; do
 done
 "#;
 
+    fn executable(folder: &Path) -> PathBuf {
+        let path = folder.join("codex");
+        fs::write(path.with_extension("body"), SERVER).unwrap();
+        // Reuse the immutable diagnostic launcher so concurrent fork/exec
+        // cannot inherit a writable descriptor to the executable on Linux.
+        symlink(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codex-script"),
+            &path,
+        )
+        .unwrap();
+        path
+    }
+
     #[test]
     fn routing_ready_notification_does_not_invalidate_the_authenticated_owner() {
         use gameartcraft_core::jobs::SlotStatus;
@@ -233,9 +250,7 @@ done
             let root = tempfile::tempdir().unwrap();
             let folder = root.path().join("project");
             fs::create_dir(&folder).unwrap();
-            let executable = root.path().join("codex");
-            fs::write(&executable, SERVER).unwrap();
-            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+            let executable = executable(root.path());
             fs::write(
                 root.path().join("source.png"),
                 include_bytes!("fixtures/populated-project/assets/knight/source.png"),
@@ -243,7 +258,9 @@ done
             .unwrap();
             fs::write(root.path().join("account-update"), update.to_string()).unwrap();
             let connection = Connection::default();
-            connection.diagnose(Some(&executable)).unwrap();
+            let diagnosis = connection.diagnose(Some(&executable)).unwrap();
+            assert_eq!(diagnosis.status, DiagnosisStatus::ChatgptSession);
+            assert_eq!(diagnosis.image_generation_capability, Some(true));
             let mut projects = Projects::default();
             let project = projects.create(&folder, "Project").unwrap();
             let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
@@ -295,9 +312,7 @@ done
             let root = tempfile::tempdir().unwrap();
             let folder = root.path().join("project");
             fs::create_dir(&folder).unwrap();
-            let executable = root.path().join("codex");
-            fs::write(&executable, SERVER).unwrap();
-            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+            let executable = executable(root.path());
             fs::write(
                 root.path().join("source.png"),
                 include_bytes!("fixtures/populated-project/assets/knight/source.png"),
@@ -334,9 +349,7 @@ done
         let root = tempfile::tempdir().unwrap();
         let folder = root.path().join("project");
         fs::create_dir(&folder).unwrap();
-        let executable = root.path().join("codex");
-        fs::write(&executable, SERVER).unwrap();
-        fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+        let executable = executable(root.path());
         fs::write(
             root.path().join("source.png"),
             include_bytes!("fixtures/populated-project/assets/knight/source.png"),
@@ -415,9 +428,7 @@ done
             let root = tempfile::tempdir().unwrap();
             let folder = root.path().join("project");
             fs::create_dir(&folder).unwrap();
-            let executable = root.path().join("codex");
-            fs::write(&executable, SERVER).unwrap();
-            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+            let executable = executable(root.path());
             let png = include_bytes!("fixtures/populated-project/assets/knight/source.png");
             fs::write(root.path().join("source.png"), png).unwrap();
             fs::write(

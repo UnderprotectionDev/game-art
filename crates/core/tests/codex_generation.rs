@@ -52,6 +52,9 @@ read -r line
             candidate_count: 1,
             settings: Some(Default::default()),
             reference_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
         },
         connection.provider().unwrap(),
     )
@@ -181,6 +184,9 @@ fn real_acceptance(prompt: &str, count: u32, reference: bool) {
                 candidate_count: count,
                 settings: Some(Default::default()),
                 reference_revision_id: revision,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             provider,
         )

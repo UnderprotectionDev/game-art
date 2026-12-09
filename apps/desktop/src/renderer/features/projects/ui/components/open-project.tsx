@@ -11,22 +11,29 @@ interface Props {
 export function OpenProject({ project, onClose, closing }: Props) {
   const count = project.generationRecords.length;
   return (
-    <div className="flex flex-col gap-2">
-      <output>
-        <Badge variant="success">Project open</Badge>
-      </output>
-      <p className="text-subhead font-semibold wrap-break-word">
-        {project.name}
-      </p>
-      <p className="text-caption text-workbench-muted-text font-mono break-all">
-        {project.folder}
-      </p>
-      <p className="text-caption text-workbench-muted-text">
-        This app holds write ownership of this project folder.
-      </p>
-      <p className="text-label">
-        {count} saved {count === 1 ? "result" : "results"} recovered
-      </p>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-subhead font-semibold wrap-break-word">
+            {project.name}
+          </p>
+          <output>
+            <Badge variant="success">Project open</Badge>
+          </output>
+        </div>
+        <p
+          className="text-caption text-workbench-muted-text truncate font-mono"
+          title={project.folder}
+        >
+          {project.folder}
+        </p>
+        <div className="text-caption text-workbench-muted-text flex flex-wrap gap-x-3 gap-y-0.5">
+          <span>
+            {count} saved {count === 1 ? "result" : "results"} recovered
+          </span>
+          <span>This app holds write ownership of this project folder.</span>
+        </div>
+      </div>
       <Button variant="secondary" disabled={closing} onClick={onClose}>
         {closing ? "Closing project…" : "Close Project"}
       </Button>

@@ -30,6 +30,9 @@ pub(super) fn reconcile_job(
     project: &Project,
     cancel_unsubmitted: bool,
 ) -> Result<(), JobError> {
+    if !job.art_direction_matches_request() {
+        return Err(JobError::ArtifactUnavailable);
+    }
     let before = job.clone();
     for slot in &mut job.slots {
         for attempt in &mut slot.attempts {
@@ -39,12 +42,24 @@ pub(super) fn reconcile_job(
                 slot.id,
                 attempt,
                 job.reference.as_ref(),
+                job.art_direction.as_ref(),
+                &CancellationToken::new(),
             )
             .map_err(|_| JobError::ArtifactUnavailable)?;
-            let recorded_terminal = recovered.as_ref().and_then(|(_, terminal)| *terminal);
-            if let Some((candidate, terminal)) = recovered {
-                attempt.candidate = Some(candidate);
-                attempt.terminal = attempt.terminal.or(terminal);
+            let recorded_terminal = recovered.as_ref().and_then(|value| value.terminal);
+            if let Some(recovered) = recovered {
+                attempt.preparation = recovered.preparation;
+                if recovered.preparation == Some(Preparation::Pending) {
+                    project_files::mark_preparation(
+                        &project.folder,
+                        &recovered.candidate,
+                        Preparation::Interrupted,
+                    )
+                    .map_err(|_| JobError::ArtifactUnavailable)?;
+                    attempt.preparation = Some(Preparation::Interrupted);
+                }
+                attempt.candidate = Some(recovered.candidate);
+                attempt.terminal = attempt.terminal.or(recovered.terminal);
             } else if attempt.candidate.is_some() {
                 // Missing evidence may be a transient storage failure. Retain the
                 // candidate identity and refuse reconciliation until it is readable.

@@ -2,12 +2,15 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { candidateSchema } from "../assets/candidate";
+import { paletteSchema } from "../styles/palette";
+import { styleProfileSchema } from "../styles/style-profile";
+import { artTypeSchema } from "./art-type";
 import { usageLimitSchema } from "./usage-limit";
 
 const targetDimension = z.number().int().positive().max(4_294_967_295);
 export const generationSettingsSchema = z
   .strictObject({
-    artType: z.enum(["pixelArt", "hd"]),
+    artType: artTypeSchema,
     targetSize: z
       .strictObject({ width: targetDimension, height: targetDimension })
       .nullable(),
@@ -31,6 +34,9 @@ export const startJobInputSchema = z.strictObject({
   candidateCount: z.number().int().min(1).max(4),
   settings: generationSettingsSchema,
   referenceRevisionId: z.uuid().optional(),
+  styleProfileId: z.uuid().optional(),
+  paletteId: z.uuid().optional(),
+  paletteLock: z.boolean().optional(),
 });
 
 export const retrySlotInputSchema = z.strictObject({
@@ -59,6 +65,16 @@ const attemptSchema = z.strictObject({
   candidate: candidateSchema.nullable(),
   terminal: terminalOutcomeSchema.nullable(),
   artifactInvalid: z.boolean(),
+  preparation: z
+    .enum([
+      "pending",
+      "locked",
+      "processingLimit",
+      "cancelled",
+      "failed",
+      "interrupted",
+    ])
+    .optional(),
   cleanupReason: z.enum(["cancellation", "timeout"]).nullable(),
 });
 const slotSchema = z.strictObject({
@@ -70,6 +86,7 @@ const slotSchema = z.strictObject({
     "candidateAwaitingTurn",
     "succeeded",
     "candidateTurnIncomplete",
+    "preparationFailed",
     "failed",
     "unknown",
     "cancelled",
@@ -82,6 +99,13 @@ export const jobSchema = z.strictObject({
   request: startJobInputSchema.extend({
     settings: generationSettingsSchema.nullable(),
   }),
+  artDirection: z
+    .strictObject({
+      profile: styleProfileSchema.nullable(),
+      palette: paletteSchema.nullable(),
+      paletteLock: z.boolean(),
+    })
+    .optional(),
   slots: z.array(slotSchema),
   verifiedCount: z.number().int().nonnegative(),
   succeededCount: z.number().int().nonnegative(),
@@ -104,6 +128,10 @@ export const jobErrors = {
   },
   PROJECT_REQUIRED: { message: "Open a project with write ownership first." },
   INVALID_REQUEST: { message: "Enter a valid generation request." },
+  INPUT_TOO_LARGE: {
+    message:
+      "The combined prompt, Style Profile and Palette exceed the generation record budget.",
+  },
   JOURNAL_UNAVAILABLE: {
     message:
       "Generation job journal unavailable. Reopen the project and retry.",
@@ -125,6 +153,7 @@ export const jobErrorSchema = z.enum([
   "PROJECT_REQUIRED",
   "RETRY_NOT_ELIGIBLE",
   "INVALID_REQUEST",
+  "INPUT_TOO_LARGE",
   "JOURNAL_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
   "PROVIDER_UNAVAILABLE",

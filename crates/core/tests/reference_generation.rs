@@ -102,6 +102,9 @@ fn approved_revision_is_pinned_and_new_candidate_has_independent_lineage() {
         settings: Some(Default::default()),
         candidate_count: 1,
         reference_revision_id: Some(REVISION.parse().unwrap()),
+        style_profile_id: None,
+        palette_id: None,
+        palette_lock: false,
     };
     let mut invalid = input.clone();
     invalid.reference_revision_id = Some(Uuid::new_v4());
@@ -222,6 +225,9 @@ fn object_reference_uses_subject_neutral_generation_and_preserves_reference_evid
                 settings: Some(Default::default()),
                 candidate_count: 1,
                 reference_revision_id: Some(REVISION.parse().unwrap()),
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             Arc::new(Provider(artifact.clone(), true)),
         )
@@ -308,6 +314,9 @@ fn object_reference_uses_subject_neutral_generation_and_preserves_reference_evid
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             Arc::new(Provider(artifact, false)),
         )
@@ -356,4 +365,636 @@ fn object_reference_uses_subject_neutral_generation_and_preserves_reference_evid
     fs::write(&text_path, serde_json::to_vec(&contradictory).unwrap()).unwrap();
     projects.open(&folder).unwrap();
     assert_eq!(jobs.list(&projects), Err(JobError::ArtifactUnavailable));
+}
+
+struct FailedStyleProvider;
+impl GenerationProvider for FailedStyleProvider {
+    fn generate(
+        &self,
+        request: &AttemptRequest,
+        _: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        let prompt = request.provider_prompt();
+        assert!(prompt.contains("Warm outlines; strong silhouettes"));
+        assert!(prompt.contains("Ember 16"));
+        assert_eq!(request.reference.as_ref().unwrap().bytes, KNIGHT);
+        TerminalOutcome::Failed
+    }
+}
+
+#[test]
+fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job() {
+    use gameartcraft_core::{
+        generation::ArtType,
+        styles::{self, GetStyleProfileInput, SavePaletteInput, SaveStyleProfileInput},
+    };
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    let knight = folder.join("assets/knight");
+    fs::create_dir_all(&knight).unwrap();
+    fs::write(knight.join("revision.png"), KNIGHT).unwrap();
+    fs::write(knight.join("revision.generation.json"), RECORD).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Forest").unwrap();
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            project_id: project.id,
+            name: "Ember 16".into(),
+            colors: (0..16).map(|n| format!("#{n:02X}0000")).collect(),
+        },
+    )
+    .unwrap();
+    let profile = styles::save_style_profile(
+        &projects,
+        SaveStyleProfileInput {
+            project_id: project.id,
+            name: "Alevli".into(),
+            rules: "Warm outlines; strong silhouettes".into(),
+            art_type: ArtType::PixelArt,
+            palette_id: Some(palette.id),
+            palette_lock: true,
+            reference_revision_id: Some(REVISION.parse().unwrap()),
+        },
+    )
+    .unwrap();
+    let artifact = root.path().join("provider");
+    fs::create_dir(&artifact).unwrap();
+    fs::write(artifact.join("reference.png"), KNIGHT).unwrap();
+    let raw =
+        image::RgbaImage::from_raw(3, 1, vec![250, 10, 30, 200, 5, 0, 0, 255, 88, 99, 100, 0])
+            .unwrap();
+    raw.save(artifact.join("image.png")).unwrap();
+    let source_bytes = fs::read(artifact.join("image.png")).unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let on: StartJob = serde_json::from_value(json!({
+        "projectId":project.id, "requestId":Uuid::new_v4(), "prompt":"Knight",
+        "candidateCount":1, "settings":{"artType":"pixelArt","targetSize":{"width":32,"height":32},"grid":"auto","transparentBackground":true},
+        "styleProfileId":profile.id
+    })).unwrap();
+    // Reject invalid/conflicting selections before the provider gets a turn.
+    for invalid in [
+        StartJob {
+            reference_revision_id: Some(REVISION.parse().unwrap()),
+            ..on.clone()
+        },
+        StartJob {
+            palette_id: Some(palette.id),
+            ..on.clone()
+        },
+        StartJob {
+            style_profile_id: Some(Uuid::new_v4()),
+            ..on.clone()
+        },
+        StartJob {
+            settings: Some(gameartcraft_core::generation::GenerationSettings {
+                art_type: ArtType::Hd,
+                target_size: None,
+                grid: gameartcraft_core::generation::Grid::None,
+                transparent_background: true,
+            }),
+            ..on.clone()
+        },
+    ] {
+        assert_eq!(
+            jobs.start_with_provider(&projects, invalid, || panic!(
+                "Conflicting selection reached provider"
+            )),
+            Err(JobError::InvalidRequest)
+        );
+    }
+    let on_job = jobs
+        .start(&projects, on.clone(), Arc::new(FailedStyleProvider))
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let failed = loop {
+        let current = jobs.list(&projects).unwrap().remove(0);
+        if current.slots[0].status() == SlotStatus::Failed {
+            break current;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(
+        failed.art_direction.as_ref().unwrap().profile.as_ref(),
+        Some(&profile)
+    );
+    assert_eq!(
+        failed.art_direction.as_ref().unwrap().palette.as_ref(),
+        Some(&palette)
+    );
+    // Repeating the same request ID is idempotent; changing Off/On is not.
+    assert_eq!(
+        jobs.start_with_provider(&projects, on.clone(), || panic!("Duplicate request")),
+        Ok(failed.clone())
+    );
+    assert_eq!(
+        jobs.start_with_provider(
+            &projects,
+            StartJob {
+                style_profile_id: None,
+                ..on.clone()
+            },
+            || panic!("Changed request")
+        ),
+        Err(JobError::InvalidRequest)
+    );
+
+    // Simulate changed/unavailable saved art-direction files after admission.
+    // Retry must use the journal snapshot, not re-read the current profile/palette.
+    let profile_file = folder.join("style-profile.json");
+    let palette_file = folder.join("palettes").join(format!("{}.json", palette.id));
+    let profile_bytes = fs::read(&profile_file).unwrap();
+    let palette_bytes = fs::read(&palette_file).unwrap();
+    fs::remove_file(&profile_file).unwrap();
+    fs::remove_file(&palette_file).unwrap();
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
+    projects.open(&folder).unwrap();
+    jobs.retry(
+        &projects,
+        gameartcraft_core::jobs::RetrySlot {
+            project_id: project.id,
+            job_id: on_job.id,
+            slot_id: failed.slots[0].id,
+            attempt_id: failed.slots[0].attempts[0].id,
+        },
+        Arc::new(Provider(artifact.clone(), true)),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let current = jobs.list(&projects).unwrap().remove(0);
+        if current.slots[0].status() == SlotStatus::Succeeded {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    fs::write(&profile_file, &profile_bytes).unwrap();
+    fs::write(&palette_file, &palette_bytes).unwrap();
+    let off: StartJob = serde_json::from_value(json!({
+        "projectId":project.id, "requestId":Uuid::new_v4(), "prompt":"Forest guardian",
+        "candidateCount":1, "settings":{"artType":"hd","targetSize":null,"grid":"none","transparentBackground":false}
+    })).unwrap();
+    let independent_palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            project_id: project.id,
+            name: "Independent blue".into(),
+            colors: vec!["#0000FF".into()],
+        },
+    )
+    .unwrap();
+    let independent = StartJob {
+        request_id: Uuid::new_v4(),
+        prompt: "Independent pose".into(),
+        reference_revision_id: Some(REVISION.parse().unwrap()),
+        palette_id: Some(independent_palette.id),
+        palette_lock: true,
+        ..off.clone()
+    };
+    let off_job = jobs
+        .start(&projects, off, Arc::new(Provider(artifact.clone(), false)))
+        .unwrap();
+    let independent_job = jobs
+        .start(&projects, independent, Arc::new(Provider(artifact, true)))
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let completed = loop {
+        let jobs = jobs.list(&projects).unwrap();
+        if jobs
+            .iter()
+            .all(|job| job.slots[0].status() == SlotStatus::Succeeded)
+        {
+            break jobs;
+        }
+        assert!(Instant::now() < deadline, "{jobs:?}");
+        thread::sleep(Duration::from_millis(10));
+    };
+    let candidate = |id| {
+        completed.iter().find(|job| job.id == id).unwrap().slots[0]
+            .attempts
+            .last()
+            .unwrap()
+            .candidate
+            .as_ref()
+            .unwrap()
+    };
+    let read = |id| -> Value {
+        serde_json::from_slice(&fs::read(folder.join(&candidate(id).record_path)).unwrap()).unwrap()
+    };
+    let on_record = read(on_job.id);
+    let off_record = read(off_job.id);
+    assert!(
+        on_record["generation"]["sentSettings"]["prompt"]
+            .as_str()
+            .unwrap()
+            .contains(&profile.rules)
+    );
+    assert_eq!(
+        on_record["generation"]["requestedSettings"]["palette"]["id"],
+        json!(palette.id)
+    );
+    assert_eq!(
+        on_record["generation"]["requestedSettings"]["paletteLock"],
+        true
+    );
+    assert_eq!(
+        on_record["generation"]["sentReferences"][0]["revisionId"],
+        REVISION
+    );
+    assert_eq!(
+        fs::read(folder.join(on_record["sourcePath"].as_str().unwrap())).unwrap(),
+        source_bytes
+    );
+    assert_ne!(on_record["sourcePath"], on_record["imagePath"]);
+    assert_eq!(
+        image::open(folder.join(&candidate(on_job.id).image_path))
+            .unwrap()
+            .to_rgba8()
+            .as_raw(),
+        &[15, 0, 0, 200, 5, 0, 0, 255, 88, 99, 100, 0]
+    );
+    let off_prompt = off_record["generation"]["sentSettings"]["prompt"]
+        .as_str()
+        .unwrap();
+    assert!(off_prompt.contains("Create HD artwork"));
+    assert!(
+        !off_prompt.contains("Warm outlines")
+            && !off_prompt.contains("Ember")
+            && !off_prompt.contains("Alevli")
+    );
+    assert_eq!(off_record["generation"]["sentReferences"], json!([]));
+    assert!(off_record["generation"]["requestedSettings"]["palette"].is_null());
+    assert_eq!(
+        fs::read(folder.join(&candidate(off_job.id).image_path)).unwrap(),
+        source_bytes
+    );
+    let independent_record = read(independent_job.id);
+    let independent_prompt = independent_record["generation"]["sentSettings"]["prompt"]
+        .as_str()
+        .unwrap();
+    assert!(
+        independent_prompt.contains("Independent blue")
+            && independent_prompt.contains("Create HD artwork")
+    );
+    assert!(
+        !independent_prompt.contains("Warm outlines") && !independent_prompt.contains("Ember 16")
+    );
+    assert_eq!(
+        independent_record["generation"]["sentReferences"][0]["revisionId"],
+        REVISION
+    );
+    assert!(independent_record["generation"]["requestedSettings"]["styleProfile"].is_null());
+    assert_eq!(
+        image::open(folder.join(&candidate(independent_job.id).image_path))
+            .unwrap()
+            .to_rgba8()
+            .as_raw(),
+        &[0, 0, 255, 200, 0, 0, 255, 255, 88, 99, 100, 0]
+    );
+    assert_eq!(fs::read(&profile_file).unwrap(), profile_bytes);
+    assert_eq!(fs::read(&palette_file).unwrap(), palette_bytes);
+    assert_eq!(
+        styles::get_style_profile(
+            &projects,
+            GetStyleProfileInput {
+                project_id: project.id
+            }
+        )
+        .unwrap(),
+        Some(profile)
+    );
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
+    projects.open(&folder).unwrap();
+    assert_eq!(jobs.list(&projects).unwrap(), completed);
+    // A valid PNG with a matching rewritten hash must still satisfy the
+    // recorded palette. Preview and strict Project recovery both reject it.
+    use sha2::{Digest, Sha256};
+    let locked = candidate(on_job.id);
+    // A delayed preview owns the folder until it releases its cancellation lease.
+    let preview = jobs
+        .prepare_preview(
+            &projects,
+            &project.id.to_string(),
+            &on_job.id.to_string(),
+            &locked.result_id.to_string(),
+        )
+        .unwrap();
+    projects.close();
+    assert_eq!(projects.open(&folder), Err(ProjectError::OwnershipBlocked));
+    assert_eq!(preview.run(), Err(JobError::ProjectRequired));
+    projects.open(&folder).unwrap();
+    assert!(
+        jobs.preview(
+            &projects,
+            &project.id.to_string(),
+            &on_job.id.to_string(),
+            &locked.result_id.to_string(),
+        )
+        .is_ok()
+    );
+    let result_path = folder.join(&locked.image_path);
+    let record_path = folder.join(&locked.record_path);
+    let result_bytes = fs::read(&result_path).unwrap();
+    let record_bytes = fs::read(&record_path).unwrap();
+    let mut wrong_palette = on_record.clone();
+    wrong_palette["generation"]["requestedSettings"]["palette"]["colors"] = json!(["#FFFFFF"]);
+    fs::write(
+        &record_path,
+        serde_json::to_vec_pretty(&wrong_palette).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        jobs.preview(
+            &projects,
+            &project.id.to_string(),
+            &on_job.id.to_string(),
+            &locked.result_id.to_string()
+        ),
+        Err(JobError::ArtifactUnavailable)
+    );
+    projects.close();
+    assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+    fs::write(&record_path, &record_bytes).unwrap();
+    fs::write(&result_path, &source_bytes).unwrap();
+    let mut wrong_pixels = on_record.clone();
+    wrong_pixels["sha256"] = json!(
+        Sha256::digest(&source_bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    );
+    fs::write(
+        &record_path,
+        serde_json::to_vec_pretty(&wrong_pixels).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+    fs::write(&result_path, result_bytes).unwrap();
+    fs::write(&record_path, record_bytes).unwrap();
+    projects.open(&folder).unwrap();
+    assert_eq!(jobs.list(&projects).unwrap(), completed);
+    // Existing locked v1 records without a preparation field are verified
+    // from their original recipe; reopening never rewrites those records.
+    let mut legacy = on_record.clone();
+    legacy["generation"]
+        .as_object_mut()
+        .unwrap()
+        .remove("preparation");
+    let legacy_bytes = serde_json::to_vec_pretty(&legacy).unwrap();
+    fs::write(&record_path, &legacy_bytes).unwrap();
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(jobs.list(&projects).unwrap(), completed);
+    assert_eq!(fs::read(&record_path).unwrap(), legacy_bytes);
+    fs::write(&record_path, serde_json::to_vec_pretty(&on_record).unwrap()).unwrap();
+
+    // A crash in the brief overlap between committing the prepared record and
+    // removing the provisional record must not expose a second Candidate.
+    let mut pending = on_record.clone();
+    pending["resultId"] = json!(Uuid::new_v4());
+    pending["imagePath"] = pending["sourcePath"].clone();
+    pending["sha256"] = pending["sourceSha256"].clone();
+    pending["generation"]["preparation"] = json!("pending");
+    pending["generation"]["turnStatus"] = json!("pending");
+    pending["generation"]
+        .as_object_mut()
+        .unwrap()
+        .remove("paletteLockAlgorithmVersion");
+    let pending_path = result_path.with_file_name("source.generation.json");
+    let pending_bytes = serde_json::to_vec_pretty(&pending).unwrap();
+    fs::write(&pending_path, &pending_bytes).unwrap();
+    projects.close();
+    let reopened = projects.open(&folder).unwrap();
+    assert_eq!(reopened.generation_records.len(), 4); // approved Revision + On, Off, independent
+    assert_eq!(jobs.list(&projects).unwrap(), completed);
+    assert_eq!(fs::read(&pending_path).unwrap(), pending_bytes);
+    fs::remove_file(&pending_path).unwrap();
+
+    // Recovery enforces the same independently selected Reference/Palette
+    // conflicts as admission, even when the effective snapshot itself matches.
+    projects.close();
+    let journal = rusqlite::Connection::open(root.path().join("jobs.sqlite3")).unwrap();
+    let snapshot =
+        serde_json::to_string(completed.iter().find(|job| job.id == on_job.id).unwrap()).unwrap();
+    for (key, value) in [
+        ("referenceRevisionId", json!(REVISION)),
+        ("paletteId", json!(palette.id)),
+    ] {
+        let mut conflicting: Value = serde_json::from_str(&snapshot).unwrap();
+        conflicting["request"][key] = value;
+        journal
+            .execute(
+                "UPDATE jobs SET snapshot = ?1 WHERE job_id = ?2",
+                [
+                    serde_json::to_string(&conflicting).unwrap(),
+                    on_job.id.to_string(),
+                ],
+            )
+            .unwrap();
+        projects.open(&folder).unwrap();
+        assert_eq!(jobs.list(&projects), Err(JobError::ArtifactUnavailable));
+        projects.close();
+    }
+    journal
+        .execute(
+            "UPDATE jobs SET snapshot = ?1 WHERE job_id = ?2",
+            [snapshot, on_job.id.to_string()],
+        )
+        .unwrap();
+    projects.open(&folder).unwrap();
+    assert_eq!(jobs.list(&projects).unwrap(), completed);
+
+    assert_eq!(fs::read(knight.join("revision.png")).unwrap(), KNIGHT);
+    assert_eq!(
+        fs::read(knight.join("revision.generation.json")).unwrap(),
+        RECORD
+    );
+}
+
+#[test]
+fn verified_source_survives_palette_preparation_budget_failure() {
+    assert_preparation_failure_preserves_source(false);
+}
+
+#[test]
+fn verified_source_survives_cancellation_at_image_completion() {
+    assert_preparation_failure_preserves_source(true);
+}
+
+struct CancelAtImageCompletionProvider(PathBuf);
+impl GenerationProvider for CancelAtImageCompletionProvider {
+    fn generate(
+        &self,
+        request: &AttemptRequest,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        Provider(self.0.clone(), false).generate(request, &mut |event| {
+            if matches!(event, ProviderEvent::ImageCompleted { .. }) {
+                request.cancellation.cancel();
+            }
+            observe(event)
+        });
+        TerminalOutcome::Cancelled
+    }
+}
+
+fn assert_preparation_failure_preserves_source(cancel: bool) {
+    use gameartcraft_core::styles::{self, SavePaletteInput};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Forest").unwrap();
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            project_id: project.id,
+            name: "Large palette".into(),
+            colors: (0..256).map(|n| format!("#{n:02X}0000")).collect(),
+        },
+    )
+    .unwrap();
+    let artifact = root.path().join("provider");
+    fs::create_dir(&artifact).unwrap();
+    let (width, height) = if cancel { (2, 2) } else { (1025, 1024) };
+    image::RgbaImage::new(width, height)
+        .save(artifact.join("image.png"))
+        .unwrap();
+    let bytes = fs::read(artifact.join("image.png")).unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider: Arc<dyn GenerationProvider> = if cancel {
+        Arc::new(CancelAtImageCompletionProvider(artifact))
+    } else {
+        Arc::new(Provider(artifact, false))
+    };
+    let job = jobs
+        .start(
+            &projects,
+            StartJob {
+                project_id: project.id,
+                request_id: Uuid::new_v4(),
+                prompt: "Knight".into(),
+                candidate_count: 1,
+                settings: Some(Default::default()),
+                reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: Some(palette.id),
+                palette_lock: true,
+            },
+            provider,
+        )
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let current = loop {
+        let current = jobs.list(&projects).unwrap().remove(0);
+        if current.slots[0]
+            .attempts
+            .last()
+            .is_some_and(|a| a.terminal.is_some())
+        {
+            break current;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    };
+    let attempt = &current.slots[0].attempts[0];
+    assert_eq!(
+        attempt.terminal,
+        Some(if cancel {
+            TerminalOutcome::Cancelled
+        } else {
+            TerminalOutcome::Completed
+        })
+    );
+    assert!(!attempt.artifact_invalid);
+    let source = attempt
+        .candidate
+        .as_ref()
+        .expect("verified Source retained");
+    assert_eq!(fs::read(folder.join(&source.image_path)).unwrap(), bytes);
+    assert_eq!(current.view().verified_count, 0);
+    assert_eq!(current.slots[0].status(), SlotStatus::PreparationFailed);
+    assert!(!current.slots[0].retry_eligible());
+    let record: Value =
+        serde_json::from_slice(&fs::read(folder.join(&source.record_path)).unwrap()).unwrap();
+    assert_eq!(
+        record["generation"]["preparation"],
+        if cancel {
+            "cancelled"
+        } else {
+            "processingLimit"
+        }
+    );
+    assert_eq!(
+        record["generation"]["turnStatus"],
+        if cancel { "cancelled" } else { "completed" }
+    );
+    assert!(record["generation"]["paletteLockAlgorithmVersion"].is_null());
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
+    projects.open(&folder).unwrap();
+    let recovered = jobs.list(&projects).unwrap().remove(0);
+    assert_eq!(recovered.id, job.id);
+    assert_eq!(recovered, current);
+    assert_eq!(
+        jobs.retry_with_provider(
+            &projects,
+            gameartcraft_core::jobs::RetrySlot {
+                project_id: project.id,
+                job_id: job.id,
+                slot_id: current.slots[0].id,
+                attempt_id: attempt.id
+            },
+            || panic!("local failure must not reach provider")
+        ),
+        Err(JobError::RetryNotEligible)
+    );
+}
+
+#[test]
+fn oversized_effective_profile_is_rejected_before_provider_admission() {
+    use gameartcraft_core::{generation::ArtType, styles::StyleProfile};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Forest").unwrap();
+    // Simulate a v1 profile saved before the creation budget was enforced.
+    let profile = StyleProfile {
+        id: Uuid::new_v4(),
+        name: "Large profile".into(),
+        rules: "x".repeat(5 * 1024 * 1024),
+        art_type: ArtType::PixelArt,
+        palette_id: None,
+        palette_lock: false,
+        reference: None,
+    };
+    fs::write(
+        folder.join("style-profile.json"),
+        serde_json::to_vec_pretty(&json!({"schemaVersion": 1, "styleProfile": profile})).unwrap(),
+    )
+    .unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let input: StartJob = serde_json::from_value(json!({
+        "projectId":project.id, "requestId":Uuid::new_v4(), "prompt":"Knight",
+        "candidateCount":1, "settings":{"artType":"pixelArt","targetSize":{"width":32,"height":32},"grid":"auto","transparentBackground":true},
+        "styleProfileId":profile.id
+    })).unwrap();
+    assert_eq!(
+        jobs.start_with_provider(&projects, input, || panic!(
+            "oversized profile reached provider"
+        )),
+        Err(JobError::InputTooLarge)
+    );
+    assert!(jobs.list(&projects).unwrap().is_empty());
 }

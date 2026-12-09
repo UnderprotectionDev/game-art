@@ -106,3 +106,16 @@ pub(crate) fn palette_for_project(
         .into_iter()
         .find(|palette| palette.id == id))
 }
+
+mod profile;
+pub use profile::{
+    GetStyleProfileInput, SaveStyleProfileInput, StyleProfile, StyleProfileError,
+    get_style_profile, save_style_profile,
+};
+
+/// Read the singleton saved profile without modifying or applying its contents.
+pub(crate) fn style_profile_for_project(
+    project: &Project,
+) -> Result<Option<StyleProfile>, StyleProfileError> {
+    project_files::get_style_profile(&project.folder)
+}

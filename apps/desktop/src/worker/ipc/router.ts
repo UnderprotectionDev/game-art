@@ -4,6 +4,10 @@ import type {
   ApplyPaletteLockResult,
   PaletteLockListResult,
   SavePaletteInput,
+  SaveStyleProfileInput,
+  SaveStyleProfileResult,
+  GetStyleProfileInput,
+  GetStyleProfileResult,
   SavePaletteResult,
   ListPalettesInput,
   ListPalettesResult,
@@ -69,6 +73,12 @@ export function createRouter(
     ) => Promise<string | null>;
   },
   styles: {
+    saveStyleProfile: (
+      input: SaveStyleProfileInput
+    ) => Promise<SaveStyleProfileResult>;
+    getStyleProfile: (
+      input: GetStyleProfileInput
+    ) => Promise<GetStyleProfileResult>;
     savePalette: (input: SavePaletteInput) => Promise<SavePaletteResult>;
     listPalettes: (input: ListPalettesInput) => Promise<ListPalettesResult>;
   },
@@ -114,6 +124,24 @@ export function createRouter(
       ),
     },
     styles: {
+      saveStyleProfile: os.styles.saveStyleProfile.handler(
+        async ({ input, errors }) => {
+          const result = await styles.saveStyleProfile(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      getStyleProfile: os.styles.getStyleProfile.handler(
+        async ({ input, errors }) => {
+          const result = await styles.getStyleProfile(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       savePalette: os.styles.savePalette.handler(async ({ input, errors }) => {
         const result = await styles.savePalette(input);
         if ("Err" in result) {

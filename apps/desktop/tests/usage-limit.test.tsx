@@ -14,6 +14,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
+const emptyStyles = createTanstackQueryUtils<
+  Pick<
+    ContractRouterClient<typeof contract>["styles"],
+    "getStyleProfile" | "listPalettes"
+  >
+>({
+  getStyleProfile: async () => await Promise.resolve(null),
+  listPalettes: async () => await Promise.resolve([]),
+});
+
 const verifiedDiagnosis: CodexDiagnosis = {
   diagnosticId: "11111111-1111-4111-8111-111111111111",
   canSignIn: false,
@@ -68,6 +78,7 @@ describe("Generation usage limit", () => {
         <QueryClientProvider client={new QueryClient()}>
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
+            styles={emptyStyles}
             projectId="77777777-7777-4777-8777-777777777777"
             diagnosis={verifiedDiagnosis}
           />

@@ -32,9 +32,21 @@ const labels: Record<Slot["status"], string> = {
   candidateAwaitingTurn: "Verified candidate / waiting for turn",
   succeeded: "Succeeded",
   candidateTurnIncomplete: "Candidate available / turn incomplete",
+  preparationFailed: "Source saved / preparation incomplete",
   failed: "Failed",
   unknown: "Unknown outcome",
   cancelled: "Cancelled",
+};
+const preparationLabels: Record<
+  NonNullable<Slot["attempts"][number]["preparation"]>,
+  string
+> = {
+  pending: "Palette Lock pending",
+  locked: "Palette Lock applied",
+  processingLimit: "Palette Lock processing budget exceeded; Source retained",
+  cancelled: "Palette Lock cancelled; Source retained",
+  failed: "Palette Lock failed; Source retained",
+  interrupted: "Palette Lock interrupted; Source retained",
 };
 function slotDetails(slot: Slot) {
   const attempt = slot.attempts.at(-1);
@@ -56,12 +68,15 @@ function Preview({
   projectId,
   jobId,
   candidate,
+  preparation,
 }: {
   jobs: JobsQueryUtils;
   projectId: string;
   jobId: string;
   candidate: Candidate;
+  preparation?: Slot["attempts"][number]["preparation"];
 }) {
+  const sourceOnly = preparation !== undefined && preparation !== "locked";
   const preview = useQuery(
     jobs.preview.queryOptions({
       input: { projectId, jobId, resultId: candidate.resultId },
@@ -73,15 +88,25 @@ function Preview({
   return (
     <figure className="min-w-0 space-y-2">
       {preview.data !== undefined && (
-        <PreviewWell src={preview.data} alt="Verified candidate" />
+        <PreviewWell
+          src={preview.data}
+          alt={sourceOnly ? "Verified Source" : "Verified candidate"}
+        />
+      )}
+      {preview.data !== undefined && preparation === "locked" && (
+        <p className="text-caption">Palette Lock verified</p>
       )}
       {preview.isError && (
         <p role="alert">
-          Candidate preview unavailable. The saved record has not been changed.
+          {sourceOnly ? "Source" : "Candidate"} preview unavailable. The saved
+          record has not been changed.
         </p>
       )}
       <figcaption className="text-caption text-workbench-muted-text">
-        {candidate.width} × {candidate.height} · Candidate available for review
+        {candidate.width} × {candidate.height} ·{" "}
+        {sourceOnly
+          ? "Original Source saved; not Palette Locked"
+          : "Candidate available for review"}
       </figcaption>
     </figure>
   );
@@ -155,6 +180,19 @@ function JobDetail({
           {job.verifiedCount}/{job.slots.length} candidates ready ·{" "}
           {job.succeededCount}/{job.slots.length} successful
         </p>
+        {job.artDirection?.profile && (
+          <Badge variant="outline">
+            Style Profile: {job.artDirection.profile.name}
+          </Badge>
+        )}
+        {job.artDirection?.palette && (
+          <Badge variant="outline">
+            {job.artDirection.palette.name} ·{" "}
+            {job.artDirection.paletteLock
+              ? "Palette Lock requested"
+              : "Palette intent"}
+          </Badge>
+        )}
         {job.request.settings?.targetSize && (
           <Badge variant="outline">
             Target {job.request.settings.targetSize.width} ×{" "}
@@ -207,12 +245,18 @@ function JobDetail({
                         : "Cancellation requested"}
                     </p>
                   )}
+                  {recorded.preparation && (
+                    <p className="text-caption">
+                      {preparationLabels[recorded.preparation]}
+                    </p>
+                  )}
                   {recorded.candidate && (
                     <Preview
                       jobs={jobs}
                       projectId={projectId}
                       jobId={job.id}
                       candidate={recorded.candidate}
+                      preparation={recorded.preparation}
                     />
                   )}
                 </div>
@@ -243,11 +287,13 @@ const emptyGenerationRecords: Project["generationRecords"] = [];
 
 export function JobQueue({
   jobs,
+  styles,
   projectId,
   diagnosis,
   generationRecords = emptyGenerationRecords,
 }: {
   jobs: JobsQueryUtils;
+  styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
   generationRecords?: Project["generationRecords"];
@@ -296,6 +342,7 @@ export function JobQueue({
           <GenerationCapabilities availability={availability} />
           <GenerateForm
             jobs={jobs}
+            styles={styles}
             projectId={projectId}
             canGenerate={generationAllowed}
             generationRecords={generationRecords}
@@ -308,7 +355,7 @@ export function JobQueue({
             <h2>Generation Jobs</h2>
           </CardTitle>
           <CardDescription>
-            Compare candidate Sources and track each attempt independently.
+            Compare Candidates and track each attempt independently.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

@@ -2,11 +2,23 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { Card, CardContent } from "@gameartcraft/ui/components/card";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
 import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@gameartcraft/ui/components/tabs";
+import {
   QueryClient,
   QueryClientProvider,
   skipToken,
   useQuery,
 } from "@tanstack/react-query";
+import {
+  FolderOpenIcon,
+  PaletteIcon,
+  SparklesIcon,
+  WifiIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -16,6 +28,7 @@ import { PaletteLock } from "./features/editor/ui/palette-lock";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import { SavedPalettes } from "./features/styles/ui/saved-palettes";
+import { SavedStyleProfile } from "./features/styles/ui/saved-style-profile";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -27,6 +40,25 @@ import {
 import "@gameartcraft/ui/styles.css";
 
 const queryClient = new QueryClient();
+
+function WorkspaceHeading({
+  id,
+  title,
+  description,
+}: {
+  id: string;
+  title: string;
+  description: string;
+}) {
+  return (
+    <header className="space-y-1">
+      <h1 id={id} className="text-heading-compact font-semibold">
+        {title}
+      </h1>
+      <p className="text-label text-workbench-muted-text">{description}</p>
+    </header>
+  );
+}
 
 function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
   const project = useQuery(
@@ -40,50 +72,118 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
     })
   );
   const openProject = project.data;
+  const projectControls = (
+    <ProjectCreation
+      projects={orpc.projects}
+      chooseFolder={chooseProjectFolder}
+    />
+  );
+  const connection = (
+    <ConnectionDiagnostics
+      codex={orpc.codex}
+      chooseExecutable={chooseCodexExecutable}
+    />
+  );
+  if (!openProject) {
+    return (
+      <div className="mx-auto grid max-w-[1000px] items-start gap-5 md:grid-cols-2">
+        {projectControls}
+        {connection}
+      </div>
+    );
+  }
   return (
-    <div
-      className={
-        project.data
-          ? "grid items-start gap-4 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]"
-          : "mx-auto max-w-[620px]"
-      }
-    >
-      <aside aria-label="Project and connection" className="min-w-0 space-y-4">
-        <ProjectCreation
-          projects={orpc.projects}
-          chooseFolder={chooseProjectFolder}
-        />
-        <ConnectionDiagnostics
-          codex={orpc.codex}
-          chooseExecutable={chooseCodexExecutable}
-        />
-      </aside>
-      {openProject && (
-        <div key={openProject.id} className="min-w-0 space-y-4">
-          <SavedPalettes styles={orpc.styles} projectId={openProject.id} />
-          <PngImport
-            assets={orpc.assets}
-            projectId={openProject.id}
-            choosePng={chooseImportPng}
-            renderCandidateTools={(candidate) => (
-              <PaletteLock
-                editing={orpc.editing}
-                styles={orpc.styles}
-                projectId={openProject.id}
-                candidate={candidate}
-              />
-            )}
-          />
-          <JobQueue
-            jobs={orpc.jobs}
-            projectId={openProject.id}
-            generationRecords={openProject.generationRecords}
-            diagnosis={
-              diagnosis.isError ? undefined : (diagnosis.data ?? undefined)
-            }
-          />
+    <div key={openProject.id} className="min-w-0 space-y-4">
+      {projectControls}
+      <Tabs defaultValue="library" className="min-w-0 gap-4">
+        <div className="border-workbench-divider bg-workbench-background sticky top-0 z-10 overflow-x-auto border-b py-2">
+          <TabsList aria-label="Project workspace" variant="line">
+            <TabsTrigger value="library">
+              <FolderOpenIcon aria-hidden="true" />
+              Library
+            </TabsTrigger>
+            <TabsTrigger value="art-direction">
+              <PaletteIcon aria-hidden="true" />
+              Art Direction
+            </TabsTrigger>
+            <TabsTrigger value="generation">
+              <SparklesIcon aria-hidden="true" />
+              Generate & Jobs
+            </TabsTrigger>
+            <TabsTrigger value="connection">
+              <WifiIcon aria-hidden="true" />
+              AI Connection
+            </TabsTrigger>
+          </TabsList>
         </div>
-      )}
+        <TabsContent value="library" keepMounted className="min-w-0">
+          <section
+            className="mx-auto max-w-[1100px] space-y-3"
+            aria-labelledby="library-heading"
+          >
+            <WorkspaceHeading
+              id="library-heading"
+              title="Library"
+              description="Import PNGs and review your local candidates. No AI connection required."
+            />
+            <PngImport
+              assets={orpc.assets}
+              projectId={openProject.id}
+              choosePng={chooseImportPng}
+              renderCandidateTools={(candidate) => (
+                <PaletteLock
+                  editing={orpc.editing}
+                  styles={orpc.styles}
+                  projectId={openProject.id}
+                  candidate={candidate}
+                />
+              )}
+            />
+          </section>
+        </TabsContent>
+        <TabsContent value="art-direction" keepMounted className="min-w-0">
+          <section
+            className="mx-auto max-w-[1100px] space-y-4"
+            aria-labelledby="art-direction-heading"
+          >
+            <WorkspaceHeading
+              id="art-direction-heading"
+              title="Art Direction"
+              description="Define the visual style of your project. Save a palette, then create an optional Style Profile to reuse when generating."
+            />
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <SavedStyleProfile
+                styles={orpc.styles}
+                jobs={orpc.jobs}
+                projectId={openProject.id}
+                generationRecords={openProject.generationRecords}
+              />
+              <SavedPalettes styles={orpc.styles} projectId={openProject.id} />
+            </div>
+          </section>
+        </TabsContent>
+        <TabsContent value="generation" keepMounted className="min-w-0">
+          <section aria-labelledby="generation-heading" className="space-y-4">
+            <WorkspaceHeading
+              id="generation-heading"
+              title="Generation workspace"
+              description="Choose the style for this job, generate candidates, and track their progress."
+            />
+            <JobQueue
+              jobs={orpc.jobs}
+              styles={orpc.styles}
+              projectId={openProject.id}
+              generationRecords={openProject.generationRecords}
+              diagnosis={
+                diagnosis.isError ? undefined : (diagnosis.data ?? undefined)
+              }
+            />
+          </section>
+        </TabsContent>
+        <TabsContent value="connection" keepMounted className="min-w-0">
+          <div className="mx-auto max-w-[640px]">{connection}</div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

@@ -1,3 +1,6 @@
+mod style_profile;
+pub(crate) use style_profile::{get_style_profile, save_style_profile};
+
 mod palettes;
 mod records;
 pub(crate) use palettes::{list_palettes, save_palette};
@@ -7,9 +10,10 @@ use crate::projects::{GenerationRecordEntry, ProjectError};
 pub(crate) use records::{
     LocalGeneration, MAX_PNG_BYTES, MAX_PNG_OUTPUT_BYTES, bounded_png_decoder, candidate_preview,
     encode_preview, finish_candidate, import_png, imported_bytes, imported_source_preview,
-    list_imports, list_palette_lock_results, publish_candidate, publish_local_result,
-    read_palette_lock_result, recover, recover_candidate, reference_preview, resolve_reference,
-    verified_candidate_decoder,
+    list_imports, list_palette_lock_results, mark_preparation, publish_candidate,
+    publish_local_result, publish_prepared_candidate, read_palette_lock_result,
+    read_provider_artifact, recover, recover_candidate, reference_preview, resolve_reference,
+    validate_effective_input, verified_candidate_decoder,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -21,6 +25,17 @@ use uuid::Uuid;
 
 // Per-file bounds also apply to reads when a file grows after metadata was checked.
 const MAX_JSON_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Allow for effective settings plus the sent prompt in the same record,
+/// reserving space for provider evidence and record formatting.
+fn generation_input_fits(
+    value: &impl Serialize,
+    reserved_input_bytes: u64,
+) -> Result<bool, serde_json::Error> {
+    let size =
+        (serde_json::to_vec_pretty(value)?.len() as u64).saturating_add(reserved_input_bytes);
+    Ok(size.saturating_mul(2).saturating_add(1024 * 1024) <= MAX_JSON_BYTES)
+}
 
 fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     let file = fs::File::open(path)?;

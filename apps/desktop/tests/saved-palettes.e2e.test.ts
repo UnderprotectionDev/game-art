@@ -70,6 +70,7 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
     const create = page.getByRole("button", { name: "Create Project" });
     await expect(create).toBeEnabled();
     await create.press("Enter");
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     await expect(page.getByText("No saved palettes yet.")).toBeVisible();
     await page
       .getByRole("textbox", { name: "Palette name" })
@@ -111,6 +112,7 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, moved);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     await expect(selected).toBeVisible();
     await selected.selectOption({ label: examples.palette.name });
     await expect(selected).toHaveValue(paletteId);

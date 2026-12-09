@@ -54,7 +54,7 @@ export function SavedPalettes({
   styles,
   projectId,
 }: {
-  styles: CoreQueryUtils["styles"];
+  styles: Pick<CoreQueryUtils["styles"], "listPalettes" | "savePalette">;
   projectId: string;
 }) {
   const queries = useQueryClient();
@@ -91,9 +91,11 @@ export function SavedPalettes({
   });
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader>
-        <CardTitle>Palettes</CardTitle>
+        <CardTitle>
+          <h2>Palettes</h2>
+        </CardTitle>
         <CardDescription>
           Save named color sets in this project for reuse. Choosing a palette
           does not apply Palette Lock.
@@ -164,7 +166,7 @@ export function SavedPalettes({
             </form.Field>
           ))}
         <form
-          className="flex flex-col gap-3"
+          className="border-workbench-divider flex flex-col gap-3 border-t pt-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (!save.isPending) {
@@ -172,12 +174,14 @@ export function SavedPalettes({
             }
           }}
         >
+          <h3 className="text-subhead font-semibold">Create a palette</h3>
           <form.Field name="name">
             {(field) => (
               <Field>
                 <FieldLabel htmlFor="palette-name">Palette name</FieldLabel>
                 <Input
                   id="palette-name"
+                  placeholder="e.g. Ember 16"
                   value={field.state.value}
                   disabled={save.isPending}
                   onBlur={field.handleBlur}
@@ -202,6 +206,7 @@ export function SavedPalettes({
                   </FieldLabel>
                   <Textarea
                     id="palette-colors"
+                    placeholder="#130B19 #71302E #FFC05B"
                     className="font-mono"
                     value={field.state.value}
                     disabled={save.isPending}

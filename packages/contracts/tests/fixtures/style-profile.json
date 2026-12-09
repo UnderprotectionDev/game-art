@@ -1,0 +1,36 @@
+{
+  "getInput": { "projectId": "7a9a4ee0-b50c-4d65-87e1-53efa5929b83" },
+  "saveInput": {
+    "projectId": "7a9a4ee0-b50c-4d65-87e1-53efa5929b83",
+    "name": "Alevli",
+    "rules": "Warm outlines\nStrong silhouettes",
+    "artType": "pixelArt",
+    "paletteId": "57351cb3-a574-4a2a-b33a-5978f1396740",
+    "paletteLock": true,
+    "referenceRevisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83"
+  },
+  "styleProfile": {
+    "id": "3cef3a55-fba9-49a7-bf28-f9e2c57abc19",
+    "name": "Alevli",
+    "rules": "Warm outlines\nStrong silhouettes",
+    "artType": "pixelArt",
+    "paletteId": "57351cb3-a574-4a2a-b33a-5978f1396740",
+    "paletteLock": true,
+    "reference": {
+      "assetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "revisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83",
+      "sourceId": "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+      "sha256": "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46"
+    }
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "INVALID_NAME",
+    "INVALID_PALETTE",
+    "INVALID_REFERENCE",
+    "INPUT_TOO_LARGE",
+    "ALREADY_EXISTS",
+    "WRITE_FAILED",
+    "READ_FAILED"
+  ]
+}

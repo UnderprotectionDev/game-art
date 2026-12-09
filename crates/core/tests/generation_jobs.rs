@@ -47,6 +47,9 @@ fn one_request_creates_one_persistent_job_with_independent_slots() {
         candidate_count: 4,
         settings: Some(Default::default()),
         reference_revision_id: None,
+        style_profile_id: None,
+        palette_id: None,
+        palette_lock: false,
     };
     let first = jobs
         .start(&projects, input.clone(), provider.clone())
@@ -165,6 +168,9 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
             candidate_count: 1,
             settings: Some(Default::default()),
             reference_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
         },
         Arc::new(ImageProvider {
             artifact_root: artifact_root.clone(),
@@ -372,6 +378,9 @@ fn successful_terminal_does_not_rescue_missing_or_invalid_png_and_unknown_stays_
                 candidate_count: 4,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             provider.clone(),
         )
@@ -494,6 +503,9 @@ mod ownership {
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             Arc::new(BlockingProvider {
                 requests: root.join("requests"),
@@ -523,6 +535,9 @@ mod ownership {
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             Arc::new(BlockingProvider {
                 requests: root.path().join("requests"),
@@ -606,6 +621,9 @@ fn retries_only_the_explicit_failed_slot_in_the_same_job() {
                 candidate_count: 4,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             provider.clone(),
         )
@@ -759,6 +777,9 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
                 candidate_count: 2,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             Arc::new(FailThenWait {
                 entered,
@@ -804,6 +825,9 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             Arc::new(Provider(AtomicUsize::new(0))),
         )
@@ -854,6 +878,9 @@ fn stale_start_command_cannot_target_a_different_open_project() {
         candidate_count: 1,
         settings: Some(Default::default()),
         reference_revision_id: None,
+        style_profile_id: None,
+        palette_id: None,
+        palette_lock: false,
     };
     let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
     jobs.close_project_session(&mut projects, Duration::from_secs(5))
@@ -901,6 +928,9 @@ fn terminal_persistence_failure(journal_failure: bool) {
                 candidate_count: 2,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             Arc::new(ImageProvider {
                 artifact_root,
@@ -1070,6 +1100,9 @@ fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
                     candidate_count: count,
                     settings: Some(settings),
                     reference_revision_id: None,
+                    style_profile_id: None,
+                    palette_id: None,
+                    palette_lock: false,
                 },
                 provider.clone(),
             )

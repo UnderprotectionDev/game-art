@@ -1,0 +1,95 @@
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+import { artTypeSchema } from "../jobs/art-type";
+import { approvedRevisionSchema } from "../projects/project";
+
+const profileFields = z.strictObject({
+  name: z
+    .string()
+    .refine((name) => name.trim().length > 0, "Enter a style profile name."),
+  rules: z.string(),
+  artType: artTypeSchema,
+  paletteId: z.uuid().nullable(),
+  paletteLock: z.boolean(),
+});
+
+const validLock = (profile: {
+  paletteId: string | null;
+  paletteLock: boolean;
+}) => !profile.paletteLock || profile.paletteId !== null;
+
+export const getStyleProfileInputSchema = z.strictObject({
+  projectId: z.uuid(),
+});
+export const saveStyleProfileInputSchema = profileFields
+  .extend({
+    projectId: z.uuid(),
+    referenceRevisionId: z.uuid().nullable(),
+  })
+  .refine(validLock, "Choose a saved palette before enabling Palette Lock.");
+export const styleProfileSchema = profileFields
+  .extend({
+    id: z.uuid(),
+    reference: approvedRevisionSchema.nullable(),
+  })
+  .refine(validLock);
+export const styleProfileErrorSchema = z.enum([
+  "PROJECT_REQUIRED",
+  "INVALID_NAME",
+  "INVALID_PALETTE",
+  "INVALID_REFERENCE",
+  "INPUT_TOO_LARGE",
+  "ALREADY_EXISTS",
+  "WRITE_FAILED",
+  "READ_FAILED",
+]);
+export const styleProfileErrors = {
+  PROJECT_REQUIRED: { message: "Open the project first." },
+  INVALID_NAME: { message: "Enter a style profile name." },
+  INVALID_PALETTE: {
+    message: "Choose an available saved palette before enabling Palette Lock.",
+  },
+  INVALID_REFERENCE: {
+    message: "The selected approved Revision is unavailable.",
+  },
+  INPUT_TOO_LARGE: {
+    message:
+      "The Style Profile is too large for generation. Shorten the profile name or rules, or choose a smaller palette.",
+  },
+  ALREADY_EXISTS: { message: "This project already has a Style Profile." },
+  WRITE_FAILED: {
+    message:
+      "Could not save the Style Profile. Check storage and permissions, then retry.",
+  },
+  READ_FAILED: {
+    message: "Could not read the Style Profile. Check the project files.",
+  },
+};
+export const saveStyleProfileResultSchema = z.union([
+  z.strictObject({ Ok: styleProfileSchema }),
+  z.strictObject({ Err: styleProfileErrorSchema }),
+]);
+export const getStyleProfileResultSchema = z.union([
+  z.strictObject({ Ok: styleProfileSchema.nullable() }),
+  z.strictObject({ Err: styleProfileErrorSchema }),
+]);
+
+export type StyleProfile = z.infer<typeof styleProfileSchema>;
+export type GetStyleProfileInput = z.infer<typeof getStyleProfileInputSchema>;
+export type SaveStyleProfileInput = z.infer<typeof saveStyleProfileInputSchema>;
+export type GetStyleProfileResult = z.infer<typeof getStyleProfileResultSchema>;
+export type SaveStyleProfileResult = z.infer<
+  typeof saveStyleProfileResultSchema
+>;
+
+export const styleProfileContract = {
+  saveStyleProfile: oc
+    .errors(styleProfileErrors)
+    .input(saveStyleProfileInputSchema)
+    .output(styleProfileSchema),
+  getStyleProfile: oc
+    .errors(styleProfileErrors)
+    .input(getStyleProfileInputSchema)
+    .output(styleProfileSchema.nullable()),
+};

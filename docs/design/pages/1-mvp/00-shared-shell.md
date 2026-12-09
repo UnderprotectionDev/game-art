@@ -11,6 +11,8 @@ Ortak: [DS](../design-system.md) · [Durumlar](10-shared-dialogs-and-states.md).
 | 00.3 · Independent availability | AI, yerel sahiplik ve worker durumları |
 | 00.4 · Subject workspace (MVP 2 genişleme) | Character Card gibi konu kayıtlarının aynı kabukta açılma sözleşmesi |
 
+**09 teslim durumu (9 Aralık 2026):** Mevcut MVP çalışma yüzeyleri Library, Art Direction (Palette ve Style Profile), Generate & Jobs (composer ve iş listesi) ve AI Connection olarak ayrılmıştır. Bu gezinme kullanıcı geri bildirimiyle yığılmış form düzenini düzeltir; aşağıdaki Paper kabuk önerisinin nihai onayı değildir.
+
 ## Kabuk katman modeli
 
 Öneri (Paper'da çizildi, kullanıcı onayı bekliyor). Kabuk üç derinlik katmanından oluşur; her katman aynı dört bölgeyi (üst bar, sol sidebar, içerik, sağ inspector) farklı içerikle doldurur. Yeni bir domain kavramı yeni navigasyon sekmesi açmaz, bu katmanlardan birine yerleşir.

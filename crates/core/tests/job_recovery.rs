@@ -83,6 +83,9 @@ fn cancelling_a_job_preserves_verified_candidate_and_stops_remaining_submissions
                 candidate_count: 4,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             provider.clone(),
         )
@@ -210,6 +213,40 @@ mod crash {
         let mut projects = Projects::default();
         projects.create(&root.join("project"), "Project").unwrap();
         gameartcraft_core::diagnostics::initialize(&root.join("logs")).unwrap();
+        let style_profile_id = (mode == "image-locked" || mode == "image-preparing").then(|| {
+            use gameartcraft_core::{
+                generation::ArtType,
+                styles::{self, SavePaletteInput, SaveStyleProfileInput},
+            };
+            let project_id = projects.current().unwrap().id;
+            let palette = styles::save_palette(
+                &projects,
+                SavePaletteInput {
+                    project_id,
+                    name: "Ember".into(),
+                    colors: if mode == "image-preparing" {
+                        (0..256).map(|n| format!("#{n:02X}0000")).collect()
+                    } else {
+                        vec!["#FF0000".into()]
+                    },
+                },
+            )
+            .unwrap();
+            styles::save_style_profile(
+                &projects,
+                SaveStyleProfileInput {
+                    project_id,
+                    name: "Alevli".into(),
+                    rules: "Warm outlines".into(),
+                    art_type: ArtType::PixelArt,
+                    palette_lock: true,
+                    palette_id: Some(palette.id),
+                    reference_revision_id: None,
+                },
+            )
+            .unwrap()
+            .id
+        });
         let jobs = Jobs::new(&root.join("jobs.sqlite3")).unwrap();
         jobs.start(
             &projects,
@@ -220,6 +257,9 @@ mod crash {
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id,
+                palette_id: None,
+                palette_lock: false,
             },
             Arc::new(CrashProvider {
                 root: root.clone(),
@@ -256,6 +296,11 @@ mod crash {
             include_bytes!("fixtures/populated-project/assets/knight/source.png"),
         )
         .unwrap();
+        if mode == "image-preparing" {
+            image::RgbaImage::from_pixel(1024, 1024, image::Rgba([127, 100, 30, 255]))
+                .save(root.join("valid.png"))
+                .unwrap();
+        }
         let worker = Worker(
             Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "crash::child_process"])
@@ -336,6 +381,113 @@ mod crash {
             fs::read(folder.join(&candidate.image_path)).unwrap(),
             fs::read(root.path().join("valid.png")).unwrap()
         );
+        assert_eq!(
+            fs::read_to_string(root.path().join("requests"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn crash_during_local_preparation_recovers_verified_source_without_retry() {
+        use gameartcraft_core::jobs::Preparation;
+        let root = tempfile::tempdir().unwrap();
+        let worker = launch(root.path(), "image-preparing");
+        fs::write(root.path().join("publish"), b"publish").unwrap();
+        let folder = root.path().join("project");
+        wait_for(|| {
+            fs::read_dir(folder.join("assets")).is_ok_and(|mut dirs| {
+                dirs.any(|entry| {
+                    entry.is_ok_and(|entry| entry.path().join("source.generation.json").is_file())
+                })
+            })
+        });
+        drop(worker);
+        let mut projects = Projects::default();
+        let project = projects.open(&folder).unwrap();
+        assert_eq!(project.generation_records.len(), 1);
+        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+        let recovered = jobs.list(&projects).unwrap();
+        let slot = &recovered[0].slots[0];
+        assert_eq!(slot.status(), SlotStatus::PreparationFailed);
+        let attempt = &slot.attempts[0];
+        assert_eq!(attempt.preparation, Some(Preparation::Interrupted));
+        assert_eq!(attempt.terminal, Some(TerminalOutcome::Unknown));
+        let source = attempt.candidate.as_ref().unwrap();
+        assert_eq!(
+            fs::read(folder.join(&source.image_path)).unwrap(),
+            fs::read(root.path().join("valid.png")).unwrap()
+        );
+        assert!(!slot.retry_eligible());
+        assert_eq!(
+            fs::read_to_string(root.path().join("requests"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
+        let record: serde_json::Value =
+            serde_json::from_slice(&fs::read(folder.join(&source.record_path)).unwrap()).unwrap();
+        assert_eq!(record["generation"]["preparation"], "interrupted");
+        assert_eq!(record["generation"]["turnStatus"], "unknown");
+    }
+
+    #[test]
+    fn crash_after_locked_candidate_publication_recovers_source_and_prepared_result() {
+        let root = tempfile::tempdir().unwrap();
+        let worker = launch(root.path(), "image-locked");
+        let connection = rusqlite::Connection::open(root.path().join("jobs.sqlite3")).unwrap();
+        connection.execute_batch("BEGIN IMMEDIATE").unwrap();
+        fs::write(root.path().join("publish"), b"publish").unwrap();
+        let folder = root.path().join("project");
+        wait_for(|| {
+            fs::read_dir(folder.join("assets")).is_ok_and(|mut dirs| {
+                dirs.any(|entry| {
+                    entry.is_ok_and(|entry| {
+                        entry.path().join("result.generation.json").is_file()
+                            && !entry.path().join("source.generation.json").exists()
+                    })
+                })
+            })
+        });
+        drop(worker);
+        connection.execute_batch("ROLLBACK").unwrap();
+        let mut projects = Projects::default();
+        let project = projects.open(&folder).unwrap();
+        assert_eq!(project.generation_records.len(), 1);
+        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+        let recovered = jobs.list(&projects).unwrap();
+        assert_eq!(
+            recovered[0].slots[0].status(),
+            SlotStatus::CandidateTurnIncomplete
+        );
+        let candidate = recovered[0].slots[0].attempts[0]
+            .candidate
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            fs::read(
+                folder
+                    .join(&candidate.image_path)
+                    .with_file_name("source.png")
+            )
+            .unwrap(),
+            fs::read(root.path().join("valid.png")).unwrap()
+        );
+        assert_eq!(
+            image::open(folder.join(&candidate.image_path))
+                .unwrap()
+                .to_rgba8()
+                .as_raw(),
+            &[0, 0, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255]
+        );
+        let record: serde_json::Value =
+            serde_json::from_slice(&fs::read(folder.join(&candidate.record_path)).unwrap())
+                .unwrap();
+        assert_eq!(record["generation"]["paletteLockAlgorithmVersion"], "1");
+        assert_eq!(record["generation"]["turnStatus"], "unknown");
         assert_eq!(
             fs::read_to_string(root.path().join("requests"))
                 .unwrap()
@@ -477,6 +629,9 @@ fn closing_project_cancels_all_queued_jobs_and_releases_ownership() {
                 candidate_count: 4,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             provider.clone(),
         )
@@ -552,6 +707,9 @@ fn cancellation_reaches_running_and_queued_retries_for_the_same_job() {
             candidate_count: 2,
             settings: Some(Default::default()),
             reference_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
         },
         Arc::new(FailedProvider),
     )
@@ -683,6 +841,9 @@ fn fake_clock_timeout_preserves_only_verified_candidate_without_replay() {
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             provider.clone(),
         )
@@ -759,6 +920,9 @@ fn paused_waiting_slots_cancel_and_cannot_resurrect_after_explicit_quota_resume(
                 candidate_count: 4,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                style_profile_id: None,
+                palette_id: None,
+                palette_lock: false,
             },
             provider.clone(),
         )
@@ -845,6 +1009,9 @@ fn closing_during_quota_preflight_never_sends_the_delayed_generation() {
             candidate_count: 4,
             settings: Some(Default::default()),
             reference_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
         },
         provider.clone(),
     )
@@ -898,6 +1065,9 @@ fn normal_timeout_interruption_is_not_a_user_cancel_or_a_false_terminal_result()
             candidate_count: 1,
             settings: Some(Default::default()),
             reference_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
         },
         Arc::new(TimedInterrupted),
     )

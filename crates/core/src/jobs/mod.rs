@@ -1,5 +1,7 @@
 //! Generation Job state and execution. Provider I/O, file storage and device
 //! persistence are adapters; only this module derives slot/job outcomes.
+mod art_direction;
+pub use art_direction::ArtDirection;
 mod usage_limit;
 use usage_limit::UsageLimitGate;
 pub use usage_limit::{RateLimitReading, UsageLimitStatus};
@@ -39,6 +41,13 @@ pub struct StartJob {
     pub settings: Option<GenerationSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_revision_id: Option<Uuid>,
+    /// None is Off; existing requests that predate Style Profiles stay Off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_profile_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub palette_lock: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -55,6 +64,8 @@ pub enum JobError {
     ProjectRequired,
     #[error("Invalid generation request")]
     InvalidRequest,
+    #[error("Effective generation input exceeds the record budget")]
+    InputTooLarge,
     #[error("The generation job journal is unavailable")]
     JournalUnavailable,
     #[error("Could not persist a generation artifact")]
@@ -77,6 +88,7 @@ pub enum SlotStatus {
     CandidateAwaitingTurn,
     Succeeded,
     CandidateTurnIncomplete,
+    PreparationFailed,
     Failed,
     Unknown,
     Cancelled,
@@ -104,6 +116,23 @@ pub enum CleanupReason {
 
 pub use crate::assets::Candidate;
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Preparation {
+    Pending,
+    Locked,
+    ProcessingLimit,
+    Cancelled,
+    Failed,
+    Interrupted,
+}
+
+impl Preparation {
+    pub(crate) fn incomplete(self) -> bool {
+        self != Self::Locked
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GenerationAttempt {
@@ -114,6 +143,8 @@ pub struct GenerationAttempt {
     pub candidate: Option<Candidate>,
     pub terminal: Option<TerminalOutcome>,
     pub artifact_invalid: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preparation: Option<Preparation>,
     #[serde(default)]
     pub cleanup_reason: Option<CleanupReason>,
 }
@@ -137,6 +168,13 @@ impl CandidateSlot {
                 SlotStatus::Waiting
             };
         };
+        if attempt.preparation.is_some_and(Preparation::incomplete) {
+            return if attempt.terminal.is_none() {
+                SlotStatus::Running
+            } else {
+                SlotStatus::PreparationFailed
+            };
+        }
         match (attempt.candidate.is_some(), attempt.terminal) {
             (true, None) => SlotStatus::CandidateAwaitingTurn,
             (true, Some(TerminalOutcome::Completed)) => SlotStatus::Succeeded,
@@ -165,6 +203,8 @@ pub struct GenerationJob {
     pub request: StartJob,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<RevisionReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_direction: Option<ArtDirection>,
     pub slots: Vec<CandidateSlot>,
 }
 
@@ -175,6 +215,8 @@ pub struct GenerationJob {
 pub struct GenerationJobView {
     pub id: Uuid,
     pub request: StartJob,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_direction: Option<ArtDirection>,
     pub slots: Vec<CandidateSlotView>,
     pub verified_count: usize,
     pub succeeded_count: usize,
@@ -194,10 +236,19 @@ pub struct CandidateSlotView {
 }
 
 impl GenerationJob {
+    fn art_direction_matches_request(&self) -> bool {
+        ArtDirection::matches_request(
+            &self.request,
+            self.art_direction.as_ref(),
+            self.reference.as_ref(),
+        )
+    }
+
     pub fn view(&self) -> GenerationJobView {
         GenerationJobView {
             id: self.id,
             request: self.request.clone(),
+            art_direction: self.art_direction.clone(),
             can_cancel: self.slots.iter().any(|slot| {
                 matches!(
                     slot.status(),
@@ -221,9 +272,10 @@ impl GenerationJob {
                 .slots
                 .iter()
                 .filter(|slot| {
-                    slot.attempts
-                        .iter()
-                        .any(|attempt| attempt.candidate.is_some())
+                    slot.attempts.iter().any(|attempt| {
+                        attempt.candidate.is_some()
+                            && !attempt.preparation.is_some_and(Preparation::incomplete)
+                    })
                 })
                 .count(),
             succeeded_count: self
@@ -244,27 +296,98 @@ pub struct AttemptRequest {
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
+    pub art_direction: Option<ArtDirection>,
     pub cancellation: CancellationToken,
 }
 
 impl AttemptRequest {
+    fn publish_candidate(
+        &self,
+        folder: &Path,
+        artifact_root: &Path,
+        path: &Path,
+        attempt: &GenerationAttempt,
+        binary_version: &str,
+        observed_input_images: Option<Vec<ObservedInputImage>>,
+    ) -> Result<(Candidate, Option<Preparation>), ProjectError> {
+        let bytes = project_files::read_provider_artifact(artifact_root, path)?;
+        let palette = self
+            .art_direction
+            .as_ref()
+            .and_then(ArtDirection::locked_palette);
+        let preparation = palette.map(|_| Preparation::Pending);
+        // The portable Source and its record must exist before any cancellable
+        // or budget-limited local processing begins.
+        let source = project_files::publish_candidate(
+            folder,
+            &bytes,
+            self,
+            attempt,
+            binary_version,
+            observed_input_images,
+            preparation,
+        )?;
+        let Some(palette) = palette else {
+            return Ok((source, None));
+        };
+        let prepared = project_files::bounded_png_decoder(&bytes)
+            .map_err(|_| crate::editing::PaletteLockError::ArtifactUnavailable)
+            .and_then(|decoder| crate::editing::lock_png(decoder, palette, &self.cancellation));
+        let failure = match prepared {
+            Ok(locked) if !self.cancellation.is_cancelled() => {
+                return project_files::publish_prepared_candidate(folder, &source, &locked)
+                    .map(|candidate| (candidate, Some(Preparation::Locked)))
+                    .map_err(|_| ProjectError::WriteFailed);
+            }
+            _ if self.cancellation.is_cancelled() => Preparation::Cancelled,
+            Err(crate::editing::PaletteLockError::ProcessingLimit) => Preparation::ProcessingLimit,
+            _ => Preparation::Failed,
+        };
+        project_files::mark_preparation(folder, &source, failure)
+            .map_err(|_| ProjectError::WriteFailed)?;
+        Ok((source, Some(failure)))
+    }
+
     pub fn provider_prompt(&self) -> String {
         let prefix = "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.";
-        let prefix = if self.reference.is_some() {
+        let profile = self
+            .art_direction
+            .as_ref()
+            .and_then(|direction| direction.profile.as_ref());
+        let prefix = if profile.is_some_and(|profile| profile.reference.is_some()) {
+            format!(
+                "{prefix} Use the attached Reference for visual style; create a new independent image following the requested subject."
+            )
+        } else if self.reference.is_some() {
             format!(
                 "{prefix} Use the attached Reference to preserve the subject identity while following the requested pose or other changes. Create a new independent image."
             )
         } else {
             prefix.to_owned()
         };
-        match self.settings {
-            Some(settings) => format!(
-                "{prefix}\n\n{}\n\n{}",
-                settings.prompt_direction(),
-                self.prompt
-            ),
-            None => format!("{prefix}\n\n{}", self.prompt),
+        let mut prompt = prefix;
+        if let Some(settings) = self.settings {
+            prompt.push_str(&format!("\n\n{}", settings.prompt_direction()));
         }
+        if let Some(profile) = profile {
+            prompt.push_str(&format!(
+                "\n\nStyle Profile: {}\n{}",
+                profile.name, profile.rules
+            ));
+        }
+        if let Some(palette) = self
+            .art_direction
+            .as_ref()
+            .and_then(|direction| direction.palette.as_ref())
+        {
+            prompt.push_str(&format!(
+                "\n\nPalette: {} ({})",
+                palette.name,
+                palette.colors.join(", ")
+            ));
+        }
+        prompt.push_str(&format!("\n\n{}", self.prompt));
+        prompt
     }
 }
 
@@ -382,6 +505,74 @@ struct QueuedJob {
     provider: Arc<dyn GenerationProvider>,
     cancellation: CancellationToken,
     retry: Option<RetrySlot>,
+}
+
+/// Retain ownership while verifying and decoding a Candidate without holding
+/// the native Projects mutex. A closed project cancels the preview.
+pub struct CandidatePreview {
+    project: Arc<OwnedProject>,
+    journal: Arc<JobJournal>,
+    job_id: String,
+    result_id: String,
+}
+
+impl CandidatePreview {
+    pub fn run(self) -> Result<Vec<u8>, JobError> {
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        let result = self.verify_and_preview();
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        result
+    }
+
+    fn verify_and_preview(&self) -> Result<Vec<u8>, JobError> {
+        let project = &self.project.project;
+        let jobs = self.journal.list(project)?;
+        let job = jobs
+            .iter()
+            .find(|job| job.id.to_string() == self.job_id)
+            .ok_or(JobError::ArtifactUnavailable)?;
+        if !job.art_direction_matches_request() {
+            return Err(JobError::ArtifactUnavailable);
+        }
+        let (slot, attempt, candidate) = job
+            .slots
+            .iter()
+            .find_map(|slot| {
+                slot.attempts.iter().find_map(|attempt| {
+                    let candidate = attempt.candidate.as_ref()?;
+                    (candidate.result_id.to_string() == self.result_id)
+                        .then_some((slot, attempt, candidate))
+                })
+            })
+            .ok_or(JobError::ArtifactUnavailable)?;
+        let recovered = project_files::recover_candidate(
+            &project.folder,
+            job.id,
+            slot.id,
+            attempt,
+            job.reference.as_ref(),
+            job.art_direction.as_ref(),
+            &self.project.cancellation,
+        )
+        .map_err(|_| JobError::ArtifactUnavailable)?;
+        if recovered.is_none_or(|recovered| {
+            &recovered.candidate != candidate
+                || attempt
+                    .preparation
+                    .is_some_and(|value| Some(value) != recovered.preparation)
+        }) {
+            return Err(JobError::ArtifactUnavailable);
+        }
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        project_files::candidate_preview(&project.folder, candidate)
+            .map_err(|_| JobError::ArtifactUnavailable)
+    }
 }
 
 impl Jobs {
@@ -652,6 +843,10 @@ impl Jobs {
                     .iter()
                     .any(|slot| slot.status() == SlotStatus::Waiting)
                 {
+                    project_files::validate_effective_input(
+                        &job.request,
+                        job.art_direction.as_ref(),
+                    )?;
                     self.enqueue(project.clone(), job, provider.clone(), None)?;
                 }
             }
@@ -689,24 +884,27 @@ impl Jobs {
         job_id: &str,
         result_id: &str,
     ) -> Result<Vec<u8>, JobError> {
+        self.prepare_preview(projects, project_id, job_id, result_id)?
+            .run()
+    }
+
+    pub fn prepare_preview(
+        &self,
+        projects: &Projects,
+        project_id: &str,
+        job_id: &str,
+        result_id: &str,
+    ) -> Result<CandidatePreview, JobError> {
         let project = projects
-            .current()
-            .filter(|project| project.id.to_string() == project_id)
+            .lease()
+            .filter(|owned| owned.project.id.to_string() == project_id)
             .ok_or(JobError::ProjectRequired)?;
-        let jobs = self.journal.list(project)?;
-        let candidate = jobs
-            .iter()
-            .find(|job| job.id.to_string() == job_id)
-            .and_then(|job| {
-                job.slots
-                    .iter()
-                    .flat_map(|slot| &slot.attempts)
-                    .filter_map(|attempt| attempt.candidate.as_ref())
-                    .find(|candidate| candidate.result_id.to_string() == result_id)
-            })
-            .ok_or(JobError::ArtifactUnavailable)?;
-        project_files::candidate_preview(&project.folder, candidate)
-            .map_err(|_| JobError::ArtifactUnavailable)
+        Ok(CandidatePreview {
+            project,
+            journal: self.journal.clone(),
+            job_id: job_id.to_owned(),
+            result_id: result_id.to_owned(),
+        })
     }
 
     pub fn start(
@@ -749,14 +947,8 @@ impl Jobs {
         if !input.settings.is_some_and(GenerationSettings::valid) {
             return Err(JobError::InvalidRequest);
         }
-        let reference = input
-            .reference_revision_id
-            .map(|id| {
-                project_files::resolve_reference(&project.project, id)
-                    .map(|reference| reference.identity)
-                    .map_err(|_| JobError::InvalidRequest)
-            })
-            .transpose()?;
+        let (art_direction, reference) = ArtDirection::resolve(&project.project, &input)?;
+        project_files::validate_effective_input(&input, art_direction.as_ref())?;
         self.ensure_submission_allowed()?;
         let provider = provider()?;
         let job = GenerationJob {
@@ -771,6 +963,7 @@ impl Jobs {
                 .collect(),
             request: input,
             reference,
+            art_direction,
         };
         let (job, inserted) = self.journal.insert(&project.project, job)?;
         if inserted {
@@ -885,22 +1078,27 @@ impl Jobs {
                 candidate: None,
                 terminal: None,
                 artifact_invalid: false,
+                preparation: None,
                 cleanup_reason: None,
             });
             // Persist the intent before the provider can receive a request.
             journal.save(project, job)?;
-            let reference = match (&job.reference, job.request.reference_revision_id) {
-                (None, None) => None,
-                (Some(expected), Some(id)) => match project_files::resolve_reference(project, id) {
-                    Ok(reference) if &reference.identity == expected => Some(reference),
-                    _ => {
-                        let attempt = job.slots[index].attempts.last_mut().unwrap();
-                        attempt.artifact_invalid = true;
-                        attempt.terminal = Some(TerminalOutcome::Failed);
-                        return journal.save(project, job);
+            if !job.art_direction_matches_request() {
+                return Err(JobError::ArtifactUnavailable);
+            }
+            let reference = match &job.reference {
+                None => None,
+                Some(expected) => {
+                    match project_files::resolve_reference(project, expected.revision_id) {
+                        Ok(reference) if &reference.identity == expected => Some(reference),
+                        _ => {
+                            let attempt = job.slots[index].attempts.last_mut().unwrap();
+                            attempt.artifact_invalid = true;
+                            attempt.terminal = Some(TerminalOutcome::Failed);
+                            return journal.save(project, job);
+                        }
                     }
-                },
-                _ => return Err(JobError::ArtifactUnavailable),
+                }
             };
             let request = AttemptRequest {
                 job_id: job.id,
@@ -910,6 +1108,7 @@ impl Jobs {
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,
                 reference,
+                art_direction: job.art_direction.clone(),
                 cancellation: cancellation.clone(),
             };
             let mut artifact_root = None;
@@ -971,17 +1170,17 @@ impl Jobs {
                         && attempt.candidate.is_none() =>
                     {
                         if let Some(root) = &artifact_root {
-                            match project_files::publish_candidate(
+                            match request.publish_candidate(
                                 &project.folder,
                                 root,
                                 &path,
-                                &request,
                                 attempt,
                                 &binary_version,
                                 observed_input_images,
                             ) {
-                                Ok(candidate) => {
+                                Ok((candidate, preparation)) => {
                                     attempt.candidate = Some(candidate);
+                                    attempt.preparation = preparation;
                                     attempt.artifact_invalid = false;
                                 }
                                 Err(crate::projects::ProjectError::WriteFailed) => {

@@ -10,6 +10,7 @@ import { editingContract } from "./editing/palette-lock";
 import { jobsContract } from "./jobs/job";
 import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
+import { styleProfileContract } from "./styles/style-profile";
 
 export {
   codexDiagnosisSchema,
@@ -94,6 +95,22 @@ export type {
 } from "./styles/palette";
 
 export {
+  getStyleProfileInputSchema,
+  getStyleProfileResultSchema,
+  saveStyleProfileInputSchema,
+  saveStyleProfileResultSchema,
+  styleProfileErrorSchema,
+  styleProfileErrors,
+} from "./styles/style-profile";
+export type {
+  StyleProfile,
+  GetStyleProfileInput,
+  GetStyleProfileResult,
+  SaveStyleProfileInput,
+  SaveStyleProfileResult,
+} from "./styles/style-profile";
+
+export {
   applyPaletteLockInputSchema,
   paletteLockErrorSchema,
   paletteLockErrors,
@@ -118,7 +135,7 @@ export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
   assets: assetsContract,
-  styles: stylesContract,
+  styles: { ...stylesContract, ...styleProfileContract },
   editing: editingContract,
   jobs: jobsContract,
   codex: {

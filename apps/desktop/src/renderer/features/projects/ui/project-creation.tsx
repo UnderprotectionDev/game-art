@@ -36,9 +36,13 @@ export function ProjectCreation(props: Props) {
     close.error instanceof ORPCError ? close.error.code : undefined
   );
   return (
-    <Card>
+    <Card
+      className={current.data ? "[--card-spacing:--spacing(3)]" : undefined}
+    >
       <CardContent className="flex flex-col gap-3">
-        <h2 className="text-subhead font-semibold">Project</h2>
+        {!current.data && (
+          <h2 className="text-subhead font-semibold">Project</h2>
+        )}
         {current.isPending && <output>Checking project…</output>}
         {current.isError && (
           <p role="alert">

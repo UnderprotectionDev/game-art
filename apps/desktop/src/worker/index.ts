@@ -95,6 +95,11 @@ const handler = new RPCHandler(
         await core.importedSourcePreview(input),
     },
     {
+      saveStyleProfile: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.saveStyleProfile(input),
+      getStyleProfile: async (input) => await core.getStyleProfile(input),
       savePalette: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

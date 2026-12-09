@@ -456,3 +456,87 @@ fn grid_can_be_applied_to_a_saved_generation_source_without_using_a_provider() {
     projects.close();
     assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 3);
 }
+
+#[test]
+fn archived_real_candidates_are_prepared_locally_at_exact_target_sizes() {
+    use gameartcraft_core::assets::ImportedSourceInput;
+    let root = tempfile::tempdir().unwrap();
+    let project_path = root.path().join("project");
+    fs::create_dir(&project_path).unwrap();
+    let mut projects = Projects::default();
+    let project = projects
+        .create(&project_path, "Real grid candidates")
+        .unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let samples: [(&str, &[u8], &str, &[u32]); 2] = [
+        (
+            "clean-guided.png",
+            include_bytes!("fixtures/real-grid/clean-guided.png"),
+            "7cadfe482313c35d255db5e630c0a686befb973230d1b51d1a01dc17bba9757d",
+            &[16, 32, 64, 128],
+        ),
+        (
+            "uncertain-draft.png",
+            include_bytes!("fixtures/real-grid/uncertain-draft.png"),
+            "a1bb77e55c491b73350888f2b7628d79aba7ba67dfba5d119e88d6b7c8fb2ac7",
+            &[32, 64],
+        ),
+    ];
+    for (name, bytes, hash, sizes) in samples {
+        let external = root.path().join(name);
+        fs::write(&external, bytes).unwrap();
+        let source = assets::import_png(&projects, scope, &external).unwrap();
+        assert_eq!(source.sha256, hash);
+        assert_eq!((source.width, source.height), (1254, 1254));
+        let identity = ImportedSourceInput {
+            project_id: project.id,
+            result_id: source.result_id,
+        };
+        let inspection = editing::inspect_pixel_grid(&projects, identity).unwrap();
+        if name == "uncertain-draft.png" {
+            assert!(
+                inspection.detected_grid.is_none(),
+                "uneven grid requires review"
+            );
+        }
+        for &size in sizes {
+            let input = ApplyPixelGridInput {
+                project_id: project.id,
+                result_id: source.result_id,
+                target_size: TargetSize {
+                    width: size,
+                    height: size,
+                },
+                manual_grid: None,
+                fit: GridFit::Pad,
+                palette_id: None,
+                alpha_threshold: None,
+            };
+            let result = editing::apply_pixel_grid(&projects, input).unwrap();
+            let decoded = image::open(project_path.join(&result.candidate.image_path))
+                .unwrap()
+                .into_rgba8();
+            assert_eq!(decoded.dimensions(), (size, size));
+            assert!(decoded.pixels().any(|pixel| pixel[3] != 0));
+            assert_eq!(result.settings.detected_grid, inspection.detected_grid);
+            assert_eq!(result.candidate.source_id, source.source_id);
+            assert_eq!(
+                fs::read(project_path.join(&source.image_path)).unwrap(),
+                bytes
+            );
+            let repeat = editing::apply_pixel_grid(&projects, input).unwrap();
+            assert_eq!(result.candidate.sha256, repeat.candidate.sha256);
+        }
+    }
+    projects.close();
+    assert_eq!(
+        projects
+            .open(&project_path)
+            .unwrap()
+            .generation_records
+            .len(),
+        14
+    );
+}

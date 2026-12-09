@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -481,5 +482,297 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("11");
   } finally {
     await desktopApp.close();
+  }
+});
+
+test("applies Alevli to one actual turn and leaves a subsequent Off job independent", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const executablePath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof executablePath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const home = test.info().outputPath("provider");
+  const fixtures = test.info().outputPath("codex-bin");
+  const folder = test.info().outputPath("art");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(fixtures, { recursive: true });
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(resolve(home, "release"), "yes");
+  const approvedFixture = resolve(
+    import.meta.dirname,
+    "../../../crates/core/tests/fixtures/approved-knight"
+  );
+  cpSync(resolve(approvedFixture, "assets"), resolve(folder, "assets"), {
+    recursive: true,
+  });
+  const approvedPng = readFileSync(
+    resolve(folder, "assets/knight/revision.png")
+  );
+  const approvedRecord = readFileSync(
+    resolve(folder, "assets/knight/revision.generation.json")
+  );
+  const png = resolve(
+    import.meta.dirname,
+    "../../../crates/core/tests/fixtures/populated-project/assets/knight/source.png"
+  );
+  writeFileSync(resolve(fixtures, "codex"), providerFixture(home, png), {
+    mode: 0o755,
+  });
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath, args: [desktop, userDataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    await expect(
+      page.getByText(/verified with your first generation/u)
+    ).toBeVisible();
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [selected] });
+    }, folder);
+    await page.getByLabel("Project name").fill("Style fixture");
+    await page.getByRole("button", { name: "Choose folder" }).click();
+    await page.getByRole("button", { name: "Create Project" }).click();
+    await expect(page.getByText("Project open")).toBeVisible();
+    const colors = Array.from(
+      { length: 16 },
+      (_, n) => `#${n.toString(16).padStart(2, "0")}0000`
+    );
+    await page.getByLabel("Palette name").fill("Ember 16");
+    await page.getByLabel("Palette colors").fill(colors.join("\n"));
+    await page.getByRole("button", { name: "Save palette" }).press("Enter");
+    await expect(page.getByText("Palette saved.")).toBeVisible();
+    const paletteId = await page
+      .getByLabel("Saved palette", { exact: true })
+      .inputValue();
+    await page.getByLabel("Style Profile name").fill("Alevli");
+    await page
+      .getByLabel("Written rules")
+      .fill("Warm outlines; strong silhouettes");
+    await page
+      .getByLabel("Profile palette", { exact: true })
+      .selectOption(paletteId);
+    await page
+      .getByRole("checkbox", { name: "Profile Palette Lock" })
+      .press("Space");
+    const revision = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
+    await page
+      .getByLabel("Profile reference", { exact: true })
+      .selectOption(revision);
+    await page
+      .getByRole("button", { name: "Save Style Profile" })
+      .press("Enter");
+    const choice = page.getByLabel("Style Profile for this job");
+    await expect(choice.getByRole("option", { name: "Alevli" })).toHaveCount(1);
+    await expect(choice).toHaveValue("");
+    const profileBytes = readFileSync(resolve(folder, "style-profile.json"));
+    const paletteBytes = readFileSync(
+      resolve(folder, "palettes", `${paletteId}.json`)
+    );
+    await page.getByLabel("Art type", { exact: true }).selectOption("hd");
+    await choice.selectOption({ label: "Alevli" });
+    const reference = page.getByLabel("Approved Revision Reference (optional)");
+    await reference.selectOption(revision);
+    await page.getByLabel("Prompt", { exact: true }).fill("Styled knight");
+    await page.getByLabel("Candidate count (1–4)").fill("1");
+    const generate = page.getByRole("button", { name: "Generate candidates" });
+    await expect(page.getByText(/Choose one Reference:/u)).toBeVisible();
+    await expect(generate).toBeDisabled();
+    await reference.selectOption("");
+    await expect(
+      page.getByRole("img", { name: "Selected approved Revision" })
+    ).toBeVisible();
+    await expect(page.getByLabel("Art type", { exact: true })).toHaveValue(
+      "pixelArt"
+    );
+    await expect(
+      page.getByText("Profile Palette: Ember 16 · Locked locally")
+    ).toBeVisible();
+    await generate.press("Enter");
+    const styled = page.getByRole("article").filter({
+      has: page.getByRole("heading", { name: "Styled knight", exact: true }),
+    });
+    await expect(
+      styled.getByText("1/1 candidates ready · 1/1 successful")
+    ).toBeVisible();
+    const wireOn: unknown = JSON.parse(
+      readFileSync(resolve(home, "request-1.json"), "utf-8")
+    );
+    expect(wireOn).toEqual({
+      threadId: "thread-1",
+      input: [
+        {
+          type: "text",
+          text: expect.stringContaining("Warm outlines; strong silhouettes"),
+          text_elements: [],
+        },
+        {
+          type: "localImage",
+          path: expect.stringMatching(/gameartcraft-turn-.*\/reference\.png$/u),
+        },
+      ],
+    });
+    expect(JSON.stringify(wireOn)).toContain("Palette: Ember 16");
+    expect(readFileSync(resolve(home, "reference-1.png"))).toEqual(approvedPng);
+    const attempt = readdirSync(resolve(folder, "assets")).find((dir) =>
+      existsSync(resolve(folder, "assets", dir, "result.generation.json"))
+    );
+    if (attempt === undefined) {
+      throw new Error("Locked result not published");
+    }
+    const onRecord: unknown = JSON.parse(
+      readFileSync(
+        resolve(folder, "assets", attempt, "result.generation.json"),
+        "utf-8"
+      )
+    );
+    expect(onRecord).toEqual(
+      expect.objectContaining({
+        sourcePath: `assets/${attempt}/source.png`,
+        imagePath: `assets/${attempt}/result.png`,
+        generation: expect.objectContaining({
+          paletteLockAlgorithmVersion: "1",
+          requestedSettings: expect.objectContaining({
+            paletteLock: true,
+            styleProfile: expect.objectContaining({ name: "Alevli" }),
+            palette: expect.objectContaining({ id: paletteId, colors }),
+          }),
+          sentReferences: [expect.objectContaining({ revisionId: revision })],
+          turnStatus: "completed",
+        }),
+      })
+    );
+    expect(
+      readFileSync(resolve(folder, "assets", attempt, "source.png"))
+    ).toEqual(readFileSync(png));
+    const locked = readFileSync(
+      resolve(folder, "assets", attempt, "result.png")
+    );
+    const pixels = await page.evaluate(
+      async (url) => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d");
+        if (!context) {
+          throw new Error("Canvas unavailable");
+        }
+        context.drawImage(image, 0, 0);
+        return [...context.getImageData(0, 0, image.width, image.height).data];
+      },
+      `data:image/png;base64,${locked.toString("base64")}`
+    );
+    expect(pixels).toEqual([
+      0, 0, 0, 0, 15, 0, 0, 255, 15, 0, 0, 255, 15, 0, 0, 255,
+    ]);
+    await choice.selectOption("");
+    await expect(page.getByLabel("Art type", { exact: true })).toHaveValue(
+      "hd"
+    );
+    await expect(
+      page.getByRole("img", { name: "Selected approved Revision" })
+    ).toHaveCount(0);
+    await page
+      .getByLabel("Prompt", { exact: true })
+      .fill("Independent guardian");
+    await generate.press("Enter");
+    const off = page.getByRole("article").filter({
+      has: page.getByRole("heading", {
+        name: "Independent guardian",
+        exact: true,
+      }),
+    });
+    await expect(
+      off.getByText("1/1 candidates ready · 1/1 successful")
+    ).toBeVisible();
+    const wireOff: unknown = JSON.parse(
+      readFileSync(resolve(home, "request-2.json"), "utf-8")
+    );
+    expect(wireOff).toEqual({
+      threadId: "thread-2",
+      input: [
+        {
+          type: "text",
+          text: "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\nCreate HD artwork, not pixel art. Request a transparent background.\n\nIndependent guardian",
+          text_elements: [],
+        },
+      ],
+    });
+    const offAttempt = readdirSync(resolve(folder, "assets")).find(
+      (dir) => dir !== "knight" && dir !== attempt
+    );
+    if (offAttempt === undefined) {
+      throw new Error("Off result missing");
+    }
+    const offRecord: unknown = JSON.parse(
+      readFileSync(
+        resolve(folder, "assets", offAttempt, "source.generation.json"),
+        "utf-8"
+      )
+    );
+    expect(offRecord).toEqual(
+      expect.objectContaining({
+        sourcePath: `assets/${offAttempt}/source.png`,
+        imagePath: `assets/${offAttempt}/source.png`,
+        generation: expect.objectContaining({
+          sentReferences: [],
+          requestedSettings: {
+            artType: "hd",
+            candidateCount: 1,
+            grid: "none",
+            targetSize: null,
+            transparentBackground: true,
+          },
+        }),
+      })
+    );
+    expect(
+      readFileSync(resolve(folder, "assets", offAttempt, "source.png"))
+    ).toEqual(readFileSync(png));
+    expect(readFileSync(resolve(folder, "style-profile.json"))).toEqual(
+      profileBytes
+    );
+    expect(
+      readFileSync(resolve(folder, "palettes", `${paletteId}.json`))
+    ).toEqual(paletteBytes);
+    expect(readFileSync(resolve(folder, "assets/knight/revision.png"))).toEqual(
+      approvedPng
+    );
+    expect(
+      readFileSync(resolve(folder, "assets/knight/revision.generation.json"))
+    ).toEqual(approvedRecord);
+    await page.getByRole("button", { name: "Close Project" }).press("Enter");
+    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await expect(
+      styled.getByText("1/1 candidates ready · 1/1 successful")
+    ).toBeVisible();
+    await expect(
+      off.getByText("1/1 candidates ready · 1/1 successful")
+    ).toBeVisible();
+    await expect(choice).toHaveValue("");
+  } finally {
+    await app.close();
   }
 });

@@ -139,7 +139,11 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
     });
     await expect(saveProfile).toBeEnabled();
     await saveProfile.press("Enter");
-    await expect(page.getByText("Alevli", { exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Style Profile" })
+        .getByText("Alevli", { exact: true })
+    ).toBeVisible();
     const profileBytes = readFileSync(resolve(folder, "style-profile.json"));
     const profile: unknown = JSON.parse(profileBytes.toString());
     expect(profile).toEqual({
@@ -168,7 +172,11 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, moved);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await expect(page.getByText("Alevli", { exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Style Profile" })
+        .getByText("Alevli", { exact: true })
+    ).toBeVisible();
     await expect(
       page.getByText("Palette Lock on", { exact: true })
     ).toBeVisible();

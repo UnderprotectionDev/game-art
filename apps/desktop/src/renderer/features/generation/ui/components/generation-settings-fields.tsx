@@ -12,10 +12,12 @@ export function GenerationSettingsFields({
   settings,
   onChange,
   disabled,
+  fixedArtType = false,
 }: {
   settings: GenerationSettings;
   onChange: (settings: GenerationSettings) => void;
   disabled: boolean;
+  fixedArtType?: boolean;
 }) {
   const isPixelArt = settings.artType === "pixelArt";
   return (
@@ -25,7 +27,7 @@ export function GenerationSettingsFields({
         <NativeSelect
           id="generation-art-type"
           value={settings.artType}
-          disabled={disabled}
+          disabled={disabled || fixedArtType}
           onChange={(event) => {
             const pixelArt = event.target.value === "pixelArt";
             onChange({

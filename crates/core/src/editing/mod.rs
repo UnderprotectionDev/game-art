@@ -125,31 +125,12 @@ impl PaletteLockOperation {
             .map_err(|_| PaletteLockError::ArtifactUnavailable)?;
         let decoder = project_files::verified_candidate_decoder(&source, &original)
             .map_err(|_| PaletteLockError::ArtifactUnavailable)?;
-        if let Some(palette) = &palette {
-            let rgba_bytes =
-                if decoder.color_type().bytes_per_pixel() > decoder.color_type().channel_count() {
-                    8
-                } else {
-                    4
-                };
-            let pixels = u64::from(source.width) * u64::from(source.height);
-            // Bound the brute-force exact RGB comparisons independently of the
-            // PNG memory budget. No restriction on reusable palette size.
-            const MAX_COLOR_COMPARISONS: u64 = 256 * 1024 * 1024;
-            if pixels.saturating_mul(palette.colors.len() as u64) > MAX_COLOR_COMPARISONS
-                || pixels * rgba_bytes > project_files::MAX_PNG_OUTPUT_BYTES
-            {
-                return Err(PaletteLockError::ProcessingLimit);
-            }
-        }
-        ensure_open(cancellation)?;
-        let image = DynamicImage::from_decoder(decoder)
-            .map_err(|_| PaletteLockError::ArtifactUnavailable)?;
         let bytes = if let Some(palette) = &palette {
-            let constrained = constrain_colors(image, palette, cancellation)?;
-            ensure_open(cancellation)?;
-            encode_verified_png(&constrained)?
+            lock_png(decoder, palette, cancellation)?
         } else {
+            ensure_open(cancellation)?;
+            DynamicImage::from_decoder(decoder)
+                .map_err(|_| PaletteLockError::ArtifactUnavailable)?;
             original
         };
         ensure_open(cancellation)?;
@@ -179,7 +160,7 @@ pub(crate) struct PaletteLockRecipe {
 
 impl PaletteLockRecipe {
     const OPERATION: &str = "paletteLock";
-    const VERSION: &str = "1";
+    const VERSION: &str = PALETTE_LOCK_VERSION;
 
     pub(crate) fn is_operation(record: &project_files::LocalGeneration) -> bool {
         record.operation == Self::OPERATION
@@ -221,6 +202,37 @@ impl PaletteLockRecipe {
             algorithm_version: Self::VERSION.into(),
         }
     }
+}
+
+pub(crate) const PALETTE_LOCK_VERSION: &str = "1";
+
+/// Shared preparation for imported and generated Sources. This is the single
+/// owner of the processing budget, exact RGB mapping and lossless RGBA encoding.
+pub(crate) fn lock_png(
+    decoder: impl ImageDecoder,
+    palette: &Palette,
+    cancellation: &CancellationToken,
+) -> Result<Vec<u8>, PaletteLockError> {
+    let rgba_bytes =
+        if decoder.color_type().bytes_per_pixel() > decoder.color_type().channel_count() {
+            8
+        } else {
+            4
+        };
+    let (width, height) = decoder.dimensions();
+    let pixels = u64::from(width) * u64::from(height);
+    const MAX_COLOR_COMPARISONS: u64 = 256 * 1024 * 1024;
+    if pixels.saturating_mul(palette.colors.len() as u64) > MAX_COLOR_COMPARISONS
+        || pixels * rgba_bytes > project_files::MAX_PNG_OUTPUT_BYTES
+    {
+        return Err(PaletteLockError::ProcessingLimit);
+    }
+    ensure_open(cancellation)?;
+    let image =
+        DynamicImage::from_decoder(decoder).map_err(|_| PaletteLockError::ArtifactUnavailable)?;
+    let constrained = constrain_colors(image, palette, cancellation)?;
+    ensure_open(cancellation)?;
+    encode_verified_png(&constrained)
 }
 
 fn encode_verified_png(image: &DynamicImage) -> Result<Vec<u8>, PaletteLockError> {

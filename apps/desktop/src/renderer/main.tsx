@@ -83,6 +83,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
           />
           <JobQueue
             jobs={orpc.jobs}
+            styles={orpc.styles}
             projectId={openProject.id}
             generationRecords={openProject.generationRecords}
             diagnosis={

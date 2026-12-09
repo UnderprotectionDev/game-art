@@ -1,9 +1,9 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
     assets::{Candidate, ImportError},
-    editing::{PaletteLockRecipe, PaletteLockResult},
+    editing::{PALETTE_LOCK_VERSION, PaletteLockRecipe, PaletteLockResult},
     generation::{ResolvedReference, RevisionReference, TargetSize},
-    jobs::{AttemptRequest, GenerationAttempt, ObservedInputImage, TerminalOutcome},
+    jobs::{ArtDirection, AttemptRequest, GenerationAttempt, ObservedInputImage, TerminalOutcome},
     projects::{GenerationRecordEntry, Project, ProjectError},
 };
 use image::{DynamicImage, ImageDecoder, Limits, codecs::png::PngDecoder};
@@ -46,6 +46,8 @@ struct AiGeneration {
     requested_settings: BTreeMap<String, serde_json::Value>,
     sent_settings: BTreeMap<String, serde_json::Value>,
     actual_settings: BTreeMap<String, serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    palette_lock_algorithm_version: Option<String>,
     references: Vec<Reference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sent_references: Option<Vec<Reference>>,
@@ -78,6 +80,28 @@ fn verified_used_references(
 }
 
 impl AiGeneration {
+    fn palette_lock_evidence_valid(&self, record: &GenerationRecord) -> bool {
+        let requested_lock = match self.requested_settings.get("paletteLock") {
+            None => false,
+            Some(serde_json::Value::Bool(lock)) => *lock,
+            Some(_) => return false,
+        };
+        if !requested_lock {
+            return self.palette_lock_algorithm_version.is_none();
+        }
+        let palette = self
+            .requested_settings
+            .get("palette")
+            .cloned()
+            .and_then(|value| serde_json::from_value::<crate::styles::Palette>(value).ok());
+        self.palette_lock_algorithm_version.as_deref() == Some(PALETTE_LOCK_VERSION)
+            && palette.as_ref().is_some_and(|palette| {
+                !palette.id.is_nil()
+                    && crate::styles::validate_palette(&palette.name, &palette.colors).is_ok()
+            })
+            && record.source_path != record.image_path
+    }
+
     fn reference_evidence_valid(&self) -> bool {
         match &self.sent_references {
             Some(sent) => {
@@ -240,7 +264,9 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
     let record: GenerationRecord = serde_json::from_slice(&bytes).map_err(record_error)?;
     let valid_kind = match (&record.kind, &record.generation, &record.local) {
         (RecordKind::Ai, Some(ai), None) => {
-            ai.png_status == "verified" && ai.reference_evidence_valid()
+            ai.png_status == "verified"
+                && ai.reference_evidence_valid()
+                && ai.palette_lock_evidence_valid(&record)
         }
         (RecordKind::Local, None, Some(local)) => local.local_seed.as_ref().is_none_or(|seed| {
             seed.parse::<u64>()
@@ -504,7 +530,7 @@ pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, Import
         result_id,
         &bytes,
         AfterRename::Keep,
-        None,
+        ResultSource::Original,
         |candidate| {
             Ok(GenerationRecord {
                 schema_version: 1,
@@ -553,7 +579,7 @@ pub(crate) fn publish_local_result(
         id,
         bytes,
         AfterRename::Keep,
-        Some(source.source_id),
+        ResultSource::Local(source.source_id),
         |candidate| {
             if candidate.sha256 != expected_hash {
                 return Err(ProjectError::RecordInvalid);
@@ -737,18 +763,11 @@ enum AfterRename {
     Keep,
 }
 
-/// Publish a verified Source and its initial Candidate record together. The
-/// temporary directory is outside assets, so incomplete writes are not visible
-/// to project recovery. A fresh attempt directory is never reused.
-pub(crate) fn publish_candidate(
-    folder: &Path,
+/// Resolve only a regular, bounded PNG reported within the provider output directory.
+pub(crate) fn read_provider_artifact(
     artifact_root: &Path,
     path: &Path,
-    request: &AttemptRequest,
-    attempt: &GenerationAttempt,
-    binary_version: &str,
-    observed_input_images: Option<Vec<ObservedInputImage>>,
-) -> Result<Candidate, ProjectError> {
+) -> Result<Vec<u8>, ProjectError> {
     if !path.is_absolute() || path.extension().and_then(|part| part.to_str()) != Some("png") {
         return Err(ProjectError::RecordInvalid);
     }
@@ -767,14 +786,34 @@ pub(crate) fn publish_candidate(
     if reported_relative != relative || project_file(&root, relative)? != candidate_path {
         return Err(ProjectError::RecordInvalid);
     }
-    let bytes = read_bounded(&candidate_path, MAX_PNG_BYTES).map_err(record_error)?;
+    read_bounded(&candidate_path, MAX_PNG_BYTES).map_err(record_error)
+}
+
+/// Publish a verified Source and its initial Candidate record together. If
+/// editing prepared a locked Candidate, the raw Source and result share the
+/// same atomic publication and record; neither can be observed half-written.
+pub(crate) fn publish_candidate(
+    folder: &Path,
+    bytes: &[u8],
+    locked: Option<&[u8]>,
+    request: &AttemptRequest,
+    attempt: &GenerationAttempt,
+    binary_version: &str,
+    observed_input_images: Option<Vec<ObservedInputImage>>,
+) -> Result<Candidate, ProjectError> {
+    let source = if locked.is_some() {
+        ResultSource::Prepared(bytes)
+    } else {
+        ResultSource::Original
+    };
+    let prepared_bytes = locked.unwrap_or(bytes);
     publish_result(
         folder,
         request.attempt_id,
         Uuid::new_v4(),
-        &bytes,
+        prepared_bytes,
         AfterRename::Fail,
-        None,
+        source,
         |candidate| {
             let mut requested_settings = BTreeMap::from([(
                 "candidateCount".into(),
@@ -785,6 +824,15 @@ pub(crate) fn publish_candidate(
                     serde_json::from_value(serde_json::to_value(settings).map_err(record_error)?)
                         .map_err(record_error)?;
                 requested_settings.extend(fields);
+            }
+            if let Some(direction) = &request.art_direction {
+                requested_settings
+                    .insert("styleProfile".into(), serde_json::json!(direction.profile));
+                requested_settings.insert("palette".into(), serde_json::json!(direction.palette));
+                requested_settings.insert(
+                    "paletteLock".into(),
+                    serde_json::json!(direction.palette_lock),
+                );
             }
             let references: Vec<Reference> = request
                 .reference
@@ -797,8 +845,16 @@ pub(crate) fn publish_candidate(
                 schema_version: 1,
                 result_id: candidate.result_id,
                 source_id: candidate.source_id,
-                source_path: candidate.image_path.clone(),
-                source_sha256: candidate.sha256.clone(),
+                source_path: if locked.is_some() {
+                    candidate.image_path.with_file_name("source.png")
+                } else {
+                    candidate.image_path.clone()
+                },
+                source_sha256: if locked.is_some() {
+                    png_hash(bytes)
+                } else {
+                    candidate.sha256.clone()
+                },
                 asset_id: None,
                 revision_id: None,
                 linked_sources: references
@@ -841,6 +897,7 @@ pub(crate) fn publish_candidate(
                         ("artType".into(), serde_json::Value::Null),
                         ("transparentBackground".into(), serde_json::Value::Null),
                     ]),
+                    palette_lock_algorithm_version: locked.map(|_| PALETTE_LOCK_VERSION.to_owned()),
                     sent_references: Some(references.clone()),
                     references,
                     used_references,
@@ -856,13 +913,19 @@ pub(crate) fn publish_candidate(
     )
 }
 
+enum ResultSource<'a> {
+    Original,
+    Local(Uuid),
+    Prepared(&'a [u8]),
+}
+
 fn publish_result(
     folder: &Path,
     directory_id: Uuid,
     result_id: Uuid,
     bytes: &[u8],
     after_rename: AfterRename,
-    original_source: Option<Uuid>,
+    source: ResultSource<'_>,
     record: impl FnOnce(&Candidate) -> Result<GenerationRecord, ProjectError>,
 ) -> Result<Candidate, ProjectError> {
     let assets = folder.join("assets");
@@ -885,10 +948,13 @@ fn publish_result(
     let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
     fs::create_dir(&staging).map_err(|_| ProjectError::WriteFailed)?;
     let result = (|| {
-        let filename = if original_source.is_some() {
-            "result.png"
-        } else {
-            "source.png"
+        let (filename, source_id) = match source {
+            ResultSource::Original => ("source.png", Uuid::new_v4()),
+            ResultSource::Local(id) => ("result.png", id),
+            ResultSource::Prepared(source_bytes) => {
+                write_new(&staging.join("source.png"), source_bytes)?;
+                ("result.png", Uuid::new_v4())
+            }
         };
         let temporary_png = staging.join(filename);
         write_new(&temporary_png, bytes)?;
@@ -898,7 +964,7 @@ fn publish_result(
         let image_path = relative_directory.join(filename);
         let candidate = Candidate {
             result_id,
-            source_id: original_source.unwrap_or_else(Uuid::new_v4),
+            source_id,
             record_path: image_path.with_extension("generation.json"),
             image_path,
             sha256,
@@ -1073,10 +1139,17 @@ pub(crate) fn recover_candidate(
     slot_id: Uuid,
     attempt: &GenerationAttempt,
     reference: Option<&RevisionReference>,
+    direction: Option<&ArtDirection>,
 ) -> Result<Option<(Candidate, Option<TerminalOutcome>)>, ProjectError> {
-    let image_path = PathBuf::from("assets")
+    let locked = direction.and_then(ArtDirection::locked_palette).is_some();
+    let source_path = PathBuf::from("assets")
         .join(attempt.id.to_string())
         .join("source.png");
+    let image_path = if locked {
+        source_path.with_file_name("result.png")
+    } else {
+        source_path.clone()
+    };
     let record_path = image_path.with_extension("generation.json");
     if !folder.join(&record_path).exists() {
         return Ok(None);
@@ -1117,8 +1190,20 @@ pub(crate) fn recover_candidate(
         || ai.turn_id != attempt.turn_id
         || ai.tool_id != attempt.tool_id
         || record.image_path != image_path
-        || record.source_path != image_path
-        || record.source_sha256 != record.sha256
+        || record.source_path != source_path
+        || (!locked && record.source_sha256 != record.sha256)
+        || ai.palette_lock_algorithm_version.as_deref() != locked.then_some(PALETTE_LOCK_VERSION)
+        || direction.is_some_and(|direction| {
+            ai.requested_settings.get("styleProfile") != Some(&serde_json::json!(direction.profile))
+                || ai.requested_settings.get("palette")
+                    != Some(&serde_json::json!(direction.palette))
+                || ai.requested_settings.get("paletteLock")
+                    != Some(&serde_json::json!(direction.palette_lock))
+        })
+        || (direction.is_none()
+            && ["styleProfile", "palette", "paletteLock"]
+                .iter()
+                .any(|key| ai.requested_settings.contains_key(*key)))
     {
         return Err(ProjectError::RecordInvalid);
     }

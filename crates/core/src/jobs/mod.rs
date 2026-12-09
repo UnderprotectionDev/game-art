@@ -1,5 +1,7 @@
 //! Generation Job state and execution. Provider I/O, file storage and device
 //! persistence are adapters; only this module derives slot/job outcomes.
+mod art_direction;
+pub use art_direction::ArtDirection;
 mod usage_limit;
 use usage_limit::UsageLimitGate;
 pub use usage_limit::{RateLimitReading, UsageLimitStatus};
@@ -39,6 +41,13 @@ pub struct StartJob {
     pub settings: Option<GenerationSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_revision_id: Option<Uuid>,
+    /// None is Off; existing requests that predate Style Profiles stay Off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_profile_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub palette_lock: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -165,6 +174,8 @@ pub struct GenerationJob {
     pub request: StartJob,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<RevisionReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_direction: Option<ArtDirection>,
     pub slots: Vec<CandidateSlot>,
 }
 
@@ -175,6 +186,8 @@ pub struct GenerationJob {
 pub struct GenerationJobView {
     pub id: Uuid,
     pub request: StartJob,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_direction: Option<ArtDirection>,
     pub slots: Vec<CandidateSlotView>,
     pub verified_count: usize,
     pub succeeded_count: usize,
@@ -194,10 +207,56 @@ pub struct CandidateSlotView {
 }
 
 impl GenerationJob {
+    fn art_direction_matches_request(&self) -> bool {
+        let profile = self
+            .art_direction
+            .as_ref()
+            .and_then(|direction| direction.profile.as_ref());
+        let palette = self
+            .art_direction
+            .as_ref()
+            .and_then(|direction| direction.palette.as_ref());
+        let palette_lock = self
+            .art_direction
+            .as_ref()
+            .is_some_and(|direction| direction.palette_lock);
+        let profile_reference = profile.and_then(|profile| profile.reference.as_ref());
+        let expected_ref_id = profile_reference
+            .map(|reference| reference.revision_id)
+            .or(self.request.reference_revision_id);
+        let expected_palette_id = profile
+            .and_then(|profile| profile.palette_id)
+            .or(self.request.palette_id);
+        let expected_lock = profile
+            .filter(|profile| profile.palette_id.is_some())
+            .map_or(self.request.palette_lock, |profile| profile.palette_lock);
+        self.request.style_profile_id == profile.map(|profile| profile.id)
+            && expected_ref_id
+                == self
+                    .reference
+                    .as_ref()
+                    .map(|reference| reference.revision_id)
+            && profile_reference.is_none_or(|expected| Some(expected) == self.reference.as_ref())
+            && expected_palette_id == palette.map(|palette| palette.id)
+            && palette_lock == expected_lock
+            && (!palette_lock || palette.is_some())
+            && profile.is_none_or(|profile| {
+                profile.valid()
+                    && self
+                        .request
+                        .settings
+                        .is_some_and(|settings| settings.art_type == profile.art_type)
+            })
+            && palette.is_none_or(|palette| {
+                crate::styles::validate_palette(&palette.name, &palette.colors).is_ok()
+            })
+    }
+
     pub fn view(&self) -> GenerationJobView {
         GenerationJobView {
             id: self.id,
             request: self.request.clone(),
+            art_direction: self.art_direction.clone(),
             can_cancel: self.slots.iter().any(|slot| {
                 matches!(
                     slot.status(),
@@ -244,27 +303,85 @@ pub struct AttemptRequest {
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
+    pub art_direction: Option<ArtDirection>,
     pub cancellation: CancellationToken,
 }
 
 impl AttemptRequest {
+    fn publish_candidate(
+        &self,
+        folder: &Path,
+        artifact_root: &Path,
+        path: &Path,
+        attempt: &GenerationAttempt,
+        binary_version: &str,
+        observed_input_images: Option<Vec<ObservedInputImage>>,
+    ) -> Result<Candidate, ProjectError> {
+        let bytes = project_files::read_provider_artifact(artifact_root, path)?;
+        let locked = self
+            .art_direction
+            .as_ref()
+            .and_then(ArtDirection::locked_palette)
+            .map(|palette| {
+                crate::editing::lock_png(
+                    project_files::bounded_png_decoder(&bytes)?,
+                    palette,
+                    &self.cancellation,
+                )
+                .map_err(|_| ProjectError::RecordInvalid)
+            })
+            .transpose()?;
+        project_files::publish_candidate(
+            folder,
+            &bytes,
+            locked.as_deref(),
+            self,
+            attempt,
+            binary_version,
+            observed_input_images,
+        )
+    }
+
     pub fn provider_prompt(&self) -> String {
         let prefix = "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.";
-        let prefix = if self.reference.is_some() {
+        let profile = self
+            .art_direction
+            .as_ref()
+            .and_then(|direction| direction.profile.as_ref());
+        let prefix = if profile.is_some_and(|profile| profile.reference.is_some()) {
+            format!(
+                "{prefix} Use the attached Reference for visual style; create a new independent image following the requested subject."
+            )
+        } else if self.reference.is_some() {
             format!(
                 "{prefix} Use the attached Reference to preserve the subject identity while following the requested pose or other changes. Create a new independent image."
             )
         } else {
             prefix.to_owned()
         };
-        match self.settings {
-            Some(settings) => format!(
-                "{prefix}\n\n{}\n\n{}",
-                settings.prompt_direction(),
-                self.prompt
-            ),
-            None => format!("{prefix}\n\n{}", self.prompt),
+        let mut prompt = prefix;
+        if let Some(settings) = self.settings {
+            prompt.push_str(&format!("\n\n{}", settings.prompt_direction()));
         }
+        if let Some(profile) = profile {
+            prompt.push_str(&format!(
+                "\n\nStyle Profile: {}\n{}",
+                profile.name, profile.rules
+            ));
+        }
+        if let Some(palette) = self
+            .art_direction
+            .as_ref()
+            .and_then(|direction| direction.palette.as_ref())
+        {
+            prompt.push_str(&format!(
+                "\n\nPalette: {} ({})",
+                palette.name,
+                palette.colors.join(", ")
+            ));
+        }
+        prompt.push_str(&format!("\n\n{}", self.prompt));
+        prompt
     }
 }
 
@@ -749,14 +866,7 @@ impl Jobs {
         if !input.settings.is_some_and(GenerationSettings::valid) {
             return Err(JobError::InvalidRequest);
         }
-        let reference = input
-            .reference_revision_id
-            .map(|id| {
-                project_files::resolve_reference(&project.project, id)
-                    .map(|reference| reference.identity)
-                    .map_err(|_| JobError::InvalidRequest)
-            })
-            .transpose()?;
+        let (art_direction, reference) = ArtDirection::resolve(&project.project, &input)?;
         self.ensure_submission_allowed()?;
         let provider = provider()?;
         let job = GenerationJob {
@@ -771,6 +881,7 @@ impl Jobs {
                 .collect(),
             request: input,
             reference,
+            art_direction,
         };
         let (job, inserted) = self.journal.insert(&project.project, job)?;
         if inserted {
@@ -889,18 +1000,22 @@ impl Jobs {
             });
             // Persist the intent before the provider can receive a request.
             journal.save(project, job)?;
-            let reference = match (&job.reference, job.request.reference_revision_id) {
-                (None, None) => None,
-                (Some(expected), Some(id)) => match project_files::resolve_reference(project, id) {
-                    Ok(reference) if &reference.identity == expected => Some(reference),
-                    _ => {
-                        let attempt = job.slots[index].attempts.last_mut().unwrap();
-                        attempt.artifact_invalid = true;
-                        attempt.terminal = Some(TerminalOutcome::Failed);
-                        return journal.save(project, job);
+            if !job.art_direction_matches_request() {
+                return Err(JobError::ArtifactUnavailable);
+            }
+            let reference = match &job.reference {
+                None => None,
+                Some(expected) => {
+                    match project_files::resolve_reference(project, expected.revision_id) {
+                        Ok(reference) if &reference.identity == expected => Some(reference),
+                        _ => {
+                            let attempt = job.slots[index].attempts.last_mut().unwrap();
+                            attempt.artifact_invalid = true;
+                            attempt.terminal = Some(TerminalOutcome::Failed);
+                            return journal.save(project, job);
+                        }
                     }
-                },
-                _ => return Err(JobError::ArtifactUnavailable),
+                }
             };
             let request = AttemptRequest {
                 job_id: job.id,
@@ -910,6 +1025,7 @@ impl Jobs {
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,
                 reference,
+                art_direction: job.art_direction.clone(),
                 cancellation: cancellation.clone(),
             };
             let mut artifact_root = None;
@@ -971,11 +1087,10 @@ impl Jobs {
                         && attempt.candidate.is_none() =>
                     {
                         if let Some(root) = &artifact_root {
-                            match project_files::publish_candidate(
+                            match request.publish_candidate(
                                 &project.folder,
                                 root,
                                 &path,
-                                &request,
                                 attempt,
                                 &binary_version,
                                 observed_input_images,

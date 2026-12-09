@@ -155,6 +155,17 @@ function JobDetail({
           {job.verifiedCount}/{job.slots.length} candidates ready ·{" "}
           {job.succeededCount}/{job.slots.length} successful
         </p>
+        {job.artDirection?.profile && (
+          <Badge variant="outline">
+            Style Profile: {job.artDirection.profile.name}
+          </Badge>
+        )}
+        {job.artDirection?.palette && (
+          <Badge variant="outline">
+            {job.artDirection.palette.name} ·{" "}
+            {job.artDirection.paletteLock ? "Locked" : "Palette intent"}
+          </Badge>
+        )}
         {job.request.settings?.targetSize && (
           <Badge variant="outline">
             Target {job.request.settings.targetSize.width} ×{" "}
@@ -243,11 +254,13 @@ const emptyGenerationRecords: Project["generationRecords"] = [];
 
 export function JobQueue({
   jobs,
+  styles,
   projectId,
   diagnosis,
   generationRecords = emptyGenerationRecords,
 }: {
   jobs: JobsQueryUtils;
+  styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
   generationRecords?: Project["generationRecords"];
@@ -296,6 +309,7 @@ export function JobQueue({
           <GenerationCapabilities availability={availability} />
           <GenerateForm
             jobs={jobs}
+            styles={styles}
             projectId={projectId}
             canGenerate={generationAllowed}
             generationRecords={generationRecords}

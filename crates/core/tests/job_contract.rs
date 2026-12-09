@@ -33,6 +33,7 @@ fn job_view_matches_the_shared_contract_fixture() {
         id: view.id,
         request: input,
         reference: None,
+        art_direction: None,
         slots: view
             .slots
             .iter()
@@ -49,6 +50,23 @@ fn job_view_matches_the_shared_contract_fixture() {
         let code: JobError = serde_json::from_value(error.clone()).unwrap();
         assert_eq!(serde_json::to_value(code).unwrap(), *error);
     }
+}
+
+#[test]
+fn profile_and_independent_palette_selections_match_shared_contract() {
+    let examples: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/jobs.json"
+    ))
+    .unwrap();
+    for key in ["styleProfileInput", "independentPaletteInput"] {
+        let request: StartJob = serde_json::from_value(examples[key].clone()).unwrap();
+        assert_eq!(serde_json::to_value(request).unwrap(), examples[key]);
+    }
+    let job: GenerationJobView = serde_json::from_value(examples["styledJob"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(job).unwrap(), examples["styledJob"]);
+    let mut invalid = examples["styleProfileInput"].clone();
+    invalid["styleProfileId"] = serde_json::json!(["multiple", "profiles"]);
+    assert!(serde_json::from_value::<StartJob>(invalid).is_err());
 }
 
 #[test]

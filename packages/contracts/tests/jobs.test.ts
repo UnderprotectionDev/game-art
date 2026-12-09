@@ -45,6 +45,24 @@ describe("Generation Job contract", () => {
     ).toBeFalsy();
   });
 
+  it("carries a single Style Profile or independent Palette choice and the immutable snapshot", () => {
+    expect(startJobInputSchema.parse(examples.styleProfileInput)).toStrictEqual(
+      examples.styleProfileInput
+    );
+    expect(
+      startJobInputSchema.parse(examples.independentPaletteInput)
+    ).toStrictEqual(examples.independentPaletteInput);
+    expect(jobSchema.parse(examples.styledJob)).toStrictEqual(
+      examples.styledJob
+    );
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.styleProfileInput,
+        styleProfileId: ["multiple", "profiles"],
+      }).success
+    ).toBeFalsy();
+  });
+
   it("targets a single current attempt by durable IDs", () => {
     expect(retrySlotInputSchema.parse(examples.retryInput)).toStrictEqual(
       examples.retryInput

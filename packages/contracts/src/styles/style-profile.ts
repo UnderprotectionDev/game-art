@@ -1,7 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import { artTypeSchema } from "../jobs/job";
+import { artTypeSchema } from "../jobs/art-type";
 import { approvedRevisionSchema } from "../projects/project";
 
 const profileFields = z.strictObject({
@@ -28,7 +28,7 @@ export const saveStyleProfileInputSchema = profileFields
     referenceRevisionId: z.uuid().nullable(),
   })
   .refine(validLock, "Choose a saved palette before enabling Palette Lock.");
-const styleProfileSchema = profileFields
+export const styleProfileSchema = profileFields
   .extend({
     id: z.uuid(),
     reference: approvedRevisionSchema.nullable(),

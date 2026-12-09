@@ -2,6 +2,7 @@
 import type {
   CodexDiagnosis,
   Project,
+  StyleProfile,
   contract,
 } from "@gameartcraft/contracts";
 import { jobSchema } from "@gameartcraft/contracts";
@@ -19,7 +20,19 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
+import paletteExamples from "../../../packages/contracts/tests/fixtures/palettes.json";
+import profileExamples from "../../../packages/contracts/tests/fixtures/style-profile.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
+
+const emptyStyles = createTanstackQueryUtils<
+  Pick<
+    ContractRouterClient<typeof contract>["styles"],
+    "getStyleProfile" | "listPalettes"
+  >
+>({
+  getStyleProfile: async () => await Promise.resolve(null),
+  listPalettes: async () => await Promise.resolve([]),
+});
 
 const verifiedDiagnosis: CodexDiagnosis = {
   diagnosticId: "11111111-1111-4111-8111-111111111111",
@@ -37,7 +50,8 @@ function generationQueue(
   referencePreview: ContractRouterClient<
     typeof contract
   >["jobs"]["referencePreview"] = async () =>
-    await Promise.resolve("data:image/png;base64,fixture")
+    await Promise.resolve("data:image/png;base64,fixture"),
+  styles = emptyStyles
 ) {
   const start = vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>();
   const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
@@ -66,6 +80,7 @@ function generationQueue(
     <QueryClientProvider client={queryClient}>
       <JobQueue
         jobs={utils.jobs}
+        styles={styles}
         projectId="77777777-7777-4777-8777-777777777777"
         diagnosis={diagnosis}
         generationRecords={generationRecords}
@@ -185,6 +200,163 @@ describe("Job Queue", () => {
     }
     expect(prompt).toHaveProperty("value", "Knight");
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("selects Alevli explicitly, blocks conflicting inputs, and restores independent HD, Reference and Palette when Off", async () => {
+    const palette = {
+      ...paletteExamples.palette,
+      id: profileExamples.styleProfile.paletteId,
+    };
+    const independent = {
+      ...palette,
+      id: paletteExamples.palette.id,
+      name: "Independent",
+    };
+    const profile: StyleProfile = {
+      ...profileExamples.styleProfile,
+      artType: "pixelArt",
+    };
+    const styles = createTanstackQueryUtils<
+      Pick<
+        ContractRouterClient<typeof contract>["styles"],
+        "getStyleProfile" | "listPalettes"
+      >
+    >({
+      getStyleProfile: async () => await Promise.resolve(profile),
+      listPalettes: async () => await Promise.resolve([palette, independent]),
+    });
+    const { start, view } = generationQueue(
+      [
+        {
+          resultId: "c44f290b-d0ab-492a-a2fa-1153cc773bcf",
+          sourceId: profileExamples.styleProfile.reference.sourceId,
+          imagePath: "assets/knight/revision.png",
+          recordPath: "assets/knight/revision.generation.json",
+          approvedRevision: profileExamples.styleProfile.reference,
+        },
+      ],
+      undefined,
+      styles
+    );
+    start.mockResolvedValue(jobSchema.parse(examples.job));
+    render(view(verifiedDiagnosis));
+    await screen.findByRole("option", { name: "Alevli" });
+    const choice = screen.getByLabelText<HTMLSelectElement>(
+      "Style Profile for this job"
+    );
+    const initialChoice = choice.value;
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "Knight" },
+    });
+    fireEvent.change(screen.getByLabelText("Art type"), {
+      target: { value: "hd" },
+    });
+    const reference = screen.getByLabelText(
+      "Approved Revision Reference (optional)"
+    );
+    const paletteChoice = screen.getByLabelText(
+      "Independent Palette (optional)"
+    );
+    fireEvent.change(reference, {
+      target: { value: profileExamples.styleProfile.reference.revisionId },
+    });
+    fireEvent.change(paletteChoice, { target: { value: independent.id } });
+    fireEvent.change(choice, { target: { value: profile.id } });
+    await screen.findByText(/Choose one Reference:/u);
+    await screen.findByText(/Choose one Palette:/u);
+    const generate = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Generate candidates",
+    });
+    const blocked = generate.disabled;
+    fireEvent.change(reference, { target: { value: "" } });
+    fireEvent.change(paletteChoice, { target: { value: "" } });
+    await screen.findByRole("img", { name: "Selected approved Revision" });
+    const activeArt = screen.getByLabelText<HTMLSelectElement>("Art type");
+    expect({
+      initialChoice,
+      blocked,
+      artType: activeArt.value,
+      artTypeDisabled: activeArt.disabled,
+      locked: Boolean(
+        screen.queryByText(/Profile Palette: Ember 16 · Locked locally/u)
+      ),
+    }).toStrictEqual({
+      initialChoice: "",
+      blocked: true,
+      artType: "pixelArt",
+      artTypeDisabled: true,
+      locked: true,
+    });
+    fireEvent.click(generate);
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledOnce();
+    });
+    const onInput = start.mock.calls[0]?.[0];
+    await waitFor(() => {
+      expect(choice).toHaveProperty("disabled", false);
+    });
+    fireEvent.change(choice, { target: { value: "" } });
+    expect({
+      artType: screen.getByLabelText<HTMLSelectElement>("Art type").value,
+      rules: screen.queryByText(/Warm outlines/u),
+      palette: screen.queryByText(/Profile Palette: Ember/u),
+      preview: screen.queryByRole("img", {
+        name: "Selected approved Revision",
+      }),
+    }).toStrictEqual({
+      artType: "hd",
+      rules: null,
+      palette: null,
+      preview: null,
+    });
+    fireEvent.change(reference, {
+      target: { value: profileExamples.styleProfile.reference.revisionId },
+    });
+    fireEvent.change(paletteChoice, { target: { value: independent.id } });
+    await screen.findByRole("img", { name: "Selected approved Revision" });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Independent Palette Lock" })
+    );
+    fireEvent.click(generate);
+    await waitFor(() => {
+      expect(
+        start.mock.calls.map(([input]) => ({
+          profileId: input.styleProfileId,
+          reference: input.referenceRevisionId,
+          palette: input.paletteId,
+          lock: input.paletteLock,
+          settings: input.settings,
+          differentRequest: input.requestId !== onInput?.requestId,
+        }))
+      ).toStrictEqual([
+        {
+          profileId: profile.id,
+          reference: undefined,
+          palette: undefined,
+          lock: undefined,
+          settings: {
+            artType: "pixelArt",
+            targetSize: { width: 32, height: 32 },
+            grid: "auto",
+            transparentBackground: true,
+          },
+          differentRequest: false,
+        },
+        {
+          profileId: undefined,
+          reference: profileExamples.styleProfile.reference.revisionId,
+          palette: independent.id,
+          lock: true,
+          settings: {
+            artType: "hd",
+            targetSize: null,
+            grid: "none",
+            transparentBackground: true,
+          },
+          differentRequest: true,
+        },
+      ]);
+    });
   });
 
   it("selects only an approved Revision and removes the reference from the next request", async () => {
@@ -402,6 +574,7 @@ describe("Job Queue", () => {
         <QueryClientProvider client={new QueryClient()}>
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
+            styles={emptyStyles}
             projectId="77777777-7777-4777-8777-777777777777"
             diagnosis={undefined}
           />
@@ -509,6 +682,7 @@ describe("Job Queue", () => {
       <QueryClientProvider client={new QueryClient()}>
         <JobQueue
           jobs={createTanstackQueryUtils(client).jobs}
+          styles={emptyStyles}
           projectId={examples.retryInput.projectId}
           diagnosis={verifiedDiagnosis}
         />
@@ -572,6 +746,7 @@ describe("Job Queue", () => {
       <QueryClientProvider client={new QueryClient()}>
         <JobQueue
           jobs={createTanstackQueryUtils(client).jobs}
+          styles={emptyStyles}
           projectId={examples.cancel.projectId}
           diagnosis={undefined}
         />
@@ -660,6 +835,7 @@ describe("Job Queue", () => {
         <QueryClientProvider client={new QueryClient()}>
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
+            styles={emptyStyles}
             projectId="77777777-7777-4777-8777-777777777777"
             diagnosis={undefined}
           />

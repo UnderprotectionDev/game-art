@@ -30,6 +30,9 @@ pub(super) fn reconcile_job(
     project: &Project,
     cancel_unsubmitted: bool,
 ) -> Result<(), JobError> {
+    if !job.art_direction_matches_request() {
+        return Err(JobError::ArtifactUnavailable);
+    }
     let before = job.clone();
     for slot in &mut job.slots {
         for attempt in &mut slot.attempts {
@@ -39,6 +42,7 @@ pub(super) fn reconcile_job(
                 slot.id,
                 attempt,
                 job.reference.as_ref(),
+                job.art_direction.as_ref(),
             )
             .map_err(|_| JobError::ArtifactUnavailable)?;
             let recorded_terminal = recovered.as_ref().and_then(|(_, terminal)| *terminal);

@@ -50,6 +50,9 @@ fn input(projects: &Projects, count: u32) -> StartJob {
         candidate_count: count,
         settings: Some(Default::default()),
         reference_revision_id: None,
+        style_profile_id: None,
+        palette_id: None,
+        palette_lock: false,
     }
 }
 

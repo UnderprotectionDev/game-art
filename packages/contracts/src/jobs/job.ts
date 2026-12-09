@@ -2,9 +2,11 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { candidateSchema } from "../assets/candidate";
+import { paletteSchema } from "../styles/palette";
+import { styleProfileSchema } from "../styles/style-profile";
+import { artTypeSchema } from "./art-type";
 import { usageLimitSchema } from "./usage-limit";
 
-export const artTypeSchema = z.enum(["pixelArt", "hd"]);
 const targetDimension = z.number().int().positive().max(4_294_967_295);
 export const generationSettingsSchema = z
   .strictObject({
@@ -32,6 +34,9 @@ export const startJobInputSchema = z.strictObject({
   candidateCount: z.number().int().min(1).max(4),
   settings: generationSettingsSchema,
   referenceRevisionId: z.uuid().optional(),
+  styleProfileId: z.uuid().optional(),
+  paletteId: z.uuid().optional(),
+  paletteLock: z.boolean().optional(),
 });
 
 export const retrySlotInputSchema = z.strictObject({
@@ -83,6 +88,13 @@ export const jobSchema = z.strictObject({
   request: startJobInputSchema.extend({
     settings: generationSettingsSchema.nullable(),
   }),
+  artDirection: z
+    .strictObject({
+      profile: styleProfileSchema.nullable(),
+      palette: paletteSchema.nullable(),
+      paletteLock: z.boolean(),
+    })
+    .optional(),
   slots: z.array(slotSchema),
   verifiedCount: z.number().int().nonnegative(),
   succeededCount: z.number().int().nonnegative(),

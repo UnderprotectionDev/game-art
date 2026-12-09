@@ -231,7 +231,11 @@ fn read_png(
     hash: &str,
     expected: Option<(u32, u32, bool)>,
     palette: Option<&crate::styles::Palette>,
+    cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(), ProjectError> {
+    if cancellation.is_cancelled() {
+        return Err(ProjectError::RecordInvalid);
+    }
     let path = project_file(folder, relative)?;
     let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
     let decoder = bounded_png_decoder(&bytes)?;
@@ -243,12 +247,7 @@ fn read_png(
     }
     if let Some(palette) = palette {
         let image = DynamicImage::from_decoder(decoder).map_err(record_error)?;
-        crate::editing::verify_membership(
-            &image,
-            palette,
-            &tokio_util::sync::CancellationToken::new(),
-        )
-        .map_err(record_error)?;
+        crate::editing::verify_membership(&image, palette, cancellation).map_err(record_error)?;
     } else {
         read_png_pixels(decoder)?;
     }
@@ -372,6 +371,14 @@ fn validate_palette_lock_lineage(
 }
 
 fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
+    read_record_cancellable(folder, path, &tokio_util::sync::CancellationToken::new())
+}
+
+fn read_record_cancellable(
+    folder: &Path,
+    path: &Path,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<GenerationRecord, ProjectError> {
     let record = read_record_metadata(folder, path)?;
     validate_palette_lock_lineage(folder, &record)?;
     let palette = record
@@ -384,6 +391,7 @@ fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectEr
         &record.sha256,
         Some((record.width, record.height, record.has_alpha)),
         palette.as_ref(),
+        cancellation,
     )?;
     if record.source_path != record.image_path {
         read_png(
@@ -392,6 +400,7 @@ fn read_record(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectEr
             &record.source_sha256,
             None,
             None,
+            cancellation,
         )?;
     } else if record.source_sha256 != record.sha256 {
         return Err(ProjectError::RecordInvalid);
@@ -880,10 +889,9 @@ pub(crate) fn validate_effective_input(
     input: &StartJob,
     direction: Option<&ArtDirection>,
 ) -> Result<(), JobError> {
-    let size = serde_json::to_vec_pretty(&(input, direction))
+    if !super::generation_input_fits(&(input, direction), 0)
         .map_err(|_| JobError::InvalidRequest)?
-        .len() as u64;
-    if size.saturating_mul(2).saturating_add(1024 * 1024) > MAX_JSON_BYTES {
+    {
         return Err(JobError::InputTooLarge);
     }
     Ok(())
@@ -1033,6 +1041,11 @@ pub(crate) fn publish_prepared_candidate(
     let record_temp = parent.join(format!(".{}.tmp", Uuid::new_v4()));
     let result = (|| {
         write_new(&png_temp, bytes)?;
+        let staged =
+            read_bounded(&png_temp, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?;
+        if png_hash(&staged) != sha256 {
+            return Err(ProjectError::WriteFailed);
+        }
         let record_bytes = serde_json::to_vec_pretty(&record).map_err(record_error)?;
         if record_bytes.len() as u64 > MAX_JSON_BYTES {
             return Err(ProjectError::WriteFailed);
@@ -1318,6 +1331,7 @@ pub(crate) fn recover_candidate(
     attempt: &GenerationAttempt,
     reference: Option<&RevisionReference>,
     direction: Option<&ArtDirection>,
+    cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<RecoveredCandidate>, ProjectError> {
     let locked = direction.and_then(ArtDirection::locked_palette).is_some();
     let source_path = PathBuf::from("assets")
@@ -1338,7 +1352,7 @@ pub(crate) fn recover_candidate(
         return Ok(None);
     }
     let path = project_file(folder, &record_path)?;
-    let record = read_record(folder, &path)?;
+    let record = read_record_cancellable(folder, &path, cancellation)?;
     let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
     if let Some(reference) = reference {
         let mut expected = Reference::from(reference);

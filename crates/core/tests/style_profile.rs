@@ -137,6 +137,14 @@ fn optional_palette_and_reference_are_valid_but_invalid_selections_leave_no_prof
         Err(StyleProfileError::InvalidName)
     );
     input.name = "Alevli".into();
+    // Escaping counts against the shared record budget, not just raw text bytes.
+    input.rules = "\u{0001}".repeat(600_000);
+    assert_eq!(
+        styles::save_style_profile(&projects, input.clone()),
+        Err(StyleProfileError::InputTooLarge)
+    );
+    assert!(!folder.path().join("style-profile.json").exists());
+    input.rules.clear();
     assert_eq!(styles::get_style_profile(&projects, scope).unwrap(), None);
     let reserved = folder.path().join("style-profile.json");
     fs::write(&reserved, "user file").unwrap();

@@ -148,10 +148,20 @@ describe("Style Profile art direction", () => {
     const name = await screen.findByRole<HTMLInputElement>("textbox", {
       name: "Style Profile name",
     });
+    const save = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Save Style Profile",
+    });
+    const emptyDisabled = save.disabled;
+    await user.type(name, "   ");
+    const whitespaceDisabled = save.disabled;
+    await user.clear(name);
     await user.type(name, "Alevli");
-    await user.click(
-      screen.getByRole("button", { name: "Save Style Profile" })
-    );
+    expect([emptyDisabled, whitespaceDisabled, save.disabled]).toStrictEqual([
+      true,
+      true,
+      false,
+    ]);
+    await user.click(save);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Could not save the Style Profile.");
     expect(name.value).toBe("Alevli");

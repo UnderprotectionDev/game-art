@@ -678,6 +678,28 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
     // recorded palette. Preview and strict Project recovery both reject it.
     use sha2::{Digest, Sha256};
     let locked = candidate(on_job.id);
+    // A delayed preview owns the folder until it releases its cancellation lease.
+    let preview = jobs
+        .prepare_preview(
+            &projects,
+            &project.id.to_string(),
+            &on_job.id.to_string(),
+            &locked.result_id.to_string(),
+        )
+        .unwrap();
+    projects.close();
+    assert_eq!(projects.open(&folder), Err(ProjectError::OwnershipBlocked));
+    assert_eq!(preview.run(), Err(JobError::ProjectRequired));
+    projects.open(&folder).unwrap();
+    assert!(
+        jobs.preview(
+            &projects,
+            &project.id.to_string(),
+            &on_job.id.to_string(),
+            &locked.result_id.to_string(),
+        )
+        .is_ok()
+    );
     let result_path = folder.join(&locked.image_path);
     let record_path = folder.join(&locked.record_path);
     let result_bytes = fs::read(&result_path).unwrap();
@@ -941,26 +963,25 @@ fn assert_preparation_failure_preserves_source(cancel: bool) {
 
 #[test]
 fn oversized_effective_profile_is_rejected_before_provider_admission() {
-    use gameartcraft_core::{
-        generation::ArtType,
-        styles::{self, SaveStyleProfileInput},
-    };
+    use gameartcraft_core::{generation::ArtType, styles::StyleProfile};
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");
     fs::create_dir(&folder).unwrap();
     let mut projects = Projects::default();
     let project = projects.create(&folder, "Forest").unwrap();
-    let profile = styles::save_style_profile(
-        &projects,
-        SaveStyleProfileInput {
-            project_id: project.id,
-            name: "Large profile".into(),
-            rules: "x".repeat(5 * 1024 * 1024),
-            art_type: ArtType::PixelArt,
-            palette_id: None,
-            palette_lock: false,
-            reference_revision_id: None,
-        },
+    // Simulate a v1 profile saved before the creation budget was enforced.
+    let profile = StyleProfile {
+        id: Uuid::new_v4(),
+        name: "Large profile".into(),
+        rules: "x".repeat(5 * 1024 * 1024),
+        art_type: ArtType::PixelArt,
+        palette_id: None,
+        palette_lock: false,
+        reference: None,
+    };
+    fs::write(
+        folder.join("style-profile.json"),
+        serde_json::to_vec_pretty(&json!({"schemaVersion": 1, "styleProfile": profile})).unwrap(),
     )
     .unwrap();
     let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();

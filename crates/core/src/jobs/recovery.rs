@@ -43,6 +43,7 @@ pub(super) fn reconcile_job(
                 attempt,
                 job.reference.as_ref(),
                 job.art_direction.as_ref(),
+                &CancellationToken::new(),
             )
             .map_err(|_| JobError::ArtifactUnavailable)?;
             let recorded_terminal = recovered.as_ref().and_then(|value| value.terminal);

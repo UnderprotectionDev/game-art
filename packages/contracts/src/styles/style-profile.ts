@@ -39,6 +39,7 @@ export const styleProfileErrorSchema = z.enum([
   "INVALID_NAME",
   "INVALID_PALETTE",
   "INVALID_REFERENCE",
+  "INPUT_TOO_LARGE",
   "ALREADY_EXISTS",
   "WRITE_FAILED",
   "READ_FAILED",
@@ -51,6 +52,10 @@ export const styleProfileErrors = {
   },
   INVALID_REFERENCE: {
     message: "The selected approved Revision is unavailable.",
+  },
+  INPUT_TOO_LARGE: {
+    message:
+      "The Style Profile is too large for generation. Shorten the profile name or rules, or choose a smaller palette.",
   },
   ALREADY_EXISTS: { message: "This project already has a Style Profile." },
   WRITE_FAILED: {

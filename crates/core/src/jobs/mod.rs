@@ -507,6 +507,74 @@ struct QueuedJob {
     retry: Option<RetrySlot>,
 }
 
+/// Retain ownership while verifying and decoding a Candidate without holding
+/// the native Projects mutex. A closed project cancels the preview.
+pub struct CandidatePreview {
+    project: Arc<OwnedProject>,
+    journal: Arc<JobJournal>,
+    job_id: String,
+    result_id: String,
+}
+
+impl CandidatePreview {
+    pub fn run(self) -> Result<Vec<u8>, JobError> {
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        let result = self.verify_and_preview();
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        result
+    }
+
+    fn verify_and_preview(&self) -> Result<Vec<u8>, JobError> {
+        let project = &self.project.project;
+        let jobs = self.journal.list(project)?;
+        let job = jobs
+            .iter()
+            .find(|job| job.id.to_string() == self.job_id)
+            .ok_or(JobError::ArtifactUnavailable)?;
+        if !job.art_direction_matches_request() {
+            return Err(JobError::ArtifactUnavailable);
+        }
+        let (slot, attempt, candidate) = job
+            .slots
+            .iter()
+            .find_map(|slot| {
+                slot.attempts.iter().find_map(|attempt| {
+                    let candidate = attempt.candidate.as_ref()?;
+                    (candidate.result_id.to_string() == self.result_id)
+                        .then_some((slot, attempt, candidate))
+                })
+            })
+            .ok_or(JobError::ArtifactUnavailable)?;
+        let recovered = project_files::recover_candidate(
+            &project.folder,
+            job.id,
+            slot.id,
+            attempt,
+            job.reference.as_ref(),
+            job.art_direction.as_ref(),
+            &self.project.cancellation,
+        )
+        .map_err(|_| JobError::ArtifactUnavailable)?;
+        if recovered.is_none_or(|recovered| {
+            &recovered.candidate != candidate
+                || attempt
+                    .preparation
+                    .is_some_and(|value| Some(value) != recovered.preparation)
+        }) {
+            return Err(JobError::ArtifactUnavailable);
+        }
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        project_files::candidate_preview(&project.folder, candidate)
+            .map_err(|_| JobError::ArtifactUnavailable)
+    }
+}
+
 impl Jobs {
     pub fn new(path: &Path) -> Result<Self, JobError> {
         let journal = Arc::new(JobJournal::new(path)?);
@@ -816,48 +884,27 @@ impl Jobs {
         job_id: &str,
         result_id: &str,
     ) -> Result<Vec<u8>, JobError> {
+        self.prepare_preview(projects, project_id, job_id, result_id)?
+            .run()
+    }
+
+    pub fn prepare_preview(
+        &self,
+        projects: &Projects,
+        project_id: &str,
+        job_id: &str,
+        result_id: &str,
+    ) -> Result<CandidatePreview, JobError> {
         let project = projects
-            .current()
-            .filter(|project| project.id.to_string() == project_id)
+            .lease()
+            .filter(|owned| owned.project.id.to_string() == project_id)
             .ok_or(JobError::ProjectRequired)?;
-        let jobs = self.journal.list(project)?;
-        let job = jobs
-            .iter()
-            .find(|job| job.id.to_string() == job_id)
-            .ok_or(JobError::ArtifactUnavailable)?;
-        if !job.art_direction_matches_request() {
-            return Err(JobError::ArtifactUnavailable);
-        }
-        let (slot, attempt, candidate) = job
-            .slots
-            .iter()
-            .find_map(|slot| {
-                slot.attempts.iter().find_map(|attempt| {
-                    let candidate = attempt.candidate.as_ref()?;
-                    (candidate.result_id.to_string() == result_id)
-                        .then_some((slot, attempt, candidate))
-                })
-            })
-            .ok_or(JobError::ArtifactUnavailable)?;
-        let recovered = project_files::recover_candidate(
-            &project.folder,
-            job.id,
-            slot.id,
-            attempt,
-            job.reference.as_ref(),
-            job.art_direction.as_ref(),
-        )
-        .map_err(|_| JobError::ArtifactUnavailable)?;
-        if recovered.is_none_or(|recovered| {
-            &recovered.candidate != candidate
-                || attempt
-                    .preparation
-                    .is_some_and(|value| Some(value) != recovered.preparation)
-        }) {
-            return Err(JobError::ArtifactUnavailable);
-        }
-        project_files::candidate_preview(&project.folder, candidate)
-            .map_err(|_| JobError::ArtifactUnavailable)
+        Ok(CandidatePreview {
+            project,
+            journal: self.journal.clone(),
+            job_id: job_id.to_owned(),
+            result_id: result_id.to_owned(),
+        })
     }
 
     pub fn start(

@@ -197,18 +197,19 @@ function ProfileDraft({
       },
     })
   );
+  const validateDraft = ({ value }: { value: typeof defaultValues }) => {
+    const result = saveStyleProfileInputSchema.safeParse({
+      ...value,
+      projectId,
+    });
+    return result.success ? undefined : result.error.issues[0]?.message;
+  };
   const form = useForm({
     defaultValues,
+    validators: { onMount: validateDraft, onChange: validateDraft },
     onSubmit: async ({ value }) => {
-      const result = saveStyleProfileInputSchema.safeParse({
-        ...value,
-        projectId,
-      });
-      if (!result.success) {
-        return;
-      }
       try {
-        await save.mutateAsync(result.data);
+        await save.mutateAsync({ ...value, projectId });
       } catch {
         // The mutation error is shown below; the draft is retained.
       }
@@ -408,17 +409,13 @@ function ProfileDraft({
           {errorMessage(save.error, "Could not save the Style Profile. Retry.")}
         </p>
       )}
-      <form.Subscribe selector={(state) => state.values}>
-        {(values) => (
+      <form.Subscribe selector={(state) => state.canSubmit}>
+        {(canSubmit) => (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="submit"
               disabled={
-                save.isPending ||
-                !referenceReady ||
-                !paletteReady ||
-                !saveStyleProfileInputSchema.safeParse({ ...values, projectId })
-                  .success
+                save.isPending || !referenceReady || !paletteReady || !canSubmit
               }
             >
               {save.isPending ? "Saving Style Profile…" : "Save Style Profile"}

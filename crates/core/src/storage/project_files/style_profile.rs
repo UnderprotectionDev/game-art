@@ -1,5 +1,5 @@
 use super::{MAX_JSON_BYTES, read_bounded};
-use crate::styles::{StyleProfile, StyleProfileError};
+use crate::styles::{Palette, StyleProfile, StyleProfileError};
 use serde::{Deserialize, Serialize};
 use std::{fs, io, io::Write, path::Path};
 use uuid::Uuid;
@@ -35,7 +35,15 @@ pub(crate) fn get_style_profile(folder: &Path) -> Result<Option<StyleProfile>, S
 pub(crate) fn save_style_profile(
     folder: &Path,
     profile: &StyleProfile,
+    palette: Option<&Palette>,
 ) -> Result<(), StyleProfileError> {
+    // A singleton cannot be edited in MVP. Reserve room for a maximum-length
+    // escaped prompt (8192 UTF-16 units), request fields and snapshot formatting.
+    if !super::generation_input_fits(&(profile, palette), 128 * 1024)
+        .map_err(|_| StyleProfileError::WriteFailed)?
+    {
+        return Err(StyleProfileError::InputTooLarge);
+    }
     let publish = || -> io::Result<()> {
         let bytes = serde_json::to_vec_pretty(&StyleProfileRecord {
             schema_version: 1,

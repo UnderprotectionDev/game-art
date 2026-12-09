@@ -334,13 +334,12 @@ impl Task for CandidatePreview {
     type Output = Option<Vec<u8>>;
     type JsValue = Option<napi::bindgen_prelude::Buffer>;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
-            jobs()
-                .and_then(|jobs| {
-                    jobs.preview(projects, &self.project_id, &self.job_id, &self.result_id)
-                })
-                .ok()
-        })
+        let operation = with_projects(|projects| {
+            jobs().and_then(|jobs| {
+                jobs.prepare_preview(projects, &self.project_id, &self.job_id, &self.result_id)
+            })
+        })?;
+        Ok(operation.and_then(|operation| operation.run()).ok())
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         // napi-rs Buffer uses its V8 memory-cage copy fallback in Electron.

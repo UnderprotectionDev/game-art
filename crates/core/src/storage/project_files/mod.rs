@@ -26,6 +26,17 @@ use uuid::Uuid;
 // Per-file bounds also apply to reads when a file grows after metadata was checked.
 const MAX_JSON_BYTES: u64 = 8 * 1024 * 1024;
 
+/// Allow for effective settings plus the sent prompt in the same record,
+/// reserving space for provider evidence and record formatting.
+fn generation_input_fits(
+    value: &impl Serialize,
+    reserved_input_bytes: u64,
+) -> Result<bool, serde_json::Error> {
+    let size =
+        (serde_json::to_vec_pretty(value)?.len() as u64).saturating_add(reserved_input_bytes);
+    Ok(size.saturating_mul(2).saturating_add(1024 * 1024) <= MAX_JSON_BYTES)
+}
+
 fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     let file = fs::File::open(path)?;
     let metadata = file.metadata()?;

@@ -51,6 +51,8 @@ pub enum StyleProfileError {
     InvalidPalette,
     #[error("The selected approved Revision is unavailable")]
     InvalidReference,
+    #[error("The Style Profile exceeds the generation record budget")]
+    InputTooLarge,
     #[error("This project already has a Style Profile")]
     AlreadyExists,
     #[error("Could not save the Style Profile")]
@@ -100,13 +102,14 @@ pub fn save_style_profile(
         if input.palette_lock && input.palette_id.is_none() {
             return Err(StyleProfileError::InvalidPalette);
         }
-        if let Some(id) = input.palette_id
-            && super::palette_for_project(project, id)
-                .map_err(|_| StyleProfileError::ReadFailed)?
-                .is_none()
-        {
-            return Err(StyleProfileError::InvalidPalette);
-        }
+        let palette = input
+            .palette_id
+            .map(|id| {
+                super::palette_for_project(project, id)
+                    .map_err(|_| StyleProfileError::ReadFailed)?
+                    .ok_or(StyleProfileError::InvalidPalette)
+            })
+            .transpose()?;
         let reference = input
             .reference_revision_id
             .map(|id| {
@@ -124,7 +127,7 @@ pub fn save_style_profile(
             palette_lock: input.palette_lock,
             reference,
         };
-        project_files::save_style_profile(&project.folder, &profile)?;
+        project_files::save_style_profile(&project.folder, &profile, palette.as_ref())?;
         tracing::info!(project_id = %project.id, style_profile_id = %profile.id, "Style Profile saved");
         Ok(profile)
     })();

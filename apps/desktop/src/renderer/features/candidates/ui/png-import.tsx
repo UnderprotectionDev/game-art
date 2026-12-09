@@ -14,6 +14,7 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { PaletteLock } from "../../editor/ui/palette-lock";
 
 type AssetsQueryUtils = CoreQueryUtils["assets"];
 
@@ -28,10 +29,14 @@ function ImportedCandidate({
   assets,
   projectId,
   candidate,
+  editing,
+  styles,
 }: {
   assets: AssetsQueryUtils;
   projectId: string;
   candidate: Candidate;
+  editing: CoreQueryUtils["editing"];
+  styles: CoreQueryUtils["styles"];
 }) {
   // Reopening the same Project must not show cached results before a new core
   // read, so every read below renders only once fetched after mount.
@@ -67,6 +72,12 @@ function ImportedCandidate({
           <dd className="font-mono break-all">{candidate.imagePath}</dd>
         </dl>
       </figcaption>
+      <PaletteLock
+        editing={editing}
+        styles={styles}
+        projectId={projectId}
+        candidate={candidate}
+      />
     </figure>
   );
 }
@@ -75,10 +86,14 @@ export function PngImport({
   assets,
   projectId,
   choosePng,
+  styles,
+  editing,
 }: {
   assets: AssetsQueryUtils;
   projectId: string;
   choosePng: () => Promise<string | null>;
+  styles: CoreQueryUtils["styles"];
+  editing: CoreQueryUtils["editing"];
 }) {
   const queries = useQueryClient();
   const input = { projectId };
@@ -183,6 +198,8 @@ export function PngImport({
                   assets={assets}
                   projectId={projectId}
                   candidate={candidate}
+                  styles={styles}
+                  editing={editing}
                 />
               ))}
             </div>

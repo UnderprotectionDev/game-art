@@ -3,6 +3,8 @@ import path from "node:path";
 
 import {
   codexDiagnosisSchema,
+  paletteLockResultSchema,
+  paletteLockListResultSchema,
   savePaletteResultSchema,
   listPalettesResultSchema,
   codexLoginStatusSchema,
@@ -17,6 +19,7 @@ import {
 } from "@gameartcraft/contracts";
 import type {
   StartJob,
+  ApplyPaletteLockInput,
   SavePaletteInput,
   ListPalettesInput,
   ProjectAssetsInput,
@@ -87,6 +90,9 @@ export const loadCore = (directory: string, logs: string) => {
       "retryGenerationSlot",
       "listGenerationJobs",
       "importPng",
+      "applyPaletteLock",
+      "listPaletteLockResults",
+      "paletteLockPreview",
       "savePalette",
       "listPalettes",
       "listImports",
@@ -124,6 +130,9 @@ export const loadCore = (directory: string, logs: string) => {
     codexLoginStatus,
     cancelCodexLogin,
     importPng,
+    applyPaletteLock,
+    listPaletteLockResults,
+    paletteLockPreview,
     savePalette,
     listPalettes,
     listImports,
@@ -141,6 +150,19 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async applyPaletteLock(input: ApplyPaletteLockInput) {
+      return paletteLockResultSchema.parse(
+        decode(await applyPaletteLock(JSON.stringify(input)))
+      );
+    },
+    async listPaletteLockResults(input: ProjectAssetsInput) {
+      return paletteLockListResultSchema.parse(
+        decode(await listPaletteLockResults(JSON.stringify(input)))
+      );
+    },
+    async paletteLockPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await paletteLockPreview(JSON.stringify(input)));
+    },
     async savePalette(input: SavePaletteInput) {
       return savePaletteResultSchema.parse(
         decode(await savePalette(JSON.stringify(input)))

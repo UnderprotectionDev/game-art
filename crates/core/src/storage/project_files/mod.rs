@@ -5,8 +5,9 @@ pub(crate) use palettes::{list_palettes, save_palette};
 use crate::projects::{GenerationRecordEntry, ProjectError};
 
 pub(crate) use records::{
-    candidate_preview, finish_candidate, import_png, imported_source_preview, list_imports,
-    publish_candidate, recover, recover_candidate, reference_preview, resolve_reference,
+    apply_palette_lock, candidate_preview, finish_candidate, import_png, imported_source_preview,
+    list_imports, list_palette_lock_results, palette_lock_preview, publish_candidate, recover,
+    recover_candidate, reference_preview, resolve_reference,
 };
 use serde::{Deserialize, Serialize};
 use std::{

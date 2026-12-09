@@ -24,7 +24,7 @@ export const savePaletteInputSchema = listPalettesInputSchema.extend({
   name: paletteNameSchema,
   colors: paletteColorsSchema,
 });
-const paletteSchema = z.strictObject({
+export const paletteSchema = z.strictObject({
   id: z.uuid(),
   name: paletteNameSchema,
   colors: paletteColorsSchema,

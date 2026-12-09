@@ -61,6 +61,8 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
           <SavedPalettes styles={orpc.styles} projectId={project.data.id} />
           <PngImport
             assets={orpc.assets}
+            editing={orpc.editing}
+            styles={orpc.styles}
             projectId={project.data.id}
             choosePng={chooseImportPng}
           />

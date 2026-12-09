@@ -1,0 +1,220 @@
+#![cfg(unix)]
+
+use gameartcraft_core::{
+    assets::{self, ProjectAssetsInput},
+    editing::{self, ApplyPaletteLockInput, PaletteLockError},
+    projects::Projects,
+    styles::{self, ListPalettesInput, SavePaletteInput},
+};
+use std::fs;
+use uuid::Uuid;
+
+#[test]
+fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("colors.png");
+    // On-palette, off-palette opaque, off-palette partial alpha, transparent.
+    let original = include_bytes!("fixtures/palette-lock.png");
+    fs::write(&external, original).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Offline").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let colors = [
+        "#000000", "#FF0000", "#00FF00", "#0000FF", "#FFFFFF", "#112233", "#223344", "#334455",
+        "#445566", "#556677", "#667788", "#778899", "#8899AA", "#99AABB", "#AABBCC", "#BBCCDD",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let saved = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            project_id: project.id,
+            name: "Ember 16".into(),
+            colors,
+        },
+    )
+    .unwrap();
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        styles::list_palettes(
+            &projects,
+            ListPalettesInput {
+                project_id: project.id
+            }
+        )
+        .unwrap(),
+        vec![saved.clone()]
+    );
+    let input = ApplyPaletteLockInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        palette_id: Some(saved.id),
+    };
+    let result = editing::apply_palette_lock(&projects, input).unwrap();
+    assert_eq!(result.palette, Some(saved));
+    assert_eq!(result.input_result_id, source.result_id);
+    assert_eq!(result.candidate.source_id, source.source_id);
+    assert_ne!(result.candidate.image_path, source.image_path);
+    let record: serde_json::Value =
+        serde_json::from_slice(&fs::read(folder.join(&result.candidate.record_path)).unwrap())
+            .unwrap();
+    assert_eq!(record["kind"], "local");
+    assert_eq!(record["sourcePath"], serde_json::json!(source.image_path));
+    assert_eq!(record["sourceSha256"], source.sha256);
+    assert_eq!(record["local"]["operation"], "paletteLock");
+    assert_eq!(
+        record["local"]["parameters"]["palette"],
+        serde_json::json!(result.palette)
+    );
+    assert_eq!(
+        record["local"]["parameters"]["inputResultId"],
+        serde_json::json!(source.result_id)
+    );
+    assert_eq!(record["local"]["algorithmVersion"], "1");
+    let decoded = image::open(folder.join(&result.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(
+        decoded.into_raw(),
+        vec![0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 127, 17, 18, 19, 0]
+    );
+    let unlocked = editing::apply_palette_lock(
+        &projects,
+        ApplyPaletteLockInput {
+            palette_id: None,
+            ..input
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(folder.join(&unlocked.candidate.image_path)).unwrap(),
+        original
+    );
+    assert_eq!(fs::read(folder.join(&source.image_path)).unwrap(), original);
+    assert_eq!(fs::read(&external).unwrap(), original);
+    assert_eq!(
+        editing::apply_palette_lock(
+            &projects,
+            ApplyPaletteLockInput {
+                palette_id: Some(Uuid::new_v4()),
+                ..input
+            }
+        ),
+        Err(PaletteLockError::PaletteUnavailable)
+    );
+    assert_eq!(
+        editing::apply_palette_lock(
+            &projects,
+            ApplyPaletteLockInput {
+                project_id: Uuid::new_v4(),
+                ..input
+            }
+        ),
+        Err(PaletteLockError::ProjectRequired)
+    );
+    projects.close();
+    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 3);
+    let results = editing::list_palette_lock_results(&projects, scope).unwrap();
+    let preview = editing::palette_lock_preview(
+        &projects,
+        gameartcraft_core::assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: result.candidate.result_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        image::load_from_memory_with_format(&preview, image::ImageFormat::Png)
+            .unwrap()
+            .into_rgba8()
+            .into_raw(),
+        vec![0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 127, 17, 18, 19, 0]
+    );
+    assert_eq!(results.len(), 2);
+    assert!(results.contains(&result) && results.contains(&unlocked));
+}
+
+#[test]
+fn shared_palette_lock_contract_round_trips() {
+    use gameartcraft_core::{assets::ImportedSourceInput, editing::PaletteLockResult};
+    use serde_json::{Value, json};
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/palette-lock.json"
+    ))
+    .unwrap();
+    for key in ["input", "unlockedInput"] {
+        let input: ApplyPaletteLockInput = serde_json::from_value(fixture[key].clone()).unwrap();
+        assert_eq!(serde_json::to_value(input).unwrap(), fixture[key]);
+    }
+    let list: ProjectAssetsInput = serde_json::from_value(fixture["listInput"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(list).unwrap(), fixture["listInput"]);
+    let preview: ImportedSourceInput =
+        serde_json::from_value(fixture["previewInput"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(preview).unwrap(),
+        fixture["previewInput"]
+    );
+    let result: PaletteLockResult = serde_json::from_value(fixture["result"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(Ok::<_, PaletteLockError>(result.clone())).unwrap(),
+        json!({"Ok":fixture["result"]})
+    );
+    assert_eq!(
+        serde_json::to_value(Ok::<_, PaletteLockError>(vec![result])).unwrap(),
+        json!({"Ok":[fixture["result"]]})
+    );
+    for code in fixture["errors"].as_array().unwrap() {
+        let error: PaletteLockError = serde_json::from_value(code.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(Err::<PaletteLockResult, _>(error)).unwrap(),
+            json!({"Err":code})
+        );
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::test_runner::Config::with_cases(16))]
+    #[test]
+    fn sixteen_bit_png_maps_only_nontransparent_rgb(
+        pixels in proptest::collection::vec(proptest::array::uniform4(proptest::num::u16::ANY), 1..12),
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("art");
+        fs::create_dir(&folder).unwrap();
+        let external = root.path().join("source.png");
+        let mut original = pixels;
+        // Always include alpha = 0 with meaningful hidden RGB, and a partial
+        // alpha value that cannot be represented in 8 bits.
+        original.extend([[17, 18, 19, 0], [60000, 60000, 60000, 1]]);
+        let image = image::ImageBuffer::<image::Rgba<u16>,_>::from_raw(
+            original.len() as u32, 1, original.iter().flatten().copied().collect::<Vec<_>>()
+        ).unwrap();
+        image.save(&external).unwrap();
+        let bytes = fs::read(&external).unwrap();
+        let mut projects = Projects::default();
+        let project = projects.create(&folder, "16 bit").unwrap();
+        let source = assets::import_png(&projects, ProjectAssetsInput { project_id: project.id }, &external).unwrap();
+        let palette = styles::save_palette(&projects, SavePaletteInput {
+            project_id: project.id, name: "Black and white".into(), colors: vec!["#000000".into(), "#FFFFFF".into()],
+        }).unwrap();
+        let result = editing::apply_palette_lock(&projects, ApplyPaletteLockInput {
+            project_id: project.id, result_id: source.result_id, palette_id: Some(palette.id),
+        }).unwrap();
+        let decoded = image::open(folder.join(result.candidate.image_path)).unwrap().into_rgba16();
+        for (pixel, original) in decoded.pixels().zip(original) {
+            proptest::prop_assert_eq!(pixel.0[3], original[3]);
+            if original[3] == 0 {
+                proptest::prop_assert_eq!(pixel.0, original);
+            } else {
+                proptest::prop_assert!(pixel.0[..3] == [0;3] || pixel.0[..3] == [u16::MAX;3]);
+            }
+        }
+        proptest::prop_assert_eq!(fs::read(folder.join(source.image_path)).unwrap(), bytes);
+    }
+}

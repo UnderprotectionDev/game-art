@@ -1,9 +1,11 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
     assets::{Candidate, ImportError},
+    editing::{PaletteLockError, PaletteLockResult, constrain_colors},
     generation::{ResolvedReference, RevisionReference, TargetSize},
     jobs::{AttemptRequest, GenerationAttempt, ObservedInputImage, TerminalOutcome},
     projects::{GenerationRecordEntry, Project, ProjectError},
+    styles::{Palette, validate_palette},
 };
 use image::{DynamicImage, ImageDecoder, Limits, codecs::png::PngDecoder};
 use serde::{Deserialize, Serialize};
@@ -449,12 +451,13 @@ pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, Import
     })?;
     inspect_png(&bytes).map_err(|_| ImportError::InvalidPng)?;
     let result_id = Uuid::new_v4();
-    publish_source(
+    publish_result(
         folder,
         result_id,
         result_id,
         &bytes,
         AfterRename::Keep,
+        None,
         |candidate| {
             Ok(GenerationRecord {
                 schema_version: 1,
@@ -485,6 +488,175 @@ pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, Import
             ImportError::CopyFailed
         }
     })
+}
+
+pub(crate) fn apply_palette_lock(
+    folder: &Path,
+    result_id: Uuid,
+    palette: Option<Palette>,
+) -> Result<PaletteLockResult, PaletteLockError> {
+    let (source, original) =
+        imported_bytes(folder, result_id).map_err(|_| PaletteLockError::ArtifactUnavailable)?;
+    let decoder = verified_candidate_decoder(&source, &original)
+        .map_err(|_| PaletteLockError::ArtifactUnavailable)?;
+    if palette.is_some() {
+        let rgba_bytes =
+            if decoder.color_type().bytes_per_pixel() > decoder.color_type().channel_count() {
+                8
+            } else {
+                4
+            };
+        if u64::from(source.width) * u64::from(source.height) * rgba_bytes > MAX_PNG_OUTPUT_BYTES {
+            return Err(PaletteLockError::WriteFailed);
+        }
+    }
+    let image =
+        DynamicImage::from_decoder(decoder).map_err(|_| PaletteLockError::ArtifactUnavailable)?;
+    let bytes = if let Some(palette) = &palette {
+        let constrained = constrain_colors(image, palette).ok_or(PaletteLockError::WriteFailed)?;
+        let mut encoded = Cursor::new(Vec::new());
+        constrained
+            .write_to(&mut encoded, image::ImageFormat::Png)
+            .map_err(|_| PaletteLockError::WriteFailed)?;
+        let bytes = encoded.into_inner();
+        // Verify the lossless encoded result before publishing the PNG and its
+        // record; the staging file is decoded and hashed again at publication.
+        if bytes.len() as u64 > MAX_PNG_BYTES {
+            return Err(PaletteLockError::WriteFailed);
+        }
+        let decoded = DynamicImage::from_decoder(
+            bounded_png_decoder(&bytes).map_err(|_| PaletteLockError::WriteFailed)?,
+        )
+        .map_err(|_| PaletteLockError::WriteFailed)?;
+        if (decoded.width(), decoded.height()) != (constrained.width(), constrained.height())
+            || decoded.color() != constrained.color()
+            || decoded.as_bytes() != constrained.as_bytes()
+        {
+            return Err(PaletteLockError::WriteFailed);
+        }
+        bytes
+    } else {
+        original
+    };
+    let expected_hash = png_hash(&bytes);
+    let id = Uuid::new_v4();
+    let candidate = publish_result(
+        folder,
+        id,
+        id,
+        &bytes,
+        AfterRename::Keep,
+        Some(source.source_id),
+        |candidate| {
+            if candidate.sha256 != expected_hash {
+                return Err(ProjectError::RecordInvalid);
+            }
+            Ok(GenerationRecord {
+                schema_version: 1,
+                result_id: candidate.result_id,
+                source_id: source.source_id,
+                source_path: source.image_path.clone(),
+                source_sha256: source.sha256.clone(),
+                asset_id: None,
+                revision_id: None,
+                linked_sources: vec![],
+                lineage: vec![source.result_id],
+                image_path: candidate.image_path.clone(),
+                sha256: candidate.sha256.clone(),
+                width: candidate.width,
+                height: candidate.height,
+                has_alpha: candidate.has_alpha,
+                target_size: None,
+                kind: RecordKind::Local,
+                generation: None,
+                local: Some(LocalGeneration {
+                    selection_id: None,
+                    selection_sha256: None,
+                    operation: "paletteLock".into(),
+                    parameters: BTreeMap::from([
+                        ("inputResultId".into(), serde_json::json!(source.result_id)),
+                        ("palette".into(), serde_json::json!(palette)),
+                    ]),
+                    local_seed: None,
+                    algorithm_version: "1".into(),
+                }),
+            })
+        },
+    )
+    .map_err(|_| PaletteLockError::WriteFailed)?;
+    Ok(PaletteLockResult {
+        candidate,
+        input_result_id: source.result_id,
+        palette,
+    })
+}
+
+fn palette_lock_result(record: GenerationRecord) -> Option<PaletteLockResult> {
+    let local = record.local.as_ref()?;
+    if !matches!(record.kind, RecordKind::Local)
+        || local.operation != "paletteLock"
+        || record.asset_id.is_some()
+    {
+        return None;
+    }
+    let input_result_id: Uuid =
+        serde_json::from_value(local.parameters.get("inputResultId")?.clone()).ok()?;
+    let palette: Option<Palette> =
+        serde_json::from_value(local.parameters.get("palette")?.clone()).ok()?;
+    if palette
+        .as_ref()
+        .is_some_and(|p| p.id.is_nil() || validate_palette(&p.name, &p.colors).is_err())
+    {
+        return None;
+    }
+    Some(PaletteLockResult {
+        input_result_id,
+        palette,
+        candidate: Candidate {
+            result_id: record.result_id,
+            source_id: record.source_id,
+            record_path: record.image_path.with_extension("generation.json"),
+            image_path: record.image_path,
+            sha256: record.sha256,
+            width: record.width,
+            height: record.height,
+            has_alpha: record.has_alpha,
+        },
+    })
+}
+
+pub(crate) fn list_palette_lock_results(
+    folder: &Path,
+) -> Result<Vec<PaletteLockResult>, ProjectError> {
+    let mut results = Vec::new();
+    for (path, kind) in record_entries(folder)? {
+        if kind.is_file() {
+            match read_record_metadata(folder, &path) {
+                Ok(record) => results.extend(palette_lock_result(record)),
+                Err(error) => tracing::warn!(%error, "Skipped an unreadable Generation Record"),
+            }
+        }
+    }
+    results.sort_by(|a, b| a.candidate.record_path.cmp(&b.candidate.record_path));
+    Ok(results)
+}
+
+pub(crate) fn palette_lock_preview(
+    folder: &Path,
+    result_id: Uuid,
+) -> Result<Vec<u8>, ProjectError> {
+    let mut matches = list_palette_lock_results(folder)?
+        .into_iter()
+        .filter(|result| result.candidate.result_id == result_id);
+    let candidate = match (matches.next(), matches.next()) {
+        (Some(result), None) => result.candidate,
+        _ => return Err(ProjectError::RecordInvalid),
+    };
+    let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
+        .map_err(record_error)?;
+    encode_preview(image)
 }
 
 fn approved_revision(record: &GenerationRecord) -> Option<RevisionReference> {
@@ -612,12 +784,13 @@ pub(crate) fn publish_candidate(
         return Err(ProjectError::RecordInvalid);
     }
     let bytes = read_bounded(&candidate_path, MAX_PNG_BYTES).map_err(record_error)?;
-    publish_source(
+    publish_result(
         folder,
         request.attempt_id,
         Uuid::new_v4(),
         &bytes,
         AfterRename::Fail,
+        None,
         |candidate| {
             let mut requested_settings = BTreeMap::from([(
                 "candidateCount".into(),
@@ -699,12 +872,13 @@ pub(crate) fn publish_candidate(
     )
 }
 
-fn publish_source(
+fn publish_result(
     folder: &Path,
     directory_id: Uuid,
     result_id: Uuid,
     bytes: &[u8],
     after_rename: AfterRename,
+    original_source: Option<Uuid>,
     record: impl FnOnce(&Candidate) -> Result<GenerationRecord, ProjectError>,
 ) -> Result<Candidate, ProjectError> {
     let assets = folder.join("assets");
@@ -727,15 +901,20 @@ fn publish_source(
     let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
     fs::create_dir(&staging).map_err(|_| ProjectError::WriteFailed)?;
     let result = (|| {
-        let temporary_png = staging.join("source.png");
+        let filename = if original_source.is_some() {
+            "result.png"
+        } else {
+            "source.png"
+        };
+        let temporary_png = staging.join(filename);
         write_new(&temporary_png, bytes)?;
         let (width, height, has_alpha, sha256) = inspect_png(
             &read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?,
         )?;
-        let image_path = relative_directory.join("source.png");
+        let image_path = relative_directory.join(filename);
         let candidate = Candidate {
             result_id,
-            source_id: Uuid::new_v4(),
+            source_id: original_source.unwrap_or_else(Uuid::new_v4),
             record_path: image_path.with_extension("generation.json"),
             image_path,
             sha256,
@@ -744,9 +923,13 @@ fn publish_source(
             has_alpha,
         };
         let record = record(&candidate)?;
+        let record_bytes = serde_json::to_vec_pretty(&record).map_err(record_error)?;
+        if record_bytes.len() as u64 > MAX_JSON_BYTES {
+            return Err(ProjectError::WriteFailed);
+        }
         write_new(
-            &staging.join("source.generation.json"),
-            &serde_json::to_vec_pretty(&record).map_err(record_error)?,
+            &temporary_png.with_extension("generation.json"),
+            &record_bytes,
         )?;
         fs::File::open(&staging)
             .and_then(|file| file.sync_all())

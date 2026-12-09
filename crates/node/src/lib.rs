@@ -566,3 +566,61 @@ pub fn list_palettes(input: String) -> Result<AsyncTask<ListPalettes>> {
         .map_err(|_| Error::from_reason("Invalid palette list input"))?;
     Ok(AsyncTask::new(ListPalettes(input)))
 }
+
+use gameartcraft_core::editing::{
+    self, ApplyPaletteLockInput, PaletteLockError, PaletteLockResult,
+};
+
+pub struct ApplyPaletteLock(ApplyPaletteLockInput);
+impl Task for ApplyPaletteLock {
+    type Output = std::result::Result<PaletteLockResult, PaletteLockError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| editing::apply_palette_lock(projects, self.0))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Palette lock result encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_palette_lock(input: String) -> Result<AsyncTask<ApplyPaletteLock>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid palette lock input"))?;
+    Ok(AsyncTask::new(ApplyPaletteLock(input)))
+}
+pub struct ListPaletteLockResults(ProjectAssetsInput);
+impl Task for ListPaletteLockResults {
+    type Output = std::result::Result<Vec<PaletteLockResult>, PaletteLockError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| editing::list_palette_lock_results(projects, self.0))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Palette lock list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_palette_lock_results(input: String) -> Result<AsyncTask<ListPaletteLockResults>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid palette lock list input"))?;
+    Ok(AsyncTask::new(ListPaletteLockResults(input)))
+}
+pub struct PaletteLockPreview(ImportedSourceInput);
+impl Task for PaletteLockPreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| editing::palette_lock_preview(projects, self.0).ok())
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn palette_lock_preview(input: String) -> Result<AsyncTask<PaletteLockPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid palette lock preview input"))?;
+    Ok(AsyncTask::new(PaletteLockPreview(input)))
+}

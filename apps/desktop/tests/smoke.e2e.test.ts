@@ -65,6 +65,19 @@ test("compiled Electron round trip and worker recovery", async () => {
   );
   try {
     const page = await desktopApp.firstWindow();
+    if (process.env.GAC_BACKGROUND_TEST === "1") {
+      const nativeWindow = await desktopApp.browserWindow(page);
+      expect(
+        await nativeWindow.evaluate((window: BrowserWindow) =>
+          window.isVisible()
+        )
+      ).toBe(false);
+      expect(
+        await nativeWindow.evaluate((window: BrowserWindow) =>
+          window.isFocused()
+        )
+      ).toBe(false);
+    }
     await expect(page.getByText("Application: 0.1.0")).toBeVisible();
     await expect(page.getByText("Core: 0.1.0")).toBeVisible();
     const art = test.info().outputPath("art");
@@ -154,6 +167,19 @@ test("compiled Electron round trip and worker recovery", async () => {
       .setLegacyMode(true)
       .analyze();
     expect(accessibility.violations).toEqual([]);
+    if (process.env.GAC_BACKGROUND_TEST === "1") {
+      const nativeWindow = await desktopApp.browserWindow(page);
+      expect(
+        await nativeWindow.evaluate((window: BrowserWindow) =>
+          window.isVisible()
+        )
+      ).toBe(false);
+      expect(
+        await nativeWindow.evaluate((window: BrowserWindow) =>
+          window.isFocused()
+        )
+      ).toBe(false);
+    }
     expect(
       await page.evaluate(() => ({
         require: typeof globalThis.require,

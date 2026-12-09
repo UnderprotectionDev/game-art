@@ -593,9 +593,18 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await page
       .getByLabel("Profile reference", { exact: true })
       .selectOption(revision);
-    await page
-      .getByRole("button", { name: "Save Style Profile" })
-      .press("Enter");
+    const saveProfile = page.getByRole("button", {
+      name: "Save Style Profile",
+    });
+    // Selecting a Revision starts an asynchronous verification. Keyboard
+    // presses do not auto-wait for an enabled button as clicks do.
+    await expect(saveProfile).toBeEnabled();
+    await saveProfile.press("Enter");
+    await expect(
+      page
+        .getByRole("region", { name: "Style Profile" })
+        .getByText("Alevli", { exact: true })
+    ).toBeVisible();
     await page
       .getByRole("tab", { name: "Generate & Jobs", exact: true })
       .click();

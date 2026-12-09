@@ -6,11 +6,17 @@ import { app, BrowserWindow } from "electron";
 import { installConnection } from "./ipc/connection";
 import { createCoreWorker } from "./workers/core-worker";
 
+// The Playwright runner opts into a hidden, non-activating instance. Normal
+// launches retain the operating system's ordinary window and timer behavior.
+const backgroundTest = process.env.GAC_BACKGROUND_TEST === "1";
+
 const start = async () => {
   const window = new BrowserWindow({
+    show: !backgroundTest,
     width: 1440,
     height: 900,
     webPreferences: {
+      backgroundThrottling: !backgroundTest,
       preload: path.join(app.getAppPath(), "out/preload/index.cjs"),
       sandbox: true,
       contextIsolation: true,
@@ -75,6 +81,11 @@ const start = async () => {
 // Await readiness inside an asynchronous function, not at module top level.
 const run = async () => {
   try {
+    if (backgroundTest && process.platform === "darwin") {
+      // Accessory policy avoids adding a Dock app or activating a regular
+      // desktop window. Unlike prohibited, it still permits a hidden window.
+      app.setActivationPolicy("accessory");
+    }
     await app.whenReady();
     await start();
   } catch (error) {

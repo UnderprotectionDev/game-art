@@ -14,8 +14,10 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/png-import.json";
@@ -24,7 +26,10 @@ import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
 type Assets = ContractRouterClient<typeof contract>["assets"];
 const file = "/Downloads/fern.png";
 const preview = "data:image/png;base64,aW1hZ2U=";
-function setup(initial: Candidate[] = []) {
+function setup(
+  initial: Candidate[] = [],
+  layout?: Pick<ComponentProps<typeof PngImport>, "renderLayout" | "onImported">
+) {
   let candidates = [...initial];
   const choose = vi.fn<() => Promise<string | null>>().mockResolvedValue(file);
   const importPng = vi
@@ -51,6 +56,7 @@ function setup(initial: Candidate[] = []) {
           }
           projectId={examples.input.projectId}
           choosePng={choose}
+          {...layout}
         />
       </QueryClientProvider>
     );
@@ -142,5 +148,37 @@ describe("Import PNG", () => {
     await user.keyboard(" ");
     await screen.findByText("Pending approval");
     expect(screen.getByText(file)).toBeTruthy();
+  });
+
+  it("keeps the primary import action in the supplied toolbar and prioritizes the new Candidate", async () => {
+    const older = {
+      ...examples.candidate,
+      resultId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    };
+    const onImported = vi.fn<() => void>();
+    setup([older], {
+      onImported,
+      renderLayout: (action, candidates) => (
+        <>
+          <header aria-label="Library actions">{action}</header>
+          {candidates}
+        </>
+      ),
+    });
+    const toolbar = screen.getByRole("banner", { name: "Library actions" });
+    await screen.findByText(older.resultId);
+    expect(screen.getAllByRole("button", { name: "Import PNG" })).toHaveLength(
+      1
+    );
+    fireEvent.click(
+      within(toolbar).getByRole("button", { name: "Import PNG" })
+    );
+    await screen.findByText(examples.candidate.resultId);
+    await waitFor(() => {
+      expect(onImported).toHaveBeenCalledOnce();
+    });
+    const cards = screen.getAllByRole("figure");
+    expect(cards[0]?.textContent).toContain(examples.candidate.resultId);
+    expect(cards[1]?.textContent).toContain(older.resultId);
   });
 });

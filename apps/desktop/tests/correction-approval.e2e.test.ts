@@ -302,6 +302,26 @@ test("offline correction keeps the earlier Revision active until approval succee
         .getByRole("article", { name: revisionLabel, exact: true })
         .getByText("Previous Revision")
     ).toBeVisible();
+    // Even with long Candidate and Revision lists, the next import must be
+    // reachable without searching below the existing Asset history.
+    const importAction = page.getByRole("button", { name: "Import PNG" });
+    const sections = page.getByRole("navigation", { name: "Library sections" });
+    await expect(importAction).toBeInViewport();
+    await sections.getByRole("link", { name: "Revisions" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Approved revisions" })
+    ).toBeInViewport();
+    await expect(importAction).toBeInViewport();
+    await sections.getByRole("link", { name: "Candidates" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Imported candidates" })
+    ).toBeInViewport();
+    await expect(importAction).toBeInViewport();
+    await sections.getByRole("link", { name: "Inspect PNG" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Export file inspection" })
+    ).toBeInViewport();
+    await expect(importAction).toBeInViewport();
   } finally {
     await app.close();
   }

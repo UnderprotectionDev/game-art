@@ -26,6 +26,8 @@ Proje kapsamlı galeri, Approved Assets / Candidates ayrı segment önerisi, Job
 
 Boş Project → Import / Generate (AI uygunluğuna göre); filtre sonucu yok → temizle, proje boşmuş gibi gösterme. Loading / katalog rebuild / invalid record / missing media ayrımı. Katalog dosyalardan yeniden kurulabilir; geçici indeks kaybı dosya silindi demek değil. Offline açık, AI uyarısı yalnız AI eyleminde. Çok asset, uzun ad, HD thumbnail, dar pencere ve klavye kart gezinimi test çizimi.
 
+Mevcut yerel düzenleme yüzeyindeki erişim düzeltmesi: Library üst alanında Import PNG birincil eylemi ve Candidates / Revisions / Inspect PNG bölüm bağlantıları bulunur. Candidates ilk bölümdür; aktif Revision'lar önce, önceki Revision'lar kompakt tarihçe olarak gösterilir. Bu düzenleme henüz katalog, arama veya 08.1 galeri kabulünün yerine geçmez.
+
 ### Durumlar
 
 - Dolu/boş, candidate/approved, filtre/no results, loading/rebuild/media error; offline aynı.

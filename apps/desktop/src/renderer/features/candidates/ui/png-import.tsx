@@ -12,6 +12,7 @@ import {
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { UploadIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -26,6 +27,21 @@ function errorMessage(error: unknown, fallback: string) {
     error instanceof ORPCError ? error.code : undefined
   );
   return code.success ? importErrors[code.data].message : fallback;
+}
+
+function prioritizeLatest(
+  candidates: Candidate[],
+  latestId: string | undefined
+) {
+  // The latest successful import is a derived presentation order, not a
+  // second copy of the persisted Candidate list.
+  if (latestId === undefined) {
+    return candidates;
+  }
+  return [
+    ...candidates.filter((candidate) => candidate.resultId === latestId),
+    ...candidates.filter((candidate) => candidate.resultId !== latestId),
+  ];
 }
 
 function ImportedCandidate({
@@ -94,6 +110,8 @@ export function PngImport({
   renderCandidateTools,
   renderCandidateApproval,
   approvedCandidateIds,
+  onImported,
+  renderLayout,
 }: {
   assets: AssetsQueryUtils;
   projectId: string;
@@ -101,7 +119,9 @@ export function PngImport({
   renderCandidateTools?: (candidate: Candidate) => ReactNode;
   renderCandidateApproval?: (candidate: Candidate, png: string) => ReactNode;
   approvedCandidateIds?: ReadonlySet<string>;
-}) {
+  onImported?: () => void;
+  renderLayout?: (action: ReactNode, candidates: ReactNode) => ReactNode;
+}): ReactNode {
   const queries = useQueryClient();
   const input = { projectId };
   const list = assets.listImports.queryOptions({
@@ -115,6 +135,7 @@ export function PngImport({
       networkMode: "always",
       onSuccess: async () => {
         await queries.invalidateQueries({ queryKey: list.queryKey });
+        onImported?.();
       },
     })
   );
@@ -128,7 +149,23 @@ export function PngImport({
     },
   });
   const pending = chooser.isPending || importPng.isPending;
-  return (
+  const orderedCandidates = prioritizeLatest(
+    imports.data ?? [],
+    importPng.data?.resultId
+  );
+  const action = (
+    <Button
+      disabled={pending}
+      onClick={() => {
+        importPng.reset();
+        chooser.mutate();
+      }}
+    >
+      <UploadIcon aria-hidden="true" />
+      Import PNG
+    </Button>
+  );
+  const content = (
     <Card>
       <CardHeader>
         <CardTitle>
@@ -140,17 +177,7 @@ export function PngImport({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div>
-          <Button
-            disabled={pending}
-            onClick={() => {
-              importPng.reset();
-              chooser.mutate();
-            }}
-          >
-            Import PNG
-          </Button>
-        </div>
+        {!renderLayout && <div>{action}</div>}
         {importPng.isSuccess && typeof chooser.data === "string" && (
           <div className="text-caption min-w-0">
             <p>External file</p>
@@ -201,7 +228,7 @@ export function PngImport({
           imports.isSuccess &&
           imports.data.length > 0 && (
             <div className="grid gap-3 xl:grid-cols-2">
-              {imports.data.map((candidate) => (
+              {orderedCandidates.map((candidate) => (
                 <ImportedCandidate
                   key={candidate.resultId}
                   assets={assets}
@@ -221,4 +248,5 @@ export function PngImport({
       </CardContent>
     </Card>
   );
+  return renderLayout ? renderLayout(action, content) : content;
 }

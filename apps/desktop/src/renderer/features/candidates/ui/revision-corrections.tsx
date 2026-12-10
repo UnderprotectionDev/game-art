@@ -163,9 +163,17 @@ export function RevisionCorrections({
       Required<Pick<Entry, "approvedRevision" | "revisionResult">> =>
       entry.approvedRevision !== undefined && entry.revisionResult !== undefined
   );
-  if (revisions.length === 0) {
-    return null;
-  }
+  const active = revisions.filter((entry) => entry.activeRevision === true);
+  const previous = revisions.filter((entry) => entry.activeRevision !== true);
+  const renderRevision = (entry: (typeof revisions)[number]) => (
+    <RevisionCorrection
+      key={entry.resultId}
+      orpc={orpc}
+      project={project}
+      entry={entry}
+      approvedCandidateIds={approvedCandidateIds}
+    />
+  );
   return (
     <Card>
       <CardHeader>
@@ -174,15 +182,22 @@ export function RevisionCorrections({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        {revisions.map((entry) => (
-          <RevisionCorrection
-            key={entry.resultId}
-            orpc={orpc}
-            project={project}
-            entry={entry}
-            approvedCandidateIds={approvedCandidateIds}
-          />
-        ))}
+        {revisions.length === 0 && (
+          <p className="text-caption text-workbench-muted-text">
+            No approved revisions yet. Import or generate a Candidate to start.
+          </p>
+        )}
+        {active.map(renderRevision)}
+        {previous.length > 0 && (
+          <section aria-label="Previous revisions" className="space-y-2">
+            <h3 className="text-label text-workbench-muted-text font-semibold">
+              Revision history · {previous.length}
+            </h3>
+            <div className="grid gap-3 md:grid-cols-2">
+              {previous.map(renderRevision)}
+            </div>
+          </section>
+        )}
       </CardContent>
     </Card>
   );

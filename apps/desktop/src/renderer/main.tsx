@@ -1,5 +1,5 @@
 import type { Candidate } from "@gameartcraft/contracts";
-import { Button } from "@gameartcraft/ui/components/button";
+import { Button, buttonVariants } from "@gameartcraft/ui/components/button";
 import { Card, CardContent } from "@gameartcraft/ui/components/card";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
 import {
@@ -156,22 +156,73 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
               title="Library"
               description="Import PNGs and review your local candidates. No AI connection required."
             />
-            <ExportInspection
-              exports={orpc.exports}
-              projectId={openProject.id}
-              choosePng={chooseExportPng}
-            />
-            <RevisionCorrections
-              orpc={orpc}
-              project={openProject}
-              approvedCandidateIds={approvedCandidateIds}
-            />
             <PngImport
               assets={orpc.assets}
               projectId={openProject.id}
               choosePng={chooseImportPng}
               renderCandidateApproval={renderSavedApproval}
               approvedCandidateIds={approvedCandidateIds}
+              onImported={() => {
+                document.querySelector("#library-candidates")?.scrollIntoView({
+                  block: "start",
+                });
+              }}
+              renderLayout={(action, candidates) => (
+                <>
+                  <div className="border-workbench-divider bg-workbench-background sticky top-14 z-10 flex flex-wrap items-center justify-between gap-2 border-b py-2">
+                    {action}
+                    <nav
+                      aria-label="Library sections"
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <a
+                        href="#library-candidates"
+                        className={buttonVariants({
+                          variant: "secondary",
+                          size: "compact",
+                        })}
+                      >
+                        Candidates
+                      </a>
+                      <a
+                        href="#library-revisions"
+                        className={buttonVariants({
+                          variant: "secondary",
+                          size: "compact",
+                        })}
+                      >
+                        Revisions
+                      </a>
+                      <a
+                        href="#library-inspection"
+                        className={buttonVariants({
+                          variant: "secondary",
+                          size: "compact",
+                        })}
+                      >
+                        Inspect PNG
+                      </a>
+                    </nav>
+                  </div>
+                  <div id="library-candidates" className="scroll-mt-40">
+                    {candidates}
+                  </div>
+                  <div id="library-revisions" className="scroll-mt-40">
+                    <RevisionCorrections
+                      orpc={orpc}
+                      project={openProject}
+                      approvedCandidateIds={approvedCandidateIds}
+                    />
+                  </div>
+                  <div id="library-inspection" className="scroll-mt-40">
+                    <ExportInspection
+                      exports={orpc.exports}
+                      projectId={openProject.id}
+                      choosePng={chooseExportPng}
+                    />
+                  </div>
+                </>
+              )}
               renderCandidateTools={(candidate) => (
                 <>
                   <PixelGridEditor

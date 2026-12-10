@@ -17,6 +17,7 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Viewer](06-i
 - [x] `08.1 · Library · Approved gallery · 1440`
 - [x] `08.1 · Library · Pending candidates · 1440`
 - [x] `08.1 · Library · Search tags filtered · 1440`
+- [x] `08.1 · Library · List and Asset inspector · 1440`
 - [x] `08.1 · Library · Narrow list and keyboard focus · 1100`
 - [x] `08.1 · Library · Empty project · 1440`
 - [x] `08.1 · Library · No search results · 1440`
@@ -24,7 +25,7 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Viewer](06-i
 - [x] `08.1 · Library · Rebuilding catalog offline · 1440`
 - [x] `08.1 · Library · Missing media in gallery · 1440`
 
-**Paper yerleşimi:** 00 Library shell ve 320 px Asset inspector korunur; All assets / Candidates ayrı Library görünümleridir. Shelves ve List aynı katalog görünümünün sunumlarıdır. 1100 px List varyantında inspector kapanır; seçili satırda görünür klavye odağı, ↑/↓ gezinme ve Enter ile detay erişimi çizilir. Detaydan dönüşte filtre ve seçim korunur.
+**Paper yerleşimi:** 00 Library shell ve 320 px Asset inspector korunur; All assets / Candidates ayrı Library görünümleridir. Shelves ve List aynı katalog görünümünün sunumlarıdır. 1440 px List görünümünde seçili Asset inspector ile birlikte; 1100 px List varyantında inspector kapalı çizilir. Seçili satırda görünür klavye odağı, ↑/↓ gezinme ve Enter ile detay erişimi korunur. Detaydan dönüşte filtre ve seçim korunur.
 
 ### İçerik ve eylemler
 
@@ -46,12 +47,15 @@ Boş Project → Import / Generate (AI uygunluğuna göre); filtre sonucu yok �
 - [x] `08.2 · Asset · Previous R1 · 1440`
 - [x] `08.2 · Asset · Compare last exported · 1440`
 - [x] `08.2 · Candidate · Imported unapproved · 1440`
+- [x] `08.2 · Asset · HD Forest guardian · 1440`
 - [x] `08.2 · Asset · Edit tags · 1440`
 - [x] `08.2 · Asset · Tag save failed · 1440`
 - [x] `08.2 · Asset · Missing media · 1440`
 - [x] `08.2 · Asset · Offline AI action unavailable · 1440`
 
 **Paper yerleşimi:** 06.1 viewer ve kimlik satırı, Preview / Record seçimi, Revision dock ve True size kartı kullanılır. Last exported karşılaştırması E-01'e bağlı R1 ile R2'yi aynı zoom'da gösterir; 32×32 ve 64×64 farklı gerçek ölçüler olduğundan doğrudan değişen piksel sayısı gösterilmez. Export eylemi görüntülenen onaylı Revision'a bağlıdır. Tag popover'da Enter ekler, Save kaydeder, Escape/Cancel kapatır; kayıt hatası taslağı korur.
+
+HD aynı viewer ve Revision inspector'ını kullanır. A-06/R1 kaynak, hedef ve gerçek ölçüsü 1536×1024 olan örnekte 50% önizleme ve 1:1 center crop ayrıdır; pixel-art grid, Palette Lock ve değişen piksel lensi varsayılan olarak gösterilmez.
 
 ### İçerik ve eylemler
 
@@ -71,11 +75,12 @@ Candidate detail: Candidate ID, Source, varsa amaç/parent, hazırlanan preview;
 
 - [x] `08.3 · Record · AI generated asset and reference · 1440`
 - [x] `08.3 · Record · Candidate verified turn incomplete · 1440`
-- [x] `08.3 · Record · Local import or variant · 1440`
+- [x] `08.3 · Record · Local import · 1440`
+- [x] `08.3 · Record · Local color variant · 1440`
 - [x] `08.3 · Record · Unknown settings · 1440`
 - [x] `08.3 · Record · Invalid record · 1440`
 
-**Paper yerleşimi:** Aynı detayın Record sekmesi; tıklanabilir adım kartları, Asked / Sent / Verified tablosu, kimlik/dosya satırı, Related bağlantıları ve teknik kanıt inspector'ı. Yerel import varyantında AI alanları yoktur. Bilinmeyen ayar ile bozuk kayıt ayrı örneklenir; gerçek görüntü erişilebildiği sürece korunur.
+**Paper yerleşimi:** Aynı detayın Record sekmesi; tıklanabilir adım kartları, Asked / Sent / Verified tablosu, kimlik/dosya satırı, Related bağlantıları ve teknik kanıt inspector'ı. Yerel import ve renk varyantında AI alanları yoktur. Renk varyantı SRC-031 → A-03/R1 → C-108 → A-04/R1 zincirini, üç açık renk eşlemesini, seçim kapsamını, algoritma sürümünü, maske/source/output hash'lerini ve seed kullanılmayan örneği gösterir. Bilinmeyen ayar ile bozuk kayıt ayrı örneklenir; gerçek görüntü erişilebildiği sürece korunur.
 
 ### İçerik ve eylemler
 

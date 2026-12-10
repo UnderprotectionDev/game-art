@@ -1,6 +1,7 @@
 use super::Candidate;
 use crate::{
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
+    generation::RevisionReference,
     jobs::Preparation,
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -24,6 +25,8 @@ pub struct ApprovalInput {
     pub expected_sha256: String,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub prepared: Option<PreparedApproval>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correction_parent: Option<RevisionReference>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -48,6 +51,8 @@ pub enum ApprovalError {
     PreparationRequired,
     #[error("The Candidate has already been approved")]
     AlreadyApproved,
+    #[error("The correction must belong to the active parent Revision")]
+    CorrectionParentInvalid,
     #[error("Could not save the approved Revision")]
     WriteFailed,
 }
@@ -150,7 +155,24 @@ impl ApprovalOperation {
         if preview.is_none() && selected.is_generated_pixel_art() {
             return Err(ApprovalError::PreparationRequired);
         }
-        let content = project_files::prepare_approval_content(folder, selected, preview)?;
+        let parent = self.input.correction_parent;
+        let local_parent = selected
+            .local_correction_parent(folder)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+        if local_parent.is_some() && local_parent != parent
+            || local_parent.is_none()
+                && parent
+                    .as_ref()
+                    .is_some_and(|parent| !selected.references_revision(parent))
+        {
+            return Err(ApprovalError::CorrectionParentInvalid);
+        }
+        if let Some(parent) = &parent {
+            project_files::verify_correction_parent(folder, parent)
+                .map_err(|_| ApprovalError::CorrectionParentInvalid)?;
+        }
+        let content =
+            project_files::prepare_approval_content(folder, selected, preview, parent.clone())?;
         // Repeated confirmation or a lost response returns the previous
         // identity only for the same exact reviewed content and recipe.
         if let Some(existing) = project_files::existing_approval(folder, &content)
@@ -165,7 +187,20 @@ impl ApprovalOperation {
         if self.project.cancellation.is_cancelled() {
             return Err(ApprovalError::ProjectRequired);
         }
-        project_files::publish_approved_revision(folder, content, Uuid::new_v4(), Uuid::new_v4())
+        let asset_id = if let Some(parent) = parent {
+            let entries = project_files::approved_entries(folder)
+                .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+            if !entries.iter().any(|entry| {
+                entry.active_revision == Some(true)
+                    && entry.approved_revision.as_ref() == Some(&parent)
+            }) {
+                return Err(ApprovalError::CorrectionParentInvalid);
+            }
+            parent.asset_id
+        } else {
+            Uuid::new_v4()
+        };
+        project_files::publish_approved_revision(folder, content, asset_id, Uuid::new_v4())
             .map_err(|_| ApprovalError::WriteFailed)
     }
 }

@@ -57,6 +57,7 @@ interface Props {
   projectId: string;
   candidate: Candidate;
   initialTarget?: ApplyPixelGridInput["targetSize"];
+  openLabel?: string;
   reviewed?: { request: ApplyPixelGridInput; preview: GridPreview };
   renderApproval?: (candidate: Candidate, png: string) => ReactNode;
   approvedCandidateIds?: ReadonlySet<string>;
@@ -577,7 +578,9 @@ function OpenGridEditor(props: Props) {
 export function PixelGridEditor(props: Props) {
   const store = useCreateStore({ open: false });
   const open = useSelector(store, (state) => state.open);
-  const openLabel = props.reviewed ? "Open in Editor" : "Correct pixel grid";
+  const openLabel =
+    props.openLabel ??
+    (props.reviewed ? "Open in Editor" : "Correct pixel grid");
   return (
     <section
       aria-label="Pixel grid"

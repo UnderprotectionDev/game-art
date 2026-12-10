@@ -48,6 +48,7 @@ fn selected_prepared_candidate_becomes_one_immutable_revision() {
         project_id: project.id,
         result_id: candidate.result_id,
         expected_sha256: candidate.sha256.clone(),
+        correction_parent: None,
         prepared: Some(PreparedApproval {
             request,
             metadata: preview.metadata,
@@ -128,6 +129,7 @@ fn invalid_or_stale_candidates_and_failed_publication_do_not_approve_anything() 
         project_id: project.id,
         result_id: candidate.result_id,
         expected_sha256: candidate.sha256.clone(),
+        correction_parent: None,
         prepared: Some(PreparedApproval {
             request,
             metadata: preview.metadata,
@@ -203,6 +205,7 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
             project_id: project.id,
             result_id: grid.result_id,
             expected_sha256: grid.sha256.clone(),
+            correction_parent: None,
             prepared: None,
         },
     )
@@ -238,4 +241,160 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
             .count(),
         1
     );
+}
+
+#[test]
+fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
+    use gameartcraft_core::assets::ApprovalError;
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("knight.png");
+    let original = include_bytes!("fixtures/pixel-grid-soft.png");
+    fs::write(&external, original).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Knight").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let request = ApplyPixelGridInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let initial = editing::preview_pixel_grid(&projects, request).unwrap();
+    let first = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            expected_sha256: source.sha256.clone(),
+            prepared: Some(PreparedApproval {
+                request,
+                metadata: initial.metadata,
+            }),
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    let first_bytes = fs::read(folder.join(&first.revision.image_path)).unwrap();
+    let first_record = fs::read(folder.join(&first.revision.record_path)).unwrap();
+    let active = |projects: &Projects| {
+        projects
+            .current_snapshot()
+            .unwrap()
+            .generation_records
+            .into_iter()
+            .filter(|entry| entry.active_revision == Some(true))
+            .map(|entry| entry.approved_revision.unwrap())
+            .collect::<Vec<_>>()
+    };
+    let parent = active(&projects).pop().unwrap();
+    let correction = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            result_id: first.revision.result_id,
+            target_size: TargetSize {
+                width: 64,
+                height: 64,
+            },
+            manual_grid: Some(editing::PixelGrid {
+                pitch_x: 4.0,
+                pitch_y: 4.0,
+                phase_x: 0.0,
+                phase_y: 0.0,
+            }),
+            ..request
+        },
+    )
+    .unwrap()
+    .candidate;
+    assert_eq!(active(&projects), vec![parent.clone()]);
+    let input = ApprovalInput {
+        project_id: project.id,
+        result_id: correction.result_id,
+        expected_sha256: correction.sha256.clone(),
+        prepared: None,
+        correction_parent: Some(parent.clone()),
+    };
+    let mut without_parent = input.clone();
+    without_parent.correction_parent = None;
+    assert_eq!(
+        assets::approve(&projects, without_parent),
+        Err(ApprovalError::CorrectionParentInvalid)
+    );
+    let permissions = fs::metadata(&folder).unwrap().permissions();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+    let failed = assets::approve(&projects, input.clone());
+    fs::set_permissions(&folder, permissions).unwrap();
+    assert_eq!(failed, Err(ApprovalError::WriteFailed));
+    assert_eq!(active(&projects), vec![parent.clone()]);
+    let other_correction = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            result_id: first.revision.result_id,
+            target_size: TargetSize {
+                width: 16,
+                height: 16,
+            },
+            ..request
+        },
+    )
+    .unwrap()
+    .candidate;
+    let second = assets::approve(&projects, input.clone()).unwrap();
+    let stale = ApprovalInput {
+        result_id: other_correction.result_id,
+        expected_sha256: other_correction.sha256,
+        ..input.clone()
+    };
+    assert_eq!(
+        assets::approve(&projects, stale),
+        Err(ApprovalError::CorrectionParentInvalid)
+    );
+    assert_eq!(second.asset_id, first.asset_id);
+    assert_ne!(second.revision_id, first.revision_id);
+    assert_eq!(assets::approve(&projects, input).unwrap(), second);
+    let bytes = fs::read(folder.join(&second.revision.image_path)).unwrap();
+    let rgba = image::load_from_memory(&bytes).unwrap().into_rgba8();
+    assert_eq!(rgba.dimensions(), (64, 64));
+    assert_eq!(
+        rgba,
+        image::open(folder.join(&correction.image_path))
+            .unwrap()
+            .into_rgba8()
+    );
+    assert_eq!(fs::read(folder.join(&source.image_path)).unwrap(), original);
+    assert_eq!(
+        fs::read(folder.join(&first.revision.image_path)).unwrap(),
+        first_bytes
+    );
+    assert_eq!(
+        fs::read(folder.join(&first.revision.record_path)).unwrap(),
+        first_record
+    );
+    assert_eq!(
+        projects
+            .reference_preview(project.id, first.revision_id)
+            .unwrap(),
+        first_bytes
+    );
+    assert_eq!(active(&projects)[0].revision_id, second.revision_id);
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(active(&projects).len(), 1);
+    assert_eq!(active(&projects)[0].revision_id, second.revision_id);
 }

@@ -60,6 +60,71 @@ function ApprovalStatus({
   );
 }
 
+interface CorrectionParent {
+  identity: NonNullable<
+    Project["generationRecords"][number]["approvedRevision"]
+  >;
+  png: string;
+}
+
+function ApprovalPreview({
+  image,
+  correctionParent,
+}: {
+  image?: string;
+  correctionParent?: CorrectionParent;
+}) {
+  return (
+    <div className={correctionParent ? "grid gap-3 sm:grid-cols-2" : undefined}>
+      {correctionParent && (
+        <div className="space-y-1">
+          <p>Previous approved Revision</p>
+          <PreviewWell
+            src={correctionParent.png}
+            alt="Previous approved Revision"
+          />
+          <p className="font-mono break-all">
+            Asset {correctionParent.identity.assetId}
+          </p>
+          <p className="font-mono break-all">
+            Parent Revision {correctionParent.identity.revisionId}
+          </p>
+        </div>
+      )}
+      {image !== undefined && (
+        <PreviewWell src={image} alt="Candidate to approve" />
+      )}
+    </div>
+  );
+}
+
+function approvalRequest(
+  projectId: string,
+  candidate: Candidate,
+  selection?: PreparedSelection,
+  correctionParent?: CorrectionParent
+): ApprovalInput {
+  const preview = selection?.preview;
+  const input: ApprovalInput = {
+    projectId,
+    resultId: candidate.resultId,
+    expectedSha256: candidate.sha256,
+    prepared: null,
+    ...(correctionParent
+      ? { correctionParent: correctionParent.identity }
+      : {}),
+  };
+  if (selection && preview) {
+    const {
+      sourcePng: _sourcePng,
+      targetPng: _targetPng,
+      ...metadata
+    } = preview;
+    input.prepared = { request: selection.request, metadata };
+  }
+  return input;
+}
+
 export function CandidateApproval({
   assets,
   projects,
@@ -69,6 +134,7 @@ export function CandidateApproval({
   png,
   incompleteTurn = false,
   approvedRevision,
+  correctionParent,
 }: {
   assets: Pick<CoreQueryUtils["assets"], "approve">;
   projects: Pick<CoreQueryUtils["projects"], "current">;
@@ -77,6 +143,7 @@ export function CandidateApproval({
   selection?: PreparedSelection;
   png?: string;
   incompleteTurn?: boolean;
+  correctionParent?: CorrectionParent;
   approvedRevision?: Project["generationRecords"][number]["approvedRevision"];
 }) {
   const queries = useQueryClient();
@@ -92,20 +159,12 @@ export function CandidateApproval({
     })
   );
   const preview = selection?.preview;
-  const input: ApprovalInput = {
+  const input = approvalRequest(
     projectId,
-    resultId: candidate.resultId,
-    expectedSha256: candidate.sha256,
-    prepared: null,
-  };
-  if (selection && preview) {
-    const {
-      sourcePng: _sourcePng,
-      targetPng: _targetPng,
-      ...metadata
-    } = preview;
-    input.prepared = { request: selection.request, metadata };
-  }
+    candidate,
+    selection,
+    correctionParent
+  );
   const saved = approve.data
     ? {
         assetId: approve.data.assetId,
@@ -115,6 +174,9 @@ export function CandidateApproval({
     : approvedRevision;
   const target = preview?.settings.targetSize ?? candidate;
   const image = preview?.targetPng ?? png;
+  const action = correctionParent
+    ? "Approve new Revision"
+    : "Approve new Asset";
   return (
     <Dialog
       onOpenChange={(_open, event) => {
@@ -136,15 +198,14 @@ export function CandidateApproval({
       </DialogTrigger>
       <DialogContent showCloseButton={!approve.isPending}>
         <DialogHeader>
-          <DialogTitle>Approve new Asset</DialogTitle>
+          <DialogTitle>{action}</DialogTitle>
           <DialogDescription>
-            Save this Candidate as a new Asset and its first Revision. The
-            original Source and other Candidates remain unchanged.
+            {correctionParent
+              ? "Save this correction as the active Revision of the same Asset. The previous Revision and Source remain unchanged."
+              : "Save this Candidate as a new Asset and its first Revision. The original Source and other Candidates remain unchanged."}
           </DialogDescription>
         </DialogHeader>
-        {image !== undefined && (
-          <PreviewWell src={image} alt="Candidate to approve" />
-        )}
+        <ApprovalPreview image={image} correctionParent={correctionParent} />
         <p>
           {target.width} × {target.height} px
         </p>
@@ -180,7 +241,7 @@ export function CandidateApproval({
                 approve.mutate(input);
               }}
             >
-              {approve.isError ? "Retry approval" : "Approve new Asset"}
+              {approve.isError ? "Retry approval" : action}
             </Button>
           )}
         </DialogFooter>

@@ -1,0 +1,139 @@
+{
+  "input": {
+    "projectId": "11111111-1111-4111-8111-111111111111",
+    "resultId": "33333333-3333-4333-8333-333333333333",
+    "expectedSha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+    "prepared": {
+      "request": {
+        "projectId": "11111111-1111-4111-8111-111111111111",
+        "resultId": "33333333-3333-4333-8333-333333333333",
+        "targetSize": {
+          "width": 32,
+          "height": 32
+        },
+        "manualGrid": null,
+        "fit": "pad",
+        "paletteId": null,
+        "alphaThreshold": null
+      },
+      "metadata": {
+        "inputCandidate": {
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "imagePath": "assets/33333333-3333-4333-8333-333333333333/source.png",
+          "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+          "width": 2,
+          "height": 2,
+          "hasAlpha": true,
+          "resultId": "33333333-3333-4333-8333-333333333333",
+          "recordPath": "assets/33333333-3333-4333-8333-333333333333/source.generation.json"
+        },
+        "source": {
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "imagePath": "assets/33333333-3333-4333-8333-333333333333/source.png",
+          "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+          "width": 2,
+          "height": 2,
+          "hasAlpha": true
+        },
+        "settings": {
+          "inputResultId": "33333333-3333-4333-8333-333333333333",
+          "targetSize": {
+            "width": 32,
+            "height": 32
+          },
+          "manualGrid": null,
+          "detectedGrid": null,
+          "fit": "pad",
+          "silhouetteCropped": false,
+          "palette": null,
+          "alphaThreshold": null
+        },
+        "targetSha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+        "hasTransparency": true,
+        "gridDetectionSkipped": false
+      }
+    },
+    "correctionParent": {
+      "assetId": "baaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+      "revisionId": "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+      "sourceId": "22222222-2222-4222-8222-222222222222",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "approval": {
+    "assetId": "baaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+    "revisionId": "caaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+    "candidateResultId": "33333333-3333-4333-8333-333333333333",
+    "revision": {
+      "resultId": "d1c4af30-2222-4444-aaaa-222222222222",
+      "sourceId": "22222222-2222-4222-8222-222222222222",
+      "imagePath": "assets/grid/result.png",
+      "recordPath": "assets/grid/result.generation.json",
+      "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+      "width": 32,
+      "height": 32,
+      "hasAlpha": true
+    }
+  },
+  "errors": ["CORRECTION_PARENT_INVALID"],
+  "project": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "name": "Knight",
+    "folder": "/project",
+    "generationRecords": [
+      {
+        "resultId": "11111111-2222-4333-8444-555555555555",
+        "sourceId": "22222222-2222-4222-8222-222222222222",
+        "imagePath": "assets/previous/result.png",
+        "recordPath": "assets/previous/result.generation.json",
+        "approvedRevision": {
+          "assetId": "baaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+          "revisionId": "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "activeRevision": false,
+        "revisionResult": {
+          "resultId": "11111111-2222-4333-8444-555555555555",
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "imagePath": "assets/previous/result.png",
+          "recordPath": "assets/previous/result.generation.json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "width": 32,
+          "height": 32,
+          "hasAlpha": true
+        }
+      },
+      {
+        "resultId": "d1c4af30-2222-4444-aaaa-222222222222",
+        "sourceId": "22222222-2222-4222-8222-222222222222",
+        "imagePath": "assets/grid/result.png",
+        "recordPath": "assets/grid/result.generation.json",
+        "approvedRevision": {
+          "assetId": "baaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+          "revisionId": "caaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03"
+        },
+        "activeRevision": true,
+        "revisionResult": {
+          "resultId": "d1c4af30-2222-4444-aaaa-222222222222",
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "imagePath": "assets/grid/result.png",
+          "recordPath": "assets/grid/result.generation.json",
+          "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+          "width": 32,
+          "height": 32,
+          "hasAlpha": true
+        },
+        "correctionParent": {
+          "assetId": "baaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+          "revisionId": "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "approvedCandidateResultId": "33333333-3333-4333-8333-333333333333"
+      }
+    ]
+  }
+}

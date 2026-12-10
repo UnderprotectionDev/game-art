@@ -17,7 +17,7 @@ pub(crate) use records::{
     publish_grid_result, publish_local_result, publish_prepared_candidate, publish_scaled_result,
     read_corrected_candidate, read_palette_lock_result, read_png_pixels, read_provider_artifact,
     recover, recover_candidate, reference_preview, resolve_reference, scale_result_preview,
-    validate_effective_input, verified_candidate_decoder,
+    validate_effective_input, verified_candidate_decoder, verify_correction_parent,
 };
 use serde::{Deserialize, Serialize};
 use std::{

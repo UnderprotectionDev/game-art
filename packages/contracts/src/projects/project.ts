@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { candidateSchema } from "../assets/candidate";
+
 export const createProjectInputSchema = z.strictObject({
   name: z.string().trim().min(1),
 });
@@ -17,6 +19,9 @@ const generationRecordEntrySchema = z.strictObject({
   recordPath: z.string().min(1),
   approvedRevision: approvedRevisionSchema.optional(),
   approvedCandidateResultId: z.uuid().optional(),
+  correctionParent: approvedRevisionSchema.optional(),
+  activeRevision: z.boolean().optional(),
+  revisionResult: candidateSchema.optional(),
 });
 export const projectSchema = z.strictObject({
   id: z.uuid(),

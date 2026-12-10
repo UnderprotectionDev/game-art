@@ -5,11 +5,13 @@ import {
   applyPixelGridInputSchema,
   gridPreviewMetadataSchema,
 } from "../editing/pixel-grid";
+import { approvedRevisionSchema } from "../projects/project";
 import { candidateSchema } from "./candidate";
 import { importedSourceInputSchema } from "./import-png";
 
 export const approvalInputSchema = importedSourceInputSchema.extend({
   expectedSha256: candidateSchema.shape.sha256,
+  correctionParent: approvedRevisionSchema.optional(),
   prepared: z
     .strictObject({
       request: applyPixelGridInputSchema,
@@ -31,6 +33,7 @@ export const approvalErrorSchema = z.enum([
   "STALE_PREVIEW",
   "PREPARATION_REQUIRED",
   "ALREADY_APPROVED",
+  "CORRECTION_PARENT_INVALID",
   "WRITE_FAILED",
 ]);
 
@@ -49,6 +52,10 @@ export const approvalErrors = {
   ALREADY_APPROVED: {
     message:
       "This Candidate has already been approved with different prepared pixels.",
+  },
+  CORRECTION_PARENT_INVALID: {
+    message:
+      "This correction does not belong to the active Revision. Open the active Revision and try again.",
   },
   WRITE_FAILED: {
     message:

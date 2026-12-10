@@ -17,12 +17,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import fixture from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import correctionFixture from "../../../packages/contracts/tests/fixtures/correction-approval.json";
 import { CandidateApproval } from "../src/renderer/features/candidates/ui/candidate-approval";
 
 type Client = ContractRouterClient<typeof contract>;
 
-function setup(approve: Client["assets"]["approve"]) {
-  const input = approvalInputSchema.parse(fixture.input);
+function setup(approve: Client["assets"]["approve"], correction = false) {
+  const input = approvalInputSchema.parse(
+    correction ? correctionFixture.input : fixture.input
+  );
   if (input.prepared === null) {
     throw new Error("Invalid approval fixture");
   }
@@ -48,6 +51,14 @@ function setup(approve: Client["assets"]["approve"]) {
           },
         }}
         incompleteTurn
+        correctionParent={
+          input.correctionParent === undefined
+            ? undefined
+            : {
+                identity: input.correctionParent,
+                png: "data:image/png;base64,previous",
+              }
+        }
       />
     </QueryClientProvider>
   );
@@ -106,5 +117,31 @@ describe("New Asset approval", () => {
     await dialog.findByText(`Asset ${approval.Ok.assetId}`);
     expect(dialog.getByText(`Revision ${approval.Ok.revisionId}`)).toBeTruthy();
     expect(approve).toHaveBeenCalledTimes(2);
+  });
+
+  it("reviews a correction alongside its parent and preserves the incomplete-turn warning on failure", async () => {
+    const user = userEvent.setup();
+    const approve = vi
+      .fn<Client["assets"]["approve"]>()
+      .mockRejectedValueOnce(new ORPCError("WRITE_FAILED"));
+    const input = setup(approve, true);
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Approve new Revision" })
+    );
+    expect(
+      dialog
+        .getByRole("img", { name: "Previous approved Revision" })
+        .getAttribute("src")
+    ).toBe("data:image/png;base64,previous");
+    expect(dialog.getByText(/turn not completed/u)).toBeTruthy();
+    await user.click(
+      dialog.getByRole("button", { name: "Approve new Revision" })
+    );
+    await expect(dialog.findByRole("alert")).resolves.toBeTruthy();
+    expect(
+      dialog.getByRole("img", { name: "Previous approved Revision" })
+    ).toBeTruthy();
+    expect(approve).toHaveBeenCalledWith(input, expect.anything());
   });
 });

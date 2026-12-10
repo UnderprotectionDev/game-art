@@ -26,6 +26,7 @@ import { createRoot } from "react-dom/client";
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { CandidateApproval } from "./features/candidates/ui/candidate-approval";
 import { PngImport } from "./features/candidates/ui/png-import";
+import { RevisionCorrections } from "./features/candidates/ui/revision-corrections";
 import { PaletteLock } from "./features/editor/ui/palette-lock";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
@@ -156,6 +157,11 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
               exports={orpc.exports}
               projectId={openProject.id}
               choosePng={chooseExportPng}
+            />
+            <RevisionCorrections
+              orpc={orpc}
+              project={openProject}
+              approvedCandidateIds={approvedCandidateIds}
             />
             <PngImport
               assets={orpc.assets}

@@ -28,6 +28,12 @@ pub struct GenerationRecordEntry {
     pub approved_revision: Option<crate::generation::RevisionReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved_candidate_result_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correction_parent: Option<crate::generation::RevisionReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_revision: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision_result: Option<crate::assets::Candidate>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]

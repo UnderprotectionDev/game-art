@@ -25,3 +25,23 @@ fn approval_contract_round_trips_shared_request_revision_and_errors() {
     invalid["targetPng"] = json!("forged");
     assert!(serde_json::from_value::<ApprovalInput>(invalid).is_err());
 }
+
+#[test]
+fn correction_intent_round_trips_shared_fixture() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/correction-approval.json"
+    ))
+    .unwrap();
+    let input: ApprovalInput = serde_json::from_value(fixture["input"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(input).unwrap(), fixture["input"]);
+    let approval: Approval = serde_json::from_value(fixture["approval"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(approval).unwrap(), fixture["approval"]);
+    let project: gameartcraft_core::projects::Project =
+        serde_json::from_value(fixture["project"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(project).unwrap(), fixture["project"]);
+    let error: ApprovalError = serde_json::from_value(fixture["errors"][0].clone()).unwrap();
+    assert_eq!(error, ApprovalError::CorrectionParentInvalid);
+    let mut invalid = fixture["input"].clone();
+    invalid["correctionParent"]["imagePath"] = json!("revision.png");
+    assert!(serde_json::from_value::<ApprovalInput>(invalid).is_err());
+}

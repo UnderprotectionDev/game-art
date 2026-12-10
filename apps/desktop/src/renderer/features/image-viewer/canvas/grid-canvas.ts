@@ -36,13 +36,11 @@ export function connectImageCanvas(
   canvas: HTMLCanvasElement,
   view: Store<ViewSettings>,
   source: CanvasSource,
-  overlay?: GridOverlay,
-  onStatusChange?: (status: ViewSettings["status"]) => void
+  overlay?: GridOverlay
 ) {
   const ctx = canvas.getContext("2d");
   const setStatus = (status: ViewSettings["status"]) => {
     view.setState((previous) => ({ ...previous, status }));
-    onStatusChange?.(status);
   };
   if (ctx === null) {
     setStatus("error");

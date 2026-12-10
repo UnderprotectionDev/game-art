@@ -104,8 +104,12 @@ pub struct GridAxisEvidence {
 }
 
 impl GridAxisEvidence {
+    fn supports_concentration(self) -> bool {
+        self.edge_fraction >= 0.65 && self.confidence >= 0.5
+    }
+
     fn supports_grid(self) -> bool {
-        self.edge_fraction >= 0.65 && self.confidence >= 0.5 && self.supported_boundaries >= 3
+        self.supports_concentration() && self.supported_boundaries >= 3
     }
 }
 
@@ -280,7 +284,17 @@ pub fn prepare_grid_source(
 
 impl GridSourceOperation {
     fn load(&self) -> Result<LoadedGridSource, PixelGridError> {
-        ensure_open(&self.project.cancellation)?;
+        let token = &self.project.cancellation;
+        ensure_open(token)?;
+        let result = self.load_source();
+        // Storage validation can fail if the lease was cancelled during I/O
+        // or palette membership verification. Closing a Project is not a
+        // damaged Candidate, even when storage reports a record error.
+        ensure_open(token)?;
+        result
+    }
+
+    fn load_source(&self) -> Result<LoadedGridSource, PixelGridError> {
         let mode =
             project_files::grid_source_mode(&self.project.project.folder, self.input.result_id)
                 .map_err(|_| PixelGridError::ArtifactUnavailable)?
@@ -685,9 +699,7 @@ impl AxisSearch {
             })
         };
         let observed = improves(self.best_observed);
-        let supported = proposal.edge_fraction >= 0.65
-            && proposal.confidence >= 0.5
-            && improves(self.best_supported);
+        let supported = proposal.supports_concentration() && improves(self.best_supported);
         if !observed && !supported {
             return;
         }

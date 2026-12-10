@@ -986,7 +986,12 @@ fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source(
         record_bytes
     );
     assert_eq!(fs::read(assets.join("source.png")).unwrap(), raw);
+    let pending = editing::prepare_pixel_grid(&projects, input).unwrap();
     projects.close();
+    assert_eq!(
+        pending.preview().err(),
+        Some(PixelGridError::ProjectRequired)
+    );
     assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 2);
 }
 

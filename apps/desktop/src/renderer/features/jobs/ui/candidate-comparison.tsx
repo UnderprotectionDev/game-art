@@ -13,7 +13,7 @@ import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useCallback, useId } from "react";
+import { useId } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -35,7 +35,6 @@ export interface PreparedSelection {
 }
 
 type Editing = Pick<CoreQueryUtils["editing"], "previewPixelGrid">;
-type Status = ViewSettings["status"];
 
 function matchesCandidate(
   preview: GridPreview,
@@ -80,37 +79,30 @@ function ComparisonViews({
   onSelect: () => void;
   renderSelected?: () => ReactNode;
 }) {
-  const viewStatus = useCreateStore<{
-    actual: Status;
-    enlarged: Status;
-  }>({
-    actual: "loading",
-    enlarged: "loading",
-  });
-  const ready = useSelector(
-    viewStatus,
-    ({ actual, enlarged }) => actual === "ready" && enlarged === "ready"
-  );
-  const actualStatus = useCallback(
-    (status: Status) => {
-      viewStatus.setState((current) => ({ ...current, actual: status }));
-    },
-    [viewStatus]
-  );
-  const enlargedStatus = useCallback(
-    (status: Status) => {
-      viewStatus.setState((current) => ({ ...current, enlarged: status }));
-    },
-    [viewStatus]
-  );
-  const canSelect = ready && sourceReady && selectable;
-  const isSelected = canSelect && active;
   const { settings } = preview;
   const target = settings.targetSize;
   const grid = settings.manualGrid ?? settings.detectedGrid;
   const longest = Math.max(target.width, target.height);
   const enlargedZoom = longest <= 16 ? 8 : 4;
   const zoom = longest > 32 ? 2 : enlargedZoom;
+  const actualView = useCreateStore<ViewSettings>({
+    zoom: 1,
+    status: "loading",
+  });
+  const enlargedView = useCreateStore<ViewSettings>({
+    zoom,
+    status: "loading",
+  });
+  const actualReady = useSelector(
+    actualView,
+    (state) => state.status === "ready"
+  );
+  const enlargedReady = useSelector(
+    enlargedView,
+    (state) => state.status === "ready"
+  );
+  const canSelect = actualReady && enlargedReady && sourceReady && selectable;
+  const isSelected = canSelect && active;
   return (
     <div className="space-y-3">
       <p className="text-caption">
@@ -124,9 +116,8 @@ function ComparisonViews({
         label="Prepared preview · 1:1"
         canvasLabel="Prepared preview at 1:1"
         identity={preview.inputCandidate.resultId}
-        initialZoom={1}
+        viewStore={actualView}
         fixedZoom
-        onStatusChange={actualStatus}
       />
       <ImageViewer
         width={target.width}
@@ -135,9 +126,8 @@ function ComparisonViews({
         label={`Prepared preview · ${zoom}× nearest`}
         canvasLabel="Enlarged prepared preview"
         identity={preview.inputCandidate.resultId}
-        initialZoom={zoom}
+        viewStore={enlargedView}
         fixedZoom
-        onStatusChange={enlargedStatus}
       />
       {preview.gridDetectionSkipped && (
         <p className="text-caption">
@@ -259,13 +249,13 @@ function AdjustableComparison({
   const grid = useSelector(gridStore);
   const form = useForm({ defaultValues: { fit: request.fit } });
   const fit = useSelector(form.store, (state) => state.values.fit);
-  const sourceStatus = useCreateStore<Status>("loading");
-  const sourceReady = useSelector(sourceStatus) === "ready";
-  const onSourceStatus = useCallback(
-    (status: Status) => {
-      sourceStatus.setState(() => status);
-    },
-    [sourceStatus]
+  const sourceView = useCreateStore<ViewSettings>({
+    zoom: "fit",
+    status: "loading",
+  });
+  const sourceReady = useSelector(
+    sourceView,
+    (state) => state.status === "ready"
   );
   // An explicit local preview request, not a generation or save. The mutation
   // owns both the submitted settings and their response; draft edits never
@@ -309,7 +299,7 @@ function AdjustableComparison({
         identity={source.sourceId}
         gridStore={active ? gridStore : undefined}
         detectedGrid={initial.settings.detectedGrid}
-        onStatusChange={onSourceStatus}
+        viewStore={sourceView}
       />
       {active && (
         <form

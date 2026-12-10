@@ -16,19 +16,7 @@ const zoomLevels = [
   [8, "8×"],
 ] as const satisfies readonly (readonly [Zoom, string])[];
 
-export function ImageViewer({
-  width,
-  height,
-  src,
-  label,
-  canvasLabel,
-  identity,
-  gridStore,
-  detectedGrid = null,
-  initialZoom = "fit",
-  fixedZoom = false,
-  onStatusChange,
-}: {
+interface ImageViewerProps {
   width: number;
   height: number;
   src: string;
@@ -39,12 +27,21 @@ export function ImageViewer({
   detectedGrid?: PixelGrid | null;
   initialZoom?: Zoom;
   fixedZoom?: boolean;
-  onStatusChange?: (status: ViewSettings["status"]) => void;
-}) {
-  const view = useCreateStore<ViewSettings>({
-    zoom: initialZoom,
-    status: "loading",
-  });
+  viewStore?: Store<ViewSettings>;
+}
+
+function ImageViewerCanvas({
+  width,
+  height,
+  src,
+  label,
+  canvasLabel,
+  identity,
+  gridStore,
+  detectedGrid = null,
+  fixedZoom = false,
+  view,
+}: ImageViewerProps & { view: Store<ViewSettings> }) {
   const { zoom, status } = useSelector(view);
   const attach = useCallback(
     (canvas: HTMLCanvasElement | null) => {
@@ -57,13 +54,10 @@ export function ImageViewer({
         canvas,
         view,
         { width, height, src },
-        gridStore === undefined
-          ? undefined
-          : { store: gridStore, detectedGrid },
-        onStatusChange
+        gridStore === undefined ? undefined : { store: gridStore, detectedGrid }
       );
     },
-    [view, width, height, src, gridStore, detectedGrid, onStatusChange]
+    [view, width, height, src, gridStore, detectedGrid]
   );
   return (
     <fieldset className="min-w-0 space-y-2">
@@ -123,5 +117,21 @@ export function ImageViewer({
         </p>
       )}
     </fieldset>
+  );
+}
+
+function OwnedImageViewer(props: ImageViewerProps) {
+  const view = useCreateStore<ViewSettings>({
+    zoom: props.initialZoom ?? "fit",
+    status: "loading",
+  });
+  return <ImageViewerCanvas {...props} view={view} />;
+}
+
+export function ImageViewer(props: ImageViewerProps) {
+  return props.viewStore === undefined ? (
+    <OwnedImageViewer {...props} />
+  ) : (
+    <ImageViewerCanvas {...props} view={props.viewStore} />
   );
 }

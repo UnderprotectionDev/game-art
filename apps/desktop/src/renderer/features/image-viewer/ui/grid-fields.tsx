@@ -1,53 +1,16 @@
 import type { ApplyPixelGridInput } from "@gameartcraft/contracts";
 import { Checkbox } from "@gameartcraft/ui/components/checkbox";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
-import { Input } from "@gameartcraft/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
+import { NumberField } from "@gameartcraft/ui/components/number-field";
 import { useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/store";
 import { useId } from "react";
 
 import type { GridSettings } from "../store/grid-settings";
-
-export function NumberField({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  disabled,
-  step,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  min: number;
-  max: number;
-  disabled: boolean;
-  step: number;
-}) {
-  const id = useId();
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        type="number"
-        step={step}
-        min={min}
-        max={max}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-      />
-    </Field>
-  );
-}
 
 export function GridMeasurementFields({
   store,

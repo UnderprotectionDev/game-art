@@ -194,6 +194,31 @@ describe("pixel grid editor", () => {
     );
   });
 
+  it("blocks invalid form values and submits corrected dimensions", async () => {
+    const { user, applyPixelGrid } = setupGridEditor();
+    await user.click(
+      screen.getByRole("button", { name: "Correct pixel grid" })
+    );
+    const width = await screen.findByRole("spinbutton", {
+      name: "Target width",
+    });
+    const apply = screen.getByRole("button", { name: "Apply grid correction" });
+    await user.clear(width);
+    expect(apply).toHaveProperty("disabled", true);
+    await user.keyboard("{Enter}");
+    expect(applyPixelGrid).not.toHaveBeenCalled();
+    await user.type(width, "32");
+    apply.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByText(
+      "Could not save the grid correction. Check storage and permissions."
+    );
+    expect(applyPixelGrid).toHaveBeenCalledWith(
+      examples.input,
+      expect.anything()
+    );
+  });
+
   it("returns from zoom to one drawing pixel per Source pixel across display scales", async () => {
     const { user, callbacks } = setupGridEditor();
     const queries = new Map<string, EventTarget>();

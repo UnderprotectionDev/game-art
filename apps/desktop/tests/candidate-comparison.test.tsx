@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import jobsFixture from "../../../packages/contracts/tests/fixtures/jobs.json";
 import examples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
-import { CandidateComparison } from "../src/renderer/features/jobs/ui/candidate-comparison";
+import { CandidateComparison } from "../src/renderer/features/candidates/ui/candidate-comparison";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
 type Client = ContractRouterClient<typeof contract>;
@@ -234,6 +234,9 @@ describe("Candidate comparison", () => {
       name: "Grid pitch X",
     });
     await user.clear(pitch);
+    const invalidPitchDisabled = within(first)
+      .getByRole("button", { name: "Update local preview" })
+      .hasAttribute("disabled");
     await user.type(pitch, "2");
     const phase = within(first).getByRole("spinbutton", {
       name: "Grid phase X",
@@ -271,11 +274,13 @@ describe("Candidate comparison", () => {
     });
     await within(first).findByText(/Manual grid: X 2, Y 1 px; phase X 0.5/u);
     expect({
+      invalidPitchDisabled,
       pendingState,
       selectionWhilePending,
       lateFirstEditor: within(first).queryByText(/Editor input:/u),
       secondStillSelected: select.getAttribute("aria-pressed"),
     }).toStrictEqual({
+      invalidPitchDisabled: true,
       pendingState: { image: null, editor: null },
       selectionWhilePending: "true",
       lateFirstEditor: null,

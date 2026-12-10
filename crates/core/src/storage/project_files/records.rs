@@ -795,8 +795,9 @@ fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, Projec
     Ok(record)
 }
 
-/// HD has no pixel grid. Preserve explicit no-grid generation intent in
-/// review; older records and imports default to automatic detection.
+/// `None` means HD, which has no pixel grid. `Some(Grid::None)` preserves
+/// explicit no-grid generation intent in review; older records and imports
+/// default to `Some(Grid::Auto)`.
 pub(crate) fn grid_source_mode(folder: &Path, id: Uuid) -> Result<Option<Grid>, ProjectError> {
     let record = grid_input_record(folder, id)?;
     let Some(ai) = record.generation else {
@@ -805,13 +806,11 @@ pub(crate) fn grid_source_mode(folder: &Path, id: Uuid) -> Result<Option<Grid>, 
     if ai.requested_settings.get("artType") == Some(&serde_json::json!("hd")) {
         return Ok(None);
     }
-    Ok(Some(
-        if ai.requested_settings.get("grid") == Some(&serde_json::json!("none")) {
-            Grid::None
-        } else {
-            Grid::Auto
-        },
-    ))
+    let grid = ai
+        .requested_settings
+        .get("grid")
+        .and_then(|value| Grid::deserialize(value).ok());
+    Ok(Some(grid.unwrap_or(Grid::Auto)))
 }
 
 pub(crate) fn grid_source_bytes(

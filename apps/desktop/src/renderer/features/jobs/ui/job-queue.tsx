@@ -20,11 +20,11 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { CandidateComparison } from "../../candidates/ui/candidate-comparison";
+import type { PreparedSelection } from "../../candidates/ui/candidate-comparison";
 import { GenerationCapabilities } from "../../generation/ui/components/generation-capabilities";
 import { GenerateForm } from "../../generation/ui/forms/generate-form";
 import { generationAvailability } from "../../generation/ui/generation-availability";
-import { CandidateComparison } from "./candidate-comparison";
-import type { PreparedSelection } from "./candidate-comparison";
 import { RetrySlotAction } from "./retry-slot";
 import { UsageLimitNotice } from "./usage-limit-notice";
 

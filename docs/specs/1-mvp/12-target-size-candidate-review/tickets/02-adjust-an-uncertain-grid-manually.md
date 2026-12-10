@@ -7,14 +7,16 @@
 - [12.01 Preview Candidates at Target Size](01-preview-candidates-at-target-size.md) — adayların hedef ölçüdeki karşılaştırması.
 - [12.03 Evaluate Grid Detection on Sample Candidates](03-evaluate-grid-detection-on-sample-candidates.md) — belirsiz tespitin işaretlenme ölçütü.
 
-**Status:** completed — local acceptance verified (10 Dec 2026)
+**Status:** partially verified — approval handoff waits for 13.01 (10 Dec 2026)
 
 **Scope condition:** [12.03 kararı](03-evaluate-grid-detection-on-sample-candidates.md) otomatik tespiti yeterince güvenilir bulursa önizleme varsayılan olarak otomatik düzeltmeyi kullanır; bulmazsa ilgili adaylar belirsiz işaretlenir ve elle ayar yolu öne çıkar.
 
 - [x] Grid belirsiz aday işaretlenir ve kullanıcı o adayın piksel ölçüsü ile kaymasını değiştirince önizleme yenilenir.
-- [x] Dört adayın özgün ve düzeltilmiş 32×32 görüntüleri incelenir; bulanık aday belirsiz işaretlenip yalnız o adayın grid parametresi değiştirilir. Seçim yeni AI işi oluşturmadan doğru görsel durumu onaya taşır.
+- [ ] Dört adayın özgün ve düzeltilmiş 32×32 görüntüleri incelenir; bulanık aday belirsiz işaretlenip yalnız o adayın grid parametresi değiştirilir. Seçim yeni AI işi oluşturmadan doğru görsel durumu onaya taşır.
 
 ## Teslim ve kabul kanıtı — 10 Aralık 2026
+
+- **Açık kriter:** İnceleme, yerel ayar ve seçimin editöre taşınması doğrulandı. Seçimin onaya taşınması, onay işlemi (13.01) henüz olmadığı için doğrulanmadı.
 
 - Seçili Candidate kartı, 06.2 editörüyle aynı grid measurement (X/Y pitch, X/Y phase, çeyrek piksel), Source overlay ve aspect fit kontrollerini kullanır. **Update local preview** mevcut `editing.previewPixelGrid` komutuyla yalnız o kartın immutable Source'undan hedef ölçüyü yeniden hesaplar. Belirsiz tespit manuel ayarla otomatik güvenilirlik/onay iddiasına dönüşmez. Gönderilmemiş ayarlar açıkça işaretlenir; geçersiz, pending, failed veya eşleşmeyen sonuç seçilemez. Hata yerel Retry yoluna sahiptir.
 - Store yalnız aktif review kartı/overlay ve canvas durumunu, TanStack Form fit taslağını, Query mevcut otomatik sonucu ve explicit preview mutation'ın input/sonucunu taşır. Kartın Project/Job/Slot/Attempt/Candidate ve mount kapsamı ayrıdır; eski işlem diğer karta veya yeniden açılan review'a sonuç bağlayamaz. Güncel hedef PNG decode edildikten sonra editor sınırına tam preview (input Candidate, Source, target SHA-256, gerçek tarif ve PNG) ile request ve Job/Slot/Attempt kimliği verilir. **Open in Editor** bu PNG ve pitch/phase/fit/Target Size değerleriyle başlar. Kaydetme veya Approval otomatik yapılmaz; Approval 13.01 kapsamındadır.

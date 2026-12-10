@@ -11,7 +11,7 @@ import type {
 import { Button } from "@gameartcraft/ui/components/button";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { hashKey, useMutation, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useId } from "react";
 import type { ReactNode } from "react";
@@ -59,8 +59,38 @@ function matchesCandidate(
     preview.settings.alphaThreshold === request.alphaThreshold &&
     (request.paletteId === null ||
       request.paletteId === preview.settings.palette?.id) &&
-    JSON.stringify(preview.settings.manualGrid) ===
-      JSON.stringify(request.manualGrid)
+    hashKey([preview.settings.manualGrid]) === hashKey([request.manualGrid])
+  );
+}
+
+function DetectionNotice({
+  preview,
+  active,
+}: {
+  preview: GridPreview;
+  active: boolean;
+}) {
+  const { settings } = preview;
+  if (preview.gridDetectionSkipped) {
+    return (
+      <p className="text-caption">
+        No grid correction selected — area-sampled target.
+      </p>
+    );
+  }
+  if (settings.detectedGrid !== null) {
+    return null;
+  }
+  if (settings.manualGrid !== null) {
+    return (
+      <output>Grid uncertain — review required. Manual grid applied.</output>
+    );
+  }
+  return (
+    <output>
+      Grid uncertain — review required. Area-sampled estimate.
+      {!active && " Select Candidate to set a manual grid."}
+    </output>
   );
 }
 
@@ -129,19 +159,7 @@ function ComparisonViews({
         viewStore={enlargedView}
         fixedZoom
       />
-      {preview.gridDetectionSkipped && (
-        <p className="text-caption">
-          No grid correction selected — area-sampled target.
-        </p>
-      )}
-      {!preview.gridDetectionSkipped && settings.detectedGrid === null && (
-        <output>
-          Grid uncertain — review required.{" "}
-          {settings.manualGrid === null
-            ? "Area-sampled estimate."
-            : "Manual grid applied."}
-        </output>
-      )}
+      <DetectionNotice preview={preview} active={active} />
       {grid !== null && (
         <p className="text-caption">
           {settings.manualGrid === null ? "Estimated" : "Manual"} grid: X{" "}
@@ -217,9 +235,8 @@ function matchesAdjustment(
 ) {
   return (
     matchesCandidate(preview, candidate, submitted) &&
-    JSON.stringify(preview.source) === JSON.stringify(initial.source) &&
-    JSON.stringify(preview.settings.palette) ===
-      JSON.stringify(initial.settings.palette)
+    hashKey([preview.source]) === hashKey([initial.source]) &&
+    hashKey([preview.settings.palette]) === hashKey([initial.settings.palette])
   );
 }
 
@@ -247,8 +264,6 @@ function AdjustableComparison({
     )
   );
   const grid = useSelector(gridStore);
-  const form = useForm({ defaultValues: { fit: request.fit } });
-  const fit = useSelector(form.store, (state) => state.values.fit);
   const sourceView = useCreateStore<ViewSettings>({
     zoom: "fit",
     status: "loading",
@@ -269,22 +284,48 @@ function AdjustableComparison({
   );
   const submitted = adjustment.variables ?? request;
   const current = adjustment.isIdle ? initial : adjustment.data;
-  const manual = manualGrid(grid);
-  const draft = applyPixelGridInputSchema.safeParse({
-    ...request,
-    manualGrid: manual,
-    fit,
-  });
   const { source } = initial;
-  const valid = draft.success && validMeasurement(manual, source);
+  const parseDraft = (
+    fit: ApplyPixelGridInput["fit"],
+    manual: ApplyPixelGridInput["manualGrid"]
+  ) =>
+    applyPixelGridInputSchema.safeParse({
+      ...request,
+      manualGrid: manual,
+      fit,
+    });
+  const validateFit = ({
+    value,
+  }: {
+    value: { fit: ApplyPixelGridInput["fit"] };
+  }) => (parseDraft(value.fit, null).success ? undefined : "Enter valid fit.");
+  const form = useForm({
+    defaultValues: { fit: request.fit },
+    validators: { onMount: validateFit, onChange: validateFit },
+    onSubmit: ({ value }) => {
+      const manual = manualGrid(gridStore.get());
+      const parsed = parseDraft(value.fit, manual);
+      if (
+        parsed.success &&
+        validMeasurement(manual, source) &&
+        sourceView.get().status === "ready" &&
+        !adjustment.isPending
+      ) {
+        adjustment.mutate(parsed.data);
+      }
+    },
+  });
+  const fit = useSelector(form.store, (state) => state.values.fit);
+  const canSubmit = useSelector(form.store, (state) => state.canSubmit);
+  const manual = manualGrid(grid);
+  const draft = parseDraft(fit, manual);
+  const valid = canSubmit && draft.success && validMeasurement(manual, source);
 
   const changed =
-    !draft.success || JSON.stringify(draft.data) !== JSON.stringify(submitted);
-  const matches =
+    !draft.success || hashKey([draft.data]) !== hashKey([submitted]);
+  const ready =
     current !== undefined &&
     matchesAdjustment(current, initial, candidate, submitted);
-  // Mutation data is absent during pending/error states.
-  const ready = matches;
   return (
     <div className="space-y-3">
       <p className="text-caption font-mono break-all">
@@ -306,13 +347,8 @@ function AdjustableComparison({
           className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (
-              valid &&
-              draft.success &&
-              sourceReady &&
-              !adjustment.isPending
-            ) {
-              adjustment.mutate(draft.data);
+            if (valid && sourceReady && !adjustment.isPending && changed) {
+              void form.handleSubmit();
             }
           }}
         >
@@ -352,7 +388,7 @@ function AdjustableComparison({
       )}
       {ready && current !== undefined && (
         <ComparisonViews
-          key={JSON.stringify([
+          key={hashKey([
             current.source.sha256,
             current.targetSha256,
             current.settings,
@@ -418,7 +454,7 @@ function RequestedComparison({
   }
   return (
     <AdjustableComparison
-      key={JSON.stringify([
+      key={hashKey([
         preview.data.inputCandidate,
         preview.data.source,
         preview.data.settings,
@@ -455,7 +491,7 @@ export function CandidateComparison({
   const session = useId();
   // Active card identity is distinct from the exact prepared result, which
   // is only handed onward once the current response and views are ready.
-  const identity = JSON.stringify([session, context, candidate, request]);
+  const identity = hashKey([session, context, candidate, request]);
   const input = applyPixelGridInputSchema.safeParse(request);
   return (
     <section

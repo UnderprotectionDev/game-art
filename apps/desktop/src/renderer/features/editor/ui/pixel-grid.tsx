@@ -16,6 +16,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
+import { NumberField } from "@gameartcraft/ui/components/number-field";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -34,7 +35,6 @@ import type { GridSettings } from "../../image-viewer/store/grid-settings";
 import {
   GridMeasurementFields,
   GridFitField,
-  NumberField,
 } from "../../image-viewer/ui/grid-fields";
 import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 import { IntegerScaleControls } from "./integer-scale";
@@ -290,10 +290,6 @@ function GridControls({
     initialGridSettings(inspection.detectedGrid, reviewed?.request.manualGrid)
   );
   const grid = useSelector(store);
-  const form = useForm({
-    defaultValues: initialGridDraft(initialTarget, reviewed?.request),
-  });
-  const draft = useSelector(form.store, (state) => state.values);
   const client = useQueryClient();
   const resultList = editing.listPixelGridResults.queryOptions({
     input: { projectId },
@@ -315,6 +311,50 @@ function GridControls({
       },
     })
   );
+  const parseDraft = (
+    draft: GridDraft,
+    manual: ApplyPixelGridInput["manualGrid"]
+  ) =>
+    applyPixelGridInputSchema.safeParse({
+      projectId,
+      resultId: candidate.resultId,
+      targetSize: {
+        width: numericValue(draft.width),
+        height: numericValue(draft.height),
+      },
+      manualGrid: manual,
+      fit: draft.fit,
+      paletteId: draft.paletteId || null,
+      alphaThreshold:
+        draft.alphaThreshold === "" ? null : numericValue(draft.alphaThreshold),
+    });
+  const validateDraft = ({ value }: { value: GridDraft }) =>
+    parseDraft(value, null).success
+      ? undefined
+      : "Enter valid target dimensions.";
+  const form = useForm({
+    defaultValues: initialGridDraft(initialTarget, reviewed?.request),
+    validators: { onMount: validateDraft, onChange: validateDraft },
+    onSubmit: ({ value }) => {
+      const manual = manualGrid(store.get());
+      const parsed = parseDraft(value, manual);
+      if (
+        parsed.success &&
+        (manual === null ||
+          gridIsValid(
+            manual,
+            inspection.source.width,
+            inspection.source.height
+          )) &&
+        !apply.isPending &&
+        sourcePng !== undefined
+      ) {
+        apply.mutate(parsed.data);
+      }
+    },
+  });
+  const draft = useSelector(form.store, (state) => state.values);
+  const canSubmit = useSelector(form.store, (state) => state.canSubmit);
   const paletteId = useId();
   const updateText = (
     key: "width" | "height" | "paletteId" | "alphaThreshold",
@@ -346,21 +386,8 @@ function GridControls({
     />
   );
   const manual = manualGrid(grid);
-  const request = applyPixelGridInputSchema.safeParse({
-    projectId,
-    resultId: candidate.resultId,
-    targetSize: {
-      width: numericValue(draft.width),
-      height: numericValue(draft.height),
-    },
-    manualGrid: manual,
-    fit: draft.fit,
-    paletteId: draft.paletteId || null,
-    alphaThreshold:
-      draft.alphaThreshold === "" ? null : numericValue(draft.alphaThreshold),
-  });
   const valid =
-    request.success &&
+    canSubmit &&
     (manual === null ||
       gridIsValid(manual, inspection.source.width, inspection.source.height));
   const detected = inspection.detectedGrid;
@@ -405,8 +432,8 @@ function GridControls({
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (canApply && request.success) {
-            apply.mutate(request.data);
+          if (canApply) {
+            void form.handleSubmit();
           }
         }}
       >

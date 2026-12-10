@@ -17,24 +17,22 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
-import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/store";
-import { useCallback, useId } from "react";
+import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { connectGridCanvas } from "../canvas/grid-canvas";
 import {
   gridIsValid,
-  initialGridDraft,
   initialGridSettings,
   manualGrid,
   numericValue,
-} from "../store/grid-settings";
-import type { GridDraft, GridSettings } from "../store/grid-settings";
+} from "../../image-viewer/store/grid-settings";
+import type { GridSettings } from "../../image-viewer/store/grid-settings";
+import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 import { IntegerScaleControls } from "./integer-scale";
 
 type Editing = Pick<
@@ -56,49 +54,29 @@ interface Props {
   initialTarget?: ApplyPixelGridInput["targetSize"];
 }
 
+interface GridDraft {
+  width: string;
+  height: string;
+  fit: ApplyPixelGridInput["fit"];
+  paletteId: string;
+  alphaThreshold: string;
+}
+
+function initialGridDraft(target: Props["initialTarget"]): GridDraft {
+  return {
+    width: String(target?.width ?? 32),
+    height: String(target?.height ?? 32),
+    fit: "pad",
+    paletteId: "",
+    alphaThreshold: "",
+  };
+}
+
 function message(error: unknown, fallback: string) {
   const code = pixelGridErrorSchema.safeParse(
     error instanceof ORPCError ? error.code : undefined
   );
   return code.success ? pixelGridErrors[code.data].message : fallback;
-}
-
-function SourceCanvas({
-  store,
-  inspection,
-  src,
-}: {
-  store: Store<GridSettings>;
-  inspection: PixelGridInspection;
-  src: string;
-}) {
-  const attach = useCallback(
-    (canvas: HTMLCanvasElement | null) => {
-      if (canvas !== null) {
-        return connectGridCanvas(canvas, store, {
-          width: inspection.source.width,
-          height: inspection.source.height,
-          detectedGrid: inspection.detectedGrid,
-          src,
-        });
-      }
-      return () => {
-        /* No canvas attached. */
-      };
-    },
-    [store, inspection, src]
-  );
-  return (
-    <canvas
-      ref={attach}
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live grid overlay is a Canvas 2D surface, not a static image.
-      role="img"
-      aria-label="Source grid overlay"
-      width={256}
-      height={256}
-      className="bg-workbench-preview border-workbench-divider rounded-card w-full max-w-64 touch-none border [image-rendering:pixelated]"
-    />
-  );
 }
 
 function NumberField({
@@ -199,9 +177,17 @@ function SavedGridResult({
       )}
       {preview.isFetchedAfterMount && preview.isSuccess && (
         <>
-          <PreviewWell
+          <p>
+            Target Size {settings.targetSize.width} ×{" "}
+            {settings.targetSize.height} px
+          </p>
+          <ImageViewer
+            width={candidate.width}
+            height={candidate.height}
             src={preview.data}
-            alt="Grid correction result preview"
+            label="Grid result view"
+            canvasLabel="Grid correction result preview"
+            identity={candidate.resultId}
           />
           <IntegerScaleControls
             editing={editing}
@@ -265,7 +251,18 @@ function SourcePreview({
   unavailable: boolean;
 }) {
   if (src !== undefined) {
-    return <SourceCanvas store={store} inspection={inspection} src={src} />;
+    return (
+      <ImageViewer
+        width={inspection.source.width}
+        height={inspection.source.height}
+        src={src}
+        label="Source view"
+        canvasLabel="Source grid overlay"
+        identity={inspection.source.sourceId}
+        gridStore={store}
+        detectedGrid={inspection.detectedGrid}
+      />
+    );
   }
   if (unavailable) {
     return <p role="alert">Source preview unavailable.</p>;

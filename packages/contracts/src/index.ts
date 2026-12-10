@@ -9,6 +9,7 @@ import { assetsContract } from "./assets/import-png";
 import { integerScaleContract } from "./editing/integer-scale";
 import { editingContract } from "./editing/palette-lock";
 import { pixelGridContract } from "./editing/pixel-grid";
+import { exportsContract } from "./exports/inspect-png";
 import { jobsContract } from "./jobs/job";
 import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
@@ -170,6 +171,7 @@ export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
   assets: assetsContract,
+  exports: exportsContract,
   styles: { ...stylesContract, ...styleProfileContract },
   editing: {
     ...editingContract,
@@ -192,3 +194,10 @@ export const contract = {
     cancelLogin: oc.output(codexLoginStatusSchema),
   },
 };
+
+export {
+  exportDimensionsResultSchema,
+  exportInspectionErrors,
+  exportInspectionErrorSchema,
+} from "./exports/inspect-png";
+export type { InspectPngResult, InspectedPng } from "./exports/inspect-png";

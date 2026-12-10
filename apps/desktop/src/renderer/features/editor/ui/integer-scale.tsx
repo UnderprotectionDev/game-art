@@ -7,14 +7,14 @@ import type { Candidate, IntegerScaleResult } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
 import { Input } from "@gameartcraft/ui/components/input";
-import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { numericValue } from "../store/grid-settings";
+import { numericValue } from "../../image-viewer/store/grid-settings";
+import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 
 type Editing = Pick<
   CoreQueryUtils["editing"],
@@ -66,9 +66,14 @@ function ScaledResult({
         <p role="alert">Saved scaled result preview unavailable.</p>
       )}
       {preview.isFetchedAfterMount && preview.isSuccess && (
-        <div className="[&_img]:[image-rendering:pixelated]">
-          <PreviewWell src={preview.data} alt="Integer scale result preview" />
-        </div>
+        <ImageViewer
+          width={candidate.width}
+          height={candidate.height}
+          src={preview.data}
+          label="Scaled result view"
+          canvasLabel="Integer scale result preview"
+          identity={candidate.resultId}
+        />
       )}
     </figure>
   );

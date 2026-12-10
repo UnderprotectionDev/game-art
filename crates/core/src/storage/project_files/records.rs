@@ -287,7 +287,7 @@ fn inspect_png(bytes: &[u8]) -> Result<(u32, u32, bool, String), ProjectError> {
     Ok((width, height, has_alpha, png_hash(bytes)))
 }
 
-fn read_png_pixels(decoder: impl ImageDecoder) -> Result<(), ProjectError> {
+pub(crate) fn read_png_pixels(decoder: impl ImageDecoder) -> Result<(), ProjectError> {
     let size = usize::try_from(decoder.total_bytes()).map_err(record_error)?;
     let mut output = Vec::new();
     output.try_reserve_exact(size).map_err(record_error)?;
@@ -1065,9 +1065,8 @@ pub(crate) fn scale_result_preview(folder: &Path, id: Uuid) -> Result<Vec<u8>, P
     validate_scale_lineage(folder, &record)?;
     let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
         .map_err(record_error)?;
-    let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
-        .map_err(record_error)?;
-    encode_preview(image)
+    read_png_pixels(verified_candidate_decoder(&candidate, &bytes)?)?;
+    Ok(bytes)
 }
 
 fn palette_lock_result(record: GenerationRecord) -> Option<PaletteLockResult> {
@@ -1678,8 +1677,13 @@ pub(crate) fn encode_preview(image: DynamicImage) -> Result<Vec<u8>, ProjectErro
             image::imageops::FilterType::Nearest,
         )
     };
+    encode_editor_image(preview)
+}
+
+/// Editor images keep their native dimensions; gallery previews remain bounded.
+pub(crate) fn encode_editor_image(image: DynamicImage) -> Result<Vec<u8>, ProjectError> {
     let mut output = Cursor::new(Vec::new());
-    preview
+    image
         .write_to(&mut output, image::ImageFormat::Png)
         .map_err(record_error)?;
     Ok(output.into_inner())

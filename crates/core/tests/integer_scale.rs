@@ -127,6 +127,34 @@ fn integer_scale_repeats_every_corrected_rgba_pixel_without_changing_inputs() {
         .run()
         .is_ok()
     );
+    // A valid scaled result larger than a gallery thumbnail must still be
+    // available at its actual size in the editor.
+    let large = editing::apply_integer_scale(
+        &projects,
+        ApplyIntegerScaleInput {
+            factor: 10,
+            ..input
+        },
+    )
+    .unwrap();
+    let preview = editing::prepare_integer_scale_preview(
+        &projects,
+        ImportedSourceInput {
+            project_id: project.id,
+            result_id: large.candidate.result_id,
+        },
+    )
+    .unwrap()
+    .run()
+    .unwrap();
+    let actual = image::load_from_memory(&preview).unwrap().into_rgba8();
+    assert_eq!(actual.dimensions(), (320, 320));
+    assert!(
+        actual
+            == image::open(folder.join(&large.candidate.image_path))
+                .unwrap()
+                .into_rgba8()
+    );
 }
 
 #[test]

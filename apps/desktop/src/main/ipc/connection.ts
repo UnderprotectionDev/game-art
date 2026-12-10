@@ -7,7 +7,8 @@ export function installConnection(
   connect: (port: MessagePortMain) => void,
   selectCodexExecutable: (executable: string) => Promise<boolean>,
   selectProjectFolder: (folder: string) => Promise<boolean>,
-  selectImportPng: (file: string) => Promise<boolean>
+  selectImportPng: (file: string) => Promise<boolean>,
+  selectExportPng: (file: string) => Promise<boolean>
 ) {
   const sendPort = () => {
     if (window.isDestroyed() || window.webContents.getURL() !== url) {
@@ -60,33 +61,41 @@ export function installConnection(
     }
     return folder;
   });
-  ipcMain.handle("import:choose-png", async (event) => {
-    if (!isTrustedSender(event)) {
-      return null;
-    }
-    const result = await dialog.showOpenDialog(window, {
-      title: "Import PNG",
-      properties: ["openFile"],
-      filters: [{ name: "PNG images", extensions: ["png"] }],
-    });
-    const [file] = result.filePaths;
-    if (
-      result.canceled ||
-      file === undefined ||
-      result.filePaths.length !== 1
-    ) {
-      return null;
-    }
-    if (!(await selectImportPng(file))) {
-      throw new Error("Core PNG selection unavailable");
-    }
-    return file;
-  });
+  const choosePng =
+    (title: string, select: (file: string) => Promise<boolean>) =>
+    async (event: Electron.IpcMainInvokeEvent) => {
+      if (!isTrustedSender(event)) {
+        return null;
+      }
+      const result = await dialog.showOpenDialog(window, {
+        title,
+        properties: ["openFile"],
+        filters: [{ name: "PNG images", extensions: ["png"] }],
+      });
+      const [file] = result.filePaths;
+      if (
+        result.canceled ||
+        file === undefined ||
+        result.filePaths.length !== 1
+      ) {
+        return null;
+      }
+      if (!(await select(file))) {
+        throw new Error("Core PNG selection unavailable");
+      }
+      return file;
+    };
+  ipcMain.handle("import:choose-png", choosePng("Import PNG", selectImportPng));
+  ipcMain.handle(
+    "export:choose-png",
+    choosePng("Open exported PNG", selectExportPng)
+  );
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
     ipcMain.removeHandler("codex:choose-executable");
     ipcMain.removeHandler("project:choose-folder");
     ipcMain.removeHandler("import:choose-png");
+    ipcMain.removeHandler("export:choose-png");
   });
   return sendPort;
 }

@@ -134,10 +134,114 @@ test("offline grid correction and integer scale preserve the Source and remount 
       "data-draws",
       String(initiallyDrawn + 3)
     );
+    const sourceView = page.getByRole("group", { name: "Source view" });
+    await expect(
+      sourceView.getByText("Actual Size 128 × 128 px")
+    ).toBeVisible();
+    await sourceView.getByRole("button", { name: "4×" }).press("Enter");
+    await expect
+      .poll(
+        async () =>
+          await canvas.evaluate(
+            (element) =>
+              element.getBoundingClientRect().width * window.devicePixelRatio
+          )
+      )
+      .toBeCloseTo(512, 0);
+    await sourceView.getByRole("button", { name: "1:1" }).press("Enter");
+    await expect(canvas).toHaveAttribute("width", "128");
+    await expect(canvas).toHaveAttribute("height", "128");
+    await expect
+      .poll(
+        async () =>
+          await canvas.evaluate(
+            (element) =>
+              element.getBoundingClientRect().width * window.devicePixelRatio
+          )
+      )
+      .toBeCloseTo(128, 0);
+    const imageMatches = await canvas.evaluate(
+      async (element, png) => {
+        if (!(element instanceof HTMLCanvasElement)) {
+          throw new TypeError("Expected an image canvas");
+        }
+        const image = await createImageBitmap(
+          new Blob([new Uint8Array(png)], { type: "image/png" })
+        );
+        const reference = new OffscreenCanvas(
+          image.width,
+          image.height
+        ).getContext("2d");
+        const context = element.getContext("2d");
+        if (reference === null || context === null) {
+          throw new Error("Canvas unavailable");
+        }
+        reference.drawImage(image, 0, 0);
+        image.close();
+        const expected = reference.getImageData(
+          0,
+          0,
+          element.width,
+          element.height
+        ).data;
+        const actual = context.getImageData(
+          0,
+          0,
+          element.width,
+          element.height
+        ).data;
+        return actual.every((value, index) => value === expected[index]);
+      },
+      [...original]
+    );
+    expect(imageMatches).toBe(true);
+    // Chromium emulation checks the display-scale observer without claiming
+    // physical Retina or multi-monitor verification.
+    const actualDpr = await page.evaluate(() => window.devicePixelRatio);
+    const emulatedDpr = actualDpr === 2 ? 1 : 2;
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
+        width: 0,
+        height: 0,
+        deviceScaleFactor: emulatedDpr,
+        mobile: false,
+      });
+      await expect
+        .poll(async () => await page.evaluate(() => window.devicePixelRatio))
+        .toBe(emulatedDpr);
+      await expect
+        .poll(
+          async () =>
+            await canvas.evaluate(
+              (element) => element.getBoundingClientRect().width
+            )
+        )
+        .toBeCloseTo(128 / emulatedDpr, 1);
+      await expect(
+        sourceView.getByRole("button", { name: "1:1" })
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(canvas).toHaveAttribute("width", "128");
+    } finally {
+      await cdp.send("Emulation.clearDeviceMetricsOverride");
+      await cdp.detach();
+    }
     await page
       .getByRole("button", { name: "Apply grid correction" })
       .press("Enter");
     await expect(page.getByText("Result 32 × 32 px")).toBeVisible();
+    await expect(page.getByText("Target Size 32 × 32 px")).toBeVisible();
+    const gridView = page.getByRole("group", { name: "Grid result view" });
+    await expect(gridView.getByText("Actual Size 32 × 32 px")).toBeVisible();
+    await gridView.getByRole("button", { name: "4×" }).press("Enter");
+    await gridView.getByRole("button", { name: "1:1" }).press("Enter");
+    await expect(
+      sourceView.getByText("Actual Size 128 × 128 px")
+    ).toBeVisible();
+    await expect(page.getByText("Target Size 32 × 32 px")).toBeVisible();
+    const gridCanvas = gridView.getByRole("img");
+    await expect(gridCanvas).toHaveAttribute("width", "32");
+    await expect(gridCanvas).toHaveAttribute("height", "32");
     const resultDirectory = readdirSync(resolve(folder, "assets")).find(
       (id) => id !== sourceDirectory
     );
@@ -196,6 +300,11 @@ test("offline grid correction and integer scale preserve the Source and remount 
       .press("Enter");
     await expect(page.getByText("Scaled result 64 × 64 px")).toBeVisible();
     await expect(page.getByText("Verified 2 × 2 RGBA blocks")).toBeVisible();
+    const scaledView = page.getByRole("group", { name: "Scaled result view" });
+    await expect(scaledView.getByText("Actual Size 64 × 64 px")).toBeVisible();
+    await scaledView.getByRole("button", { name: "1:1" }).press("Enter");
+    await expect(scaledView.getByRole("img")).toHaveAttribute("width", "64");
+    await expect(scaledView.getByRole("img")).toHaveAttribute("height", "64");
     const scaledDirectory = readdirSync(resolve(folder, "assets")).find(
       (id) => id !== sourceDirectory && id !== resultDirectory
     );

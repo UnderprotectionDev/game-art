@@ -60,7 +60,7 @@ export const createCoreWorker = () => {
     selection:
       | { type: "codex:select"; executable: string }
       | { type: "project:select"; folder: string }
-      | { type: "import:select"; file: string }
+      | { type: "import:select" | "export:select"; file: string }
   ): Promise<boolean> => {
     if (worker.pid === undefined) {
       return false;
@@ -90,6 +90,9 @@ export const createCoreWorker = () => {
     },
     async selectImportPng(file: string): Promise<boolean> {
       return await select({ type: "import:select", file });
+    },
+    async selectExportPng(file: string): Promise<boolean> {
+      return await select({ type: "export:select", file });
     },
     connect(port: Electron.MessagePortMain) {
       if (worker.pid === undefined) {

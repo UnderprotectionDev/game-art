@@ -845,3 +845,45 @@ pub fn integer_scale_preview(input: String) -> Result<AsyncTask<IntegerScalePrev
         .map_err(|_| Error::from_reason("Invalid integer scale preview input"))?;
     Ok(AsyncTask::new(IntegerScalePreview(input)))
 }
+
+use gameartcraft_core::exports::{self, ExportInspectionError, InspectedPng};
+#[napi(object)]
+pub struct NativeInspectedPng {
+    pub result: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct InspectExportPng {
+    input: ProjectAssetsInput,
+    path: PathBuf,
+}
+
+impl Task for InspectExportPng {
+    type Output = std::result::Result<InspectedPng, ExportInspectionError>;
+    type JsValue = NativeInspectedPng;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_png_inspection(projects, self.input))?
+                .and_then(|inspection| inspection.run(&self.path)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let result = serde_json::to_string(&output.as_ref().map(|file| file.dimensions))
+            .map_err(|_| Error::from_reason("Export inspection encoding failed"))?;
+        Ok(NativeInspectedPng {
+            result,
+            png: output.ok().map(|file| file.png.into()),
+        })
+    }
+}
+
+#[napi]
+pub fn inspect_export_png(input: String, path: String) -> Result<AsyncTask<InspectExportPng>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export inspection input"))?;
+    Ok(AsyncTask::new(InspectExportPng {
+        input,
+        path: PathBuf::from(path),
+    }))
+}

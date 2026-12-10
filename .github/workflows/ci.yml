@@ -45,7 +45,9 @@ jobs:
               - 'crates/**'
               - 'Cargo.*'
               - 'apps/desktop/src/renderer/features/editor/**'
+              - 'apps/desktop/src/renderer/features/image-viewer/**'
               - 'apps/desktop/tests/pixel-grid*.test.*'
+              - 'apps/desktop/tests/export-inspection*.test.*'
               - 'apps/desktop/src/renderer/features/exports/**'
               - 'packages/contracts/**'
               - 'rust-toolchain.toml'
@@ -279,7 +281,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test -p gameartcraft-core --locked --test palette_lock --test reference_generation
-      - run: cargo test -p gameartcraft-core --locked --test pixel_grid --test integer_scale
+      - run: cargo test -p gameartcraft-core --locked --test pixel_grid --test integer_scale --test export_inspection
   coverage-report:
     needs: coverage
     runs-on: ubuntu-latest

@@ -10,7 +10,6 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
-import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { Swatches } from "@gameartcraft/ui/components/swatches";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
@@ -18,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 
 type Editing = Pick<
   CoreQueryUtils["editing"],
@@ -70,7 +70,14 @@ function SavedResult({
         <p role="alert">Saved result preview unavailable.</p>
       )}
       {preview.isFetchedAfterMount && preview.isSuccess && (
-        <PreviewWell alt="Palette lock result preview" src={preview.data} />
+        <ImageViewer
+          width={result.candidate.width}
+          height={result.candidate.height}
+          src={preview.data}
+          label="Palette result view"
+          canvasLabel="Palette lock result preview"
+          identity={result.candidate.resultId}
+        />
       )}
     </figure>
   );

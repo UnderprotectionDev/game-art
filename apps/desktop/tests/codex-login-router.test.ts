@@ -75,7 +75,8 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["listPaletteLockResults"]>(),
       paletteLockPreview:
         vi.fn<Parameters<typeof createRouter>[8]["paletteLockPreview"]>(),
-    }
+    },
+    { inspectPng: vi.fn<Parameters<typeof createRouter>[9]["inspectPng"]>() }
   );
 }
 

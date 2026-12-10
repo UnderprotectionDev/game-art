@@ -10,6 +10,10 @@ window.addEventListener("message", (event) => {
 });
 
 contextBridge.exposeInMainWorld("gameArtCraftDesktop", {
+  chooseExportPng: async (): Promise<string | null> => {
+    const result: unknown = await ipcRenderer.invoke("export:choose-png");
+    return typeof result === "string" ? result : null;
+  },
   chooseImportPng: async (): Promise<string | null> => {
     const result: unknown = await ipcRenderer.invoke("import:choose-png");
     return typeof result === "string" ? result : null;

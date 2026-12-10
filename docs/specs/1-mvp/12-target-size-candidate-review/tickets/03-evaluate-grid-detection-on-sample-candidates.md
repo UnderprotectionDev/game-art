@@ -59,4 +59,6 @@ Kalibrasyonda bir hata bulundu: iki yumuşatılmış siluet sınırı, komşu bi
 - Doğrulama (macOS arm64): kilitli Bun kurulumu, `bun run verify` (154 Vitest, 25 rapor testi, Rust workspace/Clippy), `cargo test -p gameartcraft-core --locked --test pixel_grid` (16/16), `bun run package:smoke`, gizli `bun run test:packaged apps/desktop/tests/pixel-grid.e2e.test.ts` (1/1), `bun run knip`, `bun run workflow:lint` geçti. Paketli tüm Electron senaryoları, hosted CI, imzalı dağıtım ve Windows/Linux doğrulaması bu karar ticket’ında çalıştırılmadı.
 - Yeni test seams: fazın onaylı Rust editing/Project entegrasyonu ve manuel karar kanıtı; aynı yumuşatılmış tek-siluet regresyonu. Yeni UI/IPC davranışı bu ticket kapsamında yok.
 
+**Nihai entegrasyon:** [12.02 doğrulama kaydı](02-adjust-an-uncertain-grid-manually.md#nihai-entegrasyon-doğrulaması-10-aralık-2026) düzeltilmiş son ürün koduyla bu ticket'ın testlerini de kapsar.
+
 [Phase Specification](../spec.md)

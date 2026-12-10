@@ -9,7 +9,7 @@
 - [11.01 View at 1:1 While Editing](../../11-real-size-view/tickets/01-view-at-1-1-while-editing.md) — gerçek piksel ölçüsünde önizleme.
 - [12.03 Evaluate Grid Detection on Sample Candidates](03-evaluate-grid-detection-on-sample-candidates.md) — otomatik tespitin doğruluğu ve önizleme güvenilirliği kararı.
 
-**Status:** implemented — local Rust, contract, renderer and hidden packaged Electron evidence (10 Dec 2026)
+**Status:** completed — local acceptance verified (10 Dec 2026)
 
 **Scope condition:** [12.03 kararı](03-evaluate-grid-detection-on-sample-candidates.md) otomatik tespiti yeterince güvenilir bulursa önizleme varsayılan olarak otomatik düzeltmeyi kullanır; bulmazsa ilgili adaylar belirsiz işaretlenir ve elle ayar yolu öne çıkar.
 
@@ -25,5 +25,7 @@
 - [Gizli paketli Electron ekran görüntüsü](../evidence/target-comparison.png): Slot 1/2 sentetik kılıç regresyonları, Slot 3/4 gerçek arşivlenmiş iksirler, Slot 3 seçili. Gerçek AI veya fiziksel ekran doğrulaması değildir. Onay/13 ve manuel ayar/12.02 kabulü bu ticket'ta yapılmadı.
 
 **Doğrulama:** macOS arm64, locked Bun/Cargo; `bun run verify` (157 Vitest, 25 report testi, Rust workspace/Clippy), `bun run package:smoke`, arka planda `bun run test:packaged apps/desktop/tests/generation-jobs.e2e.test.ts apps/desktop/tests/pixel-grid.e2e.test.ts` (ilk koşu 3/3; son screenshot koşusunda mevcut grid testi 30 s timeout, ayrı aynı paket rerun 1/1; generation 2/2), `bun run knip`. Mevcut Rayon unused-manifest uyarısı ve Knip yapılandırma önerileri yeni bağımlılık değildir. Hosted CI, imzalı dağıtım, Retina fiziksel ekran geçişi ve Windows/Linux bu ticket'ta çalıştırılmadı.
+
+**Nihai entegrasyon:** [12.02 doğrulama kaydı](02-adjust-an-uncertain-grid-manually.md#nihai-entegrasyon-doğrulaması-10-aralık-2026) düzeltilmiş son ürün koduyla bu ticket'ın testlerini de kapsar.
 
 [Phase Specification](../spec.md)

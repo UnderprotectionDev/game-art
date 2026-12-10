@@ -236,6 +236,64 @@ describe("Background removal", () => {
     ).toBeNull();
   });
 
+  it("shows exactly one preparation form on an approved Revision without a preserved PNG", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    try {
+      const queries = createTanstackQueryUtils({
+        inspectBackground: vi
+          .fn<Client["inspectBackground"]>()
+          .mockResolvedValue({
+            hasTransparency: true,
+            hasPartialAlpha: true,
+            hasVisiblePixels: true,
+          }),
+        applyBackground: vi.fn<Client["applyBackground"]>(),
+        listBackgroundResults: vi
+          .fn<Client["listBackgroundResults"]>()
+          .mockResolvedValue([]),
+        backgroundPreview: vi
+          .fn<Client["backgroundPreview"]>()
+          .mockResolvedValue(imported.preview.dataUrl),
+        previewAlphaThreshold: vi
+          .fn<Client["previewAlphaThreshold"]>()
+          .mockRejectedValue(new ORPCError("ARTIFACT_UNAVAILABLE")),
+        applyAlphaThreshold: vi.fn<Client["applyAlphaThreshold"]>(),
+      });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <BackgroundRemoval
+            editing={queries}
+            projectId={imported.input.projectId}
+            candidate={imported.candidate}
+            revision
+          />
+        </QueryClientProvider>
+      );
+      await screen.findByText(
+        "No verified pre-threshold PNG for this Revision."
+      );
+      expect(
+        screen.getAllByRole("combobox", { name: "Alpha profile" })
+      ).toHaveLength(1);
+      expect(
+        screen.getAllByRole("button", { name: "Remove Background" })
+      ).toHaveLength(1);
+      expect(consoleError.mock.calls).not.toStrictEqual(
+        expect.arrayContaining([
+          expect.arrayContaining([
+            expect.stringContaining(
+              "Encountered two children with the same key"
+            ),
+          ]),
+        ])
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it("does not allow binary cutoff for a saved Preserve gradients Candidate", async () => {
     const result: BackgroundResult = {
       ...background.result,

@@ -474,7 +474,7 @@ export function BackgroundRemoval({
       )}
       {alpha !== undefined && alpha.backgroundPrepared !== true && (
         <BackgroundForm
-          key={candidate.resultId}
+          key={`background-${candidate.resultId}`}
           input={input}
           alpha={alpha}
           preserveGradients={preserveGradients}
@@ -489,7 +489,7 @@ export function BackgroundRemoval({
       )}
       {revision && !preserveGradients && alpha !== undefined && (
         <AlphaThreshold
-          key={candidate.resultId}
+          key={`threshold-${candidate.resultId}`}
           editing={editing}
           projectId={projectId}
           resultId={candidate.resultId}

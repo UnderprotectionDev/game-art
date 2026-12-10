@@ -12,6 +12,8 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { test, expect, _electron as electron } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { z } from "zod";
 
 function providerFixture(
   home: string,
@@ -115,6 +117,131 @@ lines.on("line", line => {
 `;
 }
 
+const revisionIdentity = z.object({
+  assetId: z.uuid(),
+  revisionId: z.uuid(),
+  sourceId: z.uuid(),
+  sha256: z.string(),
+});
+
+async function approveReferencedPose({
+  page,
+  folder,
+  home,
+  knight,
+  published,
+  knightPng,
+  knightRecordBytes,
+}: {
+  page: Page;
+  folder: string;
+  home: string;
+  knight: z.infer<typeof revisionIdentity>;
+  published: string;
+  knightPng: Buffer;
+  knightRecordBytes: Buffer;
+}) {
+  const revision = knight.revisionId;
+  // Reference generation never approves automatically. Review and explicitly
+  // approve the new pose as a separate Asset, not a correction Revision.
+  const poseJob = page.locator("article").filter({
+    has: page.getByRole("heading", {
+      name: "Raise the knight's sword overhead",
+    }),
+  });
+  await poseJob
+    .getByRole("button", { name: "Compare at target size" })
+    .press("Enter");
+  const poseCandidate = poseJob.getByRole("region", {
+    name: /Candidate review —/u,
+  });
+  const select = poseCandidate.getByRole("button", {
+    name: "Select Candidate",
+  });
+  await expect(select).toBeEnabled();
+  await select.press("Enter");
+  const poseLabel = await poseCandidate.getAttribute("aria-label");
+  const poseResultId = poseLabel?.replace("Candidate review — ", "");
+  const poseDirs = readdirSync(resolve(folder, "assets"));
+  const poseSourceRecord = poseDirs
+    .flatMap((dir) => {
+      const path = resolve(folder, "assets", dir, "source.generation.json");
+      if (!existsSync(path)) {
+        return [];
+      }
+      const bytes = readFileSync(path);
+      const record = z
+        .object({ resultId: z.uuid(), sourceId: z.uuid() })
+        .parse(JSON.parse(bytes.toString()));
+      return record.resultId === poseResultId ? [{ path, bytes, record }] : [];
+    })
+    .at(0);
+  if (!poseSourceRecord) {
+    throw new Error("Pose Candidate was not persisted");
+  }
+  await poseCandidate
+    .getByRole("button", { name: "Review approval" })
+    .press("Enter");
+  const variant = page.getByRole("dialog", {
+    name: "Approve separate Asset",
+  });
+  await expect(
+    variant.getByText(`Reference Revision ${revision}`)
+  ).toBeVisible();
+  await expect(
+    variant.getByText(/not a new Revision of the reference Asset/u)
+  ).toBeVisible();
+  const posePreview = await variant
+    .getByRole("img", { name: "Candidate to approve" })
+    .getAttribute("src");
+  if (
+    posePreview === null ||
+    !posePreview.startsWith("data:image/png;base64,")
+  ) {
+    throw new Error("Pose approval did not display the prepared PNG");
+  }
+  await variant
+    .getByRole("button", { name: "Approve separate Asset" })
+    .press("Enter");
+  await expect(variant.getByText("Approved", { exact: true })).toBeVisible();
+  const variantDirs = readdirSync(resolve(folder, "assets")).filter(
+    (dir) => !poseDirs.includes(dir)
+  );
+  expect(variantDirs).toHaveLength(1);
+  const posePublished = resolve(folder, "assets", variantDirs[0] ?? "invalid");
+  const variantRecord: unknown = JSON.parse(
+    readFileSync(resolve(posePublished, "result.generation.json"), "utf-8")
+  );
+  expect(variantRecord).toMatchObject({
+    assetId: expect.any(String),
+    revisionId: expect.any(String),
+    sourceId: poseSourceRecord.record.sourceId,
+    lineage: [poseResultId],
+    linkedSources: [knight.sourceId],
+    width: 32,
+    height: 32,
+  });
+  const independent = revisionIdentity.parse(variantRecord);
+  expect(independent.assetId).not.toBe(knight.assetId);
+  expect(independent.revisionId).not.toBe(knight.revisionId);
+  expect(readFileSync(resolve(posePublished, "result.png"))).toEqual(
+    Buffer.from(posePreview.split(",")[1] ?? "", "base64")
+  );
+  expect(readFileSync(poseSourceRecord.path)).toEqual(poseSourceRecord.bytes);
+  expect(readFileSync(resolve(published, "result.png"))).toEqual(knightPng);
+  expect(readFileSync(resolve(published, "result.generation.json"))).toEqual(
+    knightRecordBytes
+  );
+  expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("8");
+  await variant
+    .getByRole("button", { name: "Close", exact: true })
+    .last()
+    .press("Enter");
+  await poseJob
+    .getByRole("button", { name: "Close target comparison" })
+    .press("Enter");
+}
+
 test("tracks real fake-provider PNG events separately from terminal outcomes and first-turn availability", async () => {
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
@@ -155,6 +282,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       2: resolve(reviewFixtures, "target-review/sword-tip-lost.png"),
       3: resolve(reviewFixtures, "real-grid/uncertain-draft.png"),
       5: resolve(reviewFixtures, "real-grid/clean-guided.png"),
+      8: resolve(reviewFixtures, "target-review/sword-tip-kept.png"),
     }),
     { mode: 0o755 }
   );
@@ -578,9 +706,12 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     );
     expect(newDirs).toHaveLength(1);
     const published = resolve(folder, "assets", newDirs[0] ?? "invalid");
-    const revisionRecord: unknown = JSON.parse(
-      readFileSync(resolve(published, "result.generation.json"), "utf-8")
+    const knightRecordBytes = readFileSync(
+      resolve(published, "result.generation.json")
     );
+    const revisionRecord: unknown = JSON.parse(knightRecordBytes.toString());
+    const knight = revisionIdentity.parse(revisionRecord);
+    const knightPng = readFileSync(resolve(published, "result.png"));
     expect(revisionRecord).toMatchObject({
       assetId: expect.any(String),
       revisionId: expect.any(String),
@@ -593,7 +724,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
         },
       },
     });
-    expect(readFileSync(resolve(published, "result.png"))).toEqual(
+    expect(knightPng).toEqual(
       Buffer.from(exactPreview.split(",")[1] ?? "", "base64")
     );
     for (const source of sourceRecords) {
@@ -637,10 +768,13 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     ).toBeVisible();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("7");
 
-    // Select a previously approved Revision by identity, not a renderer path.
-    const revision = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
+    // Select the just-approved Revision without closing/reopening the Project.
+    const revision = knight.revisionId;
     const reference = page.getByLabel("Approved Revision Reference (optional)");
     await reference.selectOption(revision);
+    await expect(
+      page.getByText(/Generate an independent Variant/u)
+    ).toBeVisible();
     await expect(
       page.getByRole("img", { name: "Selected approved Revision" })
     ).toBeVisible();
@@ -670,16 +804,14 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       ],
     });
     const sent = readFileSync(resolve(home, "reference-8.png"));
-    expect(sent).toEqual(approvedPng);
+    expect(sent).toEqual(knightPng);
     const hash = createHash("sha256").update(sent).digest("hex");
-    expect(hash).toBe(
-      "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46"
-    );
+    expect(hash).toBe(knight.sha256);
     const expected = [
       {
         role: "reference",
-        sourceId: "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
-        assetId: "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+        sourceId: knight.sourceId,
+        assetId: knight.assetId,
         revisionId: revision,
         sourceVersion: revision,
         sha256: hash,
@@ -702,8 +834,9 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     expect(allRecords()).toContainEqual(
       expect.objectContaining({
         sourceId: expect.not.stringMatching(
-          /^b85a670f-ae81-4c1d-99e9-51fe8ea47abc$/u
+          new RegExp(`^${knight.sourceId}$`, "u")
         ),
+        lineage: [revision],
         assetId: null,
         revisionId: null,
         generation: expect.objectContaining({
@@ -721,6 +854,16 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     expect(
       readFileSync(resolve(folder, "assets/knight/revision.generation.json"))
     ).toEqual(approvedRecord);
+    await approveReferencedPose({
+      page,
+      folder,
+      home,
+      knight,
+      published,
+      knightPng,
+      knightRecordBytes,
+    });
+
     // Older providers may omit evidence; a conflicting reported hash is
     // retained independently and must not be described as verified use.
     const verifyUnknownReference = async (number: number, prompt: string) => {

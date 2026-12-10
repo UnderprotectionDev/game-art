@@ -105,13 +105,18 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
         : [entry.approvedCandidateResultId]
     )
   );
-  const renderSavedApproval = (candidate: Candidate, png: string) => (
+  const renderSavedApproval = (
+    candidate: Candidate,
+    png: string,
+    variantReferenceRevisionId?: string
+  ) => (
     <CandidateApproval
       assets={orpc.assets}
       projects={orpc.projects}
       projectId={openProject.id}
       candidate={candidate}
       png={png}
+      variantReferenceRevisionId={variantReferenceRevisionId}
       approvedRevision={
         openProject.generationRecords.find(
           (entry) => entry.approvedCandidateResultId === candidate.resultId
@@ -228,7 +233,8 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                 candidate,
                 selection,
                 incompleteTurn,
-                png
+                png,
+                variantReferenceRevisionId
               ) => (
                 <CandidateApproval
                   assets={orpc.assets}
@@ -238,6 +244,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                   selection={selection}
                   png={png}
                   incompleteTurn={incompleteTurn}
+                  variantReferenceRevisionId={variantReferenceRevisionId}
                   approvedRevision={
                     openProject.generationRecords.find(
                       (entry) =>
@@ -246,7 +253,12 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                   }
                 />
               )}
-              renderCandidateTools={(candidate, target, selection) => (
+              renderCandidateTools={(
+                candidate,
+                target,
+                selection,
+                variantReferenceRevisionId
+              ) => (
                 <PixelGridEditor
                   editing={orpc.editing}
                   styles={orpc.styles}
@@ -254,7 +266,9 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                   candidate={candidate}
                   initialTarget={target}
                   reviewed={selection}
-                  renderApproval={renderSavedApproval}
+                  renderApproval={(saved, png) =>
+                    renderSavedApproval(saved, png, variantReferenceRevisionId)
+                  }
                   approvedCandidateIds={approvedCandidateIds}
                 />
               )}

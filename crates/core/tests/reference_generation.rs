@@ -71,6 +71,244 @@ impl GenerationProvider for Provider {
 }
 
 #[test]
+fn fresh_revision_can_be_referenced_and_its_pose_approved_as_an_independent_asset() {
+    use gameartcraft_core::{
+        assets::{self, ApprovalInput, Candidate, PreparedApproval},
+        editing::{self, ApplyPixelGridInput, GridFit},
+        generation::TargetSize,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Knight poses").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let artifact = root.path().join("provider");
+    fs::create_dir(&artifact).unwrap();
+    let original = include_bytes!("fixtures/target-review/sword-tip-kept.png");
+    fs::write(artifact.join("image.png"), original).unwrap();
+    let start = StartJob {
+        project_id: project.id,
+        request_id: Uuid::new_v4(),
+        prompt: "Knight".into(),
+        settings: Some(Default::default()),
+        candidate_count: 4,
+        reference_revision_id: None,
+        style_profile_id: None,
+        palette_id: None,
+        palette_lock: false,
+    };
+    let first = jobs
+        .start(
+            &projects,
+            start.clone(),
+            Arc::new(Provider(artifact.clone(), false)),
+        )
+        .unwrap();
+    let wait = |projects: &Projects, id| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let job = jobs
+                .list(projects)
+                .unwrap()
+                .into_iter()
+                .find(|job| job.id == id)
+                .unwrap();
+            if job
+                .slots
+                .iter()
+                .all(|slot| slot.status() == SlotStatus::Succeeded)
+            {
+                break job;
+            }
+            assert!(Instant::now() < deadline, "{job:?}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let first = wait(&projects, first.id);
+    let candidate = first.slots[0].attempts[0].candidate.as_ref().unwrap();
+    let preview = |candidate: &Candidate| {
+        let request = ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: candidate.result_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        };
+        let preview = editing::preview_pixel_grid(&projects, request).unwrap();
+        let pixels = image::load_from_memory(&preview.target_png)
+            .unwrap()
+            .into_rgba8();
+        (
+            ApprovalInput {
+                project_id: project.id,
+                result_id: candidate.result_id,
+                expected_sha256: candidate.sha256.clone(),
+                correction_parent: None,
+                prepared: Some(PreparedApproval {
+                    request,
+                    metadata: preview.metadata,
+                }),
+            },
+            pixels,
+        )
+    };
+    let prepared: Vec<_> = first
+        .slots
+        .iter()
+        .map(|slot| preview(slot.attempts[0].candidate.as_ref().unwrap()))
+        .collect();
+    assert_eq!(prepared.len(), 4);
+    let (input, knight_pixels) = &prepared[0];
+    assert_eq!(knight_pixels.dimensions(), (32, 32));
+    assert_eq!(knight_pixels.get_pixel(25, 5).0, [255, 240, 0, 255]);
+    let knight = assets::approve(&projects, input.clone()).unwrap();
+    let knight_png = fs::read(folder.join(&knight.revision.image_path)).unwrap();
+    let knight_record = fs::read(folder.join(&knight.revision.record_path)).unwrap();
+    assert_eq!(
+        image::load_from_memory(&knight_png).unwrap().into_rgba8(),
+        *knight_pixels
+    );
+    assert_eq!(
+        fs::read(folder.join(&candidate.image_path)).unwrap(),
+        original
+    );
+    assert_eq!(
+        projects
+            .current_snapshot()
+            .unwrap()
+            .generation_records
+            .iter()
+            .filter(|entry| entry.approved_revision.is_some())
+            .count(),
+        1
+    );
+
+    // No close/reopen or fixture Revision: the new identity is immediately
+    // accepted as a reference, and the provider sees the exact approved PNG.
+    fs::write(artifact.join("reference.png"), &knight_png).unwrap();
+    let pose_source = include_bytes!("fixtures/target-review/sword-tip-lost.png");
+    fs::write(artifact.join("image.png"), pose_source).unwrap();
+    let pose = jobs
+        .start(
+            &projects,
+            StartJob {
+                request_id: Uuid::new_v4(),
+                prompt: "Alternate pose".into(),
+                candidate_count: 1,
+                reference_revision_id: Some(knight.revision_id),
+                ..start
+            },
+            Arc::new(Provider(artifact, true)),
+        )
+        .unwrap();
+    let pose = wait(&projects, pose.id);
+    let attempt = &pose.slots[0].attempts[0];
+    let candidate = attempt.candidate.as_ref().unwrap();
+    let candidate_record = fs::read(folder.join(&candidate.record_path)).unwrap();
+    let record: Value = serde_json::from_slice(&candidate_record).unwrap();
+    let expected = json!({
+        "role":"reference", "assetId":knight.asset_id, "revisionId":knight.revision_id,
+        "sourceId":knight.revision.source_id, "sourceVersion":knight.revision_id, "sha256":knight.revision.sha256
+    });
+    assert_eq!(record["generation"]["references"], json!([expected]));
+    assert_eq!(record["generation"]["sentReferences"], json!([expected]));
+    assert_eq!(record["generation"]["usedReferences"], json!([expected]));
+    assert_eq!(record["generation"]["attemptId"], json!(attempt.id));
+    assert_eq!(record["generation"]["jobId"], json!(pose.id));
+    assert_eq!(record["lineage"], json!([knight.revision_id]));
+    assert!(record["assetId"].is_null());
+    assert_ne!(candidate.source_id, knight.revision.source_id);
+    assert_eq!(
+        projects
+            .current_snapshot()
+            .unwrap()
+            .generation_records
+            .iter()
+            .filter(|entry| entry.approved_revision.is_some())
+            .count(),
+        1
+    );
+
+    let (input, pose_pixels) = preview(candidate);
+    let independent = assets::approve(&projects, input.clone()).unwrap();
+    assert_ne!(independent.asset_id, knight.asset_id);
+    assert_ne!(independent.revision_id, knight.revision_id);
+    assert_eq!(independent.revision.source_id, candidate.source_id);
+    assert_eq!(assets::approve(&projects, input).unwrap(), independent);
+    assert_eq!(pose_pixels.get_pixel(25, 5).0, [0, 0, 0, 0]);
+    assert_eq!(
+        image::open(folder.join(&independent.revision.image_path))
+            .unwrap()
+            .into_rgba8(),
+        pose_pixels
+    );
+    let approval_record: Value =
+        serde_json::from_slice(&fs::read(folder.join(&independent.revision.record_path)).unwrap())
+            .unwrap();
+    assert_eq!(approval_record["lineage"], json!([candidate.result_id]));
+    assert_eq!(
+        approval_record["linkedSources"],
+        json!([knight.revision.source_id])
+    );
+    assert_eq!(
+        fs::read(folder.join(&candidate.image_path)).unwrap(),
+        pose_source
+    );
+    assert_eq!(
+        fs::read(folder.join(&candidate.record_path)).unwrap(),
+        candidate_record
+    );
+    assert_eq!(
+        fs::read(folder.join(&knight.revision.image_path)).unwrap(),
+        knight_png
+    );
+    assert_eq!(
+        fs::read(folder.join(&knight.revision.record_path)).unwrap(),
+        knight_record
+    );
+    assert_eq!(wait(&projects, first.id), first);
+    assert_eq!(wait(&projects, pose.id), pose);
+
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
+    let reopened = projects.open(&folder).unwrap();
+    let approved: Vec<_> = reopened
+        .generation_records
+        .iter()
+        .filter_map(|entry| entry.approved_revision.as_ref())
+        .collect();
+    assert_eq!(approved.len(), 2);
+    assert!(
+        approved
+            .iter()
+            .any(|revision| revision.asset_id == knight.asset_id
+                && revision.revision_id == knight.revision_id)
+    );
+    assert!(
+        approved
+            .iter()
+            .any(|revision| revision.asset_id == independent.asset_id
+                && revision.revision_id == independent.revision_id)
+    );
+    assert_eq!(
+        projects
+            .reference_preview(project.id, knight.revision_id)
+            .unwrap(),
+        knight_png
+    );
+    assert_eq!(wait(&projects, first.id), first);
+    assert_eq!(wait(&projects, pose.id), pose);
+}
+
+#[test]
 fn approved_revision_is_pinned_and_new_candidate_has_independent_lineage() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");

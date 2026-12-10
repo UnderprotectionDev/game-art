@@ -39,13 +39,15 @@ type RenderCandidateTools = (
     jobId: string;
     slotId: string;
     attemptId: string;
-  }
+  },
+  variantReferenceRevisionId?: string
 ) => ReactNode;
 type RenderCandidateApproval = (
   candidate: Candidate,
   selection: PreparedSelection | undefined,
   incompleteTurn: boolean,
-  png?: string
+  png?: string,
+  variantReferenceRevisionId?: string
 ) => ReactNode;
 const labels: Record<Slot["status"], string> = {
   waiting: "Waiting",
@@ -184,7 +186,8 @@ function CancelJob({
 function directApproval(
   recorded: Slot["attempts"][number],
   target: ApplyPixelGridInput["targetSize"] | null | undefined,
-  renderCandidateApproval?: RenderCandidateApproval
+  renderCandidateApproval?: RenderCandidateApproval,
+  variantReferenceRevisionId?: string
 ): ((png: string) => ReactNode) | undefined {
   const { candidate, preparation, terminal } = recorded;
   if (
@@ -199,7 +202,8 @@ function directApproval(
       candidate,
       undefined,
       terminal !== "completed",
-      png
+      png,
+      variantReferenceRevisionId
     );
 }
 
@@ -225,6 +229,9 @@ function JobDetail({
     selected: string | null;
   }>({ comparing: false, selected: null });
   const { comparing, selected } = useSelector(review);
+  // Explicit Revision reference generation creates a Variant. A Style
+  // Profile's reference alone is art direction, not independent Variant intent.
+  const variantReferenceRevisionId = job.request.referenceRevisionId;
   const target =
     job.request.settings?.artType === "pixelArt"
       ? job.request.settings.targetSize
@@ -360,7 +367,9 @@ function JobDetail({
                           {renderCandidateApproval?.(
                             selection.preview.inputCandidate,
                             selection,
-                            recorded.terminal !== "completed"
+                            recorded.terminal !== "completed",
+                            undefined,
+                            variantReferenceRevisionId
                           )}
                           {recorded.terminal &&
                             renderCandidateTools?.(
@@ -371,7 +380,8 @@ function JobDetail({
                                 jobId: job.id,
                                 slotId: slot.id,
                                 attemptId: recorded.id,
-                              }
+                              },
+                              variantReferenceRevisionId
                             )}
                         </>
                       )}
@@ -393,7 +403,8 @@ function JobDetail({
                         renderApproval={directApproval(
                           recorded,
                           target,
-                          renderCandidateApproval
+                          renderCandidateApproval,
+                          variantReferenceRevisionId
                         )}
                       />
                     )
@@ -405,7 +416,9 @@ function JobDetail({
                     job.request.settings?.artType !== "hd" &&
                     renderCandidateTools?.(
                       recorded.candidate,
-                      job.request.settings?.targetSize ?? undefined
+                      job.request.settings?.targetSize ?? undefined,
+                      undefined,
+                      variantReferenceRevisionId
                     )}
                 </div>
               ))}

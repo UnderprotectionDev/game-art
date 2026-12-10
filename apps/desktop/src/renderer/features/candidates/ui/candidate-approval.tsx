@@ -125,6 +125,30 @@ function approvalRequest(
   return input;
 }
 
+function approvalCopy(
+  correctionParent?: CorrectionParent,
+  variantReferenceRevisionId?: string
+) {
+  if (correctionParent) {
+    return {
+      action: "Approve new Revision",
+      description:
+        "Save this correction as the active Revision of the same Asset. The previous Revision and Source remain unchanged.",
+    };
+  }
+  return variantReferenceRevisionId === undefined
+    ? {
+        action: "Approve new Asset",
+        description:
+          "Save this Candidate as a new Asset and its first Revision. The original Source and other Candidates remain unchanged.",
+      }
+    : {
+        action: "Approve separate Asset",
+        description:
+          "Save this independent Variant as its own Asset and first Revision, not a new Revision of the reference Asset. The reference remains unchanged.",
+      };
+}
+
 export function CandidateApproval({
   assets,
   projects,
@@ -135,6 +159,7 @@ export function CandidateApproval({
   incompleteTurn = false,
   approvedRevision,
   correctionParent,
+  variantReferenceRevisionId,
 }: {
   assets: Pick<CoreQueryUtils["assets"], "approve">;
   projects: Pick<CoreQueryUtils["projects"], "current">;
@@ -144,6 +169,7 @@ export function CandidateApproval({
   png?: string;
   incompleteTurn?: boolean;
   correctionParent?: CorrectionParent;
+  variantReferenceRevisionId?: string;
   approvedRevision?: Project["generationRecords"][number]["approvedRevision"];
 }) {
   const queries = useQueryClient();
@@ -174,9 +200,10 @@ export function CandidateApproval({
     : approvedRevision;
   const target = preview?.settings.targetSize ?? candidate;
   const image = preview?.targetPng ?? png;
-  const action = correctionParent
-    ? "Approve new Revision"
-    : "Approve new Asset";
+  const { action, description } = approvalCopy(
+    correctionParent,
+    variantReferenceRevisionId
+  );
   return (
     <Dialog
       onOpenChange={(_open, event) => {
@@ -199,11 +226,7 @@ export function CandidateApproval({
       <DialogContent showCloseButton={!approve.isPending}>
         <DialogHeader>
           <DialogTitle>{action}</DialogTitle>
-          <DialogDescription>
-            {correctionParent
-              ? "Save this correction as the active Revision of the same Asset. The previous Revision and Source remain unchanged."
-              : "Save this Candidate as a new Asset and its first Revision. The original Source and other Candidates remain unchanged."}
-          </DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <ApprovalPreview image={image} correctionParent={correctionParent} />
         <p>
@@ -215,6 +238,11 @@ export function CandidateApproval({
         <p className="text-caption font-mono break-all">
           Source {candidate.sourceId}
         </p>
+        {variantReferenceRevisionId !== undefined && (
+          <p className="text-caption font-mono break-all">
+            Reference Revision {variantReferenceRevisionId}
+          </p>
+        )}
         {incompleteTurn && (
           <output>
             Verified Candidate / turn not completed. Approval does not change

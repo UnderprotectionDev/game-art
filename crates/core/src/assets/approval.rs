@@ -57,6 +57,27 @@ pub enum ApprovalError {
     WriteFailed,
 }
 
+/// What a local result consumed, as its Generation Records describe it.
+pub(crate) enum LocalInput {
+    /// A grid correction, with the Revision it read if that input was approved.
+    Grid(Option<RevisionReference>),
+    /// An integer scale of another local result.
+    Scale(Box<LocalInput>),
+    Other,
+}
+
+impl LocalInput {
+    /// A grid result made from a Revision corrects it, and enlarging that
+    /// result keeps the same parent.
+    pub(crate) fn correction_parent(self) -> Option<RevisionReference> {
+        match self {
+            Self::Grid(revision) => revision,
+            Self::Scale(input) => input.correction_parent(),
+            Self::Other => None,
+        }
+    }
+}
+
 /// A correction may supersede only the Revision its local result was derived
 /// from, or the Revision its Candidate was generated with.
 pub(crate) fn correction_parent_matches(
@@ -175,8 +196,9 @@ impl ApprovalOperation {
         }
         let parent = self.input.correction_parent;
         let local_parent = selected
-            .local_correction_parent(folder)
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+            .local_input(folder)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
+            .correction_parent();
         // Without a parent the result becomes a separate Asset, such as a
         // color variant made from an approved Revision.
         if parent.as_ref().is_some_and(|parent| {

@@ -6,13 +6,12 @@ import {
 import type {
   ApplyPixelGridInput,
   Candidate,
+  GridPreview,
   PixelGridInspection,
   PixelGridResult,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { Checkbox } from "@gameartcraft/ui/components/checkbox";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
-import { Input } from "@gameartcraft/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -32,6 +31,11 @@ import {
   numericValue,
 } from "../../image-viewer/store/grid-settings";
 import type { GridSettings } from "../../image-viewer/store/grid-settings";
+import {
+  GridMeasurementFields,
+  GridFitField,
+  NumberField,
+} from "../../image-viewer/ui/grid-fields";
 import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 import { IntegerScaleControls } from "./integer-scale";
 
@@ -52,6 +56,7 @@ interface Props {
   projectId: string;
   candidate: Candidate;
   initialTarget?: ApplyPixelGridInput["targetSize"];
+  reviewed?: { request: ApplyPixelGridInput; preview: GridPreview };
 }
 
 interface GridDraft {
@@ -62,13 +67,16 @@ interface GridDraft {
   alphaThreshold: string;
 }
 
-function initialGridDraft(target: Props["initialTarget"]): GridDraft {
+function initialGridDraft(
+  target: Props["initialTarget"],
+  request?: ApplyPixelGridInput
+): GridDraft {
   return {
-    width: String(target?.width ?? 32),
-    height: String(target?.height ?? 32),
-    fit: "pad",
-    paletteId: "",
-    alphaThreshold: "",
+    width: String(request?.targetSize.width ?? target?.width ?? 32),
+    height: String(request?.targetSize.height ?? target?.height ?? 32),
+    fit: request?.fit ?? "pad",
+    paletteId: request?.paletteId ?? "",
+    alphaThreshold: request?.alphaThreshold?.toString() ?? "",
   };
 }
 
@@ -77,43 +85,6 @@ function message(error: unknown, fallback: string) {
     error instanceof ORPCError ? error.code : undefined
   );
   return code.success ? pixelGridErrors[code.data].message : fallback;
-}
-
-function NumberField({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  disabled,
-  step,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  min: number;
-  max: number;
-  disabled: boolean;
-  step: number;
-}) {
-  const id = useId();
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        type="number"
-        step={step}
-        min={min}
-        max={max}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-      />
-    </Field>
-  );
 }
 
 function SavedGridResult({
@@ -270,6 +241,36 @@ function SourcePreview({
   return <output>Loading Source preview…</output>;
 }
 
+function GridDetectionNotice({
+  detected,
+  skipped,
+}: {
+  detected: PixelGridInspection["detectedGrid"];
+  skipped: boolean;
+}) {
+  if (skipped) {
+    return (
+      <p>
+        Starting preview has no grid correction. Applying a grid correction will
+        run detection or use your manual grid.
+      </p>
+    );
+  }
+  if (detected === null) {
+    return (
+      <output>
+        Grid uncertain — review the estimate or enter a manual grid.
+      </output>
+    );
+  }
+  return (
+    <p>
+      Estimated grid: X {detected.pitchX}, Y {detected.pitchY} px; phase X{" "}
+      {detected.phaseX}, Y {detected.phaseY}. Review required.
+    </p>
+  );
+}
+
 function GridControls({
   editing,
   styles,
@@ -277,10 +278,21 @@ function GridControls({
   candidate,
   initialTarget,
   inspection,
-}: Props & { inspection: PixelGridInspection }) {
-  const store = useCreateStore(initialGridSettings(inspection.detectedGrid));
+  reviewed,
+  sourcePng,
+  sourceUnavailable,
+}: Props & {
+  inspection: PixelGridInspection;
+  sourcePng: string | undefined;
+  sourceUnavailable: boolean;
+}) {
+  const store = useCreateStore(
+    initialGridSettings(inspection.detectedGrid, reviewed?.request.manualGrid)
+  );
   const grid = useSelector(store);
-  const form = useForm({ defaultValues: initialGridDraft(initialTarget) });
+  const form = useForm({
+    defaultValues: initialGridDraft(initialTarget, reviewed?.request),
+  });
   const draft = useSelector(form.store, (state) => state.values);
   const client = useQueryClient();
   const resultList = editing.listPixelGridResults.queryOptions({
@@ -288,13 +300,6 @@ function GridControls({
     retry: false,
     networkMode: "always",
   });
-  const source = useQuery(
-    editing.gridSourcePreview.queryOptions({
-      input: { projectId, resultId: candidate.resultId },
-      retry: false,
-      networkMode: "always",
-    })
-  );
   const palettes = useQuery(
     styles.listPalettes.queryOptions({
       input: { projectId },
@@ -310,16 +315,7 @@ function GridControls({
       },
     })
   );
-  const manualId = useId();
-  const fitId = useId();
   const paletteId = useId();
-  const updateGrid = <Key extends keyof GridSettings>(
-    key: Key,
-    value: GridSettings[Key]
-  ) => {
-    apply.reset();
-    store.setState((last) => ({ ...last, [key]: value }));
-  };
   const updateText = (
     key: "width" | "height" | "paletteId" | "alphaThreshold",
     value: string
@@ -331,24 +327,6 @@ function GridControls({
     apply.reset();
     form.setFieldValue("fit", value);
   };
-  const gridField = (
-    key: "pitchX" | "pitchY" | "phaseX" | "phaseY",
-    label: string,
-    min: number,
-    max: number
-  ) => (
-    <NumberField
-      label={label}
-      step={0.25}
-      value={grid[key]}
-      min={min}
-      max={max}
-      disabled={apply.isPending}
-      onChange={(value) => {
-        updateGrid(key, value);
-      }}
-    />
-  );
   const draftField = (
     key: "width" | "height" | "alphaThreshold",
     label: string,
@@ -386,7 +364,7 @@ function GridControls({
     (manual === null ||
       gridIsValid(manual, inspection.source.width, inspection.source.height));
   const detected = inspection.detectedGrid;
-  const sourceReady = source.isFetchedAfterMount && source.isSuccess;
+  const sourceReady = sourcePng !== undefined;
   const canApply = valid && !apply.isPending && sourceReady;
   const available =
     palettes.isFetchedAfterMount && palettes.isSuccess ? palettes.data : [];
@@ -396,22 +374,33 @@ function GridControls({
         Immutable Source {inspection.source.width} × {inspection.source.height}{" "}
         px
       </p>
-      {detected === null ? (
-        <output>
-          Grid uncertain — review the estimate or enter a manual grid.
-        </output>
-      ) : (
-        <p>
-          Estimated grid: X {detected.pitchX}, Y {detected.pitchY} px; phase X{" "}
-          {detected.phaseX}, Y {detected.phaseY}. Review required.
-        </p>
-      )}
+      <GridDetectionNotice
+        detected={detected}
+        skipped={reviewed?.preview.gridDetectionSkipped ?? false}
+      />
       <SourcePreview
         store={store}
         inspection={inspection}
-        src={sourceReady ? source.data : undefined}
-        unavailable={source.isError}
+        src={sourcePng}
+        unavailable={sourceUnavailable}
       />
+      {reviewed && (
+        <div className="space-y-2">
+          <p className="text-caption break-all">
+            Starting prepared preview (not saved) ·{" "}
+            {reviewed.preview.targetSha256}
+          </p>
+          <ImageViewer
+            width={reviewed.preview.settings.targetSize.width}
+            height={reviewed.preview.settings.targetSize.height}
+            src={reviewed.preview.targetPng}
+            identity={reviewed.preview.targetSha256}
+            label="Selected prepared preview"
+            canvasLabel="Editor starting prepared preview"
+            initialZoom={1}
+          />
+        </div>
+      )}
       <form
         className="space-y-3"
         onSubmit={(event) => {
@@ -426,56 +415,20 @@ function GridControls({
           {draftField("width", "Target width", 1, 128)}
           {draftField("height", "Target height", 1, 128)}
         </div>
-        <Field orientation="horizontal">
-          <Checkbox
-            id={manualId}
-            checked={grid.manual}
-            disabled={apply.isPending}
-            onCheckedChange={(value) => {
-              updateGrid("manual", value);
-            }}
-          />
-          <FieldLabel htmlFor={manualId}>Manual grid</FieldLabel>
-        </Field>
-        {grid.manual && (
-          <div className="grid grid-cols-2 gap-2">
-            {gridField("pitchX", "Grid pitch X", 1, inspection.source.width)}
-            {gridField("pitchY", "Grid pitch Y", 1, inspection.source.height)}
-            {gridField(
-              "phaseX",
-              "Grid phase X",
-              0,
-              Math.max(0, Number(grid.pitchX) - 0.25)
-            )}
-            {gridField(
-              "phaseY",
-              "Grid phase Y",
-              0,
-              Math.max(0, Number(grid.pitchY) - 0.25)
-            )}
-            <p className="text-caption col-span-2">
-              Enter the grid phase or drag the grid overlay.
-            </p>
-          </div>
-        )}
-        <Field>
-          <FieldLabel htmlFor={fitId}>Aspect fit</FieldLabel>
-          <NativeSelect
-            id={fitId}
-            value={draft.fit}
-            disabled={apply.isPending}
-            onChange={(event) => {
-              updateFit(event.target.value === "crop" ? "crop" : "pad");
-            }}
-          >
-            <NativeSelectOption value="pad">
-              Pad — transparent
-            </NativeSelectOption>
-            <NativeSelectOption value="crop">
-              Crop — may cut silhouette
-            </NativeSelectOption>
-          </NativeSelect>
-        </Field>
+        <GridMeasurementFields
+          store={store}
+          width={inspection.source.width}
+          height={inspection.source.height}
+          disabled={apply.isPending}
+          onChange={() => {
+            apply.reset();
+          }}
+        />
+        <GridFitField
+          value={draft.fit}
+          disabled={apply.isPending}
+          onChange={updateFit}
+        />
         <Field>
           <FieldLabel htmlFor={paletteId}>Grid palette</FieldLabel>
           <NativeSelect
@@ -524,6 +477,25 @@ function GridControls({
   );
 }
 
+function ReadGridSource(props: Props & { inspection: PixelGridInspection }) {
+  const source = useQuery(
+    props.editing.gridSourcePreview.queryOptions({
+      input: { projectId: props.projectId, resultId: props.candidate.resultId },
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  return (
+    <GridControls
+      {...props}
+      sourcePng={
+        source.isFetchedAfterMount && source.isSuccess ? source.data : undefined
+      }
+      sourceUnavailable={source.isError}
+    />
+  );
+}
+
 function OpenGridEditor(props: Props) {
   const inspection = useQuery(
     props.editing.inspectPixelGrid.queryOptions({
@@ -552,12 +524,13 @@ function OpenGridEditor(props: Props) {
   if (!inspection.isFetchedAfterMount || !inspection.isSuccess) {
     return <output>Inspecting Source grid…</output>;
   }
-  return <GridControls {...props} inspection={inspection.data} />;
+  return <ReadGridSource {...props} inspection={inspection.data} />;
 }
 
 export function PixelGridEditor(props: Props) {
   const store = useCreateStore({ open: false });
   const open = useSelector(store, (state) => state.open);
+  const openLabel = props.reviewed ? "Open in Editor" : "Correct pixel grid";
   return (
     <section
       aria-label="Pixel grid"
@@ -571,9 +544,23 @@ export function PixelGridEditor(props: Props) {
           store.setState((state) => ({ open: !state.open }));
         }}
       >
-        {open ? "Close grid editor" : "Correct pixel grid"}
+        {open ? "Close grid editor" : openLabel}
       </Button>
-      {open && <OpenGridEditor {...props} />}
+      {open &&
+        (props.reviewed ? (
+          <GridControls
+            {...props}
+            sourcePng={props.reviewed.preview.sourcePng}
+            sourceUnavailable={false}
+            inspection={{
+              source: props.reviewed.preview.source,
+              detectedGrid: props.reviewed.preview.settings.detectedGrid,
+              inheritedPalette: props.reviewed.preview.settings.palette,
+            }}
+          />
+        ) : (
+          <OpenGridEditor {...props} />
+        ))}
     </section>
   );
 }

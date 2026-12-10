@@ -453,12 +453,94 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(
       candidates.nth(2).getByRole("button", { name: "Select Candidate" })
     ).toHaveAttribute("aria-pressed", "true");
+    // The selected uncertain Candidate alone gets a new local preview.
+    const targetPixels = async () =>
+      await page
+        .getByRole("img", { name: "Prepared preview at 1:1" })
+        .evaluateAll((canvases) =>
+          canvases.map((canvas) => {
+            if (!(canvas instanceof HTMLCanvasElement)) {
+              throw new TypeError("Missing prepared canvas");
+            }
+            return [
+              ...(canvas.getContext("2d")?.getImageData(0, 0, 32, 32).data ??
+                []),
+            ];
+          })
+        );
+    const beforeAdjustment = await targetPixels();
+    const uncertain = candidates.nth(2);
+    await uncertain
+      .getByRole("checkbox", { name: "Manual grid" })
+      .press("Space");
+    await uncertain.getByLabel("Grid pitch X").fill("19");
+    await uncertain.getByLabel("Grid pitch Y").fill("20");
+    await uncertain.getByLabel("Grid phase X").fill("0.5");
+    await uncertain.getByLabel("Grid phase Y").fill("9.5");
+    await expect(
+      uncertain.getByRole("button", { name: "Select Candidate" })
+    ).toBeDisabled();
+    await uncertain
+      .getByRole("button", { name: "Update local preview" })
+      .press("Enter");
+    await expect(
+      uncertain.getByText(/Manual grid: X 19, Y 20 px; phase X 0.5, Y 9.5/u)
+    ).toBeVisible();
+    await expect(
+      uncertain.getByRole("button", { name: "Select Candidate" })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .poll(async () => {
+        const afterAdjustment = await targetPixels();
+        return (
+          afterAdjustment.length === 4 &&
+          afterAdjustment[2]?.some(
+            (pixel, index) => pixel !== beforeAdjustment[2]?.[index]
+          )
+        );
+      })
+      .toBe(true);
+    const afterAdjustment = await targetPixels();
+    for (const index of [0, 1, 3]) {
+      expect(afterAdjustment[index]).toEqual(beforeAdjustment[index]);
+    }
+    await uncertain
+      .getByRole("button", { name: "Open in Editor" })
+      .press("Enter");
+    const editor = uncertain.getByRole("region", { name: "Pixel grid" });
+    await expect(editor.getByLabel("Grid pitch X")).toHaveValue("19");
+    await expect(editor.getByLabel("Grid pitch Y")).toHaveValue("20");
+    await expect(editor.getByLabel("Grid phase X")).toHaveValue("0.5");
+    await expect(editor.getByLabel("Grid phase Y")).toHaveValue("9.5");
+    await expect(editor.getByLabel("Target width")).toHaveValue("32");
+    await expect(editor.getByLabel("Target height")).toHaveValue("32");
+    const editorImage = editor.getByRole("img", {
+      name: "Editor starting prepared preview",
+    });
+    await expect(editorImage).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          await editorImage.evaluate((canvas) => {
+            if (!(canvas instanceof HTMLCanvasElement)) {
+              throw new TypeError("Missing editor starting preview");
+            }
+            return [
+              ...(canvas.getContext("2d")?.getImageData(0, 0, 32, 32).data ??
+                []),
+            ];
+          })
+      )
+      .toEqual(afterAdjustment[2]);
+    await editor
+      .getByRole("button", { name: "Close grid editor" })
+      .press("Enter");
     await page.setViewportSize({ width: 1440, height: 2200 });
     await page
       .locator("article")
       .filter({ hasText: "Tiny knight" })
       .screenshot({
-        path: test.info().outputPath("target-comparison.png"),
+        path: test.info().outputPath("manual-grid-comparison.png"),
       });
     await page.setViewportSize({ width: 1440, height: 900 });
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");

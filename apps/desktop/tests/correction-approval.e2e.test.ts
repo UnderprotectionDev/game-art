@@ -1,4 +1,10 @@
-import { chmodSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -24,6 +30,12 @@ test("offline correction keeps the earlier Revision active until approval succee
         : []
     )
   );
+  // The existing correction regression is also offline; never let its
+  // startup connection diagnostics locate a real account or provider.
+  const bin = test.info().outputPath("bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(resolve(bin, "codex"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -46,7 +58,9 @@ test("offline correction keeps the earlier Revision active until approval succee
     }, folder);
     await page.getByRole("textbox", { name: "Project name" }).fill("Knight");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     await page.getByLabel("Palette name").fill("Knight palette");
     await page.getByLabel("Palette colors").fill("#102030\n#ffa040");
@@ -275,7 +289,9 @@ test("offline correction keeps the earlier Revision active until approval succee
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    const open = page.getByRole("button", { name: "Open Project" });
+    await expect(open).toBeEnabled();
+    await open.press("Enter");
     await expect(
       page
         .getByRole("article", { name: activeLabel ?? "", exact: true })

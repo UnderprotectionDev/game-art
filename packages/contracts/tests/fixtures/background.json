@@ -44,11 +44,19 @@
     "hasPartialAlpha": false,
     "hasVisiblePixels": true
   },
+  "revisionInspection": {
+    "hasTransparency": true,
+    "hasPartialAlpha": false,
+    "hasVisiblePixels": true,
+    "backgroundPrepared": true,
+    "threshold": 32
+  },
   "errors": [
     "PROJECT_REQUIRED",
     "ARTIFACT_UNAVAILABLE",
     "AMBIGUOUS_BACKGROUND",
     "NO_NATIVE_ALPHA",
+    "BACKGROUND_ALREADY_PREPARED",
     "UNSUPPORTED_PROFILE",
     "PROCESSING_LIMIT",
     "WRITE_FAILED"

@@ -192,6 +192,50 @@ describe("Background removal", () => {
     );
   });
 
+  it("restores the approved Revision cutoff and does not offer background reset", async () => {
+    const queries = createTanstackQueryUtils({
+      inspectBackground: vi
+        .fn<Client["inspectBackground"]>()
+        .mockResolvedValue({
+          ...background.inspection,
+          backgroundPrepared: true,
+          threshold: 32,
+        }),
+      applyBackground: vi.fn<Client["applyBackground"]>(),
+      listBackgroundResults: vi
+        .fn<Client["listBackgroundResults"]>()
+        .mockResolvedValue([]),
+      backgroundPreview: vi
+        .fn<Client["backgroundPreview"]>()
+        .mockResolvedValue(imported.preview.dataUrl),
+      previewAlphaThreshold: vi
+        .fn<Client["previewAlphaThreshold"]>()
+        .mockResolvedValue({
+          width: 32,
+          height: 32,
+          png: imported.preview.dataUrl,
+        }),
+      applyAlphaThreshold: vi.fn<Client["applyAlphaThreshold"]>(),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <BackgroundRemoval
+          editing={queries}
+          projectId={imported.input.projectId}
+          candidate={imported.candidate}
+          revision
+        />
+      </QueryClientProvider>
+    );
+    const slider = await screen.findByRole("slider", {
+      name: "Alpha threshold slider",
+    });
+    expect(slider).toHaveProperty("value", "32");
+    expect(
+      screen.queryByRole("button", { name: "Remove Background" })
+    ).toBeNull();
+  });
+
   it("does not allow binary cutoff for a saved Preserve gradients Candidate", async () => {
     const result: BackgroundResult = {
       ...background.result,

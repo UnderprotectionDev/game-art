@@ -245,11 +245,20 @@ function BackgroundResults({
   }
   // Show durable threshold descendants alongside their background parent.
   // The set is derived from the immutable result list, never independent state.
+  const children = new Map<string, string[]>();
+  for (const result of results ?? []) {
+    const parent = result.settings.inputResultId;
+    const siblings = children.get(parent) ?? [];
+    siblings.push(result.candidate.resultId);
+    children.set(parent, siblings);
+  }
   const reachable = new Set([candidateId]);
-  for (let pass = 0; pass < (results?.length ?? 0); pass += 1) {
-    for (const result of results ?? []) {
-      if (reachable.has(result.settings.inputResultId)) {
-        reachable.add(result.candidate.resultId);
+  const pending = [candidateId];
+  for (const parent of pending) {
+    for (const child of children.get(parent) ?? []) {
+      if (!reachable.has(child)) {
+        reachable.add(child);
+        pending.push(child);
       }
     }
   }
@@ -463,7 +472,7 @@ export function BackgroundRemoval({
           showTransparency
         />
       )}
-      {alpha !== undefined && (
+      {alpha !== undefined && alpha.backgroundPrepared !== true && (
         <BackgroundForm
           key={candidate.resultId}
           input={input}
@@ -475,13 +484,17 @@ export function BackgroundRemoval({
           }}
         />
       )}
-      {revision && !preserveGradients && (
+      {alpha?.backgroundPrepared === true && (
+        <p>Background already prepared. Pre-threshold PNG retained.</p>
+      )}
+      {revision && !preserveGradients && alpha !== undefined && (
         <AlphaThreshold
           key={candidate.resultId}
           editing={editing}
           projectId={projectId}
           resultId={candidate.resultId}
           revision
+          initialThreshold={alpha.threshold}
         />
       )}
       {apply.isPending && <output>Preparing background locally…</output>}

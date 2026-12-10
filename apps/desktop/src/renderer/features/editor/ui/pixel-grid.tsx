@@ -44,7 +44,7 @@ import { IntegerScaleControls } from "./integer-scale";
 type Editing = Pick<
   CoreQueryUtils["editing"],
   | "inspectPixelGrid"
-  | "gridSourcePreview"
+  | "gridInputPreview"
   | "applyPixelGrid"
   | "listPixelGridResults"
   | "pixelGridPreview"
@@ -238,6 +238,31 @@ function SavedResults({
   );
 }
 
+function gridInput(inspection: PixelGridInspection) {
+  return inspection.preparationInput ?? inspection.source;
+}
+
+function GridSourceEvidence({
+  inspection,
+}: {
+  inspection: PixelGridInspection;
+}) {
+  return (
+    <>
+      <p className="text-caption">
+        Immutable Source {inspection.source.width} × {inspection.source.height}{" "}
+        px
+      </p>
+      {inspection.preparationInput !== undefined && (
+        <p className="text-caption">
+          Background-prepared input {inspection.preparationInput.width} ×{" "}
+          {inspection.preparationInput.height} px
+        </p>
+      )}
+    </>
+  );
+}
+
 function SourcePreview({
   store,
   inspection,
@@ -252,16 +277,22 @@ function SourcePreview({
   if (src !== undefined) {
     return (
       <ImageViewer
-        width={inspection.source.width}
-        height={inspection.source.height}
+        width={gridInput(inspection).width}
+        height={gridInput(inspection).height}
         src={src}
         label={
-          inspection.source.backgroundPrepared
-            ? "Background-prepared input view"
-            : "Source view"
+          inspection.preparationInput === undefined
+            ? "Source view"
+            : "Background-prepared input view"
         }
-        canvasLabel="Source grid overlay"
-        identity={inspection.source.sourceId}
+        canvasLabel={
+          inspection.preparationInput === undefined
+            ? "Source grid overlay"
+            : "Background-prepared input grid overlay"
+        }
+        identity={
+          inspection.preparationInput?.resultId ?? inspection.source.sourceId
+        }
         gridStore={store}
         detectedGrid={inspection.detectedGrid}
       />
@@ -304,7 +335,8 @@ function GridDetectionNotice({
 }
 
 function gridThreshold(inspection: PixelGridInspection, draft: GridDraft) {
-  return inspection.source.backgroundPrepared || draft.alphaThreshold === ""
+  return inspection.preparationInput !== undefined ||
+    draft.alphaThreshold === ""
     ? null
     : numericValue(draft.alphaThreshold);
 }
@@ -312,7 +344,7 @@ function gridThresholdField(
   inspection: PixelGridInspection,
   field: () => ReactNode
 ): ReactNode {
-  return inspection.source.backgroundPrepared ? null : field();
+  return inspection.preparationInput === undefined ? field() : null;
 }
 function GridControls({
   editing,
@@ -323,13 +355,13 @@ function GridControls({
   startingRevisionPng,
   inspection,
   reviewed,
-  sourcePng,
+  inputPng,
   sourceUnavailable,
   renderApproval,
   approvedCandidateIds,
 }: Props & {
   inspection: PixelGridInspection;
-  sourcePng: string | undefined;
+  inputPng: string | undefined;
   sourceUnavailable: boolean;
 }) {
   const startingSettings = reviewed?.request ?? inspection.startingSettings;
@@ -389,11 +421,11 @@ function GridControls({
         (manual === null ||
           gridIsValid(
             manual,
-            inspection.source.width,
-            inspection.source.height
+            gridInput(inspection).width,
+            gridInput(inspection).height
           )) &&
         !apply.isPending &&
-        sourcePng !== undefined
+        inputPng !== undefined
       ) {
         apply.mutate(parsed.data);
       }
@@ -435,18 +467,19 @@ function GridControls({
   const valid =
     canSubmit &&
     (manual === null ||
-      gridIsValid(manual, inspection.source.width, inspection.source.height));
+      gridIsValid(
+        manual,
+        gridInput(inspection).width,
+        gridInput(inspection).height
+      ));
   const detected = inspection.detectedGrid;
-  const sourceReady = sourcePng !== undefined;
+  const sourceReady = inputPng !== undefined;
   const canApply = valid && !apply.isPending && sourceReady;
   const available =
     palettes.isFetchedAfterMount && palettes.isSuccess ? palettes.data : [];
   return (
     <div className="space-y-3">
-      <p className="text-caption">
-        Immutable Source {inspection.source.width} × {inspection.source.height}{" "}
-        px
-      </p>
+      <GridSourceEvidence inspection={inspection} />
       <GridDetectionNotice
         detected={detected}
         skipped={reviewed?.preview.gridDetectionSkipped ?? false}
@@ -454,7 +487,7 @@ function GridControls({
       <SourcePreview
         store={store}
         inspection={inspection}
-        src={sourcePng}
+        src={inputPng}
         unavailable={sourceUnavailable}
       />
       {startingRevisionPng !== undefined && (
@@ -506,8 +539,8 @@ function GridControls({
         </div>
         <GridMeasurementFields
           store={store}
-          width={inspection.source.width}
-          height={inspection.source.height}
+          width={gridInput(inspection).width}
+          height={gridInput(inspection).height}
           disabled={apply.isPending}
           onChange={() => {
             apply.reset();
@@ -572,7 +605,7 @@ function GridControls({
 
 function ReadGridSource(props: Props & { inspection: PixelGridInspection }) {
   const source = useQuery(
-    props.editing.gridSourcePreview.queryOptions({
+    props.editing.gridInputPreview.queryOptions({
       input: { projectId: props.projectId, resultId: props.input.resultId },
       retry: false,
       networkMode: "always",
@@ -581,7 +614,7 @@ function ReadGridSource(props: Props & { inspection: PixelGridInspection }) {
   return (
     <GridControls
       {...props}
-      sourcePng={
+      inputPng={
         source.isFetchedAfterMount && source.isSuccess ? source.data : undefined
       }
       sourceUnavailable={source.isError}
@@ -645,10 +678,11 @@ export function PixelGridEditor(props: Props) {
         (props.reviewed ? (
           <GridControls
             {...props}
-            sourcePng={props.reviewed.preview.sourcePng}
+            inputPng={props.reviewed.preview.inputPng}
             sourceUnavailable={false}
             inspection={{
               source: props.reviewed.preview.source,
+              preparationInput: props.reviewed.preview.preparationInput,
               detectedGrid: props.reviewed.preview.settings.detectedGrid,
               inheritedPalette: props.reviewed.preview.settings.palette,
             }}

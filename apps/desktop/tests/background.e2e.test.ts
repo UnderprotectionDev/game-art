@@ -381,6 +381,18 @@ test("offline threshold restores the knight tip and approves a new Revision with
     await expect(
       firstRevision.getByRole("img", { name: "Approved Revision preview" })
     ).toHaveAttribute("src", firstPng ?? "Missing PNG");
+    await expect(
+      page
+        .getByRole("article")
+        .filter({ hasText: "Active Revision" })
+        .getByRole("slider", { name: "Alpha threshold slider" })
+    ).toHaveValue("32");
+    await expect(
+      page
+        .getByRole("article")
+        .filter({ hasText: "Active Revision" })
+        .getByRole("button", { name: "Remove Background" })
+    ).toHaveCount(0);
     await page.getByRole("button", { name: "Close Project" }).press("Enter");
     await expect(page.getByText("No folder selected")).toBeVisible();
     await app.evaluate(({ dialog }, path) => {

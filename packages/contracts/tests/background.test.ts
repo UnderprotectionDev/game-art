@@ -59,6 +59,12 @@ describe("local background contract", () => {
     ).toBeFalsy();
   });
 
+  it("carries the prior cutoff for an approved Revision", () => {
+    expect(
+      backgroundInspectionResultSchema.parse({ Ok: fixture.revisionInspection })
+    ).toStrictEqual({ Ok: fixture.revisionInspection });
+  });
+
   it("rejects invalid RGB or unsupported method", () => {
     expect(
       applyBackgroundInputSchema.safeParse({

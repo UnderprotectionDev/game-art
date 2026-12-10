@@ -115,11 +115,7 @@ function approvalRequest(
       : {}),
   };
   if (selection && preview) {
-    const {
-      sourcePng: _sourcePng,
-      targetPng: _targetPng,
-      ...metadata
-    } = preview;
+    const { inputPng: _inputPng, targetPng: _targetPng, ...metadata } = preview;
     input.prepared = { request: selection.request, metadata };
   }
   return input;

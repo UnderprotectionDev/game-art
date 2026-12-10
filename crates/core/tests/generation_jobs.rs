@@ -1422,7 +1422,7 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
             preview.metadata.settings.input_result_id,
             candidate.result_id
         );
-        let source = image::load_from_memory(&preview.source_png)
+        let source = image::load_from_memory(&preview.input_png)
             .unwrap()
             .into_rgba8();
         assert_eq!(
@@ -1473,7 +1473,7 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
     assert_eq!(adjusted_target.dimensions(), (32, 32));
     assert_ne!(adjusted_target, previews[2].0);
     assert_eq!(
-        image::load_from_memory(&adjusted.source_png)
+        image::load_from_memory(&adjusted.input_png)
             .unwrap()
             .into_rgba8(),
         image::load_from_memory(&originals[2]).unwrap().into_rgba8()

@@ -18,7 +18,7 @@ describe("local pixel grid contract", () => {
     ).toStrictEqual({ Ok: metadata });
     const preview = {
       ...metadata,
-      sourcePng: "data:image/png;base64,source",
+      inputPng: "data:image/png;base64,source",
       targetPng: "data:image/png;base64,target",
     };
     expect(gridPreviewResultSchema.parse({ Ok: preview })).toStrictEqual({
@@ -51,6 +51,32 @@ describe("local pixel grid contract", () => {
         Err: code,
       });
     }
+  });
+
+  it("keeps background preparation input distinct from immutable Source", () => {
+    const preview = {
+      ...examples.previewMetadata,
+      inputPng: "data:image/png;base64,input",
+      targetPng: "data:image/png;base64,target",
+    };
+    const prepared = {
+      ...preview,
+      preparationInput: examples.result.candidate,
+    };
+    expect(gridPreviewResultSchema.parse({ Ok: prepared })).toStrictEqual({
+      Ok: prepared,
+    });
+    expect(
+      gridPreviewResultSchema.safeParse({
+        Ok: {
+          ...prepared,
+          preparationInput: {
+            ...prepared.preparationInput,
+            sourceId: prepared.preparationInput.resultId,
+          },
+        },
+      }).success
+    ).toBeFalsy();
   });
 
   it("accepts the shared Rust request, inspection, result and errors", () => {

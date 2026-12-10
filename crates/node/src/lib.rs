@@ -702,7 +702,7 @@ pub fn inspect_pixel_grid(input: String) -> Result<AsyncTask<InspectPixelGrid>> 
 #[napi(object)]
 pub struct NativeGridPreview {
     pub metadata: String,
-    pub source_png: Option<napi::bindgen_prelude::Buffer>,
+    pub input_png: Option<napi::bindgen_prelude::Buffer>,
     pub target_png: Option<napi::bindgen_prelude::Buffer>,
 }
 
@@ -719,10 +719,10 @@ impl Task for PreviewPixelGrid {
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        let (metadata, source_png, target_png) = match output {
+        let (metadata, input_png, target_png) = match output {
             Ok(preview) => (
                 Ok(preview.metadata),
-                Some(preview.source_png.into()),
+                Some(preview.input_png.into()),
                 Some(preview.target_png.into()),
             ),
             Err(error) => (Err(error), None, None),
@@ -730,7 +730,7 @@ impl Task for PreviewPixelGrid {
         Ok(NativeGridPreview {
             metadata: serde_json::to_string(&metadata)
                 .map_err(|_| Error::from_reason("Grid preview encoding failed"))?,
-            source_png,
+            input_png,
             target_png,
         })
     }
@@ -809,7 +809,7 @@ impl Task for PixelGridPreview {
     }
 }
 #[napi]
-pub fn grid_source_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> {
+pub fn grid_input_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid grid source preview input"))?;
     Ok(AsyncTask::new(PixelGridPreview(input, true)))
@@ -956,11 +956,11 @@ pub fn approve_candidate(input: String) -> Result<AsyncTask<ApproveCandidate>> {
 }
 
 use gameartcraft_core::editing::{
-    AlphaInspection, ApplyBackgroundInput, BackgroundCandidateError, BackgroundResult,
+    ApplyBackgroundInput, BackgroundCandidateError, BackgroundInspection, BackgroundResult,
 };
 pub struct InspectBackground(ImportedSourceInput);
 impl Task for InspectBackground {
-    type Output = std::result::Result<AlphaInspection, BackgroundCandidateError>;
+    type Output = std::result::Result<BackgroundInspection, BackgroundCandidateError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(

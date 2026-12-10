@@ -66,8 +66,8 @@ function routerWith(
         await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
       inspectPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
-      gridSourcePreview:
-        vi.fn<Parameters<typeof createRouter>[8]["gridSourcePreview"]>(),
+      gridInputPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["gridInputPreview"]>(),
       previewPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["previewPixelGrid"]>(),
       applyPixelGrid:

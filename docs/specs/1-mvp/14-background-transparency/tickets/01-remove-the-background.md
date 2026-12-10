@@ -26,4 +26,11 @@
 
 **Kontroller:** `bun run verify` (187 Vitest + 25 report testi, Rust workspace/Clippy); `bun run package:smoke`; hedefli packaged Chroma-key ve grid, correction approval, palette, PNG import, smoke regresyonu (6 geçti, yalnız development-origin smoke pakette atlandı).
 
+### İki eksenli inceleme düzeltmesi — 10 Aralık 2026
+
+- Background lineage bulunan bir sonuçtan tekrar Remove Background, kesilmiş Revision piksellerini yeni eşik öncesi kaynak olarak kaydetmez. Rust editing işlemi reddeder; renderer doğrulanmış background durumunda hazırlama formunu göstermez. PreserveGradients → SingleObject dönüşümü de reddedilmeye devam eder.
+- Grid inspection/preview artık özgün Source için gerçek yol, SHA-256, ölçü ve alfa kanıtını; background hazırlamasından gelen etkili PNG için ayrı `preparationInput` Candidate kimliğini taşır. `gridInputPreview` ve `inputPng` etkili girdiyi temsil eder. Grid ölçümü ve canvas etkili girdiyi, Immutable Source etiketi özgün kanıtı kullanır. Approval özgün Source yol/hash eşitliğini atlamaz. Hazırlama, approval ve project snapshot doğrulamaları etkin Project cancellation token'ını taşır.
+- Lineage çözümü kayıt yollarını bir kez indeksleyen, döngü/çift kimlik ve Source tutarsızlığını reddeden iptal edilebilir yürüyüş kullanır; renderer background descendant listesi parent–child indeksiyle hesaplanır. Yeni bağımlılık veya ürün state'i yok.
+- Core regresyonu: background grid önizlemesi özgün Source kanıtı ve ayrı etkili Candidate byte'larını eşleştirir; approval/reopen sonrası Source byte'ları değişmez. Yüksek eşikli onaylı Revision'da tekrar Remove Background reddedilir ve düşük cutoff ile kılıç ucu geri gelir. Paketli offline Chroma-key, threshold ve grid/scale akışları geçti.
+
 [Phase Specification](../spec.md)

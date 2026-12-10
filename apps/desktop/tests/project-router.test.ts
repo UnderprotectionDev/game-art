@@ -92,8 +92,8 @@ function routerWith(
         await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
       inspectPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
-      gridSourcePreview:
-        vi.fn<Parameters<typeof createRouter>[8]["gridSourcePreview"]>(),
+      gridInputPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["gridInputPreview"]>(),
       previewPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["previewPixelGrid"]>(),
       applyPixelGrid:
@@ -213,8 +213,8 @@ describe("Pixel grid oRPC commands", () => {
       listPixelGridResults: vi
         .fn<Parameters<typeof createRouter>[8]["listPixelGridResults"]>()
         .mockResolvedValue({ Ok: [parsed.Ok] }),
-      gridSourcePreview: vi
-        .fn<Parameters<typeof createRouter>[8]["gridSourcePreview"]>()
+      gridInputPreview: vi
+        .fn<Parameters<typeof createRouter>[8]["gridInputPreview"]>()
         .mockResolvedValue(importExamples.preview.dataUrl),
       pixelGridPreview: vi
         .fn<Parameters<typeof createRouter>[8]["pixelGridPreview"]>()
@@ -236,7 +236,7 @@ describe("Pixel grid oRPC commands", () => {
       })
     ).resolves.toStrictEqual([gridExamples.result]);
     await expect(
-      call(router.editing.gridSourcePreview, sourceInput)
+      call(router.editing.gridInputPreview, sourceInput)
     ).resolves.toBe(importExamples.preview.dataUrl);
     await expect(
       call(router.editing.pixelGridPreview, {

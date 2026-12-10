@@ -28,4 +28,12 @@
 
 **Kontroller:** `bun run verify` (191 Vitest + 25 report testi, Rust workspace/Clippy; 13 background integration testi, gerçek kota tüketen testler ignore); `bun run knip` (mevcut yapılandırma uyarıları); `bun run package:smoke`; hedefli paketli background, grid/scale, correction approval, palette, PNG import, smoke regresyonu (7 geçti, development-only origin smoke pakette atlandı), threshold Axe kabulü geçti; mevcut correction-approval regresyon testinde klasör seçimi ile Create/Open etkinleşmesi arasındaki yarış, etkin düğmeyi bekleyerek düzeltildi ve gerçek oturum yerine yerel başarısız Codex fixture’ı ile izole edildi. Entegrasyon tipindeki captured replay CI değişikliğiyle `bun run workflow:lint` geçti.
 
+### İki eksenli inceleme düzeltmesi — 10 Aralık 2026
+
+- Rust project_files doğrulanmış lineage olgularını (pixel-art kökeni, mantıksal Target Size, önceki grid ayarı) verir; doğrudan approval uygunluğunun tek sahibi Rust assets'tir. Background result sözleşmesindeki `requiresGridPreparation` aynı kararı taşır; import, generation ve Revision arayüzleri bağımsız ölçü uygunluğu hesaplamaz.
+- 48×48 import regresyonunda threshold önizlemesi 32×32, Apply sonucu kaynak ölçüsünde kalır. Doğrudan approval `PREPARATION_REQUIRED` döndürür; 32×32 grid önizlemesi threshold hedef pikselleriyle eşleşir ve onaylanan Revision tam olarak incelenen PNG'dir. Yeniden listelenen Candidate da grid gereksinimini bildirir.
+- Onaylı threshold Revision için inspection, doğrulanmış lineage cutoff değerini taşır; slider 128'e dönmek yerine onaylanan 32 değerini geri yükler. Core, shared Rust/TS contract, RTL ve hidden packaged Electron regresyonu bunu sınar. Tekrar Remove Background engellenir; aynı pre-threshold PNG'den düşük cutoff restorasyonu mümkündür.
+
+**Düzeltme kontrolleri:** `bun run verify` geçti (195 Vitest + 25 report testi, Rust workspace/Clippy; 14 background integration testi); son güçlendirilmiş tekrar-Remove Background regresyonu dahil hedefli Rust background suite 14/14. `bun run package:smoke` ve hidden/non-activating macOS arm64 paketli regresyon 7 geçti, development-only smoke 1 atlandı. `bun run knip` mevcut 6 yapılandırma ipucuyla ve `bun run workflow:lint` bulgusuz geçti. Mevcut Cargo rayon unused-dependency uyarısı devam ediyor. Yeni AI isteği yok; gerçek sağlayıcı/kota testleri çalıştırılmadı, 14.03 açık fidelity kabulleri değişmedi.
+
 [Phase Specification](../spec.md)

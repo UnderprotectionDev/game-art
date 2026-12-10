@@ -124,7 +124,7 @@ export const loadCore = (directory: string, logs: string) => {
       "listBackgroundResults",
       "backgroundPreview",
       "inspectPixelGrid",
-      "gridSourcePreview",
+      "gridInputPreview",
       "applyPixelGrid",
       "previewPixelGrid",
       "listPixelGridResults",
@@ -184,7 +184,7 @@ export const loadCore = (directory: string, logs: string) => {
     listBackgroundResults,
     backgroundPreview,
     inspectPixelGrid,
-    gridSourcePreview,
+    gridInputPreview,
     applyPixelGrid,
     previewPixelGrid,
     listPixelGridResults,
@@ -259,8 +259,8 @@ export const loadCore = (directory: string, logs: string) => {
         decode(await inspectPixelGrid(JSON.stringify(input)))
       );
     },
-    async gridSourcePreview(input: ImportedSourceInput) {
-      return pngDataUrl(await gridSourcePreview(JSON.stringify(input)));
+    async gridInputPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await gridInputPreview(JSON.stringify(input)));
     },
     async previewPixelGrid(input: ApplyPixelGridInput) {
       const result: unknown = await previewPixelGrid(JSON.stringify(input));
@@ -276,7 +276,7 @@ export const loadCore = (directory: string, logs: string) => {
       return gridPreviewResultSchema.parse({
         Ok: {
           ...metadata.Ok,
-          sourcePng: pngDataUrl(Reflect.get(result, "sourcePng")),
+          inputPng: pngDataUrl(Reflect.get(result, "inputPng")),
           targetPng: pngDataUrl(Reflect.get(result, "targetPng")),
         },
       });

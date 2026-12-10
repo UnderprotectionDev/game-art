@@ -67,22 +67,20 @@ function RevisionCorrection({
                 revision
                 renderResult={(correction, png, result) => (
                   <>
-                    {result.requiresGridPreparation !== true &&
-                      correction.width === revision.width &&
-                      correction.height === revision.height && (
-                        <CandidateApproval
-                          assets={orpc.assets}
-                          projects={orpc.projects}
-                          projectId={project.id}
-                          candidate={correction}
-                          png={png}
-                          correctionParent={{ identity, png: preview.data }}
-                          approvedRevision={findApprovedRevision(
-                            project,
-                            correction.resultId
-                          )}
-                        />
-                      )}
+                    {result.requiresGridPreparation !== true && (
+                      <CandidateApproval
+                        assets={orpc.assets}
+                        projects={orpc.projects}
+                        projectId={project.id}
+                        candidate={correction}
+                        png={png}
+                        correctionParent={{ identity, png: preview.data }}
+                        approvedRevision={findApprovedRevision(
+                          project,
+                          correction.resultId
+                        )}
+                      />
+                    )}
                     {result.settings.profile === "singleObject" && (
                       <PixelGridEditor
                         editing={orpc.editing}

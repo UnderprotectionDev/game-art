@@ -186,9 +186,10 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                     editing={orpc.editing}
                     projectId={openProject.id}
                     candidate={candidate}
-                    renderResult={(saved, png) => (
+                    renderResult={(saved, png, result) => (
                       <>
-                        {renderSavedApproval(saved, png)}
+                        {result.requiresGridPreparation !== true &&
+                          renderSavedApproval(saved, png)}
                         <PixelGridEditor
                           editing={orpc.editing}
                           styles={orpc.styles}
@@ -299,14 +300,8 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                     projectId={openProject.id}
                     candidate={candidate}
                     preserveGradients={hd}
-                    renderResult={(saved, png) =>
-                      hd === true ? (
-                        renderSavedApproval(
-                          saved,
-                          png,
-                          variantReferenceRevisionId
-                        )
-                      ) : (
+                    renderResult={(saved, png, result) =>
+                      result.requiresGridPreparation === true ? (
                         <PixelGridEditor
                           editing={orpc.editing}
                           styles={orpc.styles}
@@ -322,6 +317,12 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                           }
                           approvedCandidateIds={approvedCandidateIds}
                         />
+                      ) : (
+                        renderSavedApproval(
+                          saved,
+                          png,
+                          variantReferenceRevisionId
+                        )
                       )
                     }
                   />

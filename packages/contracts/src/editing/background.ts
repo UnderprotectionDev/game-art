@@ -30,6 +30,10 @@ const alpha = z.strictObject({
   hasPartialAlpha: z.boolean(),
   hasVisiblePixels: z.boolean(),
 });
+const inspection = alpha.extend({
+  backgroundPrepared: z.literal(true).optional(),
+  threshold: byte.optional(),
+});
 const settings = z
   .strictObject({
     inputResultId: z.uuid(),
@@ -58,6 +62,10 @@ export const backgroundErrors = {
     message:
       "Background separation needs manual review. No Candidate was saved.",
   },
+  BACKGROUND_ALREADY_PREPARED: {
+    message:
+      "Background already prepared. Adjust alpha from the preserved PNG.",
+  },
   NO_NATIVE_ALPHA: { message: "The image has no native transparency." },
   UNSUPPORTED_PROFILE: {
     message: "This operation is not suitable for the selected alpha profile.",
@@ -75,13 +83,14 @@ export const backgroundErrorSchema = z.enum([
   "ARTIFACT_UNAVAILABLE",
   "AMBIGUOUS_BACKGROUND",
   "NO_NATIVE_ALPHA",
+  "BACKGROUND_ALREADY_PREPARED",
   "UNSUPPORTED_PROFILE",
   "PROCESSING_LIMIT",
   "WRITE_FAILED",
 ]);
 const err = z.strictObject({ Err: backgroundErrorSchema });
 export const backgroundInspectionResultSchema = z.union([
-  z.strictObject({ Ok: alpha }),
+  z.strictObject({ Ok: inspection }),
   err,
 ]);
 export const backgroundResultSchema = z.union([
@@ -125,7 +134,7 @@ export const backgroundContract = {
   inspectBackground: oc
     .errors(backgroundErrors)
     .input(importedSourceInputSchema)
-    .output(alpha),
+    .output(inspection),
   applyBackground: oc
     .errors(backgroundErrors)
     .input(applyBackgroundInputSchema)

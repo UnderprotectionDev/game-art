@@ -10,6 +10,23 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
 
+/// Verified lineage facts, interpreted here rather than in persistence or UI.
+pub(crate) struct PreparationFacts {
+    pub(crate) pixel_art_origin: bool,
+    pub(crate) threshold_target: Option<crate::generation::TargetSize>,
+    pub(crate) inherited_grid: bool,
+}
+
+impl PreparationFacts {
+    pub(crate) fn requires_grid(&self, width: u32, height: u32) -> bool {
+        self.pixel_art_origin
+            || self.inherited_grid
+            || self
+                .threshold_target
+                .is_some_and(|target| (width, height) != (target.width, target.height))
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PreparedApproval {
@@ -172,8 +189,9 @@ impl ApprovalOperation {
         }
         if preview.is_none()
             && selected
-                .needs_pixel_preparation(folder)
+                .preparation_facts(folder, &self.project.cancellation)
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?
+                .requires_grid(selected.identity().width, selected.identity().height)
         {
             return Err(ApprovalError::PreparationRequired);
         }
@@ -197,7 +215,7 @@ impl ApprovalOperation {
         let entries = self
             .project
             .known_approvals
-            .read(folder)
+            .read(folder, &self.project.cancellation)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         if parent.as_ref().is_some_and(|parent| {
             !entries
@@ -210,9 +228,8 @@ impl ApprovalOperation {
             let (source_path, source_sha256) = selected.source();
             selected.identity() != preview.metadata.input_candidate
                 || preview.metadata.source.source_id != preview.metadata.input_candidate.source_id
-                || (!preview.metadata.source.background_prepared
-                    && (source_path != preview.metadata.source.image_path
-                        || source_sha256 != preview.metadata.source.sha256))
+                || source_path != preview.metadata.source.image_path
+                || source_sha256 != preview.metadata.source.sha256
         }) {
             return Err(ApprovalError::StalePreview);
         }
@@ -221,8 +238,9 @@ impl ApprovalOperation {
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         // Repeated confirmation or a lost response returns the previous
         // identity only for the same exact reviewed content and recipe.
-        if let Some(existing) = project_files::existing_approval(folder, &entries, &content)
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        if let Some(existing) =
+            project_files::existing_approval(folder, &entries, &content, &self.project.cancellation)
+                .map_err(|_| ApprovalError::ArtifactUnavailable)?
         {
             return if existing.content == content.revision_content() {
                 Ok(existing.approval)

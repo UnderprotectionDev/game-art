@@ -90,6 +90,25 @@ pub struct BackgroundResult {
     pub requires_grid_preparation: bool,
 }
 
+pub(crate) const DEFAULT_THRESHOLD_TARGET: crate::generation::TargetSize =
+    crate::generation::TargetSize {
+        width: 32,
+        height: 32,
+    };
+
+impl From<project_files::StoredBackground> for BackgroundResult {
+    fn from(saved: project_files::StoredBackground) -> Self {
+        Self {
+            requires_grid_preparation: saved
+                .facts
+                .requires_grid(saved.candidate.width, saved.candidate.height),
+            candidate: saved.candidate,
+            settings: saved.settings,
+            alpha: saved.alpha,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum BackgroundCandidateError {
@@ -99,6 +118,8 @@ pub enum BackgroundCandidateError {
     ArtifactUnavailable,
     #[error("Background separation needs manual review")]
     AmbiguousBackground,
+    #[error("Background already prepared; adjust alpha from the preserved PNG")]
+    BackgroundAlreadyPrepared,
     #[error("The source has no native transparency")]
     NoNativeAlpha,
     #[error("This profile does not support this operation")]
@@ -127,6 +148,17 @@ fn lease(projects: &Projects, id: Uuid) -> Result<Arc<OwnedProject>, Error> {
         .lease()
         .filter(|p| p.project.id == id)
         .ok_or(Error::ProjectRequired)
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundInspection {
+    #[serde(flatten)]
+    pub alpha: AlphaInspection,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub background_prepared: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<u8>,
 }
 
 pub struct BackgroundRead {
@@ -162,8 +194,20 @@ impl BackgroundRead {
         self.check()?;
         image
     }
-    pub fn inspect(self) -> Result<AlphaInspection, Error> {
-        Ok(inspect_background(&self.image()?))
+    pub fn inspect(self) -> Result<BackgroundInspection, Error> {
+        let alpha = inspect_background(&self.image()?);
+        let ancestor = project_files::background_ancestor_recipe(
+            &self.project.project.folder,
+            self.input.result_id,
+            &self.project.cancellation,
+        );
+        self.check()?;
+        let ancestor = ancestor.map_err(|_| Error::ArtifactUnavailable)?;
+        Ok(BackgroundInspection {
+            alpha,
+            background_prepared: ancestor.is_some(),
+            threshold: ancestor.and_then(|recipe| recipe.threshold),
+        })
     }
     pub fn preview(self) -> Result<Vec<u8>, Error> {
         project_files::encode_preview(self.image()?).map_err(|_| Error::ArtifactUnavailable)
@@ -184,7 +228,7 @@ impl BackgroundRead {
 pub fn inspect_candidate_background(
     projects: &Projects,
     input: ImportedSourceInput,
-) -> Result<AlphaInspection, Error> {
+) -> Result<BackgroundInspection, Error> {
     prepare_background_read(projects, input)?.inspect()
 }
 pub fn background_preserved_png(
@@ -207,6 +251,7 @@ impl BackgroundList {
         }
         let result =
             project_files::list_background_results(&self.0.project.folder, &self.0.cancellation)
+                .map(|results| results.into_iter().map(BackgroundResult::from).collect())
                 .map_err(|_| Error::ArtifactUnavailable);
         if self.0.cancellation.is_cancelled() {
             return Err(Error::ProjectRequired);
@@ -263,14 +308,30 @@ impl BackgroundOperation {
     }
     fn apply(&self) -> Result<BackgroundResult, Error> {
         let image = self.read.image()?;
+        let ancestor = project_files::background_ancestor_recipe(
+            &self.read.project.project.folder,
+            self.input.result_id,
+            &self.read.project.cancellation,
+        );
+        self.read.check()?;
+        if let Some(recipe) = ancestor.map_err(|_| Error::ArtifactUnavailable)? {
+            if recipe.profile == AlphaProfile::PreserveGradients
+                && self.input.profile == AlphaProfile::SingleObject
+            {
+                return Err(Error::UnsupportedProfile);
+            }
+            return Err(Error::BackgroundAlreadyPrepared);
+        }
         if !inspect_background(&image).has_visible_pixels {
             return Err(Error::AmbiguousBackground);
         }
         let requires_gradients = project_files::background_requires_gradients(
             &self.read.project.project.folder,
             self.input.result_id,
-        )
-        .map_err(|_| Error::ArtifactUnavailable)?;
+            &self.read.project.cancellation,
+        );
+        self.read.check()?;
+        let requires_gradients = requires_gradients.map_err(|_| Error::ArtifactUnavailable)?;
         if self.input.profile == AlphaProfile::SingleObject && requires_gradients {
             return Err(Error::UnsupportedProfile);
         }
@@ -286,7 +347,9 @@ impl BackgroundOperation {
             &bytes,
             &preserved,
             inspect_background(&result),
+            &self.read.project.cancellation,
         )
+        .map(BackgroundResult::from)
         .map_err(|_| Error::WriteFailed)
     }
 }
@@ -400,10 +463,7 @@ impl AlphaThresholdOperation {
             grid,
             ..
         } = self.calculate()?;
-        let target = target.unwrap_or(crate::generation::TargetSize {
-            width: 32,
-            height: 32,
-        });
+        let target = target.unwrap_or(DEFAULT_THRESHOLD_TARGET);
         let preview = super::pixel_grid::alpha_target_preview(
             image,
             target,
@@ -450,7 +510,9 @@ impl AlphaThresholdOperation {
             &bytes,
             &preserved,
             inspect_background(&result),
+            &self.read.project.cancellation,
         )
+        .map(BackgroundResult::from)
         .map_err(|_| Error::WriteFailed)
     }
 }

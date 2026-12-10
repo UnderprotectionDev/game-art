@@ -293,6 +293,10 @@ fn roundtrips_shared_pixel_grid_contract() {
         serde_json::to_value(Ok::<_, PixelGridError>(preview)).unwrap(),
         json!({"Ok": fixture["previewMetadata"]})
     );
+    let mut prepared = fixture["previewMetadata"].clone();
+    prepared["preparationInput"] = fixture["result"]["candidate"].clone();
+    let preview: GridPreviewMetadata = serde_json::from_value(prepared.clone()).unwrap();
+    assert_eq!(serde_json::to_value(preview).unwrap(), prepared);
     let mut fractional_input = fixture["input"].clone();
     fractional_input["manualGrid"] = fixture["fractionalGrid"].clone();
     let input: ApplyPixelGridInput = serde_json::from_value(fractional_input.clone()).unwrap();
@@ -950,7 +954,7 @@ fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source(
     assert_eq!(preview.metadata.source.sha256, inspection.source.sha256);
     assert_eq!(preview.metadata.input_candidate.result_id, selected_id);
     assert_eq!(preview.metadata.input_candidate.sha256, prepared_hash);
-    assert_eq!(preview.source_png, raw);
+    assert_eq!(preview.input_png, raw);
     assert_eq!(
         preview.metadata.settings.palette,
         inspection.inherited_palette

@@ -29,12 +29,10 @@ export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   paletteId: z.uuid().nullable(),
   alphaThreshold: thresholdSchema,
 });
-const sourceSchema = resultMetadataSchema
-  .omit({
-    resultId: true,
-    recordPath: true,
-  })
-  .extend({ backgroundPrepared: z.literal(true).optional() });
+const sourceSchema = resultMetadataSchema.omit({
+  resultId: true,
+  recordPath: true,
+});
 const recipeSchema = z.strictObject({
   inputResultId: z.uuid(),
   targetSize: targetSizeSchema,
@@ -47,6 +45,7 @@ const recipeSchema = z.strictObject({
 });
 const inspectionSchema = z.strictObject({
   source: sourceSchema,
+  preparationInput: resultMetadataSchema.optional(),
   detectedGrid: pixelGridSchema.nullable(),
   inheritedPalette: paletteSchema.nullable(),
   startingSettings: recipeSchema.optional(),
@@ -66,6 +65,7 @@ const resultSchema = z
 export const gridPreviewMetadataSchema = z.strictObject({
   inputCandidate: resultMetadataSchema,
   source: sourceSchema,
+  preparationInput: resultMetadataSchema.optional(),
   settings: recipeSchema,
   targetSha256: resultMetadataSchema.shape.sha256,
   hasTransparency: z.boolean(),
@@ -75,18 +75,21 @@ const pngDataUrlSchema = z.string().startsWith("data:image/png;base64,");
 const previewIdentityMatches = ({
   inputCandidate,
   source,
+  preparationInput,
   settings,
   gridDetectionSkipped,
 }: z.infer<typeof gridPreviewMetadataSchema>) =>
   inputCandidate.resultId === settings.inputResultId &&
   inputCandidate.sourceId === source.sourceId &&
+  (preparationInput === undefined ||
+    preparationInput.sourceId === source.sourceId) &&
   (!gridDetectionSkipped ||
     (settings.detectedGrid === null && settings.manualGrid === null)) &&
   (!settings.silhouetteCropped || settings.fit === "crop");
 
 const gridPreviewSchema = gridPreviewMetadataSchema
   .extend({
-    sourcePng: pngDataUrlSchema,
+    inputPng: pngDataUrlSchema,
     targetPng: pngDataUrlSchema,
   })
   .refine(previewIdentityMatches);
@@ -172,7 +175,7 @@ export const pixelGridContract = {
     .errors(pixelGridErrors)
     .input(importedSourceInputSchema)
     .output(inspectionSchema),
-  gridSourcePreview: preview,
+  gridInputPreview: preview,
   previewPixelGrid: oc
     .errors(pixelGridErrors)
     .input(applyPixelGridInputSchema)

@@ -120,7 +120,7 @@ export function createRouter(
     inspectPixelGrid: (
       input: ImportedSourceInput
     ) => Promise<PixelGridInspectionResult>;
-    gridSourcePreview: (input: ImportedSourceInput) => Promise<string | null>;
+    gridInputPreview: (input: ImportedSourceInput) => Promise<string | null>;
     previewPixelGrid: (
       input: ApplyPixelGridInput
     ) => Promise<GridPreviewResult>;
@@ -225,9 +225,9 @@ export function createRouter(
           return result.Ok;
         }
       ),
-      gridSourcePreview: os.editing.gridSourcePreview.handler(
+      gridInputPreview: os.editing.gridInputPreview.handler(
         async ({ input, errors }) => {
-          const preview = await editing.gridSourcePreview(input);
+          const preview = await editing.gridInputPreview(input);
           if (preview === null) {
             throw errors.ARTIFACT_UNAVAILABLE();
           }

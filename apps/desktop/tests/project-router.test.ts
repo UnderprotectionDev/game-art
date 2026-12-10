@@ -1,5 +1,8 @@
 import {
   projectErrorSchema,
+  backgroundErrorSchema,
+  backgroundResultSchema,
+  applyBackgroundInputSchema,
   approvalErrorSchema,
   approvalResultSchema,
   approvalInputSchema,
@@ -11,6 +14,7 @@ import {
 import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
 
+import backgroundExamples from "../../../packages/contracts/tests/fixtures/background.json";
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
@@ -75,6 +79,12 @@ function routerWith(
       listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
     },
     {
+      inspectBackground: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      applyBackground: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      listBackgroundResults: async () => await Promise.resolve({ Ok: [] }),
+      backgroundPreview: async () => await Promise.resolve(null),
       inspectPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
       gridSourcePreview:
@@ -148,7 +158,10 @@ describe("Project oRPC commands", () => {
     });
     await expect(
       call(router.projects.current, undefined)
-    ).rejects.toMatchObject({ code, defined: true });
+    ).rejects.toMatchObject({
+      code,
+      defined: true,
+    });
     await expect(call(router.projects.open, undefined)).rejects.toMatchObject({
       code,
       defined: true,
@@ -342,6 +355,66 @@ describe("Candidate approval oRPC command", () => {
         call(
           router.assets.approve,
           approvalInputSchema.parse(approvalExamples.input)
+        )
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Background oRPC commands", () => {
+  it("returns actual alpha evidence, the persisted Candidate and its preview", async () => {
+    const input = applyBackgroundInputSchema.parse(backgroundExamples.input);
+    const result = backgroundResultSchema.parse({
+      Ok: backgroundExamples.result,
+    });
+    if (!("Ok" in result)) {
+      throw new Error("Invalid background fixture");
+    }
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      inspectBackground: vi
+        .fn<Parameters<typeof createRouter>[8]["inspectBackground"]>()
+        .mockResolvedValue({ Ok: backgroundExamples.inspection }),
+      applyBackground: vi
+        .fn<Parameters<typeof createRouter>[8]["applyBackground"]>()
+        .mockResolvedValue(result),
+      listBackgroundResults: vi
+        .fn<Parameters<typeof createRouter>[8]["listBackgroundResults"]>()
+        .mockResolvedValue({ Ok: [result.Ok] }),
+      backgroundPreview: vi
+        .fn<Parameters<typeof createRouter>[8]["backgroundPreview"]>()
+        .mockResolvedValue(importExamples.preview.dataUrl),
+    });
+    const source = { projectId: input.projectId, resultId: input.resultId };
+    await expect(
+      call(router.editing.inspectBackground, source)
+    ).resolves.toStrictEqual(backgroundExamples.inspection);
+    await expect(
+      call(router.editing.applyBackground, input)
+    ).resolves.toStrictEqual(backgroundExamples.result);
+    await expect(
+      call(router.editing.listBackgroundResults, { projectId: input.projectId })
+    ).resolves.toStrictEqual([backgroundExamples.result]);
+    await expect(
+      call(router.editing.backgroundPreview, {
+        ...source,
+        resultId: result.Ok.candidate.resultId,
+      })
+    ).resolves.toBe(importExamples.preview.dataUrl);
+  });
+
+  it.each(backgroundExamples.errors)(
+    "preserves typed background error %s",
+    async (example) => {
+      const code = backgroundErrorSchema.parse(example);
+      const router = routerWith({ Ok: examples.project }, undefined, null, {
+        applyBackground: vi
+          .fn<Parameters<typeof createRouter>[8]["applyBackground"]>()
+          .mockResolvedValue({ Err: code }),
+      });
+      await expect(
+        call(
+          router.editing.applyBackground,
+          applyBackgroundInputSchema.parse(backgroundExamples.input)
         )
       ).rejects.toMatchObject({ code, defined: true });
     }

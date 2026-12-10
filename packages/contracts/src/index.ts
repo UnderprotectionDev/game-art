@@ -7,6 +7,7 @@ import {
 } from "./ai-connection/codex";
 import { approvalContract } from "./assets/approval";
 import { assetsContract } from "./assets/import-png";
+import { backgroundContract } from "./editing/background";
 import { integerScaleContract } from "./editing/integer-scale";
 import { editingContract } from "./editing/palette-lock";
 import { pixelGridContract } from "./editing/pixel-grid";
@@ -184,6 +185,7 @@ export const contract = {
     ...editingContract,
     ...pixelGridContract,
     ...integerScaleContract,
+    ...backgroundContract,
   },
   jobs: jobsContract,
   codex: {
@@ -220,3 +222,19 @@ export type {
   ApprovalResult,
   Approval,
 } from "./assets/approval";
+
+export {
+  applyBackgroundInputSchema,
+  backgroundErrors,
+  backgroundErrorSchema,
+  backgroundInspectionResultSchema,
+  backgroundResultSchema,
+  backgroundListResultSchema,
+} from "./editing/background";
+export type {
+  ApplyBackgroundInput,
+  BackgroundInspectionResult,
+  ApplyBackgroundResult,
+  BackgroundListResult,
+  BackgroundResult,
+} from "./editing/background";

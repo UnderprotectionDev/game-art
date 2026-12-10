@@ -2,6 +2,9 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import {
+  backgroundInspectionResultSchema,
+  backgroundResultSchema,
+  backgroundListResultSchema,
   codexDiagnosisSchema,
   approvalResultSchema,
   paletteLockResultSchema,
@@ -29,6 +32,7 @@ import {
   currentProjectResultSchema,
 } from "@gameartcraft/contracts";
 import type {
+  ApplyBackgroundInput,
   StartJob,
   ApprovalInput,
   ApplyPaletteLockInput,
@@ -110,6 +114,10 @@ export const loadCore = (directory: string, logs: string) => {
       "approveCandidate",
       "inspectExportPng",
       "applyPaletteLock",
+      "inspectBackground",
+      "applyBackground",
+      "listBackgroundResults",
+      "backgroundPreview",
       "inspectPixelGrid",
       "gridSourcePreview",
       "applyPixelGrid",
@@ -164,6 +172,10 @@ export const loadCore = (directory: string, logs: string) => {
     approveCandidate,
     inspectExportPng,
     applyPaletteLock,
+    inspectBackground,
+    applyBackground,
+    listBackgroundResults,
+    backgroundPreview,
     inspectPixelGrid,
     gridSourcePreview,
     applyPixelGrid,
@@ -195,6 +207,24 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async inspectBackground(input: ImportedSourceInput) {
+      return backgroundInspectionResultSchema.parse(
+        decode(await inspectBackground(JSON.stringify(input)))
+      );
+    },
+    async applyBackground(input: ApplyBackgroundInput) {
+      return backgroundResultSchema.parse(
+        decode(await applyBackground(JSON.stringify(input)))
+      );
+    },
+    async listBackgroundResults(input: ProjectAssetsInput) {
+      return backgroundListResultSchema.parse(
+        decode(await listBackgroundResults(JSON.stringify(input)))
+      );
+    },
+    async backgroundPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await backgroundPreview(JSON.stringify(input)));
+    },
     async inspectPixelGrid(input: ImportedSourceInput) {
       return pixelGridInspectionResultSchema.parse(
         decode(await inspectPixelGrid(JSON.stringify(input)))

@@ -1,0 +1,111 @@
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+import { resultMetadataSchema } from "../assets/candidate";
+import {
+  importedSourceInputSchema,
+  projectAssetsInputSchema,
+} from "../assets/import-png";
+
+const byte = z.number().int().min(0).max(255);
+const method = z.union([
+  z.enum(["auto", "nativeAlpha"]),
+  z.strictObject({
+    chromaKey: z.strictObject({
+      color: z.tuple([byte, byte, byte]),
+      tolerance: byte,
+    }),
+  }),
+]);
+const profile = z.enum(["singleObject", "preserveGradients"]);
+export const applyBackgroundInputSchema = importedSourceInputSchema.extend({
+  method,
+  profile,
+});
+const alpha = z.strictObject({
+  hasTransparency: z.boolean(),
+  hasPartialAlpha: z.boolean(),
+  hasVisiblePixels: z.boolean(),
+});
+const settings = z.strictObject({
+  inputResultId: z.uuid(),
+  method,
+  profile,
+  preservedPath: z.string().min(1),
+  preservedSha256: resultMetadataSchema.shape.sha256,
+});
+const result = z.strictObject({
+  candidate: resultMetadataSchema,
+  settings,
+  alpha,
+});
+export const backgroundErrors = {
+  PROJECT_REQUIRED: { message: "Open the project first." },
+  ARTIFACT_UNAVAILABLE: {
+    message: "The saved Candidate or preserved PNG is unavailable.",
+  },
+  AMBIGUOUS_BACKGROUND: {
+    message:
+      "Background separation needs manual review. No Candidate was saved.",
+  },
+  NO_NATIVE_ALPHA: { message: "The image has no native transparency." },
+  UNSUPPORTED_PROFILE: {
+    message: "This operation is not suitable for the selected alpha profile.",
+  },
+  PROCESSING_LIMIT: {
+    message: "The image exceeds the local processing budget.",
+  },
+  WRITE_FAILED: {
+    message:
+      "Could not save the background result. Check storage and permissions.",
+  },
+};
+export const backgroundErrorSchema = z.enum([
+  "PROJECT_REQUIRED",
+  "ARTIFACT_UNAVAILABLE",
+  "AMBIGUOUS_BACKGROUND",
+  "NO_NATIVE_ALPHA",
+  "UNSUPPORTED_PROFILE",
+  "PROCESSING_LIMIT",
+  "WRITE_FAILED",
+]);
+const err = z.strictObject({ Err: backgroundErrorSchema });
+export const backgroundInspectionResultSchema = z.union([
+  z.strictObject({ Ok: alpha }),
+  err,
+]);
+export const backgroundResultSchema = z.union([
+  z.strictObject({ Ok: result }),
+  err,
+]);
+export const backgroundListResultSchema = z.union([
+  z.strictObject({ Ok: z.array(result) }),
+  err,
+]);
+
+export type ApplyBackgroundInput = z.infer<typeof applyBackgroundInputSchema>;
+export type BackgroundInspectionResult = z.infer<
+  typeof backgroundInspectionResultSchema
+>;
+export type ApplyBackgroundResult = z.infer<typeof backgroundResultSchema>;
+export type BackgroundListResult = z.infer<typeof backgroundListResultSchema>;
+export type BackgroundResult = z.infer<typeof result>;
+
+export const backgroundContract = {
+  inspectBackground: oc
+    .errors(backgroundErrors)
+    .input(importedSourceInputSchema)
+    .output(alpha),
+  applyBackground: oc
+    .errors(backgroundErrors)
+    .input(applyBackgroundInputSchema)
+    .output(result),
+  listBackgroundResults: oc
+    .errors(backgroundErrors)
+    .input(projectAssetsInputSchema)
+    .output(z.array(result)),
+  backgroundPreview: oc
+    .errors({ ARTIFACT_UNAVAILABLE: backgroundErrors.ARTIFACT_UNAVAILABLE })
+    .input(importedSourceInputSchema)
+    .output(z.string().startsWith("data:image/png;base64,")),
+};

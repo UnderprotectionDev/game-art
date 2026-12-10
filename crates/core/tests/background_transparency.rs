@@ -470,3 +470,352 @@ fn archived_app_server_alpha_is_inspected_without_a_new_provider_request() {
         );
     }
 }
+
+#[test]
+#[cfg(unix)]
+fn local_background_candidate_survives_reopen_and_preserves_source() {
+    use gameartcraft_core::{
+        assets::{self, ImportedSourceInput, ProjectAssetsInput},
+        editing::{self, ApplyBackgroundInput, ApplyPixelGridInput, GridFit, PixelGrid},
+        generation::TargetSize,
+        jobs::Jobs,
+        projects::Projects,
+    };
+    use std::{fs, path::Path};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Local background").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/background-transparency/knight-opaque.png");
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    assert!(jobs.list(&projects).unwrap().is_empty());
+    let source = assets::import_png(&projects, scope, &path).unwrap();
+    let input = ImportedSourceInput {
+        project_id: project.id,
+        result_id: source.result_id,
+    };
+    assert!(
+        !editing::inspect_candidate_background(&projects, input)
+            .unwrap()
+            .has_transparency
+    );
+    let result = editing::apply_background(
+        &projects,
+        ApplyBackgroundInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            method: BackgroundMethod::ChromaKey {
+                color: [30, 210, 80],
+                tolerance: 0,
+            },
+            profile: AlphaProfile::SingleObject,
+        },
+    )
+    .unwrap();
+    assert_eq!(result.candidate.source_id, source.source_id);
+    assert_ne!(result.candidate.result_id, source.result_id);
+    let decoded = image::open(folder.join(&result.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(decoded.get_pixel(0, 0)[3], 0);
+    assert_eq!(*decoded.get_pixel(15, 15), Rgba([146, 175, 192, 255]));
+    assert_eq!(*decoded.get_pixel(30, 6), Rgba([209, 226, 235, 255]));
+    assert!(
+        decoded
+            .pixels()
+            .all(|p| p[3] == 0 || p.0[..3] != [30, 210, 80])
+    );
+    let original = image::open(&path).unwrap().into_rgba8();
+    for (before, after) in original.pixels().zip(decoded.pixels()) {
+        if before.0[..3] == [30, 210, 80] {
+            assert_eq!(after[3], 0);
+        } else {
+            assert_eq!(before, after);
+        }
+    }
+    assert_eq!(
+        fs::read(folder.join(&source.image_path)).unwrap(),
+        fs::read(path).unwrap()
+    );
+    let result_input = ImportedSourceInput {
+        project_id: project.id,
+        result_id: result.candidate.result_id,
+    };
+    let preserved = editing::background_preserved_png(&projects, result_input).unwrap();
+    assert_eq!(
+        image::load_from_memory(&preserved).unwrap().into_rgba8(),
+        decoded
+    );
+    let grid = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: result.candidate.result_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: Some(PixelGrid {
+                pitch_x: 1.,
+                pitch_y: 1.,
+                phase_x: 0.,
+                phase_y: 0.,
+            }),
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    let gridded = image::open(folder.join(grid.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    for (actual, expected) in gridded.pixels().zip(decoded.pixels()) {
+        assert_eq!(actual[3], expected[3]);
+        if expected[3] != 0 {
+            assert_eq!(actual, expected);
+        }
+    }
+    assert!(jobs.list(&projects).unwrap().is_empty());
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        editing::list_background_results(&projects, scope).unwrap(),
+        vec![result.clone()]
+    );
+    assert_eq!(
+        editing::background_preserved_png(&projects, result_input).unwrap(),
+        preserved
+    );
+    assert!(jobs.list(&projects).unwrap().is_empty());
+    projects.close();
+    fs::write(folder.join(&result.settings.preserved_path), b"invalid").unwrap();
+    assert!(projects.open(&folder).is_err());
+}
+
+#[test]
+fn background_shared_contract_matches_rust() {
+    use gameartcraft_core::editing::{
+        AlphaInspection, ApplyBackgroundInput, BackgroundCandidateError, BackgroundResult,
+    };
+    use serde_json::{Value, json};
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/background.json"
+    ))
+    .unwrap();
+    let input: ApplyBackgroundInput = serde_json::from_value(fixture["input"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(input).unwrap(), fixture["input"]);
+    let result: BackgroundResult = serde_json::from_value(fixture["result"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(Ok::<_, BackgroundCandidateError>(result)).unwrap(),
+        json!({"Ok": fixture["result"]})
+    );
+    let inspection: AlphaInspection =
+        serde_json::from_value(fixture["inspection"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(inspection).unwrap(),
+        fixture["inspection"]
+    );
+    for code in fixture["errors"].as_array().unwrap() {
+        let error: BackgroundCandidateError = serde_json::from_value(code.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(Err::<BackgroundResult, _>(error)).unwrap(),
+            json!({"Err":code})
+        );
+    }
+    let mut invalid = fixture["input"].clone();
+    invalid["method"]["chromaKey"]["color"][2] = json!(256);
+    assert!(serde_json::from_value::<ApplyBackgroundInput>(invalid).is_err());
+}
+
+#[test]
+#[cfg(unix)]
+fn native_result_preserves_gradients_and_ambiguous_cleanup_publishes_nothing() {
+    use gameartcraft_core::{
+        assets::{self, ImportedSourceInput, ProjectAssetsInput},
+        editing::{self, ApplyBackgroundInput, BackgroundCandidateError},
+        projects::Projects,
+    };
+    use std::{fs, path::Path};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Native alpha").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/background-transparency");
+    let knight = assets::import_png(&projects, scope, &fixtures.join("knight-native.png")).unwrap();
+    let potion = assets::import_png(&projects, scope, &fixtures.join("potion-native.png")).unwrap();
+    let separated =
+        assets::import_png(&projects, scope, &fixtures.join("knight-separated.png")).unwrap();
+    let apply = |result_id, profile| {
+        editing::apply_background(
+            &projects,
+            ApplyBackgroundInput {
+                project_id: project.id,
+                result_id,
+                method: BackgroundMethod::Auto,
+                profile,
+            },
+        )
+    };
+    let cleaned = apply(knight.result_id, AlphaProfile::SingleObject).unwrap();
+    let preserved = editing::background_preserved_png(
+        &projects,
+        ImportedSourceInput {
+            project_id: project.id,
+            result_id: cleaned.candidate.result_id,
+        },
+    )
+    .unwrap();
+    let native = image::open(fixtures.join("knight-native.png"))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(
+        image::load_from_memory(&preserved).unwrap().into_rgba8(),
+        native
+    );
+    let output = image::open(folder.join(&cleaned.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(*output.get_pixel(30, 6), Rgba([209, 226, 235, 64]));
+    assert_eq!(output.get_pixel(4, 4)[3], 0);
+    let gradual = apply(potion.result_id, AlphaProfile::PreserveGradients).unwrap();
+    assert!(gradual.alpha.has_partial_alpha);
+    assert_eq!(
+        image::open(folder.join(&gradual.candidate.image_path))
+            .unwrap()
+            .into_rgba8(),
+        image::open(fixtures.join("potion-native.png"))
+            .unwrap()
+            .into_rgba8()
+    );
+    assert_eq!(
+        apply(separated.result_id, AlphaProfile::SingleObject),
+        Err(BackgroundCandidateError::AmbiguousBackground)
+    );
+    assert_eq!(
+        apply(gradual.candidate.result_id, AlphaProfile::SingleObject),
+        Err(BackgroundCandidateError::UnsupportedProfile)
+    );
+    assert_eq!(
+        editing::list_background_results(&projects, scope)
+            .unwrap()
+            .len(),
+        2
+    );
+    // A crashed unpublished staging folder is invisible to project recovery.
+    let staging = folder.join(".gameartcraft-interrupted.tmp");
+    fs::create_dir(&staging).unwrap();
+    fs::write(staging.join("result.png"), b"incomplete").unwrap();
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        editing::list_background_results(&projects, scope)
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn prepared_background_approval_and_grid_reopen_keep_original_source() {
+    use gameartcraft_core::{
+        assets::{self, ApprovalInput, PreparedApproval, ProjectAssetsInput},
+        editing::{
+            self, ApplyBackgroundInput, ApplyPixelGridInput, GridFit, PixelGrid, PixelGridError,
+        },
+        generation::TargetSize,
+        projects::Projects,
+    };
+    use std::{fs, path::Path};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Background review").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/background-transparency/knight-opaque.png");
+    let source = assets::import_png(&projects, scope, &path).unwrap();
+    let background = editing::apply_background(
+        &projects,
+        ApplyBackgroundInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            method: BackgroundMethod::Auto,
+            profile: AlphaProfile::SingleObject,
+        },
+    )
+    .unwrap();
+    let request = ApplyPixelGridInput {
+        project_id: project.id,
+        result_id: background.candidate.result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: Some(PixelGrid {
+            pitch_x: 1.,
+            pitch_y: 1.,
+            phase_x: 0.,
+            phase_y: 0.,
+        }),
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    assert_eq!(
+        editing::apply_pixel_grid(
+            &projects,
+            ApplyPixelGridInput {
+                alpha_threshold: Some(128),
+                ..request
+            }
+        ),
+        Err(PixelGridError::BackgroundThresholdUnsupported)
+    );
+    let preview = editing::preview_pixel_grid(&projects, request).unwrap();
+    let accepted = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: background.candidate.result_id,
+            expected_sha256: background.candidate.sha256.clone(),
+            prepared: Some(PreparedApproval {
+                request,
+                metadata: preview.metadata.clone(),
+            }),
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(accepted.revision.source_id, source.source_id);
+    assert_eq!(accepted.revision.sha256, preview.metadata.target_sha256);
+    projects.close();
+    projects.open(&folder).unwrap();
+    let replay = editing::preview_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            result_id: accepted.revision.result_id,
+            ..request
+        },
+    )
+    .unwrap();
+    assert_eq!(replay.target_png, preview.target_png);
+    assert_eq!(
+        fs::read(folder.join(source.image_path)).unwrap(),
+        fs::read(path).unwrap()
+    );
+}

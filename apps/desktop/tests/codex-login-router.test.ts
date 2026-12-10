@@ -54,6 +54,12 @@ function routerWith(
       listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
     },
     {
+      inspectBackground: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      applyBackground: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      listBackgroundResults: async () => await Promise.resolve({ Ok: [] }),
+      backgroundPreview: async () => await Promise.resolve(null),
       inspectPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
       gridSourcePreview:

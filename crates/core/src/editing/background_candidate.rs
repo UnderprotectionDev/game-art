@@ -1,0 +1,277 @@
+//! Product-level local background preparation. PNG and recipe publication is
+//! delegated to project storage; no generation job is created.
+use super::{
+    AlphaInspection, AlphaProfile, BACKGROUND_ALGORITHM_VERSION, BackgroundError, BackgroundMethod,
+    apply_alpha_threshold, encode_verified_png, inspect_background, prepare_background,
+};
+use crate::{
+    assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
+    projects::{OwnedProject, Projects},
+    storage::project_files,
+};
+use image::DynamicImage;
+use serde::{Deserialize, Serialize};
+use std::{path::PathBuf, sync::Arc};
+use uuid::Uuid;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ApplyBackgroundInput {
+    pub project_id: Uuid,
+    pub result_id: Uuid,
+    pub method: BackgroundMethod,
+    pub profile: AlphaProfile,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BackgroundRecipe {
+    pub input_result_id: Uuid,
+    pub method: BackgroundMethod,
+    pub profile: AlphaProfile,
+    pub preserved_path: PathBuf,
+    pub preserved_sha256: String,
+}
+
+impl BackgroundRecipe {
+    pub(crate) fn is_operation(local: &project_files::LocalGeneration) -> bool {
+        local.operation == "removeBackground"
+    }
+
+    pub(crate) fn from_record(local: &project_files::LocalGeneration) -> Option<Self> {
+        if !Self::is_operation(local)
+            || local.algorithm_version != BACKGROUND_ALGORITHM_VERSION
+            || local.selection_id.is_some()
+            || local.selection_sha256.is_some()
+            || local.local_seed.is_some()
+        {
+            return None;
+        }
+        let recipe: Self = serde_json::from_value(serde_json::json!(local.parameters)).ok()?;
+        if recipe.input_result_id.is_nil() {
+            return None;
+        }
+        Some(recipe)
+    }
+
+    pub(crate) fn to_record(&self) -> project_files::LocalGeneration {
+        project_files::LocalGeneration {
+            selection_id: None,
+            selection_sha256: None,
+            local_seed: None,
+            operation: "removeBackground".into(),
+            algorithm_version: BACKGROUND_ALGORITHM_VERSION.into(),
+            parameters: serde_json::from_value(serde_json::json!(self))
+                .expect("serializable recipe"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BackgroundResult {
+    pub candidate: Candidate,
+    pub settings: BackgroundRecipe,
+    pub alpha: AlphaInspection,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum BackgroundCandidateError {
+    #[error("Open the project first")]
+    ProjectRequired,
+    #[error("The saved Candidate or preserved PNG is unavailable")]
+    ArtifactUnavailable,
+    #[error("Background separation needs manual review")]
+    AmbiguousBackground,
+    #[error("The source has no native transparency")]
+    NoNativeAlpha,
+    #[error("This profile does not support this operation")]
+    UnsupportedProfile,
+    #[error("Image exceeds the processing budget")]
+    ProcessingLimit,
+    #[error("Could not save the background result")]
+    WriteFailed,
+}
+
+impl From<BackgroundError> for BackgroundCandidateError {
+    fn from(error: BackgroundError) -> Self {
+        match error {
+            BackgroundError::AmbiguousBackground => Self::AmbiguousBackground,
+            BackgroundError::NoNativeAlpha => Self::NoNativeAlpha,
+            BackgroundError::UnsupportedProfile => Self::UnsupportedProfile,
+            BackgroundError::ProcessingLimit => Self::ProcessingLimit,
+            BackgroundError::Cancelled => Self::ProjectRequired,
+        }
+    }
+}
+
+type Error = BackgroundCandidateError;
+fn lease(projects: &Projects, id: Uuid) -> Result<Arc<OwnedProject>, Error> {
+    projects
+        .lease()
+        .filter(|p| p.project.id == id)
+        .ok_or(Error::ProjectRequired)
+}
+
+pub struct BackgroundRead {
+    project: Arc<OwnedProject>,
+    input: ImportedSourceInput,
+}
+pub fn prepare_background_read(
+    projects: &Projects,
+    input: ImportedSourceInput,
+) -> Result<BackgroundRead, Error> {
+    Ok(BackgroundRead {
+        project: lease(projects, input.project_id)?,
+        input,
+    })
+}
+
+impl BackgroundRead {
+    fn check(&self) -> Result<(), Error> {
+        if self.project.cancellation.is_cancelled() {
+            Err(Error::ProjectRequired)
+        } else {
+            Ok(())
+        }
+    }
+    fn image(&self) -> Result<DynamicImage, Error> {
+        self.check()?;
+        let image = project_files::background_input_image(
+            &self.project.project.folder,
+            self.input.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| Error::ArtifactUnavailable);
+        self.check()?;
+        image
+    }
+    pub fn inspect(self) -> Result<AlphaInspection, Error> {
+        Ok(inspect_background(&self.image()?))
+    }
+    pub fn preview(self) -> Result<Vec<u8>, Error> {
+        project_files::encode_preview(self.image()?).map_err(|_| Error::ArtifactUnavailable)
+    }
+    pub fn preserved(self) -> Result<Vec<u8>, Error> {
+        self.check()?;
+        let png = project_files::read_background_preserved(
+            &self.project.project.folder,
+            self.input.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| Error::ArtifactUnavailable);
+        self.check()?;
+        png
+    }
+}
+
+pub fn inspect_candidate_background(
+    projects: &Projects,
+    input: ImportedSourceInput,
+) -> Result<AlphaInspection, Error> {
+    prepare_background_read(projects, input)?.inspect()
+}
+pub fn background_preserved_png(
+    projects: &Projects,
+    input: ImportedSourceInput,
+) -> Result<Vec<u8>, Error> {
+    prepare_background_read(projects, input)?.preserved()
+}
+pub struct BackgroundList(Arc<OwnedProject>);
+pub fn prepare_background_list(
+    projects: &Projects,
+    input: ProjectAssetsInput,
+) -> Result<BackgroundList, Error> {
+    Ok(BackgroundList(lease(projects, input.project_id)?))
+}
+impl BackgroundList {
+    pub fn run(self) -> Result<Vec<BackgroundResult>, Error> {
+        if self.0.cancellation.is_cancelled() {
+            return Err(Error::ProjectRequired);
+        }
+        let result =
+            project_files::list_background_results(&self.0.project.folder, &self.0.cancellation)
+                .map_err(|_| Error::ArtifactUnavailable);
+        if self.0.cancellation.is_cancelled() {
+            return Err(Error::ProjectRequired);
+        }
+        result
+    }
+}
+pub fn list_background_results(
+    projects: &Projects,
+    input: ProjectAssetsInput,
+) -> Result<Vec<BackgroundResult>, Error> {
+    prepare_background_list(projects, input)?.run()
+}
+
+pub struct BackgroundOperation {
+    read: BackgroundRead,
+    input: ApplyBackgroundInput,
+}
+
+pub fn prepare_background_operation(
+    projects: &Projects,
+    input: ApplyBackgroundInput,
+) -> Result<BackgroundOperation, Error> {
+    Ok(BackgroundOperation {
+        read: prepare_background_read(
+            projects,
+            ImportedSourceInput {
+                project_id: input.project_id,
+                result_id: input.result_id,
+            },
+        )?,
+        input,
+    })
+}
+pub fn apply_background(
+    projects: &Projects,
+    input: ApplyBackgroundInput,
+) -> Result<BackgroundResult, Error> {
+    prepare_background_operation(projects, input)?.run()
+}
+
+impl BackgroundOperation {
+    pub fn run(self) -> Result<BackgroundResult, Error> {
+        let result = self.apply();
+        match &result {
+            Ok(result) => {
+                tracing::info!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, result_id = %result.candidate.result_id, "Local background result saved")
+            }
+            Err(error) => {
+                tracing::warn!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, ?error, "Local background preparation failed")
+            }
+        }
+        result
+    }
+    fn apply(&self) -> Result<BackgroundResult, Error> {
+        let image = self.read.image()?;
+        if !inspect_background(&image).has_visible_pixels {
+            return Err(Error::AmbiguousBackground);
+        }
+        let requires_gradients = project_files::background_requires_gradients(
+            &self.read.project.project.folder,
+            self.input.result_id,
+        )
+        .map_err(|_| Error::ArtifactUnavailable)?;
+        if self.input.profile == AlphaProfile::SingleObject && requires_gradients {
+            return Err(Error::UnsupportedProfile);
+        }
+        let token = &self.read.project.cancellation;
+        let preserved = prepare_background(&image, self.input.method, self.input.profile, token)?;
+        let result = apply_alpha_threshold(&preserved, None, self.input.profile, token)?;
+        let preserved = encode_verified_png(&preserved).map_err(|_| Error::WriteFailed)?;
+        let bytes = encode_verified_png(&result).map_err(|_| Error::WriteFailed)?;
+        self.read.check()?;
+        project_files::publish_background_result(
+            &self.read.project.project.folder,
+            self.input,
+            &bytes,
+            &preserved,
+            inspect_background(&result),
+        )
+        .map_err(|_| Error::WriteFailed)
+    }
+}

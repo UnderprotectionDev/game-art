@@ -28,6 +28,7 @@ import { findApprovedRevision } from "./features/candidates/ui/approved-revision
 import { CandidateApproval } from "./features/candidates/ui/candidate-approval";
 import { PngImport } from "./features/candidates/ui/png-import";
 import { RevisionCorrections } from "./features/candidates/ui/revision-corrections";
+import { BackgroundRemoval } from "./features/editor/ui/background";
 import { PaletteLock } from "./features/editor/ui/palette-lock";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
@@ -181,6 +182,24 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                     renderApproval={renderSavedApproval}
                     approvedCandidateIds={approvedCandidateIds}
                   />
+                  <BackgroundRemoval
+                    editing={orpc.editing}
+                    projectId={openProject.id}
+                    candidate={candidate}
+                    renderResult={(saved, png) => (
+                      <>
+                        {renderSavedApproval(saved, png)}
+                        <PixelGridEditor
+                          editing={orpc.editing}
+                          styles={orpc.styles}
+                          projectId={openProject.id}
+                          input={saved}
+                          renderApproval={renderSavedApproval}
+                          approvedCandidateIds={approvedCandidateIds}
+                        />
+                      </>
+                    )}
+                  />
                   <PaletteLock
                     editing={orpc.editing}
                     styles={orpc.styles}
@@ -253,20 +272,60 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                 candidate,
                 target,
                 selection,
-                variantReferenceRevisionId
+                variantReferenceRevisionId,
+                hd
               ) => (
-                <PixelGridEditor
-                  editing={orpc.editing}
-                  styles={orpc.styles}
-                  projectId={openProject.id}
-                  input={candidate}
-                  initialTarget={target}
-                  reviewed={selection}
-                  renderApproval={(saved, png) =>
-                    renderSavedApproval(saved, png, variantReferenceRevisionId)
-                  }
-                  approvedCandidateIds={approvedCandidateIds}
-                />
+                <>
+                  {hd !== true && (
+                    <PixelGridEditor
+                      editing={orpc.editing}
+                      styles={orpc.styles}
+                      projectId={openProject.id}
+                      input={candidate}
+                      initialTarget={target}
+                      reviewed={selection}
+                      renderApproval={(saved, png) =>
+                        renderSavedApproval(
+                          saved,
+                          png,
+                          variantReferenceRevisionId
+                        )
+                      }
+                      approvedCandidateIds={approvedCandidateIds}
+                    />
+                  )}
+                  <BackgroundRemoval
+                    editing={orpc.editing}
+                    projectId={openProject.id}
+                    candidate={candidate}
+                    preserveGradients={hd}
+                    renderResult={(saved, png) =>
+                      hd === true ? (
+                        renderSavedApproval(
+                          saved,
+                          png,
+                          variantReferenceRevisionId
+                        )
+                      ) : (
+                        <PixelGridEditor
+                          editing={orpc.editing}
+                          styles={orpc.styles}
+                          projectId={openProject.id}
+                          input={saved}
+                          initialTarget={target}
+                          renderApproval={(corrected, preview) =>
+                            renderSavedApproval(
+                              corrected,
+                              preview,
+                              variantReferenceRevisionId
+                            )
+                          }
+                          approvedCandidateIds={approvedCandidateIds}
+                        />
+                      )
+                    }
+                  />
+                </>
               )}
               diagnosis={
                 diagnosis.isError ? undefined : (diagnosis.data ?? undefined)

@@ -954,3 +954,94 @@ pub fn approve_candidate(input: String) -> Result<AsyncTask<ApproveCandidate>> {
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid approval input"))?;
     Ok(AsyncTask::new(ApproveCandidate(input)))
 }
+
+use gameartcraft_core::editing::{
+    AlphaInspection, ApplyBackgroundInput, BackgroundCandidateError, BackgroundResult,
+};
+pub struct InspectBackground(ImportedSourceInput);
+impl Task for InspectBackground {
+    type Output = std::result::Result<AlphaInspection, BackgroundCandidateError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_read(projects, self.0))?
+                .and_then(editing::BackgroundRead::inspect),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Background inspection encoding failed"))
+    }
+}
+#[napi]
+pub fn inspect_background(input: String) -> Result<AsyncTask<InspectBackground>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background inspection input"))?;
+    Ok(AsyncTask::new(InspectBackground(input)))
+}
+
+pub struct ApplyBackground(ApplyBackgroundInput);
+impl Task for ApplyBackground {
+    type Output = std::result::Result<BackgroundResult, BackgroundCandidateError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_operation(projects, self.0))?
+                .and_then(editing::BackgroundOperation::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Background result encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_background(input: String) -> Result<AsyncTask<ApplyBackground>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid background input"))?;
+    Ok(AsyncTask::new(ApplyBackground(input)))
+}
+
+pub struct ListBackgroundResults(ProjectAssetsInput);
+impl Task for ListBackgroundResults {
+    type Output = std::result::Result<Vec<BackgroundResult>, BackgroundCandidateError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_list(projects, self.0))?
+                .and_then(editing::BackgroundList::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Background list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_background_results(input: String) -> Result<AsyncTask<ListBackgroundResults>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background list input"))?;
+    Ok(AsyncTask::new(ListBackgroundResults(input)))
+}
+
+pub struct BackgroundPreview(ImportedSourceInput);
+impl Task for BackgroundPreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_read(projects, self.0))?
+                .and_then(editing::BackgroundRead::preview)
+                .ok(),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn background_preview(input: String) -> Result<AsyncTask<BackgroundPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background preview input"))?;
+    Ok(AsyncTask::new(BackgroundPreview(input)))
+}

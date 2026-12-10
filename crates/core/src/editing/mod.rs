@@ -1,6 +1,9 @@
 mod background;
 pub use background::*;
 
+mod background_candidate;
+pub use background_candidate::*;
+
 mod integer_scale;
 pub use integer_scale::*;
 

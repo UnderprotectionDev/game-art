@@ -5,7 +5,8 @@ use crate::{
         correction_parent_matches,
     },
     editing::{
-        GridPreview, GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
+        AlphaInspection, ApplyBackgroundInput, BackgroundRecipe, BackgroundResult, GridPreview,
+        GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
         PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
     },
     generation::{Grid, ResolvedReference, RevisionReference, TargetSize},
@@ -328,6 +329,19 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
                 && (recipe.palette.is_some() || record.source_sha256 == record.sha256)
         })
     });
+    let background_valid = record.local.as_ref().is_none_or(|local| {
+        if !BackgroundRecipe::is_operation(local) {
+            return true;
+        }
+        BackgroundRecipe::from_record(local).is_some_and(|recipe| {
+            record.lineage == [recipe.input_result_id]
+                && recipe.input_result_id != record.result_id
+                && record.asset_id.is_none()
+                && record.source_path != record.image_path
+                && record.has_alpha
+                && recipe.preserved_path == record.image_path.with_file_name("pre-threshold.png")
+        })
+    });
     let grid_valid = record.local.as_ref().is_none_or(|local| {
         if !PixelGridRecipe::is_operation(local) {
             return true;
@@ -377,6 +391,7 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
         record.asset_id.is_none() || approved_revision(&record).is_some()
     };
     if !approval_valid
+        || !background_valid
         || !scale_valid
         || !valid_kind
         || !grid_valid
@@ -440,6 +455,7 @@ fn read_record_cancellable(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<GenerationRecord, ProjectError> {
     let record = read_record_metadata(folder, path)?;
+    validate_background_lineage(folder, &record, cancellation)?;
     validate_palette_lock_lineage(folder, &record)?;
     validate_grid_lineage(folder, &record)?;
     validate_scale_lineage(folder, &record)?;
@@ -780,7 +796,16 @@ pub(crate) fn publish_grid_result(
     if input.source_id != source.source_id {
         return Err(ProjectError::RecordInvalid);
     }
-    publish_derived_result(folder, source, input.result_id, bytes, local, Some(target))
+    let record = record_by_id(folder, input.result_id)?;
+    let (original, _) = grid_source_for_record(folder, &record)?;
+    publish_derived_result(
+        folder,
+        &original,
+        input.result_id,
+        bytes,
+        local,
+        Some(target),
+    )
 }
 
 fn publish_derived_result(
@@ -829,12 +854,223 @@ fn publish_derived_result(
     )
 }
 
+/// Select the current immutable result, not the original Source, so existing
+/// local preparation and approved Revision pixels are retained.
+pub(crate) fn background_input_image(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<DynamicImage, ProjectError> {
+    let record = record_by_id(folder, id)?;
+    let record = read_record_cancellable(
+        folder,
+        &project_file(folder, &record.image_path.with_extension("generation.json"))?,
+        cancellation,
+    )?;
+    if record
+        .generation
+        .as_ref()
+        .is_some_and(|ai| ai.preparation.is_some_and(Preparation::incomplete))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let bytes = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    DynamicImage::from_decoder(verified_candidate_decoder(
+        &result_metadata(&record),
+        &bytes,
+    )?)
+    .map_err(record_error)
+}
+
+pub(crate) fn background_requires_gradients(folder: &Path, id: Uuid) -> Result<bool, ProjectError> {
+    let record = record_by_id(folder, id)?;
+    if let Some(ancestor) = background_ancestor(folder, &record)?
+        && ancestor
+            .local
+            .as_ref()
+            .and_then(BackgroundRecipe::from_record)
+            .is_some_and(|recipe| recipe.profile == crate::editing::AlphaProfile::PreserveGradients)
+    {
+        return Ok(true);
+    }
+    let (origin, _) = grid_origin(folder, &record)?;
+    Ok(origin
+        .generation
+        .as_ref()
+        .is_some_and(|ai| ai.requested_settings.get("artType") == Some(&serde_json::json!("hd"))))
+}
+
+pub(crate) fn publish_background_result(
+    folder: &Path,
+    input: ApplyBackgroundInput,
+    bytes: &[u8],
+    preserved: &[u8],
+    alpha: AlphaInspection,
+) -> Result<BackgroundResult, ProjectError> {
+    let parent = record_by_id(folder, input.result_id)?;
+    let id = Uuid::new_v4();
+    let settings = BackgroundRecipe {
+        input_result_id: input.result_id,
+        method: input.method,
+        profile: input.profile,
+        preserved_path: PathBuf::from("assets")
+            .join(id.to_string())
+            .join("pre-threshold.png"),
+        preserved_sha256: png_hash(preserved),
+    };
+    let candidate = publish_result(
+        folder,
+        id,
+        id,
+        bytes,
+        AfterRename::Keep,
+        ResultSource::Background(parent.source_id, preserved),
+        |candidate| {
+            if candidate.sha256 != png_hash(bytes)
+                || (candidate.width, candidate.height) != (parent.width, parent.height)
+            {
+                return Err(ProjectError::RecordInvalid);
+            }
+            Ok(GenerationRecord {
+                schema_version: 1,
+                result_id: id,
+                source_id: parent.source_id,
+                source_path: parent.source_path,
+                source_sha256: parent.source_sha256,
+                asset_id: None,
+                revision_id: None,
+                correction_parent: None,
+                linked_sources: parent.linked_sources,
+                lineage: vec![input.result_id],
+                image_path: candidate.image_path.clone(),
+                width: candidate.width,
+                height: candidate.height,
+                has_alpha: candidate.has_alpha,
+                sha256: candidate.sha256.clone(),
+                target_size: parent.target_size,
+                kind: RecordKind::Local,
+                generation: None,
+                local: Some(settings.to_record()),
+            })
+        },
+    )?;
+    Ok(BackgroundResult {
+        candidate,
+        settings,
+        alpha,
+    })
+}
+
+fn validate_background_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| BackgroundRecipe::is_operation(local))
+    else {
+        return Ok(());
+    };
+    let recipe = BackgroundRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    let parent = record_by_id(folder, recipe.input_result_id)?;
+    if parent.source_id != record.source_id
+        || parent.source_path != record.source_path
+        || parent.source_sha256 != record.source_sha256
+        || parent.target_size != record.target_size
+        || (parent.width, parent.height) != (record.width, record.height)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    grid_origin(folder, record)?;
+    read_png(
+        folder,
+        &parent.image_path,
+        &parent.sha256,
+        Some((parent.width, parent.height, parent.has_alpha)),
+        None,
+        cancellation,
+    )?;
+    read_png(
+        folder,
+        &recipe.preserved_path,
+        &recipe.preserved_sha256,
+        Some((record.width, record.height, true)),
+        None,
+        cancellation,
+    )?;
+    Ok(())
+}
+
+pub(crate) fn read_background_preserved(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<u8>, ProjectError> {
+    let record = record_by_id(folder, id)?;
+    let record = read_record_cancellable(
+        folder,
+        &project_file(folder, &record.image_path.with_extension("generation.json"))?,
+        cancellation,
+    )?;
+    let recipe = record
+        .local
+        .as_ref()
+        .and_then(BackgroundRecipe::from_record)
+        .ok_or(ProjectError::RecordInvalid)?;
+    let png = read_bounded(
+        &project_file(folder, &recipe.preserved_path)?,
+        MAX_PNG_BYTES,
+    )
+    .map_err(record_error)?;
+    if png_hash(&png) != recipe.preserved_sha256 {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(png)
+}
+
+pub(crate) fn list_background_results(
+    folder: &Path,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<BackgroundResult>, ProjectError> {
+    let mut results = Vec::new();
+    for (path, kind) in record_entries(folder)? {
+        if !kind.is_file() {
+            continue;
+        }
+        let Ok(record) = read_record_metadata(folder, &path) else {
+            continue;
+        };
+        let Some(settings) = record
+            .local
+            .as_ref()
+            .and_then(BackgroundRecipe::from_record)
+        else {
+            continue;
+        };
+        let image = background_input_image(folder, record.result_id, cancellation)?;
+        results.push(BackgroundResult {
+            candidate: result_metadata(&record),
+            settings,
+            alpha: crate::editing::inspect_background(&image),
+        });
+    }
+    results.sort_by(|a, b| a.candidate.record_path.cmp(&b.candidate.record_path));
+    Ok(results)
+}
+
 /// Resolve an imported or generated Candidate's immutable Source, including
 /// the raw PNG retained when generated palette preparation created a result.
 fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectError> {
     let record = record_by_id(folder, id)?;
     if (!matches!(record.kind, RecordKind::Import | RecordKind::Ai)
-        && approved_revision(&record).is_none())
+        && approved_revision(&record).is_none()
+        && !record
+            .local
+            .as_ref()
+            .is_some_and(BackgroundRecipe::is_operation))
         || record
             .generation
             .as_ref()
@@ -860,7 +1096,14 @@ fn grid_origin(
                 .local
                 .as_ref()
                 .and_then(PixelGridRecipe::from_record)
-                .map(|recipe| recipe.palette);
+                .map(|recipe| recipe.palette)
+                .or_else(|| {
+                    current
+                        .local
+                        .as_ref()
+                        .and_then(PaletteLockRecipe::from_record)
+                        .map(|recipe| recipe.palette)
+                });
         }
         if !visited.insert(current.result_id) {
             return Err(ProjectError::RecordInvalid);
@@ -944,7 +1187,12 @@ pub(crate) fn grid_source_bytes(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<GridSourceData, ProjectError> {
     let record = grid_input_record(folder, id)?;
-    if approved_revision(&record).is_some() {
+    if approved_revision(&record).is_some()
+        || record
+            .local
+            .as_ref()
+            .is_some_and(BackgroundRecipe::is_operation)
+    {
         read_record_cancellable(
             folder,
             &project_file(folder, &record.image_path.with_extension("generation.json"))?,
@@ -978,7 +1226,7 @@ pub(crate) fn grid_source_bytes(
             cancellation,
         )?;
     }
-    let (source, bytes) = grid_source_for_record(folder, &record)?;
+    let (source, bytes) = effective_grid_source(folder, &record)?;
     Ok(GridSourceData {
         result: result_metadata(&record),
         source,
@@ -986,6 +1234,52 @@ pub(crate) fn grid_source_bytes(
         inherited_palette: palette,
         starting,
     })
+}
+
+fn background_ancestor(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<Option<GenerationRecord>, ProjectError> {
+    let mut current = record_by_id(folder, record.result_id)?;
+    let mut visited = HashSet::new();
+    while matches!(current.kind, RecordKind::Local) {
+        if !visited.insert(current.result_id) {
+            return Err(ProjectError::RecordInvalid);
+        }
+        if current
+            .local
+            .as_ref()
+            .is_some_and(BackgroundRecipe::is_operation)
+        {
+            validate_background_lineage(
+                folder,
+                &current,
+                &tokio_util::sync::CancellationToken::new(),
+            )?;
+            return Ok(Some(current));
+        }
+        let [id] = current.lineage.as_slice() else {
+            return Err(ProjectError::RecordInvalid);
+        };
+        current = record_by_id(folder, *id)?;
+    }
+    Ok(None)
+}
+
+fn effective_grid_source(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<(GridSource, Vec<u8>), ProjectError> {
+    if let Some(background) = background_ancestor(folder, record)? {
+        let candidate = result_metadata(&background);
+        let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
+            .map_err(record_error)?;
+        verified_candidate_decoder(&candidate, &bytes)?;
+        let mut source = GridSource::from(candidate);
+        source.background_prepared = true;
+        return Ok((source, bytes));
+    }
+    grid_source_for_record(folder, record)
 }
 
 fn grid_source_for_record(
@@ -1011,6 +1305,7 @@ fn grid_source_for_record(
         width,
         height,
         has_alpha,
+        background_prepared: false,
     };
     Ok((source, bytes))
 }
@@ -1040,8 +1335,10 @@ fn validated_grid_source(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    let (source, _) = grid_source_for_record(folder, &input)?;
-    if !settings.valid_for(source.width, source.height) {
+    let (source, _) = effective_grid_source(folder, &input)?;
+    if !settings.valid_for(source.width, source.height)
+        || (source.background_prepared && settings.alpha_threshold.is_some())
+    {
         return Err(ProjectError::RecordInvalid);
     }
     Ok(source)
@@ -1164,7 +1461,8 @@ pub(crate) fn publish_scaled_result(
     let grid =
         PixelGridRecipe::from_record(record.local.as_ref().ok_or(ProjectError::RecordInvalid)?)
             .ok_or(ProjectError::RecordInvalid)?;
-    let source = validated_grid_source(folder, &record, &grid)?;
+    validated_grid_source(folder, &record, &grid)?;
+    let (source, _) = grid_source_for_record(folder, &record)?;
     if result_metadata(&record) != *input
         || source.source_id != input.source_id
         || record.source_path != source.image_path
@@ -1665,10 +1963,11 @@ pub(crate) fn mark_preparation(
     replace_record(&path, &record)
 }
 
-enum ResultSource {
+enum ResultSource<'a> {
     Original,
     Local(Uuid),
     Revision(Uuid),
+    Background(Uuid, &'a [u8]),
 }
 
 fn publish_result(
@@ -1677,7 +1976,7 @@ fn publish_result(
     result_id: Uuid,
     bytes: &[u8],
     after_rename: AfterRename,
-    source: ResultSource,
+    source: ResultSource<'_>,
     record: impl FnOnce(&ResultMetadata) -> Result<GenerationRecord, ProjectError>,
 ) -> Result<ResultMetadata, ProjectError> {
     let assets = folder.join("assets");
@@ -1706,7 +2005,9 @@ fn publish_result(
     let result = (|| {
         let (filename, source_id) = match source {
             ResultSource::Original => ("source.png", Uuid::new_v4()),
-            ResultSource::Local(id) | ResultSource::Revision(id) => ("result.png", id),
+            ResultSource::Local(id)
+            | ResultSource::Revision(id)
+            | ResultSource::Background(id, _) => ("result.png", id),
         };
         let temporary_png = staging.join(filename);
         write_new(&temporary_png, bytes)?;
@@ -1724,6 +2025,15 @@ fn publish_result(
             height,
             has_alpha,
         };
+        if let ResultSource::Background(_, preserved) = source {
+            let path = staging.join("pre-threshold.png");
+            write_new(&path, preserved)?;
+            let verified = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
+            let (w, h, alpha, hash) = inspect_png(&verified)?;
+            if (w, h, alpha) != (width, height, true) || hash != png_hash(preserved) {
+                return Err(ProjectError::RecordInvalid);
+            }
+        }
         let record = record(&metadata)?;
         let record_bytes = serde_json::to_vec_pretty(&record).map_err(record_error)?;
         if record_bytes.len() as u64 > MAX_JSON_BYTES {
@@ -2075,20 +2385,36 @@ fn local_correction_parent(
     folder: &Path,
     record: &GenerationRecord,
 ) -> Result<Option<RevisionReference>, ProjectError> {
-    let Some(local) = record.local.as_ref() else {
-        return Ok(None);
-    };
-    // An enlarged correction keeps the parent of the grid result it scales.
-    if let Some(scale) = IntegerScaleRecipe::from_record(local) {
-        return local_correction_parent(folder, &record_by_id(folder, scale.input_result_id)?);
+    let mut current = record_by_id(folder, record.result_id)?;
+    let mut visited = HashSet::new();
+    while let Some(local) = current.local.as_ref() {
+        if !visited.insert(current.result_id) {
+            return Err(ProjectError::RecordInvalid);
+        }
+        if let Some(scale) = IntegerScaleRecipe::from_record(local) {
+            current = record_by_id(folder, scale.input_result_id)?;
+        } else if let Some(recipe) = BackgroundRecipe::from_record(local) {
+            current = record_by_id(folder, recipe.input_result_id)?;
+            if let Some(revision) = approved_revision(&current) {
+                return Ok(Some(revision));
+            }
+        } else if let Some(recipe) = PixelGridRecipe::from_record(local) {
+            current = record_by_id(folder, recipe.input_result_id)?;
+            if let Some(revision) = approved_revision(&current) {
+                return Ok(Some(revision));
+            }
+            if !current
+                .local
+                .as_ref()
+                .is_some_and(BackgroundRecipe::is_operation)
+            {
+                return Ok(None);
+            }
+        } else {
+            return Ok(None);
+        }
     }
-    let Some(recipe) = PixelGridRecipe::from_record(local) else {
-        return Ok(None);
-    };
-    Ok(approved_revision(&record_by_id(
-        folder,
-        recipe.input_result_id,
-    )?))
+    Ok(None)
 }
 
 /// A verified portable Candidate record. Approval policy is owned by assets;
@@ -2125,10 +2451,22 @@ impl ApprovalCandidate {
             .as_ref()
             .and_then(|ai| ai.preparation)
     }
-    pub(crate) fn is_generated_pixel_art(&self) -> bool {
-        self.record.generation.as_ref().is_some_and(|ai| {
+    pub(crate) fn needs_pixel_preparation(&self, folder: &Path) -> Result<bool, ProjectError> {
+        let mut current = record_by_id(folder, self.record.result_id)?;
+        let mut visited = HashSet::new();
+        while let Some(recipe) = current
+            .local
+            .as_ref()
+            .and_then(BackgroundRecipe::from_record)
+        {
+            if !visited.insert(current.result_id) {
+                return Err(ProjectError::RecordInvalid);
+            }
+            current = record_by_id(folder, recipe.input_result_id)?;
+        }
+        Ok(current.generation.as_ref().is_some_and(|ai| {
             ai.requested_settings.get("artType") == Some(&serde_json::json!("pixelArt"))
-        })
+        }))
     }
 }
 

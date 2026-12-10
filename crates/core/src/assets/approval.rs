@@ -170,7 +170,11 @@ impl ApprovalOperation {
         {
             return Err(ApprovalError::ArtifactUnavailable);
         }
-        if preview.is_none() && selected.is_generated_pixel_art() {
+        if preview.is_none()
+            && selected
+                .needs_pixel_preparation(folder)
+                .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        {
             return Err(ApprovalError::PreparationRequired);
         }
         let parent = self.input.correction_parent;
@@ -205,8 +209,10 @@ impl ApprovalOperation {
         if preview.as_ref().is_some_and(|preview| {
             let (source_path, source_sha256) = selected.source();
             selected.identity() != preview.metadata.input_candidate
-                || source_path != preview.metadata.source.image_path
-                || source_sha256 != preview.metadata.source.sha256
+                || preview.metadata.source.source_id != preview.metadata.input_candidate.source_id
+                || (!preview.metadata.source.background_prepared
+                    && (source_path != preview.metadata.source.image_path
+                        || source_sha256 != preview.metadata.source.sha256))
         }) {
             return Err(ApprovalError::StalePreview);
         }

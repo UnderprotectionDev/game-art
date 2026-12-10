@@ -78,7 +78,9 @@ function initialGridDraft(
   request?: Pick<
     ApplyPixelGridInput,
     "targetSize" | "fit" | "alphaThreshold"
-  > & { paletteId?: string | null }
+  > & {
+    paletteId?: string | null;
+  }
 ): GridDraft {
   return {
     width: String(request?.targetSize.width ?? target?.width ?? 32),
@@ -253,7 +255,11 @@ function SourcePreview({
         width={inspection.source.width}
         height={inspection.source.height}
         src={src}
-        label="Source view"
+        label={
+          inspection.source.backgroundPrepared
+            ? "Background-prepared input view"
+            : "Source view"
+        }
         canvasLabel="Source grid overlay"
         identity={inspection.source.sourceId}
         gridStore={store}
@@ -297,6 +303,17 @@ function GridDetectionNotice({
   );
 }
 
+function gridThreshold(inspection: PixelGridInspection, draft: GridDraft) {
+  return inspection.source.backgroundPrepared || draft.alphaThreshold === ""
+    ? null
+    : numericValue(draft.alphaThreshold);
+}
+function gridThresholdField(
+  inspection: PixelGridInspection,
+  field: () => ReactNode
+): ReactNode {
+  return inspection.source.backgroundPrepared ? null : field();
+}
 function GridControls({
   editing,
   styles,
@@ -355,8 +372,7 @@ function GridControls({
       manualGrid: manual,
       fit: draft.fit,
       paletteId: draft.paletteId || null,
-      alphaThreshold:
-        draft.alphaThreshold === "" ? null : numericValue(draft.alphaThreshold),
+      alphaThreshold: gridThreshold(inspection, draft),
     });
   const validateDraft = ({ value }: { value: GridDraft }) =>
     parseDraft(value, null).success
@@ -525,7 +541,9 @@ function GridControls({
           </NativeSelect>
         </Field>
         {palettes.isError && <p role="alert">Saved palettes unavailable.</p>}
-        {draftField("alphaThreshold", "Alpha threshold (optional)", 0, 255)}
+        {gridThresholdField(inspection, () =>
+          draftField("alphaThreshold", "Alpha threshold (optional)", 0, 255)
+        )}
         {!valid && (
           <p role="alert">
             Enter valid target dimensions, grid pitch and phase.

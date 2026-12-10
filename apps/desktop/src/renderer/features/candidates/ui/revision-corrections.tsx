@@ -10,6 +10,7 @@ import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { useQuery } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { BackgroundRemoval } from "../../editor/ui/background";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
@@ -58,33 +59,54 @@ function RevisionCorrection({
             {revision.width} × {revision.height} px
           </p>
           {entry.activeRevision === true && (
-            <PixelGridEditor
-              editing={orpc.editing}
-              styles={orpc.styles}
-              projectId={project.id}
-              input={revision}
-              startingRevisionPng={preview.data}
-              initialTarget={{
-                width: revision.width,
-                height: revision.height,
-              }}
-              openLabel="Edit locally"
-              approvedCandidateIds={approvedCandidateIds}
-              renderApproval={(correction, png) => (
-                <CandidateApproval
-                  assets={orpc.assets}
-                  projects={orpc.projects}
-                  projectId={project.id}
-                  candidate={correction}
-                  png={png}
-                  correctionParent={{ identity, png: preview.data }}
-                  approvedRevision={findApprovedRevision(
-                    project,
-                    correction.resultId
-                  )}
-                />
-              )}
-            />
+            <>
+              <BackgroundRemoval
+                editing={orpc.editing}
+                projectId={project.id}
+                candidate={revision}
+                renderResult={(correction, png) => (
+                  <CandidateApproval
+                    assets={orpc.assets}
+                    projects={orpc.projects}
+                    projectId={project.id}
+                    candidate={correction}
+                    png={png}
+                    correctionParent={{ identity, png: preview.data }}
+                    approvedRevision={findApprovedRevision(
+                      project,
+                      correction.resultId
+                    )}
+                  />
+                )}
+              />
+              <PixelGridEditor
+                editing={orpc.editing}
+                styles={orpc.styles}
+                projectId={project.id}
+                input={revision}
+                startingRevisionPng={preview.data}
+                initialTarget={{
+                  width: revision.width,
+                  height: revision.height,
+                }}
+                openLabel="Edit locally"
+                approvedCandidateIds={approvedCandidateIds}
+                renderApproval={(correction, png) => (
+                  <CandidateApproval
+                    assets={orpc.assets}
+                    projects={orpc.projects}
+                    projectId={project.id}
+                    candidate={correction}
+                    png={png}
+                    correctionParent={{ identity, png: preview.data }}
+                    approvedRevision={findApprovedRevision(
+                      project,
+                      correction.resultId
+                    )}
+                  />
+                )}
+              />
+            </>
           )}
         </>
       )}

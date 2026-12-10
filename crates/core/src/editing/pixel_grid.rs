@@ -68,6 +68,8 @@ pub struct GridSource {
     pub width: u32,
     pub height: u32,
     pub has_alpha: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub background_prepared: bool,
 }
 
 impl From<Candidate> for GridSource {
@@ -79,6 +81,7 @@ impl From<Candidate> for GridSource {
             width: source.width,
             height: source.height,
             has_alpha: source.has_alpha,
+            background_prepared: false,
         }
     }
 }
@@ -162,6 +165,8 @@ pub enum PixelGridError {
     PaletteUnavailable,
     #[error("HD artwork is not grid-corrected")]
     HdUnsupported,
+    #[error("Alpha threshold for background Candidates must use the preserved PNG")]
+    BackgroundThresholdUnsupported,
     #[error("Could not save the grid correction")]
     WriteFailed,
 }
@@ -511,6 +516,9 @@ impl PixelGridOperation {
             .is_some_and(|grid| !grid.valid(source.width, source.height))
         {
             return Err(PixelGridError::InvalidGrid);
+        }
+        if source.background_prepared && input.alpha_threshold.is_some() {
+            return Err(PixelGridError::BackgroundThresholdUnsupported);
         }
         let token = &self.source.project.cancellation;
         // Re-grid against the immutable Source. Preserve the approved

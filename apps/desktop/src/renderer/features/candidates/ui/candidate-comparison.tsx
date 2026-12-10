@@ -240,6 +240,11 @@ function matchesAdjustment(
   );
 }
 
+function sourceLabel(source: GridPreview["source"]) {
+  return source.backgroundPrepared
+    ? "Background-prepared input"
+    : "Original Source";
+}
 function AdjustableComparison({
   editing,
   candidate,
@@ -335,8 +340,8 @@ function AdjustableComparison({
         width={source.width}
         height={source.height}
         src={initial.sourcePng}
-        label="Original Source"
-        canvasLabel="Original Source"
+        label={sourceLabel(source)}
+        canvasLabel={sourceLabel(source)}
         identity={source.sourceId}
         gridStore={active ? gridStore : undefined}
         detectedGrid={initial.settings.detectedGrid}

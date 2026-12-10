@@ -29,10 +29,12 @@ export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   paletteId: z.uuid().nullable(),
   alphaThreshold: thresholdSchema,
 });
-const sourceSchema = resultMetadataSchema.omit({
-  resultId: true,
-  recordPath: true,
-});
+const sourceSchema = resultMetadataSchema
+  .omit({
+    resultId: true,
+    recordPath: true,
+  })
+  .extend({ backgroundPrepared: z.literal(true).optional() });
 const recipeSchema = z.strictObject({
   inputResultId: z.uuid(),
   targetSize: targetSizeSchema,
@@ -96,6 +98,7 @@ export const pixelGridErrorSchema = z.enum([
   "PROCESSING_LIMIT",
   "PALETTE_UNAVAILABLE",
   "HD_UNSUPPORTED",
+  "BACKGROUND_THRESHOLD_UNSUPPORTED",
   "WRITE_FAILED",
 ]);
 export const pixelGridErrors = {
@@ -115,6 +118,10 @@ export const pixelGridErrors = {
   },
   HD_UNSUPPORTED: {
     message: "HD artwork is not grid-corrected or scaled automatically.",
+  },
+  BACKGROUND_THRESHOLD_UNSUPPORTED: {
+    message:
+      "Adjust alpha from the preserved background PNG, not in grid correction.",
   },
   WRITE_FAILED: {
     message:

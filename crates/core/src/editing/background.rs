@@ -30,7 +30,8 @@ pub enum AlphaProfile {
     PreserveGradients,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AlphaInspection {
     pub has_transparency: bool,
     pub has_partial_alpha: bool,

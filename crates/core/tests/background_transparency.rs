@@ -601,7 +601,8 @@ fn local_background_candidate_survives_reopen_and_preserves_source() {
 #[test]
 fn background_shared_contract_matches_rust() {
     use gameartcraft_core::editing::{
-        AlphaInspection, ApplyBackgroundInput, BackgroundCandidateError, BackgroundResult,
+        AlphaInspection, AlphaThresholdInput, AlphaThresholdPreviewMetadata, ApplyBackgroundInput,
+        BackgroundCandidateError, BackgroundResult,
     };
     use serde_json::{Value, json};
     let fixture: Value = serde_json::from_str(include_str!(
@@ -615,6 +616,30 @@ fn background_shared_contract_matches_rust() {
         serde_json::to_value(Ok::<_, BackgroundCandidateError>(result)).unwrap(),
         json!({"Ok": fixture["result"]})
     );
+    let threshold_input: AlphaThresholdInput =
+        serde_json::from_value(fixture["thresholdInput"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(threshold_input).unwrap(),
+        fixture["thresholdInput"]
+    );
+    let metadata: AlphaThresholdPreviewMetadata =
+        serde_json::from_value(fixture["thresholdMetadata"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(metadata).unwrap(),
+        fixture["thresholdMetadata"]
+    );
+    let threshold: BackgroundResult =
+        serde_json::from_value(fixture["thresholdResult"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(threshold).unwrap(),
+        fixture["thresholdResult"]
+    );
+    let mut invalid_threshold = fixture["thresholdInput"].clone();
+    invalid_threshold["threshold"] = json!(256);
+    assert!(serde_json::from_value::<AlphaThresholdInput>(invalid_threshold.clone()).is_err());
+    invalid_threshold["threshold"] = json!(128);
+    invalid_threshold["preservedPath"] = json!("other.png");
+    assert!(serde_json::from_value::<AlphaThresholdInput>(invalid_threshold).is_err());
     let inspection: AlphaInspection =
         serde_json::from_value(fixture["inspection"].clone()).unwrap();
     assert_eq!(
@@ -698,6 +723,19 @@ fn native_result_preserves_gradients_and_ambiguous_cleanup_publishes_nothing() {
             .unwrap()
             .into_rgba8()
     );
+    let unsupported = editing::AlphaThresholdInput {
+        project_id: project.id,
+        result_id: gradual.candidate.result_id,
+        threshold: 128,
+    };
+    assert_eq!(
+        editing::apply_candidate_alpha_threshold(&projects, unsupported),
+        Err(BackgroundCandidateError::UnsupportedProfile)
+    );
+    assert!(matches!(
+        editing::preview_alpha_threshold(&projects, unsupported),
+        Err(BackgroundCandidateError::UnsupportedProfile)
+    ));
     assert_eq!(
         apply(separated.result_id, AlphaProfile::SingleObject),
         Err(BackgroundCandidateError::AmbiguousBackground)
@@ -818,4 +856,420 @@ fn prepared_background_approval_and_grid_reopen_keep_original_source() {
         fs::read(folder.join(source.image_path)).unwrap(),
         fs::read(path).unwrap()
     );
+}
+
+#[test]
+#[cfg(unix)]
+fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
+    use gameartcraft_core::{
+        assets::{self, ApprovalInput, ImportedSourceInput, ProjectAssetsInput},
+        editing::{
+            self, AlphaThresholdInput, ApplyBackgroundInput, ApplyIntegerScaleInput,
+            ApplyPixelGridInput, BackgroundCandidateError, GridFit, PixelGrid,
+        },
+        generation::TargetSize,
+        jobs::Jobs,
+        projects::Projects,
+    };
+    use std::{fs, path::Path};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Threshold").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/background-transparency/knight-native.png");
+    let source = assets::import_png(&projects, scope, &fixture).unwrap();
+    let background = editing::apply_background(
+        &projects,
+        ApplyBackgroundInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            method: BackgroundMethod::Auto,
+            profile: AlphaProfile::SingleObject,
+        },
+    )
+    .unwrap();
+    let request = AlphaThresholdInput {
+        project_id: project.id,
+        result_id: background.candidate.result_id,
+        threshold: 128,
+    };
+    let preview = editing::preview_alpha_threshold(&projects, request).unwrap();
+    let high = editing::apply_candidate_alpha_threshold(&projects, request).unwrap();
+    let high_png = fs::read(folder.join(&high.candidate.image_path)).unwrap();
+    assert_eq!(
+        image::load_from_memory(&preview.png).unwrap().into_rgba8(),
+        image::load_from_memory(&high_png).unwrap().into_rgba8()
+    );
+    assert_eq!(
+        image::load_from_memory(&high_png)
+            .unwrap()
+            .into_rgba8()
+            .get_pixel(30, 6)[3],
+        0
+    );
+    assert_eq!((preview.metadata.width, preview.metadata.height), (32, 32));
+    // Re-previewing the degraded Candidate uses the same source, without
+    // publishing a result before Apply.
+    let low_preview = editing::preview_alpha_threshold(
+        &projects,
+        AlphaThresholdInput {
+            result_id: high.candidate.result_id,
+            threshold: 32,
+            ..request
+        },
+    )
+    .unwrap();
+    let restored = image::load_from_memory(&low_preview.png)
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(*restored.get_pixel(30, 6), Rgba([209, 226, 235, 255]));
+    assert_eq!(
+        editing::list_background_results(&projects, scope)
+            .unwrap()
+            .len(),
+        2
+    );
+    let first = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: high.candidate.result_id,
+            expected_sha256: high.candidate.sha256.clone(),
+            prepared: None,
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    let original_revision = fs::read(folder.join(&first.revision.image_path)).unwrap();
+    projects.close();
+    projects.open(&folder).unwrap();
+    let low = editing::apply_candidate_alpha_threshold(
+        &projects,
+        AlphaThresholdInput {
+            result_id: first.revision.result_id,
+            threshold: 32,
+            ..request
+        },
+    )
+    .unwrap();
+    let low_rgba = image::open(folder.join(&low.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(*low_rgba.get_pixel(30, 6), Rgba([209, 226, 235, 255]));
+    assert_eq!(low_rgba.get_pixel(4, 4)[3], 0);
+    let preserved = |id| {
+        editing::background_preserved_png(
+            &projects,
+            ImportedSourceInput {
+                project_id: project.id,
+                result_id: id,
+            },
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        preserved(low.candidate.result_id),
+        preserved(background.candidate.result_id)
+    );
+    // The saved restoration stays eligible for normal target-grid and
+    // integer-scale preparation; the 64x64 delivery pixels are original RGB.
+    let grid = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: low.candidate.result_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: Some(PixelGrid {
+                pitch_x: 1.,
+                pitch_y: 1.,
+                phase_x: 0.,
+                phase_y: 0.,
+            }),
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    let scaled = editing::apply_integer_scale(
+        &projects,
+        ApplyIntegerScaleInput {
+            project_id: project.id,
+            result_id: grid.candidate.result_id,
+            factor: 2,
+        },
+    )
+    .unwrap();
+    let enlarged = image::open(folder.join(&scaled.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(enlarged.dimensions(), (64, 64));
+    for x in 60..62 {
+        for y in 12..14 {
+            assert_eq!(*enlarged.get_pixel(x, y), Rgba([209, 226, 235, 255]));
+        }
+    }
+    let second = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: low.candidate.result_id,
+            expected_sha256: low.candidate.sha256.clone(),
+            prepared: None,
+            correction_parent: Some(gameartcraft_core::generation::RevisionReference {
+                asset_id: first.asset_id,
+                revision_id: first.revision_id,
+                sha256: first.revision.sha256.clone(),
+                source_id: first.revision.source_id,
+            }),
+        },
+    )
+    .unwrap();
+    assert_eq!(first.asset_id, second.asset_id);
+    assert_ne!(first.revision_id, second.revision_id);
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        fs::read(folder.join(&first.revision.image_path)).unwrap(),
+        original_revision
+    );
+    assert_eq!(
+        fs::read(folder.join(&source.image_path)).unwrap(),
+        fs::read(fixture).unwrap()
+    );
+    assert!(
+        Jobs::new(&root.path().join("jobs.sqlite3"))
+            .unwrap()
+            .list(&projects)
+            .unwrap()
+            .is_empty()
+    );
+    // Closing the Project cancels an already acquired operation lease
+    // instead of publishing into the closed Project.
+    let pending = editing::prepare_alpha_threshold(
+        &projects,
+        AlphaThresholdInput {
+            result_id: low.candidate.result_id,
+            threshold: 64,
+            ..request
+        },
+    )
+    .unwrap();
+    let result_count = editing::list_background_results(&projects, scope)
+        .unwrap()
+        .len();
+    projects.close();
+    assert_eq!(
+        pending.run(),
+        Err(BackgroundCandidateError::ProjectRequired)
+    );
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        editing::list_background_results(&projects, scope)
+            .unwrap()
+            .len(),
+        result_count
+    );
+    // Recovery rejects a missing or damaged preserved threshold artifact.
+    projects.close();
+    fs::write(folder.join(&low.settings.preserved_path), b"broken").unwrap();
+    assert!(projects.open(&folder).is_err());
+}
+
+#[test]
+#[cfg(unix)]
+fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval() {
+    use gameartcraft_core::{
+        assets::{self, ApprovalInput, PreparedApproval, ProjectAssetsInput},
+        editing::{
+            self, AlphaThresholdInput, ApplyBackgroundInput, ApplyPixelGridInput, GridFit,
+            PixelGrid,
+        },
+        generation::{RevisionReference, TargetSize},
+        projects::Projects,
+        styles::{self, SavePaletteInput},
+    };
+    use std::{fs, path::Path};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Gridded threshold").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/background-transparency/knight-native.png"),
+    )
+    .unwrap();
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            project_id: project.id,
+            name: "Knight".into(),
+            colors: vec!["#112233".into()],
+        },
+    )
+    .unwrap();
+    let background = editing::apply_background(
+        &projects,
+        ApplyBackgroundInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            profile: AlphaProfile::SingleObject,
+            method: BackgroundMethod::Auto,
+        },
+    )
+    .unwrap();
+    let high_request = AlphaThresholdInput {
+        project_id: project.id,
+        result_id: background.candidate.result_id,
+        threshold: 128,
+    };
+    let high = editing::apply_candidate_alpha_threshold(&projects, high_request).unwrap();
+    let grid_request = ApplyPixelGridInput {
+        project_id: project.id,
+        result_id: high.candidate.result_id,
+        target_size: TargetSize {
+            width: 64,
+            height: 64,
+        },
+        manual_grid: Some(PixelGrid {
+            pitch_x: 1.,
+            pitch_y: 1.,
+            phase_x: 0.,
+            phase_y: 0.,
+        }),
+        fit: GridFit::Pad,
+        palette_id: Some(palette.id),
+        alpha_threshold: None,
+    };
+    let preview = editing::preview_pixel_grid(&projects, grid_request).unwrap();
+    let prior = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: high.candidate.result_id,
+            expected_sha256: high.candidate.sha256,
+            prepared: Some(PreparedApproval {
+                request: grid_request,
+                metadata: preview.metadata,
+            }),
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    let request = AlphaThresholdInput {
+        result_id: prior.revision.result_id,
+        threshold: 32,
+        ..high_request
+    };
+    let target_preview = editing::preview_alpha_threshold(&projects, request).unwrap();
+    assert_eq!(
+        (
+            target_preview.metadata.width,
+            target_preview.metadata.height
+        ),
+        (64, 64)
+    );
+    let low = editing::apply_candidate_alpha_threshold(&projects, request).unwrap();
+    assert_eq!(
+        low.settings.preserved_sha256,
+        background.settings.preserved_sha256
+    );
+    assert_eq!((low.candidate.width, low.candidate.height), (32, 32));
+    let replay = editing::preview_alpha_threshold(
+        &projects,
+        AlphaThresholdInput {
+            result_id: low.candidate.result_id,
+            ..request
+        },
+    )
+    .unwrap();
+    assert_eq!(replay.png, target_preview.png);
+    assert!(low.requires_grid_preparation);
+    let parent = RevisionReference {
+        asset_id: prior.asset_id,
+        revision_id: prior.revision_id,
+        source_id: prior.revision.source_id,
+        sha256: prior.revision.sha256.clone(),
+    };
+    assert_eq!(
+        assets::approve(
+            &projects,
+            ApprovalInput {
+                project_id: project.id,
+                result_id: low.candidate.result_id,
+                expected_sha256: low.candidate.sha256.clone(),
+                prepared: None,
+                correction_parent: Some(parent.clone()),
+            }
+        ),
+        Err(assets::ApprovalError::PreparationRequired)
+    );
+    let revised_request = ApplyPixelGridInput {
+        result_id: low.candidate.result_id,
+        palette_id: None,
+        ..grid_request
+    };
+    let inspection = editing::inspect_pixel_grid(
+        &projects,
+        gameartcraft_core::assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: low.candidate.result_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        inspection.starting_settings.unwrap().manual_grid,
+        grid_request.manual_grid
+    );
+    let revised_preview = editing::preview_pixel_grid(&projects, revised_request).unwrap();
+    assert_eq!(target_preview.png, revised_preview.target_png);
+    let target = image::load_from_memory(&revised_preview.target_png)
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(target.dimensions(), (64, 64));
+    assert_eq!(*target.get_pixel(60, 12), Rgba([17, 34, 51, 255]));
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: low.candidate.result_id,
+            expected_sha256: low.candidate.sha256,
+            prepared: Some(PreparedApproval {
+                request: revised_request,
+                metadata: revised_preview.metadata,
+            }),
+            correction_parent: Some(RevisionReference {
+                asset_id: prior.asset_id,
+                revision_id: prior.revision_id,
+                source_id: prior.revision.source_id,
+                sha256: prior.revision.sha256.clone(),
+            }),
+        },
+    )
+    .unwrap();
+    assert_eq!(approved.asset_id, prior.asset_id);
+    assert_ne!(approved.revision_id, prior.revision_id);
+    projects.close();
+    projects.open(&folder).unwrap();
+    let earlier = image::open(folder.join(prior.revision.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(earlier.get_pixel(60, 12)[3], 0);
+    let corrected = image::open(folder.join(approved.revision.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(*corrected.get_pixel(60, 12), Rgba([17, 34, 51, 255]));
 }

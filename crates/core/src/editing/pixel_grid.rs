@@ -548,6 +548,7 @@ impl PixelGridOperation {
             None => inherited_palette,
         };
         if let Some(start) = starting
+            && let Some(png) = start.png
             && start.settings.manual_grid == input.manual_grid
             && start.settings.target_size == input.target_size
             && start.settings.fit == input.fit
@@ -556,7 +557,7 @@ impl PixelGridOperation {
         {
             // Untouched settings preserve the approved image, even if a
             // historic grid algorithm differs from today's implementation.
-            let decoder = project_files::bounded_png_decoder(&start.png)
+            let decoder = project_files::bounded_png_decoder(&png)
                 .map_err(|_| PixelGridError::ArtifactUnavailable)?;
             let approved = DynamicImage::from_decoder(decoder)
                 .map_err(|_| PixelGridError::ArtifactUnavailable)?;
@@ -575,7 +576,7 @@ impl PixelGridOperation {
                     grid_detection_skipped,
                 },
                 source_png,
-                target_png: start.png,
+                target_png: png,
             });
         }
         let grid = input.manual_grid.or(detected_grid);
@@ -1076,4 +1077,49 @@ fn sample_area(
         (rgb[2] / alpha).round() as u16,
         (alpha / ((r - l) * (b - t))).round() as u16,
     ]))
+}
+
+/// A read-only automatic target-size inspection for a threshold draft. The
+/// normal grid editor owns manual measurement, fit, palette and final approval.
+pub(super) fn alpha_target_preview(
+    image: DynamicImage,
+    target: TargetSize,
+    settings: Option<&PixelGridRecipe>,
+    token: &CancellationToken,
+) -> Result<DynamicImage, super::BackgroundCandidateError> {
+    use super::BackgroundCandidateError as Error;
+    if !valid_target(target) {
+        return Err(Error::ProcessingLimit);
+    }
+    if settings.is_none() && (image.width(), image.height()) == (target.width, target.height) {
+        return Ok(image);
+    }
+    let sixteen_bit = image.color().bytes_per_pixel() > image.color().channel_count();
+    let source = image.into_rgba16();
+    let map_error = |error| match error {
+        PixelGridError::ProjectRequired => Error::ProjectRequired,
+        _ => Error::ProcessingLimit,
+    };
+    let grid = match settings {
+        Some(settings) => settings.manual_grid.or(settings.detected_grid),
+        None => detect(&source, token).map_err(map_error)?.trusted_grid(),
+    };
+    let sampled = grid
+        .map(|grid| sample_cells(&source, grid, token))
+        .transpose()
+        .map_err(map_error)?;
+    let (output, _) = fit_image(
+        sampled.as_ref().unwrap_or(&source),
+        &source,
+        grid,
+        target,
+        settings.map_or(GridFit::Pad, |settings| settings.fit),
+        token,
+    )
+    .map_err(map_error)?;
+    let output = dynamic(output, sixteen_bit);
+    if let Some(palette) = settings.and_then(|settings| settings.palette.as_ref()) {
+        return super::constrain_colors(output, palette, token).map_err(|_| Error::ProcessingLimit);
+    }
+    Ok(output)
 }

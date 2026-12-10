@@ -31,11 +31,16 @@ pub struct BackgroundRecipe {
     pub profile: AlphaProfile,
     pub preserved_path: PathBuf,
     pub preserved_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<u8>,
 }
 
 impl BackgroundRecipe {
     pub(crate) fn is_operation(local: &project_files::LocalGeneration) -> bool {
-        local.operation == "removeBackground"
+        matches!(
+            local.operation.as_str(),
+            "removeBackground" | "alphaThreshold"
+        )
     }
 
     pub(crate) fn from_record(local: &project_files::LocalGeneration) -> Option<Self> {
@@ -48,7 +53,10 @@ impl BackgroundRecipe {
             return None;
         }
         let recipe: Self = serde_json::from_value(serde_json::json!(local.parameters)).ok()?;
-        if recipe.input_result_id.is_nil() {
+        if recipe.input_result_id.is_nil()
+            || (local.operation == "alphaThreshold") != recipe.threshold.is_some()
+            || (recipe.threshold.is_some() && recipe.profile != AlphaProfile::SingleObject)
+        {
             return None;
         }
         Some(recipe)
@@ -59,7 +67,12 @@ impl BackgroundRecipe {
             selection_id: None,
             selection_sha256: None,
             local_seed: None,
-            operation: "removeBackground".into(),
+            operation: if self.threshold.is_some() {
+                "alphaThreshold"
+            } else {
+                "removeBackground"
+            }
+            .into(),
             algorithm_version: BACKGROUND_ALGORITHM_VERSION.into(),
             parameters: serde_json::from_value(serde_json::json!(self))
                 .expect("serializable recipe"),
@@ -73,6 +86,8 @@ pub struct BackgroundResult {
     pub candidate: Candidate,
     pub settings: BackgroundRecipe,
     pub alpha: AlphaInspection,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub requires_grid_preparation: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
@@ -268,6 +283,170 @@ impl BackgroundOperation {
         project_files::publish_background_result(
             &self.read.project.project.folder,
             self.input,
+            &bytes,
+            &preserved,
+            inspect_background(&result),
+        )
+        .map_err(|_| Error::WriteFailed)
+    }
+}
+
+/// The selected Candidate or approved Revision identifies the immutable
+/// preserved PNG; callers cannot substitute a path, profile or source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AlphaThresholdInput {
+    pub project_id: Uuid,
+    pub result_id: Uuid,
+    pub threshold: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AlphaThresholdPreviewMetadata {
+    pub width: u32,
+    pub height: u32,
+}
+
+pub struct AlphaThresholdPreview {
+    pub metadata: AlphaThresholdPreviewMetadata,
+    pub png: Vec<u8>,
+}
+
+pub struct AlphaThresholdOperation {
+    read: BackgroundRead,
+    input: AlphaThresholdInput,
+}
+
+pub fn prepare_alpha_threshold(
+    projects: &Projects,
+    input: AlphaThresholdInput,
+) -> Result<AlphaThresholdOperation, Error> {
+    Ok(AlphaThresholdOperation {
+        read: prepare_background_read(
+            projects,
+            ImportedSourceInput {
+                project_id: input.project_id,
+                result_id: input.result_id,
+            },
+        )?,
+        input,
+    })
+}
+
+pub fn preview_alpha_threshold(
+    projects: &Projects,
+    input: AlphaThresholdInput,
+) -> Result<AlphaThresholdPreview, Error> {
+    prepare_alpha_threshold(projects, input)?.preview()
+}
+
+pub fn apply_candidate_alpha_threshold(
+    projects: &Projects,
+    input: AlphaThresholdInput,
+) -> Result<BackgroundResult, Error> {
+    prepare_alpha_threshold(projects, input)?.run()
+}
+
+struct ThresholdCalculation {
+    recipe: BackgroundRecipe,
+    preserved: Vec<u8>,
+    image: DynamicImage,
+    target: Option<crate::generation::TargetSize>,
+    grid: Option<super::PixelGridRecipe>,
+}
+
+impl AlphaThresholdOperation {
+    fn calculate(&self) -> Result<ThresholdCalculation, Error> {
+        self.read.check()?;
+        let token = &self.read.project.cancellation;
+        let source = project_files::background_threshold_source(
+            &self.read.project.project.folder,
+            self.input.result_id,
+            token,
+        );
+        self.read.check()?;
+        let project_files::BackgroundThresholdSource {
+            recipe,
+            png: preserved,
+            target,
+            grid,
+        } = source.map_err(|_| Error::ArtifactUnavailable)?;
+        if recipe.profile != AlphaProfile::SingleObject {
+            return Err(Error::UnsupportedProfile);
+        }
+        let decoder = project_files::bounded_png_decoder(&preserved)
+            .map_err(|_| Error::ArtifactUnavailable)?;
+        let image = DynamicImage::from_decoder(decoder).map_err(|_| Error::ArtifactUnavailable)?;
+        let result =
+            apply_alpha_threshold(&image, Some(self.input.threshold), recipe.profile, token)?;
+        self.read.check()?;
+        if !inspect_background(&result).has_visible_pixels {
+            return Err(Error::AmbiguousBackground);
+        }
+        Ok(ThresholdCalculation {
+            recipe,
+            preserved,
+            image: result,
+            target,
+            grid,
+        })
+    }
+
+    pub fn preview(self) -> Result<AlphaThresholdPreview, Error> {
+        let ThresholdCalculation {
+            image,
+            target,
+            grid,
+            ..
+        } = self.calculate()?;
+        let target = target.unwrap_or(crate::generation::TargetSize {
+            width: 32,
+            height: 32,
+        });
+        let preview = super::pixel_grid::alpha_target_preview(
+            image,
+            target,
+            grid.as_ref(),
+            &self.read.project.cancellation,
+        );
+        self.read.check()?;
+        let image = preview?;
+        let metadata = AlphaThresholdPreviewMetadata {
+            width: image.width(),
+            height: image.height(),
+        };
+        let png = encode_verified_png(&image).map_err(|_| Error::WriteFailed)?;
+        self.read.check()?;
+        Ok(AlphaThresholdPreview { metadata, png })
+    }
+
+    pub fn run(self) -> Result<BackgroundResult, Error> {
+        let result = self.apply();
+        match &result {
+            Ok(saved) => {
+                tracing::info!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, result_id = %saved.candidate.result_id, threshold = self.input.threshold, "Local alpha threshold saved")
+            }
+            Err(error) => {
+                tracing::warn!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, ?error, "Local alpha threshold failed")
+            }
+        }
+        result
+    }
+
+    fn apply(&self) -> Result<BackgroundResult, Error> {
+        let ThresholdCalculation {
+            recipe,
+            preserved,
+            image: result,
+            ..
+        } = self.calculate()?;
+        let bytes = encode_verified_png(&result).map_err(|_| Error::WriteFailed)?;
+        self.read.check()?;
+        project_files::publish_threshold_result(
+            &self.read.project.project.folder,
+            self.input,
+            recipe,
             &bytes,
             &preserved,
             inspect_background(&result),

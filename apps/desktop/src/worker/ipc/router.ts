@@ -1,5 +1,7 @@
 import type {
   ApplyBackgroundInput,
+  AlphaThresholdInput,
+  AlphaThresholdPreviewResult,
   BackgroundInspectionResult,
   ApplyBackgroundResult,
   BackgroundListResult,
@@ -105,6 +107,12 @@ export function createRouter(
     applyBackground: (
       input: ApplyBackgroundInput
     ) => Promise<ApplyBackgroundResult>;
+    previewAlphaThreshold: (
+      input: AlphaThresholdInput
+    ) => Promise<AlphaThresholdPreviewResult>;
+    applyAlphaThreshold: (
+      input: AlphaThresholdInput
+    ) => Promise<ApplyBackgroundResult>;
     listBackgroundResults: (
       input: ProjectAssetsInput
     ) => Promise<BackgroundListResult>;
@@ -166,6 +174,24 @@ export function createRouter(
       applyBackground: os.editing.applyBackground.handler(
         async ({ input, errors }) => {
           const result = await editing.applyBackground(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      previewAlphaThreshold: os.editing.previewAlphaThreshold.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewAlphaThreshold(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyAlphaThreshold: os.editing.applyAlphaThreshold.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyAlphaThreshold(input);
           if ("Err" in result) {
             throw errors[result.Err]();
           }

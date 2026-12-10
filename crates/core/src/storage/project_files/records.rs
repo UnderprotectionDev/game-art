@@ -5,9 +5,10 @@ use crate::{
         correction_parent_matches,
     },
     editing::{
-        AlphaInspection, ApplyBackgroundInput, BackgroundRecipe, BackgroundResult, GridPreview,
-        GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
-        PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
+        AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
+        BackgroundResult, GridPreview, GridSource, IntegerScaleRecipe, IntegerScaleResult,
+        PALETTE_LOCK_VERSION, PaletteLockRecipe, PaletteLockResult, PixelGridRecipe,
+        PixelGridResult,
     },
     generation::{Grid, ResolvedReference, RevisionReference, TargetSize},
     jobs::{
@@ -908,12 +909,54 @@ pub(crate) fn publish_background_result(
     preserved: &[u8],
     alpha: AlphaInspection,
 ) -> Result<BackgroundResult, ProjectError> {
+    publish_background(folder, input, None, bytes, preserved, alpha)
+}
+
+pub(crate) fn publish_threshold_result(
+    folder: &Path,
+    input: AlphaThresholdInput,
+    recipe: BackgroundRecipe,
+    bytes: &[u8],
+    preserved: &[u8],
+    alpha: AlphaInspection,
+) -> Result<BackgroundResult, ProjectError> {
+    publish_background(
+        folder,
+        ApplyBackgroundInput {
+            project_id: input.project_id,
+            result_id: input.result_id,
+            method: recipe.method,
+            profile: recipe.profile,
+        },
+        Some(input.threshold),
+        bytes,
+        preserved,
+        alpha,
+    )
+}
+
+fn publish_background(
+    folder: &Path,
+    input: ApplyBackgroundInput,
+    threshold: Option<u8>,
+    bytes: &[u8],
+    preserved: &[u8],
+    alpha: AlphaInspection,
+) -> Result<BackgroundResult, ProjectError> {
     let parent = record_by_id(folder, input.result_id)?;
+    let requires_grid_preparation =
+        threshold.is_some() && threshold_grid_recipe(folder, &parent)?.is_some();
     let id = Uuid::new_v4();
+    let decoder = bounded_png_decoder(preserved)?;
+    let dimensions = decoder.dimensions();
+    if threshold.is_none() && dimensions != (parent.width, parent.height) {
+        return Err(ProjectError::RecordInvalid);
+    }
     let settings = BackgroundRecipe {
         input_result_id: input.result_id,
         method: input.method,
         profile: input.profile,
+        threshold,
         preserved_path: PathBuf::from("assets")
             .join(id.to_string())
             .join("pre-threshold.png"),
@@ -928,7 +971,7 @@ pub(crate) fn publish_background_result(
         ResultSource::Background(parent.source_id, preserved),
         |candidate| {
             if candidate.sha256 != png_hash(bytes)
-                || (candidate.width, candidate.height) != (parent.width, parent.height)
+                || (candidate.width, candidate.height) != dimensions
             {
                 return Err(ProjectError::RecordInvalid);
             }
@@ -959,6 +1002,7 @@ pub(crate) fn publish_background_result(
         candidate,
         settings,
         alpha,
+        requires_grid_preparation,
     })
 }
 
@@ -980,11 +1024,38 @@ fn validate_background_lineage(
         || parent.source_path != record.source_path
         || parent.source_sha256 != record.source_sha256
         || parent.target_size != record.target_size
-        || (parent.width, parent.height) != (record.width, record.height)
+        || (recipe.threshold.is_none()
+            && (parent.width, parent.height) != (record.width, record.height))
     {
         return Err(ProjectError::RecordInvalid);
     }
     grid_origin(folder, record)?;
+    if recipe.threshold.is_some() {
+        if !threshold_input_eligible(&parent) {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let origin = threshold_ancestor(folder, &parent)?;
+        let original = origin
+            .local
+            .as_ref()
+            .and_then(BackgroundRecipe::from_record)
+            .ok_or(ProjectError::RecordInvalid)?;
+        if original.preserved_sha256 != recipe.preserved_sha256
+            || original.method != recipe.method
+            || original.profile != recipe.profile
+            || (origin.width, origin.height) != (record.width, record.height)
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
+        read_png(
+            folder,
+            &original.preserved_path,
+            &original.preserved_sha256,
+            Some((origin.width, origin.height, true)),
+            None,
+            cancellation,
+        )?;
+    }
     read_png(
         folder,
         &parent.image_path,
@@ -1002,6 +1073,156 @@ fn validate_background_lineage(
         cancellation,
     )?;
     Ok(())
+}
+
+/// Follow only the preparation/approval lineage. A selected unrelated edit
+/// cannot silently discard its own changes when restoring a background.
+fn threshold_ancestor(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<GenerationRecord, ProjectError> {
+    let mut current = record_by_id(folder, record.result_id)?;
+    let mut visited = HashSet::new();
+    loop {
+        if !visited.insert(current.result_id) {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let local = current.local.as_ref().ok_or(ProjectError::RecordInvalid)?;
+        if BackgroundRecipe::from_record(local).is_some() {
+            return Ok(current);
+        }
+        if local.operation != "approveCandidate"
+            && !PixelGridRecipe::is_operation(local)
+            && !IntegerScaleRecipe::is_operation(local)
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let [parent] = current.lineage.as_slice() else {
+            return Err(ProjectError::RecordInvalid);
+        };
+        current = record_by_id(folder, *parent)?;
+    }
+}
+
+fn threshold_input_eligible(record: &GenerationRecord) -> bool {
+    approved_revision(record).is_some()
+        || record
+            .local
+            .as_ref()
+            .is_some_and(BackgroundRecipe::is_operation)
+}
+
+pub(crate) struct BackgroundThresholdSource {
+    pub(crate) recipe: BackgroundRecipe,
+    pub(crate) png: Vec<u8>,
+    pub(crate) target: Option<TargetSize>,
+    pub(crate) grid: Option<PixelGridRecipe>,
+}
+
+pub(crate) fn background_threshold_source(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<BackgroundThresholdSource, ProjectError> {
+    let record = record_by_id(folder, id)?;
+    if !threshold_input_eligible(&record) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let record = read_record_cancellable(
+        folder,
+        &project_file(folder, &record.image_path.with_extension("generation.json"))?,
+        cancellation,
+    )?;
+    let origin = threshold_ancestor(folder, &record)?;
+    let png = read_background_preserved(folder, origin.result_id, cancellation)?;
+    let recipe = origin
+        .local
+        .as_ref()
+        .and_then(BackgroundRecipe::from_record)
+        .ok_or(ProjectError::RecordInvalid)?;
+    let grid = threshold_grid_recipe(folder, &record)?;
+    let target = if let Some((settings, _)) = &grid {
+        Some(settings.target_size)
+    } else {
+        threshold_target(folder, &record)?
+    };
+    Ok(BackgroundThresholdSource {
+        recipe,
+        png,
+        target,
+        grid: grid.map(|(settings, _)| settings),
+    })
+}
+
+/// A previous Grid preparation is a measurement of the same preserved
+/// source. Reuse it for a cutoff correction, but never reuse its old PNG.
+fn threshold_grid_recipe(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<Option<(PixelGridRecipe, String)>, ProjectError> {
+    let mut current = record_by_id(folder, record.result_id)?;
+    let mut visited = HashSet::new();
+    while let Some(local) = current.local.as_ref() {
+        if !visited.insert(current.result_id) {
+            return Err(ProjectError::RecordInvalid);
+        }
+        if let Some(recipe) = grid_recipe_with_version(local) {
+            return Ok(Some(recipe));
+        }
+        if local.operation != "approveCandidate"
+            && !IntegerScaleRecipe::is_operation(local)
+            && !BackgroundRecipe::from_record(local)
+                .is_some_and(|recipe| recipe.threshold.is_some())
+        {
+            return Ok(None);
+        }
+        let [parent] = current.lineage.as_slice() else {
+            return Err(ProjectError::RecordInvalid);
+        };
+        current = record_by_id(folder, *parent)?;
+    }
+    Ok(None)
+}
+
+/// Keep the selected logical target through threshold descendants and
+/// approval. A delivery-sized integer-scaled Revision is inspected at its
+/// logical grid size; final enlargement remains the integer-scale operation.
+fn threshold_target(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<Option<TargetSize>, ProjectError> {
+    let mut current = record_by_id(folder, record.result_id)?;
+    let mut visited = HashSet::new();
+    loop {
+        if !visited.insert(current.result_id) {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let target = current.target_size.or_else(|| {
+            approved_revision(&current).map(|_| TargetSize {
+                width: current.width,
+                height: current.height,
+            })
+        });
+        if let Some(target) = target.filter(|target| {
+            (1..=128).contains(&target.width) && (1..=128).contains(&target.height)
+        }) {
+            return Ok(Some(target));
+        }
+        if let Some(scale) = current
+            .local
+            .as_ref()
+            .and_then(IntegerScaleRecipe::from_record)
+        {
+            return Ok(Some(scale.input_size));
+        }
+        if !matches!(current.kind, RecordKind::Local) {
+            return Ok(None);
+        }
+        let [parent] = current.lineage.as_slice() else {
+            return Err(ProjectError::RecordInvalid);
+        };
+        current = record_by_id(folder, *parent)?;
+    }
 }
 
 pub(crate) fn read_background_preserved(
@@ -1051,10 +1272,13 @@ pub(crate) fn list_background_results(
             continue;
         };
         let image = background_input_image(folder, record.result_id, cancellation)?;
+        let requires_grid_preparation =
+            settings.threshold.is_some() && threshold_grid_recipe(folder, &record)?.is_some();
         results.push(BackgroundResult {
             candidate: result_metadata(&record),
             settings,
             alpha: crate::editing::inspect_background(&image),
+            requires_grid_preparation,
         });
     }
     results.sort_by(|a, b| a.candidate.record_path.cmp(&b.candidate.record_path));
@@ -1153,7 +1377,9 @@ pub(crate) struct GridSourceData {
 pub(crate) struct ApprovedGridStart {
     pub(crate) settings: PixelGridRecipe,
     pub(crate) algorithm_version: String,
-    pub(crate) png: Vec<u8>,
+    // Only an untouched approved Revision has reusable result bytes. A
+    // threshold correction inherits measurement/settings, never old pixels.
+    pub(crate) png: Option<Vec<u8>>,
 }
 
 fn approved_grid_recipe(
@@ -1200,20 +1426,35 @@ pub(crate) fn grid_source_bytes(
         )?;
     }
     let (_, palette) = grid_origin(folder, &record)?;
-    let starting = approved_grid_recipe(folder, &record)?
-        .map(|(settings, algorithm_version)| {
-            let png = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
-                .map_err(record_error)?;
-            if png_hash(&png) != record.sha256 {
-                return Err(ProjectError::RecordInvalid);
-            }
-            Ok(ApprovedGridStart {
+    let starting = if record
+        .local
+        .as_ref()
+        .and_then(BackgroundRecipe::from_record)
+        .is_some_and(|recipe| recipe.threshold.is_some())
+    {
+        threshold_grid_recipe(folder, &record)?.map(|(settings, algorithm_version)| {
+            ApprovedGridStart {
                 settings,
                 algorithm_version,
-                png,
-            })
+                png: None,
+            }
         })
-        .transpose()?;
+    } else {
+        approved_grid_recipe(folder, &record)?
+            .map(|(settings, algorithm_version)| {
+                let png = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
+                    .map_err(record_error)?;
+                if png_hash(&png) != record.sha256 {
+                    return Err(ProjectError::RecordInvalid);
+                }
+                Ok(ApprovedGridStart {
+                    settings,
+                    algorithm_version,
+                    png: Some(png),
+                })
+            })
+            .transpose()?
+    };
     // A prepared result and its immutable Source are distinct. Do not offer
     // a new preview for a missing or corrupted selected result.
     if record.image_path != record.source_path {
@@ -1222,7 +1463,18 @@ pub(crate) fn grid_source_bytes(
             &record.image_path,
             &record.sha256,
             Some((record.width, record.height, record.has_alpha)),
-            palette.as_ref(),
+            if record
+                .local
+                .as_ref()
+                .and_then(BackgroundRecipe::from_record)
+                .is_some_and(|recipe| recipe.threshold.is_some())
+            {
+                // The restored Source RGB precedes the inherited palette.
+                // Pixel grid preparation applies the lock to the new pixels.
+                None
+            } else {
+                palette.as_ref()
+            },
             cancellation,
         )?;
     }
@@ -2453,6 +2705,15 @@ impl ApprovalCandidate {
     }
     pub(crate) fn needs_pixel_preparation(&self, folder: &Path) -> Result<bool, ProjectError> {
         let mut current = record_by_id(folder, self.record.result_id)?;
+        if current
+            .local
+            .as_ref()
+            .and_then(BackgroundRecipe::from_record)
+            .is_some_and(|recipe| recipe.threshold.is_some())
+            && threshold_grid_recipe(folder, &current)?.is_some()
+        {
+            return Ok(true);
+        }
         let mut visited = HashSet::new();
         while let Some(recipe) = current
             .local

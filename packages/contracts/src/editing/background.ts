@@ -22,22 +22,32 @@ export const applyBackgroundInputSchema = importedSourceInputSchema.extend({
   method,
   profile,
 });
+export const alphaThresholdInputSchema = importedSourceInputSchema.extend({
+  threshold: byte,
+});
 const alpha = z.strictObject({
   hasTransparency: z.boolean(),
   hasPartialAlpha: z.boolean(),
   hasVisiblePixels: z.boolean(),
 });
-const settings = z.strictObject({
-  inputResultId: z.uuid(),
-  method,
-  profile,
-  preservedPath: z.string().min(1),
-  preservedSha256: resultMetadataSchema.shape.sha256,
-});
+const settings = z
+  .strictObject({
+    inputResultId: z.uuid(),
+    method,
+    profile,
+    preservedPath: z.string().min(1),
+    preservedSha256: resultMetadataSchema.shape.sha256,
+    threshold: byte.optional(),
+  })
+  .refine(
+    (recipe) =>
+      recipe.threshold === undefined || recipe.profile === "singleObject"
+  );
 const result = z.strictObject({
   candidate: resultMetadataSchema,
   settings,
   alpha,
+  requiresGridPreparation: z.boolean().optional(),
 });
 export const backgroundErrors = {
   PROJECT_REQUIRED: { message: "Open the project first." },
@@ -83,6 +93,26 @@ export const backgroundListResultSchema = z.union([
   err,
 ]);
 
+const thresholdMetadata = z.strictObject({
+  width: z.number().int().min(1).max(128),
+  height: z.number().int().min(1).max(128),
+});
+const thresholdPreview = thresholdMetadata.extend({
+  png: z.string().startsWith("data:image/png;base64,"),
+});
+export const alphaThresholdPreviewMetadataResultSchema = z.union([
+  z.strictObject({ Ok: thresholdMetadata }),
+  err,
+]);
+export const alphaThresholdPreviewResultSchema = z.union([
+  z.strictObject({ Ok: thresholdPreview }),
+  err,
+]);
+export type AlphaThresholdInput = z.infer<typeof alphaThresholdInputSchema>;
+export type AlphaThresholdPreviewResult = z.infer<
+  typeof alphaThresholdPreviewResultSchema
+>;
+
 export type ApplyBackgroundInput = z.infer<typeof applyBackgroundInputSchema>;
 export type BackgroundInspectionResult = z.infer<
   typeof backgroundInspectionResultSchema
@@ -99,6 +129,14 @@ export const backgroundContract = {
   applyBackground: oc
     .errors(backgroundErrors)
     .input(applyBackgroundInputSchema)
+    .output(result),
+  previewAlphaThreshold: oc
+    .errors(backgroundErrors)
+    .input(alphaThresholdInputSchema)
+    .output(thresholdPreview),
+  applyAlphaThreshold: oc
+    .errors(backgroundErrors)
+    .input(alphaThresholdInputSchema)
     .output(result),
   listBackgroundResults: oc
     .errors(backgroundErrors)

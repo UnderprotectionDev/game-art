@@ -3,6 +3,7 @@ import {
   backgroundErrorSchema,
   backgroundResultSchema,
   applyBackgroundInputSchema,
+  alphaThresholdInputSchema,
   approvalErrorSchema,
   approvalResultSchema,
   approvalInputSchema,
@@ -85,6 +86,10 @@ function routerWith(
         await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
       listBackgroundResults: async () => await Promise.resolve({ Ok: [] }),
       backgroundPreview: async () => await Promise.resolve(null),
+      previewAlphaThreshold: async () =>
+        await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
+      applyAlphaThreshold: async () =>
+        await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
       inspectPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
       gridSourcePreview:
@@ -402,6 +407,33 @@ describe("Background oRPC commands", () => {
     ).resolves.toBe(importExamples.preview.dataUrl);
   });
 
+  it("routes local threshold preview and durable Candidate", async () => {
+    const input = alphaThresholdInputSchema.parse(
+      backgroundExamples.thresholdInput
+    );
+    const result = backgroundResultSchema.parse({
+      Ok: backgroundExamples.thresholdResult,
+    });
+    const preview = {
+      ...backgroundExamples.thresholdMetadata,
+      png: importExamples.preview.dataUrl,
+    };
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      previewAlphaThreshold: vi
+        .fn<Parameters<typeof createRouter>[8]["previewAlphaThreshold"]>()
+        .mockResolvedValue({ Ok: preview }),
+      applyAlphaThreshold: vi
+        .fn<Parameters<typeof createRouter>[8]["applyAlphaThreshold"]>()
+        .mockResolvedValue(result),
+    });
+    await expect(
+      call(router.editing.previewAlphaThreshold, input)
+    ).resolves.toStrictEqual(preview);
+    await expect(
+      call(router.editing.applyAlphaThreshold, input)
+    ).resolves.toStrictEqual(backgroundExamples.thresholdResult);
+  });
+
   it.each(backgroundExamples.errors)(
     "preserves typed background error %s",
     async (example) => {
@@ -410,7 +442,22 @@ describe("Background oRPC commands", () => {
         applyBackground: vi
           .fn<Parameters<typeof createRouter>[8]["applyBackground"]>()
           .mockResolvedValue({ Err: code }),
+        previewAlphaThreshold: vi
+          .fn<Parameters<typeof createRouter>[8]["previewAlphaThreshold"]>()
+          .mockResolvedValue({ Err: code }),
+        applyAlphaThreshold: vi
+          .fn<Parameters<typeof createRouter>[8]["applyAlphaThreshold"]>()
+          .mockResolvedValue({ Err: code }),
       });
+      const thresholdInput = alphaThresholdInputSchema.parse(
+        backgroundExamples.thresholdInput
+      );
+      await expect(
+        call(router.editing.previewAlphaThreshold, thresholdInput)
+      ).rejects.toMatchObject({ code, defined: true });
+      await expect(
+        call(router.editing.applyAlphaThreshold, thresholdInput)
+      ).rejects.toMatchObject({ code, defined: true });
       await expect(
         call(
           router.editing.applyBackground,

@@ -25,6 +25,7 @@ import { useId } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { AlphaThreshold } from "./alpha-threshold";
 
 type Editing = Pick<
   CoreQueryUtils["editing"],
@@ -32,8 +33,14 @@ type Editing = Pick<
   | "applyBackground"
   | "listBackgroundResults"
   | "backgroundPreview"
+  | "previewAlphaThreshold"
+  | "applyAlphaThreshold"
 >;
-type RenderResult = (candidate: Candidate, png: string) => ReactNode;
+type RenderResult = (
+  candidate: Candidate,
+  png: string,
+  result: BackgroundResult
+) => ReactNode;
 
 function message(error: unknown) {
   const code = backgroundErrorSchema.safeParse(
@@ -62,10 +69,17 @@ function SavedBackground({
       networkMode: "always",
     })
   );
+  const title =
+    result.settings.threshold === undefined
+      ? "Background result · Candidate"
+      : `Alpha threshold ${result.settings.threshold} · Candidate`;
   return (
-    <figure className="border-workbench-divider rounded-card space-y-2 border p-3">
+    <figure
+      aria-label={title}
+      className="border-workbench-divider rounded-card space-y-2 border p-3"
+    >
       <figcaption>
-        <p className="font-medium">Background result · Candidate</p>
+        <p className="font-medium">{title}</p>
         <p>
           {result.candidate.width} × {result.candidate.height} px ·{" "}
           {result.alpha.hasTransparency
@@ -86,7 +100,17 @@ function SavedBackground({
             alt="Background result preview"
             showTransparency
           />
-          {renderResult?.(result.candidate, preview.data)}
+          {result.settings.profile === "singleObject" ? (
+            <AlphaThreshold
+              editing={editing}
+              projectId={projectId}
+              resultId={result.candidate.resultId}
+              initialThreshold={result.settings.threshold}
+            />
+          ) : (
+            <p>Binary threshold unavailable for Preserve gradients.</p>
+          )}
+          {renderResult?.(result.candidate, preview.data, result)}
         </>
       )}
       {preview.isError && <p role="alert">{message(preview.error)}</p>}
@@ -219,8 +243,22 @@ function BackgroundResults({
   if (error !== null && error !== undefined) {
     return <p role="alert">{message(error)}</p>;
   }
+  // Show durable threshold descendants alongside their background parent.
+  // The set is derived from the immutable result list, never independent state.
+  const reachable = new Set([candidateId]);
+  for (let pass = 0; pass < (results?.length ?? 0); pass += 1) {
+    for (const result of results ?? []) {
+      if (reachable.has(result.settings.inputResultId)) {
+        reachable.add(result.candidate.resultId);
+      }
+    }
+  }
   return results
-    ?.filter((result) => result.settings.inputResultId === candidateId)
+    ?.filter(
+      (result) =>
+        result.candidate.resultId !== candidateId &&
+        reachable.has(result.candidate.resultId)
+    )
     .map((result) => (
       <SavedBackground
         key={result.candidate.resultId}
@@ -360,12 +398,14 @@ export function BackgroundRemoval({
   projectId,
   candidate,
   preserveGradients = false,
+  revision = false,
   renderResult,
 }: {
   editing: Editing;
   projectId: string;
   candidate: Candidate;
   preserveGradients?: boolean;
+  revision?: boolean;
   renderResult?: RenderResult;
 }) {
   const queries = useQueryClient();
@@ -433,6 +473,15 @@ export function BackgroundRemoval({
           onApply={(value) => {
             apply.mutate(value);
           }}
+        />
+      )}
+      {revision && !preserveGradients && (
+        <AlphaThreshold
+          key={candidate.resultId}
+          editing={editing}
+          projectId={projectId}
+          resultId={candidate.resultId}
+          revision
         />
       )}
       {apply.isPending && <output>Preparing background locally…</output>}

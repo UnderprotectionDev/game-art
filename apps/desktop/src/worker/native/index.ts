@@ -3,6 +3,8 @@ import path from "node:path";
 
 import {
   backgroundInspectionResultSchema,
+  alphaThresholdPreviewMetadataResultSchema,
+  alphaThresholdPreviewResultSchema,
   backgroundResultSchema,
   backgroundListResultSchema,
   codexDiagnosisSchema,
@@ -33,6 +35,7 @@ import {
 } from "@gameartcraft/contracts";
 import type {
   ApplyBackgroundInput,
+  AlphaThresholdInput,
   StartJob,
   ApprovalInput,
   ApplyPaletteLockInput,
@@ -116,6 +119,8 @@ export const loadCore = (directory: string, logs: string) => {
       "applyPaletteLock",
       "inspectBackground",
       "applyBackground",
+      "previewAlphaThreshold",
+      "applyAlphaThreshold",
       "listBackgroundResults",
       "backgroundPreview",
       "inspectPixelGrid",
@@ -174,6 +179,8 @@ export const loadCore = (directory: string, logs: string) => {
     applyPaletteLock,
     inspectBackground,
     applyBackground,
+    previewAlphaThreshold,
+    applyAlphaThreshold,
     listBackgroundResults,
     backgroundPreview,
     inspectPixelGrid,
@@ -215,6 +222,28 @@ export const loadCore = (directory: string, logs: string) => {
     async applyBackground(input: ApplyBackgroundInput) {
       return backgroundResultSchema.parse(
         decode(await applyBackground(JSON.stringify(input)))
+      );
+    },
+    async previewAlphaThreshold(input: AlphaThresholdInput) {
+      const result: unknown = await previewAlphaThreshold(
+        JSON.stringify(input)
+      );
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native alpha threshold preview");
+      }
+      const metadata = alphaThresholdPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return alphaThresholdPreviewResultSchema.parse({
+        Ok: { ...metadata.Ok, png: pngDataUrl(Reflect.get(result, "png")) },
+      });
+    },
+    async applyAlphaThreshold(input: AlphaThresholdInput) {
+      return backgroundResultSchema.parse(
+        decode(await applyAlphaThreshold(JSON.stringify(input)))
       );
     },
     async listBackgroundResults(input: ProjectAssetsInput) {

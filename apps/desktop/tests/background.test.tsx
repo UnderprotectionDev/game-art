@@ -12,6 +12,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import background from "../../../packages/contracts/tests/fixtures/background.json";
 import imported from "../../../packages/contracts/tests/fixtures/png-import.json";
 import { BackgroundRemoval } from "../src/renderer/features/editor/ui/background";
 
@@ -64,6 +65,14 @@ describe("Background removal", () => {
         }),
       applyBackground,
       listBackgroundResults,
+      previewAlphaThreshold: vi
+        .fn<Client["previewAlphaThreshold"]>()
+        .mockResolvedValue({
+          width: 32,
+          height: 32,
+          png: imported.preview.dataUrl,
+        }),
+      applyAlphaThreshold: vi.fn<Client["applyAlphaThreshold"]>(),
       backgroundPreview: vi
         .fn<Client["backgroundPreview"]>()
         .mockResolvedValue(imported.preview.dataUrl),
@@ -99,6 +108,139 @@ describe("Background removal", () => {
     );
   });
 
+  it("previews each cutoff against the saved Candidate and saves only the selected value offline", async () => {
+    onlineManager.setOnline(false);
+    const user = userEvent.setup();
+    const result: BackgroundResult = {
+      ...background.result,
+      candidate: {
+        ...background.result.candidate,
+        sourceId: imported.candidate.sourceId,
+      },
+      settings: {
+        ...background.result.settings,
+        inputResultId: imported.candidate.resultId,
+        method: "nativeAlpha",
+        profile: "singleObject",
+      },
+    };
+    const previewAlphaThreshold = vi
+      .fn<Client["previewAlphaThreshold"]>()
+      .mockResolvedValue({
+        width: 32,
+        height: 32,
+        png: imported.preview.dataUrl,
+      });
+    const applyAlphaThreshold = vi
+      .fn<Client["applyAlphaThreshold"]>()
+      .mockResolvedValue(result);
+    const queries = createTanstackQueryUtils({
+      inspectBackground: vi
+        .fn<Client["inspectBackground"]>()
+        .mockResolvedValue(result.alpha),
+      applyBackground: vi.fn<Client["applyBackground"]>(),
+      listBackgroundResults: vi
+        .fn<Client["listBackgroundResults"]>()
+        .mockResolvedValue([result]),
+      backgroundPreview: vi
+        .fn<Client["backgroundPreview"]>()
+        .mockResolvedValue(imported.preview.dataUrl),
+      previewAlphaThreshold,
+      applyAlphaThreshold,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <BackgroundRemoval
+          editing={queries}
+          projectId={imported.input.projectId}
+          candidate={imported.candidate}
+        />
+      </QueryClientProvider>
+    );
+    const number = await screen.findByRole("spinbutton", {
+      name: "Alpha threshold (0–255)",
+    });
+    await expect(
+      screen.findByText("Target Size 32 × 32 px")
+    ).resolves.toBeTruthy();
+    await user.clear(number);
+    await user.type(number, "32");
+    expect(
+      screen.getByRole("slider", { name: "Alpha threshold slider" })
+    ).toHaveProperty("value", "32");
+    await vi.waitFor(() => {
+      expect(previewAlphaThreshold).toHaveBeenLastCalledWith(
+        {
+          projectId: imported.input.projectId,
+          resultId: result.candidate.resultId,
+          threshold: 32,
+        },
+        expect.anything()
+      );
+    });
+    expect(applyAlphaThreshold).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: "Apply alpha threshold" })
+    );
+    expect(applyAlphaThreshold).toHaveBeenCalledWith(
+      {
+        projectId: imported.input.projectId,
+        resultId: result.candidate.resultId,
+        threshold: 32,
+      },
+      expect.anything()
+    );
+  });
+
+  it("does not allow binary cutoff for a saved Preserve gradients Candidate", async () => {
+    const result: BackgroundResult = {
+      ...background.result,
+      candidate: {
+        ...background.result.candidate,
+        sourceId: imported.candidate.sourceId,
+      },
+      settings: {
+        ...background.result.settings,
+        inputResultId: imported.candidate.resultId,
+        method: "nativeAlpha",
+        profile: "preserveGradients",
+      },
+      alpha: { ...background.result.alpha, hasPartialAlpha: true },
+    };
+    const previewAlphaThreshold = vi.fn<Client["previewAlphaThreshold"]>();
+    const queries = createTanstackQueryUtils({
+      inspectBackground: vi
+        .fn<Client["inspectBackground"]>()
+        .mockResolvedValue(result.alpha),
+      applyBackground: vi.fn<Client["applyBackground"]>(),
+      listBackgroundResults: vi
+        .fn<Client["listBackgroundResults"]>()
+        .mockResolvedValue([result]),
+      backgroundPreview: vi
+        .fn<Client["backgroundPreview"]>()
+        .mockResolvedValue(imported.preview.dataUrl),
+      previewAlphaThreshold,
+      applyAlphaThreshold: vi.fn<Client["applyAlphaThreshold"]>(),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <BackgroundRemoval
+          editing={queries}
+          projectId={imported.input.projectId}
+          candidate={imported.candidate}
+          preserveGradients
+        />
+      </QueryClientProvider>
+    );
+    await expect(
+      screen.findByText("Binary threshold unavailable for Preserve gradients.")
+    ).resolves.toBeTruthy();
+    expect(
+      screen.queryByRole("slider", { name: "Alpha threshold slider" })
+    ).toBeNull();
+    expect(previewAlphaThreshold).not.toHaveBeenCalled();
+  });
+
   it("reports ambiguity rather than displaying a successful candidate", async () => {
     const user = userEvent.setup();
     const queries = createTanstackQueryUtils({
@@ -115,6 +257,14 @@ describe("Background removal", () => {
       listBackgroundResults: vi
         .fn<Client["listBackgroundResults"]>()
         .mockResolvedValue([]),
+      previewAlphaThreshold: vi
+        .fn<Client["previewAlphaThreshold"]>()
+        .mockResolvedValue({
+          width: 32,
+          height: 32,
+          png: imported.preview.dataUrl,
+        }),
+      applyAlphaThreshold: vi.fn<Client["applyAlphaThreshold"]>(),
       backgroundPreview: vi
         .fn<Client["backgroundPreview"]>()
         .mockResolvedValue(imported.preview.dataUrl),

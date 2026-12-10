@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyBackgroundInputSchema,
+  alphaThresholdInputSchema,
+  alphaThresholdPreviewMetadataResultSchema,
   backgroundResultSchema,
   backgroundInspectionResultSchema,
   backgroundListResultSchema,
@@ -29,6 +31,32 @@ describe("local background contract", () => {
         Err: error,
       });
     }
+  });
+
+  it("shares cutoff input, preview dimensions and persisted threshold lineage", () => {
+    expect(
+      alphaThresholdInputSchema.parse(fixture.thresholdInput)
+    ).toStrictEqual(fixture.thresholdInput);
+    expect(
+      alphaThresholdPreviewMetadataResultSchema.parse({
+        Ok: fixture.thresholdMetadata,
+      })
+    ).toStrictEqual({ Ok: fixture.thresholdMetadata });
+    expect(
+      backgroundResultSchema.parse({ Ok: fixture.thresholdResult })
+    ).toStrictEqual({ Ok: fixture.thresholdResult });
+    expect(
+      alphaThresholdInputSchema.safeParse({
+        ...fixture.thresholdInput,
+        threshold: 256,
+      }).success
+    ).toBeFalsy();
+    expect(
+      alphaThresholdInputSchema.safeParse({
+        ...fixture.thresholdInput,
+        preservedPath: "other.png",
+      }).success
+    ).toBeFalsy();
   });
 
   it("rejects invalid RGB or unsupported method", () => {

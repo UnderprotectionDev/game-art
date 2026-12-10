@@ -225,6 +225,9 @@ export type {
 
 export {
   applyBackgroundInputSchema,
+  alphaThresholdInputSchema,
+  alphaThresholdPreviewMetadataResultSchema,
+  alphaThresholdPreviewResultSchema,
   backgroundErrors,
   backgroundErrorSchema,
   backgroundInspectionResultSchema,
@@ -233,6 +236,8 @@ export {
 } from "./editing/background";
 export type {
   ApplyBackgroundInput,
+  AlphaThresholdInput,
+  AlphaThresholdPreviewResult,
   BackgroundInspectionResult,
   ApplyBackgroundResult,
   BackgroundListResult,

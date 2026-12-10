@@ -60,6 +60,10 @@ function routerWith(
         await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
       listBackgroundResults: async () => await Promise.resolve({ Ok: [] }),
       backgroundPreview: async () => await Promise.resolve(null),
+      previewAlphaThreshold: async () =>
+        await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
+      applyAlphaThreshold: async () =>
+        await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
       inspectPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
       gridSourcePreview:

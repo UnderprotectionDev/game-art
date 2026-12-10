@@ -1045,3 +1045,68 @@ pub fn background_preview(input: String) -> Result<AsyncTask<BackgroundPreview>>
         .map_err(|_| Error::from_reason("Invalid background preview input"))?;
     Ok(AsyncTask::new(BackgroundPreview(input)))
 }
+
+use gameartcraft_core::editing::{AlphaThresholdInput, AlphaThresholdPreview};
+
+#[napi(object)]
+pub struct NativeAlphaThresholdPreview {
+    pub metadata: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PreviewAlphaThreshold(AlphaThresholdInput);
+impl Task for PreviewAlphaThreshold {
+    type Output = std::result::Result<AlphaThresholdPreview, BackgroundCandidateError>;
+    type JsValue = NativeAlphaThresholdPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_alpha_threshold(projects, self.0))?
+                .and_then(editing::AlphaThresholdOperation::preview),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (metadata, png) = match output {
+            Ok(preview) => (Ok(preview.metadata), Some(preview.png.into())),
+            Err(error) => (Err(error), None),
+        };
+        Ok(NativeAlphaThresholdPreview {
+            metadata: serde_json::to_string(&metadata)
+                .map_err(|_| Error::from_reason("Alpha threshold preview encoding failed"))?,
+            png,
+        })
+    }
+}
+
+#[napi]
+pub fn preview_alpha_threshold(input: String) -> Result<AsyncTask<PreviewAlphaThreshold>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid alpha threshold input"))?;
+    Ok(AsyncTask::new(PreviewAlphaThreshold(input)))
+}
+
+pub struct ApplyAlphaThreshold(AlphaThresholdInput);
+impl Task for ApplyAlphaThreshold {
+    type Output = std::result::Result<BackgroundResult, BackgroundCandidateError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_alpha_threshold(projects, self.0))?
+                .and_then(editing::AlphaThresholdOperation::run),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Alpha threshold result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn apply_alpha_threshold(input: String) -> Result<AsyncTask<ApplyAlphaThreshold>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid alpha threshold input"))?;
+    Ok(AsyncTask::new(ApplyAlphaThreshold(input)))
+}

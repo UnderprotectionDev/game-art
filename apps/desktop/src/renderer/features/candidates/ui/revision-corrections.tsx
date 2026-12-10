@@ -64,19 +64,54 @@ function RevisionCorrection({
                 editing={orpc.editing}
                 projectId={project.id}
                 candidate={revision}
-                renderResult={(correction, png) => (
-                  <CandidateApproval
-                    assets={orpc.assets}
-                    projects={orpc.projects}
-                    projectId={project.id}
-                    candidate={correction}
-                    png={png}
-                    correctionParent={{ identity, png: preview.data }}
-                    approvedRevision={findApprovedRevision(
-                      project,
-                      correction.resultId
+                revision
+                renderResult={(correction, png, result) => (
+                  <>
+                    {result.requiresGridPreparation !== true &&
+                      correction.width === revision.width &&
+                      correction.height === revision.height && (
+                        <CandidateApproval
+                          assets={orpc.assets}
+                          projects={orpc.projects}
+                          projectId={project.id}
+                          candidate={correction}
+                          png={png}
+                          correctionParent={{ identity, png: preview.data }}
+                          approvedRevision={findApprovedRevision(
+                            project,
+                            correction.resultId
+                          )}
+                        />
+                      )}
+                    {result.settings.profile === "singleObject" && (
+                      <PixelGridEditor
+                        editing={orpc.editing}
+                        styles={orpc.styles}
+                        projectId={project.id}
+                        input={correction}
+                        initialTarget={
+                          revision.width <= 128 && revision.height <= 128
+                            ? { width: revision.width, height: revision.height }
+                            : undefined
+                        }
+                        approvedCandidateIds={approvedCandidateIds}
+                        renderApproval={(saved, resultPng) => (
+                          <CandidateApproval
+                            assets={orpc.assets}
+                            projects={orpc.projects}
+                            projectId={project.id}
+                            candidate={saved}
+                            png={resultPng}
+                            correctionParent={{ identity, png: preview.data }}
+                            approvedRevision={findApprovedRevision(
+                              project,
+                              saved.resultId
+                            )}
+                          />
+                        )}
+                      />
                     )}
-                  />
+                  </>
                 )}
               />
               <PixelGridEditor

@@ -1183,10 +1183,10 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
             assert!(evidence.x.unwrap().confidence >= 0.5);
             assert!(evidence.y.unwrap().confidence >= 0.5);
             let grid = inspection.detected_grid.unwrap();
-            assert!((grid.pitch_x - pitch_x).abs() <= 0.75, "{grid:?}");
-            assert!((grid.pitch_y - pitch_y).abs() <= 0.75, "{grid:?}");
-            assert!((grid.phase_x - phase_x).abs() <= 2.0, "{grid:?}");
-            assert!((grid.phase_y - phase_y).abs() <= 2.0, "{grid:?}");
+            assert!((grid.pitch_x - pitch_x).abs() <= 0.75, "{name}: X pitch");
+            assert!((grid.pitch_y - pitch_y).abs() <= 0.75, "{name}: Y pitch");
+            assert!((grid.phase_x - phase_x).abs() <= 2.0, "{name}: X phase");
+            assert!((grid.phase_y - phase_y).abs() <= 2.0, "{name}: Y phase");
         } else {
             assert_eq!(evidence.consistent_blocks, None);
             assert!(evidence.x.unwrap().confidence < 0.5);

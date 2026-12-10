@@ -47,6 +47,15 @@ test("offline correction keeps the earlier Revision active until approval succee
     await page.getByRole("textbox", { name: "Project name" }).fill("Knight");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
     await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    await page.getByLabel("Palette name").fill("Knight palette");
+    await page.getByLabel("Palette colors").fill("#102030\n#ffa040");
+    await page.getByRole("button", { name: "Save palette" }).press("Enter");
+    await expect(page.getByText("Palette saved.")).toBeVisible();
+    const paletteId = await page
+      .getByLabel("Saved palette", { exact: true })
+      .inputValue();
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -76,6 +85,16 @@ test("offline correction keeps the earlier Revision active until approval succee
     await expect(
       importedEditor.getByRole("img", { name: "Source grid overlay" })
     ).toBeVisible();
+    await importedEditor
+      .getByRole("checkbox", { name: "Manual grid" })
+      .press("Space");
+    await importedEditor.getByLabel("Grid pitch X").fill("4");
+    await importedEditor.getByLabel("Grid pitch Y").fill("5");
+    await importedEditor.getByLabel("Grid phase X").fill("0.5");
+    await importedEditor.getByLabel("Grid phase Y").fill("1");
+    await importedEditor.getByLabel("Aspect fit").selectOption("crop");
+    await importedEditor.getByLabel("Grid palette").selectOption(paletteId);
+    await importedEditor.getByLabel("Alpha threshold (optional)").fill("100");
     await importedEditor
       .getByRole("button", { name: "Apply grid correction" })
       .press("Enter");
@@ -114,9 +133,76 @@ test("offline correction keeps the earlier Revision active until approval succee
       editor.getByRole("img", { name: "Source grid overlay" })
     ).toBeVisible();
     await expect(editor.getByLabel("Target width")).toHaveValue("32");
+    await expect(editor.getByLabel("Target height")).toHaveValue("32");
+    await expect(
+      editor.getByRole("checkbox", { name: "Manual grid" })
+    ).toBeChecked();
+    await expect(editor.getByLabel("Grid pitch X")).toHaveValue("4");
+    await expect(editor.getByLabel("Grid pitch Y")).toHaveValue("5");
+    await expect(editor.getByLabel("Grid phase X")).toHaveValue("0.5");
+    await expect(editor.getByLabel("Grid phase Y")).toHaveValue("1");
+    await expect(editor.getByLabel("Aspect fit")).toHaveValue("crop");
+    await expect(
+      editor.getByLabel("Grid palette").locator("option:checked")
+    ).toHaveText("Keep Knight palette lock");
+    await expect(editor.getByLabel("Alpha threshold (optional)")).toHaveValue(
+      "100"
+    );
+    const starting = editor.getByRole("img", {
+      name: "Editor starting approved Revision",
+    });
+    await expect(starting).toBeVisible();
+    const expectedPixels = await page.evaluate(async (src) => {
+      if (src === null) {
+        throw new Error("Missing approved PNG");
+      }
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      if (context === null) {
+        throw new Error("Missing Canvas 2D");
+      }
+      context.drawImage(image, 0, 0);
+      return [...context.getImageData(0, 0, image.width, image.height).data];
+    }, previousPng);
+    await expect
+      .poll(
+        async () =>
+          await starting.evaluate((canvas) => {
+            if (!(canvas instanceof HTMLCanvasElement)) {
+              throw new TypeError("Missing starting Canvas");
+            }
+            return [
+              ...(canvas.getContext("2d")?.getImageData(0, 0, 32, 32).data ??
+                []),
+            ];
+          })
+      )
+      .toEqual(expectedPixels);
+    await editor
+      .getByRole("button", { name: "Apply grid correction" })
+      .press("Enter");
+    const untouched = editor
+      .getByRole("figure")
+      .filter({ hasText: "Target Size 32 × 32 px" });
+    await untouched
+      .getByRole("button", { name: "Review approval" })
+      .press("Enter");
+    const unchangedDialog = page.getByRole("dialog", {
+      name: "Approve new Revision",
+    });
+    await expect(
+      unchangedDialog.getByRole("img", { name: "Candidate to approve" })
+    ).toHaveAttribute("src", previousPng ?? "");
+    await unchangedDialog
+      .getByRole("button", { name: "Cancel" })
+      .press("Enter");
     await editor.getByLabel("Target width").fill("64");
     await editor.getByLabel("Target height").fill("64");
-    await editor.getByRole("checkbox", { name: "Manual grid" }).press("Space");
     await editor.getByLabel("Grid pitch X").fill("4");
     await editor.getByLabel("Grid pitch Y").fill("4");
     await editor.getByLabel("Grid phase X").fill("0");
@@ -127,6 +213,8 @@ test("offline correction keeps the earlier Revision active until approval succee
     await expect(editor.getByText("Grid correction saved.")).toBeVisible();
     await expect(first.getByText("Active Revision")).toBeVisible();
     await editor
+      .getByRole("figure")
+      .filter({ hasText: "Target Size 64 × 64 px" })
       .getByRole("button", { name: "Review approval" })
       .press("Enter");
     const correction = page.getByRole("dialog", {
@@ -140,10 +228,12 @@ test("offline correction keeps the earlier Revision active until approval succee
       .getByRole("img", { name: "Candidate to approve" })
       .getAttribute("src");
     const pendingDirs = readdirSync(resolve(folder, "assets"));
-    expect(pendingDirs).toHaveLength(beforeDirs.length + 1);
+    expect(pendingDirs).toHaveLength(beforeDirs.length + 2);
     await correction.getByRole("button", { name: "Cancel" }).press("Enter");
     await expect(first.getByText("Active Revision")).toBeVisible();
     await editor
+      .getByRole("figure")
+      .filter({ hasText: "Target Size 64 × 64 px" })
       .getByRole("button", { name: "Review approval" })
       .press("Enter");
     chmodSync(folder, 0o555);

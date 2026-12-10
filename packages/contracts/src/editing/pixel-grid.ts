@@ -1,7 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import { candidateSchema } from "../assets/candidate";
+import { resultMetadataSchema } from "../assets/candidate";
 import {
   importedSourceInputSchema,
   projectAssetsInputSchema,
@@ -29,11 +29,9 @@ export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   paletteId: z.uuid().nullable(),
   alphaThreshold: thresholdSchema,
 });
-const sourceSchema = candidateSchema.omit({ resultId: true, recordPath: true });
-const inspectionSchema = z.strictObject({
-  source: sourceSchema,
-  detectedGrid: pixelGridSchema.nullable(),
-  inheritedPalette: paletteSchema.nullable(),
+const sourceSchema = resultMetadataSchema.omit({
+  resultId: true,
+  recordPath: true,
 });
 const recipeSchema = z.strictObject({
   inputResultId: z.uuid(),
@@ -45,9 +43,15 @@ const recipeSchema = z.strictObject({
   palette: paletteSchema.nullable(),
   alphaThreshold: thresholdSchema,
 });
+const inspectionSchema = z.strictObject({
+  source: sourceSchema,
+  detectedGrid: pixelGridSchema.nullable(),
+  inheritedPalette: paletteSchema.nullable(),
+  startingSettings: recipeSchema.optional(),
+});
 const resultSchema = z
   .strictObject({
-    candidate: candidateSchema,
+    candidate: resultMetadataSchema,
     settings: recipeSchema,
   })
   .refine(
@@ -58,10 +62,10 @@ const resultSchema = z
   );
 
 export const gridPreviewMetadataSchema = z.strictObject({
-  inputCandidate: candidateSchema,
+  inputCandidate: resultMetadataSchema,
   source: sourceSchema,
   settings: recipeSchema,
-  targetSha256: candidateSchema.shape.sha256,
+  targetSha256: resultMetadataSchema.shape.sha256,
   hasTransparency: z.boolean(),
   gridDetectionSkipped: z.boolean(),
 });

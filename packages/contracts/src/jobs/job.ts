@@ -1,7 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import { candidateSchema } from "../assets/candidate";
+import { resultMetadataSchema } from "../assets/candidate";
 import { paletteSchema } from "../styles/palette";
 import { styleProfileSchema } from "../styles/style-profile";
 import { artTypeSchema } from "./art-type";
@@ -62,7 +62,7 @@ const attemptSchema = z.strictObject({
   threadId: z.string().nullable(),
   turnId: z.string().nullable(),
   toolId: z.string().nullable(),
-  candidate: candidateSchema.nullable(),
+  candidate: resultMetadataSchema.nullable(),
   terminal: terminalOutcomeSchema.nullable(),
   artifactInvalid: z.boolean(),
   preparation: z

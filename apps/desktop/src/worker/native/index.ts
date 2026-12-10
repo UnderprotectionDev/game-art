@@ -26,7 +26,7 @@ import {
   usageLimitResultSchema,
   projectResultSchema,
   projectCloseResultSchema,
-  projectSchema,
+  currentProjectResultSchema,
 } from "@gameartcraft/contracts";
 import type {
   StartJob,
@@ -386,7 +386,7 @@ export const loadCore = (directory: string, logs: string) => {
       return projectCloseResultSchema.parse(decode(await closeProject()));
     },
     async currentProject() {
-      return projectSchema.nullable().parse(decode(await currentProject()));
+      return currentProjectResultSchema.parse(decode(await currentProject()));
     },
     async startCodexLogin(executable: string | undefined) {
       const result = decode(await startCodexLogin(executable));

@@ -28,12 +28,14 @@ export {
   projectErrorSchema,
   projectErrors,
   projectResultSchema,
+  currentProjectResultSchema,
   projectCloseResultSchema,
   workerShutdownResultSchema,
 } from "./projects/project";
 export type {
   Project,
   ProjectResult,
+  CurrentProjectResult,
   ProjectCloseResult,
   WorkerShutdownResult,
 } from "./projects/project";
@@ -74,7 +76,7 @@ export {
   importResultSchema,
   importedCandidatesResultSchema,
 } from "./assets/import-png";
-export type { Candidate } from "./assets/candidate";
+export type { Candidate, ResultMetadata } from "./assets/candidate";
 export type {
   ProjectAssetsInput,
   ImportedSourceInput,

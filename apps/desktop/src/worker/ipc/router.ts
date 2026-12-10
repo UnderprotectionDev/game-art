@@ -22,7 +22,7 @@ import type {
   ListPalettesInput,
   ListPalettesResult,
   CodexLoginStatus,
-  Project,
+  CurrentProjectResult,
   ProjectResult,
   ProjectCloseResult,
   StartJob,
@@ -59,7 +59,7 @@ export function createRouter(
   },
   projects: {
     create: (name: string) => Promise<ProjectResult>;
-    current: () => Promise<Project | null>;
+    current: () => Promise<CurrentProjectResult>;
     open: () => Promise<ProjectResult>;
     close: () => Promise<ProjectCloseResult>;
   },
@@ -389,7 +389,13 @@ export function createRouter(
       }),
     },
     projects: {
-      current: os.projects.current.handler(projects.current),
+      current: os.projects.current.handler(async ({ errors }) => {
+        const result = await projects.current();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       open: os.projects.open.handler(async ({ errors }) => {
         const result = await projects.open();
         if ("Err" in result) {

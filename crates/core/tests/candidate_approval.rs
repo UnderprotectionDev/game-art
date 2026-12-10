@@ -90,6 +90,29 @@ fn selected_prepared_candidate_becomes_one_immutable_revision() {
     assert_eq!(approved.len(), 1);
     assert_eq!(approved[0].asset_id, approval.asset_id);
     assert_eq!(approved[0].revision_id, approval.revision_id);
+    let inspection = editing::inspect_pixel_grid(
+        &projects,
+        assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: approval.revision.result_id,
+        },
+    )
+    .unwrap();
+    let recipe = inspection.starting_settings.unwrap();
+    assert_eq!(recipe.manual_grid, request.manual_grid);
+    assert_eq!(recipe.fit, request.fit);
+    let untouched = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            result_id: approval.revision.result_id,
+            ..request
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(folder.join(untouched.candidate.image_path)).unwrap(),
+        preview.target_png
+    );
 }
 
 #[test]
@@ -138,7 +161,7 @@ fn invalid_or_stale_candidates_and_failed_publication_do_not_approve_anything() 
     let mut stale = input.clone();
     stale.prepared.as_mut().unwrap().metadata.target_sha256 = "0".repeat(64);
     assert_eq!(
-        assets::approve(&projects, stale),
+        assets::approve(&projects, stale.clone()),
         Err(ApprovalError::StalePreview)
     );
     let saved = folder.join(&candidate.image_path);
@@ -181,6 +204,15 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
         project_id: project.id,
     };
     let source = assets::import_png(&projects, scope, &external).unwrap();
+    let palette = gameartcraft_core::styles::save_palette(
+        &projects,
+        gameartcraft_core::styles::SavePaletteInput {
+            project_id: project.id,
+            name: "Knight palette".into(),
+            colors: vec!["#102030".into(), "#ffa040".into()],
+        },
+    )
+    .unwrap();
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
@@ -190,14 +222,20 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
                 width: 32,
                 height: 32,
             },
-            manual_grid: None,
-            fit: GridFit::Pad,
-            palette_id: None,
-            alpha_threshold: None,
+            manual_grid: Some(editing::PixelGrid {
+                pitch_x: 4.0,
+                pitch_y: 5.0,
+                phase_x: 0.5,
+                phase_y: 1.0,
+            }),
+            fit: GridFit::Crop,
+            palette_id: Some(palette.id),
+            alpha_threshold: Some(100),
         },
     )
-    .unwrap()
-    .candidate;
+    .unwrap();
+    let recipe = grid.settings;
+    let grid = grid.candidate;
     let reviewed = fs::read(folder.join(&grid.image_path)).unwrap();
     let approved = assets::approve(
         &projects,
@@ -215,7 +253,39 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
         fs::read(folder.join(&approved.revision.image_path)).unwrap(),
         reviewed
     );
-    let live = projects.current_snapshot().unwrap();
+    let inspection = editing::inspect_pixel_grid(
+        &projects,
+        assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: approved.revision.result_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&inspection).unwrap()["startingSettings"],
+        serde_json::to_value(&recipe).unwrap()
+    );
+    assert_eq!(inspection.inherited_palette, Some(palette));
+    let replay = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: approved.revision.result_id,
+            manual_grid: recipe.manual_grid,
+            target_size: recipe.target_size,
+            fit: recipe.fit,
+            palette_id: None, // Retain the immutable inherited palette snapshot.
+            alpha_threshold: recipe.alpha_threshold,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        image::open(folder.join(&replay.candidate.image_path))
+            .unwrap()
+            .into_rgba8(),
+        image::load_from_memory(&reviewed).unwrap().into_rgba8()
+    );
+    let live = projects.current_snapshot().unwrap().unwrap();
     assert_eq!(
         live.generation_records
             .iter()
@@ -232,7 +302,7 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
     assert_eq!(fs::read(folder.join(&source.image_path)).unwrap(), original);
     projects.close();
     let reopened = projects.open(&folder).unwrap();
-    assert_eq!(reopened.generation_records.len(), 3);
+    assert_eq!(reopened.generation_records.len(), 4);
     assert_eq!(
         reopened
             .generation_records
@@ -295,6 +365,7 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
     let active = |projects: &Projects| {
         projects
             .current_snapshot()
+            .unwrap()
             .unwrap()
             .generation_records
             .into_iter()
@@ -362,7 +433,7 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
         ..input.clone()
     };
     assert_eq!(
-        assets::approve(&projects, stale),
+        assets::approve(&projects, stale.clone()),
         Err(ApprovalError::CorrectionParentInvalid)
     );
     assert_eq!(second.asset_id, first.asset_id);
@@ -393,6 +464,50 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
         first_bytes
     );
     assert_eq!(active(&projects)[0].revision_id, second.revision_id);
+    let unrelated = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let unrelated_png = folder.join(&unrelated.image_path);
+    fs::remove_file(&unrelated_png).unwrap();
+    assert_eq!(active(&projects)[0].revision_id, second.revision_id);
+    fs::write(&unrelated_png, original).unwrap();
+    let latest_png = folder.join(&second.revision.image_path);
+    fs::remove_file(&latest_png).unwrap();
+    assert_eq!(
+        projects.current_snapshot(),
+        Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
+    );
+    assert!(assets::approve(&projects, stale.clone()).is_err());
+    fs::write(&latest_png, &bytes).unwrap();
+    let latest_directory = latest_png.parent().unwrap();
+    let moved = root.path().join("removed-revision");
+    fs::rename(latest_directory, &moved).unwrap();
+    assert_eq!(
+        projects.current_snapshot(),
+        Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
+    );
+    assert!(assets::approve(&projects, stale.clone()).is_err());
+    fs::rename(&moved, latest_directory).unwrap();
+    let latest_record = folder.join(&second.revision.record_path);
+    let latest_bytes = fs::read(&latest_record).unwrap();
+    for remove in [false, true] {
+        if remove {
+            fs::remove_file(&latest_record).unwrap();
+        } else {
+            fs::write(&latest_record, b"broken record").unwrap();
+        }
+        assert!(
+            projects.current_snapshot().is_err(),
+            "damaged approval must not expose an older active Revision"
+        );
+        assert!(assets::approve(&projects, stale.clone()).is_err());
+        fs::write(&latest_record, &latest_bytes).unwrap();
+    }
     projects.close();
     projects.open(&folder).unwrap();
     assert_eq!(active(&projects).len(), 1);

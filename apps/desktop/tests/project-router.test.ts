@@ -41,8 +41,7 @@ function routerWith(
     },
     {
       create: async () => await Promise.resolve(result),
-      current: async () =>
-        await Promise.resolve("Ok" in result ? result.Ok : null),
+      current: async () => await Promise.resolve(result),
       open: async () => await Promise.resolve(result),
       close: async () => await Promise.resolve(closeResult ?? { Ok: null }),
     },
@@ -147,6 +146,9 @@ describe("Project oRPC commands", () => {
       code,
       defined: true,
     });
+    await expect(
+      call(router.projects.current, undefined)
+    ).rejects.toMatchObject({ code, defined: true });
     await expect(call(router.projects.open, undefined)).rejects.toMatchObject({
       code,
       defined: true,

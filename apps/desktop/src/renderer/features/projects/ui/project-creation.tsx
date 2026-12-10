@@ -32,6 +32,9 @@ export function ProjectCreation(props: Props) {
       },
     })
   );
+  const currentError = projectErrorSchema.safeParse(
+    current.error instanceof ORPCError ? current.error.code : undefined
+  );
   const closeError = projectErrorSchema.safeParse(
     close.error instanceof ORPCError ? close.error.code : undefined
   );
@@ -46,13 +49,24 @@ export function ProjectCreation(props: Props) {
         {current.isPending && <output>Checking project…</output>}
         {current.isError && (
           <p role="alert">
-            Project state unavailable.{" "}
+            {currentError.success
+              ? projectErrors[currentError.data].message
+              : "Project state unavailable."}{" "}
             <Button
               onClick={() => {
                 void current.refetch();
               }}
             >
               Retry
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={close.isPending}
+              onClick={() => {
+                close.mutate();
+              }}
+            >
+              Close Project
             </Button>
           </p>
         )}

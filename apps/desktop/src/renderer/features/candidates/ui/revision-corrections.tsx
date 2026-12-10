@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
+import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
 
 type Entry = Project["generationRecords"][number];
@@ -27,7 +28,7 @@ function RevisionCorrection({
   approvedCandidateIds: ReadonlySet<string>;
 }) {
   const identity = entry.approvedRevision;
-  const candidate = entry.revisionResult;
+  const revision = entry.revisionResult;
   const preview = useQuery(
     orpc.jobs.referencePreview.queryOptions({
       input: { projectId: project.id, revisionId: identity.revisionId },
@@ -54,17 +55,18 @@ function RevisionCorrection({
         <>
           <PreviewWell src={preview.data} alt="Approved Revision preview" />
           <p>
-            {candidate.width} × {candidate.height} px
+            {revision.width} × {revision.height} px
           </p>
           {entry.activeRevision === true && (
             <PixelGridEditor
               editing={orpc.editing}
               styles={orpc.styles}
               projectId={project.id}
-              candidate={candidate}
+              input={revision}
+              startingRevisionPng={preview.data}
               initialTarget={{
-                width: candidate.width,
-                height: candidate.height,
+                width: revision.width,
+                height: revision.height,
               }}
               openLabel="Edit locally"
               approvedCandidateIds={approvedCandidateIds}
@@ -76,12 +78,10 @@ function RevisionCorrection({
                   candidate={correction}
                   png={png}
                   correctionParent={{ identity, png: preview.data }}
-                  approvedRevision={
-                    project.generationRecords.find(
-                      (result) =>
-                        result.approvedCandidateResultId === correction.resultId
-                    )?.approvedRevision
-                  }
+                  approvedRevision={findApprovedRevision(
+                    project,
+                    correction.resultId
+                  )}
                 />
               )}
             />

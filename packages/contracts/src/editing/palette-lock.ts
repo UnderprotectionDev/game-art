@@ -1,7 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import { candidateSchema } from "../assets/candidate";
+import { resultMetadataSchema } from "../assets/candidate";
 import {
   importedSourceInputSchema,
   projectAssetsInputSchema,
@@ -12,7 +12,7 @@ export const applyPaletteLockInputSchema = importedSourceInputSchema.extend({
   paletteId: z.uuid().nullable(),
 });
 const resultSchema = z.strictObject({
-  candidate: candidateSchema,
+  candidate: resultMetadataSchema,
   inputResultId: z.uuid(),
   palette: paletteSchema.nullable(),
 });

@@ -315,6 +315,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
     let parent = projects
         .current_snapshot()
         .unwrap()
+        .unwrap()
         .generation_records
         .into_iter()
         .find_map(|entry| entry.approved_revision)
@@ -1549,6 +1550,7 @@ fn verified_referenced_candidate_can_be_approved_as_correction_after_incomplete_
     .unwrap();
     let parent = projects
         .current_snapshot()
+        .unwrap()
         .unwrap()
         .generation_records
         .into_iter()

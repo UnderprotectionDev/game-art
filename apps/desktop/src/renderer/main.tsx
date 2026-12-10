@@ -24,6 +24,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
+import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import { CandidateApproval } from "./features/candidates/ui/candidate-approval";
 import { PngImport } from "./features/candidates/ui/png-import";
 import { RevisionCorrections } from "./features/candidates/ui/revision-corrections";
@@ -77,7 +78,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
       refetchInterval: 500,
     })
   );
-  const openProject = project.data;
+  const openProject = project.isSuccess ? project.data : null;
   const projectControls = (
     <ProjectCreation
       projects={orpc.projects}
@@ -117,11 +118,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
       candidate={candidate}
       png={png}
       variantReferenceRevisionId={variantReferenceRevisionId}
-      approvedRevision={
-        openProject.generationRecords.find(
-          (entry) => entry.approvedCandidateResultId === candidate.resultId
-        )?.approvedRevision
-      }
+      approvedRevision={findApprovedRevision(openProject, candidate.resultId)}
     />
   );
   return (
@@ -180,7 +177,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                     editing={orpc.editing}
                     styles={orpc.styles}
                     projectId={openProject.id}
-                    candidate={candidate}
+                    input={candidate}
                     renderApproval={renderSavedApproval}
                     approvedCandidateIds={approvedCandidateIds}
                   />
@@ -245,12 +242,10 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                   png={png}
                   incompleteTurn={incompleteTurn}
                   variantReferenceRevisionId={variantReferenceRevisionId}
-                  approvedRevision={
-                    openProject.generationRecords.find(
-                      (entry) =>
-                        entry.approvedCandidateResultId === candidate.resultId
-                    )?.approvedRevision
-                  }
+                  approvedRevision={findApprovedRevision(
+                    openProject,
+                    candidate.resultId
+                  )}
                 />
               )}
               renderCandidateTools={(
@@ -263,7 +258,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                   editing={orpc.editing}
                   styles={orpc.styles}
                   projectId={openProject.id}
-                  candidate={candidate}
+                  input={candidate}
                   initialTarget={target}
                   reviewed={selection}
                   renderApproval={(saved, png) =>

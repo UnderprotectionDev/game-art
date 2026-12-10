@@ -153,7 +153,7 @@ pub fn create_project(folder: String, name: String) -> AsyncTask<CreateProject> 
 pub struct CurrentProject;
 
 impl Task for CurrentProject {
-    type Output = Option<Project>;
+    type Output = std::result::Result<Option<Project>, ProjectError>;
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {

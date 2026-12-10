@@ -1,4 +1,4 @@
-use super::Candidate;
+use super::ResultMetadata;
 use crate::{
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
     generation::RevisionReference,
@@ -35,7 +35,7 @@ pub struct Approval {
     pub asset_id: Uuid,
     pub revision_id: Uuid,
     pub candidate_result_id: Uuid,
-    pub revision: Candidate,
+    pub revision: ResultMetadata,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
@@ -167,15 +167,25 @@ impl ApprovalOperation {
         {
             return Err(ApprovalError::CorrectionParentInvalid);
         }
-        if let Some(parent) = &parent {
-            project_files::verify_correction_parent(folder, parent)
-                .map_err(|_| ApprovalError::CorrectionParentInvalid)?;
+        // Validate the whole lifecycle before any approval (including a
+        // new Asset or idempotent retry) can succeed.
+        let entries = self
+            .project
+            .known_approvals
+            .read(folder)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+        if parent.as_ref().is_some_and(|parent| {
+            !entries
+                .iter()
+                .any(|entry| entry.approved_revision.as_ref() == Some(parent))
+        }) {
+            return Err(ApprovalError::CorrectionParentInvalid);
         }
         let content =
             project_files::prepare_approval_content(folder, selected, preview, parent.clone())?;
         // Repeated confirmation or a lost response returns the previous
         // identity only for the same exact reviewed content and recipe.
-        if let Some(existing) = project_files::existing_approval(folder, &content)
+        if let Some(existing) = project_files::existing_approval(folder, &entries, &content)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?
         {
             return if existing.same_content {
@@ -188,8 +198,6 @@ impl ApprovalOperation {
             return Err(ApprovalError::ProjectRequired);
         }
         let asset_id = if let Some(parent) = parent {
-            let entries = project_files::approved_entries(folder)
-                .map_err(|_| ApprovalError::ArtifactUnavailable)?;
             if !entries.iter().any(|entry| {
                 entry.active_revision == Some(true)
                     && entry.approved_revision.as_ref() == Some(&parent)
@@ -200,7 +208,13 @@ impl ApprovalOperation {
         } else {
             Uuid::new_v4()
         };
-        project_files::publish_approved_revision(folder, content, asset_id, Uuid::new_v4())
-            .map_err(|_| ApprovalError::WriteFailed)
+        let approval =
+            project_files::publish_approved_revision(folder, content, asset_id, Uuid::new_v4())
+                .map_err(|_| ApprovalError::WriteFailed)?;
+        self.project
+            .known_approvals
+            .remember(&approval)
+            .map_err(|_| ApprovalError::WriteFailed)?;
+        Ok(approval)
     }
 }

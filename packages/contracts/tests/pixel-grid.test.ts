@@ -60,6 +60,9 @@ describe("local pixel grid contract", () => {
     expect(
       pixelGridInspectionResultSchema.parse({ Ok: examples.inspection })
     ).toStrictEqual({ Ok: examples.inspection });
+    expect(
+      pixelGridInspectionResultSchema.parse({ Ok: examples.revisionInspection })
+    ).toStrictEqual({ Ok: examples.revisionInspection });
     expect(pixelGridResultSchema.parse({ Ok: examples.result })).toStrictEqual({
       Ok: examples.result,
     });

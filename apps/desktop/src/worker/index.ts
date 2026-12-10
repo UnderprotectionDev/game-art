@@ -31,7 +31,8 @@ function createPngSelection() {
     async select(file: string) {
       clear();
       const selectingVersion = version;
-      const project = await core.currentProject();
+      const result = await core.currentProject();
+      const project = "Ok" in result ? result.Ok : null;
       if (project === null || selectingVersion !== version || shuttingDown) {
         return false;
       }

@@ -9,6 +9,7 @@ import type {
   GridPreview,
   PixelGridInspection,
   PixelGridResult,
+  ResultMetadata,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
@@ -55,7 +56,8 @@ interface Props {
   editing: Editing;
   styles: Pick<CoreQueryUtils["styles"], "listPalettes">;
   projectId: string;
-  candidate: Candidate;
+  input: ResultMetadata;
+  startingRevisionPng?: string;
   initialTarget?: ApplyPixelGridInput["targetSize"];
   openLabel?: string;
   reviewed?: { request: ApplyPixelGridInput; preview: GridPreview };
@@ -73,7 +75,10 @@ interface GridDraft {
 
 function initialGridDraft(
   target: Props["initialTarget"],
-  request?: ApplyPixelGridInput
+  request?: Pick<
+    ApplyPixelGridInput,
+    "targetSize" | "fit" | "alphaThreshold"
+  > & { paletteId?: string | null }
 ): GridDraft {
   return {
     width: String(request?.targetSize.width ?? target?.width ?? 32),
@@ -292,8 +297,9 @@ function GridControls({
   editing,
   styles,
   projectId,
-  candidate,
+  input,
   initialTarget,
+  startingRevisionPng,
   inspection,
   reviewed,
   sourcePng,
@@ -305,8 +311,9 @@ function GridControls({
   sourcePng: string | undefined;
   sourceUnavailable: boolean;
 }) {
+  const startingSettings = reviewed?.request ?? inspection.startingSettings;
   const store = useCreateStore(
-    initialGridSettings(inspection.detectedGrid, reviewed?.request.manualGrid)
+    initialGridSettings(inspection.detectedGrid, startingSettings?.manualGrid)
   );
   const grid = useSelector(store);
   const client = useQueryClient();
@@ -336,7 +343,7 @@ function GridControls({
   ) =>
     applyPixelGridInputSchema.safeParse({
       projectId,
-      resultId: candidate.resultId,
+      resultId: input.resultId,
       targetSize: {
         width: numericValue(draft.width),
         height: numericValue(draft.height),
@@ -352,7 +359,7 @@ function GridControls({
       ? undefined
       : "Enter valid target dimensions.";
   const form = useForm({
-    defaultValues: initialGridDraft(initialTarget, reviewed?.request),
+    defaultValues: initialGridDraft(initialTarget, startingSettings),
     validators: { onMount: validateDraft, onChange: validateDraft },
     onSubmit: ({ value }) => {
       const manual = manualGrid(store.get());
@@ -430,6 +437,22 @@ function GridControls({
         src={sourcePng}
         unavailable={sourceUnavailable}
       />
+      {startingRevisionPng !== undefined && (
+        <div className="space-y-2">
+          <p className="text-caption break-all">
+            Starting approved Revision · {input.sha256}
+          </p>
+          <ImageViewer
+            width={input.width}
+            height={input.height}
+            src={startingRevisionPng}
+            identity={input.resultId}
+            label="Approved Revision starting preview"
+            canvasLabel="Editor starting approved Revision"
+            initialZoom={1}
+          />
+        </div>
+      )}
       {reviewed && (
         <div className="space-y-2">
           <p className="text-caption break-all">
@@ -517,7 +540,7 @@ function GridControls({
       <SavedResults
         editing={editing}
         projectId={projectId}
-        resultId={candidate.resultId}
+        resultId={input.resultId}
         renderApproval={renderApproval}
         approvedCandidateIds={approvedCandidateIds}
       />
@@ -528,7 +551,7 @@ function GridControls({
 function ReadGridSource(props: Props & { inspection: PixelGridInspection }) {
   const source = useQuery(
     props.editing.gridSourcePreview.queryOptions({
-      input: { projectId: props.projectId, resultId: props.candidate.resultId },
+      input: { projectId: props.projectId, resultId: props.input.resultId },
       retry: false,
       networkMode: "always",
     })
@@ -547,7 +570,7 @@ function ReadGridSource(props: Props & { inspection: PixelGridInspection }) {
 function OpenGridEditor(props: Props) {
   const inspection = useQuery(
     props.editing.inspectPixelGrid.queryOptions({
-      input: { projectId: props.projectId, resultId: props.candidate.resultId },
+      input: { projectId: props.projectId, resultId: props.input.resultId },
       retry: false,
       networkMode: "always",
     })

@@ -1,7 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import { candidateSchema } from "./candidate";
+import { resultMetadataSchema } from "./candidate";
 
 export const projectAssetsInputSchema = z.strictObject({ projectId: z.uuid() });
 export const importedSourceInputSchema = projectAssetsInputSchema.extend({
@@ -38,11 +38,11 @@ export const importErrors = {
   },
 };
 export const importResultSchema = z.union([
-  z.strictObject({ Ok: candidateSchema }),
+  z.strictObject({ Ok: resultMetadataSchema }),
   z.strictObject({ Err: importErrorSchema }),
 ]);
 export const importedCandidatesResultSchema = z.union([
-  z.strictObject({ Ok: z.array(candidateSchema) }),
+  z.strictObject({ Ok: z.array(resultMetadataSchema) }),
   z.strictObject({ Err: importErrorSchema }),
 ]);
 export type ImportResult = z.infer<typeof importResultSchema>;
@@ -54,11 +54,11 @@ export const assetsContract = {
   importPng: oc
     .errors(importErrors)
     .input(projectAssetsInputSchema)
-    .output(candidateSchema),
+    .output(resultMetadataSchema),
   listImports: oc
     .errors(importErrors)
     .input(projectAssetsInputSchema)
-    .output(z.array(candidateSchema)),
+    .output(z.array(resultMetadataSchema)),
   importedSourcePreview: oc
     .errors({ ARTIFACT_UNAVAILABLE: importErrors.ARTIFACT_UNAVAILABLE })
     .input(importedSourceInputSchema)

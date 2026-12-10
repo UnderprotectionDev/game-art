@@ -182,6 +182,7 @@ fn fresh_revision_can_be_referenced_and_its_pose_approved_as_an_independent_asse
         projects
             .current_snapshot()
             .unwrap()
+            .unwrap()
             .generation_records
             .iter()
             .filter(|entry| entry.approved_revision.is_some())
@@ -227,6 +228,7 @@ fn fresh_revision_can_be_referenced_and_its_pose_approved_as_an_independent_asse
     assert_eq!(
         projects
             .current_snapshot()
+            .unwrap()
             .unwrap()
             .generation_records
             .iter()

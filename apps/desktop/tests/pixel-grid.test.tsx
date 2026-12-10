@@ -121,7 +121,7 @@ function setupGridEditor(inspection = examples.inspection) {
           editing={queries.editing}
           styles={queries.styles}
           projectId={examples.input.projectId}
-          candidate={importExample.candidate}
+          input={importExample.candidate}
         />
       </QueryClientProvider>
     </StrictMode>

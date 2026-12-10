@@ -6,11 +6,11 @@ import {
   gridPreviewMetadataSchema,
 } from "../editing/pixel-grid";
 import { approvedRevisionSchema } from "../projects/project";
-import { candidateSchema } from "./candidate";
+import { resultMetadataSchema } from "./candidate";
 import { importedSourceInputSchema } from "./import-png";
 
 export const approvalInputSchema = importedSourceInputSchema.extend({
-  expectedSha256: candidateSchema.shape.sha256,
+  expectedSha256: resultMetadataSchema.shape.sha256,
   correctionParent: approvedRevisionSchema.optional(),
   prepared: z
     .strictObject({
@@ -24,7 +24,7 @@ const approvalSchema = z.strictObject({
   assetId: z.uuid(),
   revisionId: z.uuid(),
   candidateResultId: z.uuid(),
-  revision: candidateSchema,
+  revision: resultMetadataSchema,
 });
 
 export const approvalErrorSchema = z.enum([

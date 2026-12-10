@@ -20,7 +20,7 @@ function routerWith(
     },
     {
       create: vi.fn<Parameters<typeof createRouter>[4]["create"]>(),
-      current: async () => await Promise.resolve(null),
+      current: async () => await Promise.resolve({ Ok: null }),
       open: vi.fn<Parameters<typeof createRouter>[4]["open"]>(),
       close: async () => await Promise.resolve({ Ok: null }),
     },

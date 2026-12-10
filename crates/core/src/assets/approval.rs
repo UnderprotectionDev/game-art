@@ -57,6 +57,24 @@ pub enum ApprovalError {
     WriteFailed,
 }
 
+/// A correction may supersede only the Revision its local result was derived
+/// from, or the Revision its Candidate was generated with.
+pub(crate) fn correction_parent_matches(
+    parent: &RevisionReference,
+    local_parent: Option<&RevisionReference>,
+    referenced: bool,
+) -> bool {
+    local_parent.map_or(referenced, |local| local == parent)
+}
+
+/// What a repeated confirmation must match to return the earlier Revision.
+#[derive(PartialEq)]
+pub(crate) struct RevisionContent {
+    pub(crate) sha256: String,
+    pub(crate) local: Option<project_files::LocalGeneration>,
+    pub(crate) correction_parent: Option<RevisionReference>,
+}
+
 pub struct ApprovalOperation {
     project: Arc<OwnedProject>,
     input: ApprovalInput,
@@ -159,12 +177,15 @@ impl ApprovalOperation {
         let local_parent = selected
             .local_correction_parent(folder)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?;
-        if local_parent.is_some() && local_parent != parent
-            || local_parent.is_none()
-                && parent
-                    .as_ref()
-                    .is_some_and(|parent| !selected.references_revision(parent))
-        {
+        // Without a parent the result becomes a separate Asset, such as a
+        // color variant made from an approved Revision.
+        if parent.as_ref().is_some_and(|parent| {
+            !correction_parent_matches(
+                parent,
+                local_parent.as_ref(),
+                selected.references_revision(parent),
+            )
+        }) {
             return Err(ApprovalError::CorrectionParentInvalid);
         }
         // Validate the whole lifecycle before any approval (including a
@@ -181,14 +202,23 @@ impl ApprovalOperation {
         }) {
             return Err(ApprovalError::CorrectionParentInvalid);
         }
+        if preview.as_ref().is_some_and(|preview| {
+            let (source_path, source_sha256) = selected.source();
+            selected.identity() != preview.metadata.input_candidate
+                || source_path != preview.metadata.source.image_path
+                || source_sha256 != preview.metadata.source.sha256
+        }) {
+            return Err(ApprovalError::StalePreview);
+        }
         let content =
-            project_files::prepare_approval_content(folder, selected, preview, parent.clone())?;
+            project_files::prepare_approval_content(folder, selected, preview, parent.clone())
+                .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         // Repeated confirmation or a lost response returns the previous
         // identity only for the same exact reviewed content and recipe.
         if let Some(existing) = project_files::existing_approval(folder, &entries, &content)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?
         {
-            return if existing.same_content {
+            return if existing.content == content.revision_content() {
                 Ok(existing.approval)
             } else {
                 Err(ApprovalError::AlreadyApproved)

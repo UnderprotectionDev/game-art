@@ -177,4 +177,24 @@ describe("New Asset approval", () => {
     ).toBeTruthy();
     expect(approve).toHaveBeenCalledWith(input, expect.anything());
   });
+
+  it("keeps a correction as a separate Asset on explicit choice, including retry", async () => {
+    const user = userEvent.setup();
+    const approve = vi
+      .fn<Client["assets"]["approve"]>()
+      .mockRejectedValue(new ORPCError("WRITE_FAILED"));
+    const { correctionParent: _parent, ...separate } = setup(approve, {
+      correction: true,
+    });
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(
+      dialog.getByRole("button", { name: "Approve separate Asset" })
+    );
+    await user.click(
+      await dialog.findByRole("button", { name: "Retry approval" })
+    );
+    expect(approve).toHaveBeenCalledTimes(2);
+    expect(approve).toHaveBeenLastCalledWith(separate, expect.anything());
+  });
 });

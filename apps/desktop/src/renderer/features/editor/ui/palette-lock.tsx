@@ -15,6 +15,7 @@ import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { ImageViewer } from "../../image-viewer/ui/image-viewer";
@@ -23,6 +24,7 @@ type Editing = Pick<
   CoreQueryUtils["editing"],
   "applyPaletteLock" | "listPaletteLockResults" | "paletteLockPreview"
 >;
+type RenderApproval = (candidate: Candidate, png: string) => ReactNode;
 
 function message(error: unknown, fallback: string) {
   const code = paletteLockErrorSchema.safeParse(
@@ -35,10 +37,12 @@ function SavedResult({
   editing,
   projectId,
   result,
+  renderApproval,
 }: {
   editing: Editing;
   projectId: string;
   result: PaletteLockResult;
+  renderApproval?: RenderApproval;
 }) {
   const preview = useQuery(
     editing.paletteLockPreview.queryOptions({
@@ -70,14 +74,17 @@ function SavedResult({
         <p role="alert">Saved result preview unavailable.</p>
       )}
       {preview.isFetchedAfterMount && preview.isSuccess && (
-        <ImageViewer
-          width={result.candidate.width}
-          height={result.candidate.height}
-          src={preview.data}
-          label="Palette result view"
-          canvasLabel="Palette lock result preview"
-          identity={result.candidate.resultId}
-        />
+        <>
+          <ImageViewer
+            width={result.candidate.width}
+            height={result.candidate.height}
+            src={preview.data}
+            label="Palette result view"
+            canvasLabel="Palette lock result preview"
+            identity={result.candidate.resultId}
+          />
+          {renderApproval?.(result.candidate, preview.data)}
+        </>
       )}
     </figure>
   );
@@ -88,11 +95,13 @@ export function PaletteLock({
   styles,
   projectId,
   candidate,
+  renderApproval,
 }: {
   editing: Editing;
   styles: Pick<CoreQueryUtils["styles"], "listPalettes">;
   projectId: string;
   candidate: Candidate;
+  renderApproval?: RenderApproval;
 }) {
   const selectId = useId();
   const checkboxId = useId();
@@ -254,6 +263,7 @@ export function PaletteLock({
               editing={editing}
               projectId={projectId}
               result={result}
+              renderApproval={renderApproval}
               key={result.candidate.resultId}
             />
           ))}

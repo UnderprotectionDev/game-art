@@ -157,7 +157,7 @@ impl Task for CurrentProject {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| projects.current_snapshot())
+        Ok(with_projects(|projects| projects.snapshot())?.read())
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {

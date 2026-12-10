@@ -21,4 +21,10 @@
 
 **Doğrulama:** macOS arm64: `bun run verify` (170 Vitest, 25 report testi, Rust fmt/Clippy/workspace testleri), `bun run package:smoke`, `bun run test:packaged apps/desktop/tests/generation-jobs.e2e.test.ts` (2/2), `bun run knip` geçti. Rust'taki mevcut kullanılmayan Rayon manifest uyarısı ve Knip yapılandırma önerileri değişmedi. Kabul kutuları yerel teknik iş akışına dayanır; gerçek AI çağrısı yapılmadı, yeni pozun semantik/görsel ürün sahibi kabulü verilmedi. Hosted CI, fiziksel ekran, imzalı dağıtım ve diğer OS'ler denenmedi. Yerel renk araçları, Correction, Library ve Export bu ticket'ın kapsamında uygulanmadı.
 
+## İkinci review düzeltmeleri
+
+- **Edit locally** ile grid paleti uygulanan yerel renk varyantı, onay diyalogunda **Approve separate Asset** ile kendi Asset kimliğini alır; kaynak Revision etkin kalır. Palette Lock ve tam sayı ölçekleme sonuçları da arayüzden onaylanabilir. Core entegrasyon ve RTL testleri ayrı Asset seçimini sınar. Piksel bazlı renk eşleme [15.02](../../15-palette-color-tools/tickets/02-create-a-local-color-variant.md) kapsamındadır.
+
+**Doğrulama (macOS arm64):** `bun run verify`, `bun run package:smoke`, gizli paketli correction, generation-jobs, pixel-grid, png-import, project-reopen ve smoke testleri (7 geçti, 1 dev-only atlandı), `bun run knip` geçti.
+
 [Phase Specification](../spec.md)

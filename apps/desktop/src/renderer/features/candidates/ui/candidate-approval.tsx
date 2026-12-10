@@ -133,7 +133,7 @@ function approvalCopy(
     return {
       action: "Approve new Revision",
       description:
-        "Save this correction as the active Revision of the same Asset. The previous Revision and Source remain unchanged.",
+        "Save this correction as the active Revision of the same Asset, or keep it as a separate Asset such as a color variant. The previous Revision and Source remain unchanged.",
     };
   }
   return variantReferenceRevisionId === undefined
@@ -147,6 +147,52 @@ function approvalCopy(
         description:
           "Save this independent Variant as its own Asset and first Revision, not a new Revision of the reference Asset. The reference remains unchanged.",
       };
+}
+
+function ApprovalActions({
+  action,
+  input,
+  separate,
+  failed,
+  disabled,
+  onApprove,
+}: {
+  action: string;
+  input: ApprovalInput;
+  separate?: ApprovalInput;
+  failed?: ApprovalInput;
+  disabled: boolean;
+  onApprove: (request: ApprovalInput) => void;
+}) {
+  const failedSeparate =
+    separate !== undefined &&
+    failed !== undefined &&
+    failed.correctionParent === undefined;
+  return (
+    <>
+      {separate && (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={disabled}
+          onClick={() => {
+            onApprove(separate);
+          }}
+        >
+          {failedSeparate ? "Retry approval" : "Approve separate Asset"}
+        </Button>
+      )}
+      <Button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          onApprove(input);
+        }}
+      >
+        {failed && !failedSeparate ? "Retry approval" : action}
+      </Button>
+    </>
+  );
 }
 
 export function CandidateApproval({
@@ -262,15 +308,19 @@ export function CandidateApproval({
             {saved ? "Close" : "Cancel"}
           </DialogClose>
           {!saved && (
-            <Button
-              type="button"
+            <ApprovalActions
+              action={action}
+              input={input}
+              separate={
+                correctionParent &&
+                approvalRequest(projectId, candidate, selection)
+              }
+              failed={approve.isError ? approve.variables : undefined}
               disabled={approve.isPending || image === undefined}
-              onClick={() => {
-                approve.mutate(input);
+              onApprove={(request) => {
+                approve.mutate(request);
               }}
-            >
-              {approve.isError ? "Retry approval" : action}
-            </Button>
+            />
           )}
         </DialogFooter>
       </DialogContent>

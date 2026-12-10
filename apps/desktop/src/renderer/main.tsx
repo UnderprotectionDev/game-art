@@ -186,6 +186,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                     styles={orpc.styles}
                     projectId={openProject.id}
                     candidate={candidate}
+                    renderApproval={renderSavedApproval}
                   />
                 </>
               )}

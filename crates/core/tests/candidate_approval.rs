@@ -401,12 +401,6 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
         prepared: None,
         correction_parent: Some(parent.clone()),
     };
-    let mut without_parent = input.clone();
-    without_parent.correction_parent = None;
-    assert_eq!(
-        assets::approve(&projects, without_parent),
-        Err(ApprovalError::CorrectionParentInvalid)
-    );
     let permissions = fs::metadata(&folder).unwrap().permissions();
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
     let failed = assets::approve(&projects, input.clone());
@@ -512,4 +506,67 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
     projects.open(&folder).unwrap();
     assert_eq!(active(&projects).len(), 1);
     assert_eq!(active(&projects)[0].revision_id, second.revision_id);
+
+    // A damaged record that is not approval evidence hides nothing.
+    let unrelated_record = folder.join(&unrelated.record_path);
+    let unrelated_bytes = fs::read(&unrelated_record).unwrap();
+    fs::write(&unrelated_record, b"broken record").unwrap();
+    assert_eq!(active(&projects)[0].revision_id, second.revision_id);
+    fs::write(&unrelated_record, unrelated_bytes).unwrap();
+
+    let correct = |projects: &Projects, size| {
+        editing::apply_pixel_grid(
+            projects,
+            ApplyPixelGridInput {
+                result_id: second.revision.result_id,
+                target_size: TargetSize {
+                    width: size,
+                    height: size,
+                },
+                ..request
+            },
+        )
+        .unwrap()
+        .candidate
+    };
+    let approve = |projects: &Projects, candidate: &assets::Candidate, correction_parent| {
+        assets::approve(
+            projects,
+            ApprovalInput {
+                project_id: project.id,
+                result_id: candidate.result_id,
+                expected_sha256: candidate.sha256.clone(),
+                prepared: None,
+                correction_parent,
+            },
+        )
+        .unwrap()
+    };
+    let parent = active(&projects).pop().unwrap();
+    let variant = approve(&projects, &correct(&projects, 16), None);
+    assert_ne!(variant.asset_id, first.asset_id);
+    assert_eq!(active(&projects).len(), 2);
+    assert!(active(&projects).contains(&parent));
+
+    let enlarged = editing::apply_integer_scale(
+        &projects,
+        editing::ApplyIntegerScaleInput {
+            project_id: project.id,
+            result_id: correct(&projects, 32).result_id,
+            factor: 2,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let third = approve(&projects, &enlarged, Some(parent));
+    assert_eq!(third.asset_id, first.asset_id);
+    projects.close();
+    projects.open(&folder).unwrap();
+    let revisions = active(&projects);
+    assert_eq!(revisions.len(), 2);
+    assert!(
+        revisions
+            .iter()
+            .any(|revision| revision.revision_id == third.revision_id)
+    );
 }

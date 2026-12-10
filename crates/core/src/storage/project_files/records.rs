@@ -1,6 +1,9 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
-    assets::{Approval, ApprovalError, Candidate, ImportError, ResultMetadata},
+    assets::{
+        Approval, Candidate, ImportError, ResultMetadata, RevisionContent,
+        correction_parent_matches,
+    },
     editing::{
         GridPreview, GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
         PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
@@ -149,7 +152,7 @@ impl AiGeneration {
     }
 }
 
-#[derive(Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct LocalGeneration {
     pub(crate) selection_id: Option<Uuid>,
@@ -452,12 +455,11 @@ fn read_record_cancellable(
         };
         let input = record_by_id(folder, *input_id)?;
         let local_parent = local_correction_parent(folder, &input)?;
-        if local_parent.as_ref() != Some(parent)
-            && !input
-                .generation
-                .as_ref()
-                .is_some_and(|ai| ai.references.contains(&Reference::from(parent)))
-        {
+        let referenced = input
+            .generation
+            .as_ref()
+            .is_some_and(|ai| ai.references.contains(&Reference::from(parent)));
+        if !correction_parent_matches(parent, local_parent.as_ref(), referenced) {
             return Err(ProjectError::RecordInvalid);
         }
     }
@@ -2025,15 +2027,23 @@ pub(crate) fn recover_candidate(
 pub(crate) fn approved_entries(folder: &Path) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
     let mut entries = Vec::new();
     for (path, kind) in record_entries(folder)? {
-        if !kind.is_file() {
-            return Err(ProjectError::RecordInvalid);
-        }
-        let record = read_record_metadata(folder, &path)?;
         let published_revision = path
             .parent()
             .and_then(Path::file_name)
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.starts_with("revision-"));
+        let record = if kind.is_file() {
+            read_record_metadata(folder, &path)
+        } else {
+            Err(ProjectError::RecordInvalid)
+        };
+        let record = match record {
+            Ok(record) => record,
+            // An unreadable record elsewhere is not approval evidence. A lost
+            // approval that was already seen is caught by KnownApprovals.
+            Err(_) if !published_revision => continue,
+            Err(error) => return Err(error),
+        };
         if published_revision || record.asset_id.is_some() || record.revision_id.is_some() {
             if approved_revision(&record).is_none() {
                 return Err(ProjectError::RecordInvalid);
@@ -2065,7 +2075,14 @@ fn local_correction_parent(
     folder: &Path,
     record: &GenerationRecord,
 ) -> Result<Option<RevisionReference>, ProjectError> {
-    let Some(recipe) = record.local.as_ref().and_then(PixelGridRecipe::from_record) else {
+    let Some(local) = record.local.as_ref() else {
+        return Ok(None);
+    };
+    // An enlarged correction keeps the parent of the grid result it scales.
+    if let Some(scale) = IntegerScaleRecipe::from_record(local) {
+        return local_correction_parent(folder, &record_by_id(folder, scale.input_result_id)?);
+    }
+    let Some(recipe) = PixelGridRecipe::from_record(local) else {
         return Ok(None);
     };
     Ok(approved_revision(&record_by_id(
@@ -2095,6 +2112,9 @@ impl ApprovalCandidate {
     }
     pub(crate) fn identity(&self) -> Candidate {
         result_metadata(&self.record)
+    }
+    pub(crate) fn source(&self) -> (&Path, &str) {
+        (&self.record.source_path, &self.record.source_sha256)
     }
     pub(crate) fn approved(&self) -> bool {
         self.record.asset_id.is_some()
@@ -2136,16 +2156,9 @@ pub(crate) fn prepare_approval_content(
     candidate: ApprovalCandidate,
     preview: Option<GridPreview>,
     correction_parent: Option<RevisionReference>,
-) -> Result<ApprovalContent, ApprovalError> {
-    let unavailable = |_| ApprovalError::ArtifactUnavailable;
+) -> Result<ApprovalContent, ProjectError> {
     let record = candidate.record;
     let (bytes, target, local) = if let Some(preview) = preview {
-        if result_metadata(&record) != preview.metadata.input_candidate
-            || record.source_sha256 != preview.metadata.source.sha256
-            || record.source_path != preview.metadata.source.image_path
-        {
-            return Err(ApprovalError::StalePreview);
-        }
         (
             preview.target_png,
             Some(preview.metadata.settings.target_size),
@@ -2155,13 +2168,10 @@ pub(crate) fn prepare_approval_content(
                 .to_record(&preview.algorithm_version),
         )
     } else {
-        let bytes = read_bounded(
-            &project_file(folder, &record.image_path).map_err(unavailable)?,
-            MAX_PNG_BYTES,
-        )
-        .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+        let bytes = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
+            .map_err(record_error)?;
         if png_hash(&bytes) != record.sha256 {
-            return Err(ApprovalError::ArtifactUnavailable);
+            return Err(ProjectError::RecordInvalid);
         }
         (
             bytes,
@@ -2185,9 +2195,19 @@ pub(crate) fn prepare_approval_content(
     })
 }
 
+impl ApprovalContent {
+    pub(crate) fn revision_content(&self) -> RevisionContent {
+        RevisionContent {
+            sha256: png_hash(&self.bytes),
+            local: Some(self.local.clone()),
+            correction_parent: self.correction_parent.clone(),
+        }
+    }
+}
+
 pub(crate) struct ExistingApproval {
     pub(crate) approval: Approval,
-    pub(crate) same_content: bool,
+    pub(crate) content: RevisionContent,
 }
 
 pub(crate) fn existing_approval(
@@ -2209,9 +2229,6 @@ pub(crate) fn existing_approval(
         .as_ref()
         .ok_or(ProjectError::RecordInvalid)?;
     let approved = read_record(folder, &folder.join(&entry.record_path))?;
-    let same_content = approved.sha256 == png_hash(&content.bytes)
-        && approved.local.as_ref() == Some(&content.local)
-        && approved.correction_parent == content.correction_parent;
     Ok(Some(ExistingApproval {
         approval: Approval {
             asset_id: identity.asset_id,
@@ -2219,7 +2236,11 @@ pub(crate) fn existing_approval(
             candidate_result_id: content.record.result_id,
             revision: result_metadata(&approved),
         },
-        same_content,
+        content: RevisionContent {
+            sha256: approved.sha256,
+            local: approved.local,
+            correction_parent: approved.correction_parent,
+        },
     }))
 }
 

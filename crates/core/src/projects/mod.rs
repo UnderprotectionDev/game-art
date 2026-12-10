@@ -129,24 +129,42 @@ fn acquire(folder: &Path) -> Result<ProjectOwnership, ProjectError> {
     }
 }
 
+pub struct ProjectSnapshot(Option<Arc<OwnedProject>>);
+
+impl ProjectSnapshot {
+    /// Approved entries are committed asynchronously; read their portable
+    /// records rather than treating the open-time snapshot as current.
+    pub fn read(self) -> Result<Option<Project>, ProjectError> {
+        let Some(owned) = self.0 else {
+            return Ok(None);
+        };
+        let entries = owned.known_approvals.read(&owned.project.folder);
+        // The Project may have been closed while its records were read.
+        if owned.cancellation.is_cancelled() {
+            return Ok(None);
+        }
+        let mut project = owned.project.clone();
+        project
+            .generation_records
+            .retain(|entry| entry.approved_revision.is_none());
+        project.generation_records.extend(entries?);
+        Ok(Some(project))
+    }
+}
+
 impl Projects {
     pub fn current(&self) -> Option<&Project> {
         self.active.as_ref().map(|owned| &owned.project)
     }
 
-    /// Approved entries are committed asynchronously; read their portable
-    /// records rather than treating the open-time snapshot as current.
     pub fn current_snapshot(&self) -> Result<Option<Project>, ProjectError> {
-        let Some(owned) = self.active.as_ref() else {
-            return Ok(None);
-        };
-        let mut project = owned.project.clone();
-        let entries = owned.known_approvals.read(&project.folder)?;
-        project
-            .generation_records
-            .retain(|entry| entry.approved_revision.is_none());
-        project.generation_records.extend(entries);
-        Ok(Some(project))
+        self.snapshot().read()
+    }
+
+    /// Leases the active Project so callers can read its PNGs without holding
+    /// the lock around `Projects`.
+    pub fn snapshot(&self) -> ProjectSnapshot {
+        ProjectSnapshot(self.lease())
     }
 
     pub fn reference_preview(

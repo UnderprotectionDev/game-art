@@ -101,12 +101,12 @@ function SavedGridResult({
   projectId,
   result,
   renderApproval,
-  approved,
+  approvedCandidateIds,
 }: {
   editing: Editing;
   projectId: string;
   result: PixelGridResult;
-  approved: boolean;
+  approvedCandidateIds?: ReadonlySet<string>;
   renderApproval?: Props["renderApproval"];
 }) {
   const preview = useQuery(
@@ -121,7 +121,11 @@ function SavedGridResult({
   return (
     <figure className="border-workbench-divider rounded-card space-y-2 border p-3">
       <figcaption className="space-y-1">
-        <p>{approved ? "Approved as Revision" : "Pending approval"}</p>
+        <p>
+          {approvedCandidateIds?.has(candidate.resultId) === true
+            ? "Approved as Revision"
+            : "Pending approval"}
+        </p>
         {preview.isFetchedAfterMount && preview.isSuccess && (
           <p>
             Result {candidate.width} × {candidate.height} px
@@ -178,6 +182,8 @@ function SavedGridResult({
             editing={editing}
             projectId={projectId}
             candidate={candidate}
+            renderApproval={renderApproval}
+            approvedCandidateIds={approvedCandidateIds}
           />
         </>
       )}
@@ -222,9 +228,7 @@ function SavedResults({
               editing={editing}
               projectId={projectId}
               result={result}
-              approved={
-                approvedCandidateIds?.has(result.candidate.resultId) ?? false
-              }
+              approvedCandidateIds={approvedCandidateIds}
               renderApproval={renderApproval}
             />
           ))}

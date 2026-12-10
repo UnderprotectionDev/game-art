@@ -7,11 +7,11 @@
 - [13.01 Approve a New Asset](01-approve-a-new-asset.md) — ilk onaylı Asset ve Revision.
 - [10.01 Correct the Pixel Grid](../../10-pixel-grid-scaling/tickets/01-correct-the-pixel-grid.md) — onaylı kaynaktan açılan adayın yerel grid düzeltmesi.
 
-**Status:** completed for local acceptance
+**Status:** partially completed — turn tamamlanamadı düzeltmesi yalnız core'da doğrulandı
 
 - [x] Mevcut asset için hazırlanan adayın onayı aynı Asset'e yeni revizyon ekler, öncekini değiştirmez.
 - [x] Yeni şövalye onayı ilk Revision’ı oluşturur. İlk onaydan sonra bu Revision’dan açılan yerel düzeltme adayında grid düzeltilir. Bu ikinci aday onaylandığında aynı Asset’e yeni Revision eklenir. Başarısız kayıt ve onaysız değişiklik aktif revizyonu veya kaynakları değiştirmez.
-- [x] Doğrulanmış aday/turn tamamlanamadı durumunda düzeltme onayı yeni Revision oluşturabilir; gerçek Attempt sonucu değişmez, önceki Revision korunur.
+- [ ] Doğrulanmış aday/turn tamamlanamadı durumunda düzeltme onayı yeni Revision oluşturabilir; gerçek Attempt sonucu değişmez, önceki Revision korunur.
 
 ## Teslim ve kabul kanıtı — 10 Aralık 2026
 
@@ -29,5 +29,12 @@
 - Rust entegrasyon testleri doğrudan hazırlanmış ve kayıtlı grid Candidate onaylarından açılan editörü, non-default manual/fit/palette/alpha tarifini, değişmeyen RGBA'yı ve onay kaydı/PNG/dizin kaybında fail-closed davranışını doğrular. Ortak TS/Rust fixture ve oRPC testleri başlangıç tarifi ile typed current hata sözleşmesini; RTL başarısız refresh sonrası eski Project durumunun görünmediğini doğrular. Gizli paketli correction senaryosu non-default tarifli onaylı görüntünün 1:1 RGBA'sını, ayarlara dokunmadan üretilen exact PNG'yi ve ardından değişen ölçüde correction onayını doğrular. Önceki kabul kutuları değişmedi. Kapalı projeden tüm bir Revision dizininin dışarıdan silinmesi için ayrı yedek/manifest günlüğü bu fazda yoktur; geçerli eski kayıtlar biçimini korur.
 
 **Review doğrulaması:** `bun run verify` (174 Vitest, 25 report testi, Rust fmt/Clippy/workspace), `bun run package:smoke`, gizli `bun run test:packaged apps/desktop/tests/correction-approval.e2e.test.ts apps/desktop/tests/generation-jobs.e2e.test.ts apps/desktop/tests/pixel-grid.e2e.test.ts apps/desktop/tests/png-import.e2e.test.ts apps/desktop/tests/project-reopen.e2e.test.ts apps/desktop/tests/smoke.e2e.test.ts` (7 geçti, 1 dev-only atlandı), `bun run knip` ve `actionlint .github/workflows/ci.yml` geçti. Mevcut Rayon uyarısı ve Knip yapılandırma önerileri değişmedi.
+
+## İkinci review düzeltmeleri
+
+- Turn tamamlanamadı kriteri açık: core correction parent ile onaylar, fakat arayüzde turn taşıyan düzeltme adayı yoktur. Referanslı AI adayı 13.03 gereği bağımsız Variant'tır; AI düzeltmesi [19.01](../../19-ai-prompt-edit/tickets/01-prompt-based-image-editing.md) ile gelir.
+- Onaylı Revision'dan açılan grid düzeltmesi ve onun tam sayı ölçeklenmiş sonucu yeni Revision ya da ayrı Asset olarak onaylanabilir. Onay kanıtı olmayan bozuk bir kayıt açık Project'in onaylı Revision'larını gizlemez.
+
+**Doğrulama (macOS arm64):** `bun run verify`, `bun run package:smoke`, gizli paketli correction, generation-jobs, pixel-grid, png-import, project-reopen ve smoke testleri (7 geçti, 1 dev-only atlandı), `bun run knip` geçti.
 
 [Phase Specification](../spec.md)

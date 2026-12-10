@@ -4,6 +4,8 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Viewer](06-i
 
 **Yüzey sınırı:** 05.1 birden fazla Job arasında gezinme listesidir. 05.2 ve 05.3 aynı seçili Job'un tek detay/inceleme çalışma yüzeyinin farklı odaklarıdır (iş/slot bilgisi ve aday karşılaştırması); 05.4 bu yüzeyin durum varyantlarıdır. 05.2 için ayrı bir sonuç galerisi, 05.3 için ikinci bir job detay ekranı çizilmez. Paper, aynı yüzeyde iş özeti, aday kartları, seçili Candidate ve detay inspector'ının kompozisyonunu belirler; panel/sekme yerleşimi henüz kesin değildir. Spec 05 iş durumunu, spec 10 ve 12 hedef hazırlığı ve karşılaştırmayı aynı yüzeye ekler. Diğer yüzeyden erişimde aynı Candidate kimliği ve aynı viewer kullanılır; salt yerel import için sahte Job yaratılmaz.
 
+**Paper çizim durumu (10 Aralık 2026):** [05 · Jobs & Candidate Review](https://app.paper.design/file/01M8Y5V35GSYN0E6VNV1BXF9Y8/p-1-0) üzerinde 17 checklist varyantı ve iki ek durum (yerel grid önizlemesi güncelleniyor, limit doğrulanarak kalktıktan sonra açık Continue) çizildi ve statik olarak görsel kontrol edildi. 1100px dar pencere bir Paper önerisidir; DS.0 kararı değildir. Çizim kutuları ürün kabulü, kullanıcı onayı, etkileşim testi veya gerçek Retina 1:1 doğrulaması anlamına gelmez. Klavye rotası, odak iadesi ve gerçek davranış interaktif doğrulamada kontrol edilecektir.
+
 | Ekran | Ne çizilir |
 | --- | --- |
 | 05.1 · Job queue | Arka plan işleri, özet ve iptal |
@@ -15,8 +17,8 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Viewer](06-i
 
 **Artboard’lar**
 
-- [ ] `05.1 · Jobs · Empty · 1440`
-- [ ] `05.1 · Jobs · Running and partial results · 1440`
+- [x] `05.1 · Jobs · Empty · 1440`
+- [x] `05.1 · Jobs · Running and partial results · 1440`
 
 ### İçerik ve eylemler
 
@@ -32,12 +34,12 @@ Job ID, prompt özeti, art type/target, istenen slot sayısı, doğrulanmış ad
 
 **Artboard’lar**
 
-- [ ] `05.2 · Job detail · Four slots three ready one failed · 1440`
-- [ ] `05.2 · Job detail · Retry slot 4 · 1440`
-- [ ] `05.2 · Job detail · Verified PNG awaiting turn · 1440`
-- [ ] `05.2 · Job detail · Candidate exists turn incomplete · 1440`
-- [ ] `05.2 · Job detail · Terminal success missing or invalid PNG · 1440`
-- [ ] `05.2 · Job detail · Unknown request outcome · 1440`
+- [x] `05.2 · Job detail · Four slots three ready one failed · 1440`
+- [x] `05.2 · Job detail · Retry slot 4 · 1440`
+- [x] `05.2 · Job detail · Verified PNG awaiting turn · 1440`
+- [x] `05.2 · Job detail · Candidate exists turn incomplete · 1440`
+- [x] `05.2 · Job detail · Terminal success missing or invalid PNG · 1440`
+- [x] `05.2 · Job detail · Unknown request outcome · 1440`
 
 ### İçerik ve eylemler
 
@@ -71,11 +73,12 @@ Attempt terminal bilgisi ve artifact doğrulaması iki ayrı alan. Candidate'nin
 
 **Artboard’lar**
 
-- [ ] `05.3 · Review · Four candidates source and target 32x32 · 1440`
-- [ ] `05.3 · Review · Missing slot and pending turn · 1440`
-- [ ] `05.3 · Review · Grid uncertain manual adjustment · 1440`
-- [ ] `05.3 · Review · HD aspect and target · 1440`
-- [ ] `05.3 · Review · Narrow comparison · TBD`
+- [x] `05.3 · Review · Four candidates source and target 32x32 · 1440`
+- [x] `05.3 · Review · Missing slot and pending turn · 1440`
+- [x] `05.3 · Review · Grid uncertain manual adjustment · 1440`
+- [x] `05.3 · Review · HD aspect and target · 1440`
+- [x] `05.3 · Review · Narrow comparison · 1100`
+- [x] `05.3 · Review · Grid preview updating · 1440`
 
 ### İçerik ve eylemler
 
@@ -97,10 +100,11 @@ Yerel review çevrimdışı devam eder; yeni AI işi açmaz. Dar ekranda kart al
 
 **Artboard’lar**
 
-- [ ] `05.4 · Jobs · Usage limit known reset · 1440`
-- [ ] `05.4 · Jobs · Usage limit unknown reset · 1440`
-- [ ] `05.4 · Jobs · Cancelling partial completion · 1440`
-- [ ] `05.4 · Jobs · Recovery after shutdown · 1440`
+- [x] `05.4 · Jobs · Usage limit known reset · 1440`
+- [x] `05.4 · Jobs · Usage limit unknown reset · 1440`
+- [x] `05.4 · Jobs · Cancelling partial completion · 1440`
+- [x] `05.4 · Jobs · Recovery after shutdown · 1440`
+- [x] `05.4 · Jobs · Limit cleared explicit continue · 1440`
 
 ### İçerik ve eylemler
 

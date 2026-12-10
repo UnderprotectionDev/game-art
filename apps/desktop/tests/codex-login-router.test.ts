@@ -39,6 +39,7 @@ function routerWith(
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
     },
     {
+      approve: vi.fn<Parameters<typeof createRouter>[6]["approve"]>(),
       importPng: vi.fn<Parameters<typeof createRouter>[6]["importPng"]>(),
       listImports: vi.fn<Parameters<typeof createRouter>[6]["listImports"]>(),
       importedSourcePreview:

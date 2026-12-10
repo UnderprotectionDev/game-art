@@ -23,6 +23,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/store";
 import { useId } from "react";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import {
@@ -57,6 +58,8 @@ interface Props {
   candidate: Candidate;
   initialTarget?: ApplyPixelGridInput["targetSize"];
   reviewed?: { request: ApplyPixelGridInput; preview: GridPreview };
+  renderApproval?: (candidate: Candidate, png: string) => ReactNode;
+  approvedCandidateIds?: ReadonlySet<string>;
 }
 
 interface GridDraft {
@@ -91,10 +94,14 @@ function SavedGridResult({
   editing,
   projectId,
   result,
+  renderApproval,
+  approved,
 }: {
   editing: Editing;
   projectId: string;
   result: PixelGridResult;
+  approved: boolean;
+  renderApproval?: Props["renderApproval"];
 }) {
   const preview = useQuery(
     editing.pixelGridPreview.queryOptions({
@@ -108,7 +115,7 @@ function SavedGridResult({
   return (
     <figure className="border-workbench-divider rounded-card space-y-2 border p-3">
       <figcaption className="space-y-1">
-        <p>Pending approval</p>
+        <p>{approved ? "Approved as Revision" : "Pending approval"}</p>
         {preview.isFetchedAfterMount && preview.isSuccess && (
           <p>
             Result {candidate.width} × {candidate.height} px
@@ -160,6 +167,7 @@ function SavedGridResult({
             canvasLabel="Grid correction result preview"
             identity={candidate.resultId}
           />
+          {renderApproval?.(candidate, preview.data)}
           <IntegerScaleControls
             editing={editing}
             projectId={projectId}
@@ -175,10 +183,14 @@ function SavedResults({
   editing,
   projectId,
   resultId,
+  renderApproval,
+  approvedCandidateIds,
 }: {
   editing: Editing;
   projectId: string;
   resultId: string;
+  approvedCandidateIds?: ReadonlySet<string>;
+  renderApproval?: Props["renderApproval"];
 }) {
   const results = useQuery(
     editing.listPixelGridResults.queryOptions({
@@ -204,6 +216,10 @@ function SavedResults({
               editing={editing}
               projectId={projectId}
               result={result}
+              approved={
+                approvedCandidateIds?.has(result.candidate.resultId) ?? false
+              }
+              renderApproval={renderApproval}
             />
           ))}
     </>
@@ -281,6 +297,8 @@ function GridControls({
   reviewed,
   sourcePng,
   sourceUnavailable,
+  renderApproval,
+  approvedCandidateIds,
 }: Props & {
   inspection: PixelGridInspection;
   sourcePng: string | undefined;
@@ -499,6 +517,8 @@ function GridControls({
         editing={editing}
         projectId={projectId}
         resultId={candidate.resultId}
+        renderApproval={renderApproval}
+        approvedCandidateIds={approvedCandidateIds}
       />
     </div>
   );

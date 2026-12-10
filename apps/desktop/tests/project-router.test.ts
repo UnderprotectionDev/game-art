@@ -1,5 +1,8 @@
 import {
   projectErrorSchema,
+  approvalErrorSchema,
+  approvalResultSchema,
+  approvalInputSchema,
   pixelGridResultSchema,
   pixelGridErrorSchema,
   integerScaleResultSchema,
@@ -8,6 +11,7 @@ import {
 import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
 
+import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json";
@@ -20,7 +24,8 @@ function routerWith(
     ReturnType<Parameters<typeof createRouter>[4]["close"]>
   >,
   preview: string | null = null,
-  grid?: Partial<Parameters<typeof createRouter>[8]>
+  grid?: Partial<Parameters<typeof createRouter>[8]>,
+  approval?: Parameters<typeof createRouter>[6]["approve"]
 ) {
   return createRouter(
     "0.0.0",
@@ -56,6 +61,8 @@ function routerWith(
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
     },
     {
+      approve:
+        approval ?? vi.fn<Parameters<typeof createRouter>[6]["approve"]>(),
       importPng: vi.fn<Parameters<typeof createRouter>[6]["importPng"]>(),
       listImports: vi.fn<Parameters<typeof createRouter>[6]["listImports"]>(),
       importedSourcePreview: async () => await Promise.resolve(preview),
@@ -289,6 +296,51 @@ describe("Integer scale oRPC commands", () => {
       });
       await expect(
         call(router.editing.applyIntegerScale, scaleExamples.input)
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Candidate approval oRPC command", () => {
+  it("returns the approved identity or preserves the typed save error", async () => {
+    const result = approvalResultSchema.parse({
+      Ok: approvalExamples.approval,
+    });
+    const input = approvalInputSchema.parse(approvalExamples.input);
+    const approve = vi
+      .fn<Parameters<typeof createRouter>[6]["approve"]>()
+      .mockResolvedValueOnce(result);
+    const router = routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      approve
+    );
+    await expect(call(router.assets.approve, input)).resolves.toStrictEqual(
+      approvalExamples.approval
+    );
+    expect(approve).toHaveBeenCalledWith(input);
+  });
+
+  it.each(approvalExamples.errors)(
+    "preserves approval error %s",
+    async (code) => {
+      const approve = vi
+        .fn<Parameters<typeof createRouter>[6]["approve"]>()
+        .mockResolvedValue({ Err: approvalErrorSchema.parse(code) });
+      const router = routerWith(
+        { Ok: examples.project },
+        undefined,
+        null,
+        undefined,
+        approve
+      );
+      await expect(
+        call(
+          router.assets.approve,
+          approvalInputSchema.parse(approvalExamples.input)
+        )
       ).rejects.toMatchObject({ code, defined: true });
     }
   );

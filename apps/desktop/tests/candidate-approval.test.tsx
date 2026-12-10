@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+import {
+  approvalInputSchema,
+  approvalResultSchema,
+} from "@gameartcraft/contracts";
+import type { contract } from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
+import type { ContractRouterClient } from "@orpc/contract";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} from "@tanstack/react-query";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import fixture from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import { CandidateApproval } from "../src/renderer/features/candidates/ui/candidate-approval";
+
+type Client = ContractRouterClient<typeof contract>;
+
+function setup(approve: Client["assets"]["approve"]) {
+  const input = approvalInputSchema.parse(fixture.input);
+  if (input.prepared === null) {
+    throw new Error("Invalid approval fixture");
+  }
+  const utils = createTanstackQueryUtils({
+    assets: { approve },
+    projects: {
+      current: vi.fn<Client["projects"]["current"]>().mockResolvedValue(null),
+    },
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CandidateApproval
+        assets={utils.assets}
+        projects={utils.projects}
+        projectId={input.projectId}
+        candidate={input.prepared.metadata.inputCandidate}
+        selection={{
+          request: input.prepared.request,
+          preview: {
+            ...input.prepared.metadata,
+            sourcePng: "data:image/png;base64,source",
+            targetPng: "data:image/png;base64,target",
+          },
+        }}
+        incompleteTurn
+      />
+    </QueryClientProvider>
+  );
+  return input;
+}
+
+describe("New Asset approval", () => {
+  afterEach(() => {
+    cleanup();
+    onlineManager.setOnline(true);
+  });
+
+  it("allows keyboard review of an incomplete turn and cancels without saving", async () => {
+    const user = userEvent.setup();
+    const approve = vi.fn<Client["assets"]["approve"]>();
+    setup(approve);
+    const trigger = screen.getByRole("button", { name: "Review approval" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/turn not completed/u)).toBeTruthy();
+    expect(
+      dialog
+        .getByRole("img", { name: "Candidate to approve" })
+        .getAttribute("src")
+    ).toBe("data:image/png;base64,target");
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it("saves exact reviewed selection offline and preserves a typed failure until retry", async () => {
+    onlineManager.setOnline(false);
+    const user = userEvent.setup();
+    const approval = approvalResultSchema.parse({ Ok: fixture.approval });
+    if (!("Ok" in approval)) {
+      throw new Error("Invalid approval fixture");
+    }
+    const pending = Promise.withResolvers<typeof approval.Ok>();
+    const approve = vi
+      .fn<Client["assets"]["approve"]>()
+      .mockRejectedValueOnce(new ORPCError("WRITE_FAILED"))
+      .mockImplementationOnce(async () => await pending.promise);
+    const input = setup(approve);
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Approve new Asset" }));
+    const alert = await dialog.findByRole("alert");
+    expect(alert.textContent).toMatch(/Could not save/u);
+    await user.click(dialog.getByRole("button", { name: "Retry approval" }));
+    await dialog.findByText("Saving approved Revision…");
+    expect(
+      dialog.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")
+    ).toBeTruthy();
+    expect(approve).toHaveBeenNthCalledWith(1, input, expect.anything());
+    pending.resolve(approval.Ok);
+    await dialog.findByText(`Asset ${approval.Ok.assetId}`);
+    expect(dialog.getByText(`Revision ${approval.Ok.revisionId}`)).toBeTruthy();
+    expect(approve).toHaveBeenCalledTimes(2);
+  });
+});

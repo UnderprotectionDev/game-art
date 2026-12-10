@@ -57,7 +57,7 @@ const resultSchema = z
       (!settings.silhouetteCropped || settings.fit === "crop")
   );
 
-const gridPreviewMetadataSchema = z.strictObject({
+export const gridPreviewMetadataSchema = z.strictObject({
   inputCandidate: candidateSchema,
   source: sourceSchema,
   settings: recipeSchema,

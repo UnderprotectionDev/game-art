@@ -1,5 +1,7 @@
 import type {
   CodexDiagnosis,
+  ApprovalInput,
+  ApprovalResult,
   ApplyPaletteLockInput,
   ApplyPixelGridInput,
   ApplyIntegerScaleInput,
@@ -73,6 +75,7 @@ export function createRouter(
     list: (projectId: string) => Promise<JobListResult>;
   },
   assets: {
+    approve: (input: ApprovalInput) => Promise<ApprovalResult>;
     importPng: (input: ProjectAssetsInput) => Promise<ImportResult>;
     listImports: (
       input: ProjectAssetsInput
@@ -283,6 +286,13 @@ export function createRouter(
       ),
     },
     assets: {
+      approve: os.assets.approve.handler(async ({ input, errors }) => {
+        const result = await assets.approve(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       importPng: os.assets.importPng.handler(async ({ input, errors }) => {
         const result = await assets.importPng(input);
         if ("Err" in result) {

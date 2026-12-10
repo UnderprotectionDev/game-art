@@ -547,6 +547,63 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     expect(readdirSync(resolve(folder, "assets"), { recursive: true })).toEqual(
       assetsBeforeReview
     );
+    // The chosen, manually reviewed target is committed locally while
+    // offline. No other Candidate or Generation Attempt is rewritten.
+    const originalDirs = readdirSync(resolve(folder, "assets"));
+    const sourceRecords = originalDirs.flatMap((dir) => {
+      const path = resolve(folder, "assets", dir, "source.generation.json");
+      return existsSync(path) ? [{ path, bytes: readFileSync(path) }] : [];
+    });
+    const selectedLabel = await uncertain.getAttribute("aria-label");
+    await uncertain
+      .getByRole("button", { name: "Review approval" })
+      .press("Enter");
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await expect(approval).toBeVisible();
+    const exactPreview = await approval
+      .getByRole("img", { name: "Candidate to approve" })
+      .getAttribute("src");
+    if (
+      exactPreview === null ||
+      !exactPreview.startsWith("data:image/png;base64,")
+    ) {
+      throw new Error("The selected target PNG was not displayed");
+    }
+    await approval
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    const newDirs = readdirSync(resolve(folder, "assets")).filter(
+      (dir) => !originalDirs.includes(dir)
+    );
+    expect(newDirs).toHaveLength(1);
+    const published = resolve(folder, "assets", newDirs[0] ?? "invalid");
+    const revisionRecord: unknown = JSON.parse(
+      readFileSync(resolve(published, "result.generation.json"), "utf-8")
+    );
+    expect(revisionRecord).toMatchObject({
+      assetId: expect.any(String),
+      revisionId: expect.any(String),
+      width: 32,
+      height: 32,
+      lineage: [selectedLabel?.replace("Candidate review — ", "")],
+      local: {
+        parameters: {
+          manualGrid: { pitchX: 19, pitchY: 20, phaseX: 0.5, phaseY: 9.5 },
+        },
+      },
+    });
+    expect(readFileSync(resolve(published, "result.png"))).toEqual(
+      Buffer.from(exactPreview.split(",")[1] ?? "", "base64")
+    );
+    for (const source of sourceRecords) {
+      expect(readFileSync(source.path)).toEqual(source.bytes);
+    }
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
+    await approval
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .press("Enter");
     await page
       .getByRole("button", { name: "Close target comparison" })
       .press("Enter");
@@ -630,7 +687,9 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     ];
     const allRecords = () =>
       readdirSync(resolve(folder, "assets"))
-        .filter((dir) => dir !== "knight")
+        .filter((dir) =>
+          existsSync(resolve(folder, "assets", dir, "source.generation.json"))
+        )
         .map(
           (dir) =>
             JSON.parse(

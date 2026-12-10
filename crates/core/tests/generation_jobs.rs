@@ -261,6 +261,56 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
     }
     assert_eq!(retry_provider.0.load(Ordering::SeqCst), 0);
     let original_record = std::fs::read(folder.join(&candidate.record_path)).unwrap();
+    // Approval uses the verified Candidate, not an invented terminal success.
+    use gameartcraft_core::{
+        assets::{self, ApprovalInput, PreparedApproval},
+        editing::{self, ApplyPixelGridInput, GridFit},
+        generation::TargetSize,
+    };
+    let request = ApplyPixelGridInput {
+        project_id: retry.project_id,
+        result_id: candidate.result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let preview = editing::preview_pixel_grid(&projects, request).unwrap();
+    let job_before = jobs.list(&projects).unwrap();
+    let approval = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: retry.project_id,
+            result_id: candidate.result_id,
+            expected_sha256: candidate.sha256.clone(),
+            prepared: Some(PreparedApproval {
+                request,
+                metadata: preview.metadata,
+            }),
+        },
+    )
+    .unwrap();
+    assert_eq!(jobs.list(&projects).unwrap(), job_before);
+    assert_eq!(
+        std::fs::read(folder.join(&approval.revision.image_path)).unwrap(),
+        preview.target_png
+    );
+    assert_eq!(
+        std::fs::read(folder.join(&candidate.record_path)).unwrap(),
+        original_record
+    );
+    let revision_record: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(folder.join(&approval.revision.record_path)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        revision_record["lineage"],
+        serde_json::json!([candidate.result_id])
+    );
     jobs.retry(&projects, retry, retry_provider.clone())
         .unwrap();
     loop {
@@ -301,7 +351,15 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
             .unwrap()
     );
     let recovered = projects.open(&folder).unwrap();
-    assert_eq!(recovered.generation_records.len(), 1);
+    assert_eq!(recovered.generation_records.len(), 2);
+    assert_eq!(
+        recovered
+            .generation_records
+            .iter()
+            .filter_map(|entry| entry.approved_revision.as_ref())
+            .count(),
+        1
+    );
     let record: serde_json::Value =
         serde_json::from_slice(&std::fs::read(folder.join(&candidate.record_path)).unwrap())
             .unwrap();

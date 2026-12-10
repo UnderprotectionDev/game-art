@@ -1,0 +1,27 @@
+use gameartcraft_core::assets::{Approval, ApprovalError, ApprovalInput};
+use serde_json::{Value, json};
+
+#[test]
+fn approval_contract_round_trips_shared_request_revision_and_errors() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/candidate-approval.json"
+    ))
+    .unwrap();
+    let input: ApprovalInput = serde_json::from_value(fixture["input"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(input).unwrap(), fixture["input"]);
+    let approval: Approval = serde_json::from_value(fixture["approval"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(Ok::<_, ApprovalError>(approval)).unwrap(),
+        json!({"Ok": fixture["approval"]})
+    );
+    for code in fixture["errors"].as_array().unwrap() {
+        let error: ApprovalError = serde_json::from_value(code.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(Err::<Approval, _>(error)).unwrap(),
+            json!({"Err": code})
+        );
+    }
+    let mut invalid = fixture["input"].clone();
+    invalid["targetPng"] = json!("forged");
+    assert!(serde_json::from_value::<ApprovalInput>(invalid).is_err());
+}

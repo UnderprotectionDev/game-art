@@ -5,6 +5,7 @@ import {
   codexDiagnosisSchema,
   codexLoginStatusSchema,
 } from "./ai-connection/codex";
+import { approvalContract } from "./assets/approval";
 import { assetsContract } from "./assets/import-png";
 import { integerScaleContract } from "./editing/integer-scale";
 import { editingContract } from "./editing/palette-lock";
@@ -174,7 +175,7 @@ export type Version = z.infer<typeof versionSchema>;
 export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
-  assets: assetsContract,
+  assets: { ...assetsContract, ...approvalContract },
   exports: exportsContract,
   styles: { ...stylesContract, ...styleProfileContract },
   editing: {
@@ -205,3 +206,15 @@ export {
   exportInspectionErrorSchema,
 } from "./exports/inspect-png";
 export type { InspectPngResult, InspectedPng } from "./exports/inspect-png";
+
+export {
+  approvalInputSchema,
+  approvalResultSchema,
+  approvalErrorSchema,
+  approvalErrors,
+} from "./assets/approval";
+export type {
+  ApprovalInput,
+  ApprovalResult,
+  Approval,
+} from "./assets/approval";

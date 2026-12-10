@@ -41,6 +41,12 @@ type RenderCandidateTools = (
     attemptId: string;
   }
 ) => ReactNode;
+type RenderCandidateApproval = (
+  candidate: Candidate,
+  selection: PreparedSelection | undefined,
+  incompleteTurn: boolean,
+  png?: string
+) => ReactNode;
 const labels: Record<Slot["status"], string> = {
   waiting: "Waiting",
   running: "Running",
@@ -84,12 +90,14 @@ function Preview({
   jobId,
   candidate,
   preparation,
+  renderApproval,
 }: {
   jobs: JobsQueryUtils;
   projectId: string;
   jobId: string;
   candidate: Candidate;
   preparation?: Slot["attempts"][number]["preparation"];
+  renderApproval?: (png: string) => ReactNode;
 }) {
   const sourceOnly = preparation !== undefined && preparation !== "locked";
   const preview = useQuery(
@@ -98,6 +106,7 @@ function Preview({
       retry: false,
       networkMode: "always",
       staleTime: Number.POSITIVE_INFINITY,
+      refetchOnMount: renderApproval === undefined ? true : "always",
     })
   );
   return (
@@ -117,6 +126,9 @@ function Preview({
           record has not been changed.
         </p>
       )}
+      {preview.isFetchedAfterMount &&
+        preview.isSuccess &&
+        renderApproval?.(preview.data)}
       <figcaption className="text-caption text-workbench-muted-text">
         {candidate.width} × {candidate.height} ·{" "}
         {sourceOnly
@@ -169,12 +181,35 @@ function CancelJob({
   );
 }
 
+function directApproval(
+  recorded: Slot["attempts"][number],
+  target: ApplyPixelGridInput["targetSize"] | null | undefined,
+  renderCandidateApproval?: RenderCandidateApproval
+): ((png: string) => ReactNode) | undefined {
+  const { candidate, preparation, terminal } = recorded;
+  if (
+    target !== null ||
+    candidate === null ||
+    (preparation !== undefined && preparation !== "locked")
+  ) {
+    return undefined;
+  }
+  return (png): ReactNode =>
+    renderCandidateApproval?.(
+      candidate,
+      undefined,
+      terminal !== "completed",
+      png
+    );
+}
+
 function JobDetail({
   job,
   jobs,
   projectId,
   canGenerate,
   renderCandidateTools,
+  renderCandidateApproval,
   editing,
 }: {
   job: GenerationJob;
@@ -182,6 +217,7 @@ function JobDetail({
   projectId: string;
   canGenerate: boolean;
   renderCandidateTools?: RenderCandidateTools;
+  renderCandidateApproval?: RenderCandidateApproval;
   editing: ReviewEditing;
 }) {
   const review = useCreateStore<{
@@ -319,19 +355,26 @@ function JobDetail({
                         alphaThreshold: null,
                       }}
                       selected={selected}
-                      renderSelected={(selection): ReactNode =>
-                        recorded.terminal &&
-                        renderCandidateTools?.(
-                          selection.preview.inputCandidate,
-                          selection.request.targetSize,
-                          {
-                            ...selection,
-                            jobId: job.id,
-                            slotId: slot.id,
-                            attemptId: recorded.id,
-                          }
-                        )
-                      }
+                      renderSelected={(selection): ReactNode => (
+                        <>
+                          {renderCandidateApproval?.(
+                            selection.preview.inputCandidate,
+                            selection,
+                            recorded.terminal !== "completed"
+                          )}
+                          {recorded.terminal &&
+                            renderCandidateTools?.(
+                              selection.preview.inputCandidate,
+                              selection.request.targetSize,
+                              {
+                                ...selection,
+                                jobId: job.id,
+                                slotId: slot.id,
+                                attemptId: recorded.id,
+                              }
+                            )}
+                        </>
+                      )}
                       onSelect={(identity) => {
                         review.setState((state) => ({
                           ...state,
@@ -347,6 +390,11 @@ function JobDetail({
                         jobId={job.id}
                         candidate={recorded.candidate}
                         preparation={recorded.preparation}
+                        renderApproval={directApproval(
+                          recorded,
+                          target,
+                          renderCandidateApproval
+                        )}
                       />
                     )
                   )}
@@ -392,6 +440,7 @@ export function JobQueue({
   diagnosis,
   generationRecords = emptyGenerationRecords,
   renderCandidateTools,
+  renderCandidateApproval,
   editing,
 }: {
   jobs: JobsQueryUtils;
@@ -401,6 +450,7 @@ export function JobQueue({
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
   renderCandidateTools?: RenderCandidateTools;
+  renderCandidateApproval?: RenderCandidateApproval;
 }) {
   const availability = generationAvailability(diagnosis);
   const canGenerate =
@@ -486,6 +536,7 @@ export function JobQueue({
               projectId={projectId}
               canGenerate={generationAllowed}
               renderCandidateTools={renderCandidateTools}
+              renderCandidateApproval={renderCandidateApproval}
             />
           ))}
         </CardContent>

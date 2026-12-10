@@ -26,6 +26,8 @@ pub struct GenerationRecordEntry {
     pub record_path: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved_revision: Option<crate::generation::RevisionReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_candidate_result_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
@@ -73,6 +75,7 @@ pub(crate) struct OwnedProject {
     pub(crate) project: Project,
     _ownership: ProjectOwnership,
     pub(crate) cancellation: CancellationToken,
+    pub(crate) approval: std::sync::Mutex<()>,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
 }
 
@@ -122,6 +125,19 @@ fn acquire(folder: &Path) -> Result<ProjectOwnership, ProjectError> {
 impl Projects {
     pub fn current(&self) -> Option<&Project> {
         self.active.as_ref().map(|owned| &owned.project)
+    }
+
+    /// Approved entries are committed asynchronously; read their portable
+    /// records rather than treating the open-time snapshot as current.
+    pub fn current_snapshot(&self) -> Option<Project> {
+        let mut project = self.current()?.clone();
+        if let Ok(entries) = project_files::approved_entries(&project.folder) {
+            project
+                .generation_records
+                .retain(|entry| entry.approved_revision.is_none());
+            project.generation_records.extend(entries);
+        }
+        Some(project)
     }
 
     pub fn reference_preview(
@@ -174,6 +190,7 @@ impl Projects {
             project: project.clone(),
             _ownership: ownership,
             cancellation: CancellationToken::new(),
+            approval: std::sync::Mutex::new(()),
             recovered_jobs: std::sync::Mutex::new(false),
         }));
         tracing::info!(project_id = %project.id, "Project opened");
@@ -203,6 +220,7 @@ impl Projects {
             project: project.clone(),
             _ownership: ownership,
             cancellation: CancellationToken::new(),
+            approval: std::sync::Mutex::new(()),
             recovered_jobs: std::sync::Mutex::new(false),
         }));
         tracing::info!(project_id = %id, "Project created");

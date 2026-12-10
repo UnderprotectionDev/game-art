@@ -221,7 +221,7 @@ impl PixelGridRecipe {
                 .is_none_or(|grid| grid.valid(width, height))
     }
 
-    fn to_record(&self) -> project_files::LocalGeneration {
+    pub(crate) fn to_record(&self) -> project_files::LocalGeneration {
         let parameters: BTreeMap<String, serde_json::Value> =
             serde_json::from_value(serde_json::json!(self)).expect("serializable grid recipe");
         project_files::LocalGeneration {

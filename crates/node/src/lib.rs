@@ -157,7 +157,7 @@ impl Task for CurrentProject {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| projects.current().cloned())
+        with_projects(|projects| projects.current_snapshot())
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -929,4 +929,28 @@ pub fn inspect_export_png(input: String, path: String) -> Result<AsyncTask<Inspe
         input,
         path: PathBuf::from(path),
     }))
+}
+
+pub struct ApproveCandidate(assets::ApprovalInput);
+impl Task for ApproveCandidate {
+    type Output = std::result::Result<assets::Approval, assets::ApprovalError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| assets::prepare_approval(projects, self.0.clone()))?
+                .and_then(assets::ApprovalOperation::run),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("Approval encoding failed"))
+    }
+}
+
+#[napi]
+pub fn approve_candidate(input: String) -> Result<AsyncTask<ApproveCandidate>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid approval input"))?;
+    Ok(AsyncTask::new(ApproveCandidate(input)))
 }

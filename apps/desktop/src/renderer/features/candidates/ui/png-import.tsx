@@ -16,7 +16,10 @@ import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 
-type AssetsQueryUtils = CoreQueryUtils["assets"];
+type AssetsQueryUtils = Pick<
+  CoreQueryUtils["assets"],
+  "importPng" | "listImports" | "importedSourcePreview"
+>;
 
 function errorMessage(error: unknown, fallback: string) {
   const code = importErrorSchema.safeParse(
@@ -30,11 +33,15 @@ function ImportedCandidate({
   projectId,
   candidate,
   tools,
+  renderApproval,
+  approved,
 }: {
   assets: AssetsQueryUtils;
   projectId: string;
   candidate: Candidate;
   tools?: ReactNode;
+  approved: boolean;
+  renderApproval?: (png: string) => ReactNode;
 }) {
   // Reopening the same Project must not show cached results before a new core
   // read, so every read below renders only once fetched after mount.
@@ -47,7 +54,9 @@ function ImportedCandidate({
   );
   return (
     <figure className="border-workbench-divider rounded-card min-w-0 space-y-2 border p-3">
-      <Badge variant="working-draft">Pending approval</Badge>
+      <Badge variant={approved ? "success" : "working-draft"}>
+        {approved ? "Approved as Revision" : "Pending approval"}
+      </Badge>
       {!preview.isFetchedAfterMount && <output>Loading source preview…</output>}
       {preview.isFetchedAfterMount && preview.isError && (
         <p role="alert">
@@ -70,6 +79,9 @@ function ImportedCandidate({
           <dd className="font-mono break-all">{candidate.imagePath}</dd>
         </dl>
       </figcaption>
+      {preview.isFetchedAfterMount &&
+        preview.isSuccess &&
+        renderApproval?.(preview.data)}
       {tools}
     </figure>
   );
@@ -80,11 +92,15 @@ export function PngImport({
   projectId,
   choosePng,
   renderCandidateTools,
+  renderCandidateApproval,
+  approvedCandidateIds,
 }: {
   assets: AssetsQueryUtils;
   projectId: string;
   choosePng: () => Promise<string | null>;
   renderCandidateTools?: (candidate: Candidate) => ReactNode;
+  renderCandidateApproval?: (candidate: Candidate, png: string) => ReactNode;
+  approvedCandidateIds?: ReadonlySet<string>;
 }) {
   const queries = useQueryClient();
   const input = { projectId };
@@ -192,6 +208,12 @@ export function PngImport({
                   projectId={projectId}
                   candidate={candidate}
                   tools={renderCandidateTools?.(candidate)}
+                  approved={
+                    approvedCandidateIds?.has(candidate.resultId) ?? false
+                  }
+                  renderApproval={(png): ReactNode =>
+                    renderCandidateApproval?.(candidate, png)
+                  }
                 />
               ))}
             </div>

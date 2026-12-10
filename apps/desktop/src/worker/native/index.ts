@@ -3,6 +3,7 @@ import path from "node:path";
 
 import {
   codexDiagnosisSchema,
+  approvalResultSchema,
   paletteLockResultSchema,
   pixelGridInspectionResultSchema,
   gridPreviewMetadataResultSchema,
@@ -29,6 +30,7 @@ import {
 } from "@gameartcraft/contracts";
 import type {
   StartJob,
+  ApprovalInput,
   ApplyPaletteLockInput,
   ApplyPixelGridInput,
   ApplyIntegerScaleInput,
@@ -105,6 +107,7 @@ export const loadCore = (directory: string, logs: string) => {
       "retryGenerationSlot",
       "listGenerationJobs",
       "importPng",
+      "approveCandidate",
       "inspectExportPng",
       "applyPaletteLock",
       "inspectPixelGrid",
@@ -158,6 +161,7 @@ export const loadCore = (directory: string, logs: string) => {
     codexLoginStatus,
     cancelCodexLogin,
     importPng,
+    approveCandidate,
     inspectExportPng,
     applyPaletteLock,
     inspectPixelGrid,
@@ -298,6 +302,11 @@ export const loadCore = (directory: string, logs: string) => {
         throw new TypeError("Missing inspected PNG");
       }
       return { Ok: { ...result.Ok, preview } };
+    },
+    async approveCandidate(input: ApprovalInput) {
+      return approvalResultSchema.parse(
+        decode(await approveCandidate(JSON.stringify(input)))
+      );
     },
     async importPng(input: ProjectAssetsInput, file: string) {
       return importResultSchema.parse(

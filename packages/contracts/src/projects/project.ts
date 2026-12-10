@@ -16,6 +16,7 @@ const generationRecordEntrySchema = z.strictObject({
   imagePath: z.string().min(1),
   recordPath: z.string().min(1),
   approvedRevision: approvedRevisionSchema.optional(),
+  approvedCandidateResultId: z.uuid().optional(),
 });
 export const projectSchema = z.strictObject({
   id: z.uuid(),

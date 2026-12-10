@@ -1,7 +1,7 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
     assets::{
-        Approval, Candidate, ImportError, ResultMetadata, RevisionContent,
+        Approval, Candidate, ImportError, LocalInput, ResultMetadata, RevisionContent,
         correction_parent_matches,
     },
     editing::{
@@ -454,7 +454,7 @@ fn read_record_cancellable(
             return Err(ProjectError::RecordInvalid);
         };
         let input = record_by_id(folder, *input_id)?;
-        let local_parent = local_correction_parent(folder, &input)?;
+        let local_parent = local_input(folder, &input)?.correction_parent();
         let referenced = input
             .generation
             .as_ref()
@@ -2071,24 +2071,23 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
     }
 }
 
-fn local_correction_parent(
-    folder: &Path,
-    record: &GenerationRecord,
-) -> Result<Option<RevisionReference>, ProjectError> {
+fn local_input(folder: &Path, record: &GenerationRecord) -> Result<LocalInput, ProjectError> {
     let Some(local) = record.local.as_ref() else {
-        return Ok(None);
+        return Ok(LocalInput::Other);
     };
-    // An enlarged correction keeps the parent of the grid result it scales.
     if let Some(scale) = IntegerScaleRecipe::from_record(local) {
-        return local_correction_parent(folder, &record_by_id(folder, scale.input_result_id)?);
+        // Only a grid result can be scaled, so damaged records cannot loop.
+        let grid =
+            local_record_by_id(folder, scale.input_result_id, PixelGridRecipe::is_operation)?;
+        return Ok(LocalInput::Scale(Box::new(local_input(folder, &grid)?)));
     }
     let Some(recipe) = PixelGridRecipe::from_record(local) else {
-        return Ok(None);
+        return Ok(LocalInput::Other);
     };
-    Ok(approved_revision(&record_by_id(
+    Ok(LocalInput::Grid(approved_revision(&record_by_id(
         folder,
         recipe.input_result_id,
-    )?))
+    )?)))
 }
 
 /// A verified portable Candidate record. Approval policy is owned by assets;
@@ -2098,11 +2097,8 @@ pub(crate) struct ApprovalCandidate {
 }
 
 impl ApprovalCandidate {
-    pub(crate) fn local_correction_parent(
-        &self,
-        folder: &Path,
-    ) -> Result<Option<RevisionReference>, ProjectError> {
-        local_correction_parent(folder, &self.record)
+    pub(crate) fn local_input(&self, folder: &Path) -> Result<LocalInput, ProjectError> {
+        local_input(folder, &self.record)
     }
     pub(crate) fn references_revision(&self, parent: &RevisionReference) -> bool {
         self.record

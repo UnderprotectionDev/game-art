@@ -367,11 +367,14 @@ impl Task for ReferencePreview {
     type Output = Option<Vec<u8>>;
     type JsValue = Option<napi::bindgen_prelude::Buffer>;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
+        let operation = with_projects(|projects| {
             let project_id = self.project_id.parse().ok()?;
             let revision_id = self.revision_id.parse().ok()?;
-            projects.reference_preview(project_id, revision_id).ok()
-        })
+            projects
+                .prepare_reference_preview(project_id, revision_id)
+                .ok()
+        })?;
+        Ok(operation.and_then(|operation| operation.run().ok()))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         Ok(output.map(napi::bindgen_prelude::Buffer::from))

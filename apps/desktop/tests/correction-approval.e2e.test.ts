@@ -46,7 +46,9 @@ test("offline correction keeps the earlier Revision active until approval succee
     }, folder);
     await page.getByRole("textbox", { name: "Project name" }).fill("Knight");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     await page.getByLabel("Palette name").fill("Knight palette");
     await page.getByLabel("Palette colors").fill("#102030\n#ffa040");
@@ -274,7 +276,6 @@ test("offline correction keeps the earlier Revision active until approval succee
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
-    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await expect(
       page

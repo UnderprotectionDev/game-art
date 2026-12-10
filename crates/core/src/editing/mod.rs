@@ -1,3 +1,6 @@
+mod background;
+pub use background::*;
+
 mod integer_scale;
 pub use integer_scale::*;
 

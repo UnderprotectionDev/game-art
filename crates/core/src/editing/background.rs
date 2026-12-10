@@ -1,0 +1,318 @@
+//! Local background preparation and reproducible alpha preview (14.03).
+//! Callers own immutable PNG persistence; these operations never mutate their input.
+use crate::storage::project_files::MAX_PNG_DIMENSION;
+use image::{DynamicImage, ImageBuffer, Rgba};
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use tokio_util::sync::CancellationToken;
+
+type Rgba16Image = ImageBuffer<Rgba<u16>, Vec<u16>>;
+
+// The RGBA16 working image, visitation mask and u32 pixel queue are bounded
+// independently of the encoded PNG size. No unbounded recursion.
+const MAX_PIXELS: u64 = 8 * 1024 * 1024;
+
+/// Version persisted by callers with local background and cutoff settings.
+pub const BACKGROUND_ALGORITHM_VERSION: &str = "1";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum BackgroundMethod {
+    Auto,
+    NativeAlpha,
+    ChromaKey { color: [u8; 3], tolerance: u8 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AlphaProfile {
+    SingleObject,
+    PreserveGradients,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AlphaInspection {
+    pub has_transparency: bool,
+    pub has_partial_alpha: bool,
+    pub has_visible_pixels: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum BackgroundError {
+    #[error("Background separation needs manual review")]
+    AmbiguousBackground,
+    #[error("The source has no native transparency")]
+    NoNativeAlpha,
+    #[error("Binary alpha and single-object separation are not suitable for this profile")]
+    UnsupportedProfile,
+    #[error("Image exceeds the background processing budget")]
+    ProcessingLimit,
+    #[error("Background processing was cancelled")]
+    Cancelled,
+}
+
+/// Inspect decoded alpha values, not PNG color type. In particular a fully
+/// opaque RGBA image must follow the opaque-background path.
+pub fn inspect_background(image: &DynamicImage) -> AlphaInspection {
+    let mut result = AlphaInspection::default();
+    let mut observe = |alpha: u16| {
+        result.has_transparency |= alpha < u16::MAX;
+        result.has_partial_alpha |= alpha > 0 && alpha < u16::MAX;
+        result.has_visible_pixels |= alpha > 0;
+    };
+    match image {
+        DynamicImage::ImageRgba8(image) => {
+            image.pixels().for_each(|p| observe(u16::from(p[3]) * 257))
+        }
+        DynamicImage::ImageRgba16(image) => image.pixels().for_each(|p| observe(p[3])),
+        DynamicImage::ImageLumaA8(image) => {
+            image.pixels().for_each(|p| observe(u16::from(p[1]) * 257))
+        }
+        DynamicImage::ImageLumaA16(image) => image.pixels().for_each(|p| observe(p[1])),
+        // Other PNG color types have no alpha. Float images are not PNG inputs.
+        _ => result.has_visible_pixels = image.width() > 0 && image.height() > 0,
+    }
+    result
+}
+
+fn check(token: &CancellationToken) -> Result<(), BackgroundError> {
+    if token.is_cancelled() {
+        Err(BackgroundError::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
+fn validate(image: &DynamicImage, token: &CancellationToken) -> Result<(), BackgroundError> {
+    check(token)?;
+    let count = u64::from(image.width()) * u64::from(image.height());
+    if count == 0
+        || count > MAX_PIXELS
+        || image.width() > MAX_PNG_DIMENSION
+        || image.height() > MAX_PNG_DIMENSION
+    {
+        return Err(BackgroundError::ProcessingLimit);
+    }
+    Ok(())
+}
+
+fn rgba_output(image: Rgba16Image, input: &DynamicImage) -> DynamicImage {
+    let image = DynamicImage::ImageRgba16(image);
+    if input.color().bytes_per_pixel() > input.color().channel_count() {
+        image
+    } else {
+        DynamicImage::ImageRgba8(image.into_rgba8())
+    }
+}
+
+/// Returns the preserved pre-threshold image. Native alpha is not thresholded
+/// or quantized here. Opaque input uses only border-connected matching pixels.
+pub fn prepare_background(
+    input: &DynamicImage,
+    method: BackgroundMethod,
+    profile: AlphaProfile,
+    token: &CancellationToken,
+) -> Result<DynamicImage, BackgroundError> {
+    validate(input, token)?;
+    let inspection = inspect_background(input);
+    let mut image = input.to_rgba16();
+    if matches!(method, BackgroundMethod::NativeAlpha)
+        || (method == BackgroundMethod::Auto && inspection.has_transparency)
+    {
+        if !inspection.has_transparency {
+            return Err(BackgroundError::NoNativeAlpha);
+        }
+    } else {
+        if profile == AlphaProfile::PreserveGradients {
+            return Err(BackgroundError::UnsupportedProfile);
+        }
+        if inspection.has_transparency {
+            // Explicit keying is for opaque backgrounds, not partial native alpha.
+            return Err(BackgroundError::AmbiguousBackground);
+        }
+        let (color, tolerance) = match method {
+            BackgroundMethod::Auto => {
+                let color = image.get_pixel(0, 0).0;
+                let color = [color[0], color[1], color[2]];
+                (color, 0)
+            }
+            BackgroundMethod::ChromaKey { color, tolerance } => (
+                color.map(|value| u16::from(value) * 257),
+                u16::from(tolerance) * 257,
+            ),
+            BackgroundMethod::NativeAlpha => unreachable!(),
+        };
+        // A partial border match cannot distinguish a connected gradient from
+        // foreground. Refuse instead of claiming a successful separation.
+        if border(&image).any(|(x, y)| {
+            let pixel = image.get_pixel(x, y);
+            (0..3).any(|i| pixel[i].abs_diff(color[i]) > tolerance)
+        }) {
+            return Err(BackgroundError::AmbiguousBackground);
+        }
+        remove_border(&mut image, color, tolerance, token)?;
+    }
+    if profile == AlphaProfile::SingleObject {
+        single_object(&mut image, false, token)?;
+    }
+    check(token)?;
+    Ok(rgba_output(image, input))
+}
+
+fn border(image: &Rgba16Image) -> impl Iterator<Item = (u32, u32)> {
+    let (w, h) = image.dimensions();
+    (0..w)
+        .flat_map(move |x| [(x, 0), (x, h - 1)])
+        .chain((0..h).flat_map(move |y| [(0, y), (w - 1, y)]))
+}
+
+fn remove_border(
+    image: &mut Rgba16Image,
+    color: [u16; 3],
+    tolerance: u16,
+    token: &CancellationToken,
+) -> Result<(), BackgroundError> {
+    let (w, h) = image.dimensions();
+    let mut queue = VecDeque::new();
+    let visit = |image: &mut Rgba16Image, queue: &mut VecDeque<u32>, x, y| {
+        let p = image.get_pixel_mut(x, y);
+        if p[3] != 0 && (0..3).all(|i| p[i].abs_diff(color[i]) <= tolerance) {
+            p[3] = 0;
+            queue.push_back(y * w + x);
+        }
+    };
+    // Edge pixels may be visited twice at corners; alpha marks them visited.
+    for (x, y) in (0..w)
+        .flat_map(|x| [(x, 0), (x, h - 1)])
+        .chain((0..h).flat_map(|y| [(0, y), (w - 1, y)]))
+    {
+        visit(image, &mut queue, x, y);
+    }
+    if queue.is_empty() {
+        return Err(BackgroundError::AmbiguousBackground);
+    }
+    let mut processed = 0;
+    while let Some(index) = queue.pop_front() {
+        if processed % 1024 == 0 {
+            check(token)?;
+        }
+        processed += 1;
+        let (x, y) = (index % w, index / w);
+        if x > 0 {
+            visit(image, &mut queue, x - 1, y);
+        }
+        if x + 1 < w {
+            visit(image, &mut queue, x + 1, y);
+        }
+        if y > 0 {
+            visit(image, &mut queue, x, y - 1);
+        }
+        if y + 1 < h {
+            visit(image, &mut queue, x, y + 1);
+        }
+    }
+    if processed == w * h {
+        return Err(BackgroundError::AmbiguousBackground);
+    }
+    Ok(())
+}
+
+/// Recompute from the preserved pre-threshold image, never from a previous
+/// preview. None keeps gradual alpha. Some is an inclusive 8-bit cutoff that
+/// binarizes only a single-object image; zero-alpha pixels stay transparent.
+pub fn apply_alpha_threshold(
+    preserved: &DynamicImage,
+    threshold: Option<u8>,
+    profile: AlphaProfile,
+    token: &CancellationToken,
+) -> Result<DynamicImage, BackgroundError> {
+    validate(preserved, token)?;
+    if profile == AlphaProfile::PreserveGradients && threshold.is_some() {
+        return Err(BackgroundError::UnsupportedProfile);
+    }
+    let mut result = preserved.to_rgba16();
+    if profile == AlphaProfile::SingleObject {
+        single_object(&mut result, true, token)?;
+    }
+    if let Some(threshold) = threshold {
+        let cutoff = u16::from(threshold) * 257;
+        for (i, pixel) in result.pixels_mut().enumerate() {
+            if i % 1024 == 0 {
+                check(token)?;
+            }
+            pixel[3] = if pixel[3] != 0 && pixel[3] >= cutoff {
+                u16::MAX
+            } else {
+                0
+            };
+        }
+    }
+    check(token)?;
+    Ok(rgba_output(result, preserved))
+}
+
+// Eight-connected positive alpha preserves one-pixel diagonal features. The
+// only discardable component is independent, extremely faint and tiny;
+// anything larger/stronger is potentially intentional. Require a visible
+// core and refuse all other components rather than selecting the largest.
+fn single_object(
+    image: &mut Rgba16Image,
+    clean: bool,
+    token: &CancellationToken,
+) -> Result<(), BackgroundError> {
+    let (w, h) = image.dimensions();
+    let mut seen = vec![false; (w * h) as usize];
+    let mut core = false;
+    let mut frontier = VecDeque::new();
+    let mut processed = 0;
+    for index in 0..w * h {
+        if index % 1024 == 0 {
+            check(token)?;
+        }
+        if seen[index as usize] || image.get_pixel(index % w, index / w)[3] == 0 {
+            continue;
+        }
+        seen[index as usize] = true;
+        frontier.push_back(index);
+        let mut area = 0;
+        let mut peak = 0;
+        let mut tiny = [0; 4];
+        while let Some(current) = frontier.pop_front() {
+            if processed % 1024 == 0 {
+                check(token)?;
+            }
+            processed += 1;
+            let (x, y) = (current % w, current / w);
+            peak = peak.max(image.get_pixel(x, y)[3]);
+            if area < tiny.len() {
+                tiny[area] = current;
+            }
+            area += 1;
+            for ny in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                for nx in x.saturating_sub(1)..=(x + 1).min(w - 1) {
+                    let adjacent = ny * w + nx;
+                    if !seen[adjacent as usize] && image.get_pixel(nx, ny)[3] != 0 {
+                        seen[adjacent as usize] = true;
+                        frontier.push_back(adjacent);
+                    }
+                }
+            }
+        }
+        if peak >= 128 * 257 && !core {
+            core = true;
+        } else if peak <= 32 * 257 && area <= tiny.len() {
+            if clean {
+                for p in &tiny[..area] {
+                    image.get_pixel_mut(p % w, p / w)[3] = 0;
+                }
+            }
+        } else {
+            return Err(BackgroundError::AmbiguousBackground);
+        }
+    }
+    if !core {
+        return Err(BackgroundError::AmbiguousBackground);
+    }
+    Ok(())
+}

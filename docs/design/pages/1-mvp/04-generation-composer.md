@@ -14,10 +14,10 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [AI Connectio
 
 **Artboard’lar**
 
-- [ ] `04.1 · Generate · Pixel art text · 1440`
-- [ ] `04.1 · Generate · Reference selected · 1440`
-- [ ] `04.1 · Generate · Style disabled HD · 1440`
-- [ ] `04.1 · Generate · HD target and aspect · 1440`
+- [x] `04.1 · Generate · Pixel art text · 1440`
+- [x] `04.1 · Generate · Reference selected · 1440`
+- [x] `04.1 · Generate · Style disabled HD · 1440`
+- [x] `04.1 · Generate · HD target and aspect · 1440`
 
 ### İçerik ve eylemler
 
@@ -57,8 +57,8 @@ Generate ile kalıcı Job kimliği → [05](05-jobs-and-candidate-review.md). Gi
 
 **Artboard’lar**
 
-- [ ] `04.2 · AI Edit · Knight R1 · 1440`
-- [ ] `04.2 · AI Edit · Connection unavailable · 1440`
+- [x] `04.2 · AI Edit · Knight R1 · 1440`
+- [x] `04.2 · AI Edit · Connection unavailable · 1440`
 
 ### İçerik ve eylemler
 
@@ -74,10 +74,10 @@ Asset Detail'den AI Edit → 04.1'in ortak formu, başlık "Edit Knight · A-01/
 
 **Artboard’lar**
 
-- [ ] `04.3 · Capability list · Supported and unavailable · 1440`
-- [ ] `04.3 · Submit · First tool verification · 1440`
-- [ ] `04.3 · Submit · Validation or disconnected · 1440`
-- [ ] `04.3 · Submit · Accepted job · 1440`
+- [x] `04.3 · Capability list · Supported and unavailable · 1440`
+- [x] `04.3 · Submit · First tool verification · 1440`
+- [x] `04.3 · Submit · Validation or disconnected · 1440`
+- [x] `04.3 · Submit · Accepted job · 1440`
 
 ### İçerik ve eylemler
 

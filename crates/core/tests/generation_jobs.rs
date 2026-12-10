@@ -1194,3 +1194,152 @@ fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
     );
     assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 6);
 }
+
+#[test]
+fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() {
+    use gameartcraft_core::{
+        editing::{self, ApplyPixelGridInput, GridFit},
+        generation::TargetSize,
+    };
+    struct FourCandidates {
+        root: PathBuf,
+        submissions: AtomicUsize,
+    }
+    impl GenerationProvider for FourCandidates {
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            observe: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            let index = self.submissions.fetch_add(1, Ordering::SeqCst);
+            let thread_id = format!("thread-{index}");
+            let turn_id = format!("turn-{index}");
+            observe(ProviderEvent::Bound {
+                thread_id: thread_id.clone(),
+                turn_id: turn_id.clone(),
+                artifact_root: self.root.clone(),
+                binary_version: "0.174.0".into(),
+            });
+            observe(ProviderEvent::ImageStarted {
+                thread_id: thread_id.clone(),
+                turn_id: turn_id.clone(),
+                tool_id: "image".into(),
+            });
+            assert!(observe(ProviderEvent::ImageCompleted {
+                thread_id,
+                turn_id,
+                tool_id: "image".into(),
+                observed_input_images: None,
+                path: self.root.join(format!("{index}.png")),
+            }));
+            TerminalOutcome::Completed
+        }
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    // The sword ends at (25, 5) in the logical grid. One Candidate has a
+    // full cell at its tip; another has a thin, off-center source detail.
+    std::fs::write(
+        root.path().join("0.png"),
+        include_bytes!("fixtures/target-review/sword-tip-kept.png"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("1.png"),
+        include_bytes!("fixtures/target-review/sword-tip-lost.png"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("2.png"),
+        include_bytes!("fixtures/real-grid/uncertain-draft.png"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("3.png"),
+        include_bytes!("fixtures/real-grid/clean-guided.png"),
+    )
+    .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Review").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(FourCandidates {
+        root: root.path().into(),
+        submissions: AtomicUsize::new(0),
+    });
+    jobs.start(
+        &projects,
+        StartJob {
+            project_id: project.id,
+            request_id: Uuid::new_v4(),
+            prompt: "Knight with sword".into(),
+            candidate_count: 4,
+            settings: Some(Default::default()),
+            reference_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
+        },
+        provider.clone(),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let job = loop {
+        let mut list = jobs.list(&projects).unwrap();
+        if list[0].view().succeeded_count == 4 {
+            break list.remove(0);
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(20));
+    };
+    let mut previews = Vec::new();
+    for slot in &job.slots {
+        let candidate = slot.attempts[0].candidate.as_ref().unwrap();
+        let original = std::fs::read(folder.join(&candidate.image_path)).unwrap();
+        let input = ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: candidate.result_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        };
+        let preview = editing::preview_pixel_grid(&projects, input).unwrap();
+        assert_eq!(&preview.metadata.input_candidate, candidate);
+        assert_eq!(preview.metadata.source.source_id, candidate.source_id);
+        assert_eq!(
+            preview.metadata.settings.input_result_id,
+            candidate.result_id
+        );
+        let source = image::load_from_memory(&preview.source_png)
+            .unwrap()
+            .into_rgba8();
+        assert_eq!(
+            source,
+            image::load_from_memory(&original).unwrap().into_rgba8()
+        );
+        let target = image::load_from_memory(&preview.target_png)
+            .unwrap()
+            .into_rgba8();
+        assert_eq!(target.dimensions(), (32, 32));
+        previews.push((target, preview.metadata.settings.detected_grid));
+        assert_eq!(
+            std::fs::read(folder.join(&candidate.image_path)).unwrap(),
+            original
+        );
+    }
+    assert_eq!(previews[0].0.get_pixel(25, 5).0, [255, 240, 0, 255]);
+    assert_eq!(previews[1].0.get_pixel(25, 5).0, [0; 4]);
+    assert!(previews[0].1.is_some());
+    assert!(previews[1].1.is_some());
+    assert!(previews[2].1.is_none());
+    assert!(previews[3].1.is_some());
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 4);
+    assert_eq!(jobs.list(&projects).unwrap(), vec![job]);
+    assert_eq!(std::fs::read_dir(folder.join("assets")).unwrap().count(), 4);
+}

@@ -6,6 +6,7 @@ import type {
   ApplyIntegerScaleResult,
   IntegerScaleListResult,
   ApplyPixelGridResult,
+  GridPreviewResult,
   PixelGridInspectionResult,
   PixelGridListResult,
   ApplyPaletteLockResult,
@@ -95,6 +96,9 @@ export function createRouter(
       input: ImportedSourceInput
     ) => Promise<PixelGridInspectionResult>;
     gridSourcePreview: (input: ImportedSourceInput) => Promise<string | null>;
+    previewPixelGrid: (
+      input: ApplyPixelGridInput
+    ) => Promise<GridPreviewResult>;
     applyPixelGrid: (
       input: ApplyPixelGridInput
     ) => Promise<ApplyPixelGridResult>;
@@ -149,6 +153,15 @@ export function createRouter(
             throw errors.ARTIFACT_UNAVAILABLE();
           }
           return preview;
+        }
+      ),
+      previewPixelGrid: os.editing.previewPixelGrid.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewPixelGrid(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
         }
       ),
       applyPixelGrid: os.editing.applyPixelGrid.handler(

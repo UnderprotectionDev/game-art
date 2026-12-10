@@ -674,7 +674,7 @@ pub fn palette_lock_preview(input: String) -> Result<AsyncTask<PaletteLockPrevie
 }
 
 use gameartcraft_core::editing::{
-    ApplyPixelGridInput, GridInspection, PixelGridError, PixelGridResult,
+    ApplyPixelGridInput, GridInspection, GridPreview, PixelGridError, PixelGridResult,
 };
 
 pub struct InspectPixelGrid(ImportedSourceInput);
@@ -697,6 +697,49 @@ pub fn inspect_pixel_grid(input: String) -> Result<AsyncTask<InspectPixelGrid>> 
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid grid inspection input"))?;
     Ok(AsyncTask::new(InspectPixelGrid(input)))
+}
+
+#[napi(object)]
+pub struct NativeGridPreview {
+    pub metadata: String,
+    pub source_png: Option<napi::bindgen_prelude::Buffer>,
+    pub target_png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PreviewPixelGrid(ApplyPixelGridInput);
+impl Task for PreviewPixelGrid {
+    type Output = std::result::Result<GridPreview, PixelGridError>;
+    type JsValue = NativeGridPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_pixel_grid(projects, self.0))?
+                .and_then(editing::PixelGridOperation::preview),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (metadata, source_png, target_png) = match output {
+            Ok(preview) => (
+                Ok(preview.metadata),
+                Some(preview.source_png.into()),
+                Some(preview.target_png.into()),
+            ),
+            Err(error) => (Err(error), None, None),
+        };
+        Ok(NativeGridPreview {
+            metadata: serde_json::to_string(&metadata)
+                .map_err(|_| Error::from_reason("Grid preview encoding failed"))?,
+            source_png,
+            target_png,
+        })
+    }
+}
+#[napi]
+pub fn preview_pixel_grid(input: String) -> Result<AsyncTask<PreviewPixelGrid>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid grid preview input"))?;
+    Ok(AsyncTask::new(PreviewPixelGrid(input)))
 }
 
 pub struct ApplyPixelGrid(ApplyPixelGridInput);

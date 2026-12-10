@@ -5,7 +5,7 @@ use crate::{
         GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
         PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
     },
-    generation::{ResolvedReference, RevisionReference, TargetSize},
+    generation::{Grid, ResolvedReference, RevisionReference, TargetSize},
     jobs::{
         ArtDirection, AttemptRequest, GenerationAttempt, JobError, ObservedInputImage, Preparation,
         StartJob, TerminalOutcome,
@@ -258,7 +258,7 @@ fn read_png(
     Ok(())
 }
 
-fn png_hash(bytes: &[u8]) -> String {
+pub(crate) fn png_hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -795,23 +795,48 @@ fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, Projec
     Ok(record)
 }
 
-/// HD artwork is never grid-corrected, palette-forced or scaled automatically.
-pub(crate) fn grid_source_is_hd(folder: &Path, id: Uuid) -> Result<bool, ProjectError> {
-    Ok(grid_input_record(folder, id)?
-        .generation
-        .is_some_and(|ai| ai.requested_settings.get("artType") == Some(&serde_json::json!("hd"))))
+/// HD has no pixel grid. Preserve explicit no-grid generation intent in
+/// review; older records and imports default to automatic detection.
+pub(crate) fn grid_source_mode(folder: &Path, id: Uuid) -> Result<Option<Grid>, ProjectError> {
+    let record = grid_input_record(folder, id)?;
+    let Some(ai) = record.generation else {
+        return Ok(Some(Grid::Auto));
+    };
+    if ai.requested_settings.get("artType") == Some(&serde_json::json!("hd")) {
+        return Ok(None);
+    }
+    Ok(Some(
+        if ai.requested_settings.get("grid") == Some(&serde_json::json!("none")) {
+            Grid::None
+        } else {
+            Grid::Auto
+        },
+    ))
 }
 
 pub(crate) fn grid_source_bytes(
     folder: &Path,
     id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(Candidate, GridSource, Vec<u8>, Option<Palette>), ProjectError> {
     let record = grid_input_record(folder, id)?;
-    let (source, bytes) = grid_source_for_record(folder, &record)?;
     let palette = record
         .generation
         .as_ref()
         .and_then(AiGeneration::locked_palette);
+    // A prepared result and its immutable Source are distinct. Do not offer
+    // a new preview for a missing or corrupted selected Candidate.
+    if record.image_path != record.source_path {
+        read_png(
+            folder,
+            &record.image_path,
+            &record.sha256,
+            Some((record.width, record.height, record.has_alpha)),
+            palette.as_ref(),
+            cancellation,
+        )?;
+    }
+    let (source, bytes) = grid_source_for_record(folder, &record)?;
     Ok((candidate_for_record(&record), source, bytes, palette))
 }
 

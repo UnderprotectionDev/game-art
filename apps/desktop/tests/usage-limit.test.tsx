@@ -14,6 +14,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
+const emptyEditing = createTanstackQueryUtils({
+  previewPixelGrid:
+    vi.fn<
+      ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]
+    >(),
+});
+
 const emptyStyles = createTanstackQueryUtils<
   Pick<
     ContractRouterClient<typeof contract>["styles"],
@@ -79,6 +86,7 @@ describe("Generation usage limit", () => {
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
             styles={emptyStyles}
+            editing={emptyEditing}
             projectId="77777777-7777-4777-8777-777777777777"
             diagnosis={verifiedDiagnosis}
           />

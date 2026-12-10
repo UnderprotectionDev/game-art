@@ -14,11 +14,17 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Viewer](06-i
 
 **Artboard’lar**
 
-- [ ] `08.1 · Library · Approved gallery · 1440`
-- [ ] `08.1 · Library · Pending candidates · 1440`
-- [ ] `08.1 · Library · Search tags filtered · 1440`
-- [ ] `08.1 · Library · Empty and no results · 1440`
-- [ ] `08.1 · Library · Rebuilding catalog offline · 1440`
+- [x] `08.1 · Library · Approved gallery · 1440`
+- [x] `08.1 · Library · Pending candidates · 1440`
+- [x] `08.1 · Library · Search tags filtered · 1440`
+- [x] `08.1 · Library · Narrow list and keyboard focus · 1100`
+- [x] `08.1 · Library · Empty project · 1440`
+- [x] `08.1 · Library · No search results · 1440`
+- [x] `08.1 · Library · Loading saved catalog · 1440`
+- [x] `08.1 · Library · Rebuilding catalog offline · 1440`
+- [x] `08.1 · Library · Missing media in gallery · 1440`
+
+**Paper yerleşimi:** 00 Library shell ve 320 px Asset inspector korunur; All assets / Candidates ayrı Library görünümleridir. Shelves ve List aynı katalog görünümünün sunumlarıdır. 1100 px List varyantında inspector kapanır; seçili satırda görünür klavye odağı, ↑/↓ gezinme ve Enter ile detay erişimi çizilir. Detaydan dönüşte filtre ve seçim korunur.
 
 ### İçerik ve eylemler
 
@@ -36,10 +42,16 @@ Boş Project → Import / Generate (AI uygunluğuna göre); filtre sonucu yok �
 
 **Artboard’lar**
 
-- [ ] `08.2 · Asset · Knight active R2 · 1440`
-- [ ] `08.2 · Asset · Previous R1 · 1440`
-- [ ] `08.2 · Candidate · Imported unapproved · 1440`
-- [ ] `08.2 · Asset · Edit tags · 1440`
+- [x] `08.2 · Asset · Knight active R2 · 1440`
+- [x] `08.2 · Asset · Previous R1 · 1440`
+- [x] `08.2 · Asset · Compare last exported · 1440`
+- [x] `08.2 · Candidate · Imported unapproved · 1440`
+- [x] `08.2 · Asset · Edit tags · 1440`
+- [x] `08.2 · Asset · Tag save failed · 1440`
+- [x] `08.2 · Asset · Missing media · 1440`
+- [x] `08.2 · Asset · Offline AI action unavailable · 1440`
+
+**Paper yerleşimi:** 06.1 viewer ve kimlik satırı, Preview / Record seçimi, Revision dock ve True size kartı kullanılır. Last exported karşılaştırması E-01'e bağlı R1 ile R2'yi aynı zoom'da gösterir; 32×32 ve 64×64 farklı gerçek ölçüler olduğundan doğrudan değişen piksel sayısı gösterilmez. Export eylemi görüntülenen onaylı Revision'a bağlıdır. Tag popover'da Enter ekler, Save kaydeder, Escape/Cancel kapatır; kayıt hatası taslağı korur.
 
 ### İçerik ve eylemler
 
@@ -57,10 +69,13 @@ Candidate detail: Candidate ID, Source, varsa amaç/parent, hazırlanan preview;
 
 **Artboard’lar**
 
-- [ ] `08.3 · Record · AI generated asset and reference · 1440`
-- [ ] `08.3 · Record · Candidate verified turn incomplete · 1440`
-- [ ] `08.3 · Record · Local import or variant · 1440`
-- [ ] `08.3 · Record · Unknown settings or invalid record · 1440`
+- [x] `08.3 · Record · AI generated asset and reference · 1440`
+- [x] `08.3 · Record · Candidate verified turn incomplete · 1440`
+- [x] `08.3 · Record · Local import or variant · 1440`
+- [x] `08.3 · Record · Unknown settings · 1440`
+- [x] `08.3 · Record · Invalid record · 1440`
+
+**Paper yerleşimi:** Aynı detayın Record sekmesi; tıklanabilir adım kartları, Asked / Sent / Verified tablosu, kimlik/dosya satırı, Related bağlantıları ve teknik kanıt inspector'ı. Yerel import varyantında AI alanları yoktur. Bilinmeyen ayar ile bozuk kayıt ayrı örneklenir; gerçek görüntü erişilebildiği sürece korunur.
 
 ### İçerik ve eylemler
 

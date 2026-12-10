@@ -68,7 +68,9 @@ test("offline grid correction and integer scale preserve the Source and remount 
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline grid");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

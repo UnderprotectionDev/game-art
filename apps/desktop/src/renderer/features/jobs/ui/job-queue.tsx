@@ -16,9 +16,12 @@ import {
 } from "@gameartcraft/ui/components/card";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { CandidateComparison } from "../../candidates/ui/candidate-comparison";
+import type { PreparedSelection } from "../../candidates/ui/candidate-comparison";
 import { GenerationCapabilities } from "../../generation/ui/components/generation-capabilities";
 import { GenerateForm } from "../../generation/ui/forms/generate-form";
 import { generationAvailability } from "../../generation/ui/generation-availability";
@@ -28,9 +31,15 @@ import { UsageLimitNotice } from "./usage-limit-notice";
 type Slot = GenerationJob["slots"][number];
 type Candidate = NonNullable<Slot["attempts"][number]["candidate"]>;
 type JobsQueryUtils = CoreQueryUtils["jobs"];
+type ReviewEditing = Pick<CoreQueryUtils["editing"], "previewPixelGrid">;
 type RenderCandidateTools = (
   candidate: Candidate,
-  target: ApplyPixelGridInput["targetSize"] | undefined
+  target: ApplyPixelGridInput["targetSize"] | undefined,
+  selection?: PreparedSelection & {
+    jobId: string;
+    slotId: string;
+    attemptId: string;
+  }
 ) => ReactNode;
 const labels: Record<Slot["status"], string> = {
   waiting: "Waiting",
@@ -166,13 +175,24 @@ function JobDetail({
   projectId,
   canGenerate,
   renderCandidateTools,
+  editing,
 }: {
   job: GenerationJob;
   jobs: JobsQueryUtils;
   projectId: string;
   canGenerate: boolean;
   renderCandidateTools?: RenderCandidateTools;
+  editing: ReviewEditing;
 }) {
+  const review = useCreateStore<{
+    comparing: boolean;
+    selected: string | null;
+  }>({ comparing: false, selected: null });
+  const { comparing, selected } = useSelector(review);
+  const target =
+    job.request.settings?.artType === "pixelArt"
+      ? job.request.settings.targetSize
+      : null;
   return (
     <article className="border-workbench-divider space-y-4 border-t pt-4">
       <div className="space-y-1">
@@ -224,6 +244,22 @@ function JobDetail({
           requested={job.cancelRequested}
         />
       )}
+      {target !== null && (
+        <Button
+          type="button"
+          variant="secondary"
+          aria-expanded={comparing}
+          disabled={job.verifiedCount === 0}
+          onClick={() => {
+            review.setState((state) => ({
+              comparing: !state.comparing,
+              selected: null,
+            }));
+          }}
+        >
+          {comparing ? "Close target comparison" : "Compare at target size"}
+        </Button>
+      )}
       <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,205px),1fr))] gap-3">
         {job.slots.map((slot) => {
           const attempt = slot.attempts.at(-1);
@@ -258,16 +294,64 @@ function JobDetail({
                       {preparationLabels[recorded.preparation]}
                     </p>
                   )}
-                  {recorded.candidate && (
-                    <Preview
-                      jobs={jobs}
-                      projectId={projectId}
-                      jobId={job.id}
-                      candidate={recorded.candidate}
-                      preparation={recorded.preparation}
-                    />
-                  )}
                   {recorded.candidate &&
+                  comparing &&
+                  target !== null &&
+                  (recorded.preparation === undefined ||
+                    recorded.preparation === "locked") ? (
+                    <CandidateComparison
+                      key={`${recorded.candidate.resultId}:${recorded.candidate.sha256}`}
+                      editing={editing}
+                      context={JSON.stringify([
+                        projectId,
+                        job.id,
+                        slot.id,
+                        recorded.id,
+                      ])}
+                      candidate={recorded.candidate}
+                      request={{
+                        projectId,
+                        resultId: recorded.candidate.resultId,
+                        targetSize: target,
+                        manualGrid: null,
+                        fit: "pad",
+                        paletteId: null,
+                        alphaThreshold: null,
+                      }}
+                      selected={selected}
+                      renderSelected={(selection): ReactNode =>
+                        recorded.terminal &&
+                        renderCandidateTools?.(
+                          selection.preview.inputCandidate,
+                          selection.request.targetSize,
+                          {
+                            ...selection,
+                            jobId: job.id,
+                            slotId: slot.id,
+                            attemptId: recorded.id,
+                          }
+                        )
+                      }
+                      onSelect={(identity) => {
+                        review.setState((state) => ({
+                          ...state,
+                          selected: identity,
+                        }));
+                      }}
+                    />
+                  ) : (
+                    recorded.candidate && (
+                      <Preview
+                        jobs={jobs}
+                        projectId={projectId}
+                        jobId={job.id}
+                        candidate={recorded.candidate}
+                        preparation={recorded.preparation}
+                      />
+                    )
+                  )}
+                  {!comparing &&
+                    recorded.candidate &&
                     recorded.terminal &&
                     recorded.preparation !== "pending" &&
                     job.request.settings?.artType !== "hd" &&
@@ -308,12 +392,14 @@ export function JobQueue({
   diagnosis,
   generationRecords = emptyGenerationRecords,
   renderCandidateTools,
+  editing,
 }: {
   jobs: JobsQueryUtils;
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
   generationRecords?: Project["generationRecords"];
+  editing: ReviewEditing;
   renderCandidateTools?: RenderCandidateTools;
 }) {
   const availability = generationAvailability(diagnosis);
@@ -396,6 +482,7 @@ export function JobQueue({
               key={job.id}
               job={job}
               jobs={jobs}
+              editing={editing}
               projectId={projectId}
               canGenerate={generationAllowed}
               renderCandidateTools={renderCandidateTools}

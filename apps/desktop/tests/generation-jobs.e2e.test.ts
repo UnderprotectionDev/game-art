@@ -13,7 +13,11 @@ import { resolve } from "node:path";
 
 import { test, expect, _electron as electron } from "@playwright/test";
 
-function providerFixture(home: string, png: string) {
+function providerFixture(
+  home: string,
+  png: string,
+  reviewPngs: Record<number, string> = {}
+) {
   // The fake CLI implements only the documented App-server messages. Each
   // thread/start and turn/start is counted outside project storage.
   return `#!/usr/bin/env node
@@ -23,6 +27,7 @@ import path from "node:path";
 import readline from "node:readline";
 const home = ${JSON.stringify(home)};
 const png = ${JSON.stringify(png)};
+const reviewPngs = ${JSON.stringify(reviewPngs)};
 if (process.argv[2] === "--version") {
   console.log("codex-cli 0.174.0");
   process.exit(0);
@@ -73,7 +78,7 @@ lines.on("line", line => {
       }
       const artifact = path.join(home,"generated_images",threadId,"image.png");
       fs.mkdirSync(path.dirname(artifact),{recursive:true});
-      fs.copyFileSync(png,artifact);
+      fs.copyFileSync(reviewPngs[number] ?? png,artifact);
       const reference = request.params.input.find(input => input.type === "localImage");
       let inputImages = number === 1 ? [] : number === 3 ? ["unrecognized-reference"] : undefined;
       if (reference) {
@@ -139,9 +144,20 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     import.meta.dirname,
     "../../../crates/core/tests/fixtures/populated-project/assets/knight/source.png"
   );
-  writeFileSync(resolve(fixtures, "codex"), providerFixture(home, png), {
-    mode: 0o755,
-  });
+  const reviewFixtures = resolve(
+    import.meta.dirname,
+    "../../../crates/core/tests/fixtures"
+  );
+  writeFileSync(
+    resolve(fixtures, "codex"),
+    providerFixture(home, png, {
+      1: resolve(reviewFixtures, "target-review/sword-tip-kept.png"),
+      2: resolve(reviewFixtures, "target-review/sword-tip-lost.png"),
+      3: resolve(reviewFixtures, "real-grid/uncertain-draft.png"),
+      5: resolve(reviewFixtures, "real-grid/clean-guided.png"),
+    }),
+    { mode: 0o755 }
+  );
   const env = Object.fromEntries(
     Object.entries(process.env).flatMap(([key, value]) =>
       key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
@@ -232,6 +248,18 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(
       page.getByRole("img", { name: "Verified candidate" })
     ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Compare at target size" })
+      .press("Enter");
+    await expect(
+      page.getByRole("img", { name: "Prepared preview at 1:1" })
+    ).toHaveCount(1);
+    await expect(
+      page.getByText("1/4 candidates ready · 0/4 successful")
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Close target comparison" })
+      .press("Enter");
     await page.getByRole("tab", { name: "AI Connection", exact: true }).click();
     await expect(
       page.getByText(/Image tool verified in a turn/u)
@@ -276,8 +304,8 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     for (const number of [1, 2, 3]) {
       expect(records).toContainEqual(
         expect.objectContaining({
-          width: 2,
-          height: 2,
+          width: number === 3 ? 1254 : 128,
+          height: number === 3 ? 1254 : 128,
           hasAlpha: true,
           targetSize: { width: 32, height: 32 },
           generation: expect.objectContaining({
@@ -320,6 +348,209 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(page.getByRole("button", { name: /Retry slot/u })).toHaveCount(
       0
     );
+
+    // The target-size review is local, including when network access is off.
+    const assetsBeforeReview = readdirSync(resolve(folder, "assets"), {
+      recursive: true,
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.context().setOffline(true);
+    await page
+      .getByRole("button", { name: "Compare at target size" })
+      .press("Enter");
+    const candidates = page.getByRole("region", {
+      name: /Candidate review —/u,
+    });
+    await expect(candidates).toHaveCount(4);
+    await expect(
+      page.getByRole("img", { name: "Original Source" })
+    ).toHaveCount(4);
+    await expect(
+      page.getByRole("img", { name: "Prepared preview at 1:1" })
+    ).toHaveCount(4);
+    await expect(
+      page.getByRole("img", { name: "Enlarged prepared preview" })
+    ).toHaveCount(4);
+    const first = candidates.first();
+    const actual = first.getByRole("img", { name: "Prepared preview at 1:1" });
+    const enlarged = first.getByRole("img", {
+      name: "Enlarged prepared preview",
+    });
+    await expect(actual).toHaveAttribute("width", "32");
+    await expect(actual).toHaveAttribute("height", "32");
+    await expect(enlarged).toHaveAttribute("width", "128");
+    await expect(enlarged).toHaveAttribute("height", "128");
+    await expect
+      .poll(
+        async () =>
+          await actual.evaluate(
+            (canvas) => canvas.getBoundingClientRect().width * devicePixelRatio
+          )
+      )
+      .toBeCloseTo(32, 0);
+    const nearest = await first.evaluate((element) => {
+      const actualCanvas = element.querySelector(
+        'canvas[aria-label="Prepared preview at 1:1"]'
+      );
+      const enlargedCanvas = element.querySelector(
+        'canvas[aria-label="Enlarged prepared preview"]'
+      );
+      if (
+        !(actualCanvas instanceof HTMLCanvasElement) ||
+        !(enlargedCanvas instanceof HTMLCanvasElement)
+      ) {
+        throw new TypeError("Missing target canvases");
+      }
+      const a = actualCanvas.getContext("2d")?.getImageData(0, 0, 32, 32).data;
+      const b = enlargedCanvas
+        .getContext("2d")
+        ?.getImageData(0, 0, 128, 128).data;
+      if (a === undefined || b === undefined) {
+        throw new Error("Canvas unavailable");
+      }
+      return (
+        a.some((value) => value !== 0) &&
+        b.every((value, i) => {
+          const x = Math.floor(i / 4) % 128;
+          const y = Math.floor(i / (4 * 128));
+          const index =
+            (Math.floor(y / 4) * 32 + Math.floor(x / 4)) * 4 + (i % 4);
+          return value === a[index];
+        })
+      );
+    });
+    expect(nearest).toBe(true);
+    const tip = async (index: number) =>
+      await candidates
+        .nth(index)
+        .getByRole("img", { name: "Prepared preview at 1:1" })
+        .evaluate((canvas) => {
+          if (!(canvas instanceof HTMLCanvasElement)) {
+            throw new TypeError("Missing target canvas");
+          }
+          return [
+            ...(canvas.getContext("2d")?.getImageData(25, 5, 1, 1).data ?? []),
+          ];
+        });
+    expect(await tip(0)).toEqual([255, 240, 0, 255]);
+    expect(await tip(1)).toEqual([0, 0, 0, 0]);
+    await expect(candidates.nth(2).getByText(/Grid uncertain/u)).toBeVisible();
+    await expect(candidates.nth(3).getByText(/Estimated grid/u)).toBeVisible();
+
+    await first
+      .getByRole("button", { name: "Select Candidate" })
+      .press("Enter");
+    await expect(
+      first.getByRole("button", { name: "Select Candidate" })
+    ).toHaveAttribute("aria-pressed", "true");
+    await candidates
+      .nth(2)
+      .getByRole("button", { name: "Select Candidate" })
+      .press("Enter");
+    await expect(
+      first.getByRole("button", { name: "Select Candidate" })
+    ).toHaveAttribute("aria-pressed", "false");
+    await expect(
+      candidates.nth(2).getByRole("button", { name: "Select Candidate" })
+    ).toHaveAttribute("aria-pressed", "true");
+    // The selected uncertain Candidate alone gets a new local preview.
+    const targetPixels = async () =>
+      await page
+        .getByRole("img", { name: "Prepared preview at 1:1" })
+        .evaluateAll((canvases) =>
+          canvases.map((canvas) => {
+            if (!(canvas instanceof HTMLCanvasElement)) {
+              throw new TypeError("Missing prepared canvas");
+            }
+            return [
+              ...(canvas.getContext("2d")?.getImageData(0, 0, 32, 32).data ??
+                []),
+            ];
+          })
+        );
+    const beforeAdjustment = await targetPixels();
+    const uncertain = candidates.nth(2);
+    await uncertain
+      .getByRole("checkbox", { name: "Manual grid" })
+      .press("Space");
+    await uncertain.getByLabel("Grid pitch X").fill("19");
+    await uncertain.getByLabel("Grid pitch Y").fill("20");
+    await uncertain.getByLabel("Grid phase X").fill("0.5");
+    await uncertain.getByLabel("Grid phase Y").fill("9.5");
+    await expect(
+      uncertain.getByRole("button", { name: "Select Candidate" })
+    ).toBeDisabled();
+    await uncertain
+      .getByRole("button", { name: "Update local preview" })
+      .press("Enter");
+    await expect(
+      uncertain.getByText(/Manual grid: X 19, Y 20 px; phase X 0.5, Y 9.5/u)
+    ).toBeVisible();
+    await expect(
+      uncertain.getByRole("button", { name: "Select Candidate" })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .poll(async () => {
+        const afterAdjustment = await targetPixels();
+        return (
+          afterAdjustment.length === 4 &&
+          afterAdjustment[2]?.some(
+            (pixel, index) => pixel !== beforeAdjustment[2]?.[index]
+          )
+        );
+      })
+      .toBe(true);
+    const afterAdjustment = await targetPixels();
+    for (const index of [0, 1, 3]) {
+      expect(afterAdjustment[index]).toEqual(beforeAdjustment[index]);
+    }
+    await uncertain
+      .getByRole("button", { name: "Open in Editor" })
+      .press("Enter");
+    const editor = uncertain.getByRole("region", { name: "Pixel grid" });
+    await expect(editor.getByLabel("Grid pitch X")).toHaveValue("19");
+    await expect(editor.getByLabel("Grid pitch Y")).toHaveValue("20");
+    await expect(editor.getByLabel("Grid phase X")).toHaveValue("0.5");
+    await expect(editor.getByLabel("Grid phase Y")).toHaveValue("9.5");
+    await expect(editor.getByLabel("Target width")).toHaveValue("32");
+    await expect(editor.getByLabel("Target height")).toHaveValue("32");
+    const editorImage = editor.getByRole("img", {
+      name: "Editor starting prepared preview",
+    });
+    await expect(editorImage).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          await editorImage.evaluate((canvas) => {
+            if (!(canvas instanceof HTMLCanvasElement)) {
+              throw new TypeError("Missing editor starting preview");
+            }
+            return [
+              ...(canvas.getContext("2d")?.getImageData(0, 0, 32, 32).data ??
+                []),
+            ];
+          })
+      )
+      .toEqual(afterAdjustment[2]);
+    await editor
+      .getByRole("button", { name: "Close grid editor" })
+      .press("Enter");
+    await page.setViewportSize({ width: 1440, height: 2200 });
+    await page
+      .locator("article")
+      .filter({ hasText: "Tiny knight" })
+      .screenshot({
+        path: test.info().outputPath("manual-grid-comparison.png"),
+      });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
+    expect(readdirSync(resolve(folder, "assets"), { recursive: true })).toEqual(
+      assetsBeforeReview
+    );
+    await page
+      .getByRole("button", { name: "Close target comparison" })
+      .press("Enter");
+    await page.context().setOffline(false);
 
     // Account quota read confirms exhaustion before any turn. Explicit
     // recheck alone does not spend quota or replace the previous job's PNGs.

@@ -187,16 +187,18 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
             />
             <JobQueue
               jobs={orpc.jobs}
+              editing={orpc.editing}
               styles={orpc.styles}
               projectId={openProject.id}
               generationRecords={openProject.generationRecords}
-              renderCandidateTools={(candidate, target) => (
+              renderCandidateTools={(candidate, target, selection) => (
                 <PixelGridEditor
                   editing={orpc.editing}
                   styles={orpc.styles}
                   projectId={openProject.id}
                   candidate={candidate}
                   initialTarget={target}
+                  reviewed={selection}
                 />
               )}
               diagnosis={

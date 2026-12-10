@@ -11,13 +11,17 @@ export interface GridSettings {
   phaseY: string;
 }
 
-export function initialGridSettings(estimate: PixelGrid | null): GridSettings {
+export function initialGridSettings(
+  estimate: PixelGrid | null,
+  manual: PixelGrid | null = null
+): GridSettings {
+  const grid = manual ?? estimate;
   return {
-    manual: false,
-    pitchX: String(estimate?.pitchX ?? 1),
-    pitchY: String(estimate?.pitchY ?? 1),
-    phaseX: String(estimate?.phaseX ?? 0),
-    phaseY: String(estimate?.phaseY ?? 0),
+    manual: manual !== null,
+    pitchX: String(grid?.pitchX ?? 1),
+    pitchY: String(grid?.pitchY ?? 1),
+    phaseX: String(grid?.phaseX ?? 0),
+    phaseY: String(grid?.phaseY ?? 0),
   };
 }
 

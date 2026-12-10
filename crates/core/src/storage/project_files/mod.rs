@@ -10,9 +10,9 @@ use crate::projects::{GenerationRecordEntry, ProjectError};
 pub(crate) use records::{
     LocalGeneration, MAX_PNG_BYTES, MAX_PNG_DECODER_BYTES, MAX_PNG_DIMENSION, MAX_PNG_OUTPUT_BYTES,
     bounded_png_decoder, candidate_preview, encode_editor_image, finish_candidate,
-    grid_result_preview, grid_source_bytes, grid_source_is_hd, import_png, imported_bytes,
+    grid_result_preview, grid_source_bytes, grid_source_mode, import_png, imported_bytes,
     imported_source_preview, list_grid_results, list_imports, list_palette_lock_results,
-    list_scale_results, mark_preparation, publish_candidate, publish_grid_result,
+    list_scale_results, mark_preparation, png_hash, publish_candidate, publish_grid_result,
     publish_local_result, publish_prepared_candidate, publish_scaled_result,
     read_corrected_candidate, read_palette_lock_result, read_png_pixels, read_provider_artifact,
     recover, recover_candidate, reference_preview, resolve_reference, scale_result_preview,

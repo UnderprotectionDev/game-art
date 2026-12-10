@@ -57,6 +57,8 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
       gridSourcePreview:
         vi.fn<Parameters<typeof createRouter>[8]["gridSourcePreview"]>(),
+      previewPixelGrid:
+        vi.fn<Parameters<typeof createRouter>[8]["previewPixelGrid"]>(),
       applyPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["applyPixelGrid"]>(),
       listPixelGridResults:

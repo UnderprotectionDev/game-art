@@ -24,6 +24,13 @@ import paletteExamples from "../../../packages/contracts/tests/fixtures/palettes
 import profileExamples from "../../../packages/contracts/tests/fixtures/style-profile.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
+const emptyEditing = createTanstackQueryUtils({
+  previewPixelGrid:
+    vi.fn<
+      ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]
+    >(),
+});
+
 const emptyStyles = createTanstackQueryUtils<
   Pick<
     ContractRouterClient<typeof contract>["styles"],
@@ -81,6 +88,7 @@ function generationQueue(
       <JobQueue
         jobs={utils.jobs}
         styles={styles}
+        editing={emptyEditing}
         projectId="77777777-7777-4777-8777-777777777777"
         diagnosis={diagnosis}
         generationRecords={generationRecords}
@@ -575,6 +583,7 @@ describe("Job Queue", () => {
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
             styles={emptyStyles}
+            editing={emptyEditing}
             projectId="77777777-7777-4777-8777-777777777777"
             diagnosis={undefined}
           />
@@ -683,6 +692,7 @@ describe("Job Queue", () => {
         <JobQueue
           jobs={createTanstackQueryUtils(client).jobs}
           styles={emptyStyles}
+          editing={emptyEditing}
           projectId={examples.retryInput.projectId}
           diagnosis={verifiedDiagnosis}
         />
@@ -747,6 +757,7 @@ describe("Job Queue", () => {
         <JobQueue
           jobs={createTanstackQueryUtils(client).jobs}
           styles={emptyStyles}
+          editing={emptyEditing}
           projectId={examples.cancel.projectId}
           diagnosis={undefined}
         />
@@ -846,6 +857,7 @@ describe("Job Queue", () => {
           <JobQueue
             jobs={createTanstackQueryUtils(client).jobs}
             styles={emptyStyles}
+            editing={emptyEditing}
             projectId="77777777-7777-4777-8777-777777777777"
             diagnosis={undefined}
           />

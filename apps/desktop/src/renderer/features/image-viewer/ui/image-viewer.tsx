@@ -16,17 +16,7 @@ const zoomLevels = [
   [8, "8×"],
 ] as const satisfies readonly (readonly [Zoom, string])[];
 
-export function ImageViewer({
-  width,
-  height,
-  src,
-  label,
-  canvasLabel,
-  identity,
-  gridStore,
-  detectedGrid = null,
-  initialZoom = "fit",
-}: {
+interface ImageViewerProps {
   width: number;
   height: number;
   src: string;
@@ -36,11 +26,22 @@ export function ImageViewer({
   gridStore?: Store<GridSettings>;
   detectedGrid?: PixelGrid | null;
   initialZoom?: Zoom;
-}) {
-  const view = useCreateStore<ViewSettings>({
-    zoom: initialZoom,
-    status: "loading",
-  });
+  fixedZoom?: boolean;
+  viewStore?: Store<ViewSettings>;
+}
+
+function ImageViewerCanvas({
+  width,
+  height,
+  src,
+  label,
+  canvasLabel,
+  identity,
+  gridStore,
+  detectedGrid = null,
+  fixedZoom = false,
+  view,
+}: ImageViewerProps & { view: Store<ViewSettings> }) {
   const { zoom, status } = useSelector(view);
   const attach = useCallback(
     (canvas: HTMLCanvasElement | null) => {
@@ -72,23 +73,25 @@ export function ImageViewer({
           Image preview unavailable or dimensions do not match the saved image.
         </p>
       )}
-      <div className="flex flex-wrap gap-1">
-        {zoomLevels.map(([value, name]) => (
-          <Button
-            key={value}
-            type="button"
-            size="sm"
-            variant="secondary"
-            aria-pressed={zoom === value}
-            disabled={status !== "ready"}
-            onClick={() => {
-              view.setState((previous) => ({ ...previous, zoom: value }));
-            }}
-          >
-            {name}
-          </Button>
-        ))}
-      </div>
+      {!fixedZoom && (
+        <div className="flex flex-wrap gap-1">
+          {zoomLevels.map(([value, name]) => (
+            <Button
+              key={value}
+              type="button"
+              size="sm"
+              variant="secondary"
+              aria-pressed={zoom === value}
+              disabled={status !== "ready"}
+              onClick={() => {
+                view.setState((previous) => ({ ...previous, zoom: value }));
+              }}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+      )}
       <section
         aria-label={`${label} viewport — ${identity}`}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Oversized images must remain keyboard-scrollable without shrinking.
@@ -114,5 +117,21 @@ export function ImageViewer({
         </p>
       )}
     </fieldset>
+  );
+}
+
+function OwnedImageViewer(props: ImageViewerProps) {
+  const view = useCreateStore<ViewSettings>({
+    zoom: props.initialZoom ?? "fit",
+    status: "loading",
+  });
+  return <ImageViewerCanvas {...props} view={view} />;
+}
+
+export function ImageViewer(props: ImageViewerProps) {
+  return props.viewStore === undefined ? (
+    <OwnedImageViewer {...props} />
+  ) : (
+    <ImageViewerCanvas {...props} view={props.viewStore} />
   );
 }

@@ -5,6 +5,8 @@ import {
   codexDiagnosisSchema,
   paletteLockResultSchema,
   pixelGridInspectionResultSchema,
+  gridPreviewMetadataResultSchema,
+  gridPreviewResultSchema,
   pixelGridResultSchema,
   integerScaleResultSchema,
   integerScaleListResultSchema,
@@ -108,6 +110,7 @@ export const loadCore = (directory: string, logs: string) => {
       "inspectPixelGrid",
       "gridSourcePreview",
       "applyPixelGrid",
+      "previewPixelGrid",
       "listPixelGridResults",
       "pixelGridPreview",
       "applyIntegerScale",
@@ -160,6 +163,7 @@ export const loadCore = (directory: string, logs: string) => {
     inspectPixelGrid,
     gridSourcePreview,
     applyPixelGrid,
+    previewPixelGrid,
     listPixelGridResults,
     pixelGridPreview,
     applyIntegerScale,
@@ -194,6 +198,25 @@ export const loadCore = (directory: string, logs: string) => {
     },
     async gridSourcePreview(input: ImportedSourceInput) {
       return pngDataUrl(await gridSourcePreview(JSON.stringify(input)));
+    },
+    async previewPixelGrid(input: ApplyPixelGridInput) {
+      const result: unknown = await previewPixelGrid(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native grid preview");
+      }
+      const metadata = gridPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return gridPreviewResultSchema.parse({
+        Ok: {
+          ...metadata.Ok,
+          sourcePng: pngDataUrl(Reflect.get(result, "sourcePng")),
+          targetPng: pngDataUrl(Reflect.get(result, "targetPng")),
+        },
+      });
     },
     async applyPixelGrid(input: ApplyPixelGridInput) {
       return pixelGridResultSchema.parse(

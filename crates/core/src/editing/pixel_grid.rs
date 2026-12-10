@@ -2,7 +2,7 @@
 //! conservative proposal; its real-candidate calibration belongs to 12.03.
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
-    generation::TargetSize,
+    generation::{Grid, TargetSize},
     projects::{OwnedProject, Projects},
     storage::project_files,
     styles::{Palette, palette_for_project, validate_palette},
@@ -91,6 +91,53 @@ pub struct GridInspection {
     pub inherited_palette: Option<Palette>,
 }
 
+/// Developer-facing measurements for calibrating the detector. These are
+/// edge-concentration scores, not probabilities or artwork quality ratings.
+/// A rejected axis still reports its best measured proposal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GridAxisEvidence {
+    pub pitch: f64,
+    pub phase: f64,
+    pub edge_fraction: f64,
+    pub confidence: f64,
+    pub supported_boundaries: usize,
+}
+
+impl GridAxisEvidence {
+    fn supports_concentration(self) -> bool {
+        self.edge_fraction >= 0.65 && self.confidence >= 0.5
+    }
+
+    fn supports_grid(self) -> bool {
+        self.supports_concentration() && self.supported_boundaries >= 3
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GridDetectionEvidence {
+    pub x: Option<GridAxisEvidence>,
+    pub y: Option<GridAxisEvidence>,
+    /// Not evaluated when either axis fails its confidence gate.
+    pub consistent_blocks: Option<bool>,
+}
+
+impl GridDetectionEvidence {
+    fn supported_grid(self) -> Option<PixelGrid> {
+        let (x, y) = self.x.zip(self.y)?;
+        (x.supports_grid() && y.supports_grid()).then_some(PixelGrid {
+            pitch_x: x.pitch,
+            pitch_y: y.pitch,
+            phase_x: x.phase,
+            phase_y: y.phase,
+        })
+    }
+
+    fn trusted_grid(self) -> Option<PixelGrid> {
+        self.supported_grid()
+            .filter(|_| self.consistent_blocks == Some(true))
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PixelGridResult {
@@ -136,7 +183,7 @@ pub struct PixelGridRecipe {
 
 impl PixelGridRecipe {
     const OPERATION: &str = "pixelGrid";
-    const VERSION: &str = "1";
+    const VERSION: &str = "2";
 
     pub(crate) fn is_operation(record: &project_files::LocalGeneration) -> bool {
         record.operation == Self::OPERATION
@@ -144,7 +191,8 @@ impl PixelGridRecipe {
 
     pub(crate) fn from_record(record: &project_files::LocalGeneration) -> Option<Self> {
         if !Self::is_operation(record)
-            || record.algorithm_version != Self::VERSION
+            // V1 records retain their measured settings and verified PNG.
+            || !matches!(record.algorithm_version.as_str(), "1" | Self::VERSION)
             || record.selection_id.is_some()
             || record.selection_sha256.is_some()
             || record.local_seed.is_some()
@@ -209,6 +257,16 @@ fn ensure_open(token: &CancellationToken) -> Result<(), PixelGridError> {
     }
 }
 
+struct LoadedGridSource {
+    candidate: Candidate,
+    source: GridSource,
+    image: Rgba16Image,
+    sixteen_bit: bool,
+    inherited_palette: Option<Palette>,
+    source_png: Vec<u8>,
+    mode: Grid,
+}
+
 pub struct GridSourceOperation {
     project: Arc<OwnedProject>,
     input: ImportedSourceInput,
@@ -225,18 +283,28 @@ pub fn prepare_grid_source(
 }
 
 impl GridSourceOperation {
-    fn load(
-        &self,
-    ) -> Result<(Candidate, GridSource, Rgba16Image, bool, Option<Palette>), PixelGridError> {
-        ensure_open(&self.project.cancellation)?;
-        if project_files::grid_source_is_hd(&self.project.project.folder, self.input.result_id)
-            .map_err(|_| PixelGridError::ArtifactUnavailable)?
-        {
-            return Err(PixelGridError::HdUnsupported);
-        }
-        let (candidate, source, bytes, palette) =
-            project_files::grid_source_bytes(&self.project.project.folder, self.input.result_id)
-                .map_err(|_| PixelGridError::ArtifactUnavailable)?;
+    fn load(&self) -> Result<LoadedGridSource, PixelGridError> {
+        let token = &self.project.cancellation;
+        ensure_open(token)?;
+        let result = self.load_source();
+        // Storage validation can fail if the lease was cancelled during I/O
+        // or palette membership verification. Closing a Project is not a
+        // damaged Candidate, even when storage reports a record error.
+        ensure_open(token)?;
+        result
+    }
+
+    fn load_source(&self) -> Result<LoadedGridSource, PixelGridError> {
+        let mode =
+            project_files::grid_source_mode(&self.project.project.folder, self.input.result_id)
+                .map_err(|_| PixelGridError::ArtifactUnavailable)?
+                .ok_or(PixelGridError::HdUnsupported)?;
+        let (candidate, source, bytes, palette) = project_files::grid_source_bytes(
+            &self.project.project.folder,
+            self.input.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| PixelGridError::ArtifactUnavailable)?;
         let decoder = project_files::bounded_png_decoder(&bytes)
             .map_err(|_| PixelGridError::ArtifactUnavailable)?;
         let (width, height) = decoder.dimensions();
@@ -248,25 +316,48 @@ impl GridSourceOperation {
         let image = DynamicImage::from_decoder(decoder)
             .map_err(|_| PixelGridError::ArtifactUnavailable)?
             .into_rgba16();
-        Ok((candidate, source, image, sixteen_bit, palette))
+        Ok(LoadedGridSource {
+            candidate,
+            source,
+            image,
+            sixteen_bit,
+            inherited_palette: palette,
+            source_png: bytes,
+            mode,
+        })
     }
 
     pub fn inspect(self) -> Result<GridInspection, PixelGridError> {
+        self.inspect_with_evidence()
+            .map(|(inspection, _)| inspection)
+    }
+
+    fn inspect_with_evidence(
+        self,
+    ) -> Result<(GridInspection, GridDetectionEvidence), PixelGridError> {
         let result = (|| {
-            let (_, source, image, _, inherited_palette) = self.load()?;
-            let detected_grid = detect(&image, &self.project.cancellation)?;
-            Ok(GridInspection {
+            let LoadedGridSource {
                 source,
-                detected_grid,
+                image,
                 inherited_palette,
-            })
+                ..
+            } = self.load()?;
+            let evidence = detect(&image, &self.project.cancellation)?;
+            let inspection = GridInspection {
+                source,
+                detected_grid: evidence.trusted_grid(),
+                inherited_palette,
+            };
+            Ok((inspection, evidence))
         })();
         result.inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, result_id = %self.input.result_id, ?error, "Grid inspection failed"))
     }
 
     pub fn preview(self) -> Result<Vec<u8>, PixelGridError> {
         let result = (|| {
-            let (_, _, image, sixteen_bit, _) = self.load()?;
+            let LoadedGridSource {
+                image, sixteen_bit, ..
+            } = self.load()?;
             ensure_open(&self.project.cancellation)?;
             project_files::encode_editor_image(dynamic(image, sixteen_bit))
                 .map_err(|_| PixelGridError::ArtifactUnavailable)
@@ -280,6 +371,33 @@ pub fn inspect_pixel_grid(
     input: ImportedSourceInput,
 ) -> Result<GridInspection, PixelGridError> {
     prepare_grid_source(projects, input)?.inspect()
+}
+
+/// Run the same local inspection used by the editor, retaining the measured
+/// per-axis evidence for reproducible calibration without changing IPC.
+pub fn inspect_pixel_grid_with_evidence(
+    projects: &Projects,
+    input: ImportedSourceInput,
+) -> Result<(GridInspection, GridDetectionEvidence), PixelGridError> {
+    prepare_grid_source(projects, input)?.inspect_with_evidence()
+}
+
+/// Transient preparation, not a new saved Candidate or an approval.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GridPreviewMetadata {
+    pub input_candidate: Candidate,
+    pub source: GridSource,
+    pub settings: PixelGridRecipe,
+    pub target_sha256: String,
+    pub has_transparency: bool,
+    pub grid_detection_skipped: bool,
+}
+
+pub struct GridPreview {
+    pub metadata: GridPreviewMetadata,
+    pub source_png: Vec<u8>,
+    pub target_png: Vec<u8>,
 }
 
 pub struct PixelGridOperation {
@@ -308,6 +426,13 @@ pub fn apply_pixel_grid(
     prepare_pixel_grid(projects, input)?.run()
 }
 
+pub fn preview_pixel_grid(
+    projects: &Projects,
+    input: ApplyPixelGridInput,
+) -> Result<GridPreview, PixelGridError> {
+    prepare_pixel_grid(projects, input)?.preview()
+}
+
 impl PixelGridOperation {
     pub fn run(self) -> Result<PixelGridResult, PixelGridError> {
         let result = self.apply();
@@ -323,11 +448,52 @@ impl PixelGridOperation {
     }
 
     fn apply(&self) -> Result<PixelGridResult, PixelGridError> {
+        let preview = self.prepare(false)?;
+        let GridPreviewMetadata {
+            input_candidate,
+            source,
+            settings,
+            ..
+        } = preview.metadata;
+        ensure_open(&self.source.project.cancellation)?;
+        let candidate = project_files::publish_grid_result(
+            &self.source.project.project.folder,
+            &input_candidate,
+            &source,
+            &preview.target_png,
+            settings.to_record(),
+            settings.target_size,
+        )
+        .map_err(|_| PixelGridError::WriteFailed)?;
+        Ok(PixelGridResult {
+            candidate,
+            settings,
+        })
+    }
+
+    pub fn preview(self) -> Result<GridPreview, PixelGridError> {
+        self.prepare(true).inspect_err(|error| {
+            tracing::warn!(
+                project_id = %self.input.project_id, input_result_id = %self.input.result_id,
+                ?error, "Pixel grid preview failed"
+            )
+        })
+    }
+
+    fn prepare(&self, respect_generation_intent: bool) -> Result<GridPreview, PixelGridError> {
         let input = self.input;
         if !valid_target(input.target_size) {
             return Err(PixelGridError::InvalidGrid);
         }
-        let (candidate, source, image, sixteen_bit, inherited_palette) = self.source.load()?;
+        let LoadedGridSource {
+            candidate,
+            source,
+            image,
+            sixteen_bit,
+            inherited_palette,
+            source_png,
+            mode,
+        } = self.source.load()?;
         if input
             .manual_grid
             .is_some_and(|grid| !grid.valid(source.width, source.height))
@@ -335,7 +501,13 @@ impl PixelGridOperation {
             return Err(PixelGridError::InvalidGrid);
         }
         let token = &self.source.project.cancellation;
-        let detected_grid = detect(&image, token)?;
+        let grid_detection_skipped =
+            respect_generation_intent && mode == Grid::None && input.manual_grid.is_none();
+        let detected_grid = if grid_detection_skipped {
+            None
+        } else {
+            detect(&image, token)?.trusted_grid()
+        };
         let grid = input.manual_grid.or(detected_grid);
         let sampled = grid
             .map(|grid| sample_cells(&image, grid, token))
@@ -365,6 +537,11 @@ impl PixelGridOperation {
             output = super::constrain_colors(output, palette, token)
                 .map_err(|_| PixelGridError::WriteFailed)?;
         }
+        let has_transparency = match &output {
+            DynamicImage::ImageRgba8(image) => image.pixels().any(|pixel| pixel[3] < u8::MAX),
+            DynamicImage::ImageRgba16(image) => image.pixels().any(|pixel| pixel[3] < u16::MAX),
+            _ => false,
+        };
         let bytes = super::encode_verified_png(&output).map_err(|_| PixelGridError::WriteFailed)?;
         ensure_open(token)?;
         let settings = PixelGridRecipe {
@@ -377,18 +554,17 @@ impl PixelGridOperation {
             palette,
             alpha_threshold: input.alpha_threshold,
         };
-        let candidate = project_files::publish_grid_result(
-            &self.source.project.project.folder,
-            &candidate,
-            &source,
-            &bytes,
-            settings.to_record(),
-            input.target_size,
-        )
-        .map_err(|_| PixelGridError::WriteFailed)?;
-        Ok(PixelGridResult {
-            candidate,
-            settings,
+        Ok(GridPreview {
+            metadata: GridPreviewMetadata {
+                input_candidate: candidate,
+                source,
+                settings,
+                target_sha256: project_files::png_hash(&bytes),
+                has_transparency,
+                grid_detection_skipped,
+            },
+            source_png,
+            target_png: bytes,
         })
     }
 }
@@ -470,7 +646,7 @@ fn edge(a: Rgba<u16>, b: Rgba<u16>) -> u64 {
 fn detect(
     image: &Rgba16Image,
     token: &CancellationToken,
-) -> Result<Option<PixelGrid>, PixelGridError> {
+) -> Result<GridDetectionEvidence, PixelGridError> {
     let (width, height) = image.dimensions();
     let mut x_edges = vec![0_u64; width as usize];
     let mut y_edges = vec![0_u64; height as usize];
@@ -486,71 +662,115 @@ fn detect(
             }
         }
     }
-    let Some(((pitch_x, phase_x), (pitch_y, phase_y))) =
-        axis_grid(&x_edges).zip(axis_grid(&y_edges))
-    else {
-        return Ok(None);
-    };
-    let grid = PixelGrid {
-        pitch_x,
-        pitch_y,
-        phase_x,
-        phase_y,
+    let mut evidence = GridDetectionEvidence {
+        x: axis_grid(&x_edges),
+        y: axis_grid(&y_edges),
+        consistent_blocks: None,
     };
     // Axis projections alone may match unrelated textures. Require similar
-    // premultiplied colors within visible cell interiors as well. Thresholds
-    // are intentionally provisional until evaluation against real candidates.
-    Ok(consistent_blocks(image, grid, token)?.then_some(grid))
+    // premultiplied colors within visible cell interiors as well.
+    if let Some(grid) = evidence.supported_grid() {
+        evidence.consistent_blocks = Some(consistent_blocks(image, grid, token)?);
+    }
+    Ok(evidence)
 }
 
-fn axis_grid(edges: &[u64]) -> Option<(f64, f64)> {
+/// Track the strongest supported candidate separately from the strongest
+/// observed pattern, so rejection is measurable without certifying a grid.
+#[derive(Default)]
+struct AxisSearch {
+    best_supported: Option<GridAxisEvidence>,
+    best_observed: Option<GridAxisEvidence>,
+}
+
+impl AxisSearch {
+    fn observe(
+        &mut self,
+        mut proposal: GridAxisEvidence,
+        prefer_larger_tie: bool,
+        count_boundaries: impl FnOnce() -> usize,
+    ) {
+        let improves = |best: Option<GridAxisEvidence>| {
+            best.is_none_or(|best| {
+                proposal.confidence > best.confidence + 1e-9
+                    || (prefer_larger_tie
+                        && proposal.confidence >= best.confidence - 1e-9
+                        && proposal.pitch > best.pitch)
+            })
+        };
+        let observed = improves(self.best_observed);
+        let supported = proposal.supports_concentration() && improves(self.best_supported);
+        if !observed && !supported {
+            return;
+        }
+        proposal.supported_boundaries = count_boundaries();
+        if observed {
+            self.best_observed = Some(proposal);
+        }
+        if supported && proposal.supports_grid() {
+            self.best_supported = Some(proposal);
+        }
+    }
+
+    fn finish(self) -> Option<GridAxisEvidence> {
+        self.best_supported.or(self.best_observed)
+    }
+}
+
+fn axis_grid(edges: &[u64]) -> Option<GridAxisEvidence> {
     let total = edges.iter().sum::<u64>() as f64;
     if total == 0.0 {
         return None;
     }
-    let mut best = None;
-    let mut best_score = 0.0;
+    let mut search = AxisSearch::default();
     for pitch in 2..=128.min(edges.len() / 3) {
         let mut phases = vec![0_u64; pitch];
-        let mut support = vec![0_usize; pitch];
         for (index, &energy) in edges.iter().enumerate() {
             phases[index % pitch] += energy;
-            if energy as f64 / total >= 0.005 {
-                support[index % pitch] += 1;
-            }
         }
         for phase in 0..pitch {
             // A softened boundary may put energy on adjacent pixels. Use the
             // two adjacent bins only, so a checkerboard cannot certify every pitch.
             let neighbor = (phase + 1) % pitch;
             let soft = pitch >= 4 && phases[neighbor] > 0;
-            let (energy, count, bins) = if soft {
-                (
-                    phases[phase] + phases[neighbor],
-                    support[phase] + support[neighbor],
-                    2,
-                )
+            let (energy, bins) = if soft {
+                (phases[phase] + phases[neighbor], 2)
             } else {
-                (phases[phase], support[phase], 1)
+                (phases[phase], 1)
             };
             let fraction = energy as f64 / total;
             let baseline = bins as f64 / pitch as f64;
             let score = (fraction - baseline) / (1.0 - baseline);
-            if count >= 3
-                && fraction >= 0.65
-                && score >= 0.5
-                && (score > best_score + 1e-9
-                    || (score >= best_score - 1e-9 && best.is_some_and(|(p, _)| pitch > p)))
-            {
-                best = Some((pitch, phase));
-                best_score = score;
-            }
+            search.observe(
+                GridAxisEvidence {
+                    pitch: pitch as f64,
+                    phase: phase as f64,
+                    edge_fraction: fraction,
+                    confidence: score,
+                    supported_boundaries: 0,
+                },
+                true,
+                || {
+                    // Adjacent softened samples of one boundary count once,
+                    // even across the end of the folded period.
+                    edges
+                        .iter()
+                        .enumerate()
+                        .filter(|&(_, value)| *value as f64 / total >= 0.005)
+                        .filter_map(|(index, _)| {
+                            let delta = index as i64 - phase as i64;
+                            let offset = delta.rem_euclid(pitch as i64);
+                            (offset < bins as i64).then_some(delta.div_euclid(pitch as i64))
+                        })
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len()
+                },
+            );
         }
     }
     // Quarter-pixel folding captures large grids whose pixel boundaries drift
     // relative to integer Source coordinates. Require repeated, distinct
     // boundaries and concentrated edge energy (not just a favorable phase).
-    let mut fractional = None;
     for pitch in 48..=512.min(edges.len() / 3 * 4) {
         let mut phases = vec![0_u64; pitch];
         for (index, &energy) in edges.iter().enumerate() {
@@ -565,28 +785,35 @@ fn axis_grid(edges: &[u64]) -> Option<(f64, f64)> {
             let fraction = energy as f64 / total;
             let baseline = (2 * radius + 1) as f64 / pitch as f64;
             let score = (fraction - baseline) / (1.0 - baseline);
-            if fraction >= 0.65 && score >= 0.5 && score > best_score + 1e-9 {
-                let mut boundaries = std::collections::BTreeSet::new();
-                for (index, &value) in edges.iter().enumerate() {
-                    if value as f64 / total < 0.005 {
-                        continue;
+            search.observe(
+                GridAxisEvidence {
+                    pitch: pitch as f64 / 4.0,
+                    phase: phase as f64 / 4.0,
+                    edge_fraction: fraction,
+                    confidence: score,
+                    supported_boundaries: 0,
+                },
+                false,
+                || {
+                    let mut boundaries = std::collections::BTreeSet::new();
+                    for (index, &value) in edges.iter().enumerate() {
+                        if value as f64 / total < 0.005 {
+                            continue;
+                        }
+                        let delta = index as i64 * 4 - phase as i64;
+                        let boundary = (delta as f64 / pitch as f64).round() as i64;
+                        if (delta - boundary * pitch as i64).abs() <= radius as i64 {
+                            boundaries.insert(boundary);
+                        }
                     }
-                    let delta = index as i64 * 4 - phase as i64;
-                    let boundary = (delta as f64 / pitch as f64).round() as i64;
-                    if (delta - boundary * pitch as i64).abs() <= radius as i64 {
-                        boundaries.insert(boundary);
-                    }
-                }
-                if boundaries.len() >= 3 {
-                    fractional = Some((pitch as f64 / 4.0, phase as f64 / 4.0));
-                    best_score = score;
-                }
-            }
+                    boundaries.len()
+                },
+            );
             energy -= phases[(pitch + phase - radius) % pitch];
             energy += phases[(phase + radius + 1) % pitch];
         }
     }
-    fractional.or_else(|| best.map(|(pitch, phase)| (pitch as f64, phase as f64)))
+    search.finish()
 }
 
 fn cell_origin(pitch: f64, phase: f64) -> f64 {

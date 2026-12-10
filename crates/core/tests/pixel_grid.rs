@@ -257,7 +257,9 @@ fn grid_preparation_optionally_applies_saved_palette_and_alpha_threshold() {
 
 #[test]
 fn roundtrips_shared_pixel_grid_contract() {
-    use gameartcraft_core::editing::{GridInspection, PixelGridError, PixelGridResult};
+    use gameartcraft_core::editing::{
+        GridInspection, GridPreviewMetadata, PixelGridError, PixelGridResult,
+    };
     use serde_json::json;
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../packages/contracts/tests/fixtures/pixel-grid.json"
@@ -279,6 +281,12 @@ fn roundtrips_shared_pixel_grid_contract() {
         serde_json::to_value(Ok::<_, PixelGridError>(vec![result])).unwrap(),
         json!({"Ok": [fixture["result"]]})
     );
+    let preview: GridPreviewMetadata =
+        serde_json::from_value(fixture["previewMetadata"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(Ok::<_, PixelGridError>(preview)).unwrap(),
+        json!({"Ok": fixture["previewMetadata"]})
+    );
     let mut fractional_input = fixture["input"].clone();
     fractional_input["manualGrid"] = fixture["fractionalGrid"].clone();
     let input: ApplyPixelGridInput = serde_json::from_value(fractional_input.clone()).unwrap();
@@ -297,6 +305,10 @@ fn roundtrips_shared_pixel_grid_contract() {
     assert_eq!(serde_json::to_value(result).unwrap(), fractional_result);
     for code in fixture["errors"].as_array().unwrap() {
         let error: PixelGridError = serde_json::from_value(code.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(Err::<GridPreviewMetadata, _>(error)).unwrap(),
+            json!({"Err": code})
+        );
         assert_eq!(
             serde_json::to_value(Err::<PixelGridResult, _>(error)).unwrap(),
             json!({"Err": code})
@@ -486,6 +498,36 @@ fn grid_can_be_applied_to_a_saved_generation_source_without_using_a_provider() {
         record
     );
     projects.close();
+    let path = folder.join("assets/knight/source.generation.json");
+    let mut record: serde_json::Value = serde_json::from_slice(&record).unwrap();
+    record["generation"]["requestedSettings"]["grid"] = serde_json::json!("none");
+    fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+    let project = projects.open(&folder).unwrap();
+    let preview = editing::preview_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: source_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    assert!(preview.metadata.grid_detection_skipped);
+    assert_eq!(preview.metadata.settings.detected_grid, None);
+    assert_eq!(
+        image::load_from_memory(&preview.target_png)
+            .unwrap()
+            .width(),
+        32
+    );
+    projects.close();
     assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 3);
 }
 
@@ -538,6 +580,25 @@ fn hd_generation_source_is_not_grid_corrected() {
                 target_size: TargetSize {
                     width: 32,
                     height: 32,
+                },
+                manual_grid: None,
+                fit: GridFit::Pad,
+                palette_id: None,
+                alpha_threshold: None,
+            },
+        )
+        .err(),
+        Some(PixelGridError::HdUnsupported)
+    );
+    assert_eq!(
+        editing::preview_pixel_grid(
+            &projects,
+            ApplyPixelGridInput {
+                project_id: project.id,
+                result_id: source_id,
+                target_size: TargetSize {
+                    width: 32,
+                    height: 32
                 },
                 manual_grid: None,
                 fit: GridFit::Pad,
@@ -867,22 +928,50 @@ fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source(
         inspection.source.image_path,
         std::path::Path::new("assets/knight/source.png")
     );
-    let corrected = editing::apply_pixel_grid(
-        &projects,
-        ApplyPixelGridInput {
-            project_id: project.id,
-            result_id: selected_id,
-            target_size: TargetSize {
-                width: 32,
-                height: 32,
-            },
-            manual_grid: None,
-            fit: GridFit::Pad,
-            palette_id: None,
-            alpha_threshold: None,
+    let input = ApplyPixelGridInput {
+        project_id: project.id,
+        result_id: selected_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
         },
-    )
-    .unwrap();
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let preview = editing::preview_pixel_grid(&projects, input).unwrap();
+    assert_eq!(preview.metadata.source.sha256, inspection.source.sha256);
+    assert_eq!(preview.metadata.input_candidate.result_id, selected_id);
+    assert_eq!(preview.metadata.input_candidate.sha256, prepared_hash);
+    assert_eq!(preview.source_png, raw);
+    assert_eq!(
+        preview.metadata.settings.palette,
+        inspection.inherited_palette
+    );
+    assert_eq!(fs::read_dir(&assets).unwrap().count(), 3);
+    let preview_pixels = image::load_from_memory(&preview.target_png)
+        .unwrap()
+        .into_rgba8();
+    assert!(
+        preview_pixels
+            .pixels()
+            .all(|p| p[3] == 0 || p.0[..3] == [255, 0, 0])
+    );
+    // The preview is no longer eligible when the selected prepared Candidate
+    // disappears, even though its immutable original Source is still intact.
+    fs::remove_file(&prepared_path).unwrap();
+    assert_eq!(
+        editing::preview_pixel_grid(&projects, input).err(),
+        Some(PixelGridError::ArtifactUnavailable)
+    );
+    fs::write(&prepared_path, &prepared).unwrap();
+    let corrected = editing::apply_pixel_grid(&projects, input).unwrap();
+    assert_eq!(corrected.candidate.sha256, preview.metadata.target_sha256);
+    assert_eq!(
+        fs::read(folder.join(&corrected.candidate.image_path)).unwrap(),
+        preview.target_png
+    );
     assert_eq!(corrected.settings.input_result_id, selected_id);
     assert_eq!(corrected.settings.palette, inspection.inherited_palette);
     let saved: serde_json::Value =
@@ -897,7 +986,12 @@ fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source(
         record_bytes
     );
     assert_eq!(fs::read(assets.join("source.png")).unwrap(), raw);
+    let pending = editing::prepare_pixel_grid(&projects, input).unwrap();
     projects.close();
+    assert_eq!(
+        pending.preview().err(),
+        Some(PixelGridError::ProjectRequired)
+    );
     assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 2);
 }
 
@@ -935,4 +1029,256 @@ fn editing_source_preview_preserves_every_pixel_beyond_thumbnail_size() {
     let decoded = image::load_from_memory(&preview).unwrap().into_rgba8();
     assert_eq!(decoded.dimensions(), (320, 96));
     assert!(decoded == image);
+}
+
+#[test]
+fn softened_rectangle_without_repeated_cells_requires_grid_review() {
+    use gameartcraft_core::assets::ImportedSourceInput;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("rectangle.png");
+    // Two softened silhouette boundaries per axis are not a repeating grid.
+    let coverage = |coordinate| match coordinate {
+        12 | 44 => 128,
+        13..=43 => 255,
+        _ => 0,
+    };
+    RgbaImage::from_fn(64, 64, |x, y| {
+        Rgba([200, 90, 20, coverage(x).min(coverage(y))])
+    })
+    .save(&external)
+    .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Grid").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let inspection = editing::inspect_pixel_grid(
+        &projects,
+        ImportedSourceInput {
+            project_id: project.id,
+            result_id: source.result_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        inspection.detected_grid, None,
+        "two softened boundaries are not three distinct grid lines"
+    );
+}
+
+#[test]
+fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() {
+    use gameartcraft_core::{assets::ImportedSourceInput, editing::PixelGrid, jobs::Jobs};
+    use sha2::{Digest, Sha256};
+
+    // Verify the actual guide raster sent to the provider was the exact
+    // nearest-expanded logical guide, not merely a visual style reference.
+    let guide = include_bytes!("fixtures/real-grid/grid-guide-logical.png");
+    let sent = include_bytes!("fixtures/real-grid/grid-guide-input.png");
+    assert_eq!(
+        Sha256::digest(guide)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>(),
+        "85e030ddd41b5370279354287b6cd7e10a2319dd05415068959135aa1f7ce3f8"
+    );
+    assert_eq!(
+        Sha256::digest(sent)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>(),
+        "1ad3af8cc1c3ea626627c9122c6682e604dc1aa9f93a89829b442219e9201377"
+    );
+    let guide = image::load_from_memory(guide).unwrap().into_rgba8();
+    let sent = image::load_from_memory(sent).unwrap().into_rgba8();
+    assert_eq!(guide.dimensions(), (32, 32));
+    assert_eq!(sent.dimensions(), (1024, 1024));
+    assert_eq!(
+        sent,
+        image::imageops::resize(&guide, 1024, 1024, image::imageops::FilterType::Nearest)
+    );
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Grid calibration").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let samples = [
+        (
+            "clean-guided",
+            include_bytes!("fixtures/real-grid/clean-guided.png").as_slice(),
+            "7cadfe482313c35d255db5e630c0a686befb973230d1b51d1a01dc17bba9757d",
+            [39.25, 39.25, 37.0, 36.75],
+            true,
+        ),
+        (
+            "uncertain-draft",
+            include_bytes!("fixtures/real-grid/uncertain-draft.png").as_slice(),
+            "a1bb77e55c491b73350888f2b7628d79aba7ba67dfba5d119e88d6b7c8fb2ac7",
+            [36.0, 31.0, 16.0, 21.75],
+            false,
+        ),
+        (
+            "unguided-gem",
+            include_bytes!("fixtures/real-grid/unguided-gem.png").as_slice(),
+            "fc364ef997f03d28f06fadd33e108130b35ccd8101ebbbeff7057e5002067563",
+            [28.0, 28.0, 12.0, 22.0],
+            false,
+        ),
+        (
+            "character-a",
+            include_bytes!("fixtures/real-grid/character-a.png").as_slice(),
+            "e8d668ecd82ca312bb7d0665e0af0ef89ee1538dc738ada4e5acd1bd1dcd6565",
+            [43.0, 43.0, 0.0, 0.0],
+            false,
+        ),
+        (
+            "character-b",
+            include_bytes!("fixtures/real-grid/character-b.png").as_slice(),
+            "b3c6884e83df862520f33ad03573e52962371d976fbab05d5af49a946e364d84",
+            [41.0, 41.0, 0.0, 0.0],
+            false,
+        ),
+        (
+            "character-c",
+            include_bytes!("fixtures/real-grid/character-c.png").as_slice(),
+            "0845bb78338c9eaff7a4a57499dae84d4cdaa57c3ff321b3c30c9c6696d3d287",
+            [41.0, 41.0, 0.0, 0.0],
+            false,
+        ),
+    ];
+    assert!(jobs.list(&projects).unwrap().is_empty());
+    let mut preserved = Vec::new();
+    let mut legacy_record = None;
+    for (name, bytes, hash, [pitch_x, pitch_y, phase_x, phase_y], trusted) in samples {
+        let external = root.path().join(format!("{name}.png"));
+        fs::write(&external, bytes).unwrap();
+        let source = assets::import_png(
+            &projects,
+            ProjectAssetsInput {
+                project_id: project.id,
+            },
+            &external,
+        )
+        .unwrap();
+        assert_eq!(source.sha256, hash);
+        let input = ImportedSourceInput {
+            project_id: project.id,
+            result_id: source.result_id,
+        };
+        let (inspection, evidence) =
+            editing::inspect_pixel_grid_with_evidence(&projects, input).unwrap();
+        eprintln!("{name}: {evidence:?}");
+        assert_eq!(inspection.detected_grid.is_some(), trusted, "{name}");
+        if trusted {
+            assert_eq!(evidence.consistent_blocks, Some(true));
+            assert!(evidence.x.unwrap().confidence >= 0.5);
+            assert!(evidence.y.unwrap().confidence >= 0.5);
+            let grid = inspection.detected_grid.unwrap();
+            assert!((grid.pitch_x - pitch_x).abs() <= 0.75, "{name}: X pitch");
+            assert!((grid.pitch_y - pitch_y).abs() <= 0.75, "{name}: Y pitch");
+            assert!((grid.phase_x - phase_x).abs() <= 2.0, "{name}: X phase");
+            assert!((grid.phase_y - phase_y).abs() <= 2.0, "{name}: Y phase");
+        } else {
+            assert_eq!(evidence.consistent_blocks, None);
+            assert!(evidence.x.unwrap().confidence < 0.5);
+            assert!(evidence.y.unwrap().confidence < 0.5);
+        }
+        let apply = ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        };
+        let auto = editing::apply_pixel_grid(&projects, apply).unwrap();
+        let manual = editing::apply_pixel_grid(
+            &projects,
+            ApplyPixelGridInput {
+                manual_grid: Some(PixelGrid {
+                    pitch_x,
+                    pitch_y,
+                    phase_x,
+                    phase_y,
+                }),
+                ..apply
+            },
+        )
+        .unwrap();
+        for (mode, result) in [("auto", &auto), ("manual", &manual)] {
+            let path = folder.join(&result.candidate.image_path);
+            let decoded = image::open(&path).unwrap().into_rgba8();
+            assert_eq!(decoded.dimensions(), (32, 32));
+            assert!(decoded.pixels().any(|p| p[3] != 0));
+            assert_eq!(result.candidate.source_id, source.source_id);
+            assert_eq!(result.settings.detected_grid, inspection.detected_grid);
+            let record_path = folder.join(&result.candidate.record_path);
+            let record: serde_json::Value =
+                serde_json::from_slice(&fs::read(&record_path).unwrap()).unwrap();
+            assert_eq!(record["local"]["algorithmVersion"], "2");
+            // This clean grid produced the same automatic result under v1.
+            if name == "clean-guided" && mode == "auto" {
+                legacy_record = Some((record_path, record));
+            }
+            let expected = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/real-grid/calibration")
+                .join(format!("{name}-{mode}.png"));
+            assert_eq!(
+                decoded,
+                image::open(expected).unwrap().into_rgba8(),
+                "{name} {mode}"
+            );
+            preserved.push((path.clone(), fs::read(&path).unwrap()));
+            eprintln!("{name} {mode}: {}", result.candidate.sha256);
+            if let Some(out) = std::env::var_os("GAC_GRID_CALIBRATION_OUTPUT") {
+                fs::copy(
+                    &path,
+                    std::path::Path::new(&out).join(format!("{name}-{mode}.png")),
+                )
+                .unwrap();
+            }
+        }
+        assert_eq!(
+            manual.settings.manual_grid,
+            Some(PixelGrid {
+                pitch_x,
+                pitch_y,
+                phase_x,
+                phase_y
+            })
+        );
+        assert_ne!(auto.candidate.result_id, manual.candidate.result_id);
+        if !trusted {
+            assert_ne!(auto.candidate.sha256, manual.candidate.sha256);
+        }
+        let source_path = folder.join(&source.image_path);
+        assert_eq!(fs::read(&source_path).unwrap(), bytes);
+        preserved.push((source_path, bytes.to_vec()));
+        assert_eq!(fs::read(external).unwrap(), bytes);
+    }
+    for (path, bytes) in preserved {
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+    assert!(jobs.list(&projects).unwrap().is_empty());
+    projects.close();
+    // A persisted v1 result remains readable with its measured settings and
+    // original PNG; the updated detector must not invalidate old projects.
+    let (path, mut record) = legacy_record.unwrap();
+    record["local"]["algorithmVersion"] = serde_json::json!("1");
+    fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
+    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 18);
+    assert!(jobs.list(&projects).unwrap().is_empty());
 }

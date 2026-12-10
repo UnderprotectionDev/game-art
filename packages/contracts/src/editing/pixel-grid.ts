@@ -29,24 +29,26 @@ export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   paletteId: z.uuid().nullable(),
   alphaThreshold: thresholdSchema,
 });
+const sourceSchema = candidateSchema.omit({ resultId: true, recordPath: true });
 const inspectionSchema = z.strictObject({
-  source: candidateSchema.omit({ resultId: true, recordPath: true }),
+  source: sourceSchema,
   detectedGrid: pixelGridSchema.nullable(),
   inheritedPalette: paletteSchema.nullable(),
+});
+const recipeSchema = z.strictObject({
+  inputResultId: z.uuid(),
+  targetSize: targetSizeSchema,
+  manualGrid: pixelGridSchema.nullable(),
+  detectedGrid: pixelGridSchema.nullable(),
+  fit: fitSchema,
+  silhouetteCropped: z.boolean(),
+  palette: paletteSchema.nullable(),
+  alphaThreshold: thresholdSchema,
 });
 const resultSchema = z
   .strictObject({
     candidate: candidateSchema,
-    settings: z.strictObject({
-      inputResultId: z.uuid(),
-      targetSize: targetSizeSchema,
-      manualGrid: pixelGridSchema.nullable(),
-      detectedGrid: pixelGridSchema.nullable(),
-      fit: fitSchema,
-      silhouetteCropped: z.boolean(),
-      palette: paletteSchema.nullable(),
-      alphaThreshold: thresholdSchema,
-    }),
+    settings: recipeSchema,
   })
   .refine(
     ({ candidate, settings }) =>
@@ -54,6 +56,34 @@ const resultSchema = z
       candidate.height === settings.targetSize.height &&
       (!settings.silhouetteCropped || settings.fit === "crop")
   );
+
+const gridPreviewMetadataSchema = z.strictObject({
+  inputCandidate: candidateSchema,
+  source: sourceSchema,
+  settings: recipeSchema,
+  targetSha256: candidateSchema.shape.sha256,
+  hasTransparency: z.boolean(),
+  gridDetectionSkipped: z.boolean(),
+});
+const pngDataUrlSchema = z.string().startsWith("data:image/png;base64,");
+const previewIdentityMatches = ({
+  inputCandidate,
+  source,
+  settings,
+  gridDetectionSkipped,
+}: z.infer<typeof gridPreviewMetadataSchema>) =>
+  inputCandidate.resultId === settings.inputResultId &&
+  inputCandidate.sourceId === source.sourceId &&
+  (!gridDetectionSkipped ||
+    (settings.detectedGrid === null && settings.manualGrid === null)) &&
+  (!settings.silhouetteCropped || settings.fit === "crop");
+
+const gridPreviewSchema = gridPreviewMetadataSchema
+  .extend({
+    sourcePng: pngDataUrlSchema,
+    targetPng: pngDataUrlSchema,
+  })
+  .refine(previewIdentityMatches);
 
 export const pixelGridErrorSchema = z.enum([
   "PROJECT_REQUIRED",
@@ -88,6 +118,18 @@ export const pixelGridErrors = {
   },
 };
 const errorSchema = z.strictObject({ Err: pixelGridErrorSchema });
+export const gridPreviewMetadataResultSchema = z.union([
+  z.strictObject({
+    Ok: gridPreviewMetadataSchema.refine(previewIdentityMatches),
+  }),
+  errorSchema,
+]);
+export const gridPreviewResultSchema = z.union([
+  z.strictObject({ Ok: gridPreviewSchema }),
+  errorSchema,
+]);
+export type GridPreviewResult = z.infer<typeof gridPreviewResultSchema>;
+export type GridPreview = z.infer<typeof gridPreviewSchema>;
 export const pixelGridInspectionResultSchema = z.union([
   z.strictObject({ Ok: inspectionSchema }),
   errorSchema,
@@ -120,6 +162,10 @@ export const pixelGridContract = {
     .input(importedSourceInputSchema)
     .output(inspectionSchema),
   gridSourcePreview: preview,
+  previewPixelGrid: oc
+    .errors(pixelGridErrors)
+    .input(applyPixelGridInputSchema)
+    .output(gridPreviewSchema),
   applyPixelGrid: oc
     .errors(pixelGridErrors)
     .input(applyPixelGridInputSchema)

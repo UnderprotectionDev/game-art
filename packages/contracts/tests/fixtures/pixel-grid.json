@@ -62,5 +62,41 @@
     "pitchY": 1.5,
     "phaseX": 0.25,
     "phaseY": 0.75
+  },
+  "previewMetadata": {
+    "inputCandidate": {
+      "sourceId": "22222222-2222-4222-8222-222222222222",
+      "imagePath": "assets/33333333-3333-4333-8333-333333333333/source.png",
+      "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+      "width": 2,
+      "height": 2,
+      "hasAlpha": true,
+      "resultId": "33333333-3333-4333-8333-333333333333",
+      "recordPath": "assets/33333333-3333-4333-8333-333333333333/source.generation.json"
+    },
+    "source": {
+      "sourceId": "22222222-2222-4222-8222-222222222222",
+      "imagePath": "assets/33333333-3333-4333-8333-333333333333/source.png",
+      "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+      "width": 2,
+      "height": 2,
+      "hasAlpha": true
+    },
+    "settings": {
+      "inputResultId": "33333333-3333-4333-8333-333333333333",
+      "targetSize": {
+        "width": 32,
+        "height": 32
+      },
+      "manualGrid": null,
+      "detectedGrid": null,
+      "fit": "pad",
+      "silhouetteCropped": false,
+      "palette": null,
+      "alphaThreshold": null
+    },
+    "targetSha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+    "hasTransparency": true,
+    "gridDetectionSkipped": false
   }
 }

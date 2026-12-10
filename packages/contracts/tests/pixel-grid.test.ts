@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyPixelGridInputSchema,
+  gridPreviewMetadataResultSchema,
+  gridPreviewResultSchema,
   pixelGridResultSchema,
   pixelGridInspectionResultSchema,
   pixelGridListResultSchema,
@@ -9,6 +11,48 @@ import {
 import examples from "./fixtures/pixel-grid.json";
 
 describe("local pixel grid contract", () => {
+  it("distinguishes an unsaved preview from its input Candidate and Source", () => {
+    const metadata = examples.previewMetadata;
+    expect(
+      gridPreviewMetadataResultSchema.parse({ Ok: metadata })
+    ).toStrictEqual({ Ok: metadata });
+    const preview = {
+      ...metadata,
+      sourcePng: "data:image/png;base64,source",
+      targetPng: "data:image/png;base64,target",
+    };
+    expect(gridPreviewResultSchema.parse({ Ok: preview })).toStrictEqual({
+      Ok: preview,
+    });
+    expect(
+      gridPreviewResultSchema.safeParse({
+        Ok: {
+          ...preview,
+          settings: {
+            ...preview.settings,
+            inputResultId: examples.result.candidate.resultId,
+          },
+        },
+      }).success
+    ).toBeFalsy();
+    expect(
+      gridPreviewResultSchema.safeParse({
+        Ok: {
+          ...preview,
+          source: {
+            ...preview.source,
+            sourceId: examples.result.candidate.resultId,
+          },
+        },
+      }).success
+    ).toBeFalsy();
+    for (const code of examples.errors) {
+      expect(gridPreviewResultSchema.parse({ Err: code })).toStrictEqual({
+        Err: code,
+      });
+    }
+  });
+
   it("accepts the shared Rust request, inspection, result and errors", () => {
     expect(applyPixelGridInputSchema.parse(examples.input)).toStrictEqual(
       examples.input

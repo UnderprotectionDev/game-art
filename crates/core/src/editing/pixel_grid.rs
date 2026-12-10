@@ -2,7 +2,7 @@
 //! conservative proposal; its real-candidate calibration belongs to 12.03.
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
-    generation::TargetSize,
+    generation::{Grid, TargetSize},
     projects::{OwnedProject, Projects},
     storage::project_files,
     styles::{Palette, palette_for_project, validate_palette},
@@ -253,6 +253,16 @@ fn ensure_open(token: &CancellationToken) -> Result<(), PixelGridError> {
     }
 }
 
+struct LoadedGridSource {
+    candidate: Candidate,
+    source: GridSource,
+    image: Rgba16Image,
+    sixteen_bit: bool,
+    inherited_palette: Option<Palette>,
+    source_png: Vec<u8>,
+    mode: Grid,
+}
+
 pub struct GridSourceOperation {
     project: Arc<OwnedProject>,
     input: ImportedSourceInput,
@@ -269,18 +279,18 @@ pub fn prepare_grid_source(
 }
 
 impl GridSourceOperation {
-    fn load(
-        &self,
-    ) -> Result<(Candidate, GridSource, Rgba16Image, bool, Option<Palette>), PixelGridError> {
+    fn load(&self) -> Result<LoadedGridSource, PixelGridError> {
         ensure_open(&self.project.cancellation)?;
-        if project_files::grid_source_is_hd(&self.project.project.folder, self.input.result_id)
-            .map_err(|_| PixelGridError::ArtifactUnavailable)?
-        {
-            return Err(PixelGridError::HdUnsupported);
-        }
-        let (candidate, source, bytes, palette) =
-            project_files::grid_source_bytes(&self.project.project.folder, self.input.result_id)
-                .map_err(|_| PixelGridError::ArtifactUnavailable)?;
+        let mode =
+            project_files::grid_source_mode(&self.project.project.folder, self.input.result_id)
+                .map_err(|_| PixelGridError::ArtifactUnavailable)?
+                .ok_or(PixelGridError::HdUnsupported)?;
+        let (candidate, source, bytes, palette) = project_files::grid_source_bytes(
+            &self.project.project.folder,
+            self.input.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| PixelGridError::ArtifactUnavailable)?;
         let decoder = project_files::bounded_png_decoder(&bytes)
             .map_err(|_| PixelGridError::ArtifactUnavailable)?;
         let (width, height) = decoder.dimensions();
@@ -292,7 +302,15 @@ impl GridSourceOperation {
         let image = DynamicImage::from_decoder(decoder)
             .map_err(|_| PixelGridError::ArtifactUnavailable)?
             .into_rgba16();
-        Ok((candidate, source, image, sixteen_bit, palette))
+        Ok(LoadedGridSource {
+            candidate,
+            source,
+            image,
+            sixteen_bit,
+            inherited_palette: palette,
+            source_png: bytes,
+            mode,
+        })
     }
 
     pub fn inspect(self) -> Result<GridInspection, PixelGridError> {
@@ -304,7 +322,12 @@ impl GridSourceOperation {
         self,
     ) -> Result<(GridInspection, GridDetectionEvidence), PixelGridError> {
         let result = (|| {
-            let (_, source, image, _, inherited_palette) = self.load()?;
+            let LoadedGridSource {
+                source,
+                image,
+                inherited_palette,
+                ..
+            } = self.load()?;
             let evidence = detect(&image, &self.project.cancellation)?;
             let inspection = GridInspection {
                 source,
@@ -318,7 +341,9 @@ impl GridSourceOperation {
 
     pub fn preview(self) -> Result<Vec<u8>, PixelGridError> {
         let result = (|| {
-            let (_, _, image, sixteen_bit, _) = self.load()?;
+            let LoadedGridSource {
+                image, sixteen_bit, ..
+            } = self.load()?;
             ensure_open(&self.project.cancellation)?;
             project_files::encode_editor_image(dynamic(image, sixteen_bit))
                 .map_err(|_| PixelGridError::ArtifactUnavailable)
@@ -341,6 +366,24 @@ pub fn inspect_pixel_grid_with_evidence(
     input: ImportedSourceInput,
 ) -> Result<(GridInspection, GridDetectionEvidence), PixelGridError> {
     prepare_grid_source(projects, input)?.inspect_with_evidence()
+}
+
+/// Transient preparation, not a new saved Candidate or an approval.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GridPreviewMetadata {
+    pub input_candidate: Candidate,
+    pub source: GridSource,
+    pub settings: PixelGridRecipe,
+    pub target_sha256: String,
+    pub has_transparency: bool,
+    pub grid_detection_skipped: bool,
+}
+
+pub struct GridPreview {
+    pub metadata: GridPreviewMetadata,
+    pub source_png: Vec<u8>,
+    pub target_png: Vec<u8>,
 }
 
 pub struct PixelGridOperation {
@@ -369,6 +412,13 @@ pub fn apply_pixel_grid(
     prepare_pixel_grid(projects, input)?.run()
 }
 
+pub fn preview_pixel_grid(
+    projects: &Projects,
+    input: ApplyPixelGridInput,
+) -> Result<GridPreview, PixelGridError> {
+    prepare_pixel_grid(projects, input)?.preview()
+}
+
 impl PixelGridOperation {
     pub fn run(self) -> Result<PixelGridResult, PixelGridError> {
         let result = self.apply();
@@ -384,11 +434,52 @@ impl PixelGridOperation {
     }
 
     fn apply(&self) -> Result<PixelGridResult, PixelGridError> {
+        let preview = self.prepare(false)?;
+        let GridPreviewMetadata {
+            input_candidate,
+            source,
+            settings,
+            ..
+        } = preview.metadata;
+        ensure_open(&self.source.project.cancellation)?;
+        let candidate = project_files::publish_grid_result(
+            &self.source.project.project.folder,
+            &input_candidate,
+            &source,
+            &preview.target_png,
+            settings.to_record(),
+            settings.target_size,
+        )
+        .map_err(|_| PixelGridError::WriteFailed)?;
+        Ok(PixelGridResult {
+            candidate,
+            settings,
+        })
+    }
+
+    pub fn preview(self) -> Result<GridPreview, PixelGridError> {
+        self.prepare(true).inspect_err(|error| {
+            tracing::warn!(
+                project_id = %self.input.project_id, input_result_id = %self.input.result_id,
+                ?error, "Pixel grid preview failed"
+            )
+        })
+    }
+
+    fn prepare(&self, respect_generation_intent: bool) -> Result<GridPreview, PixelGridError> {
         let input = self.input;
         if !valid_target(input.target_size) {
             return Err(PixelGridError::InvalidGrid);
         }
-        let (candidate, source, image, sixteen_bit, inherited_palette) = self.source.load()?;
+        let LoadedGridSource {
+            candidate,
+            source,
+            image,
+            sixteen_bit,
+            inherited_palette,
+            source_png,
+            mode,
+        } = self.source.load()?;
         if input
             .manual_grid
             .is_some_and(|grid| !grid.valid(source.width, source.height))
@@ -396,7 +487,13 @@ impl PixelGridOperation {
             return Err(PixelGridError::InvalidGrid);
         }
         let token = &self.source.project.cancellation;
-        let detected_grid = detect(&image, token)?.trusted_grid();
+        let grid_detection_skipped =
+            respect_generation_intent && mode == Grid::None && input.manual_grid.is_none();
+        let detected_grid = if grid_detection_skipped {
+            None
+        } else {
+            detect(&image, token)?.trusted_grid()
+        };
         let grid = input.manual_grid.or(detected_grid);
         let sampled = grid
             .map(|grid| sample_cells(&image, grid, token))
@@ -426,6 +523,11 @@ impl PixelGridOperation {
             output = super::constrain_colors(output, palette, token)
                 .map_err(|_| PixelGridError::WriteFailed)?;
         }
+        let has_transparency = match &output {
+            DynamicImage::ImageRgba8(image) => image.pixels().any(|pixel| pixel[3] < u8::MAX),
+            DynamicImage::ImageRgba16(image) => image.pixels().any(|pixel| pixel[3] < u16::MAX),
+            _ => false,
+        };
         let bytes = super::encode_verified_png(&output).map_err(|_| PixelGridError::WriteFailed)?;
         ensure_open(token)?;
         let settings = PixelGridRecipe {
@@ -438,18 +540,17 @@ impl PixelGridOperation {
             palette,
             alpha_threshold: input.alpha_threshold,
         };
-        let candidate = project_files::publish_grid_result(
-            &self.source.project.project.folder,
-            &candidate,
-            &source,
-            &bytes,
-            settings.to_record(),
-            input.target_size,
-        )
-        .map_err(|_| PixelGridError::WriteFailed)?;
-        Ok(PixelGridResult {
-            candidate,
-            settings,
+        Ok(GridPreview {
+            metadata: GridPreviewMetadata {
+                input_candidate: candidate,
+                source,
+                settings,
+                target_sha256: project_files::png_hash(&bytes),
+                has_transparency,
+                grid_detection_skipped,
+            },
+            source_png,
+            target_png: bytes,
         })
     }
 }

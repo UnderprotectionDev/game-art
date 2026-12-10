@@ -257,7 +257,9 @@ fn grid_preparation_optionally_applies_saved_palette_and_alpha_threshold() {
 
 #[test]
 fn roundtrips_shared_pixel_grid_contract() {
-    use gameartcraft_core::editing::{GridInspection, PixelGridError, PixelGridResult};
+    use gameartcraft_core::editing::{
+        GridInspection, GridPreviewMetadata, PixelGridError, PixelGridResult,
+    };
     use serde_json::json;
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../packages/contracts/tests/fixtures/pixel-grid.json"
@@ -279,6 +281,12 @@ fn roundtrips_shared_pixel_grid_contract() {
         serde_json::to_value(Ok::<_, PixelGridError>(vec![result])).unwrap(),
         json!({"Ok": [fixture["result"]]})
     );
+    let preview: GridPreviewMetadata =
+        serde_json::from_value(fixture["previewMetadata"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(Ok::<_, PixelGridError>(preview)).unwrap(),
+        json!({"Ok": fixture["previewMetadata"]})
+    );
     let mut fractional_input = fixture["input"].clone();
     fractional_input["manualGrid"] = fixture["fractionalGrid"].clone();
     let input: ApplyPixelGridInput = serde_json::from_value(fractional_input.clone()).unwrap();
@@ -297,6 +305,10 @@ fn roundtrips_shared_pixel_grid_contract() {
     assert_eq!(serde_json::to_value(result).unwrap(), fractional_result);
     for code in fixture["errors"].as_array().unwrap() {
         let error: PixelGridError = serde_json::from_value(code.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(Err::<GridPreviewMetadata, _>(error)).unwrap(),
+            json!({"Err": code})
+        );
         assert_eq!(
             serde_json::to_value(Err::<PixelGridResult, _>(error)).unwrap(),
             json!({"Err": code})
@@ -486,6 +498,36 @@ fn grid_can_be_applied_to_a_saved_generation_source_without_using_a_provider() {
         record
     );
     projects.close();
+    let path = folder.join("assets/knight/source.generation.json");
+    let mut record: serde_json::Value = serde_json::from_slice(&record).unwrap();
+    record["generation"]["requestedSettings"]["grid"] = serde_json::json!("none");
+    fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+    let project = projects.open(&folder).unwrap();
+    let preview = editing::preview_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: source_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    assert!(preview.metadata.grid_detection_skipped);
+    assert_eq!(preview.metadata.settings.detected_grid, None);
+    assert_eq!(
+        image::load_from_memory(&preview.target_png)
+            .unwrap()
+            .width(),
+        32
+    );
+    projects.close();
     assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 3);
 }
 
@@ -538,6 +580,25 @@ fn hd_generation_source_is_not_grid_corrected() {
                 target_size: TargetSize {
                     width: 32,
                     height: 32,
+                },
+                manual_grid: None,
+                fit: GridFit::Pad,
+                palette_id: None,
+                alpha_threshold: None,
+            },
+        )
+        .err(),
+        Some(PixelGridError::HdUnsupported)
+    );
+    assert_eq!(
+        editing::preview_pixel_grid(
+            &projects,
+            ApplyPixelGridInput {
+                project_id: project.id,
+                result_id: source_id,
+                target_size: TargetSize {
+                    width: 32,
+                    height: 32
                 },
                 manual_grid: None,
                 fit: GridFit::Pad,
@@ -867,22 +928,50 @@ fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source(
         inspection.source.image_path,
         std::path::Path::new("assets/knight/source.png")
     );
-    let corrected = editing::apply_pixel_grid(
-        &projects,
-        ApplyPixelGridInput {
-            project_id: project.id,
-            result_id: selected_id,
-            target_size: TargetSize {
-                width: 32,
-                height: 32,
-            },
-            manual_grid: None,
-            fit: GridFit::Pad,
-            palette_id: None,
-            alpha_threshold: None,
+    let input = ApplyPixelGridInput {
+        project_id: project.id,
+        result_id: selected_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
         },
-    )
-    .unwrap();
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let preview = editing::preview_pixel_grid(&projects, input).unwrap();
+    assert_eq!(preview.metadata.source.sha256, inspection.source.sha256);
+    assert_eq!(preview.metadata.input_candidate.result_id, selected_id);
+    assert_eq!(preview.metadata.input_candidate.sha256, prepared_hash);
+    assert_eq!(preview.source_png, raw);
+    assert_eq!(
+        preview.metadata.settings.palette,
+        inspection.inherited_palette
+    );
+    assert_eq!(fs::read_dir(&assets).unwrap().count(), 3);
+    let preview_pixels = image::load_from_memory(&preview.target_png)
+        .unwrap()
+        .into_rgba8();
+    assert!(
+        preview_pixels
+            .pixels()
+            .all(|p| p[3] == 0 || p.0[..3] == [255, 0, 0])
+    );
+    // The preview is no longer eligible when the selected prepared Candidate
+    // disappears, even though its immutable original Source is still intact.
+    fs::remove_file(&prepared_path).unwrap();
+    assert_eq!(
+        editing::preview_pixel_grid(&projects, input).err(),
+        Some(PixelGridError::ArtifactUnavailable)
+    );
+    fs::write(&prepared_path, &prepared).unwrap();
+    let corrected = editing::apply_pixel_grid(&projects, input).unwrap();
+    assert_eq!(corrected.candidate.sha256, preview.metadata.target_sha256);
+    assert_eq!(
+        fs::read(folder.join(&corrected.candidate.image_path)).unwrap(),
+        preview.target_png
+    );
     assert_eq!(corrected.settings.input_result_id, selected_id);
     assert_eq!(corrected.settings.palette, inspection.inherited_palette);
     let saved: serde_json::Value =

@@ -133,6 +133,10 @@ const handler = new RPCHandler(
     {
       inspectPixelGrid: async (input) => await core.inspectPixelGrid(input),
       gridSourcePreview: async (input) => await core.gridSourcePreview(input),
+      previewPixelGrid: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewPixelGrid(input),
       applyPixelGrid: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

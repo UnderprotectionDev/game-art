@@ -26,6 +26,8 @@ export function ImageViewer({
   gridStore,
   detectedGrid = null,
   initialZoom = "fit",
+  fixedZoom = false,
+  onStatusChange,
 }: {
   width: number;
   height: number;
@@ -36,6 +38,8 @@ export function ImageViewer({
   gridStore?: Store<GridSettings>;
   detectedGrid?: PixelGrid | null;
   initialZoom?: Zoom;
+  fixedZoom?: boolean;
+  onStatusChange?: (status: ViewSettings["status"]) => void;
 }) {
   const view = useCreateStore<ViewSettings>({
     zoom: initialZoom,
@@ -53,10 +57,13 @@ export function ImageViewer({
         canvas,
         view,
         { width, height, src },
-        gridStore === undefined ? undefined : { store: gridStore, detectedGrid }
+        gridStore === undefined
+          ? undefined
+          : { store: gridStore, detectedGrid },
+        onStatusChange
       );
     },
-    [view, width, height, src, gridStore, detectedGrid]
+    [view, width, height, src, gridStore, detectedGrid, onStatusChange]
   );
   return (
     <fieldset className="min-w-0 space-y-2">
@@ -72,23 +79,25 @@ export function ImageViewer({
           Image preview unavailable or dimensions do not match the saved image.
         </p>
       )}
-      <div className="flex flex-wrap gap-1">
-        {zoomLevels.map(([value, name]) => (
-          <Button
-            key={value}
-            type="button"
-            size="sm"
-            variant="secondary"
-            aria-pressed={zoom === value}
-            disabled={status !== "ready"}
-            onClick={() => {
-              view.setState((previous) => ({ ...previous, zoom: value }));
-            }}
-          >
-            {name}
-          </Button>
-        ))}
-      </div>
+      {!fixedZoom && (
+        <div className="flex flex-wrap gap-1">
+          {zoomLevels.map(([value, name]) => (
+            <Button
+              key={value}
+              type="button"
+              size="sm"
+              variant="secondary"
+              aria-pressed={zoom === value}
+              disabled={status !== "ready"}
+              onClick={() => {
+                view.setState((previous) => ({ ...previous, zoom: value }));
+              }}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+      )}
       <section
         aria-label={`${label} viewport — ${identity}`}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Oversized images must remain keyboard-scrollable without shrinking.

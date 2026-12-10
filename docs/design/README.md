@@ -54,11 +54,11 @@ Ortak Design System, `pages/design-system.md` altında; MVP 1 ekran dokümanlar�
 | 5 | [04 · Generation Composer](pages/1-mvp/04-generation-composer.md) | Metin, referans, AI prompt edit — tek form ailesi | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5TZVQKM8YWNMKX2R8HFG5/p-1-0) |
 | 5 | [05 · Jobs & Candidate Review](pages/1-mvp/05-jobs-and-candidate-review.md) | Kuyruk, slot/attempt detayları, hedef ölçüde karşılaştırma | 4 | 19 | [Paper](https://app.paper.design/file/01M8Y5V35GSYN0E6VNV1BXF9Y8/p-1-0) |
 | 6 | [06 · Image Editor](pages/1-mvp/06-image-editor.md) | Yerel grid, alfa, renk, silgi, boyut, ortak görsel inceleme | 6 | 24 | [Paper](https://app.paper.design/file/01M8Y5V6ZZVMYE6ACWXEMP2DC3/p-1-0) |
-| 6 | [07 · Approval](pages/1-mvp/07-approval.md) | Yeni Asset, düzeltme Revision'ı, bağımsız Variant | 4 | 7 | [Paper](https://app.paper.design/file/01M8Y5VACTD7AVHCTCXFZ9BQJK/p-1-0) |
+| 6 | [07 · Approval](pages/1-mvp/07-approval.md) | Yeni Asset, düzeltme Revision'ı, bağımsız Variant, onay durumları | 4 | 13 | [Paper](https://app.paper.design/file/01M8Y5VACTD7AVHCTCXFZ9BQJK/p-1-0) |
 | 7 | [08 · Library & Asset Detail](pages/1-mvp/08-library-and-asset-detail.md) | Galeri, arama, kayıt ve soy ilişkisi | 3 | 13 | [Paper](https://app.paper.design/file/01M8Y5VE3YSGDE3N74K13SJ61S/p-1-0) |
 | 8 | [09 · PNG Export](pages/1-mvp/09-png-export.md) | Revizyona bağlı PNG teslimi, doğrulama, yeniden açma | 3 | 11 | [Paper](https://app.paper.design/file/01M8Y5VHNK06DWCS39CFMQ3N56/p-1-0) |
 
-Toplam **39 ekran grubu, 133 önerilen artboard** (DS hariç; 1 koşullu yerel kayıt artboard’u dahil). Bu sayı Paper kararlarıyla değişebilir; ürün kapsamı değişmez.
+Toplam **39 ekran grubu, 139 önerilen artboard** (DS ve satır başlıkları hariç; 1 koşullu yerel kayıt artboard’u dahil). Bu sayı Paper kararlarıyla değişebilir; ürün kapsamı değişmez.
 
 Önce DS ve 00/10; sonra uçtan uca pixel art akışı (01 → 04 → 05 → 07 → 06 → 07 → 08 → 09). 02 ve 03 akışa bağlanır. HD ve offline varyantları aynı yüzeylerden geçirilir; son turda hata/kurtarma ve dar pencere artboard'ları tamamlanır. Her ekran grubunun checklist'i çizim kapsamını, İlgili ticket’lar bölümü ise ürün davranışının kaynaklarını gösterir.
 

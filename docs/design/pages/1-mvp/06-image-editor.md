@@ -13,14 +13,18 @@ Grid, ölçek, gerçek boyut, arka plan, alfa eşiği, palet, renk varyantı, si
 | 06.5 · Palette & color | Palette Lock, remap, renk eşleme, bağımsız varyant |
 | 06.6 · Manual cleanup | Silgi, Undo, yerel aday durumları |
 
+**Paper çizim durumu (10 Aralık 2026):** [06 · Image Editor](https://app.paper.design/file/01M8Y5V6ZZVMYE6ACWXEMP2DC3/p-1-0) üzerinde 24/24 artboard (6 grup) çizildi ve 1440 px görsel kontrolü yapıldı. Design System ile 275 token adı/değeri eşleşiyor. Aşağıdaki checklist çizim kapsamını gösterir; ürün davranışı onayı veya uygulama kabulü değildir. Geçersiz değer, hesaplanan/eski önizleme, kayıt hatası ve kaydedilmemiş taslakla çıkış [10.2–10.3](10-shared-dialogs-and-states.md#102--form-preview--persistence) içindeki ortak durum instance’larıdır; 06'da tekrar çizilmez. Dar pencere kabuğu 00.2'nin sorumluluğundadır. Fiziksel 1:1, etkileşim/klavye ve gerçek işlem doğrulaması ilgili ticket'larda kalır.
+
+06.5 Palette audit/remap örneği, aynı Source'tan türeyen ayrı kurgusal C-107 girdisini kullanır: 11 opak renk, Ember 16 dışında 1 renk (18 piksel); remap önizlemesinde 10 opak renk, palet dışında 0. C-101'in korunmuş sonucunu değiştirdiği varsayılmaz.
+
 ## 06.1 · Ortak görsel inceleme
 
 **Artboard’lar**
 
-- [ ] `06.1 · Editor · Candidate prepared 32x32 and original · 1440`
-- [ ] `06.1 · Editor · Revision read-only · 1440`
-- [ ] `06.1 · Viewer · Actual size 1:1 and enlarged · 1440`
-- [ ] `06.1 · Viewer · Reopened export actual 64x64 · 1440`
+- [x] `06.1 · Inspect · Candidate prepared 32x32 and original · 1440`
+- [x] `06.1 · Editor · Revision read-only · 1440`
+- [x] `06.1 · Viewer · Actual size 1:1 and enlarged · 1440`
+- [x] `06.1 · Viewer · Reopened export actual 64x64 · 1440`
 
 ### İçerik ve eylemler
 
@@ -47,10 +51,10 @@ Canvas merkezde; öneri Original / Result toggle veya yan yana görünüm, 1:1, 
 
 **Artboard’lar**
 
-- [ ] `06.2 · Grid · Automatic prepared result · 1440`
-- [ ] `06.2 · Grid · Uncertain X Y pitch phase · 1440`
-- [ ] `06.2 · Grid · Pad versus explicit crop · 1440`
-- [ ] `06.2 · Scale · Integer 32 to 64 · 1440`
+- [x] `06.2 · Grid · Automatic prepared result · 1440`
+- [x] `06.2 · Grid · Uncertain pitch preview · 1440`
+- [x] `06.2 · Grid · Pad versus explicit crop · 1440`
+- [x] `06.2 · Scale · Integer 32 to 64 · 1440`
 
 ### İçerik ve eylemler
 
@@ -68,9 +72,9 @@ Scale paneli: başlangıç sonucu (ör. 32×32), tam sayı çarpanı 2, hedef 64
 
 **Artboard’lar**
 
-- [ ] `06.3 · HD editor · Source size target · 1440`
-- [ ] `06.3 · HD resize · Contain 2048x2048 · 1440`
-- [ ] `06.3 · HD resize · Cover 3840x2160 · 1440`
+- [x] `06.3 · HD editor · Source size target · 1440`
+- [x] `06.3 · HD size · Contain 2048 preview · 1440`
+- [x] `06.3 · HD resize · Cover 3840x2160 · 1440`
 
 ### İçerik ve eylemler
 
@@ -86,11 +90,11 @@ HD aynı canvas, Source/Target/Actual, zoom ve onay. Kaynak ölçüsünü hedef 
 
 **Artboard’lar**
 
-- [ ] `06.4 · Background · Opaque source chroma key · 1440`
-- [ ] `06.4 · Alpha · Native alpha inspection · 1440`
-- [ ] `06.4 · Alpha · Threshold loses sword tip · 1440`
-- [ ] `06.4 · Alpha · Threshold lowered restores tip · 1440`
-- [ ] `06.4 · Background · Ambiguous separated content · 1440`
+- [x] `06.4 · Background · Opaque source chroma key · 1440`
+- [x] `06.4 · Alpha · Native alpha inspection · 1440`
+- [x] `06.4 · Alpha · Cutoff clears 5 px · 1440`
+- [x] `06.4 · Alpha · Threshold lowered restores tip · 1440`
+- [x] `06.4 · Background · Ambiguous separated content · 1440`
 
 ### İçerik ve eylemler
 
@@ -108,11 +112,11 @@ Alpha Threshold slider + sayı önerisi; eşik öncesi korunmuş görsel işaret
 
 **Artboard’lar**
 
-- [ ] `06.5 · Palette · Lock enabled and palette check · 1440`
-- [ ] `06.5 · Palette · Remap before and after · 1440`
-- [ ] `06.5 · Variant · Red potion three color mapping · 1440`
-- [ ] `06.5 · Variant · Cork affected adjust mapping · 1440`
-- [ ] `06.5 · Variant · Optional material and seed · 1440`
+- [x] `06.5 · Palette · Lock enabled and palette check · 1440`
+- [x] `06.5 · Palette · Remap before and after · 1440`
+- [x] `06.5 · Variant · Red potion three color mapping · 1440`
+- [x] `06.5 · Variant · Top region affected · 1440`
+- [x] `06.5 · Variant · Optional material and seed · 1440`
 
 ### İçerik ve eylemler
 
@@ -144,9 +148,9 @@ Alpha Threshold slider + sayı önerisi; eşik öncesi korunmuş görsel işaret
 
 **Artboard’lar**
 
-- [ ] `06.6 · Cleanup · Erasing edge pixels · 1440`
-- [ ] `06.6 · Cleanup · Undo stroke · 1440`
-- [ ] `06.6 · Editor · Offline all local tools · 1440`
+- [x] `06.6 · Eraser · Draft with 3 strokes · 1440`
+- [x] `06.6 · Cleanup · Undo stroke · 1440`
+- [x] `06.6 · Editor · Offline all local tools · 1440`
 
 ### İçerik ve eylemler
 

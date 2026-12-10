@@ -1198,7 +1198,7 @@ fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
 #[test]
 fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() {
     use gameartcraft_core::{
-        editing::{self, ApplyPixelGridInput, GridFit},
+        editing::{self, ApplyPixelGridInput, GridFit, PixelGrid},
         generation::TargetSize,
     };
     struct FourCandidates {
@@ -1294,6 +1294,8 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
         thread::sleep(Duration::from_millis(20));
     };
     let mut previews = Vec::new();
+    let mut inputs = Vec::new();
+    let mut originals = Vec::new();
     for slot in &job.slots {
         let candidate = slot.attempts[0].candidate.as_ref().unwrap();
         let original = std::fs::read(folder.join(&candidate.image_path)).unwrap();
@@ -1328,6 +1330,8 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
             .into_rgba8();
         assert_eq!(target.dimensions(), (32, 32));
         previews.push((target, preview.metadata.settings.detected_grid));
+        inputs.push(input);
+        originals.push(original.clone());
         assert_eq!(
             std::fs::read(folder.join(&candidate.image_path)).unwrap(),
             original
@@ -1339,6 +1343,61 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
     assert!(previews[1].1.is_some());
     assert!(previews[2].1.is_none());
     assert!(previews[3].1.is_some());
+    let manual = PixelGrid {
+        pitch_x: 19.0,
+        pitch_y: 20.0,
+        phase_x: 0.5,
+        phase_y: 9.5,
+    };
+    let adjusted = editing::preview_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            manual_grid: Some(manual),
+            ..inputs[2]
+        },
+    )
+    .unwrap();
+    assert_eq!(adjusted.metadata.settings.manual_grid, Some(manual));
+    assert!(adjusted.metadata.settings.detected_grid.is_none());
+    assert_eq!(
+        adjusted.metadata.input_candidate.result_id,
+        inputs[2].result_id
+    );
+    let adjusted_target = image::load_from_memory(&adjusted.target_png)
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(adjusted_target.dimensions(), (32, 32));
+    assert_ne!(adjusted_target, previews[2].0);
+    assert_eq!(
+        image::load_from_memory(&adjusted.source_png)
+            .unwrap()
+            .into_rgba8(),
+        image::load_from_memory(&originals[2]).unwrap().into_rgba8()
+    );
+    for (index, input) in inputs.iter().enumerate() {
+        let other = editing::preview_pixel_grid(&projects, *input).unwrap();
+        assert_eq!(
+            image::load_from_memory(&other.target_png)
+                .unwrap()
+                .into_rgba8(),
+            previews[index].0
+        );
+        assert_eq!(
+            std::fs::read(folder.join(&other.metadata.input_candidate.image_path)).unwrap(),
+            originals[index]
+        );
+    }
+    let repeated = editing::preview_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            manual_grid: Some(manual),
+            ..inputs[2]
+        },
+    )
+    .unwrap();
+    assert_eq!(adjusted.metadata, repeated.metadata);
+    assert_eq!(adjusted.target_png, repeated.target_png);
+
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 4);
     assert_eq!(jobs.list(&projects).unwrap(), vec![job]);
     assert_eq!(std::fs::read_dir(folder.join("assets")).unwrap().count(), 4);

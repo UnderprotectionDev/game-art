@@ -24,6 +24,7 @@ import { GenerationCapabilities } from "../../generation/ui/components/generatio
 import { GenerateForm } from "../../generation/ui/forms/generate-form";
 import { generationAvailability } from "../../generation/ui/generation-availability";
 import { CandidateComparison } from "./candidate-comparison";
+import type { PreparedSelection } from "./candidate-comparison";
 import { RetrySlotAction } from "./retry-slot";
 import { UsageLimitNotice } from "./usage-limit-notice";
 
@@ -33,7 +34,12 @@ type JobsQueryUtils = CoreQueryUtils["jobs"];
 type ReviewEditing = Pick<CoreQueryUtils["editing"], "previewPixelGrid">;
 type RenderCandidateTools = (
   candidate: Candidate,
-  target: ApplyPixelGridInput["targetSize"] | undefined
+  target: ApplyPixelGridInput["targetSize"] | undefined,
+  selection?: PreparedSelection & {
+    jobId: string;
+    slotId: string;
+    attemptId: string;
+  }
 ) => ReactNode;
 const labels: Record<Slot["status"], string> = {
   waiting: "Waiting",
@@ -296,6 +302,12 @@ function JobDetail({
                     <CandidateComparison
                       key={`${recorded.candidate.resultId}:${recorded.candidate.sha256}`}
                       editing={editing}
+                      context={JSON.stringify([
+                        projectId,
+                        job.id,
+                        slot.id,
+                        recorded.id,
+                      ])}
                       candidate={recorded.candidate}
                       request={{
                         projectId,
@@ -307,6 +319,19 @@ function JobDetail({
                         alphaThreshold: null,
                       }}
                       selected={selected}
+                      renderSelected={(selection): ReactNode =>
+                        recorded.terminal &&
+                        renderCandidateTools?.(
+                          selection.preview.inputCandidate,
+                          selection.request.targetSize,
+                          {
+                            ...selection,
+                            jobId: job.id,
+                            slotId: slot.id,
+                            attemptId: recorded.id,
+                          }
+                        )
+                      }
                       onSelect={(identity) => {
                         review.setState((state) => ({
                           ...state,

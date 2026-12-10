@@ -3,6 +3,7 @@ import path from "node:path";
 
 import {
   codexDiagnosisSchema,
+  approvalResultSchema,
   paletteLockResultSchema,
   pixelGridInspectionResultSchema,
   gridPreviewMetadataResultSchema,
@@ -25,10 +26,11 @@ import {
   usageLimitResultSchema,
   projectResultSchema,
   projectCloseResultSchema,
-  projectSchema,
+  currentProjectResultSchema,
 } from "@gameartcraft/contracts";
 import type {
   StartJob,
+  ApprovalInput,
   ApplyPaletteLockInput,
   ApplyPixelGridInput,
   ApplyIntegerScaleInput,
@@ -105,6 +107,7 @@ export const loadCore = (directory: string, logs: string) => {
       "retryGenerationSlot",
       "listGenerationJobs",
       "importPng",
+      "approveCandidate",
       "inspectExportPng",
       "applyPaletteLock",
       "inspectPixelGrid",
@@ -158,6 +161,7 @@ export const loadCore = (directory: string, logs: string) => {
     codexLoginStatus,
     cancelCodexLogin,
     importPng,
+    approveCandidate,
     inspectExportPng,
     applyPaletteLock,
     inspectPixelGrid,
@@ -299,6 +303,11 @@ export const loadCore = (directory: string, logs: string) => {
       }
       return { Ok: { ...result.Ok, preview } };
     },
+    async approveCandidate(input: ApprovalInput) {
+      return approvalResultSchema.parse(
+        decode(await approveCandidate(JSON.stringify(input)))
+      );
+    },
     async importPng(input: ProjectAssetsInput, file: string) {
       return importResultSchema.parse(
         decode(await importPng(JSON.stringify(input), file))
@@ -377,7 +386,7 @@ export const loadCore = (directory: string, logs: string) => {
       return projectCloseResultSchema.parse(decode(await closeProject()));
     },
     async currentProject() {
-      return projectSchema.nullable().parse(decode(await currentProject()));
+      return currentProjectResultSchema.parse(decode(await currentProject()));
     },
     async startCodexLogin(executable: string | undefined) {
       const result = decode(await startCodexLogin(executable));

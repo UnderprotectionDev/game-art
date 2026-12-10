@@ -5,6 +5,7 @@ import {
   codexDiagnosisSchema,
   codexLoginStatusSchema,
 } from "./ai-connection/codex";
+import { approvalContract } from "./assets/approval";
 import { assetsContract } from "./assets/import-png";
 import { integerScaleContract } from "./editing/integer-scale";
 import { editingContract } from "./editing/palette-lock";
@@ -27,12 +28,14 @@ export {
   projectErrorSchema,
   projectErrors,
   projectResultSchema,
+  currentProjectResultSchema,
   projectCloseResultSchema,
   workerShutdownResultSchema,
 } from "./projects/project";
 export type {
   Project,
   ProjectResult,
+  CurrentProjectResult,
   ProjectCloseResult,
   WorkerShutdownResult,
 } from "./projects/project";
@@ -73,7 +76,7 @@ export {
   importResultSchema,
   importedCandidatesResultSchema,
 } from "./assets/import-png";
-export type { Candidate } from "./assets/candidate";
+export type { Candidate, ResultMetadata } from "./assets/candidate";
 export type {
   ProjectAssetsInput,
   ImportedSourceInput,
@@ -174,7 +177,7 @@ export type Version = z.infer<typeof versionSchema>;
 export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
-  assets: assetsContract,
+  assets: { ...assetsContract, ...approvalContract },
   exports: exportsContract,
   styles: { ...stylesContract, ...styleProfileContract },
   editing: {
@@ -205,3 +208,15 @@ export {
   exportInspectionErrorSchema,
 } from "./exports/inspect-png";
 export type { InspectPngResult, InspectedPng } from "./exports/inspect-png";
+
+export {
+  approvalInputSchema,
+  approvalResultSchema,
+  approvalErrorSchema,
+  approvalErrors,
+} from "./assets/approval";
+export type {
+  ApprovalInput,
+  ApprovalResult,
+  Approval,
+} from "./assets/approval";

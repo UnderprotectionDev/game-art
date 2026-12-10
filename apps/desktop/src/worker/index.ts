@@ -31,7 +31,8 @@ function createPngSelection() {
     async select(file: string) {
       clear();
       const selectingVersion = version;
-      const project = await core.currentProject();
+      const result = await core.currentProject();
+      const project = "Ok" in result ? result.Ok : null;
       if (project === null || selectingVersion !== version || shuttingDown) {
         return false;
       }
@@ -104,6 +105,10 @@ const handler = new RPCHandler(
       list: async (projectId) => await core.listJobs(projectId),
     },
     {
+      approve: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.approveCandidate(input),
       async importPng(input) {
         const selected = importSelection.consume();
         if (shuttingDown) {

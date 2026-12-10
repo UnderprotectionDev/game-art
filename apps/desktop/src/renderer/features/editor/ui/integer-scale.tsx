@@ -11,6 +11,7 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useId } from "react";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { numericValue } from "../../image-viewer/store/grid-settings";
@@ -20,6 +21,10 @@ type Editing = Pick<
   CoreQueryUtils["editing"],
   "applyIntegerScale" | "listIntegerScaleResults" | "integerScalePreview"
 >;
+interface Approval {
+  renderApproval?: (candidate: Candidate, png: string) => ReactNode;
+  approvedCandidateIds?: ReadonlySet<string>;
+}
 
 function message(error: unknown, fallback: string) {
   const code = integerScaleErrorSchema.safeParse(
@@ -32,7 +37,9 @@ function ScaledResult({
   editing,
   projectId,
   result,
-}: {
+  renderApproval,
+  approvedCandidateIds,
+}: Approval & {
   editing: Editing;
   projectId: string;
   result: IntegerScaleResult;
@@ -48,7 +55,11 @@ function ScaledResult({
   return (
     <figure className="border-workbench-divider rounded-card space-y-2 border p-3">
       <figcaption className="space-y-1">
-        <p>Pending approval</p>
+        <p>
+          {approvedCandidateIds?.has(candidate.resultId) === true
+            ? "Approved as Revision"
+            : "Pending approval"}
+        </p>
         {preview.isFetchedAfterMount && preview.isSuccess && (
           <>
             <p>
@@ -66,14 +77,17 @@ function ScaledResult({
         <p role="alert">Saved scaled result preview unavailable.</p>
       )}
       {preview.isFetchedAfterMount && preview.isSuccess && (
-        <ImageViewer
-          width={candidate.width}
-          height={candidate.height}
-          src={preview.data}
-          label="Scaled result view"
-          canvasLabel="Integer scale result preview"
-          identity={candidate.resultId}
-        />
+        <>
+          <ImageViewer
+            width={candidate.width}
+            height={candidate.height}
+            src={preview.data}
+            label="Scaled result view"
+            canvasLabel="Integer scale result preview"
+            identity={candidate.resultId}
+          />
+          {renderApproval?.(candidate, preview.data)}
+        </>
       )}
     </figure>
   );
@@ -83,7 +97,9 @@ export function IntegerScaleControls({
   editing,
   projectId,
   candidate,
-}: {
+  renderApproval,
+  approvedCandidateIds,
+}: Approval & {
   editing: Editing;
   projectId: string;
   candidate: Candidate;
@@ -180,6 +196,8 @@ export function IntegerScaleControls({
             editing={editing}
             projectId={projectId}
             result={result}
+            renderApproval={renderApproval}
+            approvedCandidateIds={approvedCandidateIds}
           />
         ))}
     </section>

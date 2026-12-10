@@ -20,7 +20,7 @@ function routerWith(
     },
     {
       create: vi.fn<Parameters<typeof createRouter>[4]["create"]>(),
-      current: async () => await Promise.resolve(null),
+      current: async () => await Promise.resolve({ Ok: null }),
       open: vi.fn<Parameters<typeof createRouter>[4]["open"]>(),
       close: async () => await Promise.resolve({ Ok: null }),
     },
@@ -39,6 +39,7 @@ function routerWith(
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
     },
     {
+      approve: vi.fn<Parameters<typeof createRouter>[6]["approve"]>(),
       importPng: vi.fn<Parameters<typeof createRouter>[6]["importPng"]>(),
       listImports: vi.fn<Parameters<typeof createRouter>[6]["listImports"]>(),
       importedSourcePreview:

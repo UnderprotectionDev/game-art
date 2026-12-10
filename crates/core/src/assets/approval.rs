@@ -1,0 +1,250 @@
+use super::ResultMetadata;
+use crate::{
+    editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
+    generation::RevisionReference,
+    jobs::Preparation,
+    projects::{OwnedProject, Projects},
+    storage::project_files,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use uuid::Uuid;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreparedApproval {
+    pub request: ApplyPixelGridInput,
+    pub metadata: GridPreviewMetadata,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ApprovalInput {
+    pub project_id: Uuid,
+    pub result_id: Uuid,
+    pub expected_sha256: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub prepared: Option<PreparedApproval>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correction_parent: Option<RevisionReference>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Approval {
+    pub asset_id: Uuid,
+    pub revision_id: Uuid,
+    pub candidate_result_id: Uuid,
+    pub revision: ResultMetadata,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ApprovalError {
+    #[error("Open the project first")]
+    ProjectRequired,
+    #[error("The selected Candidate is unavailable or invalid")]
+    ArtifactUnavailable,
+    #[error("The prepared preview changed; review it again")]
+    StalePreview,
+    #[error("A target-size preview is required")]
+    PreparationRequired,
+    #[error("The Candidate has already been approved")]
+    AlreadyApproved,
+    #[error("The correction must belong to the active parent Revision")]
+    CorrectionParentInvalid,
+    #[error("Could not save the approved Revision")]
+    WriteFailed,
+}
+
+/// A correction may supersede only the Revision its local result was derived
+/// from, or the Revision its Candidate was generated with.
+pub(crate) fn correction_parent_matches(
+    parent: &RevisionReference,
+    local_parent: Option<&RevisionReference>,
+    referenced: bool,
+) -> bool {
+    local_parent.map_or(referenced, |local| local == parent)
+}
+
+/// What a repeated confirmation must match to return the earlier Revision.
+#[derive(PartialEq)]
+pub(crate) struct RevisionContent {
+    pub(crate) sha256: String,
+    pub(crate) local: Option<project_files::LocalGeneration>,
+    pub(crate) correction_parent: Option<RevisionReference>,
+}
+
+pub struct ApprovalOperation {
+    project: Arc<OwnedProject>,
+    input: ApprovalInput,
+    grid: Option<PixelGridOperation>,
+}
+
+pub fn prepare_approval(
+    projects: &Projects,
+    input: ApprovalInput,
+) -> Result<ApprovalOperation, ApprovalError> {
+    let project = projects
+        .lease()
+        .filter(|p| p.project.id == input.project_id)
+        .ok_or(ApprovalError::ProjectRequired)?;
+    let grid = input
+        .prepared
+        .as_ref()
+        .map(|prepared| {
+            if prepared.request.project_id != input.project_id
+                || prepared.request.result_id != input.result_id
+            {
+                return Err(ApprovalError::StalePreview);
+            }
+            editing::prepare_pixel_grid(projects, prepared.request).map_err(grid_error)
+        })
+        .transpose()?;
+    Ok(ApprovalOperation {
+        project,
+        input,
+        grid,
+    })
+}
+
+fn grid_error(error: PixelGridError) -> ApprovalError {
+    match error {
+        PixelGridError::ProjectRequired => ApprovalError::ProjectRequired,
+        PixelGridError::ArtifactUnavailable => ApprovalError::ArtifactUnavailable,
+        _ => ApprovalError::StalePreview,
+    }
+}
+
+pub fn approve(projects: &Projects, input: ApprovalInput) -> Result<Approval, ApprovalError> {
+    prepare_approval(projects, input)?.run()
+}
+
+impl ApprovalOperation {
+    pub fn run(self) -> Result<Approval, ApprovalError> {
+        let project_id = self.input.project_id;
+        let result_id = self.input.result_id;
+        let result = self.save();
+        match &result {
+            Ok(approval) => {
+                tracing::info!(%project_id, %result_id, asset_id = %approval.asset_id, revision_id = %approval.revision_id, "Candidate approved")
+            }
+            Err(error) => {
+                tracing::warn!(%project_id, %result_id, ?error, "Candidate approval failed")
+            }
+        }
+        result
+    }
+
+    fn save(self) -> Result<Approval, ApprovalError> {
+        // Single project owner can have concurrent native tasks. Serialize
+        // approval check + commit so repeat requests cannot create duplicates.
+        let _guard = self
+            .project
+            .approval
+            .lock()
+            .map_err(|_| ApprovalError::WriteFailed)?;
+        if self.project.cancellation.is_cancelled() {
+            return Err(ApprovalError::ProjectRequired);
+        }
+        let preview = self
+            .grid
+            .map(PixelGridOperation::preview)
+            .transpose()
+            .map_err(grid_error)?;
+        if let Some(preview) = &preview
+            && self.input.prepared.as_ref().map(|p| &p.metadata) != Some(&preview.metadata)
+        {
+            return Err(ApprovalError::StalePreview);
+        }
+        let folder = &self.project.project.folder;
+        let selected = project_files::load_approval_candidate(
+            folder,
+            self.input.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+        if selected.approved()
+            || selected.identity().sha256 != self.input.expected_sha256
+            || selected.preparation().is_some_and(Preparation::incomplete)
+        {
+            return Err(ApprovalError::ArtifactUnavailable);
+        }
+        if preview.is_none() && selected.is_generated_pixel_art() {
+            return Err(ApprovalError::PreparationRequired);
+        }
+        let parent = self.input.correction_parent;
+        let local_parent = selected
+            .local_correction_parent(folder)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+        // Without a parent the result becomes a separate Asset, such as a
+        // color variant made from an approved Revision.
+        if parent.as_ref().is_some_and(|parent| {
+            !correction_parent_matches(
+                parent,
+                local_parent.as_ref(),
+                selected.references_revision(parent),
+            )
+        }) {
+            return Err(ApprovalError::CorrectionParentInvalid);
+        }
+        // Validate the whole lifecycle before any approval (including a
+        // new Asset or idempotent retry) can succeed.
+        let entries = self
+            .project
+            .known_approvals
+            .read(folder)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+        if parent.as_ref().is_some_and(|parent| {
+            !entries
+                .iter()
+                .any(|entry| entry.approved_revision.as_ref() == Some(parent))
+        }) {
+            return Err(ApprovalError::CorrectionParentInvalid);
+        }
+        if preview.as_ref().is_some_and(|preview| {
+            let (source_path, source_sha256) = selected.source();
+            selected.identity() != preview.metadata.input_candidate
+                || source_path != preview.metadata.source.image_path
+                || source_sha256 != preview.metadata.source.sha256
+        }) {
+            return Err(ApprovalError::StalePreview);
+        }
+        let content =
+            project_files::prepare_approval_content(folder, selected, preview, parent.clone())
+                .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+        // Repeated confirmation or a lost response returns the previous
+        // identity only for the same exact reviewed content and recipe.
+        if let Some(existing) = project_files::existing_approval(folder, &entries, &content)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        {
+            return if existing.content == content.revision_content() {
+                Ok(existing.approval)
+            } else {
+                Err(ApprovalError::AlreadyApproved)
+            };
+        }
+        if self.project.cancellation.is_cancelled() {
+            return Err(ApprovalError::ProjectRequired);
+        }
+        let asset_id = if let Some(parent) = parent {
+            if !entries.iter().any(|entry| {
+                entry.active_revision == Some(true)
+                    && entry.approved_revision.as_ref() == Some(&parent)
+            }) {
+                return Err(ApprovalError::CorrectionParentInvalid);
+            }
+            parent.asset_id
+        } else {
+            Uuid::new_v4()
+        };
+        let approval =
+            project_files::publish_approved_revision(folder, content, asset_id, Uuid::new_v4())
+                .map_err(|_| ApprovalError::WriteFailed)?;
+        self.project
+            .known_approvals
+            .remember(&approval)
+            .map_err(|_| ApprovalError::WriteFailed)?;
+        Ok(approval)
+    }
+}

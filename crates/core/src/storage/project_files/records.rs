@@ -1,8 +1,11 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
-    assets::{Candidate, ImportError},
+    assets::{
+        Approval, Candidate, ImportError, ResultMetadata, RevisionContent,
+        correction_parent_matches,
+    },
     editing::{
-        GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
+        GridPreview, GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
         PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
     },
     generation::{Grid, ResolvedReference, RevisionReference, TargetSize},
@@ -149,7 +152,7 @@ impl AiGeneration {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct LocalGeneration {
     pub(crate) selection_id: Option<Uuid>,
@@ -179,6 +182,8 @@ struct GenerationRecord {
     source_sha256: String,
     asset_id: Option<Uuid>,
     revision_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    correction_parent: Option<RevisionReference>,
     linked_sources: Vec<Uuid>,
     lineage: Vec<Uuid>,
     image_path: PathBuf,
@@ -353,7 +358,26 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
                 && record.has_alpha
         })
     });
-    if !scale_valid
+    // A revision publication remains identifiable by its directory even
+    // if approval fields have been damaged. Legacy valid records remain
+    // readable from their original paths.
+    let marked_revision = path
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("revision-"));
+    let approval_valid = if let Some(id) = marked_revision {
+        Uuid::parse_str(id).is_ok_and(|id| id == record.result_id)
+            && record
+                .image_path
+                .file_name()
+                .is_some_and(|name| name == "result.png")
+            && approved_revision(&record).is_some()
+    } else {
+        record.asset_id.is_none() || approved_revision(&record).is_some()
+    };
+    if !approval_valid
+        || !scale_valid
         || !valid_kind
         || !grid_valid
         || !palette_lock_valid
@@ -419,6 +443,26 @@ fn read_record_cancellable(
     validate_palette_lock_lineage(folder, &record)?;
     validate_grid_lineage(folder, &record)?;
     validate_scale_lineage(folder, &record)?;
+    validate_approval_lineage(folder, &record)?;
+    if let Some(parent) = &record.correction_parent {
+        if record.asset_id != Some(parent.asset_id)
+            || record.revision_id == Some(parent.revision_id)
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let [input_id] = record.lineage.as_slice() else {
+            return Err(ProjectError::RecordInvalid);
+        };
+        let input = record_by_id(folder, *input_id)?;
+        let local_parent = local_correction_parent(folder, &input)?;
+        let referenced = input
+            .generation
+            .as_ref()
+            .is_some_and(|ai| ai.references.contains(&Reference::from(parent)));
+        if !correction_parent_matches(parent, local_parent.as_ref(), referenced) {
+            return Err(ProjectError::RecordInvalid);
+        }
+    }
     let palette = record
         .generation
         .as_ref()
@@ -467,9 +511,22 @@ fn record_entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Project
     let mut directories = vec![assets];
     let mut records = Vec::new();
     while let Some(directory) = directories.pop() {
-        for entry in fs::read_dir(directory).map_err(record_error)? {
+        for entry in fs::read_dir(&directory).map_err(record_error)? {
             let entry = entry.map_err(record_error)?;
             let kind = entry.file_type().map_err(record_error)?;
+            // The atomically published revision directory is durable
+            // approval evidence even if its record is deleted or unreadable.
+            if directory == folder.join("assets")
+                && entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.starts_with("revision-"))
+                && (!kind.is_dir()
+                    || !fs::symlink_metadata(entry.path().join("result.generation.json"))
+                        .is_ok_and(|metadata| metadata.is_file()))
+            {
+                return Err(ProjectError::RecordInvalid);
+            }
             if kind.is_dir() {
                 directories.push(entry.path());
             } else if entry
@@ -552,15 +609,7 @@ fn recover_records<T>(
 }
 
 pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
-    let mut results = recover_records(folder, |record| {
-        Some(GenerationRecordEntry {
-            approved_revision: approved_revision(&record),
-            result_id: record.result_id,
-            source_id: record.source_id,
-            record_path: record.image_path.with_extension("generation.json"),
-            image_path: record.image_path,
-        })
-    })?;
+    let mut results = recover_records(folder, |record| Some(record_entry(&record)))?;
     results.sort_by(|a, b| a.record_path.cmp(&b.record_path));
     Ok(results)
 }
@@ -678,6 +727,7 @@ pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, Import
                 source_sha256: candidate.sha256.clone(),
                 asset_id: None,
                 revision_id: None,
+                correction_parent: None,
                 linked_sources: vec![],
                 lineage: vec![],
                 image_path: candidate.image_path.clone(),
@@ -721,7 +771,7 @@ pub(crate) fn publish_local_result(
 
 pub(crate) fn publish_grid_result(
     folder: &Path,
-    input: &Candidate,
+    input: &ResultMetadata,
     source: &GridSource,
     bytes: &[u8],
     local: LocalGeneration,
@@ -762,6 +812,7 @@ fn publish_derived_result(
                 source_sha256: source.sha256.clone(),
                 asset_id: None,
                 revision_id: None,
+                correction_parent: None,
                 linked_sources: vec![],
                 lineage: vec![input_result_id],
                 image_path: candidate.image_path.clone(),
@@ -782,7 +833,8 @@ fn publish_derived_result(
 /// the raw PNG retained when generated palette preparation created a result.
 fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectError> {
     let record = record_by_id(folder, id)?;
-    if !matches!(record.kind, RecordKind::Import | RecordKind::Ai)
+    if (!matches!(record.kind, RecordKind::Import | RecordKind::Ai)
+        && approved_revision(&record).is_none())
         || record
             .generation
             .as_ref()
@@ -795,12 +847,46 @@ fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, Projec
     Ok(record)
 }
 
+fn grid_origin(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<(GenerationRecord, Option<Palette>), ProjectError> {
+    let mut current = record_by_id(folder, record.result_id)?;
+    let mut visited = HashSet::new();
+    let mut palette = None;
+    while matches!(current.kind, RecordKind::Local) {
+        if palette.is_none() {
+            palette = current
+                .local
+                .as_ref()
+                .and_then(PixelGridRecipe::from_record)
+                .map(|recipe| recipe.palette);
+        }
+        if !visited.insert(current.result_id) {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let [input] = current.lineage.as_slice() else {
+            return Err(ProjectError::RecordInvalid);
+        };
+        current = record_by_id(folder, *input)?;
+    }
+    let palette = palette.unwrap_or_else(|| {
+        current
+            .generation
+            .as_ref()
+            .and_then(AiGeneration::locked_palette)
+    });
+    Ok((current, palette))
+}
+
 /// `None` means HD, which has no pixel grid. `Some(Grid::None)` preserves
 /// explicit no-grid generation intent in review; older records and imports
 /// default to `Some(Grid::Auto)`.
 pub(crate) fn grid_source_mode(folder: &Path, id: Uuid) -> Result<Option<Grid>, ProjectError> {
     let record = grid_input_record(folder, id)?;
-    let Some(ai) = record.generation else {
+    // Follow only known local approval lineage to retain the original art type.
+    let (origin, _) = grid_origin(folder, &record)?;
+    let Some(ai) = origin.generation else {
         return Ok(Some(Grid::Auto));
     };
     if ai.requested_settings.get("artType") == Some(&serde_json::json!("hd")) {
@@ -813,18 +899,75 @@ pub(crate) fn grid_source_mode(folder: &Path, id: Uuid) -> Result<Option<Grid>, 
     Ok(Some(grid.unwrap_or(Grid::Auto)))
 }
 
+pub(crate) struct GridSourceData {
+    pub(crate) result: ResultMetadata,
+    pub(crate) source: GridSource,
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) inherited_palette: Option<Palette>,
+    pub(crate) starting: Option<ApprovedGridStart>,
+}
+
+pub(crate) struct ApprovedGridStart {
+    pub(crate) settings: PixelGridRecipe,
+    pub(crate) algorithm_version: String,
+    pub(crate) png: Vec<u8>,
+}
+
+fn approved_grid_recipe(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<Option<(PixelGridRecipe, String)>, ProjectError> {
+    if approved_revision(record).is_none() {
+        return Ok(None);
+    }
+    if let Some(recipe) = record.local.as_ref().and_then(grid_recipe_with_version) {
+        return Ok(Some(recipe));
+    }
+    if let Some(candidate_id) = approved_candidate_result_id(record) {
+        let candidate = record_by_id(folder, candidate_id)?;
+        validate_grid_lineage(folder, &candidate)?;
+        return Ok(candidate.local.as_ref().and_then(grid_recipe_with_version));
+    }
+    Ok(None)
+}
+
+fn grid_recipe_with_version(local: &LocalGeneration) -> Option<(PixelGridRecipe, String)> {
+    Some((
+        PixelGridRecipe::from_record(local)?,
+        local.algorithm_version.clone(),
+    ))
+}
+
 pub(crate) fn grid_source_bytes(
     folder: &Path,
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<(Candidate, GridSource, Vec<u8>, Option<Palette>), ProjectError> {
+) -> Result<GridSourceData, ProjectError> {
     let record = grid_input_record(folder, id)?;
-    let palette = record
-        .generation
-        .as_ref()
-        .and_then(AiGeneration::locked_palette);
+    if approved_revision(&record).is_some() {
+        read_record_cancellable(
+            folder,
+            &project_file(folder, &record.image_path.with_extension("generation.json"))?,
+            cancellation,
+        )?;
+    }
+    let (_, palette) = grid_origin(folder, &record)?;
+    let starting = approved_grid_recipe(folder, &record)?
+        .map(|(settings, algorithm_version)| {
+            let png = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
+                .map_err(record_error)?;
+            if png_hash(&png) != record.sha256 {
+                return Err(ProjectError::RecordInvalid);
+            }
+            Ok(ApprovedGridStart {
+                settings,
+                algorithm_version,
+                png,
+            })
+        })
+        .transpose()?;
     // A prepared result and its immutable Source are distinct. Do not offer
-    // a new preview for a missing or corrupted selected Candidate.
+    // a new preview for a missing or corrupted selected result.
     if record.image_path != record.source_path {
         read_png(
             folder,
@@ -836,7 +979,13 @@ pub(crate) fn grid_source_bytes(
         )?;
     }
     let (source, bytes) = grid_source_for_record(folder, &record)?;
-    Ok((candidate_for_record(&record), source, bytes, palette))
+    Ok(GridSourceData {
+        result: result_metadata(&record),
+        source,
+        bytes,
+        inherited_palette: palette,
+        starting,
+    })
 }
 
 fn grid_source_for_record(
@@ -920,7 +1069,7 @@ pub(crate) fn list_grid_results(folder: &Path) -> Result<Vec<PixelGridResult>, P
         let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
         validate_grid_lineage(folder, &record)?;
         results.push(PixelGridResult {
-            candidate: candidate_for_record(&record),
+            candidate: result_metadata(&record),
             settings,
         });
     }
@@ -966,8 +1115,8 @@ fn record_by_id(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectErro
     found.ok_or(ProjectError::RecordInvalid)
 }
 
-fn candidate_for_record(record: &GenerationRecord) -> Candidate {
-    Candidate {
+fn result_metadata(record: &GenerationRecord) -> ResultMetadata {
+    ResultMetadata {
         result_id: record.result_id,
         source_id: record.source_id,
         record_path: record.image_path.with_extension("generation.json"),
@@ -988,7 +1137,7 @@ pub(crate) fn read_corrected_candidate(
         PixelGridRecipe::from_record(record.local.as_ref().ok_or(ProjectError::RecordInvalid)?)
             .ok_or(ProjectError::RecordInvalid)?;
     validated_grid_source(folder, &record, &settings)?;
-    let candidate = candidate_for_record(&record);
+    let candidate = result_metadata(&record);
     let image_path = project_file(folder, &candidate.image_path)?;
     let bytes = read_bounded(&image_path, MAX_PNG_BYTES).map_err(record_error)?;
     let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
@@ -1016,7 +1165,7 @@ pub(crate) fn publish_scaled_result(
         PixelGridRecipe::from_record(record.local.as_ref().ok_or(ProjectError::RecordInvalid)?)
             .ok_or(ProjectError::RecordInvalid)?;
     let source = validated_grid_source(folder, &record, &grid)?;
-    if candidate_for_record(&record) != *input
+    if result_metadata(&record) != *input
         || source.source_id != input.source_id
         || record.source_path != source.image_path
         || record.source_sha256 != source.sha256
@@ -1075,7 +1224,7 @@ pub(crate) fn list_scale_results(
         }
         validate_scale_lineage(folder, &record)?;
         results.push(IntegerScaleResult {
-            candidate: candidate_for_record(&record),
+            candidate: result_metadata(&record),
             settings,
         });
     }
@@ -1085,7 +1234,7 @@ pub(crate) fn list_scale_results(
 
 pub(crate) fn scale_result_preview(folder: &Path, id: Uuid) -> Result<Vec<u8>, ProjectError> {
     let record = local_record_by_id(folder, id, IntegerScaleRecipe::is_operation)?;
-    let candidate = candidate_for_record(&record);
+    let candidate = result_metadata(&record);
     validate_scale_lineage(folder, &record)?;
     let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
         .map_err(record_error)?;
@@ -1154,6 +1303,19 @@ pub(crate) fn read_palette_lock_result(
     Ok((result, image))
 }
 
+fn approved_candidate_result_id(record: &GenerationRecord) -> Option<Uuid> {
+    if approved_revision(record).is_some()
+        && record.lineage.len() == 1
+        && record.local.as_ref().is_some_and(|local| {
+            PixelGridRecipe::is_operation(local) || local.operation == "approveCandidate"
+        })
+    {
+        Some(record.lineage[0])
+    } else {
+        None
+    }
+}
+
 fn approved_revision(record: &GenerationRecord) -> Option<RevisionReference> {
     if record
         .generation
@@ -1185,7 +1347,19 @@ fn resolve_reference_with_dimensions(
     project: &Project,
     revision_id: Uuid,
 ) -> Result<(ResolvedReference, u32, u32), ProjectError> {
-    let mut matches = project.generation_records.iter().filter(|entry| {
+    // Keep the identity pinned at open for existing Revisions. Newly
+    // committed approvals are immediately discoverable without closing.
+    let entries = if project.generation_records.iter().any(|entry| {
+        entry
+            .approved_revision
+            .as_ref()
+            .is_some_and(|revision| revision.revision_id == revision_id)
+    }) {
+        project.generation_records.clone()
+    } else {
+        crate::assets::approved_entries(&project.folder)?
+    };
+    let mut matches = entries.iter().filter(|entry| {
         entry
             .approved_revision
             .as_ref()
@@ -1341,6 +1515,7 @@ pub(crate) fn publish_candidate(
                 source_sha256: candidate.sha256.clone(),
                 asset_id: None,
                 revision_id: None,
+                correction_parent: None,
                 linked_sources: references
                     .iter()
                     .map(|reference| reference.source_id)
@@ -1493,6 +1668,7 @@ pub(crate) fn mark_preparation(
 enum ResultSource {
     Original,
     Local(Uuid),
+    Revision(Uuid),
 }
 
 fn publish_result(
@@ -1502,8 +1678,8 @@ fn publish_result(
     bytes: &[u8],
     after_rename: AfterRename,
     source: ResultSource,
-    record: impl FnOnce(&Candidate) -> Result<GenerationRecord, ProjectError>,
-) -> Result<Candidate, ProjectError> {
+    record: impl FnOnce(&ResultMetadata) -> Result<GenerationRecord, ProjectError>,
+) -> Result<ResultMetadata, ProjectError> {
     let assets = folder.join("assets");
     match fs::create_dir(&assets) {
         Ok(()) => {}
@@ -1513,20 +1689,24 @@ fn publish_result(
         Err(_) => return Err(ProjectError::WriteFailed),
     }
     // Open both parent directories before publication, and persist the assets
-    // directory entry before publishing a Candidate in it.
+    // directory entry before publishing an image result in it.
     let asset_directory = fs::File::open(&assets).map_err(|_| ProjectError::WriteFailed)?;
     let project_directory = fs::File::open(folder).map_err(|_| ProjectError::WriteFailed)?;
     project_directory
         .sync_all()
         .map_err(|_| ProjectError::WriteFailed)?;
-    let relative_directory = PathBuf::from("assets").join(directory_id.to_string());
+    let directory_name = match source {
+        ResultSource::Revision(_) => format!("revision-{directory_id}"),
+        _ => directory_id.to_string(),
+    };
+    let relative_directory = PathBuf::from("assets").join(directory_name);
     let final_directory = folder.join(&relative_directory);
     let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
     fs::create_dir(&staging).map_err(|_| ProjectError::WriteFailed)?;
     let result = (|| {
         let (filename, source_id) = match source {
             ResultSource::Original => ("source.png", Uuid::new_v4()),
-            ResultSource::Local(id) => ("result.png", id),
+            ResultSource::Local(id) | ResultSource::Revision(id) => ("result.png", id),
         };
         let temporary_png = staging.join(filename);
         write_new(&temporary_png, bytes)?;
@@ -1534,7 +1714,7 @@ fn publish_result(
             &read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?,
         )?;
         let image_path = relative_directory.join(filename);
-        let candidate = Candidate {
+        let metadata = ResultMetadata {
             result_id,
             source_id,
             record_path: image_path.with_extension("generation.json"),
@@ -1544,7 +1724,7 @@ fn publish_result(
             height,
             has_alpha,
         };
-        let record = record(&candidate)?;
+        let record = record(&metadata)?;
         let record_bytes = serde_json::to_vec_pretty(&record).map_err(record_error)?;
         if record_bytes.len() as u64 > MAX_JSON_BYTES {
             return Err(ProjectError::WriteFailed);
@@ -1574,17 +1754,17 @@ fn publish_result(
                 ] {
                     if let Err(error) = directory.sync_all() {
                         tracing::warn!(
-                            result_id = %candidate.result_id,
-                            source_id = %candidate.source_id,
+                            result_id = %metadata.result_id,
+                            source_id = %metadata.source_id,
                             parent,
                             kind = ?error.kind(),
-                            "Published Candidate directory durability unconfirmed"
+                            "Published result directory durability unconfirmed"
                         );
                     }
                 }
             }
         }
-        Ok(candidate)
+        Ok(metadata)
     })();
     if result.is_err() {
         let _ = fs::remove_dir_all(&staging);
@@ -1840,4 +2020,327 @@ pub(crate) fn recover_candidate(
         terminal,
         preparation,
     }))
+}
+
+/// Only approval records are refreshed; a missing unrelated Candidate
+/// must not hide a valid approved Revision from the reference selector.
+pub(crate) fn approved_entries(folder: &Path) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+    let mut entries = Vec::new();
+    for (path, kind) in record_entries(folder)? {
+        let published_revision = path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("revision-"));
+        let record = if kind.is_file() {
+            read_record_metadata(folder, &path)
+        } else {
+            Err(ProjectError::RecordInvalid)
+        };
+        let record = match record {
+            Ok(record) => record,
+            // An unreadable record elsewhere is not approval evidence. A lost
+            // approval that was already seen is caught by KnownApprovals.
+            Err(_) if !published_revision => continue,
+            Err(error) => return Err(error),
+        };
+        if published_revision || record.asset_id.is_some() || record.revision_id.is_some() {
+            if approved_revision(&record).is_none() {
+                return Err(ProjectError::RecordInvalid);
+            }
+            let record = read_record(folder, &path)?;
+            entries.push(record_entry(&record));
+        }
+    }
+    entries.sort_by(|a, b| a.record_path.cmp(&b.record_path));
+    Ok(entries)
+}
+
+fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
+    let revision = approved_revision(record);
+    GenerationRecordEntry {
+        revision_result: revision.as_ref().map(|_| result_metadata(record)),
+        active_revision: None,
+        correction_parent: record.correction_parent.clone(),
+        approved_revision: revision,
+        approved_candidate_result_id: approved_candidate_result_id(record),
+        result_id: record.result_id,
+        source_id: record.source_id,
+        record_path: record.image_path.with_extension("generation.json"),
+        image_path: record.image_path.clone(),
+    }
+}
+
+fn local_correction_parent(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<Option<RevisionReference>, ProjectError> {
+    let Some(local) = record.local.as_ref() else {
+        return Ok(None);
+    };
+    // An enlarged correction keeps the parent of the grid result it scales.
+    if let Some(scale) = IntegerScaleRecipe::from_record(local) {
+        return local_correction_parent(folder, &record_by_id(folder, scale.input_result_id)?);
+    }
+    let Some(recipe) = PixelGridRecipe::from_record(local) else {
+        return Ok(None);
+    };
+    Ok(approved_revision(&record_by_id(
+        folder,
+        recipe.input_result_id,
+    )?))
+}
+
+/// A verified portable Candidate record. Approval policy is owned by assets;
+/// storage exposes the record's evidence and publishes immutable revisions.
+pub(crate) struct ApprovalCandidate {
+    record: GenerationRecord,
+}
+
+impl ApprovalCandidate {
+    pub(crate) fn local_correction_parent(
+        &self,
+        folder: &Path,
+    ) -> Result<Option<RevisionReference>, ProjectError> {
+        local_correction_parent(folder, &self.record)
+    }
+    pub(crate) fn references_revision(&self, parent: &RevisionReference) -> bool {
+        self.record
+            .generation
+            .as_ref()
+            .is_some_and(|ai| ai.references.contains(&Reference::from(parent)))
+    }
+    pub(crate) fn identity(&self) -> Candidate {
+        result_metadata(&self.record)
+    }
+    pub(crate) fn source(&self) -> (&Path, &str) {
+        (&self.record.source_path, &self.record.source_sha256)
+    }
+    pub(crate) fn approved(&self) -> bool {
+        self.record.asset_id.is_some()
+    }
+    pub(crate) fn preparation(&self) -> Option<Preparation> {
+        self.record
+            .generation
+            .as_ref()
+            .and_then(|ai| ai.preparation)
+    }
+    pub(crate) fn is_generated_pixel_art(&self) -> bool {
+        self.record.generation.as_ref().is_some_and(|ai| {
+            ai.requested_settings.get("artType") == Some(&serde_json::json!("pixelArt"))
+        })
+    }
+}
+
+pub(crate) fn load_approval_candidate(
+    folder: &Path,
+    result_id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<ApprovalCandidate, ProjectError> {
+    let record = record_by_id(folder, result_id)?;
+    let path = project_file(folder, &record.image_path.with_extension("generation.json"))?;
+    let record = read_record_cancellable(folder, &path, cancellation)?;
+    Ok(ApprovalCandidate { record })
+}
+
+pub(crate) struct ApprovalContent {
+    record: GenerationRecord,
+    bytes: Vec<u8>,
+    target: Option<TargetSize>,
+    local: LocalGeneration,
+    correction_parent: Option<RevisionReference>,
+}
+
+pub(crate) fn prepare_approval_content(
+    folder: &Path,
+    candidate: ApprovalCandidate,
+    preview: Option<GridPreview>,
+    correction_parent: Option<RevisionReference>,
+) -> Result<ApprovalContent, ProjectError> {
+    let record = candidate.record;
+    let (bytes, target, local) = if let Some(preview) = preview {
+        (
+            preview.target_png,
+            Some(preview.metadata.settings.target_size),
+            preview
+                .metadata
+                .settings
+                .to_record(&preview.algorithm_version),
+        )
+    } else {
+        let bytes = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
+            .map_err(record_error)?;
+        if png_hash(&bytes) != record.sha256 {
+            return Err(ProjectError::RecordInvalid);
+        }
+        (
+            bytes,
+            record.target_size,
+            LocalGeneration {
+                selection_id: None,
+                selection_sha256: None,
+                operation: "approveCandidate".into(),
+                parameters: BTreeMap::new(),
+                local_seed: None,
+                algorithm_version: "1".into(),
+            },
+        )
+    };
+    Ok(ApprovalContent {
+        record,
+        bytes,
+        target,
+        local,
+        correction_parent,
+    })
+}
+
+impl ApprovalContent {
+    pub(crate) fn revision_content(&self) -> RevisionContent {
+        RevisionContent {
+            sha256: png_hash(&self.bytes),
+            local: Some(self.local.clone()),
+            correction_parent: self.correction_parent.clone(),
+        }
+    }
+}
+
+pub(crate) struct ExistingApproval {
+    pub(crate) approval: Approval,
+    pub(crate) content: RevisionContent,
+}
+
+pub(crate) fn existing_approval(
+    folder: &Path,
+    entries: &[GenerationRecordEntry],
+    content: &ApprovalContent,
+) -> Result<Option<ExistingApproval>, ProjectError> {
+    let mut matches = entries
+        .iter()
+        .filter(|entry| entry.approved_candidate_result_id == Some(content.record.result_id));
+    let Some(entry) = matches.next() else {
+        return Ok(None);
+    };
+    if matches.next().is_some() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let identity = entry
+        .approved_revision
+        .as_ref()
+        .ok_or(ProjectError::RecordInvalid)?;
+    let approved = read_record(folder, &folder.join(&entry.record_path))?;
+    Ok(Some(ExistingApproval {
+        approval: Approval {
+            asset_id: identity.asset_id,
+            revision_id: identity.revision_id,
+            candidate_result_id: content.record.result_id,
+            revision: result_metadata(&approved),
+        },
+        content: RevisionContent {
+            sha256: approved.sha256,
+            local: approved.local,
+            correction_parent: approved.correction_parent,
+        },
+    }))
+}
+
+/// The publishing rename exposes the immutable PNG and its record with
+/// both identities at once. No Asset or Revision exists before this point.
+pub(crate) fn publish_approved_revision(
+    folder: &Path,
+    content: ApprovalContent,
+    asset_id: Uuid,
+    revision_id: Uuid,
+) -> Result<Approval, ProjectError> {
+    let ApprovalContent {
+        record,
+        bytes,
+        target,
+        local,
+        correction_parent,
+    } = content;
+    let expected_hash = png_hash(&bytes);
+    let candidate_result_id = record.result_id;
+    let result_id = Uuid::new_v4();
+    let revision = publish_result(
+        folder,
+        result_id,
+        result_id,
+        &bytes,
+        AfterRename::Keep,
+        ResultSource::Revision(record.source_id),
+        |result| {
+            if result.sha256 != expected_hash {
+                return Err(ProjectError::RecordInvalid);
+            }
+            Ok(GenerationRecord {
+                schema_version: 1,
+                result_id,
+                source_id: record.source_id,
+                source_path: record.source_path,
+                source_sha256: record.source_sha256,
+                asset_id: Some(asset_id),
+                revision_id: Some(revision_id),
+                correction_parent,
+                linked_sources: record.linked_sources,
+                lineage: vec![candidate_result_id],
+                image_path: result.image_path.clone(),
+                width: result.width,
+                height: result.height,
+                has_alpha: result.has_alpha,
+                sha256: result.sha256.clone(),
+                target_size: target,
+                kind: RecordKind::Local,
+                generation: None,
+                local: Some(local),
+            })
+        },
+    )?;
+    Ok(Approval {
+        asset_id,
+        revision_id,
+        candidate_result_id,
+        revision,
+    })
+}
+
+/// New direct approvals preserve the selected Candidate's exact bytes and
+/// immutable Source. Its real Generation Attempt (if any) remains on that
+/// Candidate record and is never copied with a synthetic terminal outcome.
+fn validate_approval_lineage(folder: &Path, record: &GenerationRecord) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| local.operation == "approveCandidate")
+    else {
+        return Ok(());
+    };
+    let [parent_id] = record.lineage.as_slice() else {
+        return Err(ProjectError::RecordInvalid);
+    };
+    if record.asset_id.is_none()
+        || record.revision_id.is_none()
+        || *parent_id == record.result_id
+        || local.algorithm_version != "1"
+        || local.selection_id.is_some()
+        || local.selection_sha256.is_some()
+        || local.local_seed.is_some()
+        || !local.parameters.is_empty()
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let parent = record_by_id(folder, *parent_id)?;
+    if parent.asset_id.is_some()
+        || parent.source_id != record.source_id
+        || parent.source_path != record.source_path
+        || parent.source_sha256 != record.source_sha256
+        || parent.sha256 != record.sha256
+        || parent.width != record.width
+        || parent.height != record.height
+        || parent.has_alpha != record.has_alpha
+        || parent.target_size != record.target_size
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(())
 }

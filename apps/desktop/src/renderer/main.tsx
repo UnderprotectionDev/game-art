@@ -1,3 +1,4 @@
+import type { Candidate } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Card, CardContent } from "@gameartcraft/ui/components/card";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
@@ -23,7 +24,10 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
+import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
+import { CandidateApproval } from "./features/candidates/ui/candidate-approval";
 import { PngImport } from "./features/candidates/ui/png-import";
+import { RevisionCorrections } from "./features/candidates/ui/revision-corrections";
 import { PaletteLock } from "./features/editor/ui/palette-lock";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
@@ -74,7 +78,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
       refetchInterval: 500,
     })
   );
-  const openProject = project.data;
+  const openProject = project.isSuccess ? project.data : null;
   const projectControls = (
     <ProjectCreation
       projects={orpc.projects}
@@ -95,6 +99,28 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
       </div>
     );
   }
+  const approvedCandidateIds = new Set(
+    openProject.generationRecords.flatMap((entry) =>
+      entry.approvedCandidateResultId === undefined
+        ? []
+        : [entry.approvedCandidateResultId]
+    )
+  );
+  const renderSavedApproval = (
+    candidate: Candidate,
+    png: string,
+    variantReferenceRevisionId?: string
+  ) => (
+    <CandidateApproval
+      assets={orpc.assets}
+      projects={orpc.projects}
+      projectId={openProject.id}
+      candidate={candidate}
+      png={png}
+      variantReferenceRevisionId={variantReferenceRevisionId}
+      approvedRevision={findApprovedRevision(openProject, candidate.resultId)}
+    />
+  );
   return (
     <div key={openProject.id} className="min-w-0 space-y-4">
       {projectControls}
@@ -134,23 +160,33 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
               projectId={openProject.id}
               choosePng={chooseExportPng}
             />
+            <RevisionCorrections
+              orpc={orpc}
+              project={openProject}
+              approvedCandidateIds={approvedCandidateIds}
+            />
             <PngImport
               assets={orpc.assets}
               projectId={openProject.id}
               choosePng={chooseImportPng}
+              renderCandidateApproval={renderSavedApproval}
+              approvedCandidateIds={approvedCandidateIds}
               renderCandidateTools={(candidate) => (
                 <>
                   <PixelGridEditor
                     editing={orpc.editing}
                     styles={orpc.styles}
                     projectId={openProject.id}
-                    candidate={candidate}
+                    input={candidate}
+                    renderApproval={renderSavedApproval}
+                    approvedCandidateIds={approvedCandidateIds}
                   />
                   <PaletteLock
                     editing={orpc.editing}
                     styles={orpc.styles}
                     projectId={openProject.id}
                     candidate={candidate}
+                    renderApproval={renderSavedApproval}
                   />
                 </>
               )}
@@ -191,14 +227,45 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
               styles={orpc.styles}
               projectId={openProject.id}
               generationRecords={openProject.generationRecords}
-              renderCandidateTools={(candidate, target, selection) => (
+              renderCandidateApproval={(
+                candidate,
+                selection,
+                incompleteTurn,
+                png,
+                variantReferenceRevisionId
+              ) => (
+                <CandidateApproval
+                  assets={orpc.assets}
+                  projects={orpc.projects}
+                  projectId={openProject.id}
+                  candidate={candidate}
+                  selection={selection}
+                  png={png}
+                  incompleteTurn={incompleteTurn}
+                  variantReferenceRevisionId={variantReferenceRevisionId}
+                  approvedRevision={findApprovedRevision(
+                    openProject,
+                    candidate.resultId
+                  )}
+                />
+              )}
+              renderCandidateTools={(
+                candidate,
+                target,
+                selection,
+                variantReferenceRevisionId
+              ) => (
                 <PixelGridEditor
                   editing={orpc.editing}
                   styles={orpc.styles}
                   projectId={openProject.id}
-                  candidate={candidate}
+                  input={candidate}
                   initialTarget={target}
                   reviewed={selection}
+                  renderApproval={(saved, png) =>
+                    renderSavedApproval(saved, png, variantReferenceRevisionId)
+                  }
+                  approvedCandidateIds={approvedCandidateIds}
                 />
               )}
               diagnosis={

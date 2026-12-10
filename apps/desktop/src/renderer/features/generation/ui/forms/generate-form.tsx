@@ -511,6 +511,12 @@ export function GenerateForm({
                     )
                 )}
               </NativeSelect>
+              {field.state.value !== undefined && (
+                <p className="text-caption text-workbench-muted-text">
+                  Generate an independent Variant for separate approval. The
+                  reference Asset and its Revision will remain unchanged.
+                </p>
+              )}
             </Field>
           )}
         </form.Field>

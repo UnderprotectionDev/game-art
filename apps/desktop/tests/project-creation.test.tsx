@@ -36,8 +36,9 @@ function setup() {
   const chooseFolder = vi
     .fn<() => Promise<string | null>>()
     .mockResolvedValue(example.project.folder);
+  const queryClient = new QueryClient();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <ProjectCreation
         projects={
           createTanstackQueryUtils({
@@ -48,7 +49,7 @@ function setup() {
       />
     </QueryClientProvider>
   );
-  return { create, chooseFolder, open, close };
+  return { create, chooseFolder, open, close, current, queryClient };
 }
 
 describe("Create project", () => {
@@ -78,6 +79,25 @@ describe("Create project", () => {
     expect(
       screen.getByText("This app holds write ownership of this project folder.")
     ).toBeTruthy();
+  });
+
+  it("does not present stale ownership after an invalid approval refresh and permits close", async () => {
+    const { current, close, queryClient } = setup();
+    await screen.findByRole("textbox", { name: "Project name" });
+    current.mockResolvedValue(example.reopenedProject);
+    await queryClient.invalidateQueries();
+    await screen.findByText("Project open");
+    current.mockRejectedValue(new ORPCError("RECORD_INVALID"));
+    await queryClient.invalidateQueries();
+    await screen.findByRole("alert");
+    expect(screen.queryByText("Project open")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "A saved generation record or image is invalid."
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close Project" }));
+    await waitFor(() => {
+      expect(close).toHaveBeenCalledOnce();
+    });
   });
 
   it("opens a saved project offline and closes it back to the launcher", async () => {

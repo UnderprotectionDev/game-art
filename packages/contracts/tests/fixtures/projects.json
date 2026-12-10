@@ -1,10 +1,10 @@
 {
   "input": {
-    "name": "Ormancı Platformer"
+    "name": "Ormanc\u0131 Platformer"
   },
   "project": {
     "id": "11111111-1111-4111-8111-111111111111",
-    "name": "Ormancı Platformer",
+    "name": "Ormanc\u0131 Platformer",
     "folder": "/Users/example/Games/Ormanci/art",
     "generationRecords": []
   },
@@ -27,7 +27,7 @@
   ],
   "reopenedProject": {
     "id": "11111111-1111-4111-8111-111111111111",
-    "name": "Ormancı Platformer",
+    "name": "Ormanc\u0131 Platformer",
     "folder": "/Users/example/Games/Ormanci/art",
     "generationRecords": [
       {
@@ -38,5 +38,28 @@
       }
     ]
   },
-  "closedProject": null
+  "closedProject": null,
+  "currentProjectResults": [
+    {
+      "Ok": {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "name": "Ormanc\u0131 Platformer",
+        "folder": "/Users/example/Games/Ormanci/art",
+        "generationRecords": [
+          {
+            "resultId": "77777777-7777-4777-8777-777777777777",
+            "sourceId": "22222222-2222-4222-8222-222222222222",
+            "imagePath": "assets/knight/candidate.png",
+            "recordPath": "assets/knight/candidate.generation.json"
+          }
+        ]
+      }
+    },
+    {
+      "Ok": null
+    },
+    {
+      "Err": "RECORD_INVALID"
+    }
+  ]
 }

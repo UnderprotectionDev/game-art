@@ -9,6 +9,7 @@ import type {
   GridPreview,
   PixelGridInspection,
   PixelGridResult,
+  ResultMetadata,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
@@ -23,6 +24,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/store";
 import { useId } from "react";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import {
@@ -54,9 +56,13 @@ interface Props {
   editing: Editing;
   styles: Pick<CoreQueryUtils["styles"], "listPalettes">;
   projectId: string;
-  candidate: Candidate;
+  input: ResultMetadata;
+  startingRevisionPng?: string;
   initialTarget?: ApplyPixelGridInput["targetSize"];
+  openLabel?: string;
   reviewed?: { request: ApplyPixelGridInput; preview: GridPreview };
+  renderApproval?: (candidate: Candidate, png: string) => ReactNode;
+  approvedCandidateIds?: ReadonlySet<string>;
 }
 
 interface GridDraft {
@@ -69,7 +75,10 @@ interface GridDraft {
 
 function initialGridDraft(
   target: Props["initialTarget"],
-  request?: ApplyPixelGridInput
+  request?: Pick<
+    ApplyPixelGridInput,
+    "targetSize" | "fit" | "alphaThreshold"
+  > & { paletteId?: string | null }
 ): GridDraft {
   return {
     width: String(request?.targetSize.width ?? target?.width ?? 32),
@@ -91,10 +100,14 @@ function SavedGridResult({
   editing,
   projectId,
   result,
+  renderApproval,
+  approvedCandidateIds,
 }: {
   editing: Editing;
   projectId: string;
   result: PixelGridResult;
+  approvedCandidateIds?: ReadonlySet<string>;
+  renderApproval?: Props["renderApproval"];
 }) {
   const preview = useQuery(
     editing.pixelGridPreview.queryOptions({
@@ -108,7 +121,11 @@ function SavedGridResult({
   return (
     <figure className="border-workbench-divider rounded-card space-y-2 border p-3">
       <figcaption className="space-y-1">
-        <p>Pending approval</p>
+        <p>
+          {approvedCandidateIds?.has(candidate.resultId) === true
+            ? "Approved as Revision"
+            : "Pending approval"}
+        </p>
         {preview.isFetchedAfterMount && preview.isSuccess && (
           <p>
             Result {candidate.width} × {candidate.height} px
@@ -160,10 +177,13 @@ function SavedGridResult({
             canvasLabel="Grid correction result preview"
             identity={candidate.resultId}
           />
+          {renderApproval?.(candidate, preview.data)}
           <IntegerScaleControls
             editing={editing}
             projectId={projectId}
             candidate={candidate}
+            renderApproval={renderApproval}
+            approvedCandidateIds={approvedCandidateIds}
           />
         </>
       )}
@@ -175,10 +195,14 @@ function SavedResults({
   editing,
   projectId,
   resultId,
+  renderApproval,
+  approvedCandidateIds,
 }: {
   editing: Editing;
   projectId: string;
   resultId: string;
+  approvedCandidateIds?: ReadonlySet<string>;
+  renderApproval?: Props["renderApproval"];
 }) {
   const results = useQuery(
     editing.listPixelGridResults.queryOptions({
@@ -204,6 +228,8 @@ function SavedResults({
               editing={editing}
               projectId={projectId}
               result={result}
+              approvedCandidateIds={approvedCandidateIds}
+              renderApproval={renderApproval}
             />
           ))}
     </>
@@ -275,19 +301,23 @@ function GridControls({
   editing,
   styles,
   projectId,
-  candidate,
+  input,
   initialTarget,
+  startingRevisionPng,
   inspection,
   reviewed,
   sourcePng,
   sourceUnavailable,
+  renderApproval,
+  approvedCandidateIds,
 }: Props & {
   inspection: PixelGridInspection;
   sourcePng: string | undefined;
   sourceUnavailable: boolean;
 }) {
+  const startingSettings = reviewed?.request ?? inspection.startingSettings;
   const store = useCreateStore(
-    initialGridSettings(inspection.detectedGrid, reviewed?.request.manualGrid)
+    initialGridSettings(inspection.detectedGrid, startingSettings?.manualGrid)
   );
   const grid = useSelector(store);
   const client = useQueryClient();
@@ -317,7 +347,7 @@ function GridControls({
   ) =>
     applyPixelGridInputSchema.safeParse({
       projectId,
-      resultId: candidate.resultId,
+      resultId: input.resultId,
       targetSize: {
         width: numericValue(draft.width),
         height: numericValue(draft.height),
@@ -333,7 +363,7 @@ function GridControls({
       ? undefined
       : "Enter valid target dimensions.";
   const form = useForm({
-    defaultValues: initialGridDraft(initialTarget, reviewed?.request),
+    defaultValues: initialGridDraft(initialTarget, startingSettings),
     validators: { onMount: validateDraft, onChange: validateDraft },
     onSubmit: ({ value }) => {
       const manual = manualGrid(store.get());
@@ -411,6 +441,22 @@ function GridControls({
         src={sourcePng}
         unavailable={sourceUnavailable}
       />
+      {startingRevisionPng !== undefined && (
+        <div className="space-y-2">
+          <p className="text-caption break-all">
+            Starting approved Revision · {input.sha256}
+          </p>
+          <ImageViewer
+            width={input.width}
+            height={input.height}
+            src={startingRevisionPng}
+            identity={input.resultId}
+            label="Approved Revision starting preview"
+            canvasLabel="Editor starting approved Revision"
+            initialZoom={1}
+          />
+        </div>
+      )}
       {reviewed && (
         <div className="space-y-2">
           <p className="text-caption break-all">
@@ -498,7 +544,9 @@ function GridControls({
       <SavedResults
         editing={editing}
         projectId={projectId}
-        resultId={candidate.resultId}
+        resultId={input.resultId}
+        renderApproval={renderApproval}
+        approvedCandidateIds={approvedCandidateIds}
       />
     </div>
   );
@@ -507,7 +555,7 @@ function GridControls({
 function ReadGridSource(props: Props & { inspection: PixelGridInspection }) {
   const source = useQuery(
     props.editing.gridSourcePreview.queryOptions({
-      input: { projectId: props.projectId, resultId: props.candidate.resultId },
+      input: { projectId: props.projectId, resultId: props.input.resultId },
       retry: false,
       networkMode: "always",
     })
@@ -526,7 +574,7 @@ function ReadGridSource(props: Props & { inspection: PixelGridInspection }) {
 function OpenGridEditor(props: Props) {
   const inspection = useQuery(
     props.editing.inspectPixelGrid.queryOptions({
-      input: { projectId: props.projectId, resultId: props.candidate.resultId },
+      input: { projectId: props.projectId, resultId: props.input.resultId },
       retry: false,
       networkMode: "always",
     })
@@ -557,7 +605,9 @@ function OpenGridEditor(props: Props) {
 export function PixelGridEditor(props: Props) {
   const store = useCreateStore({ open: false });
   const open = useSelector(store, (state) => state.open);
-  const openLabel = props.reviewed ? "Open in Editor" : "Correct pixel grid";
+  const openLabel =
+    props.openLabel ??
+    (props.reviewed ? "Open in Editor" : "Correct pixel grid");
   return (
     <section
       aria-label="Pixel grid"

@@ -272,6 +272,12 @@ fn roundtrips_shared_pixel_grid_contract() {
         serde_json::to_value(Ok::<_, PixelGridError>(inspection)).unwrap(),
         json!({"Ok": fixture["inspection"]})
     );
+    let revision: GridInspection =
+        serde_json::from_value(fixture["revisionInspection"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(revision).unwrap(),
+        fixture["revisionInspection"]
+    );
     let result: PixelGridResult = serde_json::from_value(fixture["result"].clone()).unwrap();
     assert_eq!(
         serde_json::to_value(Ok::<_, PixelGridError>(result.clone())).unwrap(),

@@ -1,18 +1,17 @@
 #![cfg(unix)]
 
 use gameartcraft_core::generation::providers::codex::login::{Login, LoginStatus};
-use std::{fs, os::unix::fs::PermissionsExt, path::Path, time::Duration};
+use std::{fs, os::unix::fs::symlink, path::Path, time::Duration};
 use tempfile::tempdir;
 
 const AUTH_URL: &str = "https://auth.openai.com/oauth/authorize?state=fixture";
 
-fn fake_provider(folder: &Path, after_start: &str) -> std::path::PathBuf {
+fn fake_provider(folder: &Path, auth_url: &str, after_start: &str) -> std::path::PathBuf {
     let binary = folder.join("codex");
     fs::write(
-        &binary,
+        binary.with_extension("body"),
         format!(
-            r#"#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
+            r#"if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
 read -r line
 echo '{{"id":1,"result":{{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}}}'
 read -r line
@@ -20,13 +19,18 @@ read -r line
 echo '{{"id":2,"result":{{"account":null,"requiresOpenaiAuth":true}}}}'
 read -r line
 case "$line" in *'"method":"account/login/start"'*'"type":"chatgpt"'*) ;; *) exit 1;; esac
-echo '{{"id":3,"result":{{"type":"chatgpt","loginId":"fixture-login","authUrl":"{AUTH_URL}"}}}}'
+echo '{{"id":3,"result":{{"type":"chatgpt","loginId":"fixture-login","authUrl":"{auth_url}"}}}}'
 {after_start}
 read -r line
 "#
         ),
     ).unwrap();
-    fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    // Avoid Linux ETXTBSY when concurrent tests inherit writable descriptors.
+    symlink(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codex-script"),
+        &binary,
+    )
+    .unwrap();
     binary
 }
 
@@ -46,6 +50,7 @@ fn browser_login_completes_only_after_chatgpt_account_recheck() {
     let folder = tempdir().unwrap();
     let binary = fake_provider(
         folder.path(),
+        AUTH_URL,
         r#"
 echo '{"method":"account/login/completed","params":{"loginId":"fixture-login","success":true,"error":null}}'
 read -r line
@@ -64,6 +69,7 @@ fn cancellation_is_confirmed_by_the_matching_provider_login() {
     let folder = tempdir().unwrap();
     let binary = fake_provider(
         folder.path(),
+        AUTH_URL,
         r#"
 read -r line
 case "$line" in *'"loginId":"fixture-login"'*'"method":"account/login/cancel"'*|*'"method":"account/login/cancel"'*'"loginId":"fixture-login"'*) ;; *) exit 3;; esac
@@ -84,6 +90,7 @@ fn successful_notification_does_not_accept_an_api_key_session() {
     let folder = tempdir().unwrap();
     let binary = fake_provider(
         folder.path(),
+        AUTH_URL,
         r#"
 echo '{"method":"account/login/completed","params":{"loginId":"fixture-login","success":true}}'
 read -r line
@@ -100,6 +107,7 @@ fn unrelated_completion_does_not_finish_this_attempt() {
     let folder = tempdir().unwrap();
     let binary = fake_provider(
         folder.path(),
+        AUTH_URL,
         r#"
 echo '{"method":"account/login/completed","params":{"loginId":"other-login","success":true}}'
 read -r line
@@ -120,14 +128,10 @@ fn rejects_untrusted_browser_url() {
     let folder = tempdir().unwrap();
     let binary = fake_provider(
         folder.path(),
+        "https://auth.openai.com.evil.invalid/oauth/authorize?state=fixture",
         r#"read -r line
 echo '{"id":4,"result":{"status":"canceled"}}'"#,
     );
-    let script = fs::read_to_string(&binary).unwrap().replace(
-        AUTH_URL,
-        "https://auth.openai.com.evil.invalid/oauth/authorize?state=fixture",
-    );
-    fs::write(&binary, script).unwrap();
     let login = Login::default();
     assert!(login.start(Some(&binary)).auth_url.is_none());
     assert_eq!(terminal(&login), LoginStatus::Failed);

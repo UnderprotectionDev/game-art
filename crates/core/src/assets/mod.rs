@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Candidate {
+/// Portable image-result metadata, independent of approval state.
+pub struct ResultMetadata {
     pub result_id: Uuid,
     pub source_id: Uuid,
     pub image_path: PathBuf,
@@ -18,6 +19,8 @@ pub struct Candidate {
     pub height: u32,
     pub has_alpha: bool,
 }
+
+pub type Candidate = ResultMetadata;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -107,3 +110,10 @@ pub fn imported_source_preview(
             log_failure(input.project_id, Some(input.result_id), "preview", error)
         })
 }
+
+mod approval;
+pub use approval::*;
+
+mod lifecycle;
+pub(crate) use approval::{RevisionContent, correction_parent_matches};
+pub(crate) use lifecycle::{KnownApprovals, approved_entries, mark_active_revisions};

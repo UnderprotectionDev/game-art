@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { resultMetadataSchema } from "../assets/candidate";
+
 export const createProjectInputSchema = z.strictObject({
   name: z.string().trim().min(1),
 });
@@ -16,6 +18,10 @@ const generationRecordEntrySchema = z.strictObject({
   imagePath: z.string().min(1),
   recordPath: z.string().min(1),
   approvedRevision: approvedRevisionSchema.optional(),
+  approvedCandidateResultId: z.uuid().optional(),
+  correctionParent: approvedRevisionSchema.optional(),
+  activeRevision: z.boolean().optional(),
+  revisionResult: resultMetadataSchema.optional(),
 });
 export const projectSchema = z.strictObject({
   id: z.uuid(),
@@ -45,6 +51,11 @@ export const projectResultSchema = z.union([
   z.strictObject({ Ok: projectSchema }),
   z.strictObject({ Err: projectErrorSchema }),
 ]);
+export const currentProjectResultSchema = z.union([
+  z.strictObject({ Ok: projectSchema.nullable() }),
+  z.strictObject({ Err: projectErrorSchema }),
+]);
+export type CurrentProjectResult = z.infer<typeof currentProjectResultSchema>;
 export const projectCloseResultSchema = z.union([
   z.strictObject({ Ok: z.null() }),
   z.strictObject({ Err: projectErrorSchema }),
@@ -112,7 +123,7 @@ export const projectsContract = {
     .errors(projectErrors)
     .input(createProjectInputSchema)
     .output(projectSchema),
-  current: oc.output(projectSchema.nullable()),
+  current: oc.errors(projectErrors).output(projectSchema.nullable()),
   open: oc.errors(projectErrors).output(projectSchema),
   close: oc.errors(projectErrors).output(z.null()),
 };

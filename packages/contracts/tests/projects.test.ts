@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createProjectInputSchema,
   projectSchema,
+  currentProjectResultSchema,
   projectErrorSchema,
 } from "../src";
 import examples from "./fixtures/projects.json";
@@ -25,6 +26,12 @@ describe("Project creation contract", () => {
       examples.reopenedProject
     );
     expect(projectSchema.nullable().parse(examples.closedProject)).toBeNull();
+  });
+
+  it("distinguishes unavailable current approval records from a closed project", () => {
+    for (const result of examples.currentProjectResults) {
+      expect(currentProjectResultSchema.parse(result)).toStrictEqual(result);
+    }
   });
 
   it("rejects renderer paths and blank names", () => {

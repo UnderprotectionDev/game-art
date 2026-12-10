@@ -1,5 +1,7 @@
 import type {
   CodexDiagnosis,
+  ApprovalInput,
+  ApprovalResult,
   ApplyPaletteLockInput,
   ApplyPixelGridInput,
   ApplyIntegerScaleInput,
@@ -20,7 +22,7 @@ import type {
   ListPalettesInput,
   ListPalettesResult,
   CodexLoginStatus,
-  Project,
+  CurrentProjectResult,
   ProjectResult,
   ProjectCloseResult,
   StartJob,
@@ -57,7 +59,7 @@ export function createRouter(
   },
   projects: {
     create: (name: string) => Promise<ProjectResult>;
-    current: () => Promise<Project | null>;
+    current: () => Promise<CurrentProjectResult>;
     open: () => Promise<ProjectResult>;
     close: () => Promise<ProjectCloseResult>;
   },
@@ -73,6 +75,7 @@ export function createRouter(
     list: (projectId: string) => Promise<JobListResult>;
   },
   assets: {
+    approve: (input: ApprovalInput) => Promise<ApprovalResult>;
     importPng: (input: ProjectAssetsInput) => Promise<ImportResult>;
     listImports: (
       input: ProjectAssetsInput
@@ -283,6 +286,13 @@ export function createRouter(
       ),
     },
     assets: {
+      approve: os.assets.approve.handler(async ({ input, errors }) => {
+        const result = await assets.approve(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       importPng: os.assets.importPng.handler(async ({ input, errors }) => {
         const result = await assets.importPng(input);
         if ("Err" in result) {
@@ -379,7 +389,13 @@ export function createRouter(
       }),
     },
     projects: {
-      current: os.projects.current.handler(projects.current),
+      current: os.projects.current.handler(async ({ errors }) => {
+        const result = await projects.current();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       open: os.projects.open.handler(async ({ errors }) => {
         const result = await projects.open();
         if ("Err" in result) {

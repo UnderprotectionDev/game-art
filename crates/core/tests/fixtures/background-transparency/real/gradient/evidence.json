@@ -1,0 +1,46 @@
+{
+  "attemptCount": 1,
+  "jobCount": 1,
+  "jobCountAfterLocalProcessing": 1,
+  "offlineReplayJobCount": 0,
+  "portableSourceSha256": "4f58c9f6a220831fcd1062bdaca6a6dbe6f02a262c47cecaef7c6dd7b1bc39a3",
+  "processing": {
+    "gradual32": {
+      "height": 32,
+      "opaque": 6,
+      "partial": 148,
+      "width": 32,
+      "zero": 870
+    },
+    "gradualHighCutoff": "UnsupportedProfile",
+    "gradualLowCutoff": "UnsupportedProfile",
+    "high": "AmbiguousBackground",
+    "low": "AmbiguousBackground",
+    "restored": "AmbiguousBackground",
+    "singleObject": "AmbiguousBackground",
+    "sourceAlpha": {
+      "height": 1254,
+      "opaque": 1145,
+      "partial": 221187,
+      "width": 1254,
+      "zero": 1350184
+    }
+  },
+  "providerObservedReference": true,
+  "referenceFixture": "gradient-background.png",
+  "referenceSent": true,
+  "referenceSha256": "b8347b93800e298b95d0d5f5fa133c74252312d8833efaf5cf760c98398f12ac",
+  "requestCount": 1,
+  "slotStatus": "succeeded",
+  "sourceAlpha": {
+    "height": 1254,
+    "opaque": 1145,
+    "partial": 221187,
+    "width": 1254,
+    "zero": 1350184
+  },
+  "sourceSha256": "85019c1678fee4bad262ba01a5dd29794efa6b5f52a6e308eb10a3328430aa0d",
+  "terminal": "completed",
+  "toolBound": true,
+  "turnBound": true
+}

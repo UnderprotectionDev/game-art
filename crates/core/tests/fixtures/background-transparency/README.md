@@ -1,5 +1,7 @@
 # 14.03 background transparency decision — local calibration
 
+The subsequent actual three-request paired experiment is recorded in [real/README.md](real/README.md). It does not replace these controlled local fixtures.
+
 These seven 32×32 input PNGs are **hand-authored analytical fixtures**, not App-server output or a fake provider. They use original pixel shapes and known RGBA values; the composite fixtures are deliberate counterexamples. They may be reused by 14.01/02. No account or prompt data is included.
 
 | Input | Known properties |

@@ -1,0 +1,43 @@
+{
+  "attemptCount": 1,
+  "jobCount": 2,
+  "jobCountAfterLocalProcessing": 2,
+  "offlineReplayJobCount": 0,
+  "portableSourceSha256": "2baf832b3893a239513a9cd6eec42b53dc4b5b62cd5f8e4222f8eacbe41e92c7",
+  "processing": {
+    "gradual32": {
+      "height": 32,
+      "opaque": 0,
+      "partial": 249,
+      "width": 32,
+      "zero": 775
+    },
+    "gradualHighCutoff": "UnsupportedProfile",
+    "gradualLowCutoff": "UnsupportedProfile",
+    "singleObject": "AmbiguousBackground",
+    "sourceAlpha": {
+      "height": 1254,
+      "opaque": 0,
+      "partial": 374997,
+      "width": 1254,
+      "zero": 1197519
+    }
+  },
+  "providerObservedReference": true,
+  "referenceFixture": "potion-composited.png",
+  "referenceSent": true,
+  "referenceSha256": "de84ee6b7d2033f9c457df7cc2e589f931a5d159751e86182a7dda8f5783612d",
+  "requestCount": 1,
+  "slotStatus": "succeeded",
+  "sourceAlpha": {
+    "height": 1254,
+    "opaque": 0,
+    "partial": 374997,
+    "width": 1254,
+    "zero": 1197519
+  },
+  "sourceSha256": "47077f11d374eadf768fc206a971e2f8b277dd4b1a6a039a3248da9f9957a6a7",
+  "terminal": "completed",
+  "toolBound": true,
+  "turnBound": true
+}

@@ -21,7 +21,10 @@ import { CandidateApproval } from "../src/renderer/features/candidates/ui/candid
 
 type Client = ContractRouterClient<typeof contract>;
 
-function setup(approve: Client["assets"]["approve"]) {
+function setup(
+  approve: Client["assets"]["approve"],
+  variantReferenceRevisionId?: string
+) {
   const input = approvalInputSchema.parse(fixture.input);
   if (input.prepared === null) {
     throw new Error("Invalid approval fixture");
@@ -48,6 +51,7 @@ function setup(approve: Client["assets"]["approve"]) {
           },
         }}
         incompleteTurn
+        variantReferenceRevisionId={variantReferenceRevisionId}
       />
     </QueryClientProvider>
   );
@@ -76,6 +80,35 @@ describe("New Asset approval", () => {
     ).toBe("data:image/png;base64,target");
     await user.click(dialog.getByRole("button", { name: "Cancel" }));
     expect(approve).not.toHaveBeenCalled();
+  });
+
+  it("names an explicit referenced Variant as a separate Asset, not a correction", async () => {
+    const user = userEvent.setup();
+    const approval = approvalResultSchema.parse({ Ok: fixture.approval });
+    if (!("Ok" in approval)) {
+      throw new Error("Invalid approval fixture");
+    }
+    const approve = vi
+      .fn<Client["assets"]["approve"]>()
+      .mockResolvedValue(approval.Ok);
+    const referenceId = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
+    const input = setup(approve, referenceId);
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Approve separate Asset" })
+    );
+    expect(dialog.getByText(`Reference Revision ${referenceId}`)).toBeTruthy();
+    expect(
+      dialog.getByText(/not a new Revision of the reference Asset/u)
+    ).toBeTruthy();
+    expect(
+      dialog.queryByRole("button", { name: "Approve new Asset" })
+    ).toBeNull();
+    await user.click(
+      dialog.getByRole("button", { name: "Approve separate Asset" })
+    );
+    await dialog.findByText("Approved");
+    expect(approve).toHaveBeenCalledWith(input, expect.anything());
   });
 
   it("saves exact reviewed selection offline and preserves a typed failure until retry", async () => {

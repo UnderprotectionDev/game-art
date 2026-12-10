@@ -60,6 +60,20 @@ function ApprovalStatus({
   );
 }
 
+function approvalCopy(variantReferenceRevisionId?: string) {
+  return variantReferenceRevisionId === undefined
+    ? {
+        action: "Approve new Asset",
+        description:
+          "Save this Candidate as a new Asset and its first Revision. The original Source and other Candidates remain unchanged.",
+      }
+    : {
+        action: "Approve separate Asset",
+        description:
+          "Save this independent Variant as its own Asset and first Revision, not a new Revision of the reference Asset. The reference remains unchanged.",
+      };
+}
+
 export function CandidateApproval({
   assets,
   projects,
@@ -69,6 +83,7 @@ export function CandidateApproval({
   png,
   incompleteTurn = false,
   approvedRevision,
+  variantReferenceRevisionId,
 }: {
   assets: Pick<CoreQueryUtils["assets"], "approve">;
   projects: Pick<CoreQueryUtils["projects"], "current">;
@@ -77,6 +92,7 @@ export function CandidateApproval({
   selection?: PreparedSelection;
   png?: string;
   incompleteTurn?: boolean;
+  variantReferenceRevisionId?: string;
   approvedRevision?: Project["generationRecords"][number]["approvedRevision"];
 }) {
   const queries = useQueryClient();
@@ -115,6 +131,7 @@ export function CandidateApproval({
     : approvedRevision;
   const target = preview?.settings.targetSize ?? candidate;
   const image = preview?.targetPng ?? png;
+  const { action, description } = approvalCopy(variantReferenceRevisionId);
   return (
     <Dialog
       onOpenChange={(_open, event) => {
@@ -136,11 +153,8 @@ export function CandidateApproval({
       </DialogTrigger>
       <DialogContent showCloseButton={!approve.isPending}>
         <DialogHeader>
-          <DialogTitle>Approve new Asset</DialogTitle>
-          <DialogDescription>
-            Save this Candidate as a new Asset and its first Revision. The
-            original Source and other Candidates remain unchanged.
-          </DialogDescription>
+          <DialogTitle>{action}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {image !== undefined && (
           <PreviewWell src={image} alt="Candidate to approve" />
@@ -154,6 +168,11 @@ export function CandidateApproval({
         <p className="text-caption font-mono break-all">
           Source {candidate.sourceId}
         </p>
+        {variantReferenceRevisionId !== undefined && (
+          <p className="text-caption font-mono break-all">
+            Reference Revision {variantReferenceRevisionId}
+          </p>
+        )}
         {incompleteTurn && (
           <output>
             Verified Candidate / turn not completed. Approval does not change
@@ -180,7 +199,7 @@ export function CandidateApproval({
                 approve.mutate(input);
               }}
             >
-              {approve.isError ? "Retry approval" : "Approve new Asset"}
+              {approve.isError ? "Retry approval" : action}
             </Button>
           )}
         </DialogFooter>

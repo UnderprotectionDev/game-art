@@ -152,6 +152,17 @@ const handler = new RPCHandler(
       listBackgroundResults: async (input) =>
         await core.listBackgroundResults(input),
       backgroundPreview: async (input) => await core.backgroundPreview(input),
+      previewColorVariant: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewColorVariant(input),
+      applyColorVariant: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyColorVariant(input),
+      listColorVariants: async (input) => await core.listColorVariants(input),
+      colorVariantPreview: async (input) =>
+        await core.colorVariantPreview(input),
       inspectPixelGrid: async (input) => await core.inspectPixelGrid(input),
       gridInputPreview: async (input) => await core.gridInputPreview(input),
       previewPixelGrid: async (input) =>
@@ -173,6 +184,18 @@ const handler = new RPCHandler(
       integerScalePreview: async (input) =>
         await core.integerScalePreview(input),
       pixelGridPreview: async (input) => await core.pixelGridPreview(input),
+      previewPaletteRemap: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewPaletteRemap(input),
+      applyPaletteRemap: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyPaletteRemap(input),
+      listPaletteRemapResults: async (input) =>
+        await core.listPaletteRemapResults(input),
+      paletteRemapPreview: async (input) =>
+        await core.paletteRemapPreview(input),
       applyPaletteLock: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

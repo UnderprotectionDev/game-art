@@ -406,3 +406,268 @@ fn palette_edit_preview_keeps_actual_dimensions_beyond_gallery_thumbnail() {
     assert_eq!(decoded.dimensions(), (320, 96));
     assert!(decoded == image);
 }
+
+#[test]
+fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_candidate() {
+    use gameartcraft_core::editing::{
+        ApplyPaletteRemapInput, PaletteRemapError, PaletteRemapInput,
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    let original = include_bytes!("fixtures/palette-lock.png");
+    fs::write(&external, original).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Remap").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            project_id: project.id,
+            name: "Blue and black".into(),
+            colors: vec!["#000000".into(), "#0000FF".into()],
+        },
+    )
+    .unwrap();
+    let input = PaletteRemapInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        palette_id: palette.id,
+    };
+    let original_record = fs::read(folder.join(&source.record_path)).unwrap();
+    assert_eq!(
+        editing::preview_palette_remap(
+            &projects,
+            PaletteRemapInput {
+                palette_id: Uuid::new_v4(),
+                ..input
+            }
+        )
+        .unwrap_err(),
+        PaletteRemapError::PaletteUnavailable
+    );
+    assert_eq!(
+        editing::preview_palette_remap(
+            &projects,
+            PaletteRemapInput {
+                project_id: Uuid::new_v4(),
+                ..input
+            }
+        )
+        .unwrap_err(),
+        PaletteRemapError::ProjectRequired
+    );
+    let preview = editing::preview_palette_remap(&projects, input).unwrap();
+    assert_eq!(
+        image::load_from_memory(&preview.before_png)
+            .unwrap()
+            .into_rgba8(),
+        image::load_from_memory(original).unwrap().into_rgba8()
+    );
+    let expected = vec![0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 127, 17, 18, 19, 0];
+    assert_eq!(
+        image::load_from_memory(&preview.after_png)
+            .unwrap()
+            .into_rgba8()
+            .into_raw(),
+        expected
+    );
+    assert!(
+        editing::list_palette_remap_results(&projects, scope)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(fs::read_dir(folder.join("assets")).unwrap().count(), 1);
+    assert_eq!(
+        editing::apply_palette_remap(
+            &projects,
+            ApplyPaletteRemapInput {
+                remap: input,
+                expected_sha256: "0".repeat(64),
+            }
+        ),
+        Err(PaletteRemapError::StalePreview)
+    );
+    assert_eq!(fs::read_dir(folder.join("assets")).unwrap().count(), 1);
+    let result = editing::apply_palette_remap(
+        &projects,
+        ApplyPaletteRemapInput {
+            remap: input,
+            expected_sha256: preview.sha256.clone(),
+        },
+    )
+    .unwrap();
+    assert_ne!(result.candidate.result_id, source.result_id);
+    assert_eq!(result.candidate.source_id, source.source_id);
+    assert_eq!(result.input_result_id, source.result_id);
+    assert_eq!(result.palette, palette);
+    assert_eq!(
+        fs::read(folder.join(&result.candidate.image_path)).unwrap(),
+        preview.after_png
+    );
+    assert_eq!(fs::read(folder.join(&source.image_path)).unwrap(), original);
+    assert_eq!(
+        fs::read(folder.join(&source.record_path)).unwrap(),
+        original_record
+    );
+    assert_eq!(fs::read(&external).unwrap(), original);
+    let record: serde_json::Value =
+        serde_json::from_slice(&fs::read(folder.join(&result.candidate.record_path)).unwrap())
+            .unwrap();
+    assert_eq!(record["local"]["operation"], "paletteRemap");
+    assert_eq!(record["local"]["algorithmVersion"], "1");
+    assert_eq!(
+        record["local"]["parameters"]["palette"],
+        serde_json::json!(palette)
+    );
+    assert_eq!(
+        record["local"]["parameters"]["inputResultId"],
+        serde_json::json!(source.result_id)
+    );
+    assert!(record["assetId"].is_null());
+    assert!(record["revisionId"].is_null());
+    assert!(
+        editing::list_palette_lock_results(&projects, scope)
+            .unwrap()
+            .is_empty()
+    );
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        editing::list_palette_remap_results(&projects, scope).unwrap(),
+        vec![result.clone()]
+    );
+    let saved = editing::palette_remap_preview(
+        &projects,
+        assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: result.candidate.result_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        image::load_from_memory(&saved)
+            .unwrap()
+            .into_rgba8()
+            .into_raw(),
+        expected
+    );
+
+    // Exercise a portable v1 fixture with distinct timestamps, including
+    // a legacy record without createdAt. Assign times opposite to UUID
+    // path order so the expected result never depends on random UUIDs.
+    let mut history = vec![result];
+    for _ in 0..2 {
+        history.push(
+            editing::apply_palette_remap(
+                &projects,
+                ApplyPaletteRemapInput {
+                    remap: input,
+                    expected_sha256: preview.sha256.clone(),
+                },
+            )
+            .unwrap(),
+        );
+    }
+    projects.close();
+    history.sort_by(|a, b| a.candidate.record_path.cmp(&b.candidate.record_path));
+    for (entry, created_at) in history.iter().zip([
+        None,
+        Some("2026-12-10T12:00:00Z"),
+        Some("2026-12-11T12:00:00Z"),
+    ]) {
+        let path = folder.join(&entry.candidate.record_path);
+        let mut record: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        match created_at {
+            Some(date) => record["createdAt"] = serde_json::json!(date),
+            None => {
+                record.as_object_mut().unwrap().remove("createdAt");
+            }
+        }
+        fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
+    }
+    projects.open(&folder).unwrap();
+    history.reverse();
+    assert_eq!(
+        editing::list_palette_remap_results(&projects, scope).unwrap(),
+        history
+    );
+    // One unrelated unreadable record must not hide the verified results.
+    let listed = editing::list_palette_remap_results(&projects, scope).unwrap();
+    let damaged = folder
+        .join(&listed[0].candidate.record_path)
+        .with_file_name("damaged.generation.json");
+    fs::write(damaged, b"{").unwrap();
+    assert_eq!(
+        editing::list_palette_remap_results(&projects, scope).unwrap(),
+        listed
+    );
+}
+
+#[test]
+fn shared_palette_remap_contract_round_trips() {
+    use gameartcraft_core::editing::{
+        ApplyPaletteRemapInput, PaletteRemapError, PaletteRemapInput, PaletteRemapResult,
+    };
+    use serde_json::{Value, json};
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/palette-remap.json"
+    ))
+    .unwrap();
+    let input: PaletteRemapInput = serde_json::from_value(fixture["input"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(input).unwrap(), fixture["input"]);
+    let apply: ApplyPaletteRemapInput =
+        serde_json::from_value(fixture["applyInput"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(apply).unwrap(), fixture["applyInput"]);
+    let result: PaletteRemapResult = serde_json::from_value(fixture["result"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(Ok::<_, PaletteRemapError>(result.clone())).unwrap(),
+        json!({"Ok": fixture["result"]})
+    );
+    assert_eq!(
+        serde_json::to_value(Ok::<_, PaletteRemapError>(vec![result])).unwrap(),
+        json!({"Ok": [fixture["result"]]})
+    );
+    for code in fixture["errors"].as_array().unwrap() {
+        let error: PaletteRemapError = serde_json::from_value(code.clone()).unwrap();
+        assert_eq!(serde_json::to_value(error).unwrap(), *code);
+    }
+    assert!(
+        serde_json::from_value::<PaletteRemapInput>(
+            json!({"projectId":input.project_id,"resultId":input.result_id,"paletteId":null})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn queued_remap_listing_retains_the_project_lease_and_is_cancelled_on_close() {
+    let root = tempfile::tempdir().unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(root.path(), "Remap history").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let listing = editing::prepare_palette_remap_list(&projects, scope).unwrap();
+    projects.close();
+    assert_eq!(
+        projects.open(root.path()),
+        Err(gameartcraft_core::projects::ProjectError::OwnershipBlocked)
+    );
+    assert_eq!(
+        listing.run(),
+        Err(editing::PaletteRemapError::ProjectRequired)
+    );
+    projects.open(root.path()).unwrap();
+    assert!(
+        editing::list_palette_remap_results(&projects, scope)
+            .unwrap()
+            .is_empty()
+    );
+}

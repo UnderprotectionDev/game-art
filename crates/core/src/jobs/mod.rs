@@ -758,7 +758,7 @@ impl Jobs {
         let Some(project) = projects.lease() else {
             return Ok(true);
         };
-        project.cancellation.cancel();
+        project.cancel();
         let result = (|| {
             self.reconcile(projects)?;
             let entries = self.active.entries.lock().unwrap();

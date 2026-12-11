@@ -1,4 +1,9 @@
 import type {
+  ColorVariantInput,
+  SaveColorVariantInput,
+  ColorVariantPreviewResult,
+  ColorVariantResult,
+  ColorVariantListResult,
   ApplyBackgroundInput,
   AlphaThresholdInput,
   AlphaThresholdPreviewResult,
@@ -9,6 +14,11 @@ import type {
   ApprovalInput,
   ApprovalResult,
   ApplyPaletteLockInput,
+  PaletteRemapInput,
+  ApplyPaletteRemapInput,
+  ApplyPaletteRemapResult,
+  PaletteRemapListResult,
+  PaletteRemapPreviewResult,
   ApplyPixelGridInput,
   ApplyIntegerScaleInput,
   ApplyIntegerScaleResult,
@@ -101,6 +111,16 @@ export function createRouter(
     listPalettes: (input: ListPalettesInput) => Promise<ListPalettesResult>;
   },
   editing: {
+    previewColorVariant: (
+      input: ColorVariantInput
+    ) => Promise<ColorVariantPreviewResult>;
+    applyColorVariant: (
+      input: SaveColorVariantInput
+    ) => Promise<ColorVariantResult>;
+    listColorVariants: (
+      input: ImportedSourceInput
+    ) => Promise<ColorVariantListResult>;
+    colorVariantPreview: (input: ImportedSourceInput) => Promise<string | null>;
     inspectBackground: (
       input: ImportedSourceInput
     ) => Promise<BackgroundInspectionResult>;
@@ -145,6 +165,16 @@ export function createRouter(
       input: ProjectAssetsInput
     ) => Promise<PaletteLockListResult>;
     paletteLockPreview: (input: ImportedSourceInput) => Promise<string | null>;
+    previewPaletteRemap: (
+      input: PaletteRemapInput
+    ) => Promise<PaletteRemapPreviewResult>;
+    applyPaletteRemap: (
+      input: ApplyPaletteRemapInput
+    ) => Promise<ApplyPaletteRemapResult>;
+    listPaletteRemapResults: (
+      input: ProjectAssetsInput
+    ) => Promise<PaletteRemapListResult>;
+    paletteRemapPreview: (input: ImportedSourceInput) => Promise<string | null>;
   },
   exports: {
     inspectPng: (input: ProjectAssetsInput) => Promise<InspectPngResult>;
@@ -291,6 +321,78 @@ export function createRouter(
       pixelGridPreview: os.editing.pixelGridPreview.handler(
         async ({ input, errors }) => {
           const preview = await editing.pixelGridPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+      previewColorVariant: os.editing.previewColorVariant.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewColorVariant(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyColorVariant: os.editing.applyColorVariant.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyColorVariant(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listColorVariants: os.editing.listColorVariants.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listColorVariants(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      colorVariantPreview: os.editing.colorVariantPreview.handler(
+        async ({ input, errors }) => {
+          const result = await editing.colorVariantPreview(input);
+          if (result === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return result;
+        }
+      ),
+      previewPaletteRemap: os.editing.previewPaletteRemap.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewPaletteRemap(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyPaletteRemap: os.editing.applyPaletteRemap.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyPaletteRemap(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listPaletteRemapResults: os.editing.listPaletteRemapResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listPaletteRemapResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      paletteRemapPreview: os.editing.paletteRemapPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.paletteRemapPreview(input);
           if (preview === null) {
             throw errors.ARTIFACT_UNAVAILABLE();
           }

@@ -8,8 +8,10 @@ import {
 import { approvalContract } from "./assets/approval";
 import { assetsContract } from "./assets/import-png";
 import { backgroundContract } from "./editing/background";
+import { colorVariantContract } from "./editing/color-variant";
 import { integerScaleContract } from "./editing/integer-scale";
 import { editingContract } from "./editing/palette-lock";
+import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
 import { exportsContract } from "./exports/inspect-png";
 import { jobsContract } from "./jobs/job";
@@ -184,9 +186,11 @@ export const contract = {
   styles: { ...stylesContract, ...styleProfileContract },
   editing: {
     ...editingContract,
+    ...paletteRemapContract,
     ...pixelGridContract,
     ...integerScaleContract,
     ...backgroundContract,
+    ...colorVariantContract,
   },
   jobs: jobsContract,
   codex: {
@@ -244,3 +248,40 @@ export type {
   BackgroundListResult,
   BackgroundResult,
 } from "./editing/background";
+
+export {
+  colorVariantInputSchema,
+  saveColorVariantInputSchema,
+  colorVariantErrors,
+  colorVariantErrorSchema,
+  colorVariantPreviewMetadataResultSchema,
+  colorVariantPreviewResultSchema,
+  colorVariantResultSchema,
+  colorVariantListResultSchema,
+} from "./editing/color-variant";
+export type {
+  ColorVariantInput,
+  SaveColorVariantInput,
+  ColorVariantPreviewResult,
+  ColorVariantResult,
+  ColorVariantListResult,
+} from "./editing/color-variant";
+
+export {
+  applyPaletteRemapInputSchema,
+  paletteRemapInputSchema,
+  paletteRemapErrorSchema,
+  paletteRemapErrors,
+  paletteRemapPreviewMetadataResultSchema,
+  paletteRemapPreviewResultSchema,
+  paletteRemapResultSchema,
+  paletteRemapListResultSchema,
+} from "./editing/palette-remap";
+export type {
+  PaletteRemapInput,
+  ApplyPaletteRemapInput,
+  ApplyPaletteRemapResult,
+  PaletteRemapResult,
+  PaletteRemapListResult,
+  PaletteRemapPreviewResult,
+} from "./editing/palette-remap";

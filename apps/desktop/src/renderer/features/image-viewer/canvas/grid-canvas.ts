@@ -13,16 +13,20 @@ export type Zoom = "fit" | 1 | 2 | 4 | 8;
 export interface ViewSettings {
   zoom: Zoom;
   status: "loading" | "ready" | "error";
+  hasFrame?: boolean;
+  frameVersion?: number;
 }
 
-interface CanvasSource {
+export interface CanvasSource {
   width: number;
   height: number;
   src: string;
+  identity: string;
+  frameVersion?: number;
 }
 
 export interface CanvasInteraction {
-  draw: (context: CanvasRenderingContext2D) => void;
+  draw: (context: CanvasRenderingContext2D, frameVersion: number) => void;
   disconnect: () => void;
 }
 
@@ -40,18 +44,63 @@ function wrap(value: number, pitch: number) {
   return ((value % pitch) + pitch) % pitch;
 }
 
+function drawGrid(
+  ctx: CanvasRenderingContext2D,
+  overlay: GridOverlay | undefined,
+  zoom: Zoom,
+  source: CanvasSource,
+  width: number,
+  height: number
+) {
+  // Actual Size must show the image itself, not pixels painted by the grid.
+  if (overlay === undefined || zoom === 1) {
+    return;
+  }
+  const grid = manualGrid(overlay.store.get()) ?? overlay.detectedGrid;
+  if (grid === null || !gridIsValid(grid, source.width, source.height)) {
+    return;
+  }
+  const scaleX = width / source.width;
+  const scaleY = height / source.height;
+  ctx.beginPath();
+  ctx.strokeStyle = "#ffec88";
+  ctx.lineWidth = 0.8;
+  if (grid.pitchX * scaleX >= 2) {
+    for (let x = grid.phaseX; x <= source.width; x += grid.pitchX) {
+      ctx.moveTo(x * scaleX, 0);
+      ctx.lineTo(x * scaleX, height);
+    }
+  }
+  if (grid.pitchY * scaleY >= 2) {
+    for (let y = grid.phaseY; y <= source.height; y += grid.pitchY) {
+      ctx.moveTo(0, y * scaleY);
+      ctx.lineTo(width, y * scaleY);
+    }
+  }
+  ctx.stroke();
+}
+
 /** Callback-ref attachment owns the decoded image, device-scale observation,
  * drawing and optional grid interaction. Zoom is display-only Store state. */
 export function connectImageCanvas(
   canvas: HTMLCanvasElement,
   view: Store<ViewSettings>,
-  source: CanvasSource,
+  sourceStore: Store<CanvasSource>,
   overlay?: GridOverlay,
   attachInteraction?: AttachCanvasInteraction
 ) {
   const ctx = canvas.getContext("2d");
-  const setStatus = (status: ViewSettings["status"]) => {
-    view.setState((previous) => ({ ...previous, status }));
+  const setStatus = (
+    status: ViewSettings["status"],
+    hasFrame = false,
+    frameVersion?: number
+  ) => {
+    view.setState((previous) => ({
+      ...previous,
+      status,
+      hasFrame,
+      frameVersion,
+    }));
   };
   if (ctx === null) {
     setStatus("error");
@@ -59,12 +108,11 @@ export function connectImageCanvas(
       /* Canvas context unavailable. */
     };
   }
-  const keepFrame =
-    attachInteraction !== undefined && view.get().status === "ready";
-  const image = new Image();
+  let source = sourceStore.get();
+  let image: HTMLImageElement | undefined;
+  let cancelLoad: (() => void) | undefined;
   let frame: number | undefined;
   let disposed = false;
-  let loaded = false;
   let dpr = window.devicePixelRatio;
   let drag:
     | { pointer: number; x: number; y: number; phaseX: number; phaseY: number }
@@ -73,7 +121,7 @@ export function connectImageCanvas(
   const fitLimit = attachInteraction === undefined ? fitMaxCssWidth : 480;
   const draw = () => {
     frame = undefined;
-    if (disposed || !loaded) {
+    if (disposed || image === undefined) {
       return;
     }
     const { zoom } = view.get();
@@ -107,33 +155,8 @@ export function connectImageCanvas(
     ctx.clearRect(0, 0, width, height);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, 0, 0, width, height);
-    interaction?.draw(ctx);
-    // Actual Size must show the image itself, not pixels painted by the grid.
-    if (overlay === undefined || zoom === 1) {
-      return;
-    }
-    const grid = manualGrid(overlay.store.get()) ?? overlay.detectedGrid;
-    if (grid === null || !gridIsValid(grid, source.width, source.height)) {
-      return;
-    }
-    const scaleX = width / source.width;
-    const scaleY = height / source.height;
-    ctx.beginPath();
-    ctx.strokeStyle = "#ffec88";
-    ctx.lineWidth = 0.8;
-    if (grid.pitchX * scaleX >= 2) {
-      for (let x = grid.phaseX; x <= source.width; x += grid.pitchX) {
-        ctx.moveTo(x * scaleX, 0);
-        ctx.lineTo(x * scaleX, height);
-      }
-    }
-    if (grid.pitchY * scaleY >= 2) {
-      for (let y = grid.phaseY; y <= source.height; y += grid.pitchY) {
-        ctx.moveTo(0, y * scaleY);
-        ctx.lineTo(width, y * scaleY);
-      }
-    }
-    ctx.stroke();
+    interaction?.draw(ctx, source.frameVersion ?? 0);
+    drawGrid(ctx, overlay, zoom, source, width, height);
   };
   const schedule = () => {
     if (!disposed && frame === undefined) {
@@ -143,32 +166,65 @@ export function connectImageCanvas(
   const interaction = attachInteraction?.(canvas, schedule);
   const subscription = view.subscribe(schedule);
   const gridSubscription = overlay?.store.subscribe(schedule);
-  const onError = () => {
-    loaded = false;
-    setStatus("error");
-  };
-  const onLoad = () => {
-    if (
-      image.naturalWidth !== source.width ||
-      image.naturalHeight !== source.height
-    ) {
-      onError();
-      return;
+  // Frame replacement is independent of the callback-ref attachment. A new
+  // verified PNG must not tear down the gesture listener or pointer capture.
+  // Only the most recent decode can become the displayed image.
+  const loadSource = () => {
+    cancelLoad?.();
+    const next = sourceStore.get();
+    const keep =
+      attachInteraction !== undefined &&
+      image !== undefined &&
+      next.identity === source.identity &&
+      next.width === source.width &&
+      next.height === source.height;
+    if (!keep) {
+      image = undefined;
     }
-    loaded = true;
-    if (attachInteraction !== undefined) {
-      // Swap the verified frame before re-enabling the eraser; keep the
-      // viewport size/scroll stable while the next PNG decodes.
-      if (frame !== undefined) {
-        cancelAnimationFrame(frame);
+    setStatus("loading", keep, keep ? source.frameVersion : undefined);
+    const incoming = new Image();
+    const cleanup = () => {
+      incoming.removeEventListener("load", onLoad);
+      incoming.removeEventListener("error", onError);
+    };
+    const onError = () => {
+      cleanup();
+      if (disposed || next !== sourceStore.get()) {
+        return;
       }
-      draw();
-    }
-    setStatus("ready");
-    schedule();
+      image = undefined;
+      setStatus("error");
+    };
+    const onLoad = () => {
+      cleanup();
+      if (disposed || next !== sourceStore.get()) {
+        return;
+      }
+      if (
+        incoming.naturalWidth !== next.width ||
+        incoming.naturalHeight !== next.height
+      ) {
+        onError();
+        return;
+      }
+      source = next;
+      image = incoming;
+      if (attachInteraction !== undefined) {
+        // Paint the exact new frame before it becomes available for Apply.
+        if (frame !== undefined) {
+          cancelAnimationFrame(frame);
+        }
+        draw();
+      }
+      setStatus("ready", true, source.frameVersion);
+      schedule();
+    };
+    cancelLoad = cleanup;
+    incoming.addEventListener("load", onLoad);
+    incoming.addEventListener("error", onError);
+    incoming.src = next.src;
   };
-  image.addEventListener("load", onLoad);
-  image.addEventListener("error", onError);
+  const sourceSubscription = sourceStore.subscribe(loadSource);
 
   // A display-scale transition can occur without a resize (moving a window
   // between displays). Re-arm the resolution query at the new scale.
@@ -198,7 +254,7 @@ export function connectImageCanvas(
   }
 
   const pointerDown = (event: PointerEvent) => {
-    if (overlay === undefined || view.get().zoom === 1) {
+    if (overlay === undefined || view.get().zoom === 1 || image === undefined) {
       return;
     }
     const grid = manualGrid(overlay.store.get());
@@ -215,7 +271,7 @@ export function connectImageCanvas(
     canvas.setPointerCapture(event.pointerId);
   };
   const pointerMove = (event: PointerEvent) => {
-    if (overlay === undefined || view.get().zoom === 1) {
+    if (overlay === undefined || view.get().zoom === 1 || image === undefined) {
       return;
     }
     const grid = manualGrid(overlay.store.get());
@@ -259,20 +315,17 @@ export function connectImageCanvas(
   canvas.addEventListener("lostpointercapture", pointerEnd);
   canvas.addEventListener("pointerup", pointerEnd);
   canvas.addEventListener("pointercancel", pointerEnd);
-  if (!keepFrame) {
-    canvas.width = 1;
-    canvas.height = 1;
-  }
-  setStatus("loading");
-  image.src = source.src;
+  canvas.width = 1;
+  canvas.height = 1;
+  loadSource();
   return () => {
     disposed = true;
     interaction?.disconnect();
     if (frame !== undefined) {
       cancelAnimationFrame(frame);
     }
-    image.removeEventListener("load", onLoad);
-    image.removeEventListener("error", onError);
+    cancelLoad?.();
+    sourceSubscription.unsubscribe();
     subscription.unsubscribe();
     gridSubscription?.unsubscribe();
     resolution?.removeEventListener("change", watchScale);

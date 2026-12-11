@@ -6,7 +6,7 @@ import {
 import type {
   Candidate,
   CleanupInput,
-  CleanupStroke,
+  CleanupBrushStroke,
   CleanupPreview,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
@@ -19,11 +19,15 @@ import { NumberField } from "@gameartcraft/ui/components/number-field";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useCallback, useId } from "react";
+import type { Store } from "@tanstack/store";
+import { useCallback, useEffect, useId } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import type { AttachCanvasInteraction } from "../../image-viewer/canvas/grid-canvas";
+import type {
+  AttachCanvasInteraction,
+  ViewSettings,
+} from "../../image-viewer/canvas/grid-canvas";
 import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 import { connectCleanupStroke } from "../canvas/cleanup-stroke";
 
@@ -91,8 +95,11 @@ function SavedCleanup({
 }
 
 interface Draft {
-  strokes: CleanupStroke[];
+  // Intent history includes gestures accepted while Rust verifies a prefix.
+  strokes: CleanupBrushStroke[];
   preview: CleanupPreview | null;
+  previewState: "idle" | "processing" | "failed";
+  dragging: boolean;
   eraser: boolean;
   brushSize: string;
 }
@@ -104,14 +111,35 @@ function initialBrushSize(width: number, height: number) {
   return String(longest <= 64 ? 1 : Math.min(64, Math.round(longest / 32)));
 }
 
+function canApplyCleanup(
+  frame: ViewSettings,
+  current: CleanupPreview,
+  actionsBusy: boolean,
+  strokeCount: number,
+  savedSha256: string | undefined
+) {
+  return (
+    !actionsBusy &&
+    frame.status === "ready" &&
+    frame.frameVersion === current.strokeCount &&
+    strokeCount > 0 &&
+    savedSha256 !== current.sha256
+  );
+}
+
 function DraftControls({
   current,
   strokeCount,
   eraser,
   brushSize,
   onSizeChange,
-  busy,
+  locked,
+  verifying,
   saving,
+  dragging,
+  failed,
+  pendingCount,
+  view,
   savedSha256,
   resultId,
   attach,
@@ -124,8 +152,13 @@ function DraftControls({
   eraser: boolean;
   brushSize: string;
   onSizeChange: (value: string) => void;
-  busy: boolean;
+  locked: boolean;
+  verifying: boolean;
   saving: boolean;
+  dragging: boolean;
+  failed: boolean;
+  pendingCount: number;
+  view: Store<ViewSettings>;
   savedSha256: string | undefined;
   resultId: string;
   attach: AttachCanvasInteraction;
@@ -134,14 +167,16 @@ function DraftControls({
   onApply: () => void;
 }) {
   const size = cleanupBrushSizeSchema.safeParse(Number(brushSize));
+  const frame = useSelector(view);
+  const actionsBusy = locked || dragging || pendingCount > 0;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          variant="secondary"
+          variant={eraser ? "default" : "secondary"}
           aria-pressed={eraser}
-          disabled={busy || !size.success}
+          disabled={locked || dragging || failed || !size.success}
           onClick={() => {
             toggleEraser();
           }}
@@ -151,7 +186,7 @@ function DraftControls({
         <Button
           type="button"
           variant="secondary"
-          disabled={busy || strokeCount === 0}
+          disabled={actionsBusy || strokeCount === 0}
           onClick={() => {
             onUndo();
           }}
@@ -176,7 +211,7 @@ function DraftControls({
             min={1}
             max={256}
             step={1}
-            disabled={busy}
+            disabled={locked || dragging || failed}
           />
         </div>
         <p className="text-caption text-workbench-muted-text">
@@ -194,22 +229,141 @@ function DraftControls({
         canvasLabel="Cleanup draft canvas"
         identity={resultId}
         attachInteraction={attach}
-        interactive={eraser && !busy && size.success}
+        interactive={eraser && !locked && !failed && size.success}
+        frameVersion={current.strokeCount}
+        viewStore={view}
       />
-      {busy && (
+      {(locked || verifying) && (
         <output>
           {saving ? "Saving cleanup…" : "Updating cleanup preview…"}
         </output>
       )}
       <Button
         type="button"
-        disabled={busy || strokeCount === 0 || savedSha256 === current.sha256}
+        disabled={
+          !canApplyCleanup(
+            frame,
+            current,
+            actionsBusy,
+            strokeCount,
+            savedSha256
+          )
+        }
         onClick={() => {
           onApply();
         }}
       >
         Apply cleanup
       </Button>
+    </>
+  );
+}
+
+function useCleanupVerification(
+  editing: Editing,
+  draft: Store<Draft>,
+  projectId: string,
+  resultId: string,
+  pending: boolean,
+  previewState: Draft["previewState"]
+) {
+  const mutation = useMutation(
+    editing.previewCleanup.mutationOptions({
+      networkMode: "always",
+      onSuccess: (result, input) => {
+        // A reply verifies only its submitted prefix, never replaces newer intent.
+        draft.setState((previous) =>
+          result.strokeCount === input.strokes.length
+            ? { ...previous, preview: result, previewState: "idle" }
+            : { ...previous, previewState: "failed" }
+        );
+      },
+      onError: () => {
+        draft.setState((previous) => ({ ...previous, previewState: "failed" }));
+      },
+    })
+  );
+  const { mutate: erase } = mutation;
+  // Serialize verification and coalesce all gestures entered in flight into
+  // the next immutable prefix. The lock is synchronous at the Store boundary,
+  // so rerenders/effects cannot dispatch the same pending prefix twice.
+  useEffect(() => {
+    if (!pending || previewState !== "idle") {
+      return;
+    }
+    const state = draft.get();
+    if (
+      state.previewState !== "idle" ||
+      state.strokes.length === (state.preview?.strokeCount ?? 0)
+    ) {
+      return;
+    }
+    draft.setState((previous) => ({ ...previous, previewState: "processing" }));
+    erase({ projectId, resultId, strokes: state.strokes });
+  }, [draft, pending, previewState, erase, projectId, resultId]);
+
+  return mutation;
+}
+
+function CleanupFailure({
+  error,
+  failed,
+  pendingCount,
+  dragging,
+  draft,
+  resetErase,
+}: {
+  error: unknown;
+  failed: boolean;
+  pendingCount: number;
+  dragging: boolean;
+  draft: Store<Draft>;
+  resetErase: () => void;
+}) {
+  return (
+    <>
+      {(error !== null || failed) && <p role="alert">{message(error)}</p>}
+      {failed && (
+        <div className="space-y-2">
+          <p>
+            {pendingCount} unverified{" "}
+            {pendingCount === 1 ? "stroke" : "strokes"} retained. The last
+            verified result is shown.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              disabled={dragging}
+              onClick={() => {
+                resetErase();
+                draft.setState((previous) => ({
+                  ...previous,
+                  previewState: "idle",
+                }));
+              }}
+            >
+              Retry cleanup preview
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={dragging}
+              onClick={() => {
+                resetErase();
+                draft.setState((previous) => ({
+                  ...previous,
+                  strokes: previous.strokes.slice(
+                    0,
+                    previous.preview?.strokeCount ?? 0
+                  ),
+                  previewState: "idle",
+                }));
+              }}
+            >
+              Discard unverified strokes
+            </Button>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -225,10 +379,14 @@ function CleanupEditor({
   const draft = useCreateStore<Draft>({
     strokes: [],
     preview: null,
+    previewState: "idle",
+    dragging: false,
     eraser: false,
     brushSize: initialBrushSize(candidate.width, candidate.height),
   });
-  const { strokes, preview, eraser, brushSize } = useSelector(draft);
+  const { strokes, preview, eraser, brushSize, previewState, dragging } =
+    useSelector(draft);
+  const view = useCreateStore<ViewSettings>({ zoom: "fit", status: "loading" });
   const identity = { projectId, resultId: candidate.resultId };
   const initialOptions = editing.previewCleanup.queryOptions({
     input: { ...identity, strokes: [] },
@@ -247,30 +405,22 @@ function CleanupEditor({
     retry: false,
   });
   const results = useQuery(resultsOptions);
-  const {
-    mutate: erase,
-    isPending: erasing,
-    error: eraseError,
-    reset: resetErase,
-  } = useMutation(
-    editing.previewCleanup.mutationOptions({
-      networkMode: "always",
-      onSuccess: (result, input) => {
-        draft.setState((previous) => ({
-          ...previous,
-          strokes: input.strokes,
-          preview: result,
-        }));
-      },
-    })
+  const pendingCount = strokes.length - (preview?.strokeCount ?? 0);
+  const { error: eraseError, reset: resetErase } = useCleanupVerification(
+    editing,
+    draft,
+    projectId,
+    candidate.resultId,
+    pendingCount > 0,
+    previewState
   );
   const undo = useMutation(
     editing.undoCleanup.mutationOptions({
       networkMode: "always",
-      onSuccess: (result, input) => {
+      onSuccess: (result) => {
         draft.setState((previous) => ({
           ...previous,
-          strokes: input.strokes.slice(0, result.strokeCount),
+          strokes: previous.strokes.slice(0, result.strokeCount),
           preview: result,
         }));
       },
@@ -287,41 +437,52 @@ function CleanupEditor({
   const { mutate: undoStroke, reset: resetUndo } = undo;
   const { reset: resetApply } = apply;
   const attach = useCallback(
-    (canvas: HTMLCanvasElement, redraw: () => void) =>
-      connectCleanupStroke(
+    (canvas: HTMLCanvasElement, redraw: () => void) => {
+      const interaction = connectCleanupStroke(
         canvas,
         candidate.width,
         candidate.height,
         () => Number(draft.get().brushSize),
-        (stroke, finishPreview) => {
+        (stroke) => {
           resetUndo();
           resetApply();
-          erase(
-            {
-              projectId,
-              resultId: candidate.resultId,
-              strokes: [...draft.get().strokes, stroke],
-            },
-            { onSettled: finishPreview }
-          );
+          draft.setState((previous) => ({
+            ...previous,
+            strokes: [...previous.strokes, stroke],
+          }));
+        },
+        (frameVersion) => {
+          const state = draft.get();
+          // Pending marks remain visible over the precise prefix currently
+          // decoded in the canvas, not the prefix merely returned from Rust.
+          const end =
+            state.previewState === "failed"
+              ? (state.preview?.strokeCount ?? 0)
+              : state.strokes.length;
+          return state.strokes.slice(frameVersion, end);
+        },
+        (active) => {
+          draft.setState((previous) => ({ ...previous, dragging: active }));
         },
         redraw
-      ),
-    [
-      candidate.width,
-      candidate.height,
-      candidate.resultId,
-      projectId,
-      draft,
-      erase,
-      resetUndo,
-      resetApply,
-    ]
+      );
+      const subscription = draft.subscribe(redraw);
+      return {
+        draw: interaction.draw,
+        disconnect: () => {
+          subscription.unsubscribe();
+          interaction.disconnect();
+        },
+      };
+    },
+    [candidate.width, candidate.height, draft, resetUndo, resetApply]
   );
   const current =
     preview ??
     (initial.isFetchedAfterMount && initial.isSuccess ? initial.data : null);
-  const busy = erasing || undo.isPending || apply.isPending;
+  const locked = undo.isPending || apply.isPending;
+  const failed = previewState === "failed";
+  const verifying = pendingCount > 0 && !failed;
   const input: CleanupInput = { ...identity, strokes };
   const error = eraseError ?? undo.error ?? apply.error;
   return (
@@ -355,8 +516,13 @@ function CleanupEditor({
           onSizeChange={(value) => {
             draft.setState((previous) => ({ ...previous, brushSize: value }));
           }}
-          busy={busy}
+          locked={locked}
+          verifying={verifying}
           saving={apply.isPending}
+          dragging={dragging}
+          failed={failed}
+          pendingCount={pendingCount}
+          view={view}
           savedSha256={apply.data?.sha256}
           resultId={candidate.resultId}
           attach={attach}
@@ -378,7 +544,14 @@ function CleanupEditor({
           }}
         />
       )}
-      {error !== null && <p role="alert">{message(error)}</p>}
+      <CleanupFailure
+        error={error}
+        failed={failed}
+        pendingCount={pendingCount}
+        dragging={dragging}
+        draft={draft}
+        resetErase={resetErase}
+      />
       {apply.isSuccess && <output>Cleanup candidate saved.</output>}
       {results.isError && <p role="alert">{message(results.error)}</p>}
       {results.isFetchedAfterMount &&

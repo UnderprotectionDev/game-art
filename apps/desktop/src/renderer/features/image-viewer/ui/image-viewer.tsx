@@ -2,11 +2,12 @@ import type { PixelGrid } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/store";
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect } from "react";
 
 import { connectImageCanvas } from "../canvas/grid-canvas";
 import type {
   AttachCanvasInteraction,
+  CanvasSource,
   ViewSettings,
   Zoom,
 } from "../canvas/grid-canvas";
@@ -34,6 +35,61 @@ interface ImageViewerProps {
   viewStore?: Store<ViewSettings>;
   attachInteraction?: AttachCanvasInteraction;
   interactive?: boolean;
+  frameVersion?: number;
+}
+
+function useCanvasSource({
+  width,
+  height,
+  src,
+  identity,
+  frameVersion,
+}: CanvasSource) {
+  // Bridge the React source descriptor into the attached canvas controller.
+  // It is not a second owner of the image or edit history.
+  const source = useCreateStore<CanvasSource>({
+    width,
+    height,
+    src,
+    identity,
+    frameVersion,
+  });
+  useLayoutEffect(() => {
+    const previous = source.get();
+    if (
+      previous.width !== width ||
+      previous.height !== height ||
+      previous.src !== src ||
+      previous.identity !== identity ||
+      previous.frameVersion !== frameVersion
+    ) {
+      source.setState(() => ({ width, height, src, identity, frameVersion }));
+    }
+  }, [source, width, height, src, identity, frameVersion]);
+  return source;
+}
+
+function framePresentation(
+  status: ViewSettings["status"],
+  hasFrame: boolean | undefined,
+  editable: boolean,
+  interactive: boolean,
+  displayedVersion: number | undefined,
+  frameVersion: number | undefined
+) {
+  const showCanvas =
+    status === "ready" ||
+    (editable && hasFrame === true && status === "loading");
+  // An append-only frame can be edited while its newer PNG decodes. Undo
+  // may restore pixels, so wait for its replacement frame before erasing.
+  const canInteract =
+    interactive &&
+    (status === "ready" ||
+      (showCanvas &&
+        displayedVersion !== undefined &&
+        frameVersion !== undefined &&
+        displayedVersion <= frameVersion));
+  return { showCanvas, canInteract };
 }
 
 function ImageViewerCanvas({
@@ -48,9 +104,22 @@ function ImageViewerCanvas({
   fixedZoom = false,
   attachInteraction,
   interactive = false,
+  frameVersion,
   view,
 }: ImageViewerProps & { view: Store<ViewSettings> }) {
-  const { zoom, status } = useSelector(view);
+  const {
+    zoom,
+    status,
+    hasFrame,
+    frameVersion: displayedVersion,
+  } = useSelector(view);
+  const source = useCanvasSource({
+    width,
+    height,
+    src,
+    identity,
+    frameVersion,
+  });
   const attach = useCallback(
     (canvas: HTMLCanvasElement | null) => {
       if (canvas === null) {
@@ -61,26 +130,33 @@ function ImageViewerCanvas({
       return connectImageCanvas(
         canvas,
         view,
-        { width, height, src },
+        source,
         gridStore === undefined
           ? undefined
           : { store: gridStore, detectedGrid },
         attachInteraction
       );
     },
-    [view, width, height, src, gridStore, detectedGrid, attachInteraction]
+    [view, source, gridStore, detectedGrid, attachInteraction]
   );
   const editable = attachInteraction !== undefined;
-  const showCanvas = status === "ready" || (editable && status === "loading");
+  const { showCanvas, canInteract } = framePresentation(
+    status,
+    hasFrame,
+    editable,
+    interactive,
+    displayedVersion,
+    frameVersion
+  );
   return (
     <fieldset className="min-w-0 space-y-2">
       <legend className="text-caption">{label}</legend>
-      {status === "ready" && (
+      {showCanvas && (
         <p>
           Actual Size {width} × {height} px
         </p>
       )}
-      {status === "loading" && <output>Reading image…</output>}
+      {status === "loading" && !showCanvas && <output>Reading image…</output>}
       {status === "error" && (
         <p role="alert">
           Image preview unavailable or dimensions do not match the saved image.
@@ -95,7 +171,7 @@ function ImageViewerCanvas({
               size="sm"
               variant="secondary"
               aria-pressed={zoom === value}
-              disabled={status !== "ready"}
+              disabled={!showCanvas}
               onClick={() => {
                 view.setState((previous) => ({ ...previous, zoom: value }));
               }}
@@ -117,10 +193,10 @@ function ImageViewerCanvas({
           role="img"
           aria-label={canvasLabel}
           hidden={!showCanvas}
-          data-interactive={interactive && status === "ready"}
+          data-interactive={canInteract}
           className={
             showCanvas
-              ? `block max-w-none touch-none [image-rendering:pixelated] ${editable ? "mx-auto bg-[repeating-conic-gradient(var(--color-canvas-checker-dark-alt)_0%_25%,var(--color-canvas-checker-dark)_0%_50%)] bg-[length:16px_16px]" : ""} ${interactive && status === "ready" ? "cursor-crosshair" : ""}`
+              ? `block max-w-none touch-none [image-rendering:pixelated] ${editable ? "mx-auto bg-[repeating-conic-gradient(var(--color-canvas-checker-dark-alt)_0%_25%,var(--color-canvas-checker-dark)_0%_50%)] bg-[length:16px_16px]" : ""} ${canInteract ? "cursor-crosshair" : ""}`
               : "hidden"
           }
         />

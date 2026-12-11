@@ -59,13 +59,14 @@ export function connectCleanupStroke(
   width: number,
   height: number,
   size: () => number,
-  onStroke: (stroke: CleanupBrushStroke, finishPreview: () => void) => void,
+  onStroke: (stroke: CleanupBrushStroke) => void,
+  pendingStrokes: (frameVersion: number) => readonly CleanupBrushStroke[],
+  onGestureActive: (active: boolean) => void,
   redraw: () => void
 ): CanvasInteraction {
   let drag:
     | { pointer: number; stroke: CleanupBrushStroke; previous?: CleanupPoint }
     | undefined;
-  let pending: CleanupBrushStroke | undefined;
   const cursor = document.createElement("span");
   cursor.className =
     "pointer-events-none absolute z-10 border border-white shadow-[0_0_0_1px_black]";
@@ -89,12 +90,7 @@ export function connectCleanupStroke(
   };
   const updateCursor = (event: PointerEvent) => {
     const hit = position(event);
-    if (
-      canvas.dataset.interactive !== "true" ||
-      pending ||
-      !hit ||
-      !inside(hit.point)
-    ) {
+    if (canvas.dataset.interactive !== "true" || !hit || !inside(hit.point)) {
       cursor.hidden = true;
       return;
     }
@@ -139,13 +135,13 @@ export function connectCleanupStroke(
     if (
       canvas.dataset.interactive !== "true" ||
       event.button !== 0 ||
-      drag !== undefined ||
-      pending !== undefined
+      drag !== undefined
     ) {
       return;
     }
     drag = { pointer: event.pointerId, stroke: { size: size(), paths: [] } };
     canvas.setPointerCapture(event.pointerId);
+    onGestureActive(true);
     sample(event);
     updateCursor(event);
   };
@@ -166,69 +162,77 @@ export function connectCleanupStroke(
       canvas.releasePointerCapture(event.pointerId);
     }
     hideCursor();
-    if (stroke.paths.length > 0 && canvas.dataset.interactive === "true") {
-      // Keep the display-only mark until the core accepts or rejects the stroke.
-      pending = stroke;
-      onStroke(stroke, () => {
-        pending = undefined;
-        redraw();
-      });
-    } else {
-      redraw();
+    // A valid gesture is committed once even if a newer frame or a failed
+    // preceding request arrived during it. Only pointer cancellation drops it.
+    if (stroke.paths.length > 0) {
+      onStroke(stroke);
     }
+    onGestureActive(false);
+    redraw();
   };
   const cancel = (event: PointerEvent) => {
     if (drag?.pointer === event.pointerId) {
       drag = undefined;
+      onGestureActive(false);
       redraw();
     }
     hideCursor();
+  };
+  const lostCapture = (event: PointerEvent) => {
+    // A lost-capture notification from a previous gesture must not cancel
+    // a new capture of the same mouse pointer.
+    if (!canvas.hasPointerCapture(event.pointerId)) {
+      cancel(event);
+    }
   };
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", cancel);
-  canvas.addEventListener("lostpointercapture", cancel);
+  canvas.addEventListener("lostpointercapture", lostCapture);
   canvas.addEventListener("pointerleave", hideCursor);
   canvas.parentElement?.addEventListener("scroll", hideCursor);
   return {
     // Gesture feedback only: the display canvas is not project data. Rust
     // rasterizes the exact stroke and supplies the verified PNG at completion.
-    draw(ctx) {
-      const stroke = drag?.stroke ?? pending;
-      if (!stroke) {
+    draw(ctx, frameVersion) {
+      const pending = pendingStrokes(frameVersion);
+      const strokes = drag ? [...pending, drag.stroke] : pending;
+      if (strokes.length === 0) {
         return;
       }
       ctx.save();
       ctx.scale(canvas.width / width, canvas.height / height);
       ctx.globalCompositeOperation = "destination-out";
       ctx.fillStyle = "#000";
-      const half = Math.floor(stroke.size / 2);
-      const side = stroke.size;
-      for (const path of stroke.paths) {
-        let previous: CleanupPoint | undefined;
-        for (const point of path) {
-          const left = point.x - half;
-          const top = point.y - half;
-          ctx.fillRect(left, top, side, side);
-          if (previous) {
-            // Sweep the square between samples for continuous feedback.
-            // The core will snap its exact raster to image pixels.
-            const oldLeft = previous.x - half;
-            const oldTop = previous.y - half;
-            const sameDirection =
-              (point.x - previous.x) * (point.y - previous.y) >= 0;
-            const a = sameDirection ? side : 0;
-            const b = side - a;
-            ctx.beginPath();
-            ctx.moveTo(oldLeft + a, oldTop);
-            ctx.lineTo(left + a, top);
-            ctx.lineTo(left + b, top + side);
-            ctx.lineTo(oldLeft + b, oldTop + side);
-            ctx.closePath();
-            ctx.fill();
+      for (const stroke of strokes) {
+        const half = Math.floor(stroke.size / 2);
+        const side = stroke.size;
+        for (const path of stroke.paths) {
+          let previous: CleanupPoint | undefined;
+          for (const point of path) {
+            const left = point.x - half;
+            const top = point.y - half;
+            ctx.fillRect(left, top, side, side);
+            if (previous) {
+              // Sweep the square between samples for continuous feedback.
+              // The core will snap its exact raster to image pixels.
+              const oldLeft = previous.x - half;
+              const oldTop = previous.y - half;
+              const sameDirection =
+                (point.x - previous.x) * (point.y - previous.y) >= 0;
+              const a = sameDirection ? side : 0;
+              const b = side - a;
+              ctx.beginPath();
+              ctx.moveTo(oldLeft + a, oldTop);
+              ctx.lineTo(left + a, top);
+              ctx.lineTo(left + b, top + side);
+              ctx.lineTo(oldLeft + b, oldTop + side);
+              ctx.closePath();
+              ctx.fill();
+            }
+            previous = point;
           }
-          previous = point;
         }
       }
       ctx.restore();
@@ -238,12 +242,15 @@ export function connectCleanupStroke(
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", cancel);
-      canvas.removeEventListener("lostpointercapture", cancel);
+      canvas.removeEventListener("lostpointercapture", lostCapture);
       canvas.removeEventListener("pointerleave", hideCursor);
       canvas.parentElement?.removeEventListener("scroll", hideCursor);
       cursor.remove();
-      if (drag !== undefined && canvas.hasPointerCapture(drag.pointer)) {
-        canvas.releasePointerCapture(drag.pointer);
+      if (drag !== undefined) {
+        if (canvas.hasPointerCapture(drag.pointer)) {
+          canvas.releasePointerCapture(drag.pointer);
+        }
+        onGestureActive(false);
       }
     },
   };

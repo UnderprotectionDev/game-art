@@ -8,11 +8,13 @@ use rusqlite::{Connection, OptionalExtension, params};
 use rusqlite_migration::{M, Migrations};
 use std::{
     path::{Path, PathBuf},
+    sync::Mutex,
     time::Duration,
 };
 
 pub(crate) struct JobJournal {
     path: PathBuf,
+    access: Mutex<()>,
 }
 
 fn unavailable<T>(_: T) -> JobError {
@@ -35,9 +37,10 @@ impl JobJournal {
     pub(crate) fn new(path: &Path) -> Result<Self, JobError> {
         let journal = Self {
             path: path.to_path_buf(),
+            access: Mutex::new(()),
         };
-        let mut connection = journal.connect()?;
-        Migrations::new(vec![M::up(
+        journal.with_connection(|connection| {
+            Migrations::new(vec![M::up(
             "CREATE TABLE jobs (
             project_id TEXT NOT NULL, folder TEXT NOT NULL, request_id TEXT NOT NULL,
             job_id TEXT NOT NULL UNIQUE, snapshot TEXT NOT NULL,
@@ -45,29 +48,39 @@ impl JobJournal {
         );",
         ), M::up("CREATE TABLE usage_limit (id INTEGER PRIMARY KEY CHECK(id = 1), status TEXT NOT NULL, image_limit_id TEXT);
             UPDATE jobs SET snapshot = json_set(snapshot, '$.request.projectId', project_id);")])
-        .to_latest(&mut connection)
-        .map_err(unavailable)?;
+            .to_latest(connection)
+            .map_err(unavailable)
+        })?;
         Ok(journal)
     }
 
-    fn connect(&self) -> Result<Connection, JobError> {
-        let connection = Connection::open(&self.path).map_err(unavailable)?;
+    // Polling and FIFO writes share this journal owner. SQLite's busy timeout
+    // cannot guarantee a reader gets in between consecutive durable writes.
+    // Serialize each operation, including connection close, without retaining
+    // a connection across calls or changing SQLite's cross-process locking.
+    fn with_connection<T>(
+        &self,
+        operation: impl FnOnce(&mut Connection) -> Result<T, JobError>,
+    ) -> Result<T, JobError> {
+        let _access = self.access.lock().map_err(unavailable)?;
+        let mut connection = Connection::open(&self.path).map_err(unavailable)?;
         connection
             .busy_timeout(Duration::from_secs(5))
             .map_err(unavailable)?;
-        Ok(connection)
+        operation(&mut connection)
     }
 
     pub(crate) fn usage_limit(&self) -> Result<(UsageLimitStatus, Option<String>), JobError> {
-        let saved: Option<(String, Option<String>)> = self
-            .connect()?
-            .query_row(
-                "SELECT status, image_limit_id FROM usage_limit WHERE id = 1",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()
-            .map_err(unavailable)?;
+        let saved: Option<(String, Option<String>)> = self.with_connection(|connection| {
+            connection
+                .query_row(
+                    "SELECT status, image_limit_id FROM usage_limit WHERE id = 1",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(unavailable)
+        })?;
         saved
             .map(|(status, id)| Ok((serde_json::from_str(&status).map_err(unavailable)?, id)))
             .transpose()
@@ -79,8 +92,10 @@ impl JobJournal {
         status: UsageLimitStatus,
         image_limit_id: Option<&str>,
     ) -> Result<(), JobError> {
-        self.connect()?.execute("INSERT INTO usage_limit (id, status, image_limit_id) VALUES (1, ?1, ?2) ON CONFLICT(id) DO UPDATE SET status = excluded.status, image_limit_id = excluded.image_limit_id", params![serde_json::to_string(&status).map_err(unavailable)?, image_limit_id]).map_err(unavailable)?;
-        Ok(())
+        self.with_connection(|connection| {
+            connection.execute("INSERT INTO usage_limit (id, status, image_limit_id) VALUES (1, ?1, ?2) ON CONFLICT(id) DO UPDATE SET status = excluded.status, image_limit_id = excluded.image_limit_id", params![serde_json::to_string(&status).map_err(unavailable)?, image_limit_id]).map_err(unavailable)?;
+            Ok(())
+        })
     }
 
     pub(crate) fn find_request(
@@ -89,8 +104,9 @@ impl JobJournal {
         request_id: uuid::Uuid,
     ) -> Result<Option<GenerationJob>, JobError> {
         let (project_id, folder) = scope(project)?;
-        let connection = self.connect()?;
-        let saved: Option<String> = connection.query_row("SELECT snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 AND request_id = ?3", params![project_id, folder, request_id.to_string()], |row| row.get(0)).optional().map_err(unavailable)?;
+        let saved: Option<String> = self.with_connection(|connection| {
+            connection.query_row("SELECT snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 AND request_id = ?3", params![project_id, folder, request_id.to_string()], |row| row.get(0)).optional().map_err(unavailable)
+        })?;
         saved
             .map(|snapshot| serde_json::from_str(&snapshot).map_err(unavailable))
             .transpose()
@@ -102,15 +118,15 @@ impl JobJournal {
         job_id: uuid::Uuid,
     ) -> Result<Option<GenerationJob>, JobError> {
         let (project_id, folder) = scope(project)?;
-        let connection = self.connect()?;
-        let saved: Option<String> = connection
-            .query_row(
+        let saved: Option<String> = self.with_connection(|connection| {
+            connection.query_row(
                 "SELECT snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 AND job_id = ?3",
                 params![project_id, folder, job_id.to_string()],
                 |row| row.get(0),
             )
             .optional()
-            .map_err(unavailable)?;
+            .map_err(unavailable)
+        })?;
         saved
             .map(|snapshot| serde_json::from_str(&snapshot).map_err(unavailable))
             .transpose()
@@ -122,25 +138,28 @@ impl JobJournal {
         job: GenerationJob,
     ) -> Result<(GenerationJob, bool), JobError> {
         let (project_id, folder) = scope(project)?;
-        let connection = self.connect()?;
         let snapshot = serde_json::to_string(&job).map_err(unavailable)?;
-        let inserted = connection.execute("INSERT INTO jobs (project_id, folder, request_id, job_id, snapshot) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(project_id, folder, request_id) DO NOTHING",
+        self.with_connection(|connection| {
+            let inserted = connection.execute("INSERT INTO jobs (project_id, folder, request_id, job_id, snapshot) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(project_id, folder, request_id) DO NOTHING",
             params![project_id, folder, job.request.request_id.to_string(), job.id.to_string(), snapshot]).map_err(unavailable)?;
-        if inserted == 1 {
-            return Ok((job, true));
-        }
-        let saved: String = connection.query_row("SELECT snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 AND request_id = ?3", params![project_id, folder, job.request.request_id.to_string()], |row| row.get(0)).map_err(unavailable)?;
-        let saved: GenerationJob = serde_json::from_str(&saved).map_err(unavailable)?;
-        if saved.request != job.request {
-            return Err(JobError::InvalidRequest);
-        }
-        Ok((saved, false))
+            if inserted == 1 {
+                return Ok((job, true));
+            }
+            let saved: String = connection.query_row("SELECT snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 AND request_id = ?3", params![project_id, folder, job.request.request_id.to_string()], |row| row.get(0)).map_err(unavailable)?;
+            let saved: GenerationJob = serde_json::from_str(&saved).map_err(unavailable)?;
+            if saved.request != job.request {
+                return Err(JobError::InvalidRequest);
+            }
+            Ok((saved, false))
+        })
     }
 
     pub(crate) fn save(&self, project: &Project, job: &GenerationJob) -> Result<(), JobError> {
         let (project_id, folder) = scope(project)?;
-        let connection = self.connect()?;
-        let changed = connection.execute("UPDATE jobs SET snapshot = ?4 WHERE project_id = ?1 AND folder = ?2 AND job_id = ?3", params![project_id, folder, job.id.to_string(), serde_json::to_string(job).map_err(unavailable)?]).map_err(unavailable)?;
+        let snapshot = serde_json::to_string(job).map_err(unavailable)?;
+        let changed = self.with_connection(|connection| {
+            connection.execute("UPDATE jobs SET snapshot = ?4 WHERE project_id = ?1 AND folder = ?2 AND job_id = ?3", params![project_id, folder, job.id.to_string(), snapshot]).map_err(unavailable)
+        })?;
         if changed == 1 {
             Ok(())
         } else {
@@ -150,12 +169,13 @@ impl JobJournal {
 
     pub(crate) fn list(&self, project: &Project) -> Result<Vec<GenerationJob>, JobError> {
         let (project_id, folder) = scope(project)?;
-        let connection = self.connect()?;
-        let mut statement = connection.prepare("SELECT snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 ORDER BY rowid DESC").map_err(unavailable)?;
-        let rows = statement
-            .query_map(params![project_id, folder], |row| row.get::<_, String>(0))
-            .map_err(unavailable)?;
-        rows.map(|row| serde_json::from_str(&row.map_err(unavailable)?).map_err(unavailable))
-            .collect()
+        self.with_connection(|connection| {
+            let mut statement = connection.prepare("SELECT snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 ORDER BY rowid DESC").map_err(unavailable)?;
+            let rows = statement
+                .query_map(params![project_id, folder], |row| row.get::<_, String>(0))
+                .map_err(unavailable)?;
+            rows.map(|row| serde_json::from_str(&row.map_err(unavailable)?).map_err(unavailable))
+                .collect()
+        })
     }
 }

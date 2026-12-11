@@ -63,7 +63,7 @@ Project adı, klasör seçimi ve seçilen tam yol; native klasör seçiciyle mev
 
 Library/Project içinden Import PNG → native tek dosya seçimi. Seçili yol, önizleme ve decode edilmiş gerçek ölçü; yerel düzenleme için Pixel art/HD ve Target Size seçimi (öneri: editör açılışında da ayarlanabilir). Import, dış dosyaya yazmadan iç kopyayı Source yapar ve onay bekleyen Candidate oluşturur; başarıda Editor açılır. Dış yol ve iç Source ayrı, Candidate ID ve ölçü [DS.7](../design-system.md#ds7--domain-identity--status-components) ile uyumlu.
 
-Mevcut MVP Library yerleşiminde **Import PNG** birincil üst eylemdir ve uzun Candidate/Revision listelerinde kaydırırken erişilebilir kalır. Başarılı import, Candidates bölümüne döner ve yeni Candidate'ı ilk sırada gösterir; dosya seçicisi iptali veya hata yeni Candidate oluşturmaz. Export inspection ayrı ikincil eylemdir; Import ile karıştırılmaz.
+Mevcut MVP Library yerleşiminde **Import PNG** birincil üst eylemdir ve uzun Candidate/Revision listelerinde kaydırırken erişilebilir kalır. Başarılı import, yalnız yeni Candidate'ın editörünü açar; diğer Candidate ve Revision editörleri mount edilmez. Original Source solda, seçili araç sağda; Background & alpha ilk araçtır, Pixel grid ve Palette & color ayrı sekmelerdir. Kimlikler ve dosya yolları Source details açılır bölümündedir. Back to candidates kompakt thumbnail galerisine döner; yeni Candidate ilk sıradadır. Dosya seçicisi iptali veya hata yeni Candidate oluşturmaz. Export inspection ayrı sekmedir; Import ile karıştırılmaz.
 
 ### Durumlar
 

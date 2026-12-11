@@ -70,6 +70,9 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline background");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Create Project" })
+    ).toBeEnabled();
     await page.getByRole("button", { name: "Create Project" }).press("Enter");
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
@@ -144,6 +147,9 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await page
+      .getByRole("button", { name: `Open candidate ${sourceId}` })
+      .click();
     await expect(
       page.getByRole("img", { name: "Background result preview" })
     ).toBeVisible();
@@ -210,6 +216,9 @@ test("offline threshold restores the knight tip and approves a new Revision with
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline threshold");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Create Project" })
+    ).toBeEnabled();
     await page.getByRole("button", { name: "Create Project" }).press("Enter");
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
@@ -247,9 +256,11 @@ test("offline threshold restores the knight tip and approves a new Revision with
       name: "Alpha threshold target preview",
     });
     await expect(canvas).toBeVisible();
-    await expect(
-      threshold.getByRole("button", { name: "1:1" })
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(threshold.getByRole("button", { name: "4×" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await threshold.getByRole("button", { name: "1:1" }).press("Enter");
     const tip = async () =>
       await canvas.evaluate((element) => {
         if (!(element instanceof HTMLCanvasElement)) {
@@ -299,6 +310,30 @@ test("offline threshold restores the knight tip and approves a new Revision with
       exact: true,
     });
     await expect(high).toHaveCount(1);
+    await expect(
+      page.getByRole("region", { name: "Alpha threshold", exact: true })
+    ).toHaveCount(1);
+    const savedResults = page.getByRole("combobox", {
+      name: "Saved background results",
+    });
+    await expect(savedResults).toBeVisible();
+    await savedResults.selectOption({
+      label:
+        (await savedResults
+          .locator("option")
+          .filter({ hasText: "Background result" })
+          .textContent()) ?? "",
+    });
+    await expect(
+      page.getByRole("figure", { name: "Background result · Candidate" })
+    ).toBeVisible();
+    await savedResults.selectOption({
+      label:
+        (await savedResults
+          .locator("option")
+          .filter({ hasText: "Alpha threshold 128" })
+          .textContent()) ?? "",
+    });
     await high.getByRole("button", { name: "Review approval" }).press("Enter");
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval
@@ -309,6 +344,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
+    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
     const first = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
@@ -321,6 +357,8 @@ test("offline threshold restores the knight tip and approves a new Revision with
       name: identity,
       exact: true,
     });
+    await firstRevision.getByRole("button", { name: "Open Revision" }).click();
+    await firstRevision.getByText("Revision details", { exact: true }).click();
     const asset = await firstRevision.getByText(/^Asset /u).textContent();
     const firstPng = await firstRevision
       .getByRole("img", { name: "Approved Revision preview" })
@@ -374,18 +412,22 @@ test("offline threshold restores the knight tip and approves a new Revision with
       .press("Enter");
     // The completed approval replaces the active editor; the immutable
     // previous Revision remains accessible through the Revision list.
-    await expect(firstRevision.getByText("Previous Revision")).toBeVisible();
     await expect(
-      page.getByRole("article").filter({ hasText: "Active Revision" })
-    ).toContainText(asset ?? "Missing Asset");
+      firstRevision.getByText("Previous Revision", { exact: true })
+    ).toBeVisible();
     await expect(
       firstRevision.getByRole("img", { name: "Approved Revision preview" })
     ).toHaveAttribute("src", firstPng ?? "Missing PNG");
+    await firstRevision
+      .getByRole("button", { name: "View active Revision" })
+      .click();
+    const active = page
+      .getByRole("article")
+      .filter({ hasText: "Active Revision" });
+    await active.getByText("Revision details", { exact: true }).click();
+    await expect(active).toContainText(asset ?? "Missing Asset");
     await expect(
-      page
-        .getByRole("article")
-        .filter({ hasText: "Active Revision" })
-        .getByRole("slider", { name: "Alpha threshold slider" })
+      active.getByRole("slider", { name: "Alpha threshold slider" })
     ).toHaveValue("32");
     await expect(
       page
@@ -400,7 +442,11 @@ test("offline threshold restores the knight tip and approves a new Revision with
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await expect(firstRevision.getByText("Previous Revision")).toBeVisible();
+    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
+    await firstRevision.getByRole("button", { name: "Open Revision" }).click();
+    await expect(
+      firstRevision.getByText("Previous Revision", { exact: true })
+    ).toBeVisible();
     await expect(
       firstRevision.getByRole("img", { name: "Approved Revision preview" })
     ).toHaveAttribute("src", firstPng ?? "Missing PNG");

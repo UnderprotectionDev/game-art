@@ -92,6 +92,7 @@ test("offline correction keeps the earlier Revision active until approval succee
     const sourceBytes = readFileSync(sourcePath);
     const sourceRecordBytes = readFileSync(sourceRecord);
 
+    await page.getByRole("tab", { name: "Pixel grid", exact: true }).click();
     await page
       .getByRole("button", { name: "Correct pixel grid" })
       .press("Enter");
@@ -124,6 +125,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
+    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
     const previous = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
@@ -132,6 +134,8 @@ test("offline correction keeps the earlier Revision active until approval succee
     if (revisionLabel === null) {
       throw new Error("Missing Revision identity");
     }
+    await previous.getByRole("button", { name: "Open Revision" }).click();
+    await previous.getByText("Revision details", { exact: true }).click();
     const assetLabel = await previous.getByText(/^Asset /u).textContent();
     const first = page.getByRole("article", {
       name: revisionLabel,
@@ -141,6 +145,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       .getByRole("img", { name: "Approved Revision preview" })
       .getAttribute("src");
     const beforeDirs = readdirSync(resolve(folder, "assets"));
+    await first.getByRole("tab", { name: "Pixel grid", exact: true }).click();
     await first.getByRole("button", { name: "Edit locally" }).press("Enter");
     const editor = first.getByRole("region", { name: "Pixel grid" });
     await expect(
@@ -225,7 +230,9 @@ test("offline correction keeps the earlier Revision active until approval succee
       .getByRole("button", { name: "Apply grid correction" })
       .press("Enter");
     await expect(editor.getByText("Grid correction saved.")).toBeVisible();
-    await expect(first.getByText("Active Revision")).toBeVisible();
+    await expect(
+      first.getByText("Active Revision", { exact: true })
+    ).toBeVisible();
     await editor
       .getByRole("figure")
       .filter({ hasText: "Target Size 64 × 64 px" })
@@ -244,7 +251,9 @@ test("offline correction keeps the earlier Revision active until approval succee
     const pendingDirs = readdirSync(resolve(folder, "assets"));
     expect(pendingDirs).toHaveLength(beforeDirs.length + 2);
     await correction.getByRole("button", { name: "Cancel" }).press("Enter");
-    await expect(first.getByText("Active Revision")).toBeVisible();
+    await expect(
+      first.getByText("Active Revision", { exact: true })
+    ).toBeVisible();
     await editor
       .getByRole("figure")
       .filter({ hasText: "Target Size 64 × 64 px" })
@@ -265,20 +274,24 @@ test("offline correction keeps the earlier Revision active until approval succee
     await correction
       .getByRole("button", { name: "Retry approval" })
       .press("Enter");
-    await expect(first.getByText("Previous Revision")).toBeVisible();
+    await expect(
+      first.getByText("Previous Revision", { exact: true })
+    ).toBeVisible();
+    await expect(
+      first.getByRole("img", { name: "Approved Revision preview" })
+    ).toHaveAttribute("src", previousPng ?? "");
+    await first.getByRole("button", { name: "View active Revision" }).click();
     const active = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
     await expect(active).toHaveCount(1);
+    await active.getByText("Revision details", { exact: true }).click();
     await expect(
       active.getByText(assetLabel ?? "", { exact: true })
     ).toBeVisible();
     await expect(
       active.getByRole("img", { name: "Approved Revision preview" })
     ).toHaveAttribute("src", prepared ?? "");
-    await expect(
-      first.getByRole("img", { name: "Approved Revision preview" })
-    ).toHaveAttribute("src", previousPng ?? "");
     expect(readFileSync(sourcePath)).toEqual(sourceBytes);
     expect(readFileSync(sourceRecord)).toEqual(sourceRecordBytes);
     const activeLabel = await active.getAttribute("aria-label");
@@ -292,32 +305,33 @@ test("offline correction keeps the earlier Revision active until approval succee
     const open = page.getByRole("button", { name: "Open Project" });
     await expect(open).toBeEnabled();
     await open.press("Enter");
+    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
     await expect(
       page
         .getByRole("article", { name: activeLabel ?? "", exact: true })
-        .getByText("Active Revision")
+        .getByText("Active Revision", { exact: true })
     ).toBeVisible();
     await expect(
       page
         .getByRole("article", { name: revisionLabel, exact: true })
-        .getByText("Previous Revision")
+        .getByText("Previous Revision", { exact: true })
     ).toBeVisible();
     // Even with long Candidate and Revision lists, the next import must be
     // reachable without searching below the existing Asset history.
     const importAction = page.getByRole("button", { name: "Import PNG" });
-    const sections = page.getByRole("navigation", { name: "Library sections" });
+    const sections = page.getByRole("tablist", { name: "Library sections" });
     await expect(importAction).toBeInViewport();
-    await sections.getByRole("link", { name: "Revisions" }).click();
+    await sections.getByRole("tab", { name: "Revisions" }).click();
     await expect(
       page.getByRole("heading", { name: "Approved revisions" })
     ).toBeInViewport();
     await expect(importAction).toBeInViewport();
-    await sections.getByRole("link", { name: "Candidates" }).click();
+    await sections.getByRole("tab", { name: "Candidates" }).click();
     await expect(
       page.getByRole("heading", { name: "Imported candidates" })
     ).toBeInViewport();
     await expect(importAction).toBeInViewport();
-    await sections.getByRole("link", { name: "Inspect PNG" }).click();
+    await sections.getByRole("tab", { name: "Inspect PNG" }).click();
     await expect(
       page.getByRole("heading", { name: "Export file inspection" })
     ).toBeInViewport();

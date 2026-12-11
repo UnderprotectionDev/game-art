@@ -33,4 +33,10 @@
 - Lineage çözümü kayıt yollarını bir kez indeksleyen, döngü/çift kimlik ve Source tutarsızlığını reddeden iptal edilebilir yürüyüş kullanır; renderer background descendant listesi parent–child indeksiyle hesaplanır. Yeni bağımlılık veya ürün state'i yok.
 - Core regresyonu: background grid önizlemesi özgün Source kanıtı ve ayrı etkili Candidate byte'larını eşleştirir; approval/reopen sonrası Source byte'ları değişmez. Yüksek eşikli onaylı Revision'da tekrar Remove Background reddedilir ve düşük cutoff ile kılıç ucu geri gelir. Paketli offline Chroma-key, threshold ve grid/scale akışları geçti.
 
+### Kullanıcı akışı düzeltmesi — 11 Aralık 2026
+
+Library, import sonrasında tüm Candidate editörlerini listelemek yerine yalnız yeni Candidate editor'ünü açar. Candidates / Revisions / Inspect PNG gerçek sekmelerdir; galeri kartları yalnız thumbnail, ölçü, durum ve kısa kimlik taşır. Original Source solda; Background & alpha varsayılan araç, Pixel grid ile Palette & color ayrı sekmelerdir. Source details tam kimlikleri ve yolları saklar. Chroma-key renk ve tolerans alanları yan yana; özgün PNG onayı Review original, düzenlenmiş sonuç Review approval ile ayrılır. PNG ve Lineage kuralları Rust'ta değişmedi.
+
+Project X'te Computer Use ile eski ImageGen Source'u seçme, native dosya seçiciyle 32×32 opak kabul fixture'ını içe alma, tek editörün açılması ve yeniden açılan Project'te aynı test adayını seçme gözlendi. Kullanıcının ilk Chroma-key denemesi için renk #1ed250 ve tolerans 0 hazırlanarak bırakıldı; sonuç üretmek için kullanıcıya bırakılan bu canlı düğme ayrı kabul kanıtı olarak sayılmadı. Paketli test aynı fixture'ı işledi ve RGBA/Source/reopen kontrollerini doğruladı. Birden çok import ve Inspect PNG'den import sonrası yalnız yeni editör; galeride iki kayıt ve hiçbir düzenleme kontrolü olmaması ayrıca sınandı.
+
 [Phase Specification](../spec.md)

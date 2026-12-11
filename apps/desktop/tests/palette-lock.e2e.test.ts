@@ -68,6 +68,9 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline lock");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Create Project" })
+    ).toBeEnabled();
     await page.getByRole("button", { name: "Create Project" }).press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     await expect(page.getByText("No saved palettes yet.")).toBeVisible();
@@ -106,6 +109,12 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await page
+      .getByRole("button", { name: `Open candidate ${sourceId}` })
+      .click();
+    await page
+      .getByRole("tab", { name: "Palette & color", exact: true })
+      .click();
     const select = page.getByRole("combobox", { name: "Palette for lock" });
     const checkbox = page.getByRole("checkbox", {
       name: "Palette Lock",
@@ -182,6 +191,12 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
     await expect(page.getByText("No folder selected")).toBeVisible();
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await expect(page.getByText("3 saved results recovered")).toBeVisible();
+    await page
+      .getByRole("button", { name: `Open candidate ${sourceId}` })
+      .click();
+    await page
+      .getByRole("tab", { name: "Palette & color", exact: true })
+      .click();
     await expect(
       page.getByRole("img", { name: "Palette lock result preview" })
     ).toHaveCount(2);

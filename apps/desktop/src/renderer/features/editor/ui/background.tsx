@@ -1,6 +1,7 @@
 import type {
   ApplyBackgroundInput,
   BackgroundResult,
+  BackgroundInspectionResult,
   Candidate,
 } from "@gameartcraft/contracts";
 import {
@@ -20,7 +21,8 @@ import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSelector } from "@tanstack/react-store";
+import type { UseQueryResult } from "@tanstack/react-query";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useId } from "react";
 import type { ReactNode } from "react";
 
@@ -56,11 +58,15 @@ function SavedBackground({
   projectId,
   result,
   renderResult,
+  focused = false,
+  onSaved,
 }: {
   editing: Editing;
   projectId: string;
   result: BackgroundResult;
   renderResult?: RenderResult;
+  focused?: boolean;
+  onSaved?: (resultId: string) => void;
 }) {
   const preview = useQuery(
     editing.backgroundPreview.queryOptions({
@@ -92,12 +98,22 @@ function SavedBackground({
             ? "Gradated alpha preserved"
             : "Single-object preparation"}
         </p>
+        {result.settings.threshold === undefined &&
+          !result.alpha.hasPartialAlpha && (
+            <p className="text-caption text-workbench-muted-text">
+              No partial alpha in this prepared PNG. A threshold cannot recreate
+              details missing from the source.
+            </p>
+          )}
       </figcaption>
       {preview.isFetchedAfterMount && preview.isSuccess && (
         <>
           <PreviewWell
             src={preview.data}
             alt="Background result preview"
+            pixelated={
+              result.candidate.width <= 128 && result.candidate.height <= 128
+            }
             showTransparency
           />
           {result.settings.profile === "singleObject" ? (
@@ -106,6 +122,8 @@ function SavedBackground({
               projectId={projectId}
               resultId={result.candidate.resultId}
               initialThreshold={result.settings.threshold}
+              initialZoom={focused ? 4 : 1}
+              onSaved={onSaved}
             />
           ) : (
             <p>Binary threshold unavailable for Preserve gradients.</p>
@@ -181,43 +199,55 @@ function ChromaFields({
   return (
     <fieldset className="space-y-2">
       <legend className="font-medium">Chroma-key</legend>
-      <Field>
-        <FieldLabel htmlFor={`${id}-color`}>Background color (hex)</FieldLabel>
-        <Input
-          type="color"
-          aria-label="Choose background color"
-          value={/^#[0-9a-f]{6}$/iu.test(color) ? color : "#000000"}
-          disabled={!ready}
-          onChange={(event) => {
-            onColor(event.target.value);
-          }}
-        />
-        <Input
-          id={`${id}-color`}
-          value={color}
-          disabled={!ready}
-          onChange={(event) => {
-            onColor(event.target.value);
-          }}
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`${id}-tolerance`}>
-          Color tolerance (0–255)
-        </FieldLabel>
-        <Input
-          id={`${id}-tolerance`}
-          type="number"
-          min={0}
-          max={255}
-          step={1}
-          value={tolerance}
-          disabled={!ready}
-          onChange={(event) => {
-            onTolerance(event.target.value);
-          }}
-        />
-      </Field>
+      <p className="text-caption text-workbench-muted-text">
+        For an uneven solid-color background, choose its color and a small
+        tolerance.
+      </p>
+      <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,8rem)]">
+        <Field>
+          <FieldLabel htmlFor={`${id}-color`}>
+            Background color (hex)
+          </FieldLabel>
+          <div className="flex min-w-0 items-center gap-2">
+            <Input
+              type="color"
+              aria-label="Choose background color"
+              className="w-12 shrink-0 p-1"
+              value={/^#[0-9a-f]{6}$/iu.test(color) ? color : "#000000"}
+              disabled={!ready}
+              onChange={(event) => {
+                onColor(event.target.value);
+              }}
+            />
+            <Input
+              id={`${id}-color`}
+              className="min-w-0"
+              value={color}
+              disabled={!ready}
+              onChange={(event) => {
+                onColor(event.target.value);
+              }}
+            />
+          </div>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${id}-tolerance`}>
+            Color tolerance (0–255)
+          </FieldLabel>
+          <Input
+            id={`${id}-tolerance`}
+            type="number"
+            min={0}
+            max={255}
+            step={1}
+            value={tolerance}
+            disabled={!ready}
+            onChange={(event) => {
+              onTolerance(event.target.value);
+            }}
+          />
+        </Field>
+      </div>
       <Button type="submit" disabled={!canKey}>
         Apply Chroma-key
       </Button>
@@ -225,28 +255,14 @@ function ChromaFields({
   );
 }
 
-function BackgroundResults({
-  results,
-  error,
-  candidateId,
-  projectId,
-  editing,
-  renderResult,
-}: {
-  results?: BackgroundResult[];
-  error: unknown;
-  candidateId: string;
-  projectId: string;
-  editing: Editing;
-  renderResult?: RenderResult;
-}) {
-  if (error !== null && error !== undefined) {
-    return <p role="alert">{message(error)}</p>;
-  }
+function backgroundDescendants(
+  results: BackgroundResult[],
+  candidateId: string
+) {
   // Show durable threshold descendants alongside their background parent.
   // The set is derived from the immutable result list, never independent state.
   const children = new Map<string, string[]>();
-  for (const result of results ?? []) {
+  for (const result of results) {
     const parent = result.settings.inputResultId;
     const siblings = children.get(parent) ?? [];
     siblings.push(result.candidate.resultId);
@@ -262,21 +278,58 @@ function BackgroundResults({
       }
     }
   }
-  return results
-    ?.filter(
-      (result) =>
-        result.candidate.resultId !== candidateId &&
-        reachable.has(result.candidate.resultId)
-    )
-    .map((result) => (
-      <SavedBackground
-        key={result.candidate.resultId}
-        editing={editing}
-        projectId={projectId}
-        result={result}
-        renderResult={renderResult}
-      />
-    ));
+  return results.filter(
+    (result) =>
+      result.candidate.resultId !== candidateId &&
+      reachable.has(result.candidate.resultId)
+  );
+}
+
+function resultLabel(result: BackgroundResult) {
+  return result.settings.threshold === undefined
+    ? "Background result"
+    : `Alpha threshold ${result.settings.threshold}`;
+}
+
+function ResultSelection({
+  results,
+  selected,
+  revision,
+  onSelect,
+}: {
+  results: BackgroundResult[];
+  selected: BackgroundResult | undefined;
+  revision: boolean;
+  onSelect: (resultId: string | null) => void;
+}) {
+  const id = useId();
+  if (results.length < (revision ? 1 : 2)) {
+    return null;
+  }
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>Saved background results</FieldLabel>
+      <NativeSelect
+        id={id}
+        value={selected?.candidate.resultId ?? ""}
+        onChange={(event) => {
+          onSelect(event.target.value || null);
+        }}
+      >
+        {revision && (
+          <NativeSelectOption value="">Current Revision</NativeSelectOption>
+        )}
+        {results.map((result) => (
+          <NativeSelectOption
+            key={result.candidate.resultId}
+            value={result.candidate.resultId}
+          >
+            {resultLabel(result)} · {result.candidate.resultId.slice(0, 8)}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </Field>
+  );
 }
 
 function BackgroundForm({
@@ -346,38 +399,40 @@ function BackgroundForm({
         }
       }}
     >
-      <Field>
-        <FieldLabel htmlFor={`${id}-profile`}>Alpha profile</FieldLabel>
-        <NativeSelect
-          id={`${id}-profile`}
-          value={draft.profile}
-          disabled={!ready || preserveGradients}
-          onChange={(event) => {
-            form.setFieldValue(
-              "profile",
-              event.target.value === "preserveGradients"
-                ? "preserveGradients"
-                : "singleObject"
-            );
+      <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <Field>
+          <FieldLabel htmlFor={`${id}-profile`}>Alpha profile</FieldLabel>
+          <NativeSelect
+            id={`${id}-profile`}
+            value={draft.profile}
+            disabled={!ready || preserveGradients}
+            onChange={(event) => {
+              form.setFieldValue(
+                "profile",
+                event.target.value === "preserveGradients"
+                  ? "preserveGradients"
+                  : "singleObject"
+              );
+            }}
+          >
+            <NativeSelectOption value="singleObject">
+              Single object
+            </NativeSelectOption>
+            <NativeSelectOption value="preserveGradients">
+              Preserve gradients (HD / VFX)
+            </NativeSelectOption>
+          </NativeSelect>
+        </Field>
+        <Button
+          type="button"
+          disabled={!canRemove}
+          onClick={() => {
+            onApply({ ...input, method: "auto", profile: draft.profile });
           }}
         >
-          <NativeSelectOption value="singleObject">
-            Single object
-          </NativeSelectOption>
-          <NativeSelectOption value="preserveGradients">
-            Preserve gradients (HD / VFX)
-          </NativeSelectOption>
-        </NativeSelect>
-      </Field>
-      <Button
-        type="button"
-        disabled={!canRemove}
-        onClick={() => {
-          onApply({ ...input, method: "auto", profile: draft.profile });
-        }}
-      >
-        Remove Background
-      </Button>
+          Remove Background
+        </Button>
+      </div>
       {draft.profile === "preserveGradients" && !alpha.hasTransparency && (
         <p>
           Opaque soft-edge artwork needs manual review. Local keying cannot
@@ -402,12 +457,115 @@ function BackgroundForm({
   );
 }
 
+function BackgroundInputPreview({
+  preview,
+}: {
+  preview: UseQueryResult<string>;
+}) {
+  if (preview.isError) {
+    return <p role="alert">Background input preview unavailable.</p>;
+  }
+  return preview.isFetchedAfterMount && preview.isSuccess ? (
+    <PreviewWell
+      src={preview.data}
+      alt="Background input preview"
+      showTransparency
+    />
+  ) : null;
+}
+
+function BackgroundPreparation({
+  alpha,
+  collapsed,
+  input,
+  preserveGradients,
+  pending,
+  onApply,
+}: {
+  alpha: Extract<BackgroundInspectionResult, { Ok: unknown }>["Ok"] | undefined;
+  collapsed: boolean;
+  input: Pick<ApplyBackgroundInput, "projectId" | "resultId">;
+  preserveGradients: boolean;
+  pending: boolean;
+  onApply: (input: ApplyBackgroundInput) => void;
+}) {
+  if (alpha === undefined) {
+    return null;
+  }
+  if (alpha.backgroundPrepared === true) {
+    return <p>Background already prepared. Pre-threshold PNG retained.</p>;
+  }
+  const form = (
+    <BackgroundForm
+      key={`background-${input.resultId}`}
+      input={input}
+      alpha={alpha}
+      preserveGradients={preserveGradients}
+      pending={pending}
+      onApply={onApply}
+    />
+  );
+  return collapsed ? (
+    <details className="border-workbench-divider rounded-card space-y-2 border p-2">
+      <summary className="cursor-pointer">
+        Background preparation settings
+      </summary>
+      {form}
+    </details>
+  ) : (
+    form
+  );
+}
+
+function SavedBackgroundViews({
+  results,
+  selected,
+  error,
+  focused,
+  editing,
+  projectId,
+  renderResult,
+  onSelect,
+}: {
+  results: BackgroundResult[];
+  selected: BackgroundResult | undefined;
+  error: unknown;
+  focused: boolean;
+  editing: Editing;
+  projectId: string;
+  renderResult?: RenderResult;
+  onSelect: (resultId: string) => void;
+}) {
+  if (error !== null && error !== undefined) {
+    return <p role="alert">{message(error)}</p>;
+  }
+  const visible = focused
+    ? results.filter((result) => result === selected)
+    : results;
+  return visible.map((result) => (
+    <SavedBackground
+      key={result.candidate.resultId}
+      editing={editing}
+      projectId={projectId}
+      result={result}
+      renderResult={renderResult}
+      focused={focused}
+      onSaved={focused ? onSelect : undefined}
+    />
+  ));
+}
+
+function freshData<T>(query: UseQueryResult<T>) {
+  return query.isFetchedAfterMount && query.isSuccess ? query.data : undefined;
+}
+
 export function BackgroundRemoval({
   editing,
   projectId,
   candidate,
   preserveGradients = false,
   revision = false,
+  focused = false,
   renderResult,
 }: {
   editing: Editing;
@@ -415,9 +573,17 @@ export function BackgroundRemoval({
   candidate: Candidate;
   preserveGradients?: boolean;
   revision?: boolean;
+  focused?: boolean;
   renderResult?: RenderResult;
 }) {
   const queries = useQueryClient();
+  const selection = useCreateStore<{ resultId: string | null }>({
+    resultId: null,
+  });
+  const selectedId = useSelector(selection, (state) => state.resultId);
+  const select = (resultId: string | null) => {
+    selection.setState(() => ({ resultId }));
+  };
   const input = { projectId, resultId: candidate.resultId };
   const inspection = useQuery(
     editing.inspectBackground.queryOptions({
@@ -429,6 +595,7 @@ export function BackgroundRemoval({
   const original = useQuery(
     editing.backgroundPreview.queryOptions({
       input,
+      enabled: !focused,
       networkMode: "always",
       retry: false,
     })
@@ -443,15 +610,22 @@ export function BackgroundRemoval({
     editing.applyBackground.mutationOptions({
       networkMode: "always",
       retry: false,
-      onSuccess: async () => {
+      onSuccess: async (result) => {
         await queries.invalidateQueries({ queryKey: listOptions.queryKey });
+        if (focused) {
+          select(result.candidate.resultId);
+        }
       },
     })
   );
-  const alpha =
-    inspection.isFetchedAfterMount && inspection.isSuccess
-      ? inspection.data
-      : undefined;
+  const alpha = freshData(inspection);
+  const results = backgroundDescendants(
+    freshData(list) ?? [],
+    candidate.resultId
+  );
+  const selected =
+    results.find((result) => result.candidate.resultId === selectedId) ??
+    (revision ? undefined : results[0]);
   return (
     <section
       aria-label="Background and alpha"
@@ -462,52 +636,51 @@ export function BackgroundRemoval({
         <Badge>Local</Badge>
       </div>
       <AlphaStatus alpha={alpha} error={inspection.error} />
-      {original.isError && (
-        <p role="alert">Background input preview unavailable.</p>
-      )}
-      {original.isFetchedAfterMount && original.isSuccess && (
-        <PreviewWell
-          src={original.data}
-          alt="Background input preview"
-          showTransparency
-        />
-      )}
-      {alpha !== undefined && alpha.backgroundPrepared !== true && (
-        <BackgroundForm
-          key={`background-${candidate.resultId}`}
-          input={input}
-          alpha={alpha}
-          preserveGradients={preserveGradients}
-          pending={apply.isPending}
-          onApply={(value) => {
-            apply.mutate(value);
-          }}
-        />
-      )}
-      {alpha?.backgroundPrepared === true && (
-        <p>Background already prepared. Pre-threshold PNG retained.</p>
-      )}
-      {revision && !preserveGradients && alpha !== undefined && (
-        <AlphaThreshold
-          key={`threshold-${candidate.resultId}`}
-          editing={editing}
-          projectId={projectId}
-          resultId={candidate.resultId}
-          revision
-          initialThreshold={alpha.threshold}
-        />
-      )}
+      {!focused && <BackgroundInputPreview preview={original} />}
+      <BackgroundPreparation
+        alpha={alpha}
+        collapsed={focused && selected !== undefined}
+        input={input}
+        preserveGradients={preserveGradients}
+        pending={apply.isPending}
+        onApply={(value) => {
+          apply.mutate(value);
+        }}
+      />
       {apply.isPending && <output>Preparing background locally…</output>}
       {apply.isError && <p role="alert">{message(apply.error)}</p>}
-      <BackgroundResults
-        results={
-          list.isFetchedAfterMount && list.isSuccess ? list.data : undefined
-        }
+      {focused && (
+        <ResultSelection
+          results={results}
+          selected={selected}
+          revision={revision}
+          onSelect={select}
+        />
+      )}
+      {revision &&
+        !preserveGradients &&
+        alpha !== undefined &&
+        (!focused || !selected) && (
+          <AlphaThreshold
+            key={`threshold-${candidate.resultId}`}
+            editing={editing}
+            projectId={projectId}
+            resultId={candidate.resultId}
+            revision
+            initialThreshold={alpha.threshold}
+            initialZoom={focused ? 4 : 1}
+            onSaved={focused ? select : undefined}
+          />
+        )}
+      <SavedBackgroundViews
+        results={results}
+        selected={selected}
         error={list.error}
-        candidateId={candidate.resultId}
-        projectId={projectId}
+        focused={focused}
         editing={editing}
+        projectId={projectId}
         renderResult={renderResult}
+        onSelect={select}
       />
     </section>
   );

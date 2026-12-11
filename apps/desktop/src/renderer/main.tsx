@@ -1,5 +1,5 @@
 import type { Candidate } from "@gameartcraft/contracts";
-import { Button, buttonVariants } from "@gameartcraft/ui/components/button";
+import { Button } from "@gameartcraft/ui/components/button";
 import { Card, CardContent } from "@gameartcraft/ui/components/card";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
 import {
@@ -26,12 +26,9 @@ import { createRoot } from "react-dom/client";
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import { CandidateApproval } from "./features/candidates/ui/candidate-approval";
-import { PngImport } from "./features/candidates/ui/png-import";
-import { RevisionCorrections } from "./features/candidates/ui/revision-corrections";
+import { LibraryWorkspace } from "./features/candidates/ui/library-workspace";
 import { BackgroundRemoval } from "./features/editor/ui/background";
-import { PaletteLock } from "./features/editor/ui/palette-lock";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
-import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import { SavedPalettes } from "./features/styles/ui/saved-palettes";
@@ -110,7 +107,8 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
   const renderSavedApproval = (
     candidate: Candidate,
     png: string,
-    variantReferenceRevisionId?: string
+    variantReferenceRevisionId?: string,
+    triggerLabel?: string
   ) => (
     <CandidateApproval
       assets={orpc.assets}
@@ -119,6 +117,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
       candidate={candidate}
       png={png}
       variantReferenceRevisionId={variantReferenceRevisionId}
+      triggerLabel={triggerLabel}
       approvedRevision={findApprovedRevision(openProject, candidate.resultId)}
     />
   );
@@ -147,122 +146,17 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
           </TabsList>
         </div>
         <TabsContent value="library" keepMounted className="min-w-0">
-          <section
-            className="mx-auto max-w-[1100px] space-y-3"
-            aria-labelledby="library-heading"
-          >
-            <WorkspaceHeading
-              id="library-heading"
-              title="Library"
-              description="Import PNGs and review your local candidates. No AI connection required."
-            />
-            <PngImport
-              assets={orpc.assets}
-              projectId={openProject.id}
-              choosePng={chooseImportPng}
-              renderCandidateApproval={renderSavedApproval}
-              approvedCandidateIds={approvedCandidateIds}
-              onImported={() => {
-                document.querySelector("#library-candidates")?.scrollIntoView({
-                  block: "start",
-                });
-              }}
-              renderLayout={(action, candidates) => (
-                <>
-                  <div className="border-workbench-divider bg-workbench-background sticky top-14 z-10 flex flex-wrap items-center justify-between gap-2 border-b py-2">
-                    {action}
-                    <nav
-                      aria-label="Library sections"
-                      className="flex flex-wrap items-center gap-2"
-                    >
-                      <a
-                        href="#library-candidates"
-                        className={buttonVariants({
-                          variant: "secondary",
-                          size: "compact",
-                        })}
-                      >
-                        Candidates
-                      </a>
-                      <a
-                        href="#library-revisions"
-                        className={buttonVariants({
-                          variant: "secondary",
-                          size: "compact",
-                        })}
-                      >
-                        Revisions
-                      </a>
-                      <a
-                        href="#library-inspection"
-                        className={buttonVariants({
-                          variant: "secondary",
-                          size: "compact",
-                        })}
-                      >
-                        Inspect PNG
-                      </a>
-                    </nav>
-                  </div>
-                  <div id="library-candidates" className="scroll-mt-40">
-                    {candidates}
-                  </div>
-                  <div id="library-revisions" className="scroll-mt-40">
-                    <RevisionCorrections
-                      orpc={orpc}
-                      project={openProject}
-                      approvedCandidateIds={approvedCandidateIds}
-                    />
-                  </div>
-                  <div id="library-inspection" className="scroll-mt-40">
-                    <ExportInspection
-                      exports={orpc.exports}
-                      projectId={openProject.id}
-                      choosePng={chooseExportPng}
-                    />
-                  </div>
-                </>
-              )}
-              renderCandidateTools={(candidate) => (
-                <>
-                  <PixelGridEditor
-                    editing={orpc.editing}
-                    styles={orpc.styles}
-                    projectId={openProject.id}
-                    input={candidate}
-                    renderApproval={renderSavedApproval}
-                    approvedCandidateIds={approvedCandidateIds}
-                  />
-                  <BackgroundRemoval
-                    editing={orpc.editing}
-                    projectId={openProject.id}
-                    candidate={candidate}
-                    renderResult={(saved, png, result) => (
-                      <>
-                        {result.requiresGridPreparation !== true &&
-                          renderSavedApproval(saved, png)}
-                        <PixelGridEditor
-                          editing={orpc.editing}
-                          styles={orpc.styles}
-                          projectId={openProject.id}
-                          input={saved}
-                          renderApproval={renderSavedApproval}
-                          approvedCandidateIds={approvedCandidateIds}
-                        />
-                      </>
-                    )}
-                  />
-                  <PaletteLock
-                    editing={orpc.editing}
-                    styles={orpc.styles}
-                    projectId={openProject.id}
-                    candidate={candidate}
-                    renderApproval={renderSavedApproval}
-                  />
-                </>
-              )}
-            />
-          </section>
+          <LibraryWorkspace
+            orpc={orpc}
+            project={openProject}
+            approvedCandidateIds={approvedCandidateIds}
+            renderSavedApproval={renderSavedApproval}
+            renderOriginalApproval={(candidate, png) =>
+              renderSavedApproval(candidate, png, undefined, "Review original")
+            }
+            choosePng={chooseImportPng}
+            chooseExport={chooseExportPng}
+          />
         </TabsContent>
         <TabsContent value="art-direction" keepMounted className="min-w-0">
           <section

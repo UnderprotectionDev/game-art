@@ -10,10 +10,11 @@ import { Input } from "@gameartcraft/ui/components/input";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSelector } from "@tanstack/react-store";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import type { ViewSettings } from "../../image-viewer/canvas/grid-canvas";
 import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 
 type Editing = Pick<
@@ -48,24 +49,35 @@ export function AlphaThreshold({
   projectId,
   resultId,
   initialThreshold = 128,
+  initialZoom = 1,
   revision = false,
+  onSaved,
 }: Omit<AlphaThresholdInput, "threshold"> & {
   editing: Editing;
   initialThreshold?: number;
+  initialZoom?: 1 | 4;
   revision?: boolean;
+  onSaved?: (resultId: string) => void;
 }) {
   const id = useId();
   const queries = useQueryClient();
+  // A new threshold PNG remounts the Canvas, but the user's inspection zoom
+  // belongs to this open editor, not to any individual preview PNG.
+  const view = useCreateStore<ViewSettings>({
+    zoom: initialZoom,
+    status: "loading",
+  });
   const apply = useMutation(
     editing.applyAlphaThreshold.mutationOptions({
       networkMode: "always",
       retry: false,
-      onSuccess: async () => {
+      onSuccess: async (result) => {
         await queries.invalidateQueries({
           queryKey: editing.listBackgroundResults.queryOptions({
             input: { projectId },
           }).queryKey,
         });
+        onSaved?.(result.candidate.resultId);
       },
     })
   );
@@ -171,7 +183,7 @@ export function AlphaThreshold({
               identity={resultId}
               label="Target-size threshold preview"
               canvasLabel="Alpha threshold target preview"
-              initialZoom={1}
+              viewStore={view}
             />
             <p className="text-caption">
               Draft · target inspection uses saved grid settings when available.

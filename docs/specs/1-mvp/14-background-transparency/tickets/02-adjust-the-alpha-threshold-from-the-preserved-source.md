@@ -36,4 +36,10 @@
 
 **Düzeltme kontrolleri:** `bun run verify` geçti (195 Vitest + 25 report testi, Rust workspace/Clippy; 14 background integration testi); son güçlendirilmiş tekrar-Remove Background regresyonu dahil hedefli Rust background suite 14/14. `bun run package:smoke` ve hidden/non-activating macOS arm64 paketli regresyon 7 geçti, development-only smoke 1 atlandı. `bun run knip` mevcut 6 yapılandırma ipucuyla ve `bun run workflow:lint` bulgusuz geçti. Mevcut Cargo rayon unused-dependency uyarısı devam ediyor. Yeni AI isteği yok; gerçek sağlayıcı/kota testleri çalıştırılmadı, 14.03 açık fidelity kabulleri değişmedi.
 
+### Kullanıcı akışı düzeltmesi — 11 Aralık 2026
+
+Seçili Candidate / Revision detayında yalnız bir background sonucu ve eşik kontrolü gösterilir; Saved background results önceki saklanan sonuçları açar. Yeni cutoff Candidate'ı kaydedilince seçilir. Kaynak hazırlama ayarları sonuçtan sonra açılır bölüme taşınır. 4× başlangıç önizlemesi seçili yerel editörde daha okunabilir; aynı editor Store'u cutoff önizlemeleri değişirken 1:1 veya kullanıcının seçtiği zoom'u korur. Eski Revision salt okunur ve View active Revision aynı Asset'in yeni aktif kaydını açar. Rust eşiği, Lineage, onay ve Job kuralları değişmedi.
+
+Güncel macOS arm64 imzasız hidden/non-activating paketli koşuda 9 test geçti; development-only smoke atlandı. 128→32 kılıç ucu, Canvas 1:1 zoom'un korunması, saklanan cutoff sonuçları arasında seçim, aynı Asset'e yeni Revision, eski Revision reopen, boş Job journal, palette/grid/export ve import regresyonları geçti. `bun run verify` (197 Vitest + 25 rapor testi, Rust workspace/Clippy), `bun run package:smoke` ve `bun run knip` (mevcut ipuçları) geçti. 14.03'ün gerçek örnek fidelity kabulü değişmedi; yeni AI isteği yok.
+
 [Phase Specification](../spec.md)

@@ -68,6 +68,9 @@ test("offline grid correction and integer scale preserve the Source and remount 
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline grid");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Create Project" })
+    ).toBeEnabled();
     await page.getByRole("button", { name: "Create Project" }).press("Enter");
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
@@ -105,6 +108,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
         },
       });
     });
+    await page.getByRole("tab", { name: "Pixel grid", exact: true }).click();
     const open = page.getByRole("button", { name: "Correct pixel grid" });
     const canvas = page.getByRole("img", { name: "Source grid overlay" });
     await open.press("Enter");
@@ -375,6 +379,10 @@ test("offline grid correction and integer scale preserve the Source and remount 
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await page
+      .getByRole("button", { name: `Open candidate ${sourceDirectory}` })
+      .click();
+    await page.getByRole("tab", { name: "Pixel grid", exact: true }).click();
     await open.press("Enter");
     await expect(page.getByText("Result 32 × 32 px")).toBeVisible();
     await expect(page.getByText("Scaled result 64 × 64 px")).toBeVisible();

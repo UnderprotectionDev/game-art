@@ -27,6 +27,7 @@ import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-di
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import { CandidateApproval } from "./features/candidates/ui/candidate-approval";
 import { BackgroundRemoval } from "./features/editor/ui/background";
+import { ManualCleanup } from "./features/editor/ui/manual-cleanup";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { LibraryWorkspace } from "./features/library/ui/library-workspace";
@@ -121,6 +122,23 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
       triggerLabel={triggerLabel}
       approvedRevision={findApprovedRevision(openProject, candidate.resultId)}
     />
+  );
+  const renderEditableApproval = (
+    candidate: Candidate,
+    png: string,
+    variantReferenceRevisionId?: string
+  ) => (
+    <>
+      {renderSavedApproval(candidate, png, variantReferenceRevisionId)}
+      <ManualCleanup
+        editing={orpc.editing}
+        projectId={openProject.id}
+        candidate={candidate}
+        renderApproval={(saved, resultPng) =>
+          renderSavedApproval(saved, resultPng, variantReferenceRevisionId)
+        }
+      />
+    </>
   );
   return (
     <div key={openProject.id} className="min-w-0 space-y-4">
@@ -223,6 +241,20 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                 hd
               ) => (
                 <>
+                  {hd === true && (
+                    <ManualCleanup
+                      editing={orpc.editing}
+                      projectId={openProject.id}
+                      candidate={candidate}
+                      renderApproval={(saved, png) =>
+                        renderSavedApproval(
+                          saved,
+                          png,
+                          variantReferenceRevisionId
+                        )
+                      }
+                    />
+                  )}
                   {hd !== true && (
                     <PixelGridEditor
                       editing={orpc.editing}
@@ -232,7 +264,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                       initialTarget={target}
                       reviewed={selection}
                       renderApproval={(saved, png) =>
-                        renderSavedApproval(
+                        renderEditableApproval(
                           saved,
                           png,
                           variantReferenceRevisionId
@@ -255,7 +287,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                           input={saved}
                           initialTarget={target}
                           renderApproval={(corrected, preview) =>
-                            renderSavedApproval(
+                            renderEditableApproval(
                               corrected,
                               preview,
                               variantReferenceRevisionId
@@ -264,7 +296,7 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
                           approvedCandidateIds={approvedCandidateIds}
                         />
                       ) : (
-                        renderSavedApproval(
+                        renderEditableApproval(
                           saved,
                           png,
                           variantReferenceRevisionId

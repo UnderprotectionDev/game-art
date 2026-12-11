@@ -13,6 +13,7 @@ import { PngImport } from "../../candidates/ui/png-import";
 import { RevisionCorrections } from "../../candidates/ui/revision-corrections";
 import { BackgroundRemoval } from "../../editor/ui/background";
 import { ColorVariant } from "../../editor/ui/color-variant";
+import { ManualCleanup } from "../../editor/ui/manual-cleanup";
 import { PaletteLock } from "../../editor/ui/palette-lock";
 import { PaletteRemap } from "../../editor/ui/palette-remap";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
@@ -42,6 +43,17 @@ export function LibraryWorkspace({
   const selectSection = (value: string) => {
     navigation.setState(() => ({ section: value }));
   };
+  const renderEditableApproval = (candidate: Candidate, png: string) => (
+    <>
+      {renderSavedApproval(candidate, png)}
+      <ManualCleanup
+        editing={orpc.editing}
+        projectId={project.id}
+        candidate={candidate}
+        renderApproval={renderSavedApproval}
+      />
+    </>
+  );
   return (
     <section
       className="mx-auto max-w-[1100px] space-y-3"
@@ -111,6 +123,7 @@ export function LibraryWorkspace({
               <TabsTrigger value="background">Background & alpha</TabsTrigger>
               <TabsTrigger value="grid">Pixel grid</TabsTrigger>
               <TabsTrigger value="palette">Palette & color</TabsTrigger>
+              <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
             </TabsList>
             <TabsContent value="background">
               <BackgroundRemoval
@@ -125,14 +138,14 @@ export function LibraryWorkspace({
                         Prepare the target size before approval.
                       </p>
                     ) : (
-                      renderSavedApproval(saved, png)
+                      renderEditableApproval(saved, png)
                     )}
                     <PixelGridEditor
                       editing={orpc.editing}
                       styles={orpc.styles}
                       projectId={project.id}
                       input={saved}
-                      renderApproval={renderSavedApproval}
+                      renderApproval={renderEditableApproval}
                       approvedCandidateIds={approvedCandidateIds}
                     />
                   </>
@@ -145,8 +158,16 @@ export function LibraryWorkspace({
                 styles={orpc.styles}
                 projectId={project.id}
                 input={candidate}
-                renderApproval={renderSavedApproval}
+                renderApproval={renderEditableApproval}
                 approvedCandidateIds={approvedCandidateIds}
+              />
+            </TabsContent>
+            <TabsContent value="cleanup">
+              <ManualCleanup
+                editing={orpc.editing}
+                projectId={project.id}
+                candidate={candidate}
+                renderApproval={renderSavedApproval}
               />
             </TabsContent>
             <TabsContent value="palette">
@@ -155,13 +176,13 @@ export function LibraryWorkspace({
                 styles={orpc.styles}
                 projectId={project.id}
                 candidate={candidate}
-                renderApproval={renderSavedApproval}
+                renderApproval={renderEditableApproval}
               />
               <ColorVariant
                 editing={orpc.editing}
                 projectId={project.id}
                 candidate={candidate}
-                renderApproval={renderSavedApproval}
+                renderApproval={renderEditableApproval}
                 approvedCandidateIds={approvedCandidateIds}
               />
               <PaletteLock
@@ -169,7 +190,7 @@ export function LibraryWorkspace({
                 styles={orpc.styles}
                 projectId={project.id}
                 candidate={candidate}
-                renderApproval={renderSavedApproval}
+                renderApproval={renderEditableApproval}
               />
             </TabsContent>
           </Tabs>

@@ -22,6 +22,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { BackgroundRemoval } from "../../editor/ui/background";
 import { ColorVariant, SavedVariants } from "../../editor/ui/color-variant";
+import { ManualCleanup } from "../../editor/ui/manual-cleanup";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
@@ -95,6 +96,23 @@ function RevisionCorrection({
       correctionParent={{ identity, png: parentPng }}
       approvedRevision={findApprovedRevision(project, candidate.resultId)}
     />
+  );
+  const editableCorrection = (
+    candidate: Candidate,
+    png: string,
+    parentPng: string
+  ) => (
+    <>
+      {approveCorrection(candidate, png, parentPng)}
+      <ManualCleanup
+        editing={orpc.editing}
+        projectId={project.id}
+        candidate={candidate}
+        renderApproval={(saved, resultPng) =>
+          approveCorrection(saved, resultPng, parentPng)
+        }
+      />
+    </>
   );
   const approveVariant = (saved: Candidate, png: string) => (
     <CandidateApproval
@@ -177,6 +195,7 @@ function RevisionCorrection({
                 <TabsTrigger value="background">Background & alpha</TabsTrigger>
                 <TabsTrigger value="grid">Pixel grid</TabsTrigger>
                 <TabsTrigger value="color-variant">Color variant</TabsTrigger>
+                <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
               </TabsList>
               <TabsContent value="background">
                 <BackgroundRemoval
@@ -188,7 +207,7 @@ function RevisionCorrection({
                   renderResult={(correction, png, result) => (
                     <>
                       {result.requiresGridPreparation !== true &&
-                        approveCorrection(correction, png, preview.data)}
+                        editableCorrection(correction, png, preview.data)}
                       {result.settings.profile === "singleObject" && (
                         <PixelGridEditor
                           editing={orpc.editing}
@@ -203,7 +222,7 @@ function RevisionCorrection({
                           }
                           approvedCandidateIds={approvedCandidateIds}
                           renderApproval={(saved, resultPng) =>
-                            approveCorrection(saved, resultPng, preview.data)
+                            editableCorrection(saved, resultPng, preview.data)
                           }
                         />
                       )}
@@ -220,6 +239,16 @@ function RevisionCorrection({
                   renderApproval={approveVariant}
                 />
               </TabsContent>
+              <TabsContent value="cleanup">
+                <ManualCleanup
+                  editing={orpc.editing}
+                  projectId={project.id}
+                  candidate={revision}
+                  renderApproval={(saved, png) =>
+                    approveCorrection(saved, png, preview.data)
+                  }
+                />
+              </TabsContent>
               <TabsContent value="grid">
                 <PixelGridEditor
                   editing={orpc.editing}
@@ -234,7 +263,7 @@ function RevisionCorrection({
                   openLabel="Edit locally"
                   approvedCandidateIds={approvedCandidateIds}
                   renderApproval={(correction, png) =>
-                    approveCorrection(correction, png, preview.data)
+                    editableCorrection(correction, png, preview.data)
                   }
                 />
               </TabsContent>

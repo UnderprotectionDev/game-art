@@ -79,6 +79,7 @@ pub(crate) enum LocalOperation {
     Grid,
     Background,
     Scale,
+    Cleanup,
     Other,
 }
 
@@ -97,7 +98,7 @@ impl LocalInput {
         for (result, input) in self.0.iter().zip(self.0.iter().skip(1)) {
             match result.operation {
                 LocalOperation::Scale => continue,
-                LocalOperation::Background => {
+                LocalOperation::Cleanup | LocalOperation::Background => {
                     if let Some(revision) = &input.revision {
                         return Some(revision.clone());
                     }

@@ -1,4 +1,9 @@
 import type {
+  CleanupInput,
+  SaveCleanupInput,
+  CleanupPreviewResult,
+  CleanupResult,
+  CleanupListResult,
   ColorVariantInput,
   SaveColorVariantInput,
   ColorVariantPreviewResult,
@@ -111,6 +116,12 @@ export function createRouter(
     listPalettes: (input: ListPalettesInput) => Promise<ListPalettesResult>;
   },
   editing: {
+    previewCleanup: (input: CleanupInput) => Promise<CleanupPreviewResult>;
+    undoCleanup: (input: CleanupInput) => Promise<CleanupPreviewResult>;
+    applyCleanup: (input: SaveCleanupInput) => Promise<CleanupResult>;
+    listCleanupResults: (
+      input: ImportedSourceInput
+    ) => Promise<CleanupListResult>;
     previewColorVariant: (
       input: ColorVariantInput
     ) => Promise<ColorVariantPreviewResult>;
@@ -325,6 +336,40 @@ export function createRouter(
             throw errors.ARTIFACT_UNAVAILABLE();
           }
           return preview;
+        }
+      ),
+      previewCleanup: os.editing.previewCleanup.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewCleanup(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      undoCleanup: os.editing.undoCleanup.handler(async ({ input, errors }) => {
+        const result = await editing.undoCleanup(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      applyCleanup: os.editing.applyCleanup.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyCleanup(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listCleanupResults: os.editing.listCleanupResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listCleanupResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
         }
       ),
       previewColorVariant: os.editing.previewColorVariant.handler(

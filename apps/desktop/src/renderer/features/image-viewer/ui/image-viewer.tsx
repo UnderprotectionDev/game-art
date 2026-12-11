@@ -28,6 +28,8 @@ interface ImageViewerProps {
   initialZoom?: Zoom;
   fixedZoom?: boolean;
   viewStore?: Store<ViewSettings>;
+  attachInteraction?: (canvas: HTMLCanvasElement) => () => void;
+  interactive?: boolean;
 }
 
 function ImageViewerCanvas({
@@ -40,6 +42,8 @@ function ImageViewerCanvas({
   gridStore,
   detectedGrid = null,
   fixedZoom = false,
+  attachInteraction,
+  interactive = false,
   view,
 }: ImageViewerProps & { view: Store<ViewSettings> }) {
   const { zoom, status } = useSelector(view);
@@ -50,14 +54,19 @@ function ImageViewerCanvas({
           /* No canvas attached. */
         };
       }
-      return connectImageCanvas(
+      const disconnect = connectImageCanvas(
         canvas,
         view,
         { width, height, src },
         gridStore === undefined ? undefined : { store: gridStore, detectedGrid }
       );
+      const disconnectInteraction = attachInteraction?.(canvas);
+      return () => {
+        disconnectInteraction?.();
+        disconnect();
+      };
     },
-    [view, width, height, src, gridStore, detectedGrid]
+    [view, width, height, src, gridStore, detectedGrid, attachInteraction]
   );
   return (
     <fieldset className="min-w-0 space-y-2">
@@ -104,9 +113,10 @@ function ImageViewerCanvas({
           role="img"
           aria-label={canvasLabel}
           hidden={status !== "ready"}
+          data-interactive={interactive && status === "ready"}
           className={
             status === "ready"
-              ? "block max-w-none touch-none [image-rendering:pixelated]"
+              ? `block max-w-none touch-none [image-rendering:pixelated] ${interactive ? "cursor-crosshair" : ""}`
               : "hidden"
           }
         />

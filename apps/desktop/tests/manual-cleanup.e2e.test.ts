@@ -1,0 +1,254 @@
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect, test, _electron as electron } from "@playwright/test";
+
+// 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
+// hidden RGB and a nonmatching neutral pixel.
+const potion = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAHElEQVR4nGNoYGD4z8nB/h9IMzCAOAeA1H8gDQBbRgfUh2QZIwAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+test("offline eraser groups a drag into one undo and saves a correction without changing the input", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary unavailable");
+  }
+  const root = test.info().outputPath("fixture");
+  const folder = resolve(root, "project");
+  const fakeBin = resolve(root, "bin");
+  const providerMarker = resolve(root, "provider-called");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(fakeBin);
+  writeFileSync(
+    resolve(fakeBin, "codex"),
+    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
+    {
+      mode: 0o755,
+    }
+  );
+  const external = resolve(root, "potion.png");
+  writeFileSync(external, potion);
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = [fakeBin, env.PATH ?? "/usr/bin:/bin"].join(":");
+  env.PROVIDER_MARKER = providerMarker;
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    await page.context().setOffline(true);
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page.getByRole("textbox", { name: "Project name" }).fill("Cleanup");
+    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, external);
+    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Review original" }).press("Enter");
+    const original = page.getByRole("dialog", { name: "Approve new Asset" });
+    await original
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    await expect(original.getByText("Approved", { exact: true })).toBeVisible();
+    await original
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .press("Enter");
+    await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+      0
+    );
+    const assetDir = resolve(folder, "assets");
+    const previous = readdirSync(assetDir);
+    const redDir = previous.find((dir) => dir.startsWith("revision-"));
+    if (redDir === undefined) {
+      throw new Error("Missing red Revision");
+    }
+    const redPng = readFileSync(resolve(assetDir, redDir, "result.png"));
+    const redRecord = readFileSync(
+      resolve(assetDir, redDir, "result.generation.json")
+    );
+    expect(redPng).toEqual(potion);
+    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
+    await page.getByRole("button", { name: "Open Revision" }).click();
+    await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
+    const editor = page.getByRole("region", { name: "Manual cleanup" });
+    await editor
+      .getByRole("button", { name: "Manual cleanup", exact: true })
+      .press("Enter");
+    const canvas = editor.getByRole("img", { name: "Cleanup draft canvas" });
+    await expect(canvas).toBeVisible();
+    const pixels = async () =>
+      await canvas.evaluate((element: HTMLCanvasElement) => {
+        const ctx = element.getContext("2d");
+        if (!ctx) {
+          throw new Error("No drawing surface");
+        }
+        return Array.from({ length: 6 }, (_, i) => [
+          ...ctx.getImageData(
+            Math.floor((((i % 3) + 0.5) * element.width) / 3),
+            Math.floor(((Math.floor(i / 3) + 0.5) * element.height) / 2),
+            1,
+            1
+          ).data,
+        ]);
+      });
+    const originalPixels = await pixels();
+    expect(originalPixels[0]?.[3]).toBe(255);
+    expect(originalPixels[1]?.[3]).toBe(255);
+    await editor.getByRole("button", { name: "Eraser (1 px)" }).press("Enter");
+    const drag = async () => {
+      await canvas.scrollIntoViewIfNeeded();
+      const rect = await canvas.boundingBox();
+      if (!rect) {
+        throw new Error("Cleanup canvas hidden");
+      }
+      await page.mouse.move(rect.x + rect.width / 6, rect.y + rect.height / 4);
+      await page.mouse.down();
+      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 4);
+      await page.mouse.up();
+      await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+      await expect
+        .poll(pixels)
+        .toEqual([[0, 0, 0, 0], [0, 0, 0, 0], ...originalPixels.slice(2)]);
+    };
+    await drag();
+    const undo = editor.getByRole("button", { name: "Undo stroke" });
+    await undo.press("Enter");
+    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
+    await expect.poll(pixels).toEqual(originalPixels);
+    await expect(undo).toBeDisabled();
+    expect(readdirSync(assetDir)).toEqual(previous);
+    expect(readFileSync(resolve(assetDir, redDir, "result.png"))).toEqual(
+      redPng
+    );
+    expect(
+      readFileSync(resolve(assetDir, redDir, "result.generation.json"))
+    ).toEqual(redRecord);
+
+    await drag();
+    await editor.getByRole("button", { name: "Apply cleanup" }).press("Enter");
+    await expect(editor.getByText("Cleanup candidate saved.")).toBeVisible();
+    await expect(
+      editor.getByRole("img", { name: "Saved cleanup preview" })
+    ).toBeVisible();
+    const candidateDir = readdirSync(assetDir).find(
+      (dir) => !previous.includes(dir)
+    );
+    if (candidateDir === undefined) {
+      throw new Error("Missing saved cleanup");
+    }
+    const candidatePng = readFileSync(
+      resolve(assetDir, candidateDir, "result.png")
+    );
+    const candidateRecord: unknown = JSON.parse(
+      readFileSync(
+        resolve(assetDir, candidateDir, "result.generation.json"),
+        "utf-8"
+      )
+    );
+    expect(candidateRecord).toMatchObject({
+      generation: null,
+      local: {
+        operation: "manualCleanup",
+        algorithmVersion: "1",
+        parameters: {
+          strokes: [
+            [
+              { x: 0, y: 0 },
+              { x: 1, y: 0 },
+            ],
+          ],
+        },
+      },
+    });
+    const accessibility = await new AxeBuilder({ page })
+      .setLegacyMode()
+      .analyze();
+    expect(accessibility.violations).toEqual([]);
+    await editor
+      .getByRole("button", { name: "Review approval" })
+      .press("Enter");
+    const approve = page.getByRole("dialog", { name: "Approve new Revision" });
+    await approve
+      .getByRole("button", { name: "Approve new Revision" })
+      .press("Enter");
+    await expect(
+      page.getByText("Previous Revision", { exact: true })
+    ).toBeVisible();
+    const newRevision = readdirSync(assetDir).find(
+      (dir) => dir.startsWith("revision-") && dir !== redDir
+    );
+    if (newRevision === undefined) {
+      throw new Error("Missing new Revision");
+    }
+    expect(readFileSync(resolve(assetDir, newRevision, "result.png"))).toEqual(
+      candidatePng
+    );
+    expect(readFileSync(resolve(assetDir, redDir, "result.png"))).toEqual(
+      redPng
+    );
+    expect(
+      readFileSync(resolve(assetDir, redDir, "result.generation.json"))
+    ).toEqual(redRecord);
+    const sourceDir = previous.find((dir) => !dir.startsWith("revision-"));
+    if (sourceDir === undefined) {
+      throw new Error("Missing Source");
+    }
+    expect(readFileSync(resolve(assetDir, sourceDir, "source.png"))).toEqual(
+      potion
+    );
+    expect(readFileSync(external)).toEqual(potion);
+    await page.getByRole("button", { name: "View active Revision" }).click();
+    await expect(
+      page.getByText("Active Revision", { exact: true })
+    ).toBeVisible();
+    await page
+      .getByRole("tab", { name: "Generate & Jobs", exact: true })
+      .click();
+    await expect(page.getByText("No generation jobs yet.")).toBeVisible();
+    expect(existsSync(providerMarker)).toBeFalsy();
+    expect(
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().every(
+          (window) => !window.isVisible() && !window.isFocused()
+        )
+      )
+    ).toBe(true);
+  } finally {
+    await app.close();
+  }
+});

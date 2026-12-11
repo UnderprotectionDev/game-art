@@ -1,0 +1,340 @@
+use gameartcraft_core::{
+    assets::{self, ApprovalInput, ProjectAssetsInput},
+    editing::{self, CleanupInput, CleanupPoint, SaveCleanupInput},
+    projects::Projects,
+};
+use image::{Rgba, RgbaImage};
+use std::fs;
+
+#[test]
+fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("edge.png");
+    let original = RgbaImage::from_fn(4, 2, |x, y| {
+        Rgba([
+            x as u8 + 20,
+            y as u8 + 40,
+            70,
+            if y == 0 { 96 } else { 255 },
+        ])
+    });
+    original.save(&external).unwrap();
+    let jobs = gameartcraft_core::jobs::Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Cleanup").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let first = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            expected_sha256: source.sha256.clone(),
+            prepared: None,
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    let source_bytes = fs::read(folder.join(&source.image_path)).unwrap();
+    let revision_bytes = fs::read(folder.join(&first.revision.image_path)).unwrap();
+    let revision_record = fs::read(folder.join(&first.revision.record_path)).unwrap();
+    assert!(jobs.list(&projects).unwrap().is_empty());
+    let mut input = CleanupInput {
+        project_id: project.id,
+        result_id: first.revision.result_id,
+        strokes: vec![],
+    };
+    let decode = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().into_rgba8();
+    let before = editing::preview_cleanup(&projects, input.clone()).unwrap();
+    assert_eq!(decode(&before.png), original);
+    input.strokes.push(vec![
+        CleanupPoint { x: 0, y: 0 },
+        CleanupPoint { x: 2, y: 0 },
+    ]);
+    let erased = editing::preview_cleanup(&projects, input.clone()).unwrap();
+    let mut expected = original.clone();
+    for x in 0..=2 {
+        expected.get_pixel_mut(x, 0)[3] = 0;
+    }
+    assert_eq!(decode(&erased.png), expected);
+    input.strokes.push(vec![
+        CleanupPoint { x: 1, y: 0 },
+        CleanupPoint { x: 1, y: 1 },
+    ]);
+    let second = editing::preview_cleanup(&projects, input.clone()).unwrap();
+    expected.get_pixel_mut(1, 1)[3] = 0;
+    assert_eq!(decode(&second.png), expected);
+    let undone = editing::undo_cleanup(&projects, input.clone()).unwrap();
+    assert_eq!(undone.metadata.stroke_count, 1);
+    assert_eq!(decode(&undone.png), decode(&erased.png));
+    input.strokes.pop();
+    let restored = editing::undo_cleanup(&projects, input.clone()).unwrap();
+    assert_eq!(restored.metadata.stroke_count, 0);
+    assert_eq!(decode(&restored.png), original);
+    assert_eq!(restored.png, revision_bytes);
+    assert_eq!(fs::read_dir(folder.join("assets")).unwrap().count(), 2);
+    assert_eq!(
+        editing::apply_cleanup(
+            &projects,
+            SaveCleanupInput {
+                input: input.clone(),
+                expected_sha256: "0".repeat(64)
+            }
+        ),
+        Err(editing::CleanupError::StalePreview)
+    );
+    let mut invalid = input.clone();
+    invalid.strokes.push(vec![CleanupPoint { x: 4, y: 0 }]);
+    assert!(matches!(
+        editing::preview_cleanup(&projects, invalid),
+        Err(editing::CleanupError::InvalidStroke)
+    ));
+    assert_eq!(fs::read_dir(folder.join("assets")).unwrap().count(), 2);
+    let saved = editing::apply_cleanup(
+        &projects,
+        SaveCleanupInput {
+            input: input.clone(),
+            expected_sha256: erased.metadata.sha256,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        decode(&fs::read(folder.join(&saved.image_path)).unwrap()),
+        decode(&erased.png)
+    );
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: saved.result_id,
+            expected_sha256: saved.sha256.clone(),
+            prepared: None,
+            correction_parent: Some(gameartcraft_core::generation::RevisionReference {
+                asset_id: first.asset_id,
+                revision_id: first.revision_id,
+                source_id: first.revision.source_id,
+                sha256: first.revision.sha256.clone(),
+            }),
+        },
+    )
+    .unwrap();
+    assert_eq!(approved.asset_id, first.asset_id);
+    assert_ne!(approved.revision_id, first.revision_id);
+    assert_eq!(
+        fs::read(folder.join(&source.image_path)).unwrap(),
+        source_bytes
+    );
+    assert_eq!(
+        fs::read(folder.join(&first.revision.image_path)).unwrap(),
+        revision_bytes
+    );
+    assert_eq!(
+        fs::read(folder.join(&first.revision.record_path)).unwrap(),
+        revision_record
+    );
+    projects.close();
+    let reopened = projects.open(&folder).unwrap();
+    assert_eq!(reopened.generation_records.len(), 4);
+    let saved_results = editing::prepare_cleanup_list(
+        &projects,
+        assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: first.revision.result_id,
+        },
+    )
+    .unwrap()
+    .run()
+    .unwrap();
+    assert_eq!(saved_results, vec![saved]);
+    assert!(jobs.list(&projects).unwrap().is_empty());
+}
+
+#[test]
+fn shared_cleanup_contract_roundtrips_requests_metadata_and_errors() {
+    use gameartcraft_core::editing::{CleanupError, CleanupPreviewMetadata};
+    use serde_json::{Value, json};
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/manual-cleanup.json"
+    ))
+    .unwrap();
+    let input: CleanupInput = serde_json::from_value(fixture["input"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(&input).unwrap(), fixture["input"]);
+    let apply: SaveCleanupInput = serde_json::from_value(fixture["applyInput"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(&apply).unwrap(), fixture["applyInput"]);
+    let list: assets::ImportedSourceInput =
+        serde_json::from_value(fixture["listInput"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(list).unwrap(), fixture["listInput"]);
+    let metadata: CleanupPreviewMetadata =
+        serde_json::from_value(fixture["metadata"].clone()).unwrap();
+    let bytes: Vec<u8> = serde_json::from_value(fixture["pngBytes"].clone()).unwrap();
+    assert_eq!(
+        image::load_from_memory(&bytes)
+            .unwrap()
+            .into_rgba8()
+            .into_raw(),
+        [20, 40, 70, 0, 21, 40, 70, 255]
+    );
+    assert_eq!(
+        serde_json::to_value(Ok::<_, CleanupError>(&metadata)).unwrap(),
+        json!({"Ok":fixture["metadata"]})
+    );
+    let candidate: assets::Candidate =
+        serde_json::from_value(fixture["candidate"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(Ok::<_, CleanupError>(&candidate)).unwrap(),
+        json!({"Ok":fixture["candidate"]})
+    );
+    assert_eq!(
+        serde_json::to_value(Ok::<_, CleanupError>(vec![candidate])).unwrap(),
+        json!({"Ok":[fixture["candidate"]]})
+    );
+    for code in fixture["errors"].as_array().unwrap() {
+        let error: CleanupError = serde_json::from_value(code.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(Err::<CleanupPreviewMetadata, _>(error)).unwrap(),
+            json!({"Err":code})
+        );
+        assert_eq!(
+            serde_json::to_value(Err::<assets::Candidate, _>(error)).unwrap(),
+            json!({"Err":code})
+        );
+        assert_eq!(
+            serde_json::to_value(Err::<Vec<assets::Candidate>, _>(error)).unwrap(),
+            json!({"Err":code})
+        );
+    }
+}
+
+#[test]
+fn cleanup_after_background_keeps_the_prepared_candidate_and_preserved_alpha_immutable() {
+    use editing::{AlphaProfile, ApplyBackgroundInput, BackgroundMethod};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/background-transparency/knight-opaque.png");
+    let mut projects = Projects::default();
+    let project = projects
+        .create(&folder, "Cleanup after background")
+        .unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let background = editing::apply_background(
+        &projects,
+        ApplyBackgroundInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            method: BackgroundMethod::Auto,
+            profile: AlphaProfile::SingleObject,
+        },
+    )
+    .unwrap();
+    let saved = fs::read(folder.join(&background.candidate.image_path)).unwrap();
+    let preserved = fs::read(folder.join(&background.settings.preserved_path)).unwrap();
+    let input = CleanupInput {
+        project_id: project.id,
+        result_id: background.candidate.result_id,
+        strokes: vec![vec![CleanupPoint { x: 30, y: 6 }]],
+    };
+    let edited = editing::preview_cleanup(&projects, input.clone()).unwrap();
+    let before = image::load_from_memory(&saved).unwrap().into_rgba8();
+    let mut expected = before.clone();
+    assert_eq!(*before.get_pixel(30, 6), Rgba([209, 226, 235, 255]));
+    expected.get_pixel_mut(30, 6)[3] = 0;
+    assert_eq!(
+        image::load_from_memory(&edited.png).unwrap().into_rgba8(),
+        expected
+    );
+    assert_eq!(
+        editing::undo_cleanup(&projects, input.clone()).unwrap().png,
+        saved
+    );
+    let result = editing::apply_cleanup(
+        &projects,
+        SaveCleanupInput {
+            input,
+            expected_sha256: edited.metadata.sha256,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(folder.join(&result.image_path)).unwrap(),
+        edited.png
+    );
+    assert_eq!(
+        fs::read(folder.join(&background.candidate.image_path)).unwrap(),
+        saved
+    );
+    assert_eq!(
+        fs::read(folder.join(&background.settings.preserved_path)).unwrap(),
+        preserved
+    );
+    assert_eq!(
+        fs::read(folder.join(&source.image_path)).unwrap(),
+        fs::read(external).unwrap()
+    );
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: result.result_id,
+            expected_sha256: result.sha256,
+            prepared: None,
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(folder.join(&approved.revision.image_path)).unwrap(),
+        edited.png
+    );
+}
+
+#[test]
+fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("edge.png");
+    let original = image::ImageBuffer::from_pixel(2, 1, Rgba([1234u16, 2345, 3456, 4567]));
+    original.save(&external).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "16-bit cleanup").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let input = CleanupInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        strokes: vec![vec![CleanupPoint { x: 0, y: 0 }]],
+    };
+    let preview = editing::preview_cleanup(&projects, input.clone()).unwrap();
+    let decode = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().into_rgba16();
+    assert_eq!(
+        decode(&preview.png).into_raw(),
+        [1234, 2345, 3456, 0, 1234, 2345, 3456, 4567]
+    );
+    assert_eq!(
+        decode(&editing::undo_cleanup(&projects, input).unwrap().png),
+        original
+    );
+}

@@ -1,5 +1,5 @@
 //! Explicit, local palette transformation, not a persistent Palette Lock.
-use super::{PaletteLockError, active, active_lease, ensure_open, lock_png, verify_membership};
+use super::{PaletteLockError, active_lease, ensure_open, lock_png, verify_membership};
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
     projects::{OwnedProject, Projects},
@@ -146,12 +146,18 @@ impl PaletteRemapOperation {
                 palette,
             };
             let candidate = project_files::publish_local_result(
-                &self.project.project.folder,
+                &self.project,
                 &source,
                 &after,
                 recipe.to_record(),
             )
-            .map_err(|_| PaletteRemapError::WriteFailed)?;
+            .map_err(|_| {
+                if self.project.cancellation.is_cancelled() {
+                    PaletteRemapError::ProjectRequired
+                } else {
+                    PaletteRemapError::WriteFailed
+                }
+            })?;
             Ok(PaletteRemapResult {
                 candidate,
                 input_result_id: recipe.input_result_id,
@@ -222,14 +228,41 @@ impl PaletteRemapRecipe {
     }
 }
 
+pub struct PaletteRemapList {
+    project: Arc<OwnedProject>,
+}
+
+pub fn prepare_palette_remap_list(
+    projects: &Projects,
+    input: ProjectAssetsInput,
+) -> Result<PaletteRemapList, PaletteRemapError> {
+    let project = active_lease(projects, input.project_id)
+        .map_err(PaletteRemapError::from)
+        .inspect_err(|error| tracing::warn!(project_id = %input.project_id, ?error, "Palette remap list unavailable"))?;
+    Ok(PaletteRemapList { project })
+}
+
 pub fn list_palette_remap_results(
     projects: &Projects,
     input: ProjectAssetsInput,
 ) -> Result<Vec<PaletteRemapResult>, PaletteRemapError> {
-    active(projects, input.project_id)
-        .map_err(PaletteRemapError::from)
-        .and_then(|project| project_files::list_palette_remap_results(&project.folder).map_err(|_| PaletteRemapError::ArtifactUnavailable))
-        .inspect_err(|error| tracing::warn!(project_id = %input.project_id, ?error, "Palette remap list failed"))
+    prepare_palette_remap_list(projects, input)?.run()
+}
+
+impl PaletteRemapList {
+    pub fn run(self) -> Result<Vec<PaletteRemapResult>, PaletteRemapError> {
+        let result = (|| {
+            let cancellation = &self.project.cancellation;
+            ensure_open(cancellation)?;
+            let results = project_files::list_palette_remap_results(
+                &self.project.project.folder,
+                cancellation,
+            );
+            ensure_open(cancellation)?;
+            results.map_err(|_| PaletteRemapError::ArtifactUnavailable)
+        })();
+        result.inspect_err(|error| tracing::warn!(project_id = %self.project.project.id, ?error, "Palette remap list failed"))
+    }
 }
 
 pub struct SavedPaletteRemapPreview {

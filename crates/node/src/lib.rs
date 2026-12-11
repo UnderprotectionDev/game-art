@@ -1301,7 +1301,10 @@ impl Task for ListPaletteRemapResults {
     type Output = std::result::Result<Vec<PaletteRemapResult>, PaletteRemapError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| editing::list_palette_remap_results(projects, self.0))
+        Ok(
+            with_projects(|projects| editing::prepare_palette_remap_list(projects, self.0))?
+                .and_then(editing::PaletteRemapList::run),
+        )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)

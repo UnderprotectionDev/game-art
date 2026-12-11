@@ -19,7 +19,7 @@ use crate::{
         ArtDirection, AttemptRequest, GenerationAttempt, JobError, ObservedInputImage, Preparation,
         StartJob, TerminalOutcome,
     },
-    projects::{GenerationRecordEntry, Project, ProjectError},
+    projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
     styles::Palette,
 };
 use image::{DynamicImage, ImageDecoder, Limits, codecs::png::PngDecoder};
@@ -600,6 +600,18 @@ fn read_record_cancellable(
 
 /// Every Generation Record entry below `assets`, without following links.
 fn record_entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, ProjectError> {
+    record_entries_cancellable(folder, None)
+}
+
+fn record_entries_cancellable(
+    folder: &Path,
+    cancellation: Option<&tokio_util::sync::CancellationToken>,
+) -> Result<Vec<(PathBuf, fs::FileType)>, ProjectError> {
+    let check = || match cancellation {
+        Some(token) if token.is_cancelled() => Err(ProjectError::RecordInvalid),
+        _ => Ok(()),
+    };
+    check()?;
     let assets = folder.join("assets");
     match fs::symlink_metadata(&assets) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -612,7 +624,9 @@ fn record_entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Project
     let mut directories = vec![assets];
     let mut records = Vec::new();
     while let Some(directory) = directories.pop() {
+        check()?;
         for entry in fs::read_dir(&directory).map_err(record_error)? {
+            check()?;
             let entry = entry.map_err(record_error)?;
             let kind = entry.file_type().map_err(record_error)?;
             // The atomically published revision directory is durable
@@ -828,7 +842,7 @@ pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, Import
         result_id,
         result_id,
         &bytes,
-        AfterRename::Keep,
+        Publication::Keep,
         ResultSource::Original,
         |candidate| {
             Ok(GenerationRecord {
@@ -867,18 +881,19 @@ pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, Import
 /// Publish a local result without altering the imported Source. The editing
 /// owner supplies the versioned recipe and already verified PNG bytes.
 pub(crate) fn publish_local_result(
-    folder: &Path,
+    project: &OwnedProject,
     source: &Candidate,
     bytes: &[u8],
     local: LocalGeneration,
 ) -> Result<Candidate, ProjectError> {
     publish_derived_result(
-        folder,
+        &project.project.folder,
         &GridSource::from(source.clone()),
         source.result_id,
         bytes,
         local,
         None,
+        Publication::WhileOpen(project),
     )
 }
 
@@ -902,6 +917,7 @@ pub(crate) fn publish_grid_result(
         bytes,
         local,
         Some(target),
+        Publication::Keep,
     )
 }
 
@@ -912,6 +928,7 @@ fn publish_derived_result(
     bytes: &[u8],
     local: LocalGeneration,
     target_size: Option<TargetSize>,
+    publication: Publication<'_>,
 ) -> Result<Candidate, ProjectError> {
     let expected_hash = png_hash(bytes);
     let id = Uuid::new_v4();
@@ -920,7 +937,7 @@ fn publish_derived_result(
         id,
         id,
         bytes,
-        AfterRename::Keep,
+        publication,
         ResultSource::Local(source.source_id),
         |candidate| {
             if candidate.sha256 != expected_hash {
@@ -1113,7 +1130,7 @@ fn publish_background(
         id,
         id,
         bytes,
-        AfterRename::Keep,
+        Publication::Keep,
         ResultSource::Background(parent.source_id, preserved),
         |candidate| {
             if candidate.sha256 != png_hash(bytes)
@@ -1643,7 +1660,7 @@ fn lineage_walk(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Vec<GenerationRecord>, ProjectError> {
     let mut index = HashMap::new();
-    for (path, kind) in record_entries(folder)? {
+    for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
         }
@@ -1768,7 +1785,15 @@ pub(crate) fn publish_scaled_result(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    publish_derived_result(folder, &source, input.result_id, bytes, local, Some(target))
+    publish_derived_result(
+        folder,
+        &source,
+        input.result_id,
+        bytes,
+        local,
+        Some(target),
+        Publication::Keep,
+    )
 }
 
 fn validate_scale_lineage(
@@ -1910,9 +1935,13 @@ pub(crate) fn read_palette_lock_result(
 
 pub(crate) fn list_palette_remap_results(
     folder: &Path,
+    cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Vec<PaletteRemapResult>, ProjectError> {
     let mut results = Vec::new();
-    for (path, kind) in record_entries(folder)? {
+    for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
+        if cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
         if !kind.is_file() {
             return Err(ProjectError::RecordInvalid);
         }
@@ -2076,13 +2105,15 @@ impl From<&RevisionReference> for Reference {
     }
 }
 
-/// What a directory sync failure after the publishing rename means.
+/// Publication policy: commit ordering and post-rename durability handling.
 #[derive(Clone, Copy)]
-enum AfterRename {
+enum Publication<'a> {
     /// AI attempts report a write failure and are reconciled by attempt ID.
     Fail,
     /// Imports have no journal; a retry would publish a second Candidate.
     Keep,
+    /// A local color operation commits only while its Project session is open.
+    WhileOpen(&'a OwnedProject),
 }
 
 /// Resolve only a regular, bounded PNG reported within the provider output directory.
@@ -2141,7 +2172,7 @@ pub(crate) fn publish_candidate(
         request.attempt_id,
         Uuid::new_v4(),
         bytes,
-        AfterRename::Fail,
+        Publication::Fail,
         ResultSource::Original,
         |candidate| {
             let mut requested_settings = BTreeMap::from([(
@@ -2341,7 +2372,7 @@ fn publish_result(
     directory_id: Uuid,
     result_id: Uuid,
     bytes: &[u8],
-    after_rename: AfterRename,
+    publication: Publication<'_>,
     source: ResultSource<'_>,
     record: impl FnOnce(&ResultMetadata) -> Result<GenerationRecord, ProjectError>,
 ) -> Result<ResultMetadata, ProjectError> {
@@ -2417,14 +2448,19 @@ fn publish_result(
         if fs::symlink_metadata(&final_directory).is_ok() {
             return Err(ProjectError::WriteFailed);
         }
-        fs::rename(&staging, &final_directory).map_err(|_| ProjectError::WriteFailed)?;
+        let rename =
+            || fs::rename(&staging, &final_directory).map_err(|_| ProjectError::WriteFailed);
+        match publication {
+            Publication::WhileOpen(project) => project.commit_publication(rename)?,
+            Publication::Fail | Publication::Keep => rename()?,
+        }
         // Rename is the visibility/commit point: both validated files are now
         // published together. A later sync error leaves durability uncertain.
-        match after_rename {
-            AfterRename::Fail => asset_directory
+        match publication {
+            Publication::Fail => asset_directory
                 .sync_all()
                 .map_err(|_| ProjectError::WriteFailed)?,
-            AfterRename::Keep => {
+            Publication::Keep | Publication::WhileOpen(_) => {
                 for (directory, parent) in [
                     (&asset_directory, "assets"),
                     (&project_directory, "project"),
@@ -2988,7 +3024,7 @@ pub(crate) fn publish_approved_revision(
         result_id,
         result_id,
         &bytes,
-        AfterRename::Keep,
+        Publication::Keep,
         ResultSource::Revision(record.source_id),
         |result| {
             if result.sha256 != expected_hash {
@@ -3089,12 +3125,13 @@ pub(crate) fn color_variant_input(
 }
 
 pub(crate) fn publish_color_variant(
-    folder: &Path,
+    project: &OwnedProject,
     input: &Candidate,
     bytes: &[u8],
     local: LocalGeneration,
-    cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Candidate, ProjectError> {
+    let folder = &project.project.folder;
+    let cancellation = &project.cancellation;
     let parent = record_by_id(folder, input.result_id)?;
     let recipe = ColorVariantRecipe::from_record(&local).ok_or(ProjectError::RecordInvalid)?;
     if !color_variant_input_facts(&parent).eligible()
@@ -3119,6 +3156,7 @@ pub(crate) fn publish_color_variant(
         bytes,
         local,
         parent.target_size,
+        Publication::WhileOpen(project),
     )
 }
 
@@ -3161,7 +3199,7 @@ pub(crate) fn list_color_variants(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Vec<Candidate>, ProjectError> {
     let mut results = Vec::new();
-    for (path, kind) in record_entries(folder)? {
+    for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
         }
@@ -3205,4 +3243,74 @@ pub(crate) fn color_variant_saved_png(
         return Err(ProjectError::RecordInvalid);
     }
     Ok(bytes)
+}
+
+#[cfg(all(test, unix))]
+mod publication_tests {
+    use super::*;
+    use crate::projects::Projects;
+
+    #[test]
+    fn closing_project_during_staging_does_not_publish_a_candidate() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("art");
+        fs::create_dir(&folder).unwrap();
+        let mut projects = Projects::default();
+        projects.create(&folder, "Cancelled publication").unwrap();
+        let owner = projects.lease().unwrap();
+        let id = Uuid::new_v4();
+        let png = include_bytes!("../../../tests/fixtures/palette-lock.png");
+        let result = publish_result(
+            &folder,
+            id,
+            id,
+            png,
+            Publication::WhileOpen(&owner),
+            ResultSource::Original,
+            |candidate| {
+                // Real staging and PNG validation are done. Close before the
+                // record is returned to the atomic publisher, without timing races.
+                projects.close();
+                Ok(GenerationRecord {
+                    schema_version: 1,
+                    result_id: candidate.result_id,
+                    source_id: candidate.source_id,
+                    source_path: candidate.image_path.clone(),
+                    source_sha256: candidate.sha256.clone(),
+                    asset_id: None,
+                    revision_id: None,
+                    correction_parent: None,
+                    linked_sources: vec![],
+                    lineage: vec![],
+                    image_path: candidate.image_path.clone(),
+                    sha256: candidate.sha256.clone(),
+                    width: candidate.width,
+                    height: candidate.height,
+                    has_alpha: candidate.has_alpha,
+                    target_size: None,
+                    kind: RecordKind::Import,
+                    generation: None,
+                    local: None,
+                    created_at: None,
+                })
+            },
+        );
+        assert!(result.is_err());
+        assert!(!folder.join("assets").join(id.to_string()).exists());
+        assert!(fs::read_dir(&folder).unwrap().all(|entry| {
+            !entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp")
+        }));
+        drop(owner);
+        assert!(
+            projects
+                .open(&folder)
+                .unwrap()
+                .generation_records
+                .is_empty()
+        );
+    }
 }

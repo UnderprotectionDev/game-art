@@ -112,6 +112,49 @@ describe("Color variant", () => {
     vi.unstubAllGlobals();
   });
 
+  it("edits and removes mapping rows without changing the remaining reviewed mappings", async () => {
+    const { user, previewColorVariant, applyColorVariant } = renderEditor();
+    await user.type(screen.getByLabelText("Source color 1"), "#800000");
+    await user.type(screen.getByLabelText("Target color 1"), "#000080");
+    await screen.findByText("2 matching pixels");
+    await user.click(screen.getByRole("button", { name: "Add color mapping" }));
+    await user.type(screen.getByLabelText("Source color 2"), "#008000");
+    await user.type(screen.getByLabelText("Target color 2"), "#ff0000");
+    await screen.findByText("2 matching pixels");
+    await user.click(screen.getByRole("button", { name: "Add color mapping" }));
+    await user.type(screen.getByLabelText("Source color 3"), "#000000");
+    await user.type(screen.getByLabelText("Target color 3"), "#ffffff");
+    await screen.findByText("2 matching pixels");
+    await user.click(
+      screen.getByRole("button", { name: "Remove color mapping 2" })
+    );
+    const target = screen.getByLabelText("Target color 2");
+    await user.clear(target);
+    await user.type(target, "#00ffff");
+    await screen.findByText("2 matching pixels");
+    expect(screen.queryByLabelText("Source color 3")).toBeNull();
+    const reviewed = {
+      projectId: imported.input.projectId,
+      resultId: imported.candidate.resultId,
+      mappings: [
+        { source: [128, 0, 0], target: [0, 0, 128] },
+        { source: [0, 0, 0], target: [0, 255, 255] },
+      ],
+      mask: null,
+      material: null,
+    };
+    expect(previewColorVariant.mock.lastCall?.[0]).toStrictEqual(reviewed);
+    const apply = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Apply color variant",
+    });
+    await user.click(apply);
+    await screen.findByRole("button", { name: "Approve separate Asset" });
+    expect(applyColorVariant.mock.lastCall?.[0]).toStrictEqual({
+      input: reviewed,
+      expectedSha256: "a".repeat(64),
+    });
+  });
+
   it("previews revised matches locally, hides seed until selected, and applies only the reviewed hash", async () => {
     const { user, applyColorVariant } = renderEditor();
     expect(screen.queryByLabelText("Local Seed")).toBeNull();

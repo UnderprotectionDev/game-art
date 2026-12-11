@@ -426,14 +426,14 @@ impl ColorVariantOperation {
             }
             ensure_open(&self.project.cancellation)?;
             let local = recipe.to_record(self.input.material.as_ref().map(|m| m.seed.clone()));
-            project_files::publish_color_variant(
-                &self.project.project.folder,
-                &input,
-                &preview.png,
-                local,
-                &self.project.cancellation,
-            )
-            .map_err(|_| ColorVariantError::WriteFailed)
+            project_files::publish_color_variant(&self.project, &input, &preview.png, local)
+                .map_err(|_| {
+                    if self.project.cancellation.is_cancelled() {
+                        ColorVariantError::ProjectRequired
+                    } else {
+                        ColorVariantError::WriteFailed
+                    }
+                })
         })();
         match &result {
             Ok(saved) => {
@@ -468,12 +468,13 @@ impl ColorVariantRead {
     pub fn list(self) -> Result<Vec<Candidate>, ColorVariantError> {
         (|| {
             ensure_open(&self.project.cancellation)?;
-            project_files::list_color_variants(
+            let results = project_files::list_color_variants(
                 &self.project.project.folder,
                 self.input.result_id,
                 &self.project.cancellation,
-            )
-            .map_err(|_| ColorVariantError::ArtifactUnavailable)
+            );
+            ensure_open(&self.project.cancellation)?;
+            results.map_err(|_| ColorVariantError::ArtifactUnavailable)
         })()
         .inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, ?error, "Color variant list failed"))
     }

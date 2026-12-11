@@ -141,12 +141,42 @@ fn material_seed_contract_and_deterministic_masked_rgba() {
         invalid["material"]["seed"] = seed.clone();
         assert!(serde_json::from_value::<ColorVariantInput>(invalid).is_err());
     }
+    let apply: editing::SaveColorVariantInput =
+        serde_json::from_value(fixture["applyInput"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(&apply).unwrap(), fixture["applyInput"]);
+    assert_eq!(apply.input, input);
+    for key in ["listInput", "savedPreviewInput"] {
+        let read: assets::ImportedSourceInput =
+            serde_json::from_value(fixture[key].clone()).unwrap();
+        assert_eq!(serde_json::to_value(read).unwrap(), fixture[key]);
+    }
+    let result: assets::Candidate = serde_json::from_value(fixture["result"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(Ok::<_, editing::ColorVariantError>(result.clone())).unwrap(),
+        json!({"Ok": fixture["result"]})
+    );
+    assert_eq!(
+        serde_json::to_value(Ok::<_, editing::ColorVariantError>(vec![result])).unwrap(),
+        json!({"Ok": [fixture["result"]]})
+    );
     let metadata: editing::ColorVariantPreviewMetadata =
         serde_json::from_value(fixture["metadata"].clone()).unwrap();
     assert_eq!(serde_json::to_value(metadata).unwrap(), fixture["metadata"]);
     for code in fixture["errors"].as_array().unwrap() {
         let error: editing::ColorVariantError = serde_json::from_value(code.clone()).unwrap();
         assert_eq!(serde_json::to_value(error).unwrap(), *code);
+        assert_eq!(
+            serde_json::to_value(Err::<editing::ColorVariantPreviewMetadata, _>(error)).unwrap(),
+            json!({"Err": code})
+        );
+        assert_eq!(
+            serde_json::to_value(Err::<assets::Candidate, _>(error)).unwrap(),
+            json!({"Err": code})
+        );
+        assert_eq!(
+            serde_json::to_value(Err::<Vec<assets::Candidate>, _>(error)).unwrap(),
+            json!({"Err": code})
+        );
     }
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("art");
@@ -179,12 +209,34 @@ fn material_seed_contract_and_deterministic_masked_rgba() {
         ..input
     };
     let preview = editing::preview_color_variant(&projects, input.clone()).unwrap();
+    assert_eq!(json!(preview.metadata.width), fixture["metadata"]["width"]);
+    assert_eq!(
+        json!(preview.metadata.height),
+        fixture["metadata"]["height"]
+    );
+    assert_eq!(
+        json!(preview.metadata.matched_pixels),
+        fixture["metadata"]["matchedPixels"]
+    );
     let decode = |bytes: &[u8]| {
         image::load_from_memory(bytes)
             .unwrap()
             .into_rgba8()
             .into_raw()
     };
+    let shared_png: Vec<u8> = serde_json::from_value(fixture["pngBytes"].clone()).unwrap();
+    let shared_overlay: Vec<u8> =
+        serde_json::from_value(fixture["matchesPngBytes"].clone()).unwrap();
+    use sha2::{Digest, Sha256};
+    assert_eq!(
+        Sha256::digest(&shared_png)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>(),
+        fixture["metadata"]["sha256"].as_str().unwrap()
+    );
+    assert_eq!(decode(&preview.png), decode(&shared_png));
+    assert_eq!(decode(&preview.matches_png), decode(&shared_overlay));
     // SHA256 v1 offset = 1, selected target tones are rotated independently of traversal.
     assert_eq!(
         decode(&preview.png),

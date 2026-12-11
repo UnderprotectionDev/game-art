@@ -55,8 +55,10 @@ describe("Palette remap", () => {
       /* no frame delivered */
     });
     let saved: (typeof examples.result)[] = [];
+    const abandonedPreview = Promise.withResolvers<typeof examples.preview>();
     const previewPaletteRemap = vi
       .fn<Client["editing"]["previewPaletteRemap"]>()
+      .mockReturnValueOnce(abandonedPreview.promise)
       .mockResolvedValue(examples.preview);
     const applyPaletteRemap = vi
       .fn<Client["editing"]["applyPaletteRemap"]>()
@@ -101,8 +103,13 @@ describe("Palette remap", () => {
     expect(screen.queryByText("Remap candidate saved.")).toBeNull();
     await screen.findByRole("option", { name: examples.result.palette.name });
     await user.selectOptions(select, examples.result.palette.id);
+    await screen.findByText("Calculating palette remap…");
+    // Re-selecting a palette must not join the abandoned editor preview.
+    await user.selectOptions(select, "");
+    await user.selectOptions(select, examples.result.palette.id);
     await screen.findByRole("img", { name: "Before remap preview" });
     await screen.findByRole("img", { name: "After remap preview" });
+    abandonedPreview.resolve({ ...examples.preview, sha256: "f".repeat(64) });
     const apply = screen.getByRole<HTMLButtonElement>("button", {
       name: "Apply remap",
     });

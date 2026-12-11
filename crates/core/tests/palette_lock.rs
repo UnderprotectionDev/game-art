@@ -635,3 +635,29 @@ fn shared_palette_remap_contract_round_trips() {
         .is_err()
     );
 }
+
+#[test]
+fn queued_remap_listing_retains_the_project_lease_and_is_cancelled_on_close() {
+    let root = tempfile::tempdir().unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(root.path(), "Remap history").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let listing = editing::prepare_palette_remap_list(&projects, scope).unwrap();
+    projects.close();
+    assert_eq!(
+        projects.open(root.path()),
+        Err(gameartcraft_core::projects::ProjectError::OwnershipBlocked)
+    );
+    assert_eq!(
+        listing.run(),
+        Err(editing::PaletteRemapError::ProjectRequired)
+    );
+    projects.open(root.path()).unwrap();
+    assert!(
+        editing::list_palette_remap_results(&projects, scope)
+            .unwrap()
+            .is_empty()
+    );
+}

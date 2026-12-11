@@ -156,8 +156,14 @@ impl PaletteLockOperation {
             palette,
         };
         let candidate =
-            project_files::publish_local_result(folder, &source, &bytes, recipe.to_record())
-                .map_err(|_| PaletteLockError::WriteFailed)?;
+            project_files::publish_local_result(&self.project, &source, &bytes, recipe.to_record())
+                .map_err(|_| {
+                    if cancellation.is_cancelled() {
+                        PaletteLockError::ProjectRequired
+                    } else {
+                        PaletteLockError::WriteFailed
+                    }
+                })?;
         Ok(PaletteLockResult {
             candidate,
             input_result_id: recipe.input_result_id,

@@ -61,13 +61,19 @@ function RemapPreview({
   onApply: (input: ApplyPaletteRemapInput) => void;
   onRefresh: () => void;
 }) {
-  const preview = useQuery(
-    editing.previewPaletteRemap.queryOptions({
-      input,
-      networkMode: "always",
-      retry: false,
-    })
-  );
+  const session = useId();
+  const options = editing.previewPaletteRemap.queryOptions({
+    input,
+    networkMode: "always",
+    retry: false,
+    refetchOnMount: "always",
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+  });
+  const preview = useQuery({
+    ...options,
+    queryKey: [...options.queryKey, session],
+  });
   const ready =
     preview.isFetchedAfterMount &&
     preview.isSuccess &&

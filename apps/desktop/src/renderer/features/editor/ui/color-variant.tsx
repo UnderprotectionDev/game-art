@@ -2,6 +2,7 @@ import type {
   Candidate,
   ColorVariantInput,
   ColorVariantPreviewResult,
+  SaveColorVariantInput,
 } from "@gameartcraft/contracts";
 import {
   colorVariantInputSchema,
@@ -274,8 +275,23 @@ export function ColorVariant(props: Props) {
     materialId: "material",
     seed: "0",
   };
-  const form = useForm({ defaultValues });
+  const onSubmitMeta: { reviewed?: SaveColorVariantInput } = {};
+  const form = useForm({
+    defaultValues,
+    onSubmitMeta,
+    onSubmit: async ({ meta }) => {
+      if (meta.reviewed) {
+        try {
+          await apply.mutateAsync(meta.reviewed);
+        } catch {
+          // Mutation owns the error; keep the draft for correction or retry.
+        }
+      }
+    },
+  });
   const draft = useSelector(form.store, (state) => state.values);
+  const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
+  const pending = isSubmitting || apply.isPending;
   const input = request(draft, projectId, candidate);
   const placeholder: ColorVariantInput = {
     ...identity,
@@ -283,14 +299,20 @@ export function ColorVariant(props: Props) {
     mask: null,
     material: null,
   };
-  const preview = useQuery(
-    editing.previewColorVariant.queryOptions({
-      input: input ?? placeholder,
-      enabled: input !== null,
-      networkMode: "always",
-      retry: false,
-    })
-  );
+  const previewOptions = editing.previewColorVariant.queryOptions({
+    input: input ?? placeholder,
+    enabled: input !== null,
+    networkMode: "always",
+    retry: false,
+    refetchOnMount: "always",
+    // Returning to a previous draft must refetch even before its cache is GC'd.
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const preview = useQuery({
+    ...previewOptions,
+    queryKey: [...previewOptions.queryKey, id],
+  });
   const stale =
     apply.error instanceof ORPCError && apply.error.code === "STALE_PREVIEW";
   const ready =
@@ -315,12 +337,14 @@ export function ColorVariant(props: Props) {
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (ready && !apply.isPending) {
-            apply.mutate({ input, expectedSha256: preview.data.sha256 });
+          if (ready && !pending && !form.state.isSubmitting) {
+            void form.handleSubmit({
+              reviewed: { input, expectedSha256: preview.data.sha256 },
+            });
           }
         }}
       >
-        <fieldset className="space-y-2" disabled={apply.isPending}>
+        <fieldset className="space-y-2" disabled={pending}>
           <legend className="text-label font-medium">Color mapping</legend>
           {draft.mappings.map((mapping, index) => (
             <div key={mapping.id} className="flex flex-wrap items-end gap-2">
@@ -338,14 +362,10 @@ export function ColorVariant(props: Props) {
                       placeholder="#RRGGBB"
                       maxLength={7}
                       onChange={(event) => {
-                        form.setFieldValue(
-                          "mappings",
-                          draft.mappings.map((entry) =>
-                            entry.id === mapping.id
-                              ? { ...entry, [role]: event.target.value }
-                              : entry
-                          )
-                        );
+                        void form.replaceFieldValue("mappings", index, {
+                          ...mapping,
+                          [role]: event.target.value,
+                        });
                         apply.reset();
                       }}
                     />
@@ -359,10 +379,7 @@ export function ColorVariant(props: Props) {
                 disabled={draft.mappings.length === 1}
                 aria-label={`Remove color mapping ${String(index + 1)}`}
                 onClick={() => {
-                  form.setFieldValue(
-                    "mappings",
-                    draft.mappings.filter((entry) => entry.id !== mapping.id)
-                  );
+                  void form.removeFieldValue("mappings", index);
                   apply.reset();
                 }}
               >
@@ -378,10 +395,11 @@ export function ColorVariant(props: Props) {
             onClick={() => {
               const nextId =
                 Math.max(...draft.mappings.map((mapping) => mapping.id)) + 1;
-              form.setFieldValue("mappings", [
-                ...draft.mappings,
-                { id: nextId, source: "", target: "" },
-              ]);
+              form.pushFieldValue("mappings", {
+                id: nextId,
+                source: "",
+                target: "",
+              });
               apply.reset();
             }}
           >
@@ -391,7 +409,7 @@ export function ColorVariant(props: Props) {
             <Checkbox
               id={`${id}-use-mask`}
               checked={draft.useMask}
-              disabled={apply.isPending}
+              disabled={pending}
               onCheckedChange={(value) => {
                 form.setFieldValue("useMask", value);
                 apply.reset();
@@ -415,10 +433,7 @@ export function ColorVariant(props: Props) {
                     step={1}
                     value={draft.mask[key]}
                     onChange={(event) => {
-                      form.setFieldValue("mask", {
-                        ...draft.mask,
-                        [key]: event.target.value,
-                      });
+                      form.setFieldValue(`mask.${key}`, event.target.value);
                       apply.reset();
                     }}
                   />
@@ -433,7 +448,7 @@ export function ColorVariant(props: Props) {
             <Checkbox
               id={`${id}-use-material`}
               checked={draft.useMaterial}
-              disabled={apply.isPending}
+              disabled={pending}
               onCheckedChange={(value) => {
                 form.setFieldValue("useMaterial", value);
                 apply.reset();
@@ -487,7 +502,7 @@ export function ColorVariant(props: Props) {
           stale={stale}
           data={ready ? preview.data : undefined}
           identity={candidate.resultId}
-          pending={apply.isPending}
+          pending={pending}
           onRefresh={() => {
             apply.reset();
             void preview.refetch();

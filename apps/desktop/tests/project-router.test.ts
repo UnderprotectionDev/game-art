@@ -1,5 +1,6 @@
 import {
   colorVariantInputSchema,
+  saveColorVariantInputSchema,
   colorVariantErrorSchema,
   projectErrorSchema,
   backgroundErrorSchema,
@@ -490,11 +491,7 @@ describe("Background oRPC commands", () => {
 describe("Color variant oRPC commands", () => {
   it("preserves the maximum uint64 string, current preview and Candidate", async () => {
     const input = colorVariantInputSchema.parse(colorVariantExamples.input);
-    const output = {
-      ...colorVariantExamples.metadata,
-      png: importExamples.preview.dataUrl,
-      matchesPng: importExamples.preview.dataUrl,
-    };
+    const output = colorVariantExamples.preview;
     const native = vi
       .fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>()
       .mockResolvedValue({ Ok: output });
@@ -502,36 +499,33 @@ describe("Color variant oRPC commands", () => {
       previewColorVariant: native,
       applyColorVariant: vi
         .fn<Parameters<typeof createRouter>[8]["applyColorVariant"]>()
-        .mockResolvedValue({ Ok: importExamples.candidate }),
+        .mockResolvedValue({ Ok: colorVariantExamples.result }),
       listColorVariants: vi
         .fn<Parameters<typeof createRouter>[8]["listColorVariants"]>()
-        .mockResolvedValue({ Ok: [importExamples.candidate] }),
+        .mockResolvedValue({ Ok: [colorVariantExamples.result] }),
       colorVariantPreview: vi
         .fn<Parameters<typeof createRouter>[8]["colorVariantPreview"]>()
-        .mockResolvedValue(importExamples.preview.dataUrl),
+        .mockResolvedValue(colorVariantExamples.preview.png),
     });
     await expect(
       call(router.editing.previewColorVariant, input)
     ).resolves.toStrictEqual(output);
     expect(native).toHaveBeenCalledWith(input);
     await expect(
-      call(router.editing.applyColorVariant, {
-        input,
-        expectedSha256: output.sha256,
-      })
-    ).resolves.toStrictEqual(importExamples.candidate);
+      call(
+        router.editing.applyColorVariant,
+        saveColorVariantInputSchema.parse(colorVariantExamples.applyInput)
+      )
+    ).resolves.toStrictEqual(colorVariantExamples.result);
     await expect(
-      call(router.editing.listColorVariants, {
-        projectId: input.projectId,
-        resultId: input.resultId,
-      })
-    ).resolves.toStrictEqual([importExamples.candidate]);
+      call(router.editing.listColorVariants, colorVariantExamples.listInput)
+    ).resolves.toStrictEqual([colorVariantExamples.result]);
     await expect(
-      call(router.editing.colorVariantPreview, {
-        projectId: input.projectId,
-        resultId: importExamples.candidate.resultId,
-      })
-    ).resolves.toBe(importExamples.preview.dataUrl);
+      call(
+        router.editing.colorVariantPreview,
+        colorVariantExamples.savedPreviewInput
+      )
+    ).resolves.toBe(colorVariantExamples.preview.png);
   });
 
   it("rejects a uint64 overflow before calling the native worker", async () => {

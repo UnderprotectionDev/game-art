@@ -2,6 +2,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import {
+  colorVariantPreviewMetadataResultSchema,
+  colorVariantPreviewResultSchema,
+  colorVariantResultSchema,
+  colorVariantListResultSchema,
   backgroundInspectionResultSchema,
   alphaThresholdPreviewMetadataResultSchema,
   alphaThresholdPreviewResultSchema,
@@ -38,6 +42,8 @@ import {
   currentProjectResultSchema,
 } from "@gameartcraft/contracts";
 import type {
+  ColorVariantInput,
+  SaveColorVariantInput,
   ApplyBackgroundInput,
   AlphaThresholdInput,
   StartJob,
@@ -123,6 +129,10 @@ export const loadCore = (directory: string, logs: string) => {
       "approveCandidate",
       "inspectExportPng",
       "applyPaletteLock",
+      "previewColorVariant",
+      "applyColorVariant",
+      "listColorVariants",
+      "colorVariantPreview",
       "inspectBackground",
       "applyBackground",
       "previewAlphaThreshold",
@@ -187,6 +197,10 @@ export const loadCore = (directory: string, logs: string) => {
     approveCandidate,
     inspectExportPng,
     applyPaletteLock,
+    previewColorVariant,
+    applyColorVariant,
+    listColorVariants,
+    colorVariantPreview,
     inspectBackground,
     applyBackground,
     previewAlphaThreshold,
@@ -237,6 +251,38 @@ export const loadCore = (directory: string, logs: string) => {
       return backgroundResultSchema.parse(
         decode(await applyBackground(JSON.stringify(input)))
       );
+    },
+    async previewColorVariant(input: ColorVariantInput) {
+      const result: unknown = await previewColorVariant(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native color variant preview");
+      }
+      const metadata = colorVariantPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return colorVariantPreviewResultSchema.parse({
+        Ok: {
+          ...metadata.Ok,
+          png: pngDataUrl(Reflect.get(result, "png")),
+          matchesPng: pngDataUrl(Reflect.get(result, "matchesPng")),
+        },
+      });
+    },
+    async applyColorVariant(input: SaveColorVariantInput) {
+      return colorVariantResultSchema.parse(
+        decode(await applyColorVariant(JSON.stringify(input)))
+      );
+    },
+    async listColorVariants(input: ImportedSourceInput) {
+      return colorVariantListResultSchema.parse(
+        decode(await listColorVariants(JSON.stringify(input)))
+      );
+    },
+    async colorVariantPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await colorVariantPreview(JSON.stringify(input)));
     },
     async previewAlphaThreshold(input: AlphaThresholdInput) {
       const result: unknown = await previewAlphaThreshold(

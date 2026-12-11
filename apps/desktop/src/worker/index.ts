@@ -152,6 +152,17 @@ const handler = new RPCHandler(
       listBackgroundResults: async (input) =>
         await core.listBackgroundResults(input),
       backgroundPreview: async (input) => await core.backgroundPreview(input),
+      previewColorVariant: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewColorVariant(input),
+      applyColorVariant: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyColorVariant(input),
+      listColorVariants: async (input) => await core.listColorVariants(input),
+      colorVariantPreview: async (input) =>
+        await core.colorVariantPreview(input),
       inspectPixelGrid: async (input) => await core.inspectPixelGrid(input),
       gridInputPreview: async (input) => await core.gridInputPreview(input),
       previewPixelGrid: async (input) =>

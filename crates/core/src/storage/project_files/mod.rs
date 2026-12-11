@@ -22,6 +22,9 @@ pub(crate) use records::{
     read_provider_artifact, recover, recover_candidate, reference_preview, resolve_reference,
     scale_result_preview, validate_effective_input, verified_candidate_decoder,
 };
+pub(crate) use records::{
+    color_variant_input, color_variant_saved_png, list_color_variants, publish_color_variant,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

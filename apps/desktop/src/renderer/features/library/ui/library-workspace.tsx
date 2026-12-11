@@ -12,6 +12,7 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import { PngImport } from "../../candidates/ui/png-import";
 import { RevisionCorrections } from "../../candidates/ui/revision-corrections";
 import { BackgroundRemoval } from "../../editor/ui/background";
+import { ColorVariant } from "../../editor/ui/color-variant";
 import { PaletteLock } from "../../editor/ui/palette-lock";
 import { PaletteRemap } from "../../editor/ui/palette-remap";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
@@ -155,6 +156,13 @@ export function LibraryWorkspace({
                 projectId={project.id}
                 candidate={candidate}
                 renderApproval={renderSavedApproval}
+              />
+              <ColorVariant
+                editing={orpc.editing}
+                projectId={project.id}
+                candidate={candidate}
+                renderApproval={renderSavedApproval}
+                approvedCandidateIds={approvedCandidateIds}
               />
               <PaletteLock
                 editing={orpc.editing}

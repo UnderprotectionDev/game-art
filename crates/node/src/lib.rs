@@ -811,7 +811,7 @@ impl Task for PixelGridPreview {
 #[napi]
 pub fn grid_input_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> {
     let input = serde_json::from_str(&input)
-        .map_err(|_| Error::from_reason("Invalid grid source preview input"))?;
+        .map_err(|_| Error::from_reason("Invalid grid input preview request"))?;
     Ok(AsyncTask::new(PixelGridPreview(input, true)))
 }
 #[napi]

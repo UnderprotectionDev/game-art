@@ -543,11 +543,7 @@ fn local_background_candidate_survives_reopen_and_preserves_source() {
         fs::read(folder.join(&source.image_path)).unwrap(),
         fs::read(path).unwrap()
     );
-    let result_input = ImportedSourceInput {
-        project_id: project.id,
-        result_id: result.candidate.result_id,
-    };
-    let preserved = editing::background_preserved_png(&projects, result_input).unwrap();
+    let preserved = fs::read(folder.join(&result.settings.preserved_path)).unwrap();
     assert_eq!(
         image::load_from_memory(&preserved).unwrap().into_rgba8(),
         decoded
@@ -590,7 +586,7 @@ fn local_background_candidate_survives_reopen_and_preserves_source() {
         vec![result.clone()]
     );
     assert_eq!(
-        editing::background_preserved_png(&projects, result_input).unwrap(),
+        fs::read(folder.join(&result.settings.preserved_path)).unwrap(),
         preserved
     );
     assert!(jobs.list(&projects).unwrap().is_empty());
@@ -672,7 +668,7 @@ fn background_shared_contract_matches_rust() {
 #[cfg(unix)]
 fn native_result_preserves_gradients_and_ambiguous_cleanup_publishes_nothing() {
     use gameartcraft_core::{
-        assets::{self, ImportedSourceInput, ProjectAssetsInput},
+        assets::{self, ProjectAssetsInput},
         editing::{self, ApplyBackgroundInput, BackgroundCandidateError},
         projects::Projects,
     };
@@ -703,14 +699,7 @@ fn native_result_preserves_gradients_and_ambiguous_cleanup_publishes_nothing() {
         )
     };
     let cleaned = apply(knight.result_id, AlphaProfile::SingleObject).unwrap();
-    let preserved = editing::background_preserved_png(
-        &projects,
-        ImportedSourceInput {
-            project_id: project.id,
-            result_id: cleaned.candidate.result_id,
-        },
-    )
-    .unwrap();
+    let preserved = fs::read(folder.join(&cleaned.settings.preserved_path)).unwrap();
     let native = image::open(fixtures.join("knight-native.png"))
         .unwrap()
         .into_rgba8();
@@ -1004,19 +993,9 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
         .into_rgba8();
     assert_eq!(*low_rgba.get_pixel(30, 6), Rgba([209, 226, 235, 255]));
     assert_eq!(low_rgba.get_pixel(4, 4)[3], 0);
-    let preserved = |id| {
-        editing::background_preserved_png(
-            &projects,
-            ImportedSourceInput {
-                project_id: project.id,
-                result_id: id,
-            },
-        )
-        .unwrap()
-    };
     assert_eq!(
-        preserved(low.candidate.result_id),
-        preserved(background.candidate.result_id)
+        fs::read(folder.join(&low.settings.preserved_path)).unwrap(),
+        fs::read(folder.join(&background.settings.preserved_path)).unwrap()
     );
     // The saved restoration stays eligible for normal target-grid and
     // integer-scale preparation; the 64x64 delivery pixels are original RGB.
@@ -1432,5 +1411,87 @@ fn larger_import_threshold_requires_target_preparation_before_approval() {
     assert_eq!(
         std::fs::read(folder.join(approved.revision.image_path)).unwrap(),
         reviewed.target_png
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn large_approved_revision_keeps_its_size_and_newest_results_list_first() {
+    use gameartcraft_core::{
+        assets::{self, ApprovalInput, ProjectAssetsInput},
+        editing::{self, AlphaThresholdInput, ApplyBackgroundInput},
+        projects::Projects,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Large revision").unwrap();
+    let path = root.path().join("large.png");
+    let mut image = image::RgbaImage::new(160, 160);
+    for y in 40..120 {
+        for x in 40..120 {
+            image.put_pixel(x, y, Rgba([209, 226, 235, 255]));
+        }
+    }
+    image.save(&path).unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    // Publish order must not depend on the random record paths.
+    let mut imported = Vec::new();
+    for _ in 0..4 {
+        imported.push(assets::import_png(&projects, scope, &path).unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    imported.reverse();
+    assert_eq!(assets::list_imports(&projects, scope).unwrap(), imported);
+
+    let background = editing::apply_background(
+        &projects,
+        ApplyBackgroundInput {
+            project_id: project.id,
+            result_id: imported[0].result_id,
+            method: BackgroundMethod::Auto,
+            profile: AlphaProfile::SingleObject,
+        },
+    )
+    .unwrap();
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: background.candidate.result_id,
+            expected_sha256: background.candidate.sha256.clone(),
+            correction_parent: None,
+            prepared: None,
+        },
+    )
+    .unwrap();
+    let mut published = vec![background.candidate.result_id];
+    for threshold in [32, 64, 96] {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let input = AlphaThresholdInput {
+            project_id: project.id,
+            result_id: approved.revision.result_id,
+            threshold,
+        };
+        let preview = editing::preview_alpha_threshold(&projects, input).unwrap();
+        assert_eq!(
+            (preview.metadata.width, preview.metadata.height),
+            (160, 160)
+        );
+        let saved = editing::apply_candidate_alpha_threshold(&projects, input).unwrap();
+        assert!(!saved.requires_grid_preparation);
+        published.push(saved.candidate.result_id);
+    }
+    published.reverse();
+    assert_eq!(
+        editing::list_background_results(&projects, scope)
+            .unwrap()
+            .iter()
+            .map(|result| result.candidate.result_id)
+            .collect::<Vec<_>>(),
+        published
     );
 }

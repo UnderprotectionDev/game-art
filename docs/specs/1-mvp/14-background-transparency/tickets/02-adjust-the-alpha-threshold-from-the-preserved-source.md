@@ -8,7 +8,7 @@
 - [13.02 Approve a Correction as a Revision](../../13-candidate-approval/tickets/02-approve-a-correction-as-a-revision.md) — aynı Asset’e ait değişmez revizyonlar.
 - [14.03 Decide the Background Removal Method](03-decide-the-background-removal-method.md) — eşik öncesi kaynağın ne olduğunu belirleyen karar.
 
-**Status:** completed — sınırlandırılmış yerel yöntem (10 Dec 2026)
+**Status:** partially verified — kabul kriterleri sınanmıştır; engelleyen 14.01 ve 14.03 açık (11 Dec 2026)
 
 **Scope condition:** [14.03 kararı](03-decide-the-background-removal-method.md) otomatik ayırma yöntemini ve eşik öncesi görselin kaynağını belirler. AI ile otomatik ayırma seçilirse yalnız bu adım bağlantı gerektirir. Düz renkli zeminin chroma-key temizliği ve korunmuş yerel görselden eşik hesabı her iki durumda da çevrimdışı çalışır.
 
@@ -43,3 +43,8 @@ Seçili Candidate / Revision detayında yalnız bir background sonucu ve eşik k
 Güncel macOS arm64 imzasız hidden/non-activating paketli koşuda 9 test geçti; development-only smoke atlandı. 128→32 kılıç ucu, Canvas 1:1 zoom'un korunması, saklanan cutoff sonuçları arasında seçim, aynı Asset'e yeni Revision, eski Revision reopen, boş Job journal, palette/grid/export ve import regresyonları geçti. `bun run verify` (197 Vitest + 25 rapor testi, Rust workspace/Clippy), `bun run package:smoke` ve `bun run knip` (mevcut ipuçları) geçti. 14.03'ün gerçek örnek fidelity kabulü değişmedi; yeni AI isteği yok.
 
 [Phase Specification](../spec.md)
+
+### Düzeltme — 11 Aralık 2026
+
+- Grid sınırının (128) üstünde onaylanmış ve daha küçük mantıksal hedefi olmayan Revision'ın eşik düzeltmesi kendi ölçüsünü korur ve doğrudan onaylanabilir. Onaylanmamış import için 32×32 varsayılanı değişmez.
+- Background sonuçları ve import'lar en yeni yayın önce listelenir (kayıt dosyasının zamanı); yeniden açılışta etkin sonuç son kaydedilendir.

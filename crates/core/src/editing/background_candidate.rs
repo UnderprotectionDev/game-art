@@ -212,17 +212,6 @@ impl BackgroundRead {
     pub fn preview(self) -> Result<Vec<u8>, Error> {
         project_files::encode_preview(self.image()?).map_err(|_| Error::ArtifactUnavailable)
     }
-    pub fn preserved(self) -> Result<Vec<u8>, Error> {
-        self.check()?;
-        let png = project_files::read_background_preserved(
-            &self.project.project.folder,
-            self.input.result_id,
-            &self.project.cancellation,
-        )
-        .map_err(|_| Error::ArtifactUnavailable);
-        self.check()?;
-        png
-    }
 }
 
 pub fn inspect_candidate_background(
@@ -230,12 +219,6 @@ pub fn inspect_candidate_background(
     input: ImportedSourceInput,
 ) -> Result<BackgroundInspection, Error> {
     prepare_background_read(projects, input)?.inspect()
-}
-pub fn background_preserved_png(
-    projects: &Projects,
-    input: ImportedSourceInput,
-) -> Result<Vec<u8>, Error> {
-    prepare_background_read(projects, input)?.preserved()
 }
 pub struct BackgroundList(Arc<OwnedProject>);
 pub fn prepare_background_list(
@@ -325,14 +308,16 @@ impl BackgroundOperation {
         if !inspect_background(&image).has_visible_pixels {
             return Err(Error::AmbiguousBackground);
         }
-        let requires_gradients = project_files::background_requires_gradients(
+        let origin = project_files::origin_art_type(
             &self.read.project.project.folder,
             self.input.result_id,
             &self.read.project.cancellation,
         );
         self.read.check()?;
-        let requires_gradients = requires_gradients.map_err(|_| Error::ArtifactUnavailable)?;
-        if self.input.profile == AlphaProfile::SingleObject && requires_gradients {
+        let origin = origin.map_err(|_| Error::ArtifactUnavailable)?;
+        if self.input.profile == AlphaProfile::SingleObject
+            && super::threshold_lineage::requires_gradients(origin)
+        {
             return Err(Error::UnsupportedProfile);
         }
         let token = &self.read.project.cancellation;

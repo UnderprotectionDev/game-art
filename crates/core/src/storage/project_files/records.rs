@@ -8,8 +8,12 @@ use crate::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe, GridPreview,
         GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
         PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
+        threshold_lineage::{
+            LineageStep, background_facts, direct_facts, grid_recipe_with_version,
+            threshold_ancestor, threshold_grid_recipe, threshold_input_eligible, threshold_target,
+        },
     },
-    generation::{Grid, ResolvedReference, RevisionReference, TargetSize},
+    generation::{ArtType, Grid, ResolvedReference, RevisionReference, TargetSize},
     jobs::{
         ArtDirection, AttemptRequest, GenerationAttempt, JobError, ObservedInputImage, Preparation,
         StartJob, TerminalOutcome,
@@ -25,6 +29,7 @@ use std::{
     fs,
     io::{Cursor, Write},
     path::{Component, Path, PathBuf},
+    time::SystemTime,
 };
 use uuid::Uuid;
 
@@ -196,6 +201,20 @@ struct GenerationRecord {
     kind: RecordKind,
     generation: Option<AiGeneration>,
     local: Option<LocalGeneration>,
+}
+
+impl AiGeneration {
+    fn art_type(&self) -> Option<ArtType> {
+        self.requested_settings
+            .get("artType")
+            .and_then(|value| ArtType::deserialize(value).ok())
+    }
+}
+
+impl GenerationRecord {
+    fn art_type(&self) -> Option<ArtType> {
+        self.generation.as_ref().and_then(AiGeneration::art_type)
+    }
 }
 
 fn record_error<T>(_: T) -> ProjectError {
@@ -650,6 +669,17 @@ fn imported_candidate(record: GenerationRecord) -> Option<Candidate> {
     })
 }
 
+/// Import and local result records are published once and never rewritten, so
+/// their file time is the publish order.
+fn newest_first<T>(mut results: Vec<(Option<SystemTime>, PathBuf, T)>) -> Vec<T> {
+    results.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    results.into_iter().map(|(_, _, result)| result).collect()
+}
+
+fn published_at(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|file| file.modified()).ok()
+}
+
 /// Listing reads record metadata only. One damaged record or a missing PNG must
 /// not hide the other imports; the preview verifies each Source separately.
 pub(crate) fn list_imports(folder: &Path) -> Result<Vec<Candidate>, ProjectError> {
@@ -661,12 +691,17 @@ pub(crate) fn list_imports(folder: &Path) -> Result<Vec<Candidate>, ProjectError
             Err(ProjectError::RecordInvalid)
         };
         match record {
-            Ok(record) => results.extend(imported_candidate(record)),
+            Ok(record) => results.extend(imported_candidate(record).map(|candidate| {
+                (
+                    published_at(&path),
+                    candidate.record_path.clone(),
+                    candidate,
+                )
+            })),
             Err(error) => tracing::warn!(%error, "Skipped an unreadable Generation Record"),
         }
     }
-    results.sort_by(|a, b| a.record_path.cmp(&b.record_path));
-    Ok(results)
+    Ok(newest_first(results))
 }
 
 fn imported_candidate_by_id(folder: &Path, result_id: Uuid) -> Result<Candidate, ProjectError> {
@@ -899,17 +934,31 @@ pub(crate) fn background_ancestor_recipe(
     )
 }
 
-pub(crate) fn background_requires_gradients(
+pub(crate) fn origin_art_type(
     folder: &Path,
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<bool, ProjectError> {
+) -> Result<Option<ArtType>, ProjectError> {
     let record = record_by_id(folder, id)?;
     let (origin, _) = grid_origin(folder, &record, cancellation)?;
-    Ok(origin
-        .generation
-        .as_ref()
-        .is_some_and(|ai| ai.requested_settings.get("artType") == Some(&serde_json::json!("hd"))))
+    Ok(origin.art_type())
+}
+
+fn lineage_steps(lineage: &[GenerationRecord]) -> Vec<LineageStep<'_>> {
+    lineage.iter().map(lineage_step).collect()
+}
+
+fn lineage_step(record: &GenerationRecord) -> LineageStep<'_> {
+    LineageStep {
+        local: record.local.as_ref(),
+        art_type: record.art_type(),
+        target_size: record.target_size,
+        size: TargetSize {
+            width: record.width,
+            height: record.height,
+        },
+        approved: approved_revision(record).is_some(),
+    }
 }
 
 pub(crate) struct StoredBackground {
@@ -926,35 +975,7 @@ fn background_preparation_facts(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<PreparationFacts, ProjectError> {
     let lineage = lineage_walk(folder, parent.result_id, cancellation)?;
-    let current = lineage
-        .iter()
-        .find(|record| {
-            !record
-                .local
-                .as_ref()
-                .is_some_and(BackgroundRecipe::is_operation)
-        })
-        .ok_or(ProjectError::RecordInvalid)?;
-    let grid = if threshold {
-        threshold_grid_recipe(&lineage)
-    } else {
-        None
-    };
-    let target = if threshold {
-        Some(match &grid {
-            Some((settings, _)) => settings.target_size,
-            None => threshold_target(&lineage).unwrap_or(crate::editing::DEFAULT_THRESHOLD_TARGET),
-        })
-    } else {
-        None
-    };
-    Ok(PreparationFacts {
-        pixel_art_origin: current.generation.as_ref().is_some_and(|ai| {
-            ai.requested_settings.get("artType") == Some(&serde_json::json!("pixelArt"))
-        }),
-        threshold_target: target,
-        inherited_grid: grid.is_some(),
-    })
+    background_facts(&lineage_steps(&lineage), threshold).ok_or(ProjectError::RecordInvalid)
 }
 
 pub(crate) fn publish_background_result(
@@ -1092,11 +1113,12 @@ fn validate_background_lineage(
     }
     grid_origin(folder, record, cancellation)?;
     if recipe.threshold.is_some() {
-        if !threshold_input_eligible(&parent) {
+        if !threshold_input_eligible(&lineage_step(&parent)) {
             return Err(ProjectError::RecordInvalid);
         }
         let lineage = lineage_walk(folder, parent.result_id, cancellation)?;
-        let origin = threshold_ancestor(&lineage)?;
+        let origin = &lineage
+            [threshold_ancestor(&lineage_steps(&lineage)).ok_or(ProjectError::RecordInvalid)?];
         let original = origin
             .local
             .as_ref()
@@ -1137,32 +1159,6 @@ fn validate_background_lineage(
     Ok(())
 }
 
-/// Follow only the preparation/approval lineage. A selected unrelated edit
-/// cannot silently discard its own changes when restoring a background.
-fn threshold_ancestor(lineage: &[GenerationRecord]) -> Result<&GenerationRecord, ProjectError> {
-    for current in lineage {
-        let local = current.local.as_ref().ok_or(ProjectError::RecordInvalid)?;
-        if BackgroundRecipe::from_record(local).is_some() {
-            return Ok(current);
-        }
-        if local.operation != "approveCandidate"
-            && !PixelGridRecipe::is_operation(local)
-            && !IntegerScaleRecipe::is_operation(local)
-        {
-            break;
-        }
-    }
-    Err(ProjectError::RecordInvalid)
-}
-
-fn threshold_input_eligible(record: &GenerationRecord) -> bool {
-    approved_revision(record).is_some()
-        || record
-            .local
-            .as_ref()
-            .is_some_and(BackgroundRecipe::is_operation)
-}
-
 pub(crate) struct BackgroundThresholdSource {
     pub(crate) recipe: BackgroundRecipe,
     pub(crate) png: Vec<u8>,
@@ -1175,93 +1171,22 @@ pub(crate) fn background_threshold_source(
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<BackgroundThresholdSource, ProjectError> {
-    let record = record_by_id(folder, id)?;
-    if !threshold_input_eligible(&record) {
+    let lineage = lineage_walk(folder, id, cancellation)?;
+    let steps = lineage_steps(&lineage);
+    if !steps.first().is_some_and(threshold_input_eligible) {
         return Err(ProjectError::RecordInvalid);
     }
-    let record = read_record_cancellable(
-        folder,
-        &project_file(folder, &record.image_path.with_extension("generation.json"))?,
-        cancellation,
-    )?;
-    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
-    let origin = threshold_ancestor(&lineage)?;
-    let png = read_background_preserved(folder, origin.result_id, cancellation)?;
-    let recipe = origin
-        .local
-        .as_ref()
-        .and_then(BackgroundRecipe::from_record)
-        .ok_or(ProjectError::RecordInvalid)?;
-    let grid = threshold_grid_recipe(&lineage);
-    let target = if let Some((settings, _)) = &grid {
-        Some(settings.target_size)
-    } else {
-        threshold_target(&lineage)
+    let validate = |record: &GenerationRecord| {
+        read_record_cancellable(
+            folder,
+            &project_file(folder, &record.image_path.with_extension("generation.json"))?,
+            cancellation,
+        )
     };
-    Ok(BackgroundThresholdSource {
-        recipe,
-        png,
-        target,
-        grid: grid.map(|(settings, _)| settings),
-    })
-}
-
-/// A previous Grid preparation is a measurement of the same preserved
-/// source. Reuse it for a cutoff correction, but never reuse its old PNG.
-fn threshold_grid_recipe(lineage: &[GenerationRecord]) -> Option<(PixelGridRecipe, String)> {
-    for current in lineage {
-        let local = current.local.as_ref()?;
-        if let Some(recipe) = grid_recipe_with_version(local) {
-            return Some(recipe);
-        }
-        if local.operation != "approveCandidate"
-            && !IntegerScaleRecipe::is_operation(local)
-            && !BackgroundRecipe::from_record(local)
-                .is_some_and(|recipe| recipe.threshold.is_some())
-        {
-            return None;
-        }
-    }
-    None
-}
-
-/// Keep the selected logical target through threshold descendants and approval.
-fn threshold_target(lineage: &[GenerationRecord]) -> Option<TargetSize> {
-    for current in lineage {
-        let target = current.target_size.or_else(|| {
-            approved_revision(current).map(|_| TargetSize {
-                width: current.width,
-                height: current.height,
-            })
-        });
-        if let Some(target) = target.filter(|target| {
-            (1..=128).contains(&target.width) && (1..=128).contains(&target.height)
-        }) {
-            return Some(target);
-        }
-        if let Some(scale) = current
-            .local
-            .as_ref()
-            .and_then(IntegerScaleRecipe::from_record)
-        {
-            return Some(scale.input_size);
-        }
-    }
-    None
-}
-
-pub(crate) fn read_background_preserved(
-    folder: &Path,
-    id: Uuid,
-    cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<Vec<u8>, ProjectError> {
-    let record = record_by_id(folder, id)?;
-    let record = read_record_cancellable(
-        folder,
-        &project_file(folder, &record.image_path.with_extension("generation.json"))?,
-        cancellation,
-    )?;
-    let recipe = record
+    validate(&lineage[0])?;
+    let origin = &lineage[threshold_ancestor(&steps).ok_or(ProjectError::RecordInvalid)?];
+    validate(origin)?;
+    let recipe = origin
         .local
         .as_ref()
         .and_then(BackgroundRecipe::from_record)
@@ -1274,7 +1199,18 @@ pub(crate) fn read_background_preserved(
     if png_hash(&png) != recipe.preserved_sha256 {
         return Err(ProjectError::RecordInvalid);
     }
-    Ok(png)
+    let grid = threshold_grid_recipe(&steps);
+    let target = if let Some((settings, _)) = &grid {
+        Some(settings.target_size)
+    } else {
+        threshold_target(&steps)
+    };
+    Ok(BackgroundThresholdSource {
+        recipe,
+        png,
+        target,
+        grid: grid.map(|(settings, _)| settings),
+    })
 }
 
 pub(crate) fn list_background_results(
@@ -1304,15 +1240,19 @@ pub(crate) fn list_background_results(
             settings.threshold.is_some(),
             cancellation,
         )?;
-        results.push(StoredBackground {
-            candidate: result_metadata(&record),
-            settings,
-            alpha: crate::editing::inspect_background(&image),
-            facts,
-        });
+        let candidate = result_metadata(&record);
+        results.push((
+            published_at(&path),
+            candidate.record_path.clone(),
+            StoredBackground {
+                candidate,
+                settings,
+                alpha: crate::editing::inspect_background(&image),
+                facts,
+            },
+        ));
     }
-    results.sort_by(|a, b| a.candidate.record_path.cmp(&b.candidate.record_path));
-    Ok(results)
+    Ok(newest_first(results))
 }
 
 /// Resolve an imported or generated Candidate's immutable Source, including
@@ -1376,7 +1316,7 @@ pub(crate) fn grid_source_mode(
     let Some(ai) = origin.generation else {
         return Ok(Some(Grid::Auto));
     };
-    if ai.requested_settings.get("artType") == Some(&serde_json::json!("hd")) {
+    if ai.art_type() == Some(ArtType::Hd) {
         return Ok(None);
     }
     let grid = ai
@@ -1386,7 +1326,7 @@ pub(crate) fn grid_source_mode(
     Ok(Some(grid.unwrap_or(Grid::Auto)))
 }
 
-pub(crate) struct GridSourceData {
+pub(crate) struct GridInputData {
     pub(crate) result: ResultMetadata,
     pub(crate) source: GridSource,
     pub(crate) preparation_input: Option<Candidate>,
@@ -1422,18 +1362,11 @@ fn approved_grid_recipe(
     Ok(None)
 }
 
-fn grid_recipe_with_version(local: &LocalGeneration) -> Option<(PixelGridRecipe, String)> {
-    Some((
-        PixelGridRecipe::from_record(local)?,
-        local.algorithm_version.clone(),
-    ))
-}
-
-pub(crate) fn grid_source_bytes(
+pub(crate) fn grid_input_bytes(
     folder: &Path,
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<GridSourceData, ProjectError> {
+) -> Result<GridInputData, ProjectError> {
     let record = grid_input_record(folder, id)?;
     if approved_revision(&record).is_some()
         || record
@@ -1454,13 +1387,14 @@ pub(crate) fn grid_source_bytes(
         .and_then(BackgroundRecipe::from_record)
         .is_some_and(|recipe| recipe.threshold.is_some())
     {
-        threshold_grid_recipe(&lineage_walk(folder, record.result_id, cancellation)?).map(
-            |(settings, algorithm_version)| ApprovedGridStart {
+        let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+        threshold_grid_recipe(&lineage_steps(&lineage)).map(|(settings, algorithm_version)| {
+            ApprovedGridStart {
                 settings,
                 algorithm_version,
                 png: None,
-            },
-        )
+            }
+        })
     } else {
         approved_grid_recipe(folder, &record, cancellation)?
             .map(|(settings, algorithm_version)| {
@@ -1501,7 +1435,7 @@ pub(crate) fn grid_source_bytes(
         )?;
     }
     let (source, preparation_input, bytes) = effective_grid_source(folder, &record, cancellation)?;
-    Ok(GridSourceData {
+    Ok(GridInputData {
         result: result_metadata(&record),
         source,
         preparation_input,
@@ -2826,13 +2760,7 @@ impl ApprovalCandidate {
                 cancellation,
             );
         }
-        Ok(PreparationFacts {
-            pixel_art_origin: self.record.generation.as_ref().is_some_and(|ai| {
-                ai.requested_settings.get("artType") == Some(&serde_json::json!("pixelArt"))
-            }),
-            threshold_target: None,
-            inherited_grid: false,
-        })
+        Ok(direct_facts(&lineage_step(&self.record)))
     }
 }
 

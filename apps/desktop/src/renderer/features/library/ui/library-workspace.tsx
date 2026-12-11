@@ -9,12 +9,12 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { PngImport } from "../../candidates/ui/png-import";
+import { RevisionCorrections } from "../../candidates/ui/revision-corrections";
 import { BackgroundRemoval } from "../../editor/ui/background";
 import { PaletteLock } from "../../editor/ui/palette-lock";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
 import { ExportInspection } from "../../exports/ui/export-inspection";
-import { PngImport } from "./png-import";
-import { RevisionCorrections } from "./revision-corrections";
 
 export function LibraryWorkspace({
   orpc,

@@ -356,13 +356,13 @@ function GridControls({
   inspection,
   reviewed,
   inputPng,
-  sourceUnavailable,
+  inputUnavailable,
   renderApproval,
   approvedCandidateIds,
 }: Props & {
   inspection: PixelGridInspection;
   inputPng: string | undefined;
-  sourceUnavailable: boolean;
+  inputUnavailable: boolean;
 }) {
   const startingSettings = reviewed?.request ?? inspection.startingSettings;
   const store = useCreateStore(
@@ -473,8 +473,8 @@ function GridControls({
         gridInput(inspection).height
       ));
   const detected = inspection.detectedGrid;
-  const sourceReady = inputPng !== undefined;
-  const canApply = valid && !apply.isPending && sourceReady;
+  const inputReady = inputPng !== undefined;
+  const canApply = valid && !apply.isPending && inputReady;
   const available =
     palettes.isFetchedAfterMount && palettes.isSuccess ? palettes.data : [];
   return (
@@ -488,7 +488,7 @@ function GridControls({
         store={store}
         inspection={inspection}
         src={inputPng}
-        unavailable={sourceUnavailable}
+        unavailable={inputUnavailable}
       />
       {startingRevisionPng !== undefined && (
         <div className="space-y-2">
@@ -604,7 +604,7 @@ function GridControls({
 }
 
 function ReadGridSource(props: Props & { inspection: PixelGridInspection }) {
-  const source = useQuery(
+  const inputPreview = useQuery(
     props.editing.gridInputPreview.queryOptions({
       input: { projectId: props.projectId, resultId: props.input.resultId },
       retry: false,
@@ -615,9 +615,11 @@ function ReadGridSource(props: Props & { inspection: PixelGridInspection }) {
     <GridControls
       {...props}
       inputPng={
-        source.isFetchedAfterMount && source.isSuccess ? source.data : undefined
+        inputPreview.isFetchedAfterMount && inputPreview.isSuccess
+          ? inputPreview.data
+          : undefined
       }
-      sourceUnavailable={source.isError}
+      inputUnavailable={inputPreview.isError}
     />
   );
 }
@@ -679,7 +681,7 @@ export function PixelGridEditor(props: Props) {
           <GridControls
             {...props}
             inputPng={props.reviewed.preview.inputPng}
-            sourceUnavailable={false}
+            inputUnavailable={false}
             inspection={{
               source: props.reviewed.preview.source,
               preparationInput: props.reviewed.preview.preparationInput,

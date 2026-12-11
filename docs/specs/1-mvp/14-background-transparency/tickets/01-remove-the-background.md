@@ -7,14 +7,16 @@
 - [07.01 Single PNG Import](../../07-png-import/tickets/01-single-png-import.md) — yerel düzenlemeye alınmış PNG ve korunmuş kaynak.
 - [14.03 Decide the Background Removal Method](03-decide-the-background-removal-method.md) — seçilen arka plan kaldırma yöntemi ve eşik öncesi kaynak.
 
-**Status:** completed — sınırlandırılmış yerel yöntem (10 Dec 2026)
+**Status:** partially verified — sınırlandırılmış yerel yöntem uygulandı; kenar bulaşması kriteri ve engelleyen 14.03 açık (11 Dec 2026)
 
 **Scope condition:** [14.03 kararı](03-decide-the-background-removal-method.md) otomatik ayırma yöntemini ve eşik öncesi görselin kaynağını belirler. AI ile otomatik ayırma seçilirse yalnız bu adım bağlantı gerektirir. Düz renkli zeminin chroma-key temizliği ve korunmuş yerel görselden eşik hesabı her iki durumda da çevrimdışı çalışır.
 
-- [x] Düz renk zeminli şövalye adayında zemin pikselleri tamamen saydam olur; şövalyenin opak pikselleri RGB değerlerini korur ve kenarda zemin rengi bulaşmış opak piksel kalmaz.
+- [ ] Düz renk zeminli şövalye adayında zemin pikselleri tamamen saydam olur; şövalyenin opak pikselleri RGB değerlerini korur ve kenarda zemin rengi bulaşmış opak piksel kalmaz.
 - [x] Sonuç yeni bir düzenleme adayıdır; Source değişmez ve eşik öncesi görsel 14.02 için korunur.
 - [x] Seçilen yöntem AI ise bağlantı yokken işlem kullanılamaz bildirilir; yerel ise işlem çevrimdışı tamamlanır.
 - [x] İnternet ve Codex oturumu olmadan içe alınmış düz renk zeminli PNG’de chroma-key uygulanır. Yeniden okunan PNG’de seçilen zemin saydamdır ve iş günlüğünde AI gönderimi yoktur.
+
+**Açık kriter (11 Aralık 2026):** Temiz kenarlı düz zemin fixture'ında zemin saydam olur ve opak RGB korunur. Zemin üzerine karıştırılmış (composited) şövalyede uç pikselleri karışık RGB taşıyan opak piksel olarak kalır ([14.03 tablosu](03-decide-the-background-removal-method.md)); kenar decontamination yapılmaz. Kriter bu girdiler için karşılanmadı.
 
 ## Uygulama ve doğrulama — 10 Aralık 2026
 

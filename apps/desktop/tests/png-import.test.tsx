@@ -38,7 +38,7 @@ function setup(
   const importPng = vi
     .fn<Assets["importPng"]>()
     .mockImplementation(async () => {
-      candidates = [...candidates, examples.candidate];
+      candidates = [examples.candidate, ...candidates];
       return await Promise.resolve(examples.candidate);
     });
   const listImports = vi

@@ -32,21 +32,6 @@ function errorMessage(error: unknown, fallback: string) {
   return code.success ? importErrors[code.data].message : fallback;
 }
 
-function prioritizeLatest(
-  candidates: Candidate[],
-  latestId: string | undefined
-) {
-  // The latest successful import is a derived presentation order, not a
-  // second copy of the persisted Candidate list.
-  if (latestId === undefined) {
-    return candidates;
-  }
-  return [
-    ...candidates.filter((candidate) => candidate.resultId === latestId),
-    ...candidates.filter((candidate) => candidate.resultId !== latestId),
-  ];
-}
-
 function ImportedCandidate({
   assets,
   projectId,
@@ -279,10 +264,8 @@ export function PngImport({
     },
   });
   const pending = chooser.isPending || importPng.isPending;
-  const orderedCandidates = prioritizeLatest(
-    imports.data ?? [],
-    importPng.data?.resultId
-  );
+  // The core lists the newest import first.
+  const orderedCandidates = imports.data ?? [];
   const selected = orderedCandidates.find(
     (candidate) => candidate.resultId === selectedId
   );

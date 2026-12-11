@@ -102,9 +102,9 @@ export const backgroundListResultSchema = z.union([
   err,
 ]);
 
-const thresholdMetadata = z.strictObject({
-  width: z.number().int().min(1).max(128),
-  height: z.number().int().min(1).max(128),
+const thresholdMetadata = resultMetadataSchema.pick({
+  width: true,
+  height: true,
 });
 const thresholdPreview = thresholdMetadata.extend({
   png: z.string().startsWith("data:image/png;base64,"),

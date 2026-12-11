@@ -1,4 +1,4 @@
-import type { Project } from "@gameartcraft/contracts";
+import type { Candidate, Project } from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
@@ -79,6 +79,21 @@ function RevisionCorrection({
       )}
     </>
   );
+  const approveCorrection = (
+    candidate: Candidate,
+    png: string,
+    parentPng: string
+  ) => (
+    <CandidateApproval
+      assets={orpc.assets}
+      projects={orpc.projects}
+      projectId={project.id}
+      candidate={candidate}
+      png={png}
+      correctionParent={{ identity, png: parentPng }}
+      approvedRevision={findApprovedRevision(project, candidate.resultId)}
+    />
+  );
   if (!selected) {
     return (
       <article
@@ -158,20 +173,8 @@ function RevisionCorrection({
                   focused
                   renderResult={(correction, png, result) => (
                     <>
-                      {result.requiresGridPreparation !== true && (
-                        <CandidateApproval
-                          assets={orpc.assets}
-                          projects={orpc.projects}
-                          projectId={project.id}
-                          candidate={correction}
-                          png={png}
-                          correctionParent={{ identity, png: preview.data }}
-                          approvedRevision={findApprovedRevision(
-                            project,
-                            correction.resultId
-                          )}
-                        />
-                      )}
+                      {result.requiresGridPreparation !== true &&
+                        approveCorrection(correction, png, preview.data)}
                       {result.settings.profile === "singleObject" && (
                         <PixelGridEditor
                           editing={orpc.editing}
@@ -187,20 +190,9 @@ function RevisionCorrection({
                               : undefined
                           }
                           approvedCandidateIds={approvedCandidateIds}
-                          renderApproval={(saved, resultPng) => (
-                            <CandidateApproval
-                              assets={orpc.assets}
-                              projects={orpc.projects}
-                              projectId={project.id}
-                              candidate={saved}
-                              png={resultPng}
-                              correctionParent={{ identity, png: preview.data }}
-                              approvedRevision={findApprovedRevision(
-                                project,
-                                saved.resultId
-                              )}
-                            />
-                          )}
+                          renderApproval={(saved, resultPng) =>
+                            approveCorrection(saved, resultPng, preview.data)
+                          }
                         />
                       )}
                     </>
@@ -220,20 +212,9 @@ function RevisionCorrection({
                   }}
                   openLabel="Edit locally"
                   approvedCandidateIds={approvedCandidateIds}
-                  renderApproval={(correction, png) => (
-                    <CandidateApproval
-                      assets={orpc.assets}
-                      projects={orpc.projects}
-                      projectId={project.id}
-                      candidate={correction}
-                      png={png}
-                      correctionParent={{ identity, png: preview.data }}
-                      approvedRevision={findApprovedRevision(
-                        project,
-                        correction.resultId
-                      )}
-                    />
-                  )}
+                  renderApproval={(correction, png) =>
+                    approveCorrection(correction, png, preview.data)
+                  }
                 />
               </TabsContent>
             </Tabs>

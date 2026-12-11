@@ -4,11 +4,7 @@ import type {
   BackgroundInspectionResult,
   Candidate,
 } from "@gameartcraft/contracts";
-import {
-  applyBackgroundInputSchema,
-  backgroundErrorSchema,
-  backgroundErrors,
-} from "@gameartcraft/contracts";
+import { applyBackgroundInputSchema } from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
@@ -18,7 +14,6 @@ import {
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
-import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -27,7 +22,7 @@ import { useId } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { AlphaThreshold } from "./alpha-threshold";
+import { AlphaThreshold, backgroundErrorMessage } from "./alpha-threshold";
 
 type Editing = Pick<
   CoreQueryUtils["editing"],
@@ -44,14 +39,7 @@ type RenderResult = (
   result: BackgroundResult
 ) => ReactNode;
 
-function message(error: unknown) {
-  const code = backgroundErrorSchema.safeParse(
-    error instanceof ORPCError ? error.code : undefined
-  );
-  return code.success
-    ? backgroundErrors[code.data].message
-    : "Background result unavailable.";
-}
+const RESULT_UNAVAILABLE = "Background result unavailable.";
 
 function SavedBackground({
   editing,
@@ -131,7 +119,11 @@ function SavedBackground({
           {renderResult?.(result.candidate, preview.data, result)}
         </>
       )}
-      {preview.isError && <p role="alert">{message(preview.error)}</p>}
+      {preview.isError && (
+        <p role="alert">
+          {backgroundErrorMessage(preview.error, RESULT_UNAVAILABLE)}
+        </p>
+      )}
       {!preview.isError &&
         !(preview.isFetchedAfterMount && preview.isSuccess) && (
           <output>Loading background result…</output>
@@ -153,7 +145,9 @@ function alphaLabel(alpha: Alpha) {
 
 function AlphaStatus({ alpha, error }: { alpha?: Alpha; error: unknown }) {
   if (error !== null && error !== undefined) {
-    return <p role="alert">{message(error)}</p>;
+    return (
+      <p role="alert">{backgroundErrorMessage(error, RESULT_UNAVAILABLE)}</p>
+    );
   }
   if (alpha === undefined) {
     return <output>Inspecting decoded alpha…</output>;
@@ -537,7 +531,9 @@ function SavedBackgroundViews({
   onSelect: (resultId: string) => void;
 }) {
   if (error !== null && error !== undefined) {
-    return <p role="alert">{message(error)}</p>;
+    return (
+      <p role="alert">{backgroundErrorMessage(error, RESULT_UNAVAILABLE)}</p>
+    );
   }
   const visible = focused
     ? results.filter((result) => result === selected)
@@ -648,7 +644,11 @@ export function BackgroundRemoval({
         }}
       />
       {apply.isPending && <output>Preparing background locally…</output>}
-      {apply.isError && <p role="alert">{message(apply.error)}</p>}
+      {apply.isError && (
+        <p role="alert">
+          {backgroundErrorMessage(apply.error, RESULT_UNAVAILABLE)}
+        </p>
+      )}
       {focused && (
         <ResultSelection
           results={results}

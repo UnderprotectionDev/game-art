@@ -22,13 +22,13 @@ type Editing = Pick<
   "previewAlphaThreshold" | "applyAlphaThreshold" | "listBackgroundResults"
 >;
 
-function errorMessage(error: unknown) {
+const PREVIEW_UNAVAILABLE = "Alpha threshold preview unavailable.";
+
+export function backgroundErrorMessage(error: unknown, fallback: string) {
   const code = backgroundErrorSchema.safeParse(
     error instanceof ORPCError ? error.code : undefined
   );
-  return code.success
-    ? backgroundErrors[code.data].message
-    : "Alpha threshold preview unavailable.";
+  return code.success ? backgroundErrors[code.data].message : fallback;
 }
 
 function revisionNotice(error: unknown) {
@@ -169,7 +169,9 @@ export function AlphaThreshold({
           <output>Recomputing threshold…</output>
         )}
         {input.success && preview.isError && (
-          <p role="alert">{errorMessage(preview.error)}</p>
+          <p role="alert">
+            {backgroundErrorMessage(preview.error, PREVIEW_UNAVAILABLE)}
+          </p>
         )}
         {ready && (
           <>
@@ -196,7 +198,11 @@ export function AlphaThreshold({
         </Button>
       </form>
       {apply.isPending && <output>Saving local threshold Candidate…</output>}
-      {apply.isError && <p role="alert">{errorMessage(apply.error)}</p>}
+      {apply.isError && (
+        <p role="alert">
+          {backgroundErrorMessage(apply.error, PREVIEW_UNAVAILABLE)}
+        </p>
+      )}
       {apply.isSuccess && <output>Alpha threshold Candidate saved.</output>}
     </section>
   );

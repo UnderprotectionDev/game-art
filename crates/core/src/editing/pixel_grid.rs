@@ -310,7 +310,7 @@ impl GridSourceOperation {
         )
         .map_err(|_| PixelGridError::ArtifactUnavailable)?
         .ok_or(PixelGridError::HdUnsupported)?;
-        let saved = project_files::grid_source_bytes(
+        let saved = project_files::grid_input_bytes(
             &self.project.project.folder,
             self.input.result_id,
             &self.project.cancellation,
@@ -1099,11 +1099,11 @@ pub(super) fn alpha_target_preview(
     token: &CancellationToken,
 ) -> Result<DynamicImage, super::BackgroundCandidateError> {
     use super::BackgroundCandidateError as Error;
-    if !valid_target(target) {
-        return Err(Error::ProcessingLimit);
-    }
     if settings.is_none() && (image.width(), image.height()) == (target.width, target.height) {
         return Ok(image);
+    }
+    if !valid_target(target) {
+        return Err(Error::ProcessingLimit);
     }
     let sixteen_bit = image.color().bytes_per_pixel() > image.color().channel_count();
     let source = image.into_rgba16();

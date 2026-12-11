@@ -242,23 +242,44 @@ function VariantActions({
   );
 }
 
+/** Saved results of one input; they stay approvable when it is read-only. */
+export function SavedVariants(props: Props) {
+  const { editing, projectId, candidate } = props;
+  const list = useQuery(
+    editing.listColorVariants.queryOptions({
+      input: { projectId, resultId: candidate.resultId },
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  if (!list.isFetchedAfterMount) {
+    return null;
+  }
+  if (list.isError) {
+    return (
+      <p role="alert">
+        {errorMessage(list.error, "Saved color variants unavailable.")}
+      </p>
+    );
+  }
+  return list.data?.map((saved) => (
+    <SavedVariant key={saved.resultId} {...props} candidate={saved} />
+  ));
+}
+
 export function ColorVariant(props: Props) {
   const { editing, projectId, candidate } = props;
   const id = useId();
   const cache = useQueryClient();
   const identity = { projectId, resultId: candidate.resultId };
-  const listOptions = editing.listColorVariants.queryOptions({
-    input: identity,
-    networkMode: "always",
-    retry: false,
-  });
-  const list = useQuery(listOptions);
   const apply = useMutation(
     editing.applyColorVariant.mutationOptions({
       networkMode: "always",
       retry: false,
       onSuccess: async () => {
-        await cache.invalidateQueries({ queryKey: listOptions.queryKey });
+        await cache.invalidateQueries({
+          queryKey: editing.listColorVariants.queryKey({ input: identity }),
+        });
       },
     })
   );
@@ -489,8 +510,9 @@ export function ColorVariant(props: Props) {
               <p className="text-caption">
                 0–18446744073709551615, decimal digits without leading zeroes.
                 The material identity and Local Seed select a repeatable
-                rotation of the target palette. Different seeds may give the
-                same result; this is not an AI seed.
+                rotation of the target palette. A single mapping has nothing to
+                rotate, and different seeds may give the same result; this is
+                not an AI seed.
               </p>
             </>
           )}
@@ -517,16 +539,7 @@ export function ColorVariant(props: Props) {
       {apply.isSuccess && (
         <output>Color variant saved. Pending separate Asset approval.</output>
       )}
-      {list.isFetchedAfterMount && list.isError && (
-        <p role="alert">
-          {errorMessage(list.error, "Saved color variants unavailable.")}
-        </p>
-      )}
-      {list.isFetchedAfterMount &&
-        list.isSuccess &&
-        list.data.map((saved) => (
-          <SavedVariant key={saved.resultId} {...props} candidate={saved} />
-        ))}
+      <SavedVariants {...props} />
     </section>
   );
 }

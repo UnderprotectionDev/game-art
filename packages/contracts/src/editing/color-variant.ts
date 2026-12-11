@@ -11,11 +11,7 @@ const positive = coordinate.min(1);
 const localSeed = z
   .string()
   .regex(/^(?:0|[1-9][0-9]{0,19})$/u)
-  .refine(
-    (value) =>
-      value.trim() === value &&
-      (value.length < 20 || value <= "18446744073709551615")
-  );
+  .refine((value) => value.length < 20 || value <= "18446744073709551615");
 export const colorVariantInputSchema = importedSourceInputSchema.extend({
   mappings: z
     .array(z.strictObject({ source: rgb, target: rgb }))

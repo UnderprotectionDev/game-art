@@ -21,7 +21,7 @@ import { ArrowLeftIcon } from "lucide-react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { BackgroundRemoval } from "../../editor/ui/background";
-import { ColorVariant } from "../../editor/ui/color-variant";
+import { ColorVariant, SavedVariants } from "../../editor/ui/color-variant";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
@@ -94,6 +94,17 @@ function RevisionCorrection({
       png={png}
       correctionParent={{ identity, png: parentPng }}
       approvedRevision={findApprovedRevision(project, candidate.resultId)}
+    />
+  );
+  const approveVariant = (saved: Candidate, png: string) => (
+    <CandidateApproval
+      assets={orpc.assets}
+      projects={orpc.projects}
+      projectId={project.id}
+      candidate={saved}
+      png={png}
+      variantReferenceRevisionId={identity.revisionId}
+      approvedRevision={findApprovedRevision(project, saved.resultId)}
     />
   );
   if (!selected) {
@@ -206,20 +217,7 @@ function RevisionCorrection({
                   projectId={project.id}
                   candidate={revision}
                   approvedCandidateIds={approvedCandidateIds}
-                  renderApproval={(saved, png) => (
-                    <CandidateApproval
-                      assets={orpc.assets}
-                      projects={orpc.projects}
-                      projectId={project.id}
-                      candidate={saved}
-                      png={png}
-                      variantReferenceRevisionId={identity.revisionId}
-                      approvedRevision={findApprovedRevision(
-                        project,
-                        saved.resultId
-                      )}
-                    />
-                  )}
+                  renderApproval={approveVariant}
                 />
               </TabsContent>
               <TabsContent value="grid">
@@ -249,6 +247,15 @@ function RevisionCorrection({
                 ? "Loading editor…"
                 : "Previous Revisions are read-only. Open the active Revision to edit."}
             </p>
+            {entry.activeRevision !== true && (
+              <SavedVariants
+                editing={orpc.editing}
+                projectId={project.id}
+                candidate={revision}
+                approvedCandidateIds={approvedCandidateIds}
+                renderApproval={approveVariant}
+              />
+            )}
           </div>
         )}
       </div>

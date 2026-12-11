@@ -598,6 +598,16 @@ fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_c
         editing::list_palette_remap_results(&projects, scope).unwrap(),
         history
     );
+    // One unrelated unreadable record must not hide the verified results.
+    let listed = editing::list_palette_remap_results(&projects, scope).unwrap();
+    let damaged = folder
+        .join(&listed[0].candidate.record_path)
+        .with_file_name("damaged.generation.json");
+    fs::write(damaged, b"{").unwrap();
+    assert_eq!(
+        editing::list_palette_remap_results(&projects, scope).unwrap(),
+        listed
+    );
 }
 
 #[test]

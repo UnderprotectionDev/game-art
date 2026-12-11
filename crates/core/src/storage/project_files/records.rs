@@ -1942,10 +1942,18 @@ pub(crate) fn list_palette_remap_results(
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
         }
-        if !kind.is_file() {
-            return Err(ProjectError::RecordInvalid);
-        }
-        let record = read_record_metadata(folder, &path)?;
+        let record = if kind.is_file() {
+            read_record_metadata(folder, &path)
+        } else {
+            Err(ProjectError::RecordInvalid)
+        };
+        let record = match record {
+            Ok(record) => record,
+            Err(error) => {
+                tracing::warn!(%error, "Skipped an unreadable Generation Record");
+                continue;
+            }
+        };
         if let Some(local) = record
             .local
             .as_ref()
@@ -3206,8 +3214,12 @@ pub(crate) fn list_color_variants(
         if !kind.is_file() {
             continue;
         }
-        let Ok(record) = read_record_metadata(folder, &path) else {
-            continue;
+        let record = match read_record_metadata(folder, &path) {
+            Ok(record) => record,
+            Err(error) => {
+                tracing::warn!(%error, "Skipped an unreadable Generation Record");
+                continue;
+            }
         };
         let Some(recipe) = record
             .local

@@ -217,7 +217,7 @@ impl ColorVariantRecipe {
                 .expect("serializable color variant recipe"),
         }
     }
-    fn palette(&self, seed: Option<&str>) -> BTreeMap<[u8; 3], [u8; 3]> {
+    fn color_map(&self, seed: Option<&str>) -> BTreeMap<[u8; 3], [u8; 3]> {
         // Version 1 material transform: stable rotation of targets ordered by
         // source RGB. Hash the version, material identity and canonical u64
         // bytes. Neither mapping-list order nor pixel traversal affects it.
@@ -346,12 +346,12 @@ impl ColorVariantOperation {
                 pixel.0[..3].fill(gray);
             }
         }
-        let palette = recipe.palette(seed);
+        let color_map = recipe.color_map(seed);
         let mut matched_pixels = 0;
         // All matching, visible colors are changed (or highlighted), alpha
         // and every other RGBA sample remain unmodified, even at 16 bits.
         let mut transform = |x, y, rgb: [u8; 3]| {
-            let target = palette
+            let target = color_map
                 .get(&rgb)
                 .filter(|_| recipe.mask.is_none_or(|m| m.contains(x, y)))?;
             matched_pixels += 1;

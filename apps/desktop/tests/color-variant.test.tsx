@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { contract } from "@gameartcraft/contracts";
+import type { contract, Project } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -19,7 +19,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import imported from "../../../packages/contracts/tests/fixtures/png-import.json";
+import { RevisionCorrections } from "../src/renderer/features/candidates/ui/revision-corrections";
 import { ColorVariant } from "../src/renderer/features/editor/ui/color-variant";
+import type { CoreQueryUtils } from "../src/renderer/ipc/client";
 
 type Client = ContractRouterClient<typeof contract>["editing"];
 function renderEditor() {
@@ -264,5 +266,69 @@ describe("Color variant", () => {
     expect(applyColorVariant.mock.lastCall?.[0].expectedSha256).toBe(
       "c".repeat(64)
     );
+  });
+
+  it("keeps a saved variant approvable after its input Revision is superseded", async () => {
+    const user = userEvent.setup();
+    const saved = {
+      ...imported.candidate,
+      resultId: "44444444-4444-4444-8444-444444444444",
+    };
+    type Router = ContractRouterClient<typeof contract>;
+    const orpc = createTanstackQueryUtils({
+      jobs: {
+        referencePreview: vi
+          .fn<Router["jobs"]["referencePreview"]>()
+          .mockResolvedValue(imported.preview.dataUrl),
+      },
+      editing: {
+        listColorVariants: vi
+          .fn<Client["listColorVariants"]>()
+          .mockResolvedValue([saved]),
+        colorVariantPreview: vi
+          .fn<Client["colorVariantPreview"]>()
+          .mockResolvedValue(imported.preview.dataUrl),
+      },
+      assets: { approve: vi.fn<Router["assets"]["approve"]>() },
+      projects: { current: vi.fn<Router["projects"]["current"]>() },
+    });
+    const project = {
+      id: imported.input.projectId,
+      generationRecords: [
+        {
+          resultId: imported.candidate.resultId,
+          approvedRevision: {
+            assetId: "55555555-5555-4555-8555-555555555555",
+            revisionId: "66666666-6666-4666-8666-666666666666",
+          },
+          revisionResult: imported.candidate,
+          activeRevision: false,
+        },
+      ],
+    };
+    // jsdom has no layout; the detail heading scrolls itself into view.
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: vi.fn<() => void>(),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RevisionCorrections
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the procedures this surface reads are needed.
+          orpc={orpc as unknown as CoreQueryUtils}
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the Revision fields are needed.
+          project={project as unknown as Project}
+          approvedCandidateIds={new Set()}
+        />
+      </QueryClientProvider>
+    );
+    await user.click(screen.getByRole("button", { name: "Open Revision" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Review approval" })
+    );
+    await screen.findByRole("button", { name: "Approve separate Asset" });
+    expect(
+      screen.queryByRole("button", { name: "Apply color variant" })
+    ).toBeNull();
   });
 });

@@ -47,4 +47,4 @@ Güncel macOS arm64 imzasız hidden/non-activating paketli koşuda 9 test geçti
 ### Düzeltme — 11 Aralık 2026
 
 - Grid sınırının (128) üstünde onaylanmış ve daha küçük mantıksal hedefi olmayan Revision'ın eşik düzeltmesi kendi ölçüsünü korur ve doğrudan onaylanabilir. Onaylanmamış import için 32×32 varsayılanı değişmez.
-- Background sonuçları ve import'lar en yeni yayın önce listelenir (kayıt dosyasının zamanı); yeniden açılışta etkin sonuç son kaydedilendir.
+- Background sonuçları ve import'lar en yeni yayın önce listelenir (Generation Record `createdAt`); yeniden açılışta etkin sonuç son kaydedilendir.

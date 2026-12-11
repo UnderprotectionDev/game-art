@@ -140,6 +140,7 @@ export {
   pixelGridInspectionResultSchema,
   pixelGridResultSchema,
   pixelGridSchema,
+  targetSizeSchema,
   pixelGridListResultSchema,
 } from "./editing/pixel-grid";
 export type {

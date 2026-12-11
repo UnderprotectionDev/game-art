@@ -335,7 +335,16 @@ impl GridSourceOperation {
             sixteen_bit,
             inherited_palette: saved.inherited_palette,
             input_png: saved.bytes,
-            starting: saved.starting,
+            starting: match saved.threshold_lineage {
+                Some(lineage) => super::threshold_lineage::threshold_grid_recipe(&lineage).map(
+                    |(settings, algorithm_version)| project_files::ApprovedGridStart {
+                        settings,
+                        algorithm_version,
+                        png: None,
+                    },
+                ),
+                None => saved.starting,
+            },
             mode,
         })
     }

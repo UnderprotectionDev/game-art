@@ -189,8 +189,9 @@ impl ApprovalOperation {
         }
         if preview.is_none()
             && selected
-                .preparation_facts(folder, &self.project.cancellation)
+                .preparation_lineage(folder, &self.project.cancellation)
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?
+                .facts()
                 .requires_grid(selected.identity().width, selected.identity().height)
         {
             return Err(ApprovalError::PreparationRequired);

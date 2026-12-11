@@ -8,7 +8,7 @@ import {
 } from "../assets/import-png";
 import { paletteSchema } from "../styles/palette";
 
-const targetSizeSchema = z.strictObject({
+export const targetSizeSchema = z.strictObject({
   width: z.number().int().min(1).max(128),
   height: z.number().int().min(1).max(128),
 });

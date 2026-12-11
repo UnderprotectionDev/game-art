@@ -1,7 +1,7 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
     assets::{
-        Approval, Candidate, ImportError, PreparationFacts, ResultMetadata, RevisionContent,
+        Approval, Candidate, ImportError, ResultMetadata, RevisionContent,
         correction_parent_matches,
     },
     editing::{
@@ -9,8 +9,8 @@ use crate::{
         GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
         PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
         threshold_lineage::{
-            LineageStep, background_facts, direct_facts, grid_recipe_with_version,
-            threshold_ancestor, threshold_grid_recipe, threshold_input_eligible, threshold_target,
+            LineageStep, PreparationLineage, grid_recipe_with_version, threshold_ancestor,
+            threshold_input_eligible,
         },
     },
     generation::{ArtType, Grid, ResolvedReference, RevisionReference, TargetSize},
@@ -29,8 +29,8 @@ use std::{
     fs,
     io::{Cursor, Write},
     path::{Component, Path, PathBuf},
-    time::SystemTime,
 };
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -201,6 +201,12 @@ struct GenerationRecord {
     kind: RecordKind,
     generation: Option<AiGeneration>,
     local: Option<LocalGeneration>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "time::serde::rfc3339::option"
+    )]
+    created_at: Option<OffsetDateTime>,
 }
 
 impl AiGeneration {
@@ -669,15 +675,10 @@ fn imported_candidate(record: GenerationRecord) -> Option<Candidate> {
     })
 }
 
-/// Import and local result records are published once and never rewritten, so
-/// their file time is the publish order.
-fn newest_first<T>(mut results: Vec<(Option<SystemTime>, PathBuf, T)>) -> Vec<T> {
+/// Newest publication first. Records written before `createdAt` come last.
+fn newest_first<T>(mut results: Vec<(Option<OffsetDateTime>, PathBuf, T)>) -> Vec<T> {
     results.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     results.into_iter().map(|(_, _, result)| result).collect()
-}
-
-fn published_at(path: &Path) -> Option<SystemTime> {
-    fs::metadata(path).and_then(|file| file.modified()).ok()
 }
 
 /// Listing reads record metadata only. One damaged record or a missing PNG must
@@ -691,13 +692,13 @@ pub(crate) fn list_imports(folder: &Path) -> Result<Vec<Candidate>, ProjectError
             Err(ProjectError::RecordInvalid)
         };
         match record {
-            Ok(record) => results.extend(imported_candidate(record).map(|candidate| {
-                (
-                    published_at(&path),
-                    candidate.record_path.clone(),
-                    candidate,
-                )
-            })),
+            Ok(record) => {
+                let created_at = record.created_at;
+                results.extend(
+                    imported_candidate(record)
+                        .map(|candidate| (created_at, candidate.record_path.clone(), candidate)),
+                );
+            }
             Err(error) => tracing::warn!(%error, "Skipped an unreadable Generation Record"),
         }
     }
@@ -790,6 +791,7 @@ pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, Import
                 kind: RecordKind::Import,
                 generation: None,
                 local: None,
+                created_at: None,
             })
         },
     )
@@ -884,6 +886,7 @@ fn publish_derived_result(
                 kind: RecordKind::Local,
                 generation: None,
                 local: Some(local),
+                created_at: None,
             })
         },
     )
@@ -944,13 +947,21 @@ pub(crate) fn origin_art_type(
     Ok(origin.art_type())
 }
 
-fn lineage_steps(lineage: &[GenerationRecord]) -> Vec<LineageStep<'_>> {
-    lineage.iter().map(lineage_step).collect()
+pub(crate) fn lineage(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<LineageStep>, ProjectError> {
+    Ok(lineage_walk(folder, id, cancellation)?
+        .iter()
+        .map(lineage_step)
+        .collect())
 }
 
-fn lineage_step(record: &GenerationRecord) -> LineageStep<'_> {
+fn lineage_step(record: &GenerationRecord) -> LineageStep {
     LineageStep {
-        local: record.local.as_ref(),
+        record_path: record.image_path.with_extension("generation.json"),
+        local: record.local.clone(),
         art_type: record.art_type(),
         target_size: record.target_size,
         size: TargetSize {
@@ -965,17 +976,7 @@ pub(crate) struct StoredBackground {
     pub(crate) candidate: Candidate,
     pub(crate) settings: BackgroundRecipe,
     pub(crate) alpha: AlphaInspection,
-    pub(crate) facts: PreparationFacts,
-}
-
-fn background_preparation_facts(
-    folder: &Path,
-    parent: &GenerationRecord,
-    threshold: bool,
-    cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<PreparationFacts, ProjectError> {
-    let lineage = lineage_walk(folder, parent.result_id, cancellation)?;
-    background_facts(&lineage_steps(&lineage), threshold).ok_or(ProjectError::RecordInvalid)
+    pub(crate) preparation: PreparationLineage,
 }
 
 pub(crate) fn publish_background_result(
@@ -1024,7 +1025,10 @@ fn publish_background(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<StoredBackground, ProjectError> {
     let parent = record_by_id(folder, input.result_id)?;
-    let facts = background_preparation_facts(folder, &parent, threshold.is_some(), cancellation)?;
+    let preparation = PreparationLineage::Background {
+        input: lineage(folder, parent.result_id, cancellation)?,
+        threshold: threshold.is_some(),
+    };
     let id = Uuid::new_v4();
     let decoder = bounded_png_decoder(preserved)?;
     let dimensions = decoder.dimensions();
@@ -1077,6 +1081,7 @@ fn publish_background(
                 kind: RecordKind::Local,
                 generation: None,
                 local: Some(settings.to_record()),
+                created_at: None,
             })
         },
     )?;
@@ -1084,7 +1089,7 @@ fn publish_background(
         candidate,
         settings,
         alpha,
-        facts,
+        preparation,
     })
 }
 
@@ -1117,8 +1122,8 @@ fn validate_background_lineage(
             return Err(ProjectError::RecordInvalid);
         }
         let lineage = lineage_walk(folder, parent.result_id, cancellation)?;
-        let origin = &lineage
-            [threshold_ancestor(&lineage_steps(&lineage)).ok_or(ProjectError::RecordInvalid)?];
+        let steps: Vec<_> = lineage.iter().map(lineage_step).collect();
+        let origin = &lineage[threshold_ancestor(&steps).ok_or(ProjectError::RecordInvalid)?];
         let original = origin
             .local
             .as_ref()
@@ -1159,34 +1164,18 @@ fn validate_background_lineage(
     Ok(())
 }
 
-pub(crate) struct BackgroundThresholdSource {
-    pub(crate) recipe: BackgroundRecipe,
-    pub(crate) png: Vec<u8>,
-    pub(crate) target: Option<TargetSize>,
-    pub(crate) grid: Option<PixelGridRecipe>,
-}
-
-pub(crate) fn background_threshold_source(
+/// Validate the selected record and its preparation origin, then read the
+/// origin's preserved PNG.
+pub(crate) fn background_preserved(
     folder: &Path,
-    id: Uuid,
+    selected_record: &Path,
+    origin_record: &Path,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<BackgroundThresholdSource, ProjectError> {
-    let lineage = lineage_walk(folder, id, cancellation)?;
-    let steps = lineage_steps(&lineage);
-    if !steps.first().is_some_and(threshold_input_eligible) {
-        return Err(ProjectError::RecordInvalid);
-    }
-    let validate = |record: &GenerationRecord| {
-        read_record_cancellable(
-            folder,
-            &project_file(folder, &record.image_path.with_extension("generation.json"))?,
-            cancellation,
-        )
-    };
-    validate(&lineage[0])?;
-    let origin = &lineage[threshold_ancestor(&steps).ok_or(ProjectError::RecordInvalid)?];
-    validate(origin)?;
-    let recipe = origin
+) -> Result<(BackgroundRecipe, Vec<u8>), ProjectError> {
+    let validate =
+        |path: &Path| read_record_cancellable(folder, &project_file(folder, path)?, cancellation);
+    validate(selected_record)?;
+    let recipe = validate(origin_record)?
         .local
         .as_ref()
         .and_then(BackgroundRecipe::from_record)
@@ -1199,18 +1188,7 @@ pub(crate) fn background_threshold_source(
     if png_hash(&png) != recipe.preserved_sha256 {
         return Err(ProjectError::RecordInvalid);
     }
-    let grid = threshold_grid_recipe(&steps);
-    let target = if let Some((settings, _)) = &grid {
-        Some(settings.target_size)
-    } else {
-        threshold_target(&steps)
-    };
-    Ok(BackgroundThresholdSource {
-        recipe,
-        png,
-        target,
-        grid: grid.map(|(settings, _)| settings),
-    })
+    Ok((recipe, png))
 }
 
 pub(crate) fn list_background_results(
@@ -1234,21 +1212,19 @@ pub(crate) fn list_background_results(
         };
         let image = background_input_image(folder, record.result_id, cancellation)?;
         let parent = record_by_id(folder, settings.input_result_id)?;
-        let facts = background_preparation_facts(
-            folder,
-            &parent,
-            settings.threshold.is_some(),
-            cancellation,
-        )?;
+        let preparation = PreparationLineage::Background {
+            input: lineage(folder, parent.result_id, cancellation)?,
+            threshold: settings.threshold.is_some(),
+        };
         let candidate = result_metadata(&record);
         results.push((
-            published_at(&path),
+            record.created_at,
             candidate.record_path.clone(),
             StoredBackground {
                 candidate,
                 settings,
                 alpha: crate::editing::inspect_background(&image),
-                facts,
+                preparation,
             },
         ));
     }
@@ -1333,6 +1309,8 @@ pub(crate) struct GridInputData {
     pub(crate) bytes: Vec<u8>,
     pub(crate) inherited_palette: Option<Palette>,
     pub(crate) starting: Option<ApprovedGridStart>,
+    /// Present for a cutoff result, whose grid start editing derives.
+    pub(crate) threshold_lineage: Option<Vec<LineageStep>>,
 }
 
 pub(crate) struct ApprovedGridStart {
@@ -1381,20 +1359,15 @@ pub(crate) fn grid_input_bytes(
         )?;
     }
     let (_, palette) = grid_origin(folder, &record, cancellation)?;
-    let starting = if record
+    let threshold_lineage = record
         .local
         .as_ref()
         .and_then(BackgroundRecipe::from_record)
         .is_some_and(|recipe| recipe.threshold.is_some())
-    {
-        let lineage = lineage_walk(folder, record.result_id, cancellation)?;
-        threshold_grid_recipe(&lineage_steps(&lineage)).map(|(settings, algorithm_version)| {
-            ApprovedGridStart {
-                settings,
-                algorithm_version,
-                png: None,
-            }
-        })
+        .then(|| lineage(folder, record.result_id, cancellation))
+        .transpose()?;
+    let starting = if threshold_lineage.is_some() {
+        None
     } else {
         approved_grid_recipe(folder, &record, cancellation)?
             .map(|(settings, algorithm_version)| {
@@ -1419,12 +1392,7 @@ pub(crate) fn grid_input_bytes(
             &record.image_path,
             &record.sha256,
             Some((record.width, record.height, record.has_alpha)),
-            if record
-                .local
-                .as_ref()
-                .and_then(BackgroundRecipe::from_record)
-                .is_some_and(|recipe| recipe.threshold.is_some())
-            {
+            if threshold_lineage.is_some() {
                 // The restored Source RGB precedes the inherited palette.
                 // Pixel grid preparation applies the lock to the new pixels.
                 None
@@ -1442,6 +1410,7 @@ pub(crate) fn grid_input_bytes(
         bytes,
         inherited_palette: palette,
         starting,
+        threshold_lineage,
     })
 }
 
@@ -2147,6 +2116,7 @@ pub(crate) fn publish_candidate(
                     approval: "pending".into(),
                 }),
                 local: None,
+                created_at: None,
             })
         },
     )
@@ -2315,7 +2285,8 @@ fn publish_result(
                 return Err(ProjectError::RecordInvalid);
             }
         }
-        let record = record(&metadata)?;
+        let mut record = record(&metadata)?;
+        record.created_at = Some(OffsetDateTime::now_utc());
         let record_bytes = serde_json::to_vec_pretty(&record).map_err(record_error)?;
         if record_bytes.len() as u64 > MAX_JSON_BYTES {
             return Err(ProjectError::WriteFailed);
@@ -2738,29 +2709,27 @@ impl ApprovalCandidate {
             .as_ref()
             .and_then(|ai| ai.preparation)
     }
-    pub(crate) fn preparation_facts(
+    pub(crate) fn preparation_lineage(
         &self,
         folder: &Path,
         cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<PreparationFacts, ProjectError> {
+    ) -> Result<PreparationLineage, ProjectError> {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
         }
-        if let Some(recipe) = self
+        let Some(recipe) = self
             .record
             .local
             .as_ref()
             .and_then(BackgroundRecipe::from_record)
-        {
-            let parent = record_by_id(folder, recipe.input_result_id)?;
-            return background_preparation_facts(
-                folder,
-                &parent,
-                recipe.threshold.is_some(),
-                cancellation,
-            );
-        }
-        Ok(direct_facts(&lineage_step(&self.record)))
+        else {
+            return Ok(PreparationLineage::Direct(self.record.art_type()));
+        };
+        let parent = record_by_id(folder, recipe.input_result_id)?;
+        Ok(PreparationLineage::Background {
+            input: lineage(folder, parent.result_id, cancellation)?,
+            threshold: recipe.threshold.is_some(),
+        })
     }
 }
 
@@ -2926,6 +2895,7 @@ pub(crate) fn publish_approved_revision(
                 kind: RecordKind::Local,
                 generation: None,
                 local: Some(local),
+                created_at: None,
             })
         },
     )?;

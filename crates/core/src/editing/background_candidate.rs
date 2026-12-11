@@ -1,5 +1,9 @@
 //! Product-level local background preparation. PNG and recipe publication is
 //! delegated to project storage; no generation job is created.
+use super::threshold_lineage::{
+    requires_gradients, threshold_ancestor, threshold_grid_recipe, threshold_input_eligible,
+    threshold_target,
+};
 use super::{
     AlphaInspection, AlphaProfile, BACKGROUND_ALGORITHM_VERSION, BackgroundError, BackgroundMethod,
     apply_alpha_threshold, encode_verified_png, inspect_background, prepare_background,
@@ -100,7 +104,8 @@ impl From<project_files::StoredBackground> for BackgroundResult {
     fn from(saved: project_files::StoredBackground) -> Self {
         Self {
             requires_grid_preparation: saved
-                .facts
+                .preparation
+                .facts()
                 .requires_grid(saved.candidate.width, saved.candidate.height),
             candidate: saved.candidate,
             settings: saved.settings,
@@ -315,9 +320,7 @@ impl BackgroundOperation {
         );
         self.read.check()?;
         let origin = origin.map_err(|_| Error::ArtifactUnavailable)?;
-        if self.input.profile == AlphaProfile::SingleObject
-            && super::threshold_lineage::requires_gradients(origin)
-        {
+        if self.input.profile == AlphaProfile::SingleObject && requires_gradients(origin) {
             return Err(Error::UnsupportedProfile);
         }
         let token = &self.read.project.cancellation;
@@ -408,18 +411,28 @@ impl AlphaThresholdOperation {
     fn calculate(&self) -> Result<ThresholdCalculation, Error> {
         self.read.check()?;
         let token = &self.read.project.cancellation;
-        let source = project_files::background_threshold_source(
-            &self.read.project.project.folder,
-            self.input.result_id,
+        let folder = &self.read.project.project.folder;
+        let lineage = project_files::lineage(folder, self.input.result_id, token);
+        self.read.check()?;
+        let lineage = lineage.map_err(|_| Error::ArtifactUnavailable)?;
+        let selected = lineage
+            .first()
+            .filter(|step| threshold_input_eligible(step))
+            .ok_or(Error::ArtifactUnavailable)?;
+        let origin = &lineage[threshold_ancestor(&lineage).ok_or(Error::ArtifactUnavailable)?];
+        let source = project_files::background_preserved(
+            folder,
+            &selected.record_path,
+            &origin.record_path,
             token,
         );
         self.read.check()?;
-        let project_files::BackgroundThresholdSource {
-            recipe,
-            png: preserved,
-            target,
-            grid,
-        } = source.map_err(|_| Error::ArtifactUnavailable)?;
+        let (recipe, preserved) = source.map_err(|_| Error::ArtifactUnavailable)?;
+        let grid = threshold_grid_recipe(&lineage).map(|(settings, _)| settings);
+        let target = grid
+            .as_ref()
+            .map(|settings| settings.target_size)
+            .or_else(|| threshold_target(&lineage));
         if recipe.profile != AlphaProfile::SingleObject {
             return Err(Error::UnsupportedProfile);
         }

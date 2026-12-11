@@ -1,4 +1,5 @@
 import type { Candidate, Project } from "@gameartcraft/contracts";
+import { targetSizeSchema } from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
@@ -182,12 +183,10 @@ function RevisionCorrection({
                           projectId={project.id}
                           input={correction}
                           initialTarget={
-                            revision.width <= 128 && revision.height <= 128
-                              ? {
-                                  width: revision.width,
-                                  height: revision.height,
-                                }
-                              : undefined
+                            targetSizeSchema.safeParse({
+                              width: revision.width,
+                              height: revision.height,
+                            }).data
                           }
                           approvedCandidateIds={approvedCandidateIds}
                           renderApproval={(saved, resultPng) =>

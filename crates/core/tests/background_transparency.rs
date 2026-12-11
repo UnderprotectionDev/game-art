@@ -2,6 +2,7 @@ use gameartcraft_core::editing::{
     AlphaProfile, BackgroundMethod, inspect_background, prepare_background,
 };
 use image::{DynamicImage, Rgba, RgbaImage};
+use proptest::prelude::{Just, Strategy, any, prop_assert_eq};
 use tokio_util::sync::CancellationToken;
 
 #[test]
@@ -1494,4 +1495,48 @@ fn large_approved_revision_keeps_its_size_and_newest_results_list_first() {
             .collect::<Vec<_>>(),
         published
     );
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::test_runner::Config {
+        cases: 64,
+        failure_persistence: Some(Box::new(proptest::test_runner::FileFailurePersistence::WithSource("proptest-regressions"))),
+        ..proptest::test_runner::Config::default()
+    })]
+    // Every pixel is positive, so each image is one object with a visible core.
+    #[test]
+    fn any_cutoff_recomputes_from_the_preserved_pixels(
+        (width, mut pixels) in (1_u32..9, 1_u32..9).prop_flat_map(|(w, h)| {
+            (
+                Just(w),
+                proptest::collection::vec((any::<[u8; 3]>(), 1_u8..=255), (w * h) as usize),
+            )
+        }),
+        raised: u8,
+        lowered: u8,
+    ) {
+        use gameartcraft_core::editing::apply_alpha_threshold;
+        pixels[0].1 = 255;
+        let height = pixels.len() as u32 / width;
+        let source = RgbaImage::from_fn(width, height, |x, y| {
+            let ([r, g, b], a) = pixels[(y * width + x) as usize];
+            Rgba([r, g, b, a])
+        });
+        let preserved = DynamicImage::ImageRgba8(source.clone());
+        let token = CancellationToken::new();
+        let cut = |threshold| {
+            apply_alpha_threshold(&preserved, Some(threshold), AlphaProfile::SingleObject, &token)
+                .unwrap()
+                .into_rgba8()
+        };
+        let first = cut(lowered);
+        cut(raised);
+        let again = cut(lowered);
+        prop_assert_eq!(&first, &again);
+        prop_assert_eq!(preserved.to_rgba8(), source.clone());
+        for (before, after) in source.pixels().zip(again.pixels()) {
+            prop_assert_eq!(&before.0[..3], &after.0[..3]);
+            prop_assert_eq!(after[3], if before[3] >= lowered { 255 } else { 0 });
+        }
+    }
 }

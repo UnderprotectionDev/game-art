@@ -8,7 +8,9 @@ import {
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
+import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, _electron as electron } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel (same fixture as the core seam).
@@ -16,6 +18,15 @@ const potion = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAHElEQVR4nGNoYGD4z8nB/h9IMzCAOAeA1H8gDQBbRgfUh2QZIwAAAABJRU5ErkJggg==",
   "base64"
 );
+
+const pixels = async (canvas: Locator) =>
+  await canvas.evaluate((element: HTMLCanvasElement) => {
+    const context = element.getContext("2d");
+    if (!context || element.width !== 3 || element.height !== 2) {
+      return null;
+    }
+    return [...context.getImageData(0, 0, 3, 2).data];
+  });
 
 test("offline color mapping updates all matches and approves a separate Asset", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -67,7 +78,9 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     }, folder);
     await page.getByRole("textbox", { name: "Project name" }).fill("Potion");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -83,6 +96,9 @@ test("offline color mapping updates all matches and approves a separate Asset", 
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
+    await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+      0
+    );
     const assetDir = resolve(folder, "assets");
     const previous = readdirSync(assetDir);
     const redDir = previous.find((dir) => dir.startsWith("revision-"));
@@ -113,19 +129,26 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     await fillMapping(3, "#ff0000", "#0000ff");
     await expect(editor.getByText("4 matching pixels")).toBeVisible();
     const overlay = editor.getByRole("img", { name: "Matching color overlay" });
-    const pixelAt = async () =>
-      await overlay.evaluate((image: HTMLImageElement) => {
-        const canvas = document.createElement("canvas");
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext("2d");
-        if (!context || canvas.width !== 3 || canvas.height !== 2) {
-          return null;
-        }
-        context.drawImage(image, 0, 0);
-        return [...context.getImageData(0, 0, 1, 1).data];
-      });
-    await expect.poll(pixelAt).toEqual([255, 0, 255, 255]);
+    const actualSize = async (label: string) => {
+      const button = editor
+        .getByRole("group", { name: label, exact: true })
+        .getByRole("button", { name: "1:1", exact: true });
+      await expect(button).toBeEnabled();
+      await button.press("Enter");
+    };
+    const cork = async () => {
+      const rgba = await pixels(overlay);
+      return rgba?.slice(0, 4);
+    };
+    const checkAccessibility = async () => {
+      const accessibility = await new AxeBuilder({ page })
+        .setLegacyMode(true)
+        .analyze();
+      expect(accessibility.violations).toEqual([]);
+    };
+    await actualSize("Matching pixels · magenta on grayscale");
+    await expect.poll(cork).toEqual([255, 0, 255, 255]);
+    await checkAccessibility();
     await editor
       .getByRole("checkbox", { name: "Limit to rectangular selection" })
       .press("Space");
@@ -133,12 +156,20 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     await editor.getByLabel("Mask height").fill("1");
     await editor.getByLabel("Target color 3").fill("#0020ff");
     await expect(editor.getByText("3 matching pixels")).toBeVisible();
-    await expect.poll(pixelAt).toEqual([128, 0, 0, 255]);
+    await actualSize("Matching pixels · magenta on grayscale");
+    await expect.poll(cork).toEqual([42, 42, 42, 255]);
     const preview = editor.getByRole("img", {
       name: "Color variant preview",
       exact: true,
     });
-    const plainPng = await preview.getAttribute("src");
+    await actualSize("Variant preview");
+    await expect
+      .poll(async () => {
+        const rgba = await pixels(preview);
+        return rgba?.slice(-4);
+      })
+      .toEqual([0, 32, 255, 255]);
+    const previewPixels = await pixels(preview);
     await editor
       .getByRole("button", { name: "Apply color variant" })
       .press("Enter");
@@ -148,13 +179,31 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     const variantDir = readdirSync(assetDir).find(
       (dir) => !previous.includes(dir)
     );
-    if (variantDir === undefined || plainPng === null) {
+    if (variantDir === undefined || previewPixels === null) {
       throw new Error("Missing local Candidate");
     }
     const plainBytes = readFileSync(
       resolve(assetDir, variantDir, "result.png")
     );
-    expect(plainBytes.toString("base64")).toBe(plainPng.split(",")[1]);
+    const savedPixels = await page.evaluate(
+      async (bytes) => {
+        const bitmap = await createImageBitmap(
+          new Blob([new Uint8Array(bytes)], { type: "image/png" })
+        );
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d");
+        if (!context) {
+          throw new Error("Canvas unavailable");
+        }
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return [
+          ...context.getImageData(0, 0, canvas.width, canvas.height).data,
+        ];
+      },
+      [...plainBytes]
+    );
+    expect(savedPixels).toEqual(previewPixels);
     const plainRecord: unknown = JSON.parse(
       readFileSync(
         resolve(assetDir, variantDir, "result.generation.json"),
@@ -185,6 +234,10 @@ test("offline color mapping updates all matches and approves a separate Asset", 
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
+    // Axe must see the stable editor, not the fading-out approval dialog.
+    await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+      0
+    );
 
     await editor
       .getByRole("checkbox", { name: "Material variation" })
@@ -196,6 +249,8 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     ).toBeDisabled();
     await editor.getByLabel("Local Seed").fill("18446744073709551615");
     await expect(editor.getByText("3 matching pixels")).toBeVisible();
+    await expect(preview).toBeVisible();
+    await checkAccessibility();
     await editor
       .getByRole("button", { name: "Apply color variant" })
       .press("Enter");

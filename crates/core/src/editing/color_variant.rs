@@ -1,6 +1,6 @@
 //! Deterministic local color changes of the selected result, never its Source.
 use crate::{
-    assets::{Candidate, ImportedSourceInput},
+    assets::{Candidate, ImportedSourceInput, LocalOperation},
     projects::{OwnedProject, Projects},
     storage::project_files,
 };
@@ -243,6 +243,23 @@ impl ColorVariantRecipe {
     }
 }
 
+/// The selected result can be varied independently when it is an approved
+/// Revision or an imported/grid-prepared Candidate. Storage supplies the
+/// validated record facts; this policy is shared with recovery.
+pub(crate) struct ColorVariantInputFacts {
+    pub(crate) approved: bool,
+    pub(crate) imported: bool,
+    pub(crate) operation: LocalOperation,
+}
+
+impl ColorVariantInputFacts {
+    pub(crate) fn eligible(&self) -> bool {
+        self.approved
+            || self.imported
+            || matches!(self.operation, LocalOperation::Grid | LocalOperation::Scale)
+    }
+}
+
 fn ensure_open(token: &CancellationToken) -> Result<(), ColorVariantError> {
     if token.is_cancelled() {
         Err(ColorVariantError::ProjectRequired)
@@ -317,6 +334,18 @@ impl ColorVariantOperation {
             return Err(ColorVariantError::ProcessingLimit);
         }
         let mut overlay = matches.then(|| image.to_rgba8());
+        if let Some(overlay) = &mut overlay {
+            // A grayscale context reserves magenta exclusively for selected
+            // pixels, including when the input itself contains magenta.
+            for (x, _, pixel) in overlay.enumerate_pixels_mut() {
+                if x % 1024 == 0 {
+                    ensure_open(token)?;
+                }
+                let gray =
+                    ((u16::from(pixel[0]) + u16::from(pixel[1]) + u16::from(pixel[2])) / 3) as u8;
+                pixel.0[..3].fill(gray);
+            }
+        }
         let palette = recipe.palette(seed);
         let mut matched_pixels = 0;
         // All matching, visible colors are changed (or highlighted), alpha
@@ -360,12 +389,7 @@ impl ColorVariantOperation {
             DynamicImage::ImageRgba8(rgba)
         };
         let encode = |image: DynamicImage| {
-            let png =
-                super::encode_verified_png(&image).map_err(|_| ColorVariantError::WriteFailed)?;
-            if png.len() as u64 > project_files::MAX_PNG_BYTES {
-                return Err(ColorVariantError::ProcessingLimit);
-            }
-            Ok(png)
+            super::encode_verified_png(&image).map_err(|_| ColorVariantError::WriteFailed)
         };
         let png = encode(output)?;
         let matches_png = overlay
@@ -432,32 +456,37 @@ pub fn prepare_color_variant_read(
     projects: &Projects,
     input: ImportedSourceInput,
 ) -> Result<ColorVariantRead, ColorVariantError> {
-    Ok(ColorVariantRead {
-        project: projects
-            .lease()
-            .filter(|p| p.project.id == input.project_id)
-            .ok_or(ColorVariantError::ProjectRequired)?,
-        input,
-    })
+    let project = projects
+        .lease()
+        .filter(|p| p.project.id == input.project_id)
+        .ok_or(ColorVariantError::ProjectRequired)
+        .inspect_err(|error| tracing::warn!(project_id = %input.project_id, result_id = %input.result_id, ?error, "Color variant read unavailable"))?;
+    Ok(ColorVariantRead { project, input })
 }
 
 impl ColorVariantRead {
     pub fn list(self) -> Result<Vec<Candidate>, ColorVariantError> {
-        ensure_open(&self.project.cancellation)?;
-        project_files::list_color_variants(
-            &self.project.project.folder,
-            self.input.result_id,
-            &self.project.cancellation,
-        )
-        .map_err(|_| ColorVariantError::ArtifactUnavailable)
+        (|| {
+            ensure_open(&self.project.cancellation)?;
+            project_files::list_color_variants(
+                &self.project.project.folder,
+                self.input.result_id,
+                &self.project.cancellation,
+            )
+            .map_err(|_| ColorVariantError::ArtifactUnavailable)
+        })()
+        .inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, ?error, "Color variant list failed"))
     }
     pub fn preview(self) -> Result<Vec<u8>, ColorVariantError> {
-        ensure_open(&self.project.cancellation)?;
-        project_files::color_variant_saved_png(
-            &self.project.project.folder,
-            self.input.result_id,
-            &self.project.cancellation,
-        )
-        .map_err(|_| ColorVariantError::ArtifactUnavailable)
+        (|| {
+            ensure_open(&self.project.cancellation)?;
+            project_files::color_variant_saved_png(
+                &self.project.project.folder,
+                self.input.result_id,
+                &self.project.cancellation,
+            )
+            .map_err(|_| ColorVariantError::ArtifactUnavailable)
+        })()
+        .inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, result_id = %self.input.result_id, ?error, "Saved color variant preview failed"))
     }
 }

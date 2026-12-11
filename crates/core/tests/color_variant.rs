@@ -196,8 +196,8 @@ fn material_seed_contract_and_deterministic_masked_rgba() {
     assert_eq!(
         decode(&preview.matches_png),
         [
-            128, 0, 0, 255, 9, 8, 7, 255, 128, 0, 0, 0, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0,
-            255, 255
+            42, 42, 42, 255, 8, 8, 8, 255, 42, 42, 42, 0, 255, 0, 255, 255, 255, 0, 255, 255, 255,
+            0, 255, 255
         ]
     );
     let first =
@@ -355,5 +355,57 @@ fn sixteen_bit_variant_preserves_unselected_samples_and_rejects_invalid_masks() 
     assert_eq!(
         record["local"]["selectionSha256"].as_str().unwrap().len(),
         64
+    );
+}
+
+#[test]
+fn match_overlay_distinguishes_magenta_inside_and_outside_a_mask() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("magenta.png");
+    RgbaImage::from_pixel(2, 1, Rgba([255, 0, 255, 255]))
+        .save(&external)
+        .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Magenta").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let input = ColorVariantInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        mappings: vec![editing::ColorMapping {
+            source: [255, 0, 255],
+            target: [0, 0, 255],
+        }],
+        mask: Some(editing::ColorMask {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        }),
+        material: None,
+    };
+    let preview = editing::preview_color_variant(&projects, input).unwrap();
+    assert_eq!(preview.metadata.matched_pixels, 1);
+    let overlay = image::load_from_memory(&preview.matches_png)
+        .unwrap()
+        .into_rgba8();
+    // Highlight is always magenta; inactive pixels are shown in grayscale
+    // context, even when their original color was magenta too.
+    assert_eq!(overlay.get_pixel(0, 0).0, [255, 0, 255, 255]);
+    assert_eq!(overlay.get_pixel(1, 0).0, [170, 170, 170, 255]);
+    assert_eq!(
+        image::load_from_memory(&preview.png)
+            .unwrap()
+            .into_rgba8()
+            .into_raw(),
+        [0, 0, 255, 255, 255, 0, 255, 255]
     );
 }

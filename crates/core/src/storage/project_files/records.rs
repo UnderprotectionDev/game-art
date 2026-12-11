@@ -6,9 +6,9 @@ use crate::{
     },
     editing::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
-        ColorVariantRecipe, GridPreview, GridSource, IntegerScaleRecipe, IntegerScaleResult,
-        PALETTE_LOCK_VERSION, PaletteLockRecipe, PaletteLockResult, PaletteRemapRecipe,
-        PaletteRemapResult, PixelGridRecipe, PixelGridResult,
+        ColorVariantInputFacts, ColorVariantRecipe, GridPreview, GridSource, IntegerScaleRecipe,
+        IntegerScaleResult, PALETTE_LOCK_VERSION, PaletteLockRecipe, PaletteLockResult,
+        PaletteRemapRecipe, PaletteRemapResult, PixelGridRecipe, PixelGridResult,
         threshold_lineage::{
             LineageStep, PreparationLineage, grid_recipe_with_version, threshold_ancestor,
             threshold_input_eligible,
@@ -1925,15 +1925,18 @@ pub(crate) fn list_palette_remap_results(
             validate_palette_remap_lineage(folder, &record)?;
             let recipe =
                 PaletteRemapRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-            results.push(PaletteRemapResult {
-                candidate: result_metadata(&record),
-                input_result_id: recipe.input_result_id,
-                palette: recipe.palette,
-            });
+            results.push((
+                record.created_at,
+                path,
+                PaletteRemapResult {
+                    candidate: result_metadata(&record),
+                    input_result_id: recipe.input_result_id,
+                    palette: recipe.palette,
+                },
+            ));
         }
     }
-    results.sort_by(|a, b| a.candidate.record_path.cmp(&b.candidate.record_path));
-    Ok(results)
+    Ok(newest_first(results))
 }
 
 pub(crate) fn read_palette_remap_result(
@@ -3064,14 +3067,12 @@ fn validate_approval_lineage(folder: &Path, record: &GenerationRecord) -> Result
     Ok(())
 }
 
-/// Color variants consume the selected, approved Revision or an eligible
-/// imported/prepared Candidate. The immutable Original Source is not sampled.
-fn color_variant_eligible(record: &GenerationRecord) -> bool {
-    approved_revision(record).is_some()
-        || matches!(record.kind, RecordKind::Import)
-        || record.local.as_ref().is_some_and(|local| {
-            PixelGridRecipe::is_operation(local) || IntegerScaleRecipe::is_operation(local)
-        })
+fn color_variant_input_facts(record: &GenerationRecord) -> ColorVariantInputFacts {
+    ColorVariantInputFacts {
+        approved: approved_revision(record).is_some(),
+        imported: matches!(record.kind, RecordKind::Import),
+        operation: local_operation(record),
+    }
 }
 
 pub(crate) fn color_variant_input(
@@ -3080,7 +3081,7 @@ pub(crate) fn color_variant_input(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(Candidate, DynamicImage), ProjectError> {
     let record = record_by_id(folder, id)?;
-    if !color_variant_eligible(&record) {
+    if !color_variant_input_facts(&record).eligible() {
         return Err(ProjectError::RecordInvalid);
     }
     let image = background_input_image(folder, id, cancellation)?;
@@ -3096,7 +3097,7 @@ pub(crate) fn publish_color_variant(
 ) -> Result<Candidate, ProjectError> {
     let parent = record_by_id(folder, input.result_id)?;
     let recipe = ColorVariantRecipe::from_record(&local).ok_or(ProjectError::RecordInvalid)?;
-    if !color_variant_eligible(&parent)
+    if !color_variant_input_facts(&parent).eligible()
         || result_metadata(&parent) != *input
         || recipe.input_result_id != input.result_id
         || recipe.input_sha256 != input.sha256
@@ -3136,7 +3137,7 @@ fn validate_color_variant_lineage(
     let recipe = ColorVariantRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
     let lineage = lineage_walk(folder, record.result_id, cancellation)?;
     let parent = lineage.get(1).ok_or(ProjectError::RecordInvalid)?;
-    if !color_variant_eligible(parent)
+    if !color_variant_input_facts(parent).eligible()
         || parent.result_id != recipe.input_result_id
         || parent.sha256 != recipe.input_sha256
         || parent.target_size != record.target_size

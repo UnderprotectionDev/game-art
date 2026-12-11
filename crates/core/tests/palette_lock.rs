@@ -557,6 +557,47 @@ fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_c
             .into_raw(),
         expected
     );
+
+    // Exercise a portable v1 fixture with distinct timestamps, including
+    // a legacy record without createdAt. Assign times opposite to UUID
+    // path order so the expected result never depends on random UUIDs.
+    let mut history = vec![result];
+    for _ in 0..2 {
+        history.push(
+            editing::apply_palette_remap(
+                &projects,
+                ApplyPaletteRemapInput {
+                    remap: input,
+                    expected_sha256: preview.sha256.clone(),
+                },
+            )
+            .unwrap(),
+        );
+    }
+    projects.close();
+    history.sort_by(|a, b| a.candidate.record_path.cmp(&b.candidate.record_path));
+    for (entry, created_at) in history.iter().zip([
+        None,
+        Some("2026-12-10T12:00:00Z"),
+        Some("2026-12-11T12:00:00Z"),
+    ]) {
+        let path = folder.join(&entry.candidate.record_path);
+        let mut record: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        match created_at {
+            Some(date) => record["createdAt"] = serde_json::json!(date),
+            None => {
+                record.as_object_mut().unwrap().remove("createdAt");
+            }
+        }
+        fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
+    }
+    projects.open(&folder).unwrap();
+    history.reverse();
+    assert_eq!(
+        editing::list_palette_remap_results(&projects, scope).unwrap(),
+        history
+    );
 }
 
 #[test]

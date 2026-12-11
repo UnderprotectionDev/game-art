@@ -12,7 +12,6 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { Checkbox } from "@gameartcraft/ui/components/checkbox";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
 import { Input } from "@gameartcraft/ui/components/input";
-import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -167,34 +166,78 @@ function PreviewStatus({
 }
 
 type Preview = Extract<ColorVariantPreviewResult, { Ok: unknown }>["Ok"];
-function VariantPreview({ data }: { data: Preview | undefined }) {
+function VariantPreview({
+  data,
+  identity,
+}: {
+  data: Preview | undefined;
+  identity: string;
+}) {
   if (data === undefined) {
     return null;
   }
   return (
     <div className="space-y-2">
       <output>{data.matchedPixels} matching pixels</output>
-      <div className="grid min-w-0 grid-cols-2 gap-2">
-        <figure>
-          <figcaption>Matching pixels · magenta</figcaption>
-          <PreviewWell
-            src={data.matchesPng}
-            alt="Matching color overlay"
-            pixelated
-            showTransparency
-          />
-        </figure>
-        <figure>
-          <figcaption>Variant preview</figcaption>
-          <PreviewWell
-            src={data.png}
-            alt="Color variant preview"
-            pixelated
-            showTransparency
-          />
-        </figure>
+      <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+        <ImageViewer
+          width={data.width}
+          height={data.height}
+          src={data.matchesPng}
+          label="Matching pixels · magenta on grayscale"
+          canvasLabel="Matching color overlay"
+          identity={identity}
+        />
+        <ImageViewer
+          width={data.width}
+          height={data.height}
+          src={data.png}
+          label="Variant preview"
+          canvasLabel="Color variant preview"
+          identity={identity}
+        />
       </div>
     </div>
+  );
+}
+
+function VariantActions({
+  valid,
+  fetching,
+  error,
+  stale,
+  data,
+  identity,
+  pending,
+  onRefresh,
+}: {
+  valid: boolean;
+  fetching: boolean;
+  error: unknown;
+  stale: boolean;
+  data: Preview | undefined;
+  identity: string;
+  pending: boolean;
+  onRefresh: () => void;
+}) {
+  return (
+    <>
+      <PreviewStatus valid={valid} fetching={fetching} error={error} />
+      <VariantPreview data={data} identity={identity} />
+      {valid && (error !== null || stale) && (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={fetching || pending}
+          onClick={onRefresh}
+        >
+          Preview again
+        </Button>
+      )}
+      <Button type="submit" disabled={data === undefined || pending}>
+        {pending ? "Saving color variant…" : "Apply color variant"}
+      </Button>
+    </>
   );
 }
 
@@ -248,8 +291,11 @@ export function ColorVariant(props: Props) {
       retry: false,
     })
   );
+  const stale =
+    apply.error instanceof ORPCError && apply.error.code === "STALE_PREVIEW";
   const ready =
     input !== null &&
+    !stale &&
     preview.isFetchedAfterMount &&
     preview.isSuccess &&
     !preview.isFetching;
@@ -261,9 +307,9 @@ export function ColorVariant(props: Props) {
       <h3 className="font-medium">Create color variant · Local</h3>
       <p className="text-caption">
         Map selected source colors to new RGB colors. All matching visible
-        pixels are highlighted in magenta. The input ({candidate.width} ×{" "}
-        {candidate.height} px), transparency and unselected colors stay
-        unchanged. No AI request.
+        pixels are highlighted in magenta on a grayscale context. The input (
+        {candidate.width} × {candidate.height} px), transparency and unselected
+        colors stay unchanged. No AI request.
       </p>
       <form
         className="space-y-3"
@@ -434,15 +480,19 @@ export function ColorVariant(props: Props) {
             </>
           )}
         </fieldset>
-        <PreviewStatus
+        <VariantActions
           valid={input !== null}
           fetching={preview.isFetching}
           error={preview.isError ? preview.error : null}
+          stale={stale}
+          data={ready ? preview.data : undefined}
+          identity={candidate.resultId}
+          pending={apply.isPending}
+          onRefresh={() => {
+            apply.reset();
+            void preview.refetch();
+          }}
         />
-        <VariantPreview data={ready ? preview.data : undefined} />
-        <Button type="submit" disabled={!ready || apply.isPending}>
-          {apply.isPending ? "Saving color variant…" : "Apply color variant"}
-        </Button>
       </form>
       {apply.isError && (
         <p role="alert">

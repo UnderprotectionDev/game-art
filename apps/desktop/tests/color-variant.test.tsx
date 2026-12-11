@@ -8,7 +8,13 @@ import {
   QueryClientProvider,
   onlineManager,
 } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -16,64 +22,98 @@ import imported from "../../../packages/contracts/tests/fixtures/png-import.json
 import { ColorVariant } from "../src/renderer/features/editor/ui/color-variant";
 
 type Client = ContractRouterClient<typeof contract>["editing"];
+function renderEditor() {
+  onlineManager.setOnline(false);
+  const user = userEvent.setup();
+  const context = {
+    drawImage: vi.fn<() => void>(),
+    clearRect: vi.fn<() => void>(),
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the drawing-surface methods used by the viewer are needed in jsdom.
+    context as unknown as CanvasRenderingContext2D
+  );
+  vi.stubGlobal(
+    "Image",
+    class LoadedImage extends EventTarget {
+      readonly naturalWidth = 2;
+      readonly naturalHeight = 2;
+      private value = "";
+      get src() {
+        return this.value;
+      }
+      set src(value: string) {
+        this.value = value;
+        this.dispatchEvent(new Event("load"));
+      }
+    }
+  );
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    /* no frame delivered */
+  });
+  const previewColorVariant = vi
+    .fn<Client["previewColorVariant"]>()
+    .mockImplementation(
+      async (input) =>
+        await Promise.resolve({
+          width: 2,
+          height: 2,
+          sha256:
+            input.mappings[0]?.target[2] === 128
+              ? "a".repeat(64)
+              : "b".repeat(64),
+          matchedPixels: input.mask ? 1 : 2,
+          png: imported.preview.dataUrl,
+          matchesPng: imported.preview.dataUrl,
+        })
+    );
+  const candidate = {
+    ...imported.candidate,
+    resultId: "44444444-4444-4444-8444-444444444444",
+  };
+  const listColorVariants = vi
+    .fn<Client["listColorVariants"]>()
+    .mockResolvedValue([]);
+  const applyColorVariant = vi
+    .fn<Client["applyColorVariant"]>()
+    .mockImplementation(async () => {
+      listColorVariants.mockResolvedValue([candidate]);
+      return await Promise.resolve(candidate);
+    });
+  const editing = createTanstackQueryUtils({
+    previewColorVariant,
+    applyColorVariant,
+    listColorVariants,
+    colorVariantPreview: vi
+      .fn<Client["colorVariantPreview"]>()
+      .mockResolvedValue(imported.preview.dataUrl),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ColorVariant
+        editing={editing}
+        projectId={imported.input.projectId}
+        candidate={imported.candidate}
+        renderApproval={() => (
+          <button type="button">Approve separate Asset</button>
+        )}
+      />
+    </QueryClientProvider>
+  );
+  return { user, previewColorVariant, applyColorVariant };
+}
+
 describe("Color variant", () => {
   afterEach(() => {
     cleanup();
     onlineManager.setOnline(true);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("previews revised matches locally, hides seed until selected, and applies only the reviewed hash", async () => {
-    onlineManager.setOnline(false);
-    const user = userEvent.setup();
-    const previewColorVariant = vi
-      .fn<Client["previewColorVariant"]>()
-      .mockImplementation(
-        async (input) =>
-          await Promise.resolve({
-            width: 2,
-            height: 2,
-            sha256:
-              input.mappings[0]?.target[2] === 128
-                ? "a".repeat(64)
-                : "b".repeat(64),
-            matchedPixels: input.mask ? 1 : 2,
-            png: imported.preview.dataUrl,
-            matchesPng: imported.preview.dataUrl,
-          })
-      );
-    const candidate = {
-      ...imported.candidate,
-      resultId: "44444444-4444-4444-8444-444444444444",
-    };
-    const listColorVariants = vi
-      .fn<Client["listColorVariants"]>()
-      .mockResolvedValue([]);
-    const applyColorVariant = vi
-      .fn<Client["applyColorVariant"]>()
-      .mockImplementation(async () => {
-        listColorVariants.mockResolvedValue([candidate]);
-        return await Promise.resolve(candidate);
-      });
-    const editing = createTanstackQueryUtils({
-      previewColorVariant,
-      applyColorVariant,
-      listColorVariants,
-      colorVariantPreview: vi
-        .fn<Client["colorVariantPreview"]>()
-        .mockResolvedValue(imported.preview.dataUrl),
-    });
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ColorVariant
-          editing={editing}
-          projectId={imported.input.projectId}
-          candidate={imported.candidate}
-          renderApproval={() => (
-            <button type="button">Approve separate Asset</button>
-          )}
-        />
-      </QueryClientProvider>
-    );
+    const { user, applyColorVariant } = renderEditor();
     expect(screen.queryByLabelText("Local Seed")).toBeNull();
     await user.type(screen.getByLabelText("Source color 1"), "#800000");
     await user.type(screen.getByLabelText("Target color 1"), "#000080");
@@ -124,5 +164,62 @@ describe("Color variant", () => {
         material: { materialId: "material", seed: "18446744073709551615" },
       },
     });
+  });
+
+  it("uses the zoomable viewers and refuses a stale preview until reviewed again", async () => {
+    const { user, previewColorVariant, applyColorVariant } = renderEditor();
+    await user.type(screen.getByLabelText("Source color 1"), "#800000");
+    await user.type(screen.getByLabelText("Target color 1"), "#000080");
+    await screen.findByText("2 matching pixels");
+    const selectionViewer = await screen.findByRole("group", {
+      name: "Matching pixels · magenta on grayscale",
+    });
+    await user.click(
+      within(selectionViewer).getByRole("button", { name: "1:1" })
+    );
+    expect(
+      within(selectionViewer)
+        .getByRole("button", { name: "1:1" })
+        .getAttribute("aria-pressed")
+    ).toBe("true");
+    const resultViewer = await screen.findByRole("group", {
+      name: "Variant preview",
+    });
+    expect(
+      within(resultViewer).getByRole("button", { name: "8×" })
+    ).toBeDefined();
+
+    const apply = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Apply color variant",
+    });
+    applyColorVariant.mockRejectedValueOnce(new ORPCError("STALE_PREVIEW"));
+    apply.focus();
+    await user.keyboard("{Enter}");
+    const retryPreview = await screen.findByRole("button", {
+      name: "Preview again",
+    });
+    expect(apply.disabled).toBeTruthy();
+    expect(screen.queryByText("2 matching pixels")).toBeNull();
+    previewColorVariant.mockResolvedValueOnce({
+      width: 2,
+      height: 2,
+      sha256: "c".repeat(64),
+      matchedPixels: 2,
+      png: imported.preview.dataUrl,
+      matchesPng: imported.preview.dataUrl,
+    });
+    retryPreview.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByText("2 matching pixels");
+    await waitFor(() => {
+      expect(apply.disabled).toBeFalsy();
+    });
+
+    apply.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("button", { name: "Approve separate Asset" });
+    expect(applyColorVariant.mock.lastCall?.[0].expectedSha256).toBe(
+      "c".repeat(64)
+    );
   });
 });

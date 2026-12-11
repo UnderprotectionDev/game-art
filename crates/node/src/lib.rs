@@ -1113,3 +1113,114 @@ pub fn apply_alpha_threshold(input: String) -> Result<AsyncTask<ApplyAlphaThresh
         .map_err(|_| Error::from_reason("Invalid alpha threshold input"))?;
     Ok(AsyncTask::new(ApplyAlphaThreshold(input)))
 }
+
+use gameartcraft_core::editing::{
+    ApplyPaletteRemapInput, PaletteRemapError, PaletteRemapInput, PaletteRemapPreview,
+    PaletteRemapResult,
+};
+
+#[napi(object)]
+pub struct NativePaletteRemapPreview {
+    pub metadata: String,
+    pub before_png: Option<napi::bindgen_prelude::Buffer>,
+    pub after_png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PreviewPaletteRemap(PaletteRemapInput);
+impl Task for PreviewPaletteRemap {
+    type Output = std::result::Result<PaletteRemapPreview, PaletteRemapError>;
+    type JsValue = NativePaletteRemapPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_palette_remap(projects, self.0))?
+                .and_then(editing::PaletteRemapOperation::preview),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (metadata, before_png, after_png) = match output {
+            Ok(preview) => (
+                Ok(serde_json::json!({"sha256": preview.sha256})),
+                Some(preview.before_png.into()),
+                Some(preview.after_png.into()),
+            ),
+            Err(error) => (Err(error), None, None),
+        };
+        Ok(NativePaletteRemapPreview {
+            metadata: serde_json::to_string(&metadata)
+                .map_err(|_| Error::from_reason("Palette remap preview encoding failed"))?,
+            before_png,
+            after_png,
+        })
+    }
+}
+#[napi]
+pub fn preview_palette_remap(input: String) -> Result<AsyncTask<PreviewPaletteRemap>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid palette remap preview input"))?;
+    Ok(AsyncTask::new(PreviewPaletteRemap(input)))
+}
+
+pub struct ApplyPaletteRemap(ApplyPaletteRemapInput);
+impl Task for ApplyPaletteRemap {
+    type Output = std::result::Result<PaletteRemapResult, PaletteRemapError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_palette_remap(projects, self.0.remap))?
+                .and_then(|operation| operation.apply(&self.0.expected_sha256)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Palette remap result encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_palette_remap(input: String) -> Result<AsyncTask<ApplyPaletteRemap>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid palette remap input"))?;
+    Ok(AsyncTask::new(ApplyPaletteRemap(input)))
+}
+
+pub struct ListPaletteRemapResults(ProjectAssetsInput);
+impl Task for ListPaletteRemapResults {
+    type Output = std::result::Result<Vec<PaletteRemapResult>, PaletteRemapError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| editing::list_palette_remap_results(projects, self.0))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Palette remap list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_palette_remap_results(input: String) -> Result<AsyncTask<ListPaletteRemapResults>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid palette remap list input"))?;
+    Ok(AsyncTask::new(ListPaletteRemapResults(input)))
+}
+
+pub struct ReadPaletteRemapPreview(ImportedSourceInput);
+impl Task for ReadPaletteRemapPreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(with_projects(|projects| {
+            editing::prepare_saved_palette_remap_preview(projects, self.0)
+        })?
+        .and_then(editing::SavedPaletteRemapPreview::run)
+        .ok())
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn palette_remap_preview(input: String) -> Result<AsyncTask<ReadPaletteRemapPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid saved palette remap preview input"))?;
+    Ok(AsyncTask::new(ReadPaletteRemapPreview(input)))
+}

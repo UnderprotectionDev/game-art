@@ -10,6 +10,10 @@ import {
   codexDiagnosisSchema,
   approvalResultSchema,
   paletteLockResultSchema,
+  paletteRemapResultSchema,
+  paletteRemapListResultSchema,
+  paletteRemapPreviewResultSchema,
+  paletteRemapPreviewMetadataResultSchema,
   pixelGridInspectionResultSchema,
   gridPreviewMetadataResultSchema,
   gridPreviewResultSchema,
@@ -39,6 +43,8 @@ import type {
   StartJob,
   ApprovalInput,
   ApplyPaletteLockInput,
+  PaletteRemapInput,
+  ApplyPaletteRemapInput,
   ApplyPixelGridInput,
   ApplyIntegerScaleInput,
   SavePaletteInput,
@@ -135,6 +141,10 @@ export const loadCore = (directory: string, logs: string) => {
 
       "listPaletteLockResults",
       "paletteLockPreview",
+      "previewPaletteRemap",
+      "applyPaletteRemap",
+      "listPaletteRemapResults",
+      "paletteRemapPreview",
       "savePalette",
       "saveStyleProfile",
       "getStyleProfile",
@@ -195,6 +205,10 @@ export const loadCore = (directory: string, logs: string) => {
 
     listPaletteLockResults,
     paletteLockPreview,
+    previewPaletteRemap,
+    applyPaletteRemap,
+    listPaletteRemapResults,
+    paletteRemapPreview,
     savePalette,
     saveStyleProfile,
     getStyleProfile,
@@ -306,6 +320,38 @@ export const loadCore = (directory: string, logs: string) => {
     },
     async pixelGridPreview(input: ImportedSourceInput) {
       return pngDataUrl(await pixelGridPreview(JSON.stringify(input)));
+    },
+    async previewPaletteRemap(input: PaletteRemapInput) {
+      const result: unknown = await previewPaletteRemap(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native palette remap preview");
+      }
+      const metadata = paletteRemapPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return paletteRemapPreviewResultSchema.parse({
+        Ok: {
+          ...metadata.Ok,
+          beforePng: pngDataUrl(Reflect.get(result, "beforePng")),
+          afterPng: pngDataUrl(Reflect.get(result, "afterPng")),
+        },
+      });
+    },
+    async applyPaletteRemap(input: ApplyPaletteRemapInput) {
+      return paletteRemapResultSchema.parse(
+        decode(await applyPaletteRemap(JSON.stringify(input)))
+      );
+    },
+    async listPaletteRemapResults(input: ProjectAssetsInput) {
+      return paletteRemapListResultSchema.parse(
+        decode(await listPaletteRemapResults(JSON.stringify(input)))
+      );
+    },
+    async paletteRemapPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await paletteRemapPreview(JSON.stringify(input)));
     },
     async applyPaletteLock(input: ApplyPaletteLockInput) {
       return paletteLockResultSchema.parse(

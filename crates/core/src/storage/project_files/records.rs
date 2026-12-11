@@ -7,7 +7,8 @@ use crate::{
     editing::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe, GridPreview,
         GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
-        PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
+        PaletteLockRecipe, PaletteLockResult, PaletteRemapRecipe, PaletteRemapResult,
+        PixelGridRecipe, PixelGridResult,
         threshold_lineage::{
             LineageStep, PreparationLineage, grid_recipe_with_version, threshold_ancestor,
             threshold_input_eligible,
@@ -354,6 +355,18 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
                 && (recipe.palette.is_some() || record.source_sha256 == record.sha256)
         })
     });
+    let palette_remap_valid = record.local.as_ref().is_none_or(|local| {
+        if !PaletteRemapRecipe::is_operation(local) {
+            return true;
+        }
+        PaletteRemapRecipe::from_record(local).is_some_and(|recipe| {
+            record.lineage == [recipe.input_result_id]
+                && recipe.input_result_id != record.result_id
+                && record.asset_id.is_none()
+                && record.source_path != record.image_path
+                && record.has_alpha
+        })
+    });
     let background_valid = record.local.as_ref().is_none_or(|local| {
         if !BackgroundRecipe::is_operation(local) {
             return true;
@@ -421,6 +434,7 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
         || !valid_kind
         || !grid_valid
         || !palette_lock_valid
+        || !palette_remap_valid
         || record.result_id.is_nil()
         || record.source_id.is_nil()
         || record.asset_id.is_some() != record.revision_id.is_some()
@@ -450,6 +464,29 @@ fn validate_palette_lock_lineage(
         return Ok(());
     };
     let recipe = PaletteLockRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    validate_palette_input_lineage(folder, record, recipe.input_result_id)
+}
+
+fn validate_palette_remap_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| PaletteRemapRecipe::is_operation(local))
+    else {
+        return Ok(());
+    };
+    let recipe = PaletteRemapRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    validate_palette_input_lineage(folder, record, recipe.input_result_id)
+}
+
+fn validate_palette_input_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+    input_result_id: Uuid,
+) -> Result<(), ProjectError> {
     // Confirm the lineage points to the actual imported Source record, not
     // just a UUID copied into two fields of the local recipe.
     let input_path = project_file(
@@ -458,7 +495,7 @@ fn validate_palette_lock_lineage(
     )?;
     let input = read_record_metadata(folder, &input_path)?;
     if !matches!(input.kind, RecordKind::Import)
-        || input.result_id != recipe.input_result_id
+        || input.result_id != input_result_id
         || input.source_id != record.source_id
         || input.image_path != record.source_path
         || input.source_path != input.image_path
@@ -482,6 +519,7 @@ fn read_record_cancellable(
     let record = read_record_metadata(folder, path)?;
     validate_background_lineage(folder, &record, cancellation)?;
     validate_palette_lock_lineage(folder, &record)?;
+    validate_palette_remap_lineage(folder, &record)?;
     validate_grid_lineage(folder, &record, cancellation)?;
     validate_scale_lineage(folder, &record, cancellation)?;
     validate_approval_lineage(folder, &record)?;
@@ -515,6 +553,13 @@ fn read_record_cancellable(
                 .and_then(PixelGridRecipe::from_record)
                 .and_then(|recipe| recipe.palette)
         });
+    let palette = palette.or_else(|| {
+        record
+            .local
+            .as_ref()
+            .and_then(PaletteRemapRecipe::from_record)
+            .map(|recipe| recipe.palette)
+    });
     read_png(
         folder,
         &record.image_path,
@@ -1846,6 +1891,58 @@ pub(crate) fn read_palette_lock_result(
     let image = DynamicImage::from_decoder(verified_candidate_decoder(candidate, &bytes)?)
         .map_err(record_error)?;
     Ok((result, image))
+}
+
+pub(crate) fn list_palette_remap_results(
+    folder: &Path,
+) -> Result<Vec<PaletteRemapResult>, ProjectError> {
+    let mut results = Vec::new();
+    for (path, kind) in record_entries(folder)? {
+        if !kind.is_file() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let record = read_record_metadata(folder, &path)?;
+        if let Some(local) = record
+            .local
+            .as_ref()
+            .filter(|local| PaletteRemapRecipe::is_operation(local))
+        {
+            validate_palette_remap_lineage(folder, &record)?;
+            let recipe =
+                PaletteRemapRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+            results.push(PaletteRemapResult {
+                candidate: result_metadata(&record),
+                input_result_id: recipe.input_result_id,
+                palette: recipe.palette,
+            });
+        }
+    }
+    results.sort_by(|a, b| a.candidate.record_path.cmp(&b.candidate.record_path));
+    Ok(results)
+}
+
+pub(crate) fn read_palette_remap_result(
+    folder: &Path,
+    result_id: Uuid,
+) -> Result<(PaletteRemapResult, DynamicImage), ProjectError> {
+    let record = local_record_by_id(folder, result_id, PaletteRemapRecipe::is_operation)?;
+    validate_palette_remap_lineage(folder, &record)?;
+    let recipe =
+        PaletteRemapRecipe::from_record(record.local.as_ref().ok_or(ProjectError::RecordInvalid)?)
+            .ok_or(ProjectError::RecordInvalid)?;
+    let candidate = result_metadata(&record);
+    let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
+        .map_err(record_error)?;
+    Ok((
+        PaletteRemapResult {
+            candidate,
+            input_result_id: recipe.input_result_id,
+            palette: recipe.palette,
+        },
+        image,
+    ))
 }
 
 fn approved_candidate_result_id(record: &GenerationRecord) -> Option<Uuid> {

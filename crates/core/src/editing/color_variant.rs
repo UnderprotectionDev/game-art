@@ -43,20 +43,6 @@ impl ColorMask {
     fn contains(self, x: u32, y: u32) -> bool {
         x >= self.x && y >= self.y && x - self.x < self.width && y - self.y < self.height
     }
-    fn identity(self, width: u32, height: u32) -> (Uuid, String) {
-        // Canonical rectangular mask descriptor: domain followed by big-endian
-        // input dimensions and rectangle coordinates. No external file pointer.
-        let mut bytes = b"color-mask-v1\0".to_vec();
-        for value in [width, height, self.x, self.y, self.width, self.height] {
-            bytes.extend(value.to_be_bytes());
-        }
-        let digest = Sha256::digest(&bytes);
-        let mut id = [0; 16];
-        id.copy_from_slice(&digest[..16]);
-        id[6] = (id[6] & 0x0f) | 0x80;
-        id[8] = (id[8] & 0x3f) | 0x80;
-        (Uuid::from_bytes(id), project_files::png_hash(&bytes))
-    }
 }
 
 fn parse_seed(seed: &str) -> Option<u64> {
@@ -185,17 +171,39 @@ impl ColorVariantRecipe {
             return None;
         }
         let recipe: Self = serde_json::from_value(serde_json::json!(record.parameters)).ok()?;
+        if !recipe.valid(record.local_seed.as_deref()) {
+            return None;
+        }
         let (id, hash) = recipe.selection_identity();
-        (recipe.valid(record.local_seed.as_deref())
-            && record.selection_id == id
-            && record.selection_sha256 == hash)
-            .then_some(recipe)
+        (record.selection_id == id && record.selection_sha256 == hash).then_some(recipe)
     }
     fn selection_identity(&self) -> (Option<Uuid>, Option<String>) {
-        self.mask.map_or((None, None), |mask| {
-            let (id, sha) = mask.identity(self.width, self.height);
-            (Some(id), Some(sha))
-        })
+        // The selection is both a set of source RGBs and an optional
+        // rectangular mask. Canonical sorted RGBs and dimensioned mask
+        // descriptor are portable, and changing a target or seed cannot
+        // alter this identity. No external mask-file pointer is needed.
+        let mut bytes = b"color-selection-v1\0".to_vec();
+        for value in [self.width, self.height] {
+            bytes.extend(value.to_be_bytes());
+        }
+        bytes.push(u8::from(self.mask.is_some()));
+        if let Some(mask) = self.mask {
+            for value in [mask.x, mask.y, mask.width, mask.height] {
+                bytes.extend(value.to_be_bytes());
+            }
+        }
+        for mapping in &self.mappings {
+            bytes.extend(mapping.source);
+        }
+        let digest = Sha256::digest(&bytes);
+        let mut id = [0; 16];
+        id.copy_from_slice(&digest[..16]);
+        id[6] = (id[6] & 0x0f) | 0x80;
+        id[8] = (id[8] & 0x3f) | 0x80;
+        (
+            Some(Uuid::from_bytes(id)),
+            Some(project_files::png_hash(&bytes)),
+        )
     }
     fn to_record(&self, seed: Option<String>) -> project_files::LocalGeneration {
         let (selection_id, selection_sha256) = self.selection_identity();

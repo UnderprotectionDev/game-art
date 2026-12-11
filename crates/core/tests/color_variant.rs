@@ -99,6 +99,11 @@ fn a_potion_variant_previews_every_match_then_approves_a_masked_separate_asset()
     assert_eq!(record["lineage"], json!([red.revision.result_id]));
     assert_eq!(record["generation"], json!(null));
     assert_eq!(record["local"]["localSeed"], json!(null));
+    assert!(record["local"]["selectionId"].is_string());
+    assert_eq!(
+        record["local"]["selectionSha256"].as_str().unwrap().len(),
+        64
+    );
     let blue = approve(&saved);
     assert_ne!(red.asset_id, blue.asset_id);
     assert_eq!(
@@ -229,8 +234,20 @@ fn material_seed_contract_and_deterministic_masked_rgba() {
         ]
     );
     assert_eq!(
-        editing::apply_color_variant(&projects, different, &preview.metadata.sha256),
+        editing::apply_color_variant(&projects, different.clone(), &preview.metadata.sha256),
         Err(editing::ColorVariantError::StalePreview)
+    );
+    let third =
+        editing::apply_color_variant(&projects, different, &preview2.metadata.sha256).unwrap();
+    assert_ne!(third.result_id, first.result_id);
+    assert_ne!(third.sha256, first.sha256);
+    let c = record(&third);
+    assert_eq!(c["local"]["localSeed"], "0");
+    assert_eq!(c["local"]["selectionId"], a["local"]["selectionId"]);
+    assert_eq!(c["local"]["selectionSha256"], a["local"]["selectionSha256"]);
+    assert_eq!(
+        c["local"]["parameters"]["mask"],
+        a["local"]["parameters"]["mask"]
     );
     let saved = editing::prepare_color_variant_read(
         &projects,
@@ -319,4 +336,24 @@ fn sixteen_bit_variant_preserves_unselected_samples_and_rejects_invalid_masks() 
         Err(editing::ColorVariantError::InvalidSelection)
     ));
     assert_eq!(fs::read_dir(folder.join("assets")).unwrap().count(), 2);
+    let unmasked = ColorVariantInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        mappings: vec![editing::ColorMapping {
+            source: [128, 0, 0],
+            target: [0, 0, 255],
+        }],
+        mask: None,
+        material: None,
+    };
+    let preview = editing::preview_color_variant(&projects, unmasked.clone()).unwrap();
+    let saved =
+        editing::apply_color_variant(&projects, unmasked, &preview.metadata.sha256).unwrap();
+    let record: serde_json::Value =
+        serde_json::from_slice(&fs::read(folder.join(saved.record_path)).unwrap()).unwrap();
+    assert!(record["local"]["selectionId"].is_string());
+    assert_eq!(
+        record["local"]["selectionSha256"].as_str().unwrap().len(),
+        64
+    );
 }

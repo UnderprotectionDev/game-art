@@ -53,6 +53,8 @@
         "@tanstack/react-table": "9.3.1",
         "@tanstack/react-virtual": "3.14.31",
         "@tanstack/store": "0.11.3",
+        "@ui-sdk/core": "0.1.0-beta.25",
+        "@ui-sdk/react": "0.1.0-beta.25",
         "@xyflow/react": "13.0.3",
         "electron-updater": "6.8.11",
         "lucide-react": "1.87.0",
@@ -1150,6 +1152,10 @@
     "@types/validate-npm-package-name": ["@types/validate-npm-package-name@4.0.2", "", {}, "sha512-lrpDziQipxCEeK5kWxvljWYhUvOiB2A9izZd9B2AFarYAkqZshb4lPbRs7zKEic6eGtH8V/2qJW+dPp9OtF6bw=="],
 
     "@typescript-eslint/types": ["@typescript-eslint/types@8.74.0", "", {}, "sha512-MpnMrJCVNpP1iVL8NiHkQZgQqIMBH5ewDGUPBh1pqQXwFtMFjsl1M03QcYPXmv6stCKEiF0PN7CGbU1ZbXFzEA=="],
+
+    "@ui-sdk/core": ["@ui-sdk/core@0.1.0-beta.25", "", {}, "sha512-hKF2mFYdD+nzW8j6M38wXeLPWz/EP1D3DsoXN0XEjnRxTXNgTJvoAiL+MOl7xoqMPqMGQAeKx2shNeRB0xh7yg=="],
+
+    "@ui-sdk/react": ["@ui-sdk/react@0.1.0-beta.25", "", { "peerDependencies": { "@types/react": ">=19.2.10", "@ui-sdk/core": "^0.1.0-beta.25", "react": ">=19", "react-dom": ">=19" }, "optionalPeers": ["@types/react"] }, "sha512-v6gJ/VvMJRU0ZjKA6NJ5tqICrembZ4WC8VMY+Yzc+SbnWAZvM3WqKs8v1Q9/UqnWdTaGE4Gfdm8OcgPdfJS+cw=="],
 
     "@ungap/structured-clone": ["@ungap/structured-clone@1.4.0", "", {}, "sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ=="],
 

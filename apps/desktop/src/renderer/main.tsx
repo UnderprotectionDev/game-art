@@ -42,6 +42,7 @@ import {
   chooseExportPng,
 } from "./ipc/system";
 
+import "@ui-sdk/core/layer.css";
 import "@gameartcraft/ui/styles.css";
 
 const queryClient = new QueryClient();

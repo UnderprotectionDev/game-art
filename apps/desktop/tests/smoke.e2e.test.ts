@@ -80,6 +80,20 @@ test("compiled Electron round trip and worker recovery", async () => {
     }
     await expect(page.getByText("Application: 0.1.0")).toBeVisible();
     await expect(page.getByText("Core: 0.1.0")).toBeVisible();
+    const firstLayer = await page.evaluate(() => {
+      const rule = [...document.styleSheets]
+        .flatMap((sheet) => [...sheet.cssRules])
+        .find(
+          (entry) =>
+            entry instanceof CSSLayerStatementRule ||
+            entry instanceof CSSLayerBlockRule
+        );
+      if (rule instanceof CSSLayerStatementRule) {
+        return rule.nameList[0];
+      }
+      return rule instanceof CSSLayerBlockRule ? rule.name : null;
+    });
+    expect(firstLayer).toBe("ui-sdk");
     const art = test.info().outputPath("art");
     mkdirSync(art, { recursive: true });
     writeFileSync(resolve(art, "existing.png"), "preserve me");
@@ -139,7 +153,13 @@ test("compiled Electron round trip and worker recovery", async () => {
       "preserve me"
     );
 
+    const libraryPanel = page
+      .locator('[data-slot="tabs-content"]')
+      .filter({ has: page.locator("#library-heading") });
+    await expect(libraryPanel).toBeVisible();
     await page.getByRole("tab", { name: "AI Connection", exact: true }).click();
+    await expect(libraryPanel).toHaveCount(1);
+    await expect(libraryPanel).toBeHidden();
     await expect(
       page.getByText("No ChatGPT session.", { exact: false })
     ).toBeVisible();

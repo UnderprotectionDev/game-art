@@ -33,11 +33,13 @@ import {
   codexLoginStatusSchema,
   jobResultSchema,
   importResultSchema,
+  importMetadataResultSchema,
   exportDimensionsResultSchema,
   importedCandidatesResultSchema,
   jobListResultSchema,
   usageLimitResultSchema,
   projectResultSchema,
+  folderInspectionResultSchema,
   projectCloseResultSchema,
   currentProjectResultSchema,
 } from "@gameartcraft/contracts";
@@ -60,6 +62,7 @@ import type {
   ProjectAssetsInput,
   ImportedSourceInput,
   InspectPngResult,
+  ImportInspectionResult,
   CandidatePreviewInput,
   ReferencePreviewInput,
   CancelJobInput,
@@ -126,6 +129,7 @@ export const loadCore = (directory: string, logs: string) => {
       "retryGenerationSlot",
       "listGenerationJobs",
       "importPng",
+      "inspectImportPng",
       "approveCandidate",
       "inspectExportPng",
       "applyPaletteLock",
@@ -162,6 +166,7 @@ export const loadCore = (directory: string, logs: string) => {
       "listImports",
       "importedSourcePreview",
       "createProject",
+      "inspectProjectFolder",
       "currentProject",
       "openProject",
       "closeProject",
@@ -194,6 +199,7 @@ export const loadCore = (directory: string, logs: string) => {
     codexLoginStatus,
     cancelCodexLogin,
     importPng,
+    inspectImportPng,
     approveCandidate,
     inspectExportPng,
     applyPaletteLock,
@@ -230,6 +236,7 @@ export const loadCore = (directory: string, logs: string) => {
     listImports,
     importedSourcePreview,
     createProject,
+    inspectProjectFolder,
     currentProject,
     openProject,
     closeProject,
@@ -459,9 +466,41 @@ export const loadCore = (directory: string, logs: string) => {
         decode(await approveCandidate(JSON.stringify(input)))
       );
     },
-    async importPng(input: ProjectAssetsInput, file: string) {
+    async inspectImport(
+      input: ProjectAssetsInput,
+      file: string,
+      selectionId: string
+    ): Promise<ImportInspectionResult> {
+      const output = await inspectImportPng(JSON.stringify(input), file);
+      if (
+        typeof output !== "object" ||
+        output === null ||
+        !("result" in output)
+      ) {
+        throw new TypeError("Invalid import inspection result");
+      }
+      const result = importMetadataResultSchema.parse(decode(output.result));
+      if ("Err" in result) {
+        return result;
+      }
+      const preview = pngDataUrl("png" in output ? output.png : null);
+      if (preview === null) {
+        throw new TypeError("Missing import preview");
+      }
+      return { Ok: { ...result.Ok, preview, file, selectionId } };
+    },
+    async inspectFolder(folder: string) {
+      return folderInspectionResultSchema.parse(
+        decode(await inspectProjectFolder(folder))
+      );
+    },
+    async importPng(
+      input: ProjectAssetsInput,
+      file: string,
+      expectedHash: string
+    ) {
       return importResultSchema.parse(
-        decode(await importPng(JSON.stringify(input), file))
+        decode(await importPng(JSON.stringify(input), file, expectedHash))
       );
     },
     async listImports(input: ProjectAssetsInput) {

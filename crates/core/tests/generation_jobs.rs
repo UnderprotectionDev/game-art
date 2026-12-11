@@ -18,6 +18,10 @@ use std::{
 };
 use uuid::Uuid;
 
+// This bounds a failed test, not the latency of a Generation Job. Multiple
+// durable SQLite and PNG writes can take longer on busy CI filesystems.
+const JOB_COMPLETION_TIMEOUT: Duration = Duration::from_secs(30);
+
 struct Provider(AtomicUsize);
 impl GenerationProvider for Provider {
     fn generate(
@@ -78,7 +82,7 @@ fn one_request_creates_one_persistent_job_with_independent_slots() {
     );
     assert_eq!(first.id, duplicate.id);
     assert_eq!(first.slots.len(), 4);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let saved = jobs.list(&projects).unwrap();
         assert_eq!(saved.len(), 1);
@@ -248,7 +252,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
     );
     assert_eq!(retry_provider.0.load(Ordering::SeqCst), 0);
     resume.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let saved = jobs.list(&projects).unwrap();
         let slot = &saved[0].slots[0];
@@ -489,7 +493,7 @@ fn successful_terminal_does_not_rescue_missing_or_invalid_png_and_unknown_stays_
             provider.clone(),
         )
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let saved = jobs.list(&projects).unwrap();
         let current = &saved[0];
@@ -539,6 +543,7 @@ fn successful_terminal_does_not_rescue_missing_or_invalid_png_and_unknown_stays_
         attempt_id: slot.attempts[0].id,
     };
     jobs.retry(&projects, retry, provider.clone()).unwrap();
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let after = jobs.list(&projects).unwrap().remove(0);
         if after.slots[3].attempts.len() == 2 && after.slots[3].status() == SlotStatus::Failed {
@@ -732,7 +737,7 @@ fn retries_only_the_explicit_failed_slot_in_the_same_job() {
             provider.clone(),
         )
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     let before = loop {
         let current = jobs.list(&projects).unwrap().remove(0);
         if current.slots[3].status() == SlotStatus::Failed {
@@ -765,6 +770,7 @@ fn retries_only_the_explicit_failed_slot_in_the_same_job() {
     jobs.retry(&projects, retry, provider.clone()).unwrap();
     // A duplicate command can arrive before or after the new attempt starts.
     let _ = jobs.retry(&projects, retry, provider.clone());
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let current = jobs.list(&projects).unwrap().remove(0);
         if current.slots[3].attempts.len() == 2
@@ -938,7 +944,7 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
         .unwrap();
     assert_eq!(retry_provider.0.load(Ordering::SeqCst), 0);
     resume.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let saved = jobs.list(&projects).unwrap();
         if saved
@@ -1211,7 +1217,7 @@ fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
                 provider.clone(),
             )
             .unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
         let saved = loop {
             let job = jobs
                 .list(&projects)
@@ -1388,7 +1394,7 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
         provider.clone(),
     )
     .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     let job = loop {
         let mut list = jobs.list(&projects).unwrap();
         if list[0].view().succeeded_count == 4 {
@@ -1584,7 +1590,7 @@ fn verified_referenced_candidate_can_be_approved_as_correction_after_incomplete_
     .unwrap();
     ready.recv_timeout(Duration::from_secs(5)).unwrap();
     resume.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     let saved = loop {
         let saved = jobs.list(&projects).unwrap();
         if saved[0].slots[0].status() == SlotStatus::CandidateTurnIncomplete {

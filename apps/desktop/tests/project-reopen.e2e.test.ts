@@ -1,5 +1,6 @@
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -54,30 +55,25 @@ test("close and reopen a populated project from a moved folder", async () => {
   cpSync(fixture, folder, { recursive: true });
   try {
     const page = await desktopApp.firstWindow();
-    const choose = page.getByRole("button", { name: "Choose folder" });
     const open = page.getByRole("button", { name: "Open Project" });
     await desktopApp.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
-    await expect(choose).toBeVisible();
-    await choose.focus();
-    await choose.press("Enter");
-    await expect(page.getByText(folder, { exact: true })).toBeVisible();
-    // Open does not require a new project name.
-    await expect(
-      page.getByRole("button", { name: "Create Project" })
-    ).toBeDisabled();
+    // Existing projects open directly without entering the creation form.
     await expect(open).toBeEnabled();
     await open.focus();
     await open.press("Enter");
-    await expect(page.getByText("Project open")).toBeVisible();
-    await expect(page.getByText("2 saved results recovered")).toBeVisible();
-    await expect(page.getByText("Ormancı Platformer")).toBeVisible();
-    const close = page.getByRole("button", { name: "Close Project" });
-    await close.focus();
-    await close.press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
+    await expect(
+      page.getByText("Ormancı Platformer", { exact: true })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await expect(open).toBeEnabled();
 
     const moved = test.info().outputPath("moved-art");
@@ -90,12 +86,31 @@ test("close and reopen a populated project from a moved folder", async () => {
     await expect(open).toBeEnabled();
     await open.focus();
     await open.press("Enter");
-    await expect(page.getByText("2 saved results recovered")).toBeVisible();
+    await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
     await expect(
       page.getByText(realpathSync(moved), { exact: true })
     ).toBeVisible();
     await page.reload();
-    await expect(page.getByText("2 saved results recovered")).toBeVisible();
+    await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
+
+    // The system action reveals the core-owned current folder, never a path
+    // supplied by the renderer. Mock Finder to keep this run non-activating.
+    const revealMarker = test.info().outputPath("revealed-folder.txt");
+    await desktopApp.evaluate(({ shell }, markerPath) => {
+      shell.openPath = async (currentFolder) => {
+        const fs = process.getBuiltinModule("node:fs");
+        if (fs === undefined) {
+          throw new Error("Missing filesystem module");
+        }
+        fs.writeFileSync(markerPath, currentFolder);
+        return await Promise.resolve("");
+      };
+    }, revealMarker);
+    await page
+      .getByRole("button", { name: "Show project in Finder" })
+      .press("Enter");
+    await expect.poll(() => existsSync(revealMarker)).toBe(true);
+    expect(readFileSync(revealMarker, "utf-8")).toBe(realpathSync(moved));
 
     for (const path of [
       "gameartcraft.json",

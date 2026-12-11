@@ -824,7 +824,7 @@ pub(crate) fn imported_source_preview(
     encode_preview(image)
 }
 
-pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, ImportError> {
+fn read_import_png(path: &Path) -> Result<Vec<u8>, ImportError> {
     if !fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
         return Err(ImportError::FileUnreadable);
     }
@@ -835,6 +835,38 @@ pub(crate) fn import_png(folder: &Path, path: &Path) -> Result<Candidate, Import
             ImportError::FileUnreadable
         }
     })?;
+    Ok(bytes)
+}
+
+pub(crate) fn inspect_import_png(
+    path: &Path,
+) -> Result<crate::assets::ImportInspection, ImportError> {
+    let bytes = read_import_png(path)?;
+    let decoder = bounded_png_decoder(&bytes).map_err(|_| ImportError::InvalidPng)?;
+    let (width, height) = decoder.dimensions();
+    let image = DynamicImage::from_decoder(decoder).map_err(|_| ImportError::InvalidPng)?;
+    let preview = encode_preview(image).map_err(|_| ImportError::InvalidPng)?;
+    Ok(crate::assets::ImportInspection {
+        metadata: crate::assets::ImportMetadata {
+            width,
+            height,
+            byte_length: bytes.len() as u64,
+            sha256: png_hash(&bytes),
+        },
+        preview,
+    })
+}
+
+pub(crate) fn import_png(
+    folder: &Path,
+    path: &Path,
+    expected_hash: Option<&str>,
+) -> Result<Candidate, ImportError> {
+    let bytes = read_import_png(path)?;
+    // Validate the exact bytes that will be published, not a separate read.
+    if expected_hash.is_some_and(|hash| hash != png_hash(&bytes)) {
+        return Err(ImportError::FileChanged);
+    }
     inspect_png(&bytes).map_err(|_| ImportError::InvalidPng)?;
     let result_id = Uuid::new_v4();
     publish_result(

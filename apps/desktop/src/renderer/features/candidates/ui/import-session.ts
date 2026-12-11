@@ -1,0 +1,89 @@
+import type { Candidate, Project } from "@gameartcraft/contracts";
+import type { ReactNode } from "react";
+
+import type { CoreQueryUtils } from "../../../ipc/client";
+import type { ImportEditorSettings } from "./import-confirmation";
+
+export type AssetsQueryUtils = Pick<
+  CoreQueryUtils["assets"],
+  | "inspectImport"
+  | "discardImport"
+  | "importPng"
+  | "listImports"
+  | "importedSourcePreview"
+>;
+export type RevisionEntry = Project["generationRecords"][number] &
+  Required<
+    Pick<
+      Project["generationRecords"][number],
+      "approvedRevision" | "revisionResult"
+    >
+  >;
+export function isRevisionEntry(
+  record: Project["generationRecords"][number]
+): record is RevisionEntry {
+  return !!record.approvedRevision && !!record.revisionResult;
+}
+
+/** The active Revision to offer from a previous Revision of the same Asset. */
+export function activeRevisionOf(
+  records: Project["generationRecords"],
+  entry: RevisionEntry
+) {
+  return entry.activeRevision === true
+    ? undefined
+    : records
+        .filter(isRevisionEntry)
+        .find(
+          (record) =>
+            record.activeRevision === true &&
+            record.approvedRevision.assetId === entry.approvedRevision.assetId
+        );
+}
+
+/** The chosen Target Size still has to be applied before approval. */
+export function awaitsTargetSize(
+  candidate: Candidate,
+  settings?: ImportEditorSettings
+) {
+  return (
+    settings !== undefined &&
+    (settings.targetSize.width !== candidate.width ||
+      settings.targetSize.height !== candidate.height)
+  );
+}
+
+export interface PngImportProps {
+  assets: AssetsQueryUtils;
+  projectId: string;
+  choosePng: () => Promise<string | null>;
+  onImported?: () => Promise<void>;
+  renderCandidateTools?: (
+    candidate: Candidate,
+    settings?: ImportEditorSettings
+  ) => ReactNode;
+  renderCandidateApproval?: (candidate: Candidate, png: string) => ReactNode;
+  approvedCandidateIds?: ReadonlySet<string>;
+  project?: Project;
+  jobs?: CoreQueryUtils["jobs"];
+  renderRevision?: (
+    entry: RevisionEntry,
+    editing: boolean,
+    onEdit?: () => void,
+    onViewActive?: () => void
+  ) => ReactNode;
+  showFolder?: () => Promise<boolean>;
+  exportInspection?: ReactNode;
+}
+
+export interface EditorSelection {
+  candidate: Candidate;
+  settings?: ImportEditorSettings;
+  revisionId?: string;
+  name: string;
+}
+export interface SessionImport {
+  name: string;
+  file: string;
+  settings: ImportEditorSettings;
+}

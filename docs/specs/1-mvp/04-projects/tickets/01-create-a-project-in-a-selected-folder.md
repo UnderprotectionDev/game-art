@@ -19,4 +19,7 @@
 
 **Fiziksel macOS doğrulaması (5 Aralık 2026):** Gerçek native klasör seçicisiyle mevcut dosyalı geçici bir klasörde ve Downloads altındaki iki ayrı deneme klasöründe Project oluşturuldu; iki manifestin kimlikleri farklı, mevcut dosya ve önceden var olan manifest baytları aynı kaldı. Bir proje klasörüne ikinci Create isteği reddedildi; Open Project ile ilk Project açıldı. Arayüz açıklaması her Project için ayrı klasör gerektiğini ve çakışma halinde Open Project kullanılabileceğini belirtir.
 
+
+**Paper 01 entegrasyonu (11 Aralık 2026):** Başlatıcı ve Create formu ayrı kullanıcı durumları; native seçim iptalinde dosya yazılmaz. Salt okunur klasör incelemesi gerçek üst düzey girdi sayısını ve manifest adını gösterir, kilit edinmez. Mevcut dosyalar ve manifest yazımı aynı Rust owner tarafından yönetilir. Core klasör inceleme, React form ve gerçek paketli Electron Create testleri geçti.
+
 [Phase Specification](../spec.md)

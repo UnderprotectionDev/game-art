@@ -65,6 +65,9 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline lock");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
@@ -87,6 +90,7 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
     }, fixture);
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(
       page.getByRole("img", { name: "Imported source preview" })
     ).toBeVisible();
@@ -99,8 +103,11 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
     const sourceRecord = readFileSync(
       resolve(folder, "assets", sourceId, "source.generation.json")
     );
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await page.reload();
     await page.context().setOffline(true);
     await app.evaluate(({ dialog }, path) => {
@@ -108,9 +115,7 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await page
-      .getByRole("button", { name: `Open candidate ${sourceId}` })
-      .click();
+    await page.getByRole("button", { name: "Edit locally" }).click();
     await page
       .getByRole("tab", { name: "Palette & color", exact: true })
       .click();
@@ -186,13 +191,14 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
       )
     ).toEqual(sourceRecord);
     expect(existsSync(marker)).toBeFalsy();
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await expect(page.getByText("3 saved results recovered")).toBeVisible();
-    await page
-      .getByRole("button", { name: `Open candidate ${sourceId}` })
-      .click();
+    await expect(page.getByTitle(/3 saved results recovered/u)).toBeVisible();
+    await page.getByRole("button", { name: "Edit locally" }).click();
     await page
       .getByRole("tab", { name: "Palette & color", exact: true })
       .click();

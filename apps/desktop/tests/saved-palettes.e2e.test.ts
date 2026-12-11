@@ -64,6 +64,9 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline art");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
@@ -100,13 +103,18 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
       schemaVersion: 1,
       palette: { ...examples.palette, id: paletteId },
     });
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     const moved = resolve(root, "moved-art");
     renameSync(folder, moved);
     await page.reload();
     await page.context().setOffline(true);
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

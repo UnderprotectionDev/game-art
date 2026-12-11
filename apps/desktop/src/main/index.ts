@@ -15,6 +15,14 @@ const start = async () => {
     show: !backgroundTest,
     width: 1440,
     height: 900,
+    minWidth: 760,
+    minHeight: 550,
+    ...(process.platform === "darwin"
+      ? {
+          titleBarStyle: "hiddenInset" as const,
+          trafficLightPosition: { x: 16, y: 20 },
+        }
+      : {}),
     webPreferences: {
       backgroundThrottling: !backgroundTest,
       preload: path.join(app.getAppPath(), "out/preload/index.cjs"),
@@ -45,7 +53,8 @@ const start = async () => {
     async (executable) => await worker.selectCodexExecutable(executable),
     async (folder) => await worker.selectProjectFolder(folder),
     async (file) => await worker.selectImportPng(file),
-    async (file) => await worker.selectExportPng(file)
+    async (file) => await worker.selectExportPng(file),
+    worker.currentFolder
   );
   worker.onRestart(reconnect);
   let stopped = false;

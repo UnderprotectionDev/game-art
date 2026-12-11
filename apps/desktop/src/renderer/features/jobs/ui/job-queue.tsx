@@ -453,6 +453,7 @@ export function JobQueue({
   projectId,
   diagnosis,
   generationRecords = emptyGenerationRecords,
+  view = "both",
   renderCandidateTools,
   renderCandidateApproval,
   editing,
@@ -461,6 +462,7 @@ export function JobQueue({
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
+  view?: "jobs" | "both";
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
   renderCandidateTools?: RenderCandidateTools;
@@ -487,8 +489,14 @@ export function JobQueue({
     })
   );
   return (
-    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
-      <Card className="min-w-0">
+    <div
+      className={
+        view === "both"
+          ? "grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]"
+          : "mx-auto max-w-[1100px] min-w-0"
+      }
+    >
+      <Card className="min-w-0" hidden={view === "jobs"}>
         <CardHeader>
           <CardTitle>
             <h2>Generate</h2>

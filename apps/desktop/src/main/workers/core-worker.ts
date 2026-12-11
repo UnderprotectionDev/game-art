@@ -56,31 +56,38 @@ export const createCoreWorker = () => {
     worker = child;
   };
   start();
+  /** One request over a private port; null when the worker cannot answer. */
+  const ask = async (message: unknown): Promise<unknown> => {
+    if (worker.pid === undefined) {
+      return null;
+    }
+    const { port1, port2 } = new MessageChannelMain();
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    const timer = setTimeout(() => {
+      port1.close();
+      resolve(null);
+    }, 5000);
+    port1.once("message", (event) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(event.data);
+    });
+    port1.start();
+    worker.postMessage(message, [port2]);
+    return await promise;
+  };
   const select = async (
     selection:
       | { type: "codex:select"; executable: string }
       | { type: "project:select"; folder: string }
       | { type: "import:select" | "export:select"; file: string }
-  ): Promise<boolean> => {
-    if (worker.pid === undefined) {
-      return false;
-    }
-    const { port1, port2 } = new MessageChannelMain();
-    const { promise, resolve } = Promise.withResolvers<boolean>();
-    const timer = setTimeout(() => {
-      port1.close();
-      resolve(false);
-    }, 5000);
-    port1.once("message", (event) => {
-      clearTimeout(timer);
-      port1.close();
-      resolve(event.data === true);
-    });
-    port1.start();
-    worker.postMessage(selection, [port2]);
-    return await promise;
+  ): Promise<boolean> => (await ask(selection)) === true;
+  const currentFolder = async (): Promise<string | null> => {
+    const folder = await ask("project:current-folder");
+    return typeof folder === "string" ? folder : null;
   };
   return {
+    currentFolder,
     async selectCodexExecutable(executable: string): Promise<boolean> {
       selectedExecutable = executable;
       return await select({ type: "codex:select", executable });

@@ -135,3 +135,31 @@ fn unavailable_directory_ownership_leaves_project_files_untouched() {
     assert_eq!(fs::read(existing).unwrap(), b"existing bytes");
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
 }
+
+#[cfg(unix)]
+#[test]
+fn folder_inspection_counts_real_entries_and_reads_manifest_without_write_ownership() {
+    use gameartcraft_core::projects::inspect_folder;
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("existing.txt"), b"preserved").unwrap();
+    fs::create_dir(root.path().join("nested")).unwrap();
+    let before = inspect_folder(root.path()).unwrap();
+    assert_eq!(before.existing_entries, 2);
+    assert_eq!(before.project_name, None);
+    assert!(!root.path().join("gameartcraft.json").exists());
+
+    let mut projects = Projects::default();
+    projects.create(root.path(), "Selected project").unwrap();
+    let manifest = fs::read(root.path().join("gameartcraft.json")).unwrap();
+    let after = inspect_folder(root.path()).unwrap();
+    assert_eq!(after.project_name.as_deref(), Some("Selected project"));
+    assert_eq!(after.existing_entries, 3);
+    assert_eq!(
+        fs::read(root.path().join("gameartcraft.json")).unwrap(),
+        manifest
+    );
+    assert_eq!(
+        fs::read(root.path().join("existing.txt")).unwrap(),
+        b"preserved"
+    );
+}

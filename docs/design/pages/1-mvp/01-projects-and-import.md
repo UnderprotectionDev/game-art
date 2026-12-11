@@ -61,7 +61,7 @@ Project adı, klasör seçimi ve seçilen tam yol; native klasör seçiciyle mev
 
 ### İçerik ve eylemler
 
-Library/Project içinden Import PNG → native tek dosya seçimi. Seçili yol, önizleme ve decode edilmiş gerçek ölçü; yerel düzenleme için Pixel art/HD ve Target Size seçimi (öneri: editör açılışında da ayarlanabilir). Import, dış dosyaya yazmadan iç kopyayı Source yapar ve onay bekleyen Candidate oluşturur; başarıda Editor açılır. Dış yol ve iç Source ayrı, Candidate ID ve ölçü [DS.7](../design-system.md#ds7--domain-identity--status-components) ile uyumlu.
+Library/Project içinden Import PNG → native tek dosya seçimi. Seçili yol, önizleme ve decode edilmiş gerçek ölçü; yerel düzenleme için Pixel art/HD ve Target Size seçimi (öneri: editör açılışında da ayarlanabilir). Native seçim yazmaz; gerçek çözülmüş PNG önizlemesi ve açıklanan ayarlarla **Import and edit** onayı gerekir. Core, yayımlayacağı byte’ları önizleme hash’iyle doğrular. Import, dış dosyaya yazmadan iç kopyayı Source yapar ve onay bekleyen Candidate oluşturur; başarıda Editor açılır. Dış yol ve iç Source ayrı, Candidate ID ve ölçü [DS.7](../design-system.md#ds7--domain-identity--status-components) ile uyumlu.
 
 Mevcut MVP Library yerleşiminde **Import PNG** birincil üst eylemdir ve uzun Candidate/Revision listelerinde kaydırırken erişilebilir kalır. Başarılı import, yalnız yeni Candidate'ın editörünü açar; diğer Candidate ve Revision editörleri mount edilmez. Original Source solda, seçili araç sağda; Background & alpha ilk araçtır, Pixel grid ve Palette & color ayrı sekmelerdir. Kimlikler ve dosya yolları Source details açılır bölümündedir. Back to candidates kompakt thumbnail galerisine döner; yeni Candidate ilk sıradadır. Dosya seçicisi iptali veya hata yeni Candidate oluşturmaz. Export inspection ayrı sekmedir; Import ile karıştırılmaz.
 
@@ -74,3 +74,12 @@ Mevcut MVP Library yerleşiminde **Import PNG** birincil üst eylemdir ve uzun C
 **İlgili ticket’lar:** [07.01](../../../specs/1-mvp/07-png-import/tickets/01-single-png-import.md) · [21.01](../../../specs/1-mvp/21-offline-local-work/tickets/01-complete-the-local-workflow-offline.md)
 
 **Spec:** [07-png-import](../../../specs/1-mvp/07-png-import/spec.md) · [21-offline](../../../specs/1-mvp/21-offline-local-work/spec.md).
+
+
+## Uygulama entegrasyon notu (11 Aralık 2026)
+
+Paper 01 artboard'ları üç bağlantılı yüzey olarak uygulandı. Native macOS pencere kontrolleri Electron'a ait; kabuk, Project switcher ve durum çubuğu aynı core Project oturumundan besleniyor. Project kapatılıp başka klasör açılması sahiplik ve iş kapanışı sözleşmesini korur. Seçilen klasörün üst düzey girdileri ve varsa okunabilir manifest adı gerçek salt okunur core verisidir. Dekoratif diorama, dosya kutusu ve fotoğraf araçları mevcut tasarım varlıklarıdır; ürün Source'u/Asset'i değildir.
+
+PNG seçiminden sonra salt okunur doğrulanmış önizleme, gerçek dosya yolu/ölçü/byte bilgisi ve açık onay vardır. Copy Failed durumunda aynı seçim tekrar denenebilir; dosya değişmişse yeni önizleme/onay gerekir. Pure Import özgün ölçüde ve değişmez Source olarak kalır; Editor'a aktarılan ayarlar oturumdaki taslaktır. Pixel-grid hedefi mevcut 1–128 px sözleşmesine bağlıdır, özgün ölçüde çalışma ayrıca mümkündür. HD özgün ölçüyü kullanır, grid/Palette Lock uygulanmaz; 20.01 HD hedef yeniden boyutlandırması henüz uygulanmaz.
+
+Library açıldığında gerçek onaylı Asset'ler, imported Candidate'lar ve önceki Revision'lar ayrılır. Shelves / Crates / List, filtre ve fiziksel klasör erişimi mevcut verilere bağlıdır. Henüz mevcut olmayan tag/tematik Shelf, export receipt ve HD yeniden boyutlandırma özellikleri 17/18/20 ticket'larının kapsamındadır; Paper örneğindeki sahte sayılar, varlıklar ve durumlar uygulamaya taşınmadı. Mevcut Generation, Jobs, Art Direction, AI Connection, yerel düzenleme, onay ve export dosyası inceleme işlevleri korunur.

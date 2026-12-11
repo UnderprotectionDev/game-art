@@ -17,4 +17,7 @@
 
 **PR #11 CI düzeltmesi:** macOS paralel job recovery testlerinde, eşzamanlı alt süreç başlatılırken miras alınan dizin tanıtıcısı kilidin bırakılmasını geciktirebiliyordu. Rust `projects` mevcut OS kilidini son sahiplik lease’i bırakıldığında açıkça çözer; aktif lease varken ikinci yazan engellenir. Tanıtıcı kopyasıyla deterministik regresyon testi düzeltme öncesi başarısız, sonrası başarılı; 50 paralel job recovery suite çalıştırması ve `bun run verify` başarılı.
 
+
+**Paper 01 entegrasyonu (11 Aralık 2026):** Açma bekleme ve sahiplik engeli gerçek mutation/core sonucundan türetilir; başlatıcı, üst Project switcher ve alt durum çubuğu henüz alınmamış sahipliği writable göstermez. İki bağımsız Electron örneğiyle gerçek OS kilidi, Retry, normal kapanış ve worker çökmesi sonrası güvenli devir tekrar geçti.
+
 [Phase Specification](../spec.md)

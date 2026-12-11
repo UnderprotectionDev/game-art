@@ -68,6 +68,9 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
     await page.getByRole("textbox", { name: "Project name" }).fill("Cleanup");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
     const create = page.getByRole("button", { name: "Create Project" });
@@ -78,6 +81,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, external);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await page.getByRole("button", { name: "Review original" }).press("Enter");
     const original = page.getByRole("dialog", { name: "Approve new Asset" });
     await original
@@ -102,8 +106,9 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       resolve(assetDir, redDir, "result.generation.json")
     );
     expect(redPng).toEqual(potion);
-    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
-    await page.getByRole("button", { name: "Open Revision" }).click();
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page.getByRole("button", { name: "Edit locally" }).click();
     await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
     const editor = page.getByRole("region", { name: "Manual cleanup" });
     await editor
@@ -291,9 +296,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await expect(
       page.getByText("Active Revision", { exact: true })
     ).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     expect(existsSync(providerMarker)).toBeFalsy();
     expect(
@@ -318,6 +321,11 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
   const folder = resolve(root, "project");
   mkdirSync(folder, { recursive: true });
   const external = resolve(root, "large.png");
+  const fakeBin = resolve(root, "bin");
+  mkdirSync(fakeBin);
+  writeFileSync(resolve(fakeBin, "codex"), "#!/bin/sh\nexit 1\n", {
+    mode: 0o755,
+  });
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const env = Object.fromEntries(
     Object.entries(process.env).flatMap(([key, value]) =>
@@ -326,6 +334,7 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         : []
     )
   );
+  env.PATH = [fakeBin, env.PATH ?? "/usr/bin:/bin"].join(":");
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
       ? {
@@ -370,6 +379,9 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Large cleanup");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
@@ -381,6 +393,7 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, external);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
     const editor = page.getByRole("region", { name: "Manual cleanup" });
     await editor

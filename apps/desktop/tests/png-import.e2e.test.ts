@@ -5,12 +5,14 @@ import {
   readdirSync,
   renameSync,
   writeFileSync,
+  unlinkSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
+import type { BrowserWindow } from "electron";
 
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json" with { type: "json" };
 
@@ -72,13 +74,16 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
         await Promise.resolve({ canceled: false, filePaths: [filePath] });
     }, folder);
     await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline art");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
     const create = page.getByRole("button", { name: "Create Project" });
     await expect(create).toBeEnabled();
     await create.press("Enter");
-    await expect(page.getByText("Project open")).toBeVisible();
+    await expect(page.getByText(/· Writable/u)).toBeVisible();
     const importButton = page.getByRole("button", { name: "Import PNG" });
 
     await desktopApp.evaluate(({ dialog }) => {
@@ -95,18 +100,80 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     }, invalid);
     await importButton.press("Enter");
     await expect(page.getByRole("alert")).toContainText("Choose a valid PNG.");
-    await expect(page.getByText("No imported candidates yet.")).toBeVisible();
     expect(existsSync(resolve(folder, "assets"))).toBeFalsy();
+    await page
+      .getByRole("button", { name: "Cancel", exact: true })
+      .press("Enter");
+    await expect(page.getByText("No imported candidates yet.")).toBeVisible();
 
     await desktopApp.evaluate(({ dialog }, filePath) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [filePath] });
     }, external);
     await importButton.press("Enter");
+    await expect(
+      page.getByRole("img", { name: "Selected PNG preview" })
+    ).toBeVisible();
+    expect(existsSync(resolve(folder, "assets"))).toBeFalsy();
+    // Responsive composition is tested in the real hidden Electron window.
+    const nativeWindow = await desktopApp.browserWindow(page);
+    await nativeWindow.evaluate((window: BrowserWindow) => {
+      window.setSize(800, 650);
+    });
+    await expect(
+      page.getByRole("button", { name: "Import and edit" })
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth
+      )
+    ).toBe(true);
+    const confirmation = page.getByRole("button", { name: "Import and edit" });
+    await confirmation.scrollIntoViewIfNeeded();
+    await expect(confirmation).toBeInViewport();
+    await nativeWindow.evaluate((window: BrowserWindow) => {
+      window.setSize(1440, 900);
+    });
+    // A file replaced after preview must not publish the new bytes silently.
+    writeFileSync(external, "changed after preview");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await expect(page.getByRole("alert")).toContainText(
+      "changed after preview"
+    );
+    expect(existsSync(resolve(folder, "assets"))).toBeFalsy();
+    writeFileSync(external, original);
+    await page.getByRole("button", { name: "Change…" }).press("Enter");
+    await expect(
+      page.getByRole("img", { name: "Selected PNG preview" })
+    ).toBeVisible();
+    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Target height" }).fill("16");
+    // Copy failure is distinct from invalid PNG and retry uses the same preview.
+    writeFileSync(resolve(folder, "assets"), "keep existing file");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await expect(page.getByRole("alert")).toContainText(
+      "Could not copy the PNG"
+    );
+    expect(readFileSync(resolve(folder, "assets"), "utf-8")).toBe(
+      "keep existing file"
+    );
+    unlinkSync(resolve(folder, "assets"));
+    await page.getByRole("button", { name: "Retry import" }).press("Enter");
+    await expect(page.getByRole("region", { name: "Editor" })).toBeVisible();
+    // Cleanup cannot bypass the selected target-size preparation.
+    await expect(page.getByRole("tab", { name: "Cleanup" })).toHaveCount(0);
+    const grid = page.getByRole("region", { name: "Pixel grid" });
+    await expect(
+      grid.getByRole("spinbutton", { name: "Target width" })
+    ).toHaveValue("32");
+    await expect(
+      grid.getByRole("spinbutton", { name: "Target height" })
+    ).toHaveValue("16");
     await expect(page.getByText("Pending approval")).toBeVisible();
-    await page.getByText("Source details", { exact: true }).click();
+    const sourceDetails = page.getByText("Source details", { exact: true });
+    await sourceDetails.click();
     await expect(page.getByText(external, { exact: true })).toBeVisible();
-    await expect(page.getByText("2 × 2 px")).toBeVisible();
+    await expect(page.getByText("2 × 2 px", { exact: true })).toBeVisible();
     const preview = page.getByRole("img", { name: "Imported source preview" });
     await expect(preview).toBeVisible();
     const previewPixels = async () =>
@@ -122,9 +189,7 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
         return [...context.getImageData(0, 0, 2, 2).data];
       });
     await expect.poll(previewPixels).toEqual(importExamples.preview.rgba);
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     expect(readFileSync(external)).toEqual(original);
@@ -140,30 +205,100 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     expect(readFileSync(sourcePath)).toEqual(original);
     await expect(page.getByText(id, { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     renameSync(external, resolve(root, "moved.png"));
     // Reload the closed workspace before reopening: no list or preview cache
     // from the original renderer/QueryClient can satisfy this assertion.
     await page.reload();
     await page.context().setOffline(true);
     expect(await page.evaluate(() => navigator.onLine)).toBeFalsy();
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await desktopApp.evaluate(({ dialog }, filePath) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [filePath] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await expect(page.getByText("1 saved result recovered")).toBeVisible();
-    await page.getByRole("button", { name: `Open candidate ${id}` }).click();
-    await page.getByText("Source details", { exact: true }).click();
+    await expect(page.getByTitle(/1 saved result recovered/u)).toBeVisible();
     await expect(page.getByText("Pending approval")).toBeVisible();
+    await sourceDetails.click();
     await expect(page.getByText(id, { exact: true })).toBeVisible();
     await expect(preview).toBeVisible();
     await expect.poll(previewPixels).toEqual(importExamples.preview.rgba);
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+
+    // A recovered tiny Source must fill its thumbnail well in Fit mode.
+    // Explicit zoom remains true scale; all labels remain readable at desktop widths.
+    const tile = page.getByRole("button", { name: `Source ${id.slice(0, 8)}` });
+    const thumbnail = tile.locator("img");
+    const well = tile.locator(".library-tile-image");
+    await expect(thumbnail).toBeVisible();
+    const thumbnailWidth = async () => {
+      const bounds = await thumbnail.boundingBox();
+      return bounds?.width;
+    };
+    await page.getByRole("button", { name: "Fit", exact: true }).click();
+    await expect
+      .poll(async () => {
+        const image = await thumbnail.boundingBox();
+        const bounds = await well.boundingBox();
+        return (
+          !!image &&
+          !!bounds &&
+          image.width >= bounds.width * 0.9 &&
+          image.height >= bounds.height * 0.9
+        );
+      })
+      .toBe(true);
+    await page.getByRole("button", { name: "2×", exact: true }).click();
+    await expect.poll(thumbnailWidth).toBe(4);
+    await page.getByRole("button", { name: "3×", exact: true }).click();
+    await expect.poll(thumbnailWidth).toBe(6);
+    const assertUnclippedLabels = async (width: number) => {
+      await nativeWindow.evaluate((window: BrowserWindow, requestedWidth) => {
+        window.setSize(requestedWidth, 900);
+      }, width);
+      await expect
+        .poll(
+          async () =>
+            await page
+              .locator(
+                ".library-nav-row > span:first-of-type, .library-tile-label, .library-details dd"
+              )
+              .evaluateAll((labels) =>
+                labels
+                  .filter(
+                    (el) =>
+                      el.scrollWidth > el.clientWidth + 1 ||
+                      el.scrollHeight > el.clientHeight + 1
+                  )
+                  .map((el) => ({
+                    label: el.textContent,
+                    scrollWidth: el.scrollWidth,
+                    clientWidth: el.clientWidth,
+                    scrollHeight: el.scrollHeight,
+                    clientHeight: el.clientHeight,
+                  }))
+              ),
+          { message: `Clipped labels at ${width}px` }
+        )
+        .toEqual([]);
+    };
+    await assertUnclippedLabels(1440);
+    await assertUnclippedLabels(1100);
+    await assertUnclippedLabels(800);
+    await nativeWindow.evaluate((window: BrowserWindow) => {
+      window.setSize(1440, 900);
+    });
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    await page.getByRole("button", { name: "Fit", exact: true }).click();
+    await expect.poll(thumbnailWidth).toBe(40);
+    await page.getByRole("button", { name: "Shelves", exact: true }).click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     expect(readFileSync(sourcePath)).toEqual(original);
@@ -173,10 +308,10 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       .setLegacyMode(true)
       .analyze();
     expect(accessibility.violations).toEqual([]);
-    // Importing from another Library section must enter just the new editor,
-    // even when a previous Candidate is already saved.
-    const sections = page.getByRole("tablist", { name: "Library sections" });
-    await sections.getByRole("tab", { name: "Inspect PNG" }).click();
+
+    // Importing from another Library section enters only the new editor, and
+    // HD keeps the original size without grid or palette tools.
+    await page.getByRole("button", { name: "Inspect PNG" }).click();
     await expect(
       page.getByRole("button", { name: "Open exported PNG" })
     ).toBeVisible();
@@ -191,40 +326,29 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       )
     );
     await importButton.press("Enter");
+    await page.getByRole("button", { name: "HD", exact: true }).click();
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await expect(page.getByRole("region", { name: "Editor" })).toBeVisible();
     await expect(
-      page.getByRole("region", { name: "Selected candidate" })
+      page.getByRole("img", { name: "Imported source preview" })
     ).toHaveCount(1);
     await expect(
-      page.getByRole("region", { name: "Background and alpha" })
-    ).toHaveCount(1);
+      page.getByRole("tab", { name: "Background & alpha" })
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: "Pixel grid" })).toHaveCount(0);
     await expect(
-      page.getByRole("img", { name: "Candidate thumbnail" })
+      page.getByRole("tab", { name: "Palette & color" })
     ).toHaveCount(0);
+    await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Manual cleanup", exact: true })
+      .click();
     await expect(
-      page.getByRole("button", { name: "Open exported PNG" })
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("textbox", { name: "Background color (hex)" })
+      page.getByRole("img", { name: "Cleanup draft canvas" })
     ).toBeVisible();
     await expect(page.getByText("32 × 32 px", { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Correct pixel grid" })
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("combobox", { name: "Palette for lock" })
-    ).toHaveCount(0);
-    await page.getByRole("button", { name: "Back to candidates" }).click();
-    await expect(
-      page.getByRole("button", { name: /^Open candidate /u })
-    ).toHaveCount(2);
-    await expect(
-      page.getByRole("region", { name: "Background and alpha" })
-    ).toHaveCount(0);
-    await page.getByRole("button", { name: `Open candidate ${id}` }).click();
-    await expect(page.getByText("2 × 2 px", { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Selected candidate" })
-    ).toHaveCount(1);
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await expect(page.locator(".library-tile")).toHaveCount(2);
   } finally {
     await desktopApp.close();
   }

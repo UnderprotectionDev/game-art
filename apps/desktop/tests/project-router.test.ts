@@ -45,6 +45,8 @@ function routerWith(
     () => "0.0.0",
     {
       diagnose: vi.fn<Parameters<typeof createRouter>[2]["diagnose"]>(),
+      enabled: () => true,
+      setEnabled: (value) => value,
       current: () => null,
     },
     {
@@ -53,6 +55,8 @@ function routerWith(
       cancel: () => "cancelled",
     },
     {
+      inspectFolder:
+        vi.fn<Parameters<typeof createRouter>[4]["inspectFolder"]>(),
       create: async () => await Promise.resolve(result),
       current: async () => await Promise.resolve(result),
       open: async () => await Promise.resolve(result),
@@ -75,6 +79,9 @@ function routerWith(
     {
       approve:
         approval ?? vi.fn<Parameters<typeof createRouter>[6]["approve"]>(),
+      inspectImport:
+        vi.fn<Parameters<typeof createRouter>[6]["inspectImport"]>(),
+      discardImport: () => null,
       importPng: vi.fn<Parameters<typeof createRouter>[6]["importPng"]>(),
       listImports: vi.fn<Parameters<typeof createRouter>[6]["listImports"]>(),
       importedSourcePreview: async () => await Promise.resolve(preview),

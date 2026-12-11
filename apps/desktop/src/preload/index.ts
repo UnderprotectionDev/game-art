@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld("gameArtCraftDesktop", {
     const result: unknown = await ipcRenderer.invoke("import:choose-png");
     return typeof result === "string" ? result : null;
   },
+  showProjectFolder: async (): Promise<boolean> =>
+    (await ipcRenderer.invoke("project:show-folder")) === true,
   chooseProjectFolder: async (): Promise<string | null> => {
     const result: unknown = await ipcRenderer.invoke("project:choose-folder");
     return typeof result === "string" ? result : null;

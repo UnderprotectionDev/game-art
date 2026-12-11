@@ -49,6 +49,9 @@ async function prepareCreation(app: ElectronApplication, folder: string) {
       await Promise.resolve({ canceled: false, filePaths: [path] });
   }, folder);
   await page
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await page
     .getByRole("textbox", { name: "Project name" })
     .fill("Ormancı Platformer");
   await page.getByRole("button", { name: "Choose folder" }).click();
@@ -58,13 +61,13 @@ async function prepareCreation(app: ElectronApplication, folder: string) {
 
 async function hasProject(page: Page) {
   await expect(
-    page.getByText("Project open").or(
+    page.getByText(/· Writable/u).or(
       page.getByRole("alert").filter({
         hasText: "Another process owns this project folder",
       })
     )
   ).toBeVisible();
-  return await page.getByText("Project open").isVisible();
+  return await page.getByText(/· Writable/u).isVisible();
 }
 
 for (const release of ["application close", "worker crash"] as const) {
@@ -163,21 +166,32 @@ for (const release of ["application close", "worker crash"] as const) {
       ).toBeVisible();
       await contender.getByRole("button", { name: "Open Project" }).click();
       await expect(
-        contender.getByText("2 saved results recovered")
+        contender.getByTitle(/2 saved results recovered/u)
       ).toBeVisible();
-      await expect(contender.getByText("Ormancı Platformer")).toBeVisible();
+      await expect(
+        contender.getByText("Ormancı Platformer", { exact: true })
+      ).toBeVisible();
       // An independent writer must still be blocked after successful Open.
       third = await launchOwner("third-user-data", fixtures);
-      const thirdPage = await prepareCreation(third, folder);
+      const thirdPage = await third.firstWindow();
+      await third.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({ canceled: false, filePaths: [path] });
+      }, folder);
       await thirdPage.getByRole("button", { name: "Open Project" }).click();
       await expect(thirdPage.getByRole("alert")).toContainText(
         "Another process owns this project folder"
       );
-      await contender.getByRole("button", { name: "Close Project" }).click();
-      await expect(contender.getByText("No folder selected")).toBeVisible();
+      await contender
+        .getByRole("button", { name: "Project switcher" })
+        .press("Enter");
+      await contender.getByRole("menuitem", { name: "Close Project" }).click();
+      await expect(
+        contender.getByRole("heading", { name: "Game Art Craft" })
+      ).toBeVisible();
       await thirdPage.getByRole("button", { name: "Retry" }).click();
       await expect(
-        thirdPage.getByText("2 saved results recovered")
+        thirdPage.getByTitle(/2 saved results recovered/u)
       ).toBeVisible();
       for (const file of readdirSync(resolve(assets, "knight"))) {
         expect(readFileSync(resolve(folder, "assets/knight", file))).toEqual(

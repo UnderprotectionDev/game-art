@@ -309,20 +309,23 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
   );
   try {
     const page = await desktopApp.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await desktopApp.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [selected] });
     }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
     await page.getByLabel("Project name").fill("Queue fixture");
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
-    await expect(page.getByText("Project open")).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     const composerHeading = page.getByRole("heading", {
       name: "Generate",
       exact: true,
@@ -388,13 +391,22 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await page
       .getByRole("button", { name: "Close target comparison" })
       .press("Enter");
-    await page.getByRole("tab", { name: "AI Connection", exact: true }).click();
+    await page
+      .getByRole("button", { name: "AI Connection →", exact: true })
+      .click();
     await expect(
       page.getByText(/Image tool verified in a turn/u)
     ).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.screenshot({
+      path: test.info().outputPath("02.1-connected-narrow.png"),
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({
+      path: test.info().outputPath("02.1-connected.png"),
+    });
+    await page.setViewportSize({ width: 700, height: 660 });
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(
       controls.getByText(
         "Image tool verified in this session. Individual turns may still fail."
@@ -898,14 +910,15 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     ).toHaveCount(0);
 
     // Explicit tool error, not a generic missing PNG or an agent message.
-    await page.getByRole("tab", { name: "AI Connection", exact: true }).click();
+    await page
+      .getByRole("button", { name: "AI Connection →", exact: true })
+      .click();
     await page.getByRole("button", { name: "Recheck" }).click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     writeFileSync(resolve(home, "unavailable"), "yes");
     await page.getByLabel("Prompt", { exact: true }).fill("Tool error test");
     await page.getByLabel("Candidate count (1–4)").fill("1");
@@ -914,15 +927,21 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       page.getByText("0/1 candidates ready · 0/1 successful")
     ).toBeVisible();
     await expect(
-      page.getByText("Image tool unavailable", { exact: true })
+      page
+        .locator(".workspace-surfaces")
+        .getByText("Image tool unavailable", { exact: true })
     ).toBeVisible();
-    await page.getByRole("tab", { name: "AI Connection", exact: true }).click();
+    await page
+      .getByRole("button", { name: "AI Connection →", exact: true })
+      .click();
     await expect(
       page.getByText(/Generation and AI Edit are unavailable/u)
     ).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.screenshot({
+      path: test.info().outputPath("02.3-observed-unavailable.png"),
+    });
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(
       controls.getByText("Image generation unavailable in this session.")
     ).toBeVisible();
@@ -989,17 +1008,22 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
   );
   try {
     const page = await app.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await app.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [selected] });
     }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
     await page.getByLabel("Project name").fill("Style fixture");
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
-    await expect(page.getByText("Project open")).toBeVisible();
+    await expect(page.getByText(/· Writable/u)).toBeVisible();
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     const colors = Array.from(
       { length: 16 },
@@ -1038,9 +1062,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
         .getByRole("region", { name: "Style Profile" })
         .getByText("Alevli", { exact: true })
     ).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     const choice = page.getByLabel("Style Profile for this job");
     await expect(choice.getByRole("option", { name: "Alevli" })).toHaveCount(1);
     await expect(choice).toHaveValue("");
@@ -1223,12 +1245,13 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     expect(
       readFileSync(resolve(folder, "assets/knight/revision.generation.json"))
     ).toEqual(approvedRecord);
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(
       styled.getByText("1/1 candidates ready · 1/1 successful")
     ).toBeVisible();

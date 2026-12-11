@@ -1590,3 +1590,102 @@ proptest::proptest! {
         }
     }
 }
+
+/// A Project created before background processing may already have an
+/// approved Revision. Its later background/threshold corrections must remain
+/// readable when the Project is opened by the new desktop session.
+#[test]
+#[cfg(unix)]
+fn reopen_approved_revision_with_background_and_repeated_threshold_corrections() {
+    use gameartcraft_core::{
+        assets::{self, ApprovalInput, ProjectAssetsInput},
+        editing::{self, AlphaThresholdInput, ApplyBackgroundInput},
+        generation::RevisionReference,
+        projects::Projects,
+    };
+    use std::fs;
+
+    let folder = tempfile::tempdir().unwrap();
+    let mut projects = Projects::default();
+    let project = projects
+        .create(folder.path(), "Background correction")
+        .unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/background-transparency/knight-native.png"),
+    )
+    .unwrap();
+    let first = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            expected_sha256: source.sha256.clone(),
+            prepared: None,
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    let background = editing::apply_background(
+        &projects,
+        ApplyBackgroundInput {
+            project_id: project.id,
+            result_id: first.revision.result_id,
+            method: BackgroundMethod::Auto,
+            profile: AlphaProfile::SingleObject,
+        },
+    )
+    .unwrap();
+    let mut parent = first.clone();
+    let mut input_id = background.candidate.result_id;
+    for cutoff in [128, 32] {
+        let threshold = editing::apply_candidate_alpha_threshold(
+            &projects,
+            AlphaThresholdInput {
+                project_id: project.id,
+                result_id: input_id,
+                threshold: cutoff,
+            },
+        )
+        .unwrap();
+        let next = assets::approve(
+            &projects,
+            ApprovalInput {
+                project_id: project.id,
+                result_id: threshold.candidate.result_id,
+                expected_sha256: threshold.candidate.sha256.clone(),
+                prepared: None,
+                correction_parent: Some(RevisionReference {
+                    asset_id: parent.asset_id,
+                    revision_id: parent.revision_id,
+                    source_id: parent.revision.source_id,
+                    sha256: parent.revision.sha256.clone(),
+                }),
+            },
+        )
+        .unwrap();
+        let previous_png = fs::read(folder.path().join(&parent.revision.image_path)).unwrap();
+        projects.close();
+        let reopened = projects.open(folder.path()).unwrap();
+        assert_eq!(reopened.id, project.id);
+        assert_eq!(next.asset_id, first.asset_id);
+        assert_eq!(
+            projects
+                .reference_preview(project.id, parent.revision_id)
+                .unwrap(),
+            previous_png
+        );
+        assert!(
+            reopened
+                .generation_records
+                .iter()
+                .any(|record| record.result_id == next.revision.result_id)
+        );
+        input_id = next.revision.result_id;
+        parent = next;
+    }
+}

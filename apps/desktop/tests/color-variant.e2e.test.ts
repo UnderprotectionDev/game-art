@@ -76,6 +76,9 @@ test("offline color mapping updates all matches and approves a separate Asset", 
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
     await page.getByRole("textbox", { name: "Project name" }).fill("Potion");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
     const create = page.getByRole("button", { name: "Create Project" });
@@ -86,6 +89,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, external);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await page.getByRole("button", { name: "Review original" }).press("Enter");
     const original = page.getByRole("dialog", { name: "Approve new Asset" });
     await original
@@ -110,8 +114,9 @@ test("offline color mapping updates all matches and approves a separate Asset", 
       resolve(assetDir, redDir, "result.generation.json")
     );
     expect(redPng).toEqual(potion);
-    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
-    await page.getByRole("button", { name: "Open Revision" }).click();
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page.getByRole("button", { name: "Edit locally" }).click();
     await page.getByRole("tab", { name: "Color variant", exact: true }).click();
     const editor = page.getByRole("region", { name: "Color variant" });
     await expect(editor.getByLabel("Local Seed")).toHaveCount(0);
@@ -305,13 +310,10 @@ test("offline color mapping updates all matches and approves a separate Asset", 
       readFileSync(resolve(assetDir, redDir, "result.generation.json"))
     ).toEqual(redRecord);
     expect(readFileSync(external)).toEqual(potion);
-    await page.getByRole("button", { name: "Back to revisions" }).click();
-    await expect(
-      page.getByText("Active Revision", { exact: true })
-    ).toHaveCount(2);
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await expect(page.locator(".library-tile")).toHaveCount(2);
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     expect(existsSync(providerMarker)).toBeFalsy();
   } finally {

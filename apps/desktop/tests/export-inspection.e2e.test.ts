@@ -55,12 +55,15 @@ test("reopens current delivery PNG at actual size without creating an imported C
         await Promise.resolve({ canceled: false, filePaths: [filePath] });
     }, folder);
     await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Export inspection");
     await activate(page.getByRole("button", { name: "Choose folder" }));
     await activate(page.getByRole("button", { name: "Create Project" }));
-    await expect(page.getByText("Project open")).toBeVisible();
-    await page.getByRole("tab", { name: "Inspect PNG", exact: true }).click();
+    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await activate(page.getByRole("button", { name: "Inspect PNG" }));
     const open = page.getByRole("button", { name: "Open exported PNG" });
     const viewer = page.getByRole("group", {
       name: "Export file",
@@ -157,7 +160,7 @@ test("reopens current delivery PNG at actual size without creating an imported C
     await activate(open);
     await expect(page.getByRole("alert")).toContainText("Choose a valid PNG");
     await expect(viewer).toHaveCount(0);
-    await page.getByRole("tab", { name: "Candidates", exact: true }).click();
+    await activate(page.getByRole("button", { name: /^All assets/u }));
     await expect(page.getByText("No imported candidates yet.")).toBeVisible();
     expect(existsSync(resolve(folder, "assets"))).toBeFalsy();
     expect(readFileSync(resolve(folder, "gameartcraft.json"))).toEqual(

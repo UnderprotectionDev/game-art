@@ -28,4 +28,9 @@ Son entegrasyon doğrulaması: [05.03 doğrulama kaydı](03-handle-cancellation-
 
 **Entegrasyon teslim doğrulaması (macOS arm64, `db83373`):** Review düzeltmeleriyle aynı kod üzerinde `bun run verify`, `bun run package:smoke`, `bun run test:packaged` (9 geçti, 1 dev-only atlandı), `bun run test:electron` (10/10), `bun run knip` ve `bun run workflow:lint` geçti. Hosted CI veya gerçek AI çağrısı yapılmadı. Ticket kabul kutuları ve ilgili entegrasyon kontrolleri doğrulandı.
 
+## Paper 02 / 05.4 entegrasyonu (11 Aralık 2026)
+
+- Mevcut Rust quota okuma/bildirim adaptörü ekranda gerçek pencere yüzdelerini ve yalnız bildirilen reset zamanlarını taşır. Tanıda pozitif kota dolumu job gate'ini durdurur; genel tanı okuması blok açmaz. Unknown ile 0% ayrı. Jobs, Generate ve AI Connection ortak 05.4 notice kullanır.
+- Rust ve paketlenmiş Electron testleri tanıdan gelen dolu kota, scope'lu Recheck, yeniden açılan kota, açık Continue, ve kendiliğinden yeni Job oluşmamasını doğruladı. Gerçek hesap kotası harcanmadı.
+
 [Phase Specification](../spec.md)

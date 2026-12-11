@@ -36,20 +36,35 @@ function setup() {
   const chooseFolder = vi
     .fn<() => Promise<string | null>>()
     .mockResolvedValue(example.project.folder);
+  const inspectFolder = vi
+    .fn<ContractRouterClient<typeof contract>["projects"]["inspectFolder"]>()
+    .mockResolvedValue({
+      folder: example.project.folder,
+      existingEntries: 12,
+      projectName: null,
+    });
   const queryClient = new QueryClient();
   render(
     <QueryClientProvider client={queryClient}>
       <ProjectCreation
         projects={
           createTanstackQueryUtils({
-            projects: { create, current, open, close },
+            projects: { create, current, open, close, inspectFolder },
           }).projects
         }
         chooseFolder={chooseFolder}
       />
     </QueryClientProvider>
   );
-  return { create, chooseFolder, open, close, current, queryClient };
+  return {
+    create,
+    chooseFolder,
+    open,
+    close,
+    current,
+    inspectFolder,
+    queryClient,
+  };
 }
 
 describe("Create project", () => {
@@ -61,9 +76,12 @@ describe("Create project", () => {
   it("creates a named project offline in a native-selected folder", async () => {
     onlineManager.setOnline(false);
     setup();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create project" })
+    );
     const name = await screen.findByRole("textbox", { name: "Project name" });
     const submit = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Create Project",
+      name: "Create project",
     });
     expect(submit.disabled).toBeTruthy();
     fireEvent.change(name, { target: { value: example.project.name } });
@@ -75,22 +93,20 @@ describe("Create project", () => {
     });
     fireEvent.click(submit);
     await screen.findByText(example.project.name);
-    expect(screen.getByText("Project open")).toBeTruthy();
-    expect(
-      screen.getByText("This app holds write ownership of this project folder.")
-    ).toBeTruthy();
+    expect(screen.getByText(/· Writable/u)).toBeTruthy();
+    expect(screen.getByTitle(/This app holds write ownership/u)).toBeTruthy();
   });
 
   it("does not present stale ownership after an invalid approval refresh and permits close", async () => {
     const { current, close, queryClient } = setup();
-    await screen.findByRole("textbox", { name: "Project name" });
+    await screen.findByRole("button", { name: "Create project" });
     current.mockResolvedValue(example.reopenedProject);
     await queryClient.invalidateQueries();
-    await screen.findByText("Project open");
+    await screen.findByText(/· Writable/u);
     current.mockRejectedValue(new ORPCError("RECORD_INVALID"));
     await queryClient.invalidateQueries();
     await screen.findByRole("alert");
-    expect(screen.queryByText("Project open")).toBeNull();
+    expect(screen.queryByText(/· Writable/u)).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain(
       "A saved generation record or image is invalid."
     );
@@ -103,41 +119,47 @@ describe("Create project", () => {
   it("opens a saved project offline and closes it back to the launcher", async () => {
     onlineManager.setOnline(false);
     const { chooseFolder, open } = setup();
-    await screen.findByRole("textbox", { name: "Project name" });
+    await screen.findByRole("button", { name: "Create project" });
     const openButton = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Open Project",
+      name: "Open project…",
     });
     expect(openButton.disabled).toBeFalsy();
     fireEvent.click(openButton);
-    await screen.findByText("Project open");
+    await screen.findByText(/· Writable/u);
     expect(chooseFolder).toHaveBeenCalledOnce();
     expect(open).toHaveBeenCalledOnce();
-    expect(screen.getByText("1 saved result recovered")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Close Project" }));
-    await screen.findByRole("textbox", { name: "Project name" });
-    expect(screen.getByText("No folder selected")).toBeTruthy();
+    expect(screen.getByTitle(/1 saved result recovered/u)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Project switcher/u }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Close Project" })
+    );
+    await screen.findByRole("button", { name: "Create project" });
+    expect(screen.getByText("No project")).toBeTruthy();
   });
 
   it("keeps the close error visible while refreshing the authoritative project state", async () => {
     const { close } = setup();
     close.mockRejectedValueOnce(new ORPCError("JOB_CLOSE_FAILED"));
-    await screen.findByRole("textbox", { name: "Project name" });
-    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
-    await screen.findByText("Project open");
-    fireEvent.click(screen.getByRole("button", { name: "Close Project" }));
-    await screen.findByRole("textbox", { name: "Project name" });
+    await screen.findByRole("button", { name: "Create project" });
+    fireEvent.click(screen.getByRole("button", { name: "Open project…" }));
+    await screen.findByText(/· Writable/u);
+    fireEvent.click(screen.getByRole("button", { name: /Project switcher/u }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Close Project" })
+    );
+    await screen.findByRole("button", { name: "Create project" });
     expect(screen.getByRole("alert").textContent).toContain(
       "Could not persist generation jobs during close."
     );
-    expect(screen.queryByText("Project open")).toBeNull();
+    expect(screen.queryByText(/· Writable/u)).toBeNull();
   });
 
   it("does not open a project when the direct folder selection is cancelled", async () => {
     const { chooseFolder, open } = setup();
     chooseFolder.mockResolvedValue(null);
-    await screen.findByRole("textbox", { name: "Project name" });
+    await screen.findByRole("button", { name: "Create project" });
     const openButton = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Open Project",
+      name: "Open project…",
     });
     fireEvent.click(openButton);
     await waitFor(() => {
@@ -145,55 +167,57 @@ describe("Create project", () => {
       expect(openButton.disabled).toBeFalsy();
     });
     expect(open).not.toHaveBeenCalled();
-    expect(screen.getByText("No folder selected")).toBeTruthy();
+    expect(screen.getByText("No project")).toBeTruthy();
   });
 
   it("explains how to open the existing project after a duplicate creation", async () => {
     const { create, open } = setup();
     create.mockRejectedValueOnce(new ORPCError("PROJECT_EXISTS"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create project" })
+    );
     const name = await screen.findByRole("textbox", { name: "Project name" });
     fireEvent.change(name, { target: { value: "Another project" } });
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
     await screen.findByText(example.project.folder);
-    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Use Open Project");
-    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
-    await screen.findByText("Project open");
+    fireEvent.click(screen.getByRole("button", { name: "Open project…" }));
+    await screen.findByText(/· Writable/u);
     expect(open).toHaveBeenCalledOnce();
   });
 
   it("shows an invalid project error without creating a replacement", async () => {
     const { open } = setup();
     open.mockRejectedValueOnce(new ORPCError("MANIFEST_INVALID"));
-    await screen.findByRole("textbox", { name: "Project name" });
-    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
-    await screen.findByText(example.project.folder);
-    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
+    await screen.findByRole("button", { name: "Create project" });
+    fireEvent.click(screen.getByRole("button", { name: "Open project…" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/manifest is invalid/iu);
-    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
-    await screen.findByText("Project open");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText(/· Writable/u);
   });
 
   it("explains why a readable folder cannot be opened for writing", async () => {
     const { open, create } = setup();
     open.mockRejectedValueOnce(new ORPCError("FOLDER_NOT_WRITABLE"));
-    await screen.findByRole("textbox", { name: "Project name" });
-    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
-    await screen.findByText(example.project.folder);
-    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
+    await screen.findByRole("button", { name: "Create project" });
+    fireEvent.click(screen.getByRole("button", { name: "Open project…" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("This project folder is not writable");
     expect(alert.textContent).toContain("Check folder permissions");
     expect(create).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Open Project" }));
-    await screen.findByText("Project open");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText(/· Writable/u);
   });
 
   it("keeps the form when the folder chooser is cancelled", async () => {
     const { chooseFolder, create } = setup();
     chooseFolder.mockResolvedValue(null);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create project" })
+    );
     const name = await screen.findByRole("textbox", { name: "Project name" });
     fireEvent.change(name, { target: { value: example.project.name } });
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
@@ -204,7 +228,7 @@ describe("Create project", () => {
       ).toBeFalsy();
     });
     expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Create Project" })
+      screen.getByRole<HTMLButtonElement>("button", { name: "Create project" })
         .disabled
     ).toBeTruthy();
     expect(create).not.toHaveBeenCalled();
@@ -213,19 +237,42 @@ describe("Create project", () => {
   it("explains a blocked folder and allows retry", async () => {
     const { create } = setup();
     create.mockRejectedValueOnce(new ORPCError("OWNERSHIP_BLOCKED"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create project" })
+    );
     const name = await screen.findByRole("textbox", { name: "Project name" });
     fireEvent.change(name, { target: { value: example.project.name } });
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
     await screen.findByText(example.project.folder);
-    fireEvent.click(screen.getByRole("button", { name: "Create Project" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/another process/iu);
     expect(alert.textContent).toMatch(/close it safely/iu);
     expect(screen.getByText(example.project.folder)).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Choose another folder" })
+      screen.getByRole("button", { name: "Choose another folder…" })
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await screen.findByText("Project open");
+    await screen.findByText(/· Writable/u);
+  });
+
+  it("shows the actual selected manifest while opening and does not claim write ownership before the core returns", async () => {
+    const { open, inspectFolder } = setup();
+    inspectFolder.mockResolvedValueOnce({
+      folder: example.project.folder,
+      existingEntries: 3,
+      projectName: example.project.name,
+    });
+    const result = Promise.withResolvers<typeof example.reopenedProject>();
+    open.mockReturnValueOnce(result.promise);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open project…" })
+    );
+    await screen.findByText("Checking write ownership…");
+    expect(screen.getByText(example.project.name)).toBeTruthy();
+    expect(screen.getByText(example.project.folder)).toBeTruthy();
+    expect(screen.queryByText(/· Writable/u)).toBeNull();
+    result.resolve(example.reopenedProject);
+    await screen.findByText(/· Writable/u);
   });
 });

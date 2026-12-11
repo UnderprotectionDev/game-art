@@ -19,7 +19,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import imported from "../../../packages/contracts/tests/fixtures/png-import.json";
-import { RevisionCorrections } from "../src/renderer/features/candidates/ui/revision-corrections";
+import { RevisionCorrection } from "../src/renderer/features/candidates/ui/revision-corrections";
 import { ColorVariant } from "../src/renderer/features/editor/ui/color-variant";
 import type { CoreQueryUtils } from "../src/renderer/ipc/client";
 
@@ -292,37 +292,38 @@ describe("Color variant", () => {
       assets: { approve: vi.fn<Router["assets"]["approve"]>() },
       projects: { current: vi.fn<Router["projects"]["current"]>() },
     });
-    const project = {
-      id: imported.input.projectId,
-      generationRecords: [
-        {
-          resultId: imported.candidate.resultId,
-          approvedRevision: {
-            assetId: "55555555-5555-4555-8555-555555555555",
-            revisionId: "66666666-6666-4666-8666-666666666666",
-          },
-          revisionResult: imported.candidate,
-          activeRevision: false,
-        },
-      ],
+    const entry = {
+      resultId: imported.candidate.resultId,
+      sourceId: imported.candidate.sourceId,
+      imagePath: imported.candidate.imagePath,
+      recordPath: imported.candidate.recordPath,
+      approvedRevision: {
+        assetId: "55555555-5555-4555-8555-555555555555",
+        revisionId: "66666666-6666-4666-8666-666666666666",
+        sourceId: imported.candidate.sourceId,
+        sha256: imported.candidate.sha256,
+      },
+      revisionResult: imported.candidate,
+      activeRevision: false,
     };
-    // jsdom has no layout; the detail heading scrolls itself into view.
-    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-      configurable: true,
-      value: vi.fn<() => void>(),
-    });
+    const project: Project = {
+      id: imported.input.projectId,
+      name: "Potion",
+      folder: "/project",
+      generationRecords: [entry],
+    };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <RevisionCorrections
+        <RevisionCorrection
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the procedures this surface reads are needed.
           orpc={orpc as unknown as CoreQueryUtils}
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the Revision fields are needed.
-          project={project as unknown as Project}
+          entry={entry}
+          project={project}
+          editing={false}
           approvedCandidateIds={new Set()}
         />
       </QueryClientProvider>
     );
-    await user.click(screen.getByRole("button", { name: "Open Revision" }));
     await user.click(
       await screen.findByRole("button", { name: "Review approval" })
     );

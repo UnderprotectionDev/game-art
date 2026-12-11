@@ -1,40 +1,49 @@
-import type { Candidate } from "@gameartcraft/contracts";
+import type {
+  Candidate,
+  Project,
+  CodexDiagnosis,
+} from "@gameartcraft/contracts";
+import { targetSizeSchema } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Card, CardContent } from "@gameartcraft/ui/components/card";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
+import { TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
 import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@gameartcraft/ui/components/tabs";
-import {
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   skipToken,
   useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
-import {
-  FolderOpenIcon,
-  PaletteIcon,
-  SparklesIcon,
-  WifiIcon,
-} from "lucide-react";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
+import { connectionStatus } from "./features/ai-connection/ui/connection-status";
+import { useConnection } from "./features/ai-connection/ui/use-connection";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import { CandidateApproval } from "./features/candidates/ui/candidate-approval";
+import { awaitsTargetSize } from "./features/candidates/ui/import-session";
+import { PngImport } from "./features/candidates/ui/png-import";
+import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
 import { BackgroundRemoval } from "./features/editor/ui/background";
+import { ColorVariant } from "./features/editor/ui/color-variant";
+import {
+  EditorToolPanel,
+  EditorToolTabs,
+} from "./features/editor/ui/editor-tool-tabs";
 import {
   ApprovalWithCleanup,
   ManualCleanup,
 } from "./features/editor/ui/manual-cleanup";
+import { PaletteLock } from "./features/editor/ui/palette-lock";
+import { PaletteRemap } from "./features/editor/ui/palette-remap";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
+import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { JobQueue } from "./features/jobs/ui/job-queue";
-import { LibraryWorkspace } from "./features/library/ui/library-workspace";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
+import type { WorkspaceView } from "./features/projects/ui/project-creation";
 import { SavedPalettes } from "./features/styles/ui/saved-palettes";
 import { SavedStyleProfile } from "./features/styles/ui/saved-style-profile";
 import { subscribeToCore } from "./ipc/client";
@@ -44,11 +53,16 @@ import {
   chooseProjectFolder,
   chooseImportPng,
   chooseExportPng,
+  showProjectFolder,
 } from "./ipc/system";
 
 import "@ui-sdk/core/layer.css";
 import "@gameartcraft/ui/styles.css";
+import "./workbench.css";
+import "./features/ai-connection/ui/connection.css";
 
+// The first renderer may mount after the network has already gone offline.
+onlineManager.setOnline(navigator.onLine);
 const queryClient = new QueryClient();
 
 function WorkspaceHeading({
@@ -70,38 +84,18 @@ function WorkspaceHeading({
   );
 }
 
-function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
-  const project = useQuery(
-    orpc.projects.current.queryOptions({ retry: false, networkMode: "always" })
-  );
-  const diagnosis = useQuery(
-    orpc.codex.currentDiagnosis.queryOptions({
-      retry: false,
-      networkMode: "always",
-      refetchInterval: 500,
-    })
-  );
-  const openProject = project.isSuccess ? project.data : null;
-  const projectControls = (
-    <ProjectCreation
-      projects={orpc.projects}
-      chooseFolder={chooseProjectFolder}
-    />
-  );
-  const connection = (
-    <ConnectionDiagnostics
-      codex={orpc.codex}
-      chooseExecutable={chooseCodexExecutable}
-    />
-  );
-  if (!openProject) {
-    return (
-      <div className="mx-auto grid max-w-[1000px] items-start gap-5 md:grid-cols-2">
-        {projectControls}
-        {connection}
-      </div>
-    );
-  }
+function OpenWorkspace({
+  orpc,
+  openProject,
+  view,
+  diagnosis,
+}: {
+  orpc: CoreQueryUtils;
+  openProject: Project;
+  view: WorkspaceView;
+  diagnosis?: CodexDiagnosis;
+}) {
+  const queries = useQueryClient();
   const approvedCandidateIds = new Set(
     openProject.generationRecords.flatMap((entry) =>
       entry.approvedCandidateResultId === undefined
@@ -142,182 +136,343 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
     />
   );
   return (
-    <div key={openProject.id} className="min-w-0 space-y-4">
-      {projectControls}
-      <Tabs defaultValue="library" className="min-w-0 gap-4">
-        <div className="border-workbench-divider bg-workbench-background sticky top-0 z-10 overflow-x-auto border-b py-2">
-          <TabsList aria-label="Project workspace" variant="line">
-            <TabsTrigger value="library">
-              <FolderOpenIcon aria-hidden="true" />
-              Library
-            </TabsTrigger>
-            <TabsTrigger value="art-direction">
-              <PaletteIcon aria-hidden="true" />
-              Art Direction
-            </TabsTrigger>
-            <TabsTrigger value="generation">
-              <SparklesIcon aria-hidden="true" />
-              Generate & Jobs
-            </TabsTrigger>
-            <TabsTrigger value="connection">
-              <WifiIcon aria-hidden="true" />
-              AI Connection
-            </TabsTrigger>
-          </TabsList>
-        </div>
-        <TabsContent value="library" keepMounted className="min-w-0">
-          <LibraryWorkspace
-            orpc={orpc}
-            project={openProject}
-            approvedCandidateIds={approvedCandidateIds}
-            renderSavedApproval={renderSavedApproval}
-            renderOriginalApproval={(candidate, png) =>
-              renderSavedApproval(candidate, png, undefined, "Review original")
-            }
-            choosePng={chooseImportPng}
-            chooseExport={chooseExportPng}
-          />
-        </TabsContent>
-        <TabsContent value="art-direction" keepMounted className="min-w-0">
-          <section
-            className="mx-auto max-w-[1100px] space-y-4"
-            aria-labelledby="art-direction-heading"
-          >
-            <WorkspaceHeading
-              id="art-direction-heading"
-              title="Art Direction"
-              description="Define the visual style of your project. Save a palette, then create an optional Style Profile to reuse when generating."
+    <div className="workspace-surfaces">
+      <div hidden={view !== "library"} className="library-surface">
+        <PngImport
+          assets={orpc.assets}
+          jobs={orpc.jobs}
+          project={openProject}
+          projectId={openProject.id}
+          choosePng={chooseImportPng}
+          onImported={async () => {
+            await queries.invalidateQueries({
+              queryKey: orpc.projects.current.queryOptions().queryKey,
+            });
+          }}
+          showFolder={showProjectFolder}
+          renderCandidateApproval={(candidate, png) =>
+            renderSavedApproval(candidate, png, undefined, "Review original")
+          }
+          approvedCandidateIds={approvedCandidateIds}
+          renderRevision={(entry, editing, onEdit, onViewActive) => (
+            <RevisionCorrection
+              orpc={orpc}
+              project={openProject}
+              entry={entry}
+              editing={editing}
+              onEdit={onEdit}
+              onViewActive={onViewActive}
+              approvedCandidateIds={approvedCandidateIds}
             />
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <SavedStyleProfile
-                styles={orpc.styles}
-                jobs={orpc.jobs}
-                projectId={openProject.id}
-                generationRecords={openProject.generationRecords}
-              />
-              <SavedPalettes styles={orpc.styles} projectId={openProject.id} />
-            </div>
-          </section>
-        </TabsContent>
-        <TabsContent value="generation" keepMounted className="min-w-0">
-          <section aria-labelledby="generation-heading" className="space-y-4">
-            <WorkspaceHeading
-              id="generation-heading"
-              title="Generation workspace"
-              description="Choose the style for this job, generate candidates, and track their progress."
-            />
-            <JobQueue
-              jobs={orpc.jobs}
-              editing={orpc.editing}
-              styles={orpc.styles}
+          )}
+          exportInspection={
+            <ExportInspection
+              exports={orpc.exports}
               projectId={openProject.id}
-              generationRecords={openProject.generationRecords}
-              renderCandidateApproval={(
-                candidate,
-                selection,
-                incompleteTurn,
-                png,
-                variantReferenceRevisionId
-              ) => (
-                <CandidateApproval
-                  assets={orpc.assets}
-                  projects={orpc.projects}
-                  projectId={openProject.id}
-                  candidate={candidate}
-                  selection={selection}
-                  png={png}
-                  incompleteTurn={incompleteTurn}
-                  variantReferenceRevisionId={variantReferenceRevisionId}
-                  approvedRevision={findApprovedRevision(
-                    openProject,
-                    candidate.resultId
+              choosePng={chooseExportPng}
+            />
+          }
+          renderCandidateTools={(candidate, settings) => {
+            const hd = settings?.artType === "hd";
+            const target = targetSizeSchema.safeParse(
+              settings?.targetSize
+            ).data;
+            const resize = awaitsTargetSize(candidate, settings);
+            const approveColorResult = (saved: Candidate, png: string) =>
+              awaitsTargetSize(saved, settings) ? (
+                <p className="text-caption text-workbench-muted-text">
+                  Prepare the target size before approval.
+                </p>
+              ) : (
+                renderEditableApproval(saved, png)
+              );
+            return (
+              <EditorToolTabs defaultValue={resize ? "grid" : "background"}>
+                <TabsList
+                  aria-label="Candidate editor tools"
+                  className="max-w-full flex-wrap"
+                >
+                  <TabsTrigger value="background">
+                    Background & alpha
+                  </TabsTrigger>
+                  {!hd && <TabsTrigger value="grid">Pixel grid</TabsTrigger>}
+                  {!hd && (
+                    <TabsTrigger value="palette">Palette & color</TabsTrigger>
                   )}
-                />
-              )}
-              renderCandidateTools={(
-                candidate,
-                target,
-                selection,
-                variantReferenceRevisionId,
-                hd
-              ) => (
-                <>
-                  {hd === true && (
-                    <ManualCleanup
-                      editing={orpc.editing}
-                      projectId={openProject.id}
-                      candidate={candidate}
-                      renderApproval={(saved, png) =>
-                        renderSavedApproval(
-                          saved,
-                          png,
-                          variantReferenceRevisionId
-                        )
-                      }
-                    />
+                  {!resize && (
+                    <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
                   )}
-                  {hd !== true && (
+                </TabsList>
+                <EditorToolPanel value="background">
+                  <BackgroundRemoval
+                    editing={orpc.editing}
+                    projectId={openProject.id}
+                    candidate={candidate}
+                    preserveGradients={hd}
+                    focused
+                    renderResult={(saved, png, result) => (
+                      <>
+                        {result.requiresGridPreparation === true || resize ? (
+                          <p className="text-caption text-workbench-muted-text">
+                            Prepare the target size before approval.
+                          </p>
+                        ) : (
+                          renderEditableApproval(saved, png)
+                        )}
+                        {!hd && (
+                          <PixelGridEditor
+                            editing={orpc.editing}
+                            styles={orpc.styles}
+                            projectId={openProject.id}
+                            input={saved}
+                            initialTarget={target}
+                            renderApproval={renderEditableApproval}
+                            approvedCandidateIds={approvedCandidateIds}
+                          />
+                        )}
+                      </>
+                    )}
+                  />
+                </EditorToolPanel>
+                {!hd && (
+                  <EditorToolPanel value="grid">
                     <PixelGridEditor
                       editing={orpc.editing}
                       styles={orpc.styles}
                       projectId={openProject.id}
                       input={candidate}
                       initialTarget={target}
-                      reviewed={selection}
-                      renderApproval={(saved, png) =>
-                        renderEditableApproval(
-                          saved,
-                          png,
-                          variantReferenceRevisionId
-                        )
-                      }
+                      initiallyOpen={resize}
+                      renderApproval={renderEditableApproval}
                       approvedCandidateIds={approvedCandidateIds}
                     />
-                  )}
-                  <BackgroundRemoval
+                  </EditorToolPanel>
+                )}
+                {!resize && (
+                  <EditorToolPanel value="cleanup">
+                    <ManualCleanup
+                      editing={orpc.editing}
+                      projectId={openProject.id}
+                      candidate={candidate}
+                      renderApproval={renderSavedApproval}
+                    />
+                  </EditorToolPanel>
+                )}
+                {!hd && (
+                  <EditorToolPanel value="palette">
+                    <PaletteRemap
+                      editing={orpc.editing}
+                      styles={orpc.styles}
+                      projectId={openProject.id}
+                      candidate={candidate}
+                      renderApproval={approveColorResult}
+                    />
+                    <ColorVariant
+                      editing={orpc.editing}
+                      projectId={openProject.id}
+                      candidate={candidate}
+                      renderApproval={approveColorResult}
+                      approvedCandidateIds={approvedCandidateIds}
+                    />
+                    <PaletteLock
+                      editing={orpc.editing}
+                      styles={orpc.styles}
+                      projectId={openProject.id}
+                      candidate={candidate}
+                      renderApproval={approveColorResult}
+                    />
+                  </EditorToolPanel>
+                )}
+              </EditorToolTabs>
+            );
+          }}
+        />
+      </div>
+      <div hidden={view !== "art-direction"} className="workspace-page">
+        <section
+          className="mx-auto max-w-[1100px] space-y-4"
+          aria-labelledby="art-direction-heading"
+        >
+          <WorkspaceHeading
+            id="art-direction-heading"
+            title="Art Direction"
+            description="Define the visual style of your project. Save a palette, then create an optional Style Profile to reuse when generating."
+          />
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <SavedStyleProfile
+              styles={orpc.styles}
+              jobs={orpc.jobs}
+              projectId={openProject.id}
+              generationRecords={openProject.generationRecords}
+            />
+            <SavedPalettes styles={orpc.styles} projectId={openProject.id} />
+          </div>
+        </section>
+      </div>
+      <div
+        hidden={view !== "generate" && view !== "jobs"}
+        className="workspace-page"
+      >
+        <section aria-labelledby="generation-heading" className="space-y-4">
+          <WorkspaceHeading
+            id="generation-heading"
+            title={view === "jobs" ? "Jobs" : "Generation workspace"}
+            description="Choose the style for this job, generate candidates, and track their progress."
+          />
+          <JobQueue
+            view={view === "jobs" ? "jobs" : "both"}
+            jobs={orpc.jobs}
+            editing={orpc.editing}
+            styles={orpc.styles}
+            projectId={openProject.id}
+            generationRecords={openProject.generationRecords}
+            renderCandidateApproval={(
+              candidate,
+              selection,
+              incompleteTurn,
+              png,
+              variantReferenceRevisionId
+            ) => (
+              <CandidateApproval
+                assets={orpc.assets}
+                projects={orpc.projects}
+                projectId={openProject.id}
+                candidate={candidate}
+                selection={selection}
+                png={png}
+                incompleteTurn={incompleteTurn}
+                variantReferenceRevisionId={variantReferenceRevisionId}
+                approvedRevision={findApprovedRevision(
+                  openProject,
+                  candidate.resultId
+                )}
+              />
+            )}
+            renderCandidateTools={(
+              candidate,
+              target,
+              selection,
+              variantReferenceRevisionId,
+              hd
+            ) => (
+              <>
+                {hd === true && (
+                  <ManualCleanup
                     editing={orpc.editing}
                     projectId={openProject.id}
                     candidate={candidate}
-                    preserveGradients={hd}
-                    renderResult={(saved, png, result) =>
-                      result.requiresGridPreparation === true ? (
-                        <PixelGridEditor
-                          editing={orpc.editing}
-                          styles={orpc.styles}
-                          projectId={openProject.id}
-                          input={saved}
-                          initialTarget={target}
-                          renderApproval={(corrected, preview) =>
-                            renderEditableApproval(
-                              corrected,
-                              preview,
-                              variantReferenceRevisionId
-                            )
-                          }
-                          approvedCandidateIds={approvedCandidateIds}
-                        />
-                      ) : (
-                        renderEditableApproval(
-                          saved,
-                          png,
-                          variantReferenceRevisionId
-                        )
+                    renderApproval={(saved, png) =>
+                      renderSavedApproval(
+                        saved,
+                        png,
+                        variantReferenceRevisionId
                       )
                     }
                   />
-                </>
-              )}
-              diagnosis={
-                diagnosis.isError ? undefined : (diagnosis.data ?? undefined)
-              }
-            />
-          </section>
-        </TabsContent>
-        <TabsContent value="connection" keepMounted className="min-w-0">
-          <div className="mx-auto max-w-[640px]">{connection}</div>
-        </TabsContent>
-      </Tabs>
+                )}
+                {hd !== true && (
+                  <PixelGridEditor
+                    editing={orpc.editing}
+                    styles={orpc.styles}
+                    projectId={openProject.id}
+                    input={candidate}
+                    initialTarget={target}
+                    reviewed={selection}
+                    renderApproval={(saved, png) =>
+                      renderEditableApproval(
+                        saved,
+                        png,
+                        variantReferenceRevisionId
+                      )
+                    }
+                    approvedCandidateIds={approvedCandidateIds}
+                  />
+                )}
+                <BackgroundRemoval
+                  editing={orpc.editing}
+                  projectId={openProject.id}
+                  candidate={candidate}
+                  preserveGradients={hd}
+                  renderResult={(saved, png, result) =>
+                    result.requiresGridPreparation === true ? (
+                      <PixelGridEditor
+                        editing={orpc.editing}
+                        styles={orpc.styles}
+                        projectId={openProject.id}
+                        input={saved}
+                        initialTarget={target}
+                        renderApproval={(corrected, preview) =>
+                          renderEditableApproval(
+                            corrected,
+                            preview,
+                            variantReferenceRevisionId
+                          )
+                        }
+                        approvedCandidateIds={approvedCandidateIds}
+                      />
+                    ) : (
+                      renderEditableApproval(
+                        saved,
+                        png,
+                        variantReferenceRevisionId
+                      )
+                    )
+                  }
+                />
+              </>
+            )}
+            diagnosis={diagnosis}
+          />
+        </section>
+      </div>
     </div>
+  );
+}
+
+function ProjectWorkspace({
+  orpc,
+  version,
+}: {
+  orpc: CoreQueryUtils;
+  version?: { appVersion: string; coreVersion: string };
+}) {
+  const connection = useConnection(orpc.codex, chooseCodexExecutable);
+  const usage = useQuery(
+    orpc.jobs.usageLimit.queryOptions({
+      retry: false,
+      networkMode: "always",
+      refetchInterval: 500,
+    })
+  );
+  const { checked } = connection;
+  const usageStatus = usage.isError ? undefined : usage.data;
+  return (
+    <ProjectCreation
+      projects={orpc.projects}
+      chooseFolder={chooseProjectFolder}
+      codexStatus={connectionStatus(connection, usageStatus)}
+      version={version}
+      renderConnection={(project, backLabel, onBack) => (
+        <ConnectionDiagnostics
+          state={connection}
+          jobs={orpc.jobs}
+          usage={usageStatus}
+          usageError={usage.isError}
+          project={project}
+          backLabel={backLabel}
+          onBack={onBack}
+        />
+      )}
+      renderWorkspace={(project, view) => (
+        <OpenWorkspace
+          key={project.id}
+          orpc={orpc}
+          openProject={project}
+          view={view}
+          diagnosis={checked}
+        />
+      )}
+    />
   );
 }
 
@@ -341,38 +496,33 @@ function App() {
     message = "Core unavailable";
   }
   return (
-    <main className="bg-workbench-background text-workbench-text flex min-h-screen flex-col">
-      <header className="border-workbench-divider bg-workbench-sidebar flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-6">
-        <p className="text-subhead font-semibold">GameArtCraft</p>
-        {version && (
-          <div className="text-caption text-workbench-muted-text flex flex-wrap gap-x-3 gap-y-1 font-mono">
-            <span>Application: {version.appVersion}</span>
-            <span>Core: {version.coreVersion}</span>
-          </div>
-        )}
-      </header>
-      <div className="mx-auto w-full max-w-[1800px] flex-1 px-4 py-4 sm:px-6 sm:py-6">
-        {!version && (
-          <Card className="mb-3">
-            <CardContent className="flex flex-wrap items-center justify-between gap-3">
-              <output className="flex items-center gap-2">
-                {!isError && <Spinner aria-hidden="true" />}
-                {message}
-              </output>
-              <Button
-                variant="secondary"
-                size="compact"
-                onClick={() => {
-                  window.postMessage("core:connect", "*");
-                }}
-              >
-                Retry connection
-              </Button>
-            </CardContent>
-          </Card>
-        )}
-        {orpc && <ProjectWorkspace orpc={orpc} />}
-      </div>
+    <main className="app-root">
+      {!version && (
+        <Card className="m-3">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
+            <output className="flex items-center gap-2">
+              {!isError && <Spinner aria-hidden="true" />}
+              {message}
+            </output>
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => {
+                window.postMessage("core:connect", "*");
+              }}
+            >
+              Retry connection
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+      {orpc && version && (
+        <ProjectWorkspace
+          key={orpc.projects.current.queryOptions().queryKey.join("/")}
+          orpc={orpc}
+          version={version}
+        />
+      )}
     </main>
   );
 }

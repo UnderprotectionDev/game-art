@@ -77,9 +77,17 @@ test("compiled Electron round trip and worker recovery", async () => {
           window.isFocused()
         )
       ).toBe(false);
+      if (process.platform === "darwin") {
+        expect(
+          await nativeWindow.evaluate((window: BrowserWindow) =>
+            window.getWindowButtonPosition()
+          )
+        ).toEqual({ x: 16, y: 20 });
+      }
     }
-    await expect(page.getByText("Application: 0.1.0")).toBeVisible();
-    await expect(page.getByText("Core: 0.1.0")).toBeVisible();
+    await expect(
+      page.getByTitle("Application: 0.1.0 · Core: 0.1.0")
+    ).toBeVisible();
     const firstLayer = await page.evaluate(() => {
       const rule = [...document.styleSheets]
         .flatMap((sheet) => [...sheet.cssRules])
@@ -97,6 +105,9 @@ test("compiled Electron round trip and worker recovery", async () => {
     const art = test.info().outputPath("art");
     mkdirSync(art, { recursive: true });
     writeFileSync(resolve(art, "existing.png"), "preserve me");
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
     const name = page.getByRole("textbox", { name: "Project name" });
     await name.fill("Ormancı Platformer");
     const chooseFolder = page.getByRole("button", { name: "Choose folder" });
@@ -138,8 +149,10 @@ test("compiled Electron round trip and worker recovery", async () => {
     const create = page.getByRole("button", { name: "Create Project" });
     await create.focus();
     await create.press("Enter");
-    await expect(page.getByText("Project open")).toBeVisible();
-    await expect(page.getByText("Ormancı Platformer")).toBeVisible();
+    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await expect(
+      page.getByText("Ormancı Platformer", { exact: true })
+    ).toBeVisible();
     await expect(
       page.getByText(realpathSync(art), { exact: true })
     ).toBeVisible();
@@ -153,19 +166,27 @@ test("compiled Electron round trip and worker recovery", async () => {
       "preserve me"
     );
 
-    const libraryPanel = page
-      .locator('[data-slot="tabs-content"]')
-      .filter({ has: page.locator("#library-heading") });
+    const libraryPanel = page.getByRole("region", { name: "Library" });
     await expect(libraryPanel).toBeVisible();
-    await page.getByRole("tab", { name: "AI Connection", exact: true }).click();
-    await expect(libraryPanel).toHaveCount(1);
-    await expect(libraryPanel).toBeHidden();
+    await page
+      .getByRole("button", { name: "AI Connection →", exact: true })
+      .click();
+    await expect(
+      page.getByRole("region", { name: "AI Connection" })
+    ).toBeVisible();
     await expect(
       page.getByText("No ChatGPT session.", { exact: false })
     ).toBeVisible();
-    await page.getByRole("button", { name: "Connection details" }).click();
-    await expect(page.getByText(installed)).toBeVisible();
-    await expect(page.getByText("0.174.0", { exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Connection details" })
+        .getByTitle(installed)
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Connection details" })
+        .getByText("0.174.0", { exact: true })
+    ).toBeVisible();
     // The OS file dialog is the system boundary. The renderer sends no path.
     await desktopApp.evaluate(({ dialog }, executable) => {
       dialog.showOpenDialog = async () =>
@@ -182,7 +203,11 @@ test("compiled Electron round trip and worker recovery", async () => {
     await expect(
       page.getByText("Codex is signed in with an API key.", { exact: false })
     ).toBeVisible();
-    await expect(page.getByText(selected)).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Connection details" })
+        .getByTitle(selected)
+    ).toBeVisible();
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .analyze();
@@ -260,7 +285,10 @@ test("compiled Electron round trip and worker recovery", async () => {
       )
       .toBe(true);
     await page.reload();
-    await expect(page.getByText("Core: 0.1.0")).toBeVisible();
+    await expect(
+      page.getByTitle("Application: 0.1.0 · Core: 0.1.0")
+    ).toBeVisible();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     await expect(
       page.getByText("Codex is signed in with an API key.", { exact: false })
     ).toBeVisible();
@@ -316,11 +344,13 @@ test("development renderer origin connects automatically", async () => {
     });
     try {
       const page = await desktopApp.firstWindow();
-      await expect(page.getByText("Core: 0.1.0")).toBeVisible();
+      await expect(
+        page.getByTitle("Application: 0.1.0 · Core: 0.1.0")
+      ).toBeVisible();
+      await page.getByRole("button", { name: "AI Connection →" }).click();
       await expect(
         page.getByText("No ChatGPT session.", { exact: false })
       ).toBeVisible();
-      await page.getByRole("button", { name: "Connection details" }).click();
       const selected = resolve(fixtures, "selected-codex");
       writeFileSync(selected, fixture('{"type":"apiKey"}'), { mode: 0o755 });
       await desktopApp.evaluate(({ dialog }, executable) => {
@@ -333,7 +363,11 @@ test("development renderer origin connects automatically", async () => {
       await page
         .getByRole("button", { name: "Choose Codex executable" })
         .click();
-      await expect(page.getByText(selected)).toBeVisible();
+      await expect(
+        page
+          .getByRole("region", { name: "Connection details" })
+          .getByTitle(selected)
+      ).toBeVisible();
     } finally {
       await desktopApp.close();
     }

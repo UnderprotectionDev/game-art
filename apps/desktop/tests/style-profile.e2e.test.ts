@@ -85,6 +85,8 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
     await expect(profileName).toHaveCount(0);
     await libraryTab.focus();
     await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
     await expect(artDirectionTab).toHaveAttribute("aria-selected", "true");
     await expect(profileName).toBeVisible();
@@ -195,13 +197,18 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
     expect(
       readFileSync(resolve(folder, "assets/knight/revision.generation.json"))
     ).toEqual(record);
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     const moved = resolve(root, "moved-art");
     renameSync(folder, moved);
     await page.reload();
     await page.context().setOffline(true);
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

@@ -19,7 +19,7 @@ impl Task for DiagnoseCodex {
 
     fn compute(&mut self) -> Result<Self::Output> {
         connection()
-            .diagnose(self.executable.as_deref())
+            .diagnose_with_jobs(self.executable.as_deref(), jobs().ok())
             .map_err(|_| Error::from_reason("Codex diagnostic runtime unavailable"))
     }
 
@@ -51,6 +51,16 @@ pub fn current_codex_diagnosis() -> Result<String> {
 }
 
 #[napi]
+pub fn codex_enabled() -> bool {
+    connection().enabled()
+}
+
+#[napi]
+pub fn set_codex_enabled(enabled: bool) -> bool {
+    connection().set_enabled(enabled)
+}
+
+#[napi]
 pub fn clear_codex_diagnosis() {
     connection().clear();
 }
@@ -69,8 +79,9 @@ impl Task for StartCodexLogin {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        connection().clear();
-        Ok(login().start(self.executable.as_deref()))
+        connection()
+            .start_login(login(), self.executable.as_deref())
+            .map_err(|error| Error::from_reason(error.to_string()))
     }
 
     fn resolve(&mut self, _env: Env, output: LoginStart) -> Result<String> {
@@ -467,15 +478,40 @@ use gameartcraft_core::assets::{
     self, Candidate, ImportError, ImportedSourceInput, ProjectAssetsInput,
 };
 
+pub struct InspectProjectFolder(PathBuf);
+impl Task for InspectProjectFolder {
+    type Output = std::result::Result<
+        gameartcraft_core::projects::FolderInspection,
+        gameartcraft_core::projects::ProjectError,
+    >;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(gameartcraft_core::projects::inspect_folder(&self.0))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Folder inspection encoding failed"))
+    }
+}
+
+#[napi]
+pub fn inspect_project_folder(folder: String) -> AsyncTask<InspectProjectFolder> {
+    AsyncTask::new(InspectProjectFolder(PathBuf::from(folder)))
+}
+
 pub struct ImportPng {
     input: ProjectAssetsInput,
     path: PathBuf,
+    expected_hash: String,
 }
 impl Task for ImportPng {
     type Output = std::result::Result<Candidate, ImportError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| assets::import_png(projects, self.input, &self.path))
+        with_projects(|projects| {
+            assets::import_confirmed_png(projects, self.input, &self.path, &self.expected_hash)
+        })
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -483,10 +519,48 @@ impl Task for ImportPng {
     }
 }
 #[napi]
-pub fn import_png(input: String, path: String) -> Result<AsyncTask<ImportPng>> {
+pub fn import_png(
+    input: String,
+    path: String,
+    expected_hash: String,
+) -> Result<AsyncTask<ImportPng>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid PNG import input"))?;
     Ok(AsyncTask::new(ImportPng {
+        input,
+        path: PathBuf::from(path),
+        expected_hash,
+    }))
+}
+
+pub struct InspectImportPng {
+    input: ProjectAssetsInput,
+    path: PathBuf,
+}
+
+impl Task for InspectImportPng {
+    type Output = std::result::Result<assets::ImportInspection, ImportError>;
+    type JsValue = NativeInspectedPng;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| assets::inspect_import_png(projects, self.input, &self.path))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let result = serde_json::to_string(&output.as_ref().map(|file| &file.metadata))
+            .map_err(|_| Error::from_reason("Import inspection encoding failed"))?;
+        Ok(NativeInspectedPng {
+            result,
+            png: output.ok().map(|file| file.preview.into()),
+        })
+    }
+}
+
+#[napi]
+pub fn inspect_import_png(input: String, path: String) -> Result<AsyncTask<InspectImportPng>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid import inspection input"))?;
+    Ok(AsyncTask::new(InspectImportPng {
         input,
         path: PathBuf::from(path),
     }))

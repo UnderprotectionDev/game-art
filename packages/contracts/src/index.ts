@@ -35,6 +35,7 @@ export {
   currentProjectResultSchema,
   projectCloseResultSchema,
   workerShutdownResultSchema,
+  folderInspectionResultSchema,
 } from "./projects/project";
 export type {
   Project,
@@ -42,6 +43,8 @@ export type {
   CurrentProjectResult,
   ProjectCloseResult,
   WorkerShutdownResult,
+  FolderInspection,
+  FolderInspectionResult,
 } from "./projects/project";
 
 export {
@@ -79,6 +82,9 @@ export {
   importedSourceInputSchema,
   importResultSchema,
   importedCandidatesResultSchema,
+  importMetadataResultSchema,
+  importInspectionSchema,
+  confirmImportInputSchema,
 } from "./assets/import-png";
 export type { Candidate, ResultMetadata } from "./assets/candidate";
 export type {
@@ -86,6 +92,9 @@ export type {
   ImportedSourceInput,
   ImportResult,
   ImportedCandidatesResult,
+  ConfirmImportInput,
+  ImportInspection,
+  ImportInspectionResult,
 } from "./assets/import-png";
 
 export {
@@ -196,6 +205,10 @@ export const contract = {
   },
   jobs: jobsContract,
   codex: {
+    enabled: oc.output(z.boolean()),
+    setEnabled: oc
+      .input(z.strictObject({ enabled: z.boolean() }))
+      .output(z.boolean()),
     diagnose: oc.output(codexDiagnosisSchema),
     currentDiagnosis: oc.output(codexDiagnosisSchema.nullable()),
     // The utility worker cancels the attempt when Main cannot open the browser.

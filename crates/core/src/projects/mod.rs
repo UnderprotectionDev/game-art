@@ -77,6 +77,34 @@ pub struct CreateProjectInput {
     pub name: String,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderInspection {
+    pub folder: PathBuf,
+    pub existing_entries: u64,
+    pub project_name: Option<String>,
+}
+
+/// Read-only metadata for the native-selected folder. Opening/creation still
+/// validates the manifest and acquires the OS lock in the existing owner.
+pub fn inspect_folder(path: &Path) -> Result<FolderInspection, ProjectError> {
+    let folder = path
+        .canonicalize()
+        .map_err(|_| ProjectError::InvalidFolder)?;
+    let existing_entries = fs::read_dir(&folder)
+        .map_err(|_| ProjectError::InvalidFolder)?
+        .try_fold(0_u64, |count, entry| entry.map(|_| count + 1))
+        .map_err(|_| ProjectError::InvalidFolder)?;
+    let project_name = project_files::read_manifest(&folder)
+        .ok()
+        .map(|manifest| manifest.name);
+    Ok(FolderInspection {
+        folder,
+        existing_entries,
+        project_name,
+    })
+}
+
 pub(crate) struct OwnedProject {
     pub(crate) project: Project,
     _ownership: ProjectOwnership,

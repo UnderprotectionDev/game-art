@@ -7,6 +7,8 @@ import {
   importResultSchema,
   importedCandidatesResultSchema,
   importErrorSchema,
+  confirmImportInputSchema,
+  importInspectionSchema,
 } from "../src";
 import examples from "./fixtures/png-import.json";
 
@@ -45,5 +47,29 @@ describe("Single PNG import contracts", () => {
     expect(procedure.outputSchema?.safeParse("not a PNG").success).toBeFalsy();
     const error = importErrorSchema.parse(examples.preview.error);
     expect(procedure.errorMap).toHaveProperty(error);
+  });
+
+  it("requires the inspected selection identity rather than a renderer-supplied path or hash", () => {
+    const selectionId = "0b63c099-1541-43cf-b9f2-340c8d281b4c";
+    const input = { ...examples.input, selectionId };
+    expect(confirmImportInputSchema.parse(input)).toStrictEqual(input);
+    expect(
+      confirmImportInputSchema.safeParse(examples.input).success
+    ).toBeFalsy();
+    expect(
+      confirmImportInputSchema.safeParse({ ...input, path: "/tmp/other.png" })
+        .success
+    ).toBeFalsy();
+    expect(
+      importInspectionSchema.safeParse({
+        selectionId,
+        width: 2,
+        height: 2,
+        byteLength: examples.preview.pngBytes.length,
+        sha256: examples.candidate.sha256,
+        file: "/tmp/fern.png",
+        preview: examples.preview.dataUrl,
+      }).success
+    ).toBeTruthy();
   });
 });

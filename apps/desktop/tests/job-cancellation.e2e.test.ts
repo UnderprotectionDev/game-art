@@ -100,20 +100,23 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
   const desktopApp = await launch();
   try {
     const page = await desktopApp.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await desktopApp.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [selected] });
     }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
     await page.getByLabel("Project name").fill("Cancellation fixture");
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
-    await expect(page.getByText("Project open")).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page.getByLabel("Prompt", { exact: true }).fill("Knight");
     await page.getByRole("button", { name: "Generate candidates" }).click();
     await expect(
@@ -130,12 +133,10 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     expect(readFileSync(resolve(home, "interrupts"), "utf-8")).toBe(
       "interrupt\n"
     );
-    await page.getByRole("button", { name: "Close Project" }).click();
-    await page.getByRole("button", { name: "Choose folder" }).click();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).click();
     await page.getByRole("button", { name: "Open Project" }).click();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(
       page.getByText("Candidate available / turn incomplete", { exact: true })
     ).toBeVisible();
@@ -198,11 +199,8 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [selected] });
     }, folder);
-    await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Open Project" }).click();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(
       page.getByText("Candidate available / turn incomplete", { exact: true })
     ).toHaveCount(3);

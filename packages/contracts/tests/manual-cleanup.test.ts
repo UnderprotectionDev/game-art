@@ -30,6 +30,23 @@ describe("Manual cleanup contract", () => {
     );
   });
 
+  it("shares clipped brush bounds and rejects inverted rectangles", () => {
+    expect(cleanupInputSchema.parse(fixture.clippedBrushInput)).toStrictEqual(
+      fixture.clippedBrushInput
+    );
+    expect(
+      cleanupInputSchema.safeParse({
+        ...fixture.clippedBrushInput,
+        strokes: [
+          {
+            ...fixture.clippedBrushInput.strokes[0],
+            clip: { left: 5, top: 1, right: 2, bottom: 4 },
+          },
+        ],
+      }).success
+    ).toBeFalsy();
+  });
+
   it("rejects sizes outside the image-pixel brush bounds", () => {
     expect(
       cleanupInputSchema.safeParse({

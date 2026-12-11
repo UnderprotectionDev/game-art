@@ -32,6 +32,40 @@ pub struct CleanupBrushStroke {
     /// The side of the square eraser in actual image pixels, independent of zoom.
     pub size: u32,
     pub paths: Vec<Vec<CleanupPoint>>,
+    /// Optional visible image-pixel bounds, frozen when the gesture begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<CleanupClip>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CleanupClip {
+    pub left: u32,
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+}
+
+impl CleanupClip {
+    fn full(width: u32, height: u32) -> Self {
+        Self {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        }
+    }
+
+    fn valid_for(self, width: u32, height: u32) -> bool {
+        self.left < self.right
+            && self.top < self.bottom
+            && self.right <= width
+            && self.bottom <= height
+    }
+
+    fn contains(self, point: &CleanupPoint) -> bool {
+        (self.left..self.right).contains(&point.x) && (self.top..self.bottom).contains(&point.y)
+    }
 }
 
 impl From<Vec<Vec<CleanupPoint>>> for CleanupStroke {
@@ -45,6 +79,15 @@ impl CleanupStroke {
         match self {
             Self::Brush(brush) => brush.size,
             Self::Legacy(_) => 1,
+        }
+    }
+
+    fn clip(&self, width: u32, height: u32) -> CleanupClip {
+        match self {
+            Self::Brush(brush) => brush
+                .clip
+                .unwrap_or_else(|| CleanupClip::full(width, height)),
+            Self::Legacy(_) => CleanupClip::full(width, height),
         }
     }
 
@@ -150,9 +193,13 @@ fn validate_strokes(
         if !(1..=MAX_BRUSH_SIZE).contains(&size) || stroke.paths().is_empty() {
             return Err(CleanupError::InvalidStroke);
         }
+        let bounds = stroke.clip(width, height);
+        if !bounds.valid_for(width, height) {
+            return Err(CleanupError::InvalidStroke);
+        }
         let side = u64::from(size);
         for path in stroke.paths() {
-            if path.is_empty() || path.iter().any(|p| p.x >= width || p.y >= height) {
+            if path.is_empty() || path.iter().any(|p| !bounds.contains(p)) {
                 return Err(CleanupError::InvalidStroke);
             }
             visits += 1;
@@ -214,14 +261,14 @@ struct Stamp {
 }
 
 impl Stamp {
-    fn at(x: u32, y: u32, size: u32, width: u32, height: u32) -> Self {
+    fn at(x: u32, y: u32, size: u32, bounds: CleanupClip) -> Self {
         let before = size / 2;
         let after = size - before;
         Self {
-            left: x.saturating_sub(before),
-            top: y.saturating_sub(before),
-            right: (x + after).min(width),
-            bottom: (y + after).min(height),
+            left: x.saturating_sub(before).max(bounds.left),
+            top: y.saturating_sub(before).max(bounds.top),
+            right: (x + after).min(bounds.right),
+            bottom: (y + after).min(bounds.bottom),
         }
     }
 
@@ -345,6 +392,7 @@ impl CleanupOperation {
         };
         for stroke in strokes {
             let size = stroke.size();
+            let bounds = stroke.clip(width, height);
             let mut erase = |x, y| match &mut image {
                 DynamicImage::ImageRgba8(rgba) => rgba.get_pixel_mut(x, y)[3] = 0,
                 DynamicImage::ImageRgba16(rgba) => rgba.get_pixel_mut(x, y)[3] = 0,
@@ -354,7 +402,7 @@ impl CleanupOperation {
                 self.check()?;
                 let mut previous = None;
                 let mut stamp = |x, y| {
-                    let next = Stamp::at(x, y, size, width, height);
+                    let next = Stamp::at(x, y, size, bounds);
                     next.clear_new(previous, &mut erase);
                     previous = Some(next);
                 };
@@ -438,7 +486,7 @@ impl CleanupRecipe {
     }
     pub(crate) fn from_record(local: &project_files::LocalGeneration) -> Option<Self> {
         if !Self::is_operation(local)
-            || !matches!(local.algorithm_version.as_str(), "1" | "2")
+            || !matches!(local.algorithm_version.as_str(), "1" | "2" | "3")
             || local.selection_id.is_some()
             || local.selection_sha256.is_some()
             || local.local_seed.is_some()
@@ -446,30 +494,35 @@ impl CleanupRecipe {
             return None;
         }
         let recipe: Self = serde_json::from_value(serde_json::json!(local.parameters)).ok()?;
-        let legacy = recipe
-            .strokes
-            .iter()
-            .all(|stroke| matches!(stroke, CleanupStroke::Legacy(_)));
-        let version_matches = (local.algorithm_version == "1") == legacy;
+        let version_matches = local.algorithm_version == recipe.algorithm_version();
         (!recipe.input_result_id.is_nil() && !recipe.strokes.is_empty() && version_matches)
             .then_some(recipe)
     }
     pub(crate) fn valid_for(&self, width: u32, height: u32) -> bool {
         validate_strokes(&self.strokes, width, height).is_ok()
     }
+    fn algorithm_version(&self) -> &'static str {
+        if self
+            .strokes
+            .iter()
+            .any(|stroke| matches!(stroke, CleanupStroke::Brush(brush) if brush.clip.is_some()))
+        {
+            "3"
+        } else if self
+            .strokes
+            .iter()
+            .all(|stroke| matches!(stroke, CleanupStroke::Legacy(_)))
+        {
+            "1"
+        } else {
+            "2"
+        }
+    }
+
     fn to_record(&self) -> project_files::LocalGeneration {
         project_files::LocalGeneration {
             operation: "manualCleanup".into(),
-            algorithm_version: if self
-                .strokes
-                .iter()
-                .all(|stroke| matches!(stroke, CleanupStroke::Legacy(_)))
-            {
-                "1"
-            } else {
-                "2"
-            }
-            .into(),
+            algorithm_version: self.algorithm_version().into(),
             selection_id: None,
             selection_sha256: None,
             local_seed: None,

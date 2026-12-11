@@ -197,6 +197,12 @@ fn shared_cleanup_contract_roundtrips_requests_metadata_and_errors() {
     assert_eq!(serde_json::to_value(&input).unwrap(), fixture["input"]);
     let brush: CleanupInput = serde_json::from_value(fixture["brushInput"].clone()).unwrap();
     assert_eq!(serde_json::to_value(&brush).unwrap(), fixture["brushInput"]);
+    let clipped: CleanupInput =
+        serde_json::from_value(fixture["clippedBrushInput"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(&clipped).unwrap(),
+        fixture["clippedBrushInput"]
+    );
     let apply: SaveCleanupInput = serde_json::from_value(fixture["applyInput"].clone()).unwrap();
     assert_eq!(serde_json::to_value(&apply).unwrap(), fixture["applyInput"]);
     let list: assets::ImportedSourceInput =
@@ -502,5 +508,83 @@ fn sized_eraser_removes_a_large_visible_residue_in_one_stroke_and_undo_restores_
     assert_eq!(
         fs::read(folder.join(source.image_path)).unwrap(),
         fs::read(external).unwrap()
+    );
+}
+
+#[test]
+fn viewport_limited_brush_cannot_erase_hidden_pixels_and_reopens_with_exact_undo() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("viewport.png");
+    let original = RgbaImage::from_fn(8, 6, |x, y| Rgba([x as u8, y as u8, 70, 255]));
+    original.save(&external).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Viewport cleanup").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let input: CleanupInput = serde_json::from_value(serde_json::json!({
+        "projectId": project.id,
+        "resultId": source.result_id,
+        "strokes": [{
+            "size": 6,
+            "paths": [[{"x": 2, "y": 1}, {"x": 4, "y": 3}]],
+            "clip": {"left": 2, "top": 1, "right": 5, "bottom": 4}
+        }]
+    }))
+    .unwrap();
+    let erased = editing::preview_cleanup(&projects, input.clone()).unwrap();
+    let mut expected = original.clone();
+    for y in 1..4 {
+        for x in 2..5 {
+            expected.get_pixel_mut(x, y)[3] = 0;
+        }
+    }
+    assert_eq!(
+        image::load_from_memory(&erased.png).unwrap().into_rgba8(),
+        expected
+    );
+    assert_eq!(
+        editing::undo_cleanup(&projects, input.clone()).unwrap().png,
+        fs::read(&external).unwrap()
+    );
+    let mut invalid = serde_json::to_value(&input).unwrap();
+    invalid["strokes"][0]["paths"][0][0]["x"] = serde_json::json!(1);
+    let invalid: CleanupInput = serde_json::from_value(invalid).unwrap();
+    assert!(matches!(
+        editing::preview_cleanup(&projects, invalid),
+        Err(editing::CleanupError::InvalidStroke)
+    ));
+    let saved = editing::apply_cleanup(
+        &projects,
+        SaveCleanupInput {
+            input,
+            expected_sha256: erased.metadata.sha256,
+        },
+    )
+    .unwrap();
+    let record: serde_json::Value =
+        serde_json::from_slice(&fs::read(folder.join(&saved.record_path)).unwrap()).unwrap();
+    assert_eq!(record["local"]["algorithmVersion"], "3");
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        editing::prepare_cleanup_list(
+            &projects,
+            assets::ImportedSourceInput {
+                project_id: project.id,
+                result_id: source.result_id,
+            }
+        )
+        .unwrap()
+        .run()
+        .unwrap(),
+        vec![saved]
     );
 }

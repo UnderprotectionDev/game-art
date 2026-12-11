@@ -10,7 +10,20 @@ const point = z.strictObject({ x: coordinate, y: coordinate });
 // paths are connected; all of them are undone as a single stroke.
 const paths = z.array(z.array(point).min(1).max(4096)).min(1).max(4096);
 export const cleanupBrushSizeSchema = z.number().int().min(1).max(256);
-const brushStroke = z.strictObject({ size: cleanupBrushSizeSchema, paths });
+const clipEdge = z.number().int().min(0).max(16_384);
+const clip = z
+  .strictObject({
+    left: clipEdge,
+    top: clipEdge,
+    right: clipEdge,
+    bottom: clipEdge,
+  })
+  .refine((bounds) => bounds.left < bounds.right && bounds.top < bounds.bottom);
+const brushStroke = z.strictObject({
+  size: cleanupBrushSizeSchema,
+  paths,
+  clip: clip.optional(),
+});
 // Legacy one-pixel requests and their saved recipes retain their original shape.
 const stroke = z.union([brushStroke, paths]);
 export const cleanupInputSchema = importedSourceInputSchema.extend({
@@ -90,6 +103,7 @@ export const cleanupListResultSchema = z.union([
 export type CleanupPoint = z.infer<typeof point>;
 export type CleanupStroke = z.infer<typeof stroke>;
 export type CleanupBrushStroke = z.infer<typeof brushStroke>;
+export type CleanupClip = z.infer<typeof clip>;
 export type CleanupInput = z.infer<typeof cleanupInputSchema>;
 export type SaveCleanupInput = z.infer<typeof saveCleanupInputSchema>;
 export type CleanupPreview = z.infer<typeof preview>;

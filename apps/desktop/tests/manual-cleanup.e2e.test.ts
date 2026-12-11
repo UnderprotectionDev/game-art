@@ -349,6 +349,8 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       if (ctx === null) {
         throw new Error("No drawing surface");
       }
+      ctx.fillStyle = "#172033";
+      ctx.fillRect(0, 0, 1254, 1254);
       ctx.fillStyle = "#00ffff";
       ctx.fillRect(600, 700, 30, 30);
       ctx.fillStyle = "#f80";
@@ -535,6 +537,120 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
     await expect(editor.getByText("2 strokes", { exact: true })).toBeVisible();
     await expect(save).toBeEnabled();
     await expect.poll(alphas).toEqual([true, true, false, false]);
+    // Roll back the two remaining strokes before the viewport-edge test.
+    const undo = editor.getByRole("button", { name: "Undo stroke" });
+    await expect(undo).toBeEnabled();
+    await undo.press("Enter");
+    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await expect(undo).toBeEnabled();
+    await undo.press("Enter");
+    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
+    await expect.poll(pixels).toEqual(Array.from({ length: 901 }, () => 255));
+
+    // Drag beyond the left edge of the *visible* viewport, while the full
+    // image extends underneath adjacent UI. The captured path and wide
+    // brush footprint must both leave the hidden image pixels intact.
+    await viewport.scrollIntoViewIfNeeded();
+    await viewport.evaluate((element) => {
+      element.scrollLeft = 180;
+      element.scrollTop = 300;
+    });
+    const edge = await canvas.evaluate((element: HTMLCanvasElement) => {
+      const parent = element.parentElement;
+      if (parent === null) {
+        throw new Error("No viewport");
+      }
+      const box = parent.getBoundingClientRect();
+      const image = element.getBoundingClientRect();
+      const left = box.left + parent.clientLeft;
+      const top = Math.max(0, box.top + parent.clientTop);
+      const bottom = Math.min(
+        window.innerHeight,
+        box.top + parent.clientTop + parent.clientHeight
+      );
+      const y = top + (bottom - top) / 4;
+      return {
+        left,
+        y,
+        reentryY: y + (bottom - top) / 3,
+        hiddenX: Math.floor(((left - image.left) * 1254) / image.width) - 1,
+        startY: Math.floor(((y - image.top) * 1254) / image.height),
+      };
+    });
+    expect(edge.hiddenX).toBeGreaterThan(0);
+    await page.mouse.move(edge.left + 3, edge.y);
+    await page.mouse.down();
+    await page.mouse.move(edge.left - 30, edge.y);
+    await page.mouse.move(edge.left - 30, edge.reentryY);
+    await page.mouse.move(edge.left + 3, edge.reentryY);
+    await page.mouse.up();
+    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await expect(save).toBeEnabled();
+    const edgeAlphas = async () =>
+      await canvas.evaluate(
+        (element: HTMLCanvasElement, { hiddenX, startY }) => {
+          const ctx = element.getContext("2d");
+          if (ctx === null) {
+            throw new Error("No drawing surface");
+          }
+          const hidden = ctx.getImageData(hiddenX, 0, 1, element.height).data;
+          return [
+            hidden
+              .filter((_, index) => index % 4 === 3)
+              .every((alpha) => alpha === 255),
+            ctx.getImageData(hiddenX + 1, startY, 1, 1).data[3],
+          ];
+        },
+        edge
+      );
+    await expect.poll(edgeAlphas).toEqual([true, 0]);
+    await expect(undo).toBeEnabled();
+    await undo.press("Enter");
+    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
+    await expect.poll(edgeAlphas).toEqual([true, 255]);
+
+    // Simulate a browser decode failure of the next (off-DOM) Image, not
+    // a Rust failure. The old displayed PNG must survive, with Apply locked.
+    await page.evaluate(() => {
+      const { prototype } = HTMLImageElement;
+      const descriptor = Object.getOwnPropertyDescriptor(prototype, "src");
+      if (!descriptor?.set) {
+        throw new Error("Image decoder setter unavailable");
+      }
+      Object.defineProperty(prototype, "src", {
+        ...descriptor,
+        get(this: HTMLImageElement) {
+          const value: unknown = descriptor.get?.call(this);
+          if (typeof value !== "string") {
+            throw new TypeError("Image source getter unavailable");
+          }
+          return value;
+        },
+        set(this: HTMLImageElement, value: string) {
+          if (!this.isConnected && value.startsWith("data:image/png;base64,")) {
+            Object.defineProperty(prototype, "src", descriptor);
+            this.dispatchEvent(new Event("error"));
+          } else {
+            descriptor.set?.call(this, value);
+          }
+        },
+      });
+    });
+    await viewport.scrollIntoViewIfNeeded();
+    await moveTo(615, 715);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(editor.getByRole("alert")).toHaveText(
+      "New image preview unavailable. The last verified preview is shown."
+    );
+    await expect(canvas).toBeVisible();
+    await expect(save).toBeDisabled();
+    await expect.poll(pixels).toEqual(Array.from({ length: 901 }, () => 255));
+    await editor.getByRole("button", { name: "Retry image preview" }).click();
+    await expect(save).toBeEnabled();
+    await expect
+      .poll(pixels)
+      .toEqual([...Array.from({ length: 900 }, () => 0), 255]);
     expect(readFileSync(external)).toEqual(Buffer.from(png, "base64"));
   } finally {
     await app.close();

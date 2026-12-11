@@ -124,7 +124,7 @@ export function connectImageCanvas(
     if (disposed || image === undefined) {
       return;
     }
-    const { zoom } = view.get();
+    const { zoom, status } = view.get();
     const availableWidth = canvas.parentElement?.clientWidth ?? 0;
     const fitWidth =
       availableWidth > 0 ? Math.min(fitLimit, availableWidth) : fitLimit;
@@ -155,7 +155,11 @@ export function connectImageCanvas(
     ctx.clearRect(0, 0, width, height);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, 0, 0, width, height);
-    interaction?.draw(ctx, source.frameVersion ?? 0);
+    // A decode failure must show the intact last decoded result, not a
+    // transient overlay that suggests the failed frame was displayed.
+    if (status !== "error") {
+      interaction?.draw(ctx, source.frameVersion ?? 0);
+    }
     drawGrid(ctx, overlay, zoom, source, width, height);
   };
   const schedule = () => {
@@ -192,8 +196,10 @@ export function connectImageCanvas(
       if (disposed || next !== sourceStore.get()) {
         return;
       }
-      image = undefined;
-      setStatus("error");
+      if (!keep) {
+        image = undefined;
+      }
+      setStatus("error", keep, keep ? source.frameVersion : undefined);
     };
     const onLoad = () => {
       cleanup();

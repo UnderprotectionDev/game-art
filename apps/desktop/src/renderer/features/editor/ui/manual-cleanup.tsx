@@ -61,6 +61,7 @@ function SavedCleanup({
     editing.previewCleanup.queryOptions({
       input: { projectId, resultId: candidate.resultId, strokes: [] },
       networkMode: "always",
+      gcTime: 0,
       retry: false,
     })
   );
@@ -112,7 +113,8 @@ function initialBrushSize(width: number, height: number) {
 }
 
 function canApplyCleanup(
-  frame: ViewSettings,
+  status: ViewSettings["status"],
+  frameVersion: number | undefined,
   current: CleanupPreview,
   actionsBusy: boolean,
   strokeCount: number,
@@ -120,8 +122,8 @@ function canApplyCleanup(
 ) {
   return (
     !actionsBusy &&
-    frame.status === "ready" &&
-    frame.frameVersion === current.strokeCount &&
+    status === "ready" &&
+    frameVersion === current.strokeCount &&
     strokeCount > 0 &&
     savedSha256 !== current.sha256
   );
@@ -167,7 +169,8 @@ function DraftControls({
   onApply: () => void;
 }) {
   const size = cleanupBrushSizeSchema.safeParse(Number(brushSize));
-  const frame = useSelector(view);
+  const status = useSelector(view, (state) => state.status);
+  const frameVersion = useSelector(view, (state) => state.frameVersion);
   const actionsBusy = locked || dragging || pendingCount > 0;
   return (
     <>
@@ -242,7 +245,8 @@ function DraftControls({
         type="button"
         disabled={
           !canApplyCleanup(
-            frame,
+            status,
+            frameVersion,
             current,
             actionsBusy,
             strokeCount,
@@ -270,6 +274,9 @@ function useCleanupVerification(
   const mutation = useMutation(
     editing.previewCleanup.mutationOptions({
       networkMode: "always",
+      // The Store owns the last verified frame; don't retain obsolete PNGs
+      // and cumulative gesture histories in the mutation cache.
+      gcTime: 0,
       onSuccess: (result, input) => {
         // A reply verifies only its submitted prefix, never replaces newer intent.
         draft.setState((previous) =>
@@ -417,6 +424,7 @@ function CleanupEditor({
   const undo = useMutation(
     editing.undoCleanup.mutationOptions({
       networkMode: "always",
+      gcTime: 0,
       onSuccess: (result) => {
         draft.setState((previous) => ({
           ...previous,
@@ -429,6 +437,7 @@ function CleanupEditor({
   const apply = useMutation(
     editing.applyCleanup.mutationOptions({
       networkMode: "always",
+      gcTime: 0,
       onSuccess: async () => {
         await queries.invalidateQueries({ queryKey: resultsOptions.queryKey });
       },

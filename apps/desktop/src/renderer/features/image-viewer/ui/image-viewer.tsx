@@ -77,19 +77,39 @@ function framePresentation(
   displayedVersion: number | undefined,
   frameVersion: number | undefined
 ) {
-  const showCanvas =
-    status === "ready" ||
-    (editable && hasFrame === true && status === "loading");
+  const showCanvas = status === "ready" || (editable && hasFrame === true);
   // An append-only frame can be edited while its newer PNG decodes. Undo
   // may restore pixels, so wait for its replacement frame before erasing.
   const canInteract =
     interactive &&
     (status === "ready" ||
-      (showCanvas &&
+      (status === "loading" &&
+        showCanvas &&
         displayedVersion !== undefined &&
         frameVersion !== undefined &&
         displayedVersion <= frameVersion));
   return { showCanvas, canInteract };
+}
+
+function ImageDecodeError({
+  retained,
+  onRetry,
+}: {
+  retained: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <p role="alert">
+        {retained
+          ? "New image preview unavailable. The last verified preview is shown."
+          : "Image preview unavailable or dimensions do not match the saved image."}
+      </p>
+      <Button type="button" variant="secondary" onClick={onRetry}>
+        Retry image preview
+      </Button>
+    </div>
+  );
 }
 
 function ImageViewerCanvas({
@@ -158,9 +178,14 @@ function ImageViewerCanvas({
       )}
       {status === "loading" && !showCanvas && <output>Reading image…</output>}
       {status === "error" && (
-        <p role="alert">
-          Image preview unavailable or dimensions do not match the saved image.
-        </p>
+        <ImageDecodeError
+          retained={showCanvas}
+          onRetry={() => {
+            // Retrying the same source creates a new decode attempt without
+            // replacing the canvas controller or changing project pixels.
+            source.setState((previous) => ({ ...previous }));
+          }}
+        />
       )}
       {!fixedZoom && (
         <div className="flex flex-wrap gap-1">

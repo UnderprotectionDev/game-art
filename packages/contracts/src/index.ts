@@ -303,6 +303,7 @@ export type {
   CleanupPoint,
   CleanupStroke,
   CleanupBrushStroke,
+  CleanupClip,
   CleanupInput,
   SaveCleanupInput,
   CleanupPreview,

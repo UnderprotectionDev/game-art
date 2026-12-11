@@ -1,47 +1,14 @@
 import type { CleanupBrushStroke, CleanupPoint } from "@gameartcraft/contracts";
 
 import type { CanvasInteraction } from "../../image-viewer/canvas/grid-canvas";
-
-/** Clip the pointer segment in continuous image coordinates before rounding.
- * Outside segments must not be projected onto the nearest edge.
- */
-function clip(
-  start: CleanupPoint,
-  end: CleanupPoint,
-  width: number,
-  height: number
-): [CleanupPoint, CleanupPoint] | undefined {
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  let enter = 0;
-  let exit = 1;
-  for (const [origin, delta, limit] of [
-    [start.x, dx, width],
-    [start.y, dy, height],
-  ] as const) {
-    // The right and bottom edges do not belong to any image pixel.
-    const maximum = limit - Number.EPSILON * limit;
-    if (delta === 0) {
-      if (origin < 0 || origin > maximum) {
-        return undefined;
-      }
-    } else {
-      const a = -origin / delta;
-      const b = (maximum - origin) / delta;
-      enter = Math.max(enter, Math.min(a, b));
-      exit = Math.min(exit, Math.max(a, b));
-      if (enter > exit) {
-        return undefined;
-      }
-    }
-  }
-  const pixelAt = (t: number): CleanupPoint => ({
-    // Guard only the numerical rounding at a clipped boundary.
-    x: Math.max(0, Math.min(width - 1, Math.floor(start.x + dx * t))),
-    y: Math.max(0, Math.min(height - 1, Math.floor(start.y + dy * t))),
-  });
-  return [pixelAt(enter), pixelAt(exit)];
-}
+import {
+  clipCleanupSegment,
+  containsPoint,
+  imagePoint,
+  sameCleanupSurface,
+  visibleCleanupSurface,
+} from "./cleanup-geometry";
+import type { CleanupSurface } from "./cleanup-geometry";
 
 function appendPoint(path: CleanupPoint[], point: CleanupPoint) {
   const last = path.at(-1);
@@ -65,7 +32,13 @@ export function connectCleanupStroke(
   redraw: () => void
 ): CanvasInteraction {
   let drag:
-    | { pointer: number; stroke: CleanupBrushStroke; previous?: CleanupPoint }
+    | {
+        pointer: number;
+        stroke: CleanupBrushStroke;
+        surface: CleanupSurface;
+        previous?: CleanupPoint;
+        suspended: boolean;
+      }
     | undefined;
   const cursor = document.createElement("span");
   cursor.className =
@@ -73,37 +46,34 @@ export function connectCleanupStroke(
   cursor.setAttribute("aria-hidden", "true");
   cursor.hidden = true;
   canvas.parentElement?.append(cursor);
-  const inside = (point: CleanupPoint) =>
-    point.x >= 0 && point.x < width && point.y >= 0 && point.y < height;
   const position = (event: PointerEvent) => {
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) {
-      return null;
-    }
-    return {
-      rect,
-      point: {
-        x: ((event.clientX - rect.left) * width) / rect.width,
-        y: ((event.clientY - rect.top) * height) / rect.height,
-      },
-    };
+    const surface = visibleCleanupSurface(canvas, width, height);
+    return surface
+      ? { surface, point: imagePoint(surface, event, width, height) }
+      : null;
   };
   const updateCursor = (event: PointerEvent) => {
     const hit = position(event);
-    if (canvas.dataset.interactive !== "true" || !hit || !inside(hit.point)) {
+    if (
+      canvas.dataset.interactive !== "true" ||
+      drag?.suspended === true ||
+      !hit ||
+      !containsPoint(hit.surface.visible, hit.point)
+    ) {
       cursor.hidden = true;
       return;
     }
     const side = drag?.stroke.size ?? size();
-    const { rect, point } = hit;
+    const { surface, point } = hit;
+    const { rect, pixels } = surface;
     const left = Math.floor(point.x) - Math.floor(side / 2);
     const top = Math.floor(point.y) - Math.floor(side / 2);
-    const x = Math.max(0, left);
-    const y = Math.max(0, top);
+    const x = Math.max(pixels.left, left);
+    const y = Math.max(pixels.top, top);
     cursor.style.left = `${canvas.offsetLeft + (x * rect.width) / width}px`;
     cursor.style.top = `${canvas.offsetTop + (y * rect.height) / height}px`;
-    cursor.style.width = `${((Math.min(width, left + side) - x) * rect.width) / width}px`;
-    cursor.style.height = `${((Math.min(height, top + side) - y) * rect.height) / height}px`;
+    cursor.style.width = `${((Math.min(pixels.right, left + side) - x) * rect.width) / width}px`;
+    cursor.style.height = `${((Math.min(pixels.bottom, top + side) - y) * rect.height) / height}px`;
     cursor.hidden = false;
   };
   const hideCursor = () => {
@@ -112,17 +82,23 @@ export function connectCleanupStroke(
 
   const sample = (event: PointerEvent) => {
     const hit = position(event);
-    if (!hit || drag === undefined) {
+    if (drag === undefined || drag.suspended) {
+      return;
+    }
+    if (!hit || !sameCleanupSurface(drag.surface, hit.surface)) {
+      drag.suspended = true;
       return;
     }
     const { point } = hit;
     const previous = drag.previous ?? point;
     drag.previous = point;
-    const segment = clip(previous, point, width, height);
+    const segment = clipCleanupSegment(previous, point, drag.surface);
     if (segment === undefined) {
       return;
     }
-    let path = inside(previous) ? drag.stroke.paths.at(-1) : undefined;
+    let path = containsPoint(drag.surface.visible, previous)
+      ? drag.stroke.paths.at(-1)
+      : undefined;
     if (path === undefined) {
       path = [];
       drag.stroke.paths.push(path);
@@ -139,7 +115,22 @@ export function connectCleanupStroke(
     ) {
       return;
     }
-    drag = { pointer: event.pointerId, stroke: { size: size(), paths: [] } };
+    const hit = position(event);
+    if (!hit || !containsPoint(hit.surface.visible, hit.point)) {
+      return;
+    }
+    const bounds = hit.surface.pixels;
+    const clipped =
+      bounds.left !== 0 ||
+      bounds.top !== 0 ||
+      bounds.right !== width ||
+      bounds.bottom !== height;
+    drag = {
+      pointer: event.pointerId,
+      surface: hit.surface,
+      suspended: false,
+      stroke: { size: size(), paths: [], ...(clipped ? { clip: bounds } : {}) },
+    };
     canvas.setPointerCapture(event.pointerId);
     onGestureActive(true);
     sample(event);
@@ -206,6 +197,13 @@ export function connectCleanupStroke(
       ctx.globalCompositeOperation = "destination-out";
       ctx.fillStyle = "#000";
       for (const stroke of strokes) {
+        ctx.save();
+        if (stroke.clip) {
+          const { left, top, right, bottom } = stroke.clip;
+          ctx.beginPath();
+          ctx.rect(left, top, right - left, bottom - top);
+          ctx.clip();
+        }
         const half = Math.floor(stroke.size / 2);
         const side = stroke.size;
         for (const path of stroke.paths) {
@@ -234,6 +232,7 @@ export function connectCleanupStroke(
             previous = point;
           }
         }
+        ctx.restore();
       }
       ctx.restore();
     },

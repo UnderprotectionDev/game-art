@@ -10,6 +10,7 @@ import { assetsContract } from "./assets/import-png";
 import { backgroundContract } from "./editing/background";
 import { integerScaleContract } from "./editing/integer-scale";
 import { editingContract } from "./editing/palette-lock";
+import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
 import { exportsContract } from "./exports/inspect-png";
 import { jobsContract } from "./jobs/job";
@@ -184,6 +185,7 @@ export const contract = {
   styles: { ...stylesContract, ...styleProfileContract },
   editing: {
     ...editingContract,
+    ...paletteRemapContract,
     ...pixelGridContract,
     ...integerScaleContract,
     ...backgroundContract,
@@ -244,3 +246,22 @@ export type {
   BackgroundListResult,
   BackgroundResult,
 } from "./editing/background";
+
+export {
+  applyPaletteRemapInputSchema,
+  paletteRemapInputSchema,
+  paletteRemapErrorSchema,
+  paletteRemapErrors,
+  paletteRemapPreviewMetadataResultSchema,
+  paletteRemapPreviewResultSchema,
+  paletteRemapResultSchema,
+  paletteRemapListResultSchema,
+} from "./editing/palette-remap";
+export type {
+  PaletteRemapInput,
+  ApplyPaletteRemapInput,
+  ApplyPaletteRemapResult,
+  PaletteRemapResult,
+  PaletteRemapListResult,
+  PaletteRemapPreviewResult,
+} from "./editing/palette-remap";

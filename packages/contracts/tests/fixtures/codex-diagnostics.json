@@ -148,5 +148,34 @@
     "diagnosticId": "11111111-1111-4111-8111-111111111111",
     "canSignIn": true,
     "capabilityCheckFailed": true
+  },
+  {
+    "status": "chatgptSession",
+    "executable": "/fixture/codex",
+    "version": "0.174.0",
+    "imageGenerationCapability": true,
+    "imageToolStatus": "unknown",
+    "diagnosticId": "11111111-1111-4111-8111-111111111111",
+    "canSignIn": false,
+    "capabilityCheckFailed": false,
+    "runtime": {
+      "selectedExecutable": true,
+      "codexHome": "/fixture",
+      "accountEmail": "fixture@example.invalid",
+      "accountPlan": "pro"
+    },
+    "usage": {
+      "primary": {
+        "usedPercent": 38,
+        "windowDurationMins": 300,
+        "resetsAt": 1900000000
+      },
+      "secondary": {
+        "usedPercent": 61,
+        "windowDurationMins": 10080,
+        "resetsAt": null
+      }
+    },
+    "imageToolObservedAt": 1900000000
   }
 ]

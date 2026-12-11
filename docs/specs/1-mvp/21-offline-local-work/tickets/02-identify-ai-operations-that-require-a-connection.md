@@ -13,4 +13,6 @@
 - [ ] AI gerektiren işlemler bağlantı yokken kullanılamaz olarak bildirilir.
 - [ ] Bağlantı yokken AI işlemi denendiğinde iş günlüğüne gönderim yazılmaz; galeri ve yerel araçlar etkin kalır.
 
+**Paper 02 entegrasyon kanıtı (11 Aralık 2026):** Paketlenmiş Electron'da connection offline ve araç yok durumunda Generate disabled; Library erişilebilir, AI Connection'dan geri dönüş çalışır. Job gate açık Continue dışında yeni Job başlatmaz. Bu kanıt 19.01 AI Edit ve tüm 21.02 kabulünün yerine geçmez; bloke bağımlılık ve kabul kutuları korunur.
+
 [Phase Specification](../spec.md)

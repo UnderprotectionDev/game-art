@@ -1,12 +1,5 @@
-import type { CodexDiagnosis, Project } from "@gameartcraft/contracts";
+import type { Project } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@gameartcraft/ui/components/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,16 +7,18 @@ import {
   DropdownMenuTrigger,
 } from "@gameartcraft/ui/components/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
-import { onlineManager, useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   FolderIcon,
   FolderOpenIcon,
   FolderPlusIcon,
   LogOutIcon,
 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import type { ConnectionStatus } from "../../ai-connection/ui/connection-status";
+import { useOnline } from "../../ai-connection/ui/use-online";
 import {
   projectError,
   ProjectLauncher,
@@ -34,18 +29,25 @@ import { useSetCurrentProject } from "./use-set-current-project";
 
 export type WorkspaceView = "library" | "generate" | "jobs" | "art-direction";
 
+const viewLabels: Record<WorkspaceView, string> = {
+  library: "Library",
+  generate: "Generate",
+  jobs: "Jobs",
+  "art-direction": "Art Direction",
+};
+
 interface Props {
   projects: ProjectsQueryUtils;
   chooseFolder: () => Promise<string | null>;
-  diagnosis?: CodexDiagnosis;
-  connection?: ReactNode;
+  codexStatus?: ConnectionStatus;
+  renderConnection?: (
+    project: Project | null,
+    backLabel: string,
+    close: () => void
+  ) => ReactNode;
   version?: { appVersion: string; coreVersion: string };
   renderWorkspace?: (project: Project, view: WorkspaceView) => ReactNode;
 }
-
-const subscribeOnline = (listener: () => void) =>
-  onlineManager.subscribe(listener);
-const isOnline = () => onlineManager.isOnline();
 
 function localStatus(
   project: Project | null,
@@ -73,14 +75,12 @@ function localStatus(
   return project ? `${project.name} · Writable` : "None open";
 }
 
-function codexStatus(online: boolean, diagnosis?: CodexDiagnosis) {
-  if (!online) {
-    return "Offline";
-  }
-  if (diagnosis?.status === "chatgptSession") {
-    return "Connected";
-  }
-  return diagnosis ? "Needs attention" : "Not checked";
+function showWorkspaceNavigation(
+  renderWorkspace: Props["renderWorkspace"],
+  connectionOpen: boolean,
+  closing: boolean
+) {
+  return renderWorkspace !== undefined && !connectionOpen && !closing;
 }
 
 function ProjectTitlebar({
@@ -180,8 +180,8 @@ function StatusBar({
 }: {
   project: Project | null;
   status: string;
-  codex: string;
-  connection?: ReactNode;
+  codex: ConnectionStatus;
+  connection?: () => void;
   version?: Props["version"];
   blocked: boolean;
   closing: boolean;
@@ -190,10 +190,7 @@ function StatusBar({
   if (blocked) {
     projectTone = "warning";
   }
-  let codexTone = codex === "Not checked" ? "" : "warning";
-  if (codex === "Connected") {
-    codexTone = "success";
-  }
+
   return (
     <footer className="workbench-statusbar">
       <output
@@ -208,35 +205,21 @@ function StatusBar({
         <span>Project</span> <strong>{status}</strong>
       </output>
       <div className="workbench-status-item">
-        <span className={`status-dot ${codexTone}`} />
-        <span>Codex</span> <strong>{codex}</strong>
-        {connection !== undefined && (
-          <Dialog>
-            <DialogTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  className="workbench-connection-link"
-                  size="sm"
-                />
-              }
-            >
-              AI Connection →
-            </DialogTrigger>
-            <DialogContent className="max-h-[90vh] w-[640px] overflow-y-auto">
-              <DialogTitle className="sr-only">AI Connection</DialogTitle>
-              <DialogDescription>
-                Local projects and editing remain available without Codex.
-              </DialogDescription>
-              {connection}
-              {version && (
-                <p className="text-caption font-mono">
-                  Application: {version.appVersion} · Core:{" "}
-                  {version.coreVersion}
-                </p>
-              )}
-            </DialogContent>
-          </Dialog>
+        <span
+          className="status-dot connection-status-dot"
+          data-tone={codex.tone}
+        />
+        <span>Codex</span> <strong>{codex.label}</strong>
+        {connection && (
+          <Button
+            variant="ghost"
+            className="workbench-connection-link"
+            size="sm"
+            onClick={connection}
+            aria-label="AI Connection →"
+          >
+            AI Connection →
+          </Button>
         )}
       </div>
       {version && (
@@ -251,11 +234,48 @@ function StatusBar({
   );
 }
 
+function useConnectionNavigation() {
+  const [connectionOpen, setConnectionOpen] = useState(false);
+  const connectionRoot = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const exitConnection = useCallback(() => {
+    setConnectionOpen(false);
+    returnFocus.current?.focus();
+  }, []);
+  useEffect(() => {
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        exitConnection();
+      }
+    };
+    if (connectionOpen) {
+      connectionRoot.current?.querySelector("button")?.focus();
+      window.addEventListener("keydown", onEscape);
+    }
+    return () => {
+      window.removeEventListener("keydown", onEscape);
+    };
+  }, [connectionOpen, exitConnection]);
+  const toggleConnection = () => {
+    if (connectionOpen) {
+      exitConnection();
+    } else {
+      returnFocus.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      setConnectionOpen(true);
+    }
+  };
+  return { connectionOpen, connectionRoot, exitConnection, toggleConnection };
+}
+
 export function ProjectCreation({
   projects,
   chooseFolder,
-  diagnosis,
-  connection,
+  codexStatus,
+  renderConnection,
   version,
   renderWorkspace,
 }: Props) {
@@ -265,7 +285,9 @@ export function ProjectCreation({
   const setCurrent = useSetCurrentProject(projects);
   const launcher = useProjectLauncher(projects, chooseFolder);
   const [view, setView] = useState<WorkspaceView>("library");
-  const online = useSyncExternalStore(subscribeOnline, isOnline);
+  const { connectionOpen, connectionRoot, exitConnection, toggleConnection } =
+    useConnectionNavigation();
+  const online = useOnline();
   const close = useMutation(
     projects.close.mutationOptions({
       networkMode: "always",
@@ -297,14 +319,21 @@ export function ProjectCreation({
     launcher.blocked,
     close.isPending
   );
-  const codex = codexStatus(online, diagnosis);
+  const codex = codexStatus ?? {
+    label: online ? "Not checked" : "Offline",
+    tone: "neutral",
+  };
   return (
     <div className="workbench-shell">
       <ProjectTitlebar
         project={project}
         busy={busy}
         unavailable={current.isError}
-        hasWorkspace={renderWorkspace !== undefined && !close.isPending}
+        hasWorkspace={showWorkspaceNavigation(
+          renderWorkspace,
+          connectionOpen,
+          close.isPending
+        )}
         view={view}
         launcher={launcher}
         onClose={() => {
@@ -312,7 +341,7 @@ export function ProjectCreation({
         }}
         onNavigate={setView}
       />
-      <div className="workbench-content">
+      <div className="workbench-content" hidden={connectionOpen}>
         {current.isPending && (
           <output className="p-6">Checking project…</output>
         )}
@@ -372,11 +401,22 @@ export function ProjectCreation({
             <ProjectLauncher launcher={launcher} offline={!online} />
           ))}
       </div>
+      {connectionOpen && renderConnection && (
+        <div ref={connectionRoot} className="workbench-connection-surface">
+          {renderConnection(
+            project,
+            project ? viewLabels[view] : "Projects",
+            exitConnection
+          )}
+        </div>
+      )}
       <StatusBar
         project={project}
         status={status}
         codex={codex}
-        connection={connection}
+        connection={
+          renderConnection === undefined ? undefined : toggleConnection
+        }
         version={version}
         blocked={launcher.blocked}
         closing={close.isPending}

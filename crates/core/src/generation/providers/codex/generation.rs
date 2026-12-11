@@ -1,5 +1,6 @@
 //! One owned App-server session/turn per Generation Attempt. The tool event
 //! supplies only a file path; the job owner independently verifies the PNG.
+use super::login::{Login, LoginStart};
 use super::{
     AppServer, Diagnosis, DiagnosisStatus, ImageToolStatus, ImageToolTurnOutcome,
     diagnose_blocking, rate_limits, version,
@@ -26,11 +27,48 @@ pub struct Connection {
 #[derive(Default)]
 struct ConnectionState {
     epoch: u64,
+    disabled: bool,
+    /// Counts switch-offs, so work queued before one stays withdrawn.
+    disables: u64,
     diagnosis: Option<Diagnosis>,
     image_limit_id: Option<String>,
 }
 
 impl Connection {
+    /// App-session availability, independent of the user's Codex credentials.
+    pub fn enabled(&self) -> bool {
+        !self.state.lock().unwrap().disabled
+    }
+
+    pub fn set_enabled(&self, enabled: bool) -> bool {
+        let mut state = self.state.lock().unwrap();
+        if state.disabled == enabled {
+            state.disabled = !enabled;
+            state.epoch = state.epoch.wrapping_add(1);
+            // Preserve evidence for attempts already running while disabled, but
+            // never reuse an old diagnosis on enable.
+            if enabled {
+                state.diagnosis = None;
+            } else {
+                state.disables = state.disables.wrapping_add(1);
+            }
+        }
+        !state.disabled
+    }
+
+    /// Browser sign-in is new Codex use, so a disabled connection refuses it.
+    pub fn start_login(
+        &self,
+        login: &Login,
+        selected: Option<&Path>,
+    ) -> std::io::Result<LoginStart> {
+        if !self.enabled() {
+            return Err(std::io::Error::other("Codex connection disabled"));
+        }
+        self.clear();
+        Ok(login.start(selected))
+    }
+
     pub fn clear(&self) {
         let mut state = self.state.lock().unwrap();
         state.epoch = state.epoch.wrapping_add(1);
@@ -38,8 +76,19 @@ impl Connection {
     }
 
     pub fn diagnose(&self, selected: Option<&Path>) -> std::io::Result<Diagnosis> {
+        self.diagnose_with_jobs(selected, None)
+    }
+
+    pub fn diagnose_with_jobs(
+        &self,
+        selected: Option<&Path>,
+        jobs: Option<&crate::jobs::Jobs>,
+    ) -> std::io::Result<Diagnosis> {
         let epoch = {
             let mut state = self.state.lock().unwrap();
+            if state.disabled {
+                return Err(std::io::Error::other("Codex connection disabled"));
+            }
             state.epoch = state.epoch.wrapping_add(1);
             state.diagnosis = None;
             state.epoch
@@ -47,13 +96,26 @@ impl Connection {
         let diagnosis = diagnose_blocking(selected)?;
         let mut state = self.state.lock().unwrap();
         if state.epoch == epoch {
+            if let (Some(jobs), Some(reading @ RateLimitReading::Exhausted { .. })) =
+                (jobs, diagnosis.observed_limit)
+            {
+                // A positive diagnostic observation can pause submissions, but
+                // reopening still requires the job owner's full scoped read.
+                jobs.observe_diagnostic_limit(reading)
+                    .map_err(std::io::Error::other)?;
+            }
             state.diagnosis = Some(diagnosis.clone());
         }
         Ok(diagnosis)
     }
 
     pub fn current(&self) -> Option<Diagnosis> {
-        self.state.lock().unwrap().diagnosis.clone()
+        let state = self.state.lock().unwrap();
+        if state.disabled {
+            None
+        } else {
+            state.diagnosis.clone()
+        }
     }
 
     fn clear_if(&self, id: Uuid) {
@@ -98,8 +160,10 @@ impl Connection {
             })
             .ok_or(JobError::ProviderUnavailable)?;
         let executable = diagnosis.executable.ok_or(JobError::ProviderUnavailable)?;
+        let disables = self.state.lock().unwrap().disables;
         Ok(Arc::new(CodexProvider {
             connection: self.clone(),
+            disables,
             diagnostic_id: diagnosis.diagnostic_id,
             account_identity: diagnosis.account_identity,
             executable,
@@ -112,6 +176,7 @@ use super::timing::{CleanupAction, ProviderTiming};
 
 struct CodexProvider {
     connection: Connection,
+    disables: u64,
     diagnostic_id: Uuid,
     account_identity: Option<[u8; 32]>,
     executable: PathBuf,
@@ -179,7 +244,7 @@ impl GenerationProvider for CodexProvider {
                     () = cancellation.cancelled() => None,
                     response = server.request("account/rateLimits/read", json!({})) => response.ok(),
                 };
-                let state = self.connection.state.lock().unwrap();
+                let mut state = self.connection.state.lock().unwrap();
                 if !state
                     .diagnosis
                     .as_ref()
@@ -192,6 +257,8 @@ impl GenerationProvider for CodexProvider {
                         .iter()
                         .any(|message| account_changed(message, server.account_plan.as_deref()))
                     {
+                        state.epoch = state.epoch.wrapping_add(1);
+                        state.diagnosis = None;
                         None
                     } else {
                         // A sparse exhausted update received during the read
@@ -206,11 +273,18 @@ impl GenerationProvider for CodexProvider {
                                     state.image_limit_id.as_deref(),
                                 )
                             });
-                        observed.or_else(|| {
+                        let reading = observed.or_else(|| {
                             response.as_ref().and_then(|value| {
                                 rate_limits::read(value, state.image_limit_id.as_deref())
                             })
-                        })
+                        });
+                        if let Some(diagnosis) = state.diagnosis.as_mut() {
+                            diagnosis.usage = response.as_ref().and_then(rate_limits::windows);
+                            for message in queue {
+                                rate_limits::merge_update(&mut diagnosis.usage, &message["params"]);
+                            }
+                        }
+                        reading
                     }
                 }
             } else {
@@ -219,6 +293,11 @@ impl GenerationProvider for CodexProvider {
             server.finish(self.diagnostic_id).await;
             reading
         })
+    }
+
+    fn accepts_submissions(&self) -> bool {
+        let state = self.connection.state.lock().unwrap();
+        !state.disabled && state.disables == self.disables
     }
 
     fn generate(
@@ -244,10 +323,12 @@ impl GenerationProvider for CodexProvider {
 
 impl CodexProvider {
     fn quota_update(&self, params: &Value) -> Option<RateLimitReading> {
-        let state = self.connection.state.lock().unwrap();
-        if state.diagnosis.as_ref()?.diagnostic_id != self.diagnostic_id {
+        let mut state = self.connection.state.lock().unwrap();
+        let diagnosis = state.diagnosis.as_mut()?;
+        if diagnosis.diagnostic_id != self.diagnostic_id {
             return None;
         }
+        rate_limits::merge_update(&mut diagnosis.usage, params);
         rate_limits::update(params, state.image_limit_id.as_deref())
     }
 
@@ -634,7 +715,7 @@ async fn next_notification(server: &mut AppServer) -> Result<Value, super::RpcFa
 
 /// Every account update is invalidation evidence, except routing discovery
 /// for the plan that account/read reported on this App-server.
-fn account_changed(message: &Value, plan: Option<&str>) -> bool {
+pub(super) fn account_changed(message: &Value, plan: Option<&str>) -> bool {
     message["method"] == "account/updated"
         && (plan.is_none() || message["routingPlan"].as_str() != plan)
 }
@@ -710,7 +791,7 @@ pub(super) fn compact_notification(message: Value) -> Option<Value> {
                 let value = &quota[field];
                 value["usedPercent"].as_i64().map(|percent| {
                     json!({
-                        "usedPercent":percent,"resetsAt":rate_limits::reset(value)
+                        "usedPercent":percent,"resetsAt":rate_limits::reset(value), "windowDurationMins":value["windowDurationMins"].as_u64()
                     })
                 })
             };

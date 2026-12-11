@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./components/*": "./src/components/*.tsx",
+    "./lib/data-format": "./src/lib/data-format.ts",
     "./styles.css": "./src/styles/globals.css"
   },
   "scripts": {

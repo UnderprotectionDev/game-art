@@ -1011,3 +1011,33 @@ body,
   background: var(--color-workbench-preview);
   border-radius: 5px;
 }
+
+.workbench-connection-surface {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.status-dot.connection-status-dot {
+  background: var(--connection-tone, var(--color-workbench-label-text));
+}
+
+/* Status tones shared by the shell dot and AI Connection. */
+[data-tone="success"] {
+  --connection-tone: var(--color-workbench-success);
+}
+[data-tone="warning"] {
+  --connection-tone: var(--color-workbench-warning);
+}
+[data-tone="blocked"] {
+  --connection-tone: var(--color-workbench-danger-soft);
+}
+[data-tone="processing"] {
+  --connection-tone: var(--color-workbench-data);
+}
+[data-tone="info"] {
+  --connection-tone: var(--color-workbench-info);
+}
+[data-tone="neutral"] {
+  --connection-tone: var(--color-workbench-label-text);
+}

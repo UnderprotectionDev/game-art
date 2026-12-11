@@ -65,6 +65,8 @@ export function createRouter(
   appVersion: string,
   coreVersion: () => string,
   connection: {
+    enabled: () => boolean;
+    setEnabled: (enabled: boolean) => boolean;
     diagnose: () => Promise<CodexDiagnosis>;
     current: () => CodexDiagnosis | null;
   },
@@ -624,6 +626,10 @@ export function createRouter(
       }),
     },
     codex: {
+      enabled: os.codex.enabled.handler(connection.enabled),
+      setEnabled: os.codex.setEnabled.handler(({ input }) =>
+        connection.setEnabled(input.enabled)
+      ),
       diagnose: os.codex.diagnose.handler(connection.diagnose),
       currentDiagnosis: os.codex.currentDiagnosis.handler(connection.current),
       startLogin: os.codex.startLogin.handler(async ({ errors }) => {

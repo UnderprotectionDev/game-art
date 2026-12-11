@@ -14,6 +14,7 @@ import {
   TabsTrigger,
 } from "@gameartcraft/ui/components/tabs";
 import {
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   skipToken,
@@ -24,6 +25,8 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
+import { connectionStatus } from "./features/ai-connection/ui/connection-status";
+import { useConnection } from "./features/ai-connection/ui/use-connection";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import { CandidateApproval } from "./features/candidates/ui/candidate-approval";
 import { awaitsTargetSize } from "./features/candidates/ui/import-session";
@@ -53,7 +56,10 @@ import {
 import "@ui-sdk/core/layer.css";
 import "@gameartcraft/ui/styles.css";
 import "./workbench.css";
+import "./features/ai-connection/ui/connection.css";
 
+// The first renderer may mount after the network has already gone offline.
+onlineManager.setOnline(navigator.onLine);
 const queryClient = new QueryClient();
 
 function WorkspaceHeading({
@@ -388,34 +394,33 @@ function ProjectWorkspace({
   orpc: CoreQueryUtils;
   version?: { appVersion: string; coreVersion: string };
 }) {
-  useQuery(
-    orpc.codex.diagnose.queryOptions({
-      retry: false,
-      networkMode: "always",
-      staleTime: Number.POSITIVE_INFINITY,
-      enabled: navigator.onLine,
-    })
-  );
-  const diagnosis = useQuery(
-    orpc.codex.currentDiagnosis.queryOptions({
+  const connection = useConnection(orpc.codex, chooseCodexExecutable);
+  const usage = useQuery(
+    orpc.jobs.usageLimit.queryOptions({
       retry: false,
       networkMode: "always",
       refetchInterval: 500,
     })
   );
-  const checked = diagnosis.isError ? undefined : (diagnosis.data ?? undefined);
+  const { checked } = connection;
+  const usageStatus = usage.isError ? undefined : usage.data;
   return (
     <ProjectCreation
       projects={orpc.projects}
       chooseFolder={chooseProjectFolder}
-      diagnosis={checked}
+      codexStatus={connectionStatus(connection, usageStatus)}
       version={version}
-      connection={
+      renderConnection={(project, backLabel, onBack) => (
         <ConnectionDiagnostics
-          codex={orpc.codex}
-          chooseExecutable={chooseCodexExecutable}
+          state={connection}
+          jobs={orpc.jobs}
+          usage={usageStatus}
+          usageError={usage.isError}
+          project={project}
+          backLabel={backLabel}
+          onBack={onBack}
         />
-      }
+      )}
       renderWorkspace={(project, view) => (
         <OpenWorkspace
           key={project.id}

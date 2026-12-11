@@ -13,6 +13,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ConnectionDiagnostics } from "../src/renderer/features/ai-connection/ui/connection-diagnostics";
+import { useConnection } from "../src/renderer/features/ai-connection/ui/use-connection";
 
 function renderDiagnostics(diagnosis: CodexDiagnosis) {
   const diagnose = vi
@@ -33,6 +34,8 @@ function renderDiagnostics(diagnosis: CodexDiagnosis) {
   const queryClient = new QueryClient();
   const client: Pick<ContractRouterClient<typeof contract>, "codex"> = {
     codex: {
+      enabled: async () => await Promise.resolve(true),
+      setEnabled: async ({ enabled }) => await Promise.resolve(enabled),
       diagnose,
       startLogin,
       loginStatus,
@@ -43,12 +46,20 @@ function renderDiagnostics(diagnosis: CodexDiagnosis) {
       },
     },
   };
+  const { codex } = createTanstackQueryUtils(client);
+  function Surface() {
+    const state = useConnection(codex, chooseExecutable);
+    return (
+      <ConnectionDiagnostics
+        state={state}
+        backLabel="Projects"
+        onBack={() => {}}
+      />
+    );
+  }
   render(
     <QueryClientProvider client={queryClient}>
-      <ConnectionDiagnostics
-        codex={createTanstackQueryUtils(client).codex}
-        chooseExecutable={chooseExecutable}
-      />
+      <Surface />
     </QueryClientProvider>
   );
   return { diagnose, chooseExecutable, startLogin, loginStatus, cancelLogin };
@@ -82,20 +93,19 @@ describe("AI Connection diagnostics", () => {
       imageToolStatus: "unknown",
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "Choose Codex executable" })
+      screen.getByRole("button", { name: "Choose Codex executable…" })
     );
     await expect(
       screen.findByText(/ChatGPT session detected/u)
     ).resolves.toBeTruthy();
     expect(chooseExecutable).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Connection details" }));
-    expect(screen.getByText("0.174.0")).toBeTruthy();
+    expect(screen.getAllByText("0.174.0")).toHaveLength(3);
     expect(
       screen.getByText(/Image tool availability is not verified/u)
     ).toBeTruthy();
   });
 
-  it("keeps successful connections simple and exposes technical controls on demand", async () => {
+  it("shows technical details without another modal", async () => {
     renderDiagnostics({
       diagnosticId: "11111111-1111-4111-8111-111111111111",
       canSignIn: false,
@@ -108,14 +118,40 @@ describe("AI Connection diagnostics", () => {
     });
     await screen.findByText(/ChatGPT session detected/u);
     expect(
-      screen.queryByRole("button", { name: "Choose Codex executable" })
-    ).toBeNull();
-    expect(screen.queryByText("/fixture/codex")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Connection details" }));
-    expect(screen.getByText("/fixture/codex")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Choose Codex executable" })
+      screen.getByRole("heading", { name: "Connection details" })
     ).toBeTruthy();
+    expect(screen.getAllByText("/fixture/codex")).toHaveLength(2);
+    expect(
+      screen.getByRole("button", {
+        name: "Choose Codex executable",
+      })
+    ).toBeTruthy();
+  });
+
+  it("reports only the quota windows returned by Codex", async () => {
+    renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: false,
+      capabilityCheckFailed: false,
+      status: "chatgptSession",
+      executable: "/fixture/codex",
+      version: "0.172.0",
+      imageGenerationCapability: true,
+      imageToolStatus: "unknown",
+      usage: {
+        primary: {
+          usedPercent: 40,
+          windowDurationMins: 10_080,
+          resetsAt: null,
+        },
+        secondary: null,
+      },
+    });
+    await screen.findByRole("meter", { name: "Weekly limit" });
+    expect(screen.getAllByText("Weekly limit")).toHaveLength(1);
+    expect(screen.getAllByRole("meter")).toHaveLength(1);
+    expect(screen.queryByText("5-hour limit")).toBeNull();
+    expect(screen.queryByText("Secondary limit")).toBeNull();
   });
 
   it("starts native browser sign-in only on request and rechecks before claiming success", async () => {
@@ -206,7 +242,7 @@ describe("AI Connection diagnostics", () => {
       imageToolStatus: "unknown",
     });
     await screen.findByText(/ChatGPT session detected/u);
-    await screen.findByText(/Could not check general image capability/u);
+    await screen.findAllByText(/Could not check general image capability/u);
     expect(
       screen.queryByText(/verified with your first generation/u)
     ).toBeNull();
@@ -226,7 +262,7 @@ describe("AI Connection diagnostics", () => {
     await expect(
       screen.findByText(/verified with your first generation/u)
     ).resolves.toBeTruthy();
-    expect(screen.getByText("Supported")).toBeTruthy();
+    expect(screen.getByText("First job")).toBeTruthy();
     expect(screen.queryByText(/Image tool verified in a turn/u)).toBeNull();
   });
 

@@ -172,14 +172,21 @@ test("compiled Electron round trip and worker recovery", async () => {
       .getByRole("button", { name: "AI Connection →", exact: true })
       .click();
     await expect(
-      page.getByRole("dialog", { name: "AI Connection" })
+      page.getByRole("region", { name: "AI Connection" })
     ).toBeVisible();
     await expect(
       page.getByText("No ChatGPT session.", { exact: false })
     ).toBeVisible();
-    await page.getByRole("button", { name: "Connection details" }).click();
-    await expect(page.getByText(installed)).toBeVisible();
-    await expect(page.getByText("0.174.0", { exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Connection details" })
+        .getByTitle(installed)
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Connection details" })
+        .getByText("0.174.0", { exact: true })
+    ).toBeVisible();
     // The OS file dialog is the system boundary. The renderer sends no path.
     await desktopApp.evaluate(({ dialog }, executable) => {
       dialog.showOpenDialog = async () =>
@@ -196,7 +203,11 @@ test("compiled Electron round trip and worker recovery", async () => {
     await expect(
       page.getByText("Codex is signed in with an API key.", { exact: false })
     ).toBeVisible();
-    await expect(page.getByText(selected)).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Connection details" })
+        .getByTitle(selected)
+    ).toBeVisible();
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .analyze();
@@ -340,7 +351,6 @@ test("development renderer origin connects automatically", async () => {
       await expect(
         page.getByText("No ChatGPT session.", { exact: false })
       ).toBeVisible();
-      await page.getByRole("button", { name: "Connection details" }).click();
       const selected = resolve(fixtures, "selected-codex");
       writeFileSync(selected, fixture('{"type":"apiKey"}'), { mode: 0o755 });
       await desktopApp.evaluate(({ dialog }, executable) => {
@@ -353,7 +363,11 @@ test("development renderer origin connects automatically", async () => {
       await page
         .getByRole("button", { name: "Choose Codex executable" })
         .click();
-      await expect(page.getByText(selected)).toBeVisible();
+      await expect(
+        page
+          .getByRole("region", { name: "Connection details" })
+          .getByTitle(selected)
+      ).toBeVisible();
     } finally {
       await desktopApp.close();
     }

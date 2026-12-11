@@ -203,6 +203,10 @@ export const contract = {
   },
   jobs: jobsContract,
   codex: {
+    enabled: oc.output(z.boolean()),
+    setEnabled: oc
+      .input(z.strictObject({ enabled: z.boolean() }))
+      .output(z.boolean()),
     diagnose: oc.output(codexDiagnosisSchema),
     currentDiagnosis: oc.output(codexDiagnosisSchema.nullable()),
     // The utility worker cancels the attempt when Main cannot open the browser.

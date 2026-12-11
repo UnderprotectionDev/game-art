@@ -41,6 +41,8 @@ function routerWith(
     () => "0.0.0",
     {
       diagnose: vi.fn<Parameters<typeof createRouter>[2]["diagnose"]>(),
+      enabled: () => true,
+      setEnabled: (value) => value,
       current: () => null,
     },
     {

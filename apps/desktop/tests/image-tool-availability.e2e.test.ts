@@ -51,6 +51,7 @@ test("diagnosis distinguishes general image capability from tool verification", 
   );
   try {
     const page = await desktopApp.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     await expect(page.getByText("ChatGPT session detected.")).toBeVisible();
     await expect(page.getByText("Supported", { exact: true })).toBeVisible();
     await expect(

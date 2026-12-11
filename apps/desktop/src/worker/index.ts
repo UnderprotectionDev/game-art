@@ -1,3 +1,9 @@
+import { randomUUID } from "node:crypto";
+
+import type {
+  ImportInspectionResult,
+  ImportResult,
+} from "@gameartcraft/contracts";
 import { RPCHandler } from "@orpc/server/message-port";
 
 import { openCodexLoginBrowser } from "./ipc/codex-login-browser";
@@ -15,7 +21,15 @@ let shuttingDown = false;
 // Each action owns a separate single-use selection. Closing a project or
 // choosing again invalidates any in-flight lookup of the previous project.
 function createPngSelection() {
-  let selected: { file: string; projectId: string } | undefined;
+  let selected:
+    | {
+        file: string;
+        projectId: string;
+        selectionId: string;
+        hash?: string;
+        busy: boolean;
+      }
+    | undefined;
   let version = 0;
   const clear = () => {
     selected = undefined;
@@ -23,6 +37,66 @@ function createPngSelection() {
   };
   return {
     clear,
+    discard(projectId: string) {
+      if (selected?.projectId === projectId && !selected.busy) {
+        clear();
+      }
+    },
+    async inspect(
+      projectId: string,
+      run: (
+        file: string,
+        selectionId: string
+      ) => Promise<ImportInspectionResult>
+    ): Promise<ImportInspectionResult> {
+      const current = selected;
+      if (current?.projectId !== projectId || current.busy) {
+        return { Err: "FILE_REQUIRED" };
+      }
+      current.busy = true;
+      current.hash = undefined;
+      current.selectionId = randomUUID();
+      try {
+        const result = await run(current.file, current.selectionId);
+        if (current !== selected) {
+          return { Err: "FILE_REQUIRED" };
+        }
+        if ("Ok" in result) {
+          current.hash = result.Ok.sha256;
+        }
+        return result;
+      } finally {
+        current.busy = false;
+      }
+    },
+    /** Publishes only the previewed selection; a failed copy stays retryable. */
+    async publish(
+      input: { projectId: string; selectionId: string },
+      run: (file: string, hash: string) => Promise<ImportResult>
+    ): Promise<ImportResult> {
+      const current = selected;
+      if (
+        current?.projectId !== input.projectId ||
+        current.selectionId !== input.selectionId ||
+        current.hash === undefined ||
+        current.busy
+      ) {
+        return { Err: "FILE_REQUIRED" };
+      }
+      current.busy = true;
+      try {
+        const result = await run(current.file, current.hash);
+        if (
+          current === selected &&
+          ("Ok" in result || result.Err !== "COPY_FAILED")
+        ) {
+          clear();
+        }
+        return result;
+      } finally {
+        current.busy = false;
+      }
+    },
     consume() {
       const value = selected;
       clear();
@@ -36,7 +110,12 @@ function createPngSelection() {
       if (project === null || selectingVersion !== version || shuttingDown) {
         return false;
       }
-      selected = { file, projectId: project.id };
+      selected = {
+        file,
+        projectId: project.id,
+        selectionId: randomUUID(),
+        busy: false,
+      };
       return true;
     },
   };
@@ -67,6 +146,10 @@ const handler = new RPCHandler(
       cancel: () => core.cancelCodexLogin(),
     },
     {
+      inspectFolder: async () =>
+        shuttingDown || selectedProjectFolder === undefined
+          ? { Err: "FOLDER_REQUIRED" }
+          : await core.inspectFolder(selectedProjectFolder),
       create: async (name) =>
         shuttingDown || selectedProjectFolder === undefined
           ? { Err: "FOLDER_REQUIRED" }
@@ -109,16 +192,26 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.approveCandidate(input),
-      async importPng(input) {
-        const selected = importSelection.consume();
-        if (shuttingDown) {
-          return { Err: "PROJECT_REQUIRED" };
-        }
-        if (selected === undefined || selected.projectId !== input.projectId) {
-          return { Err: "FILE_REQUIRED" };
-        }
-        return await core.importPng(input, selected.file);
+      inspectImport: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await importSelection.inspect(
+              input.projectId,
+              async (file, selectionId) =>
+                await core.inspectImport(input, file, selectionId)
+            ),
+      discardImport(input) {
+        importSelection.discard(input.projectId);
+        return null;
       },
+      importPng: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await importSelection.publish(
+              input,
+              async (file, hash) =>
+                await core.importPng({ projectId: input.projectId }, file, hash)
+            ),
       listImports: async (input) => await core.listImports(input),
       importedSourcePreview: async (input) =>
         await core.importedSourcePreview(input),
@@ -229,6 +322,23 @@ process.parentPort.on("message", (event) => {
     return;
   }
   if (shuttingDown) {
+    return;
+  }
+  if (message === "project:current-folder") {
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        const result = await core.currentProject();
+        reply?.postMessage(
+          "Ok" in result ? (result.Ok?.folder ?? null) : null,
+          []
+        );
+      } catch {
+        reply?.postMessage(null, []);
+      } finally {
+        reply?.close();
+      }
+    })();
     return;
   }
   const importFile = selection(message, "import:select", "file");

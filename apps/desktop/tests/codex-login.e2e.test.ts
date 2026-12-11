@@ -85,6 +85,7 @@ test("native browser sign-in is user initiated, restricted and rechecked", async
   );
   try {
     const page = await desktopApp.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     // Stub the OS browser boundary; never open a real account or URL.
     const opened = test.info().outputPath("opened-url");
     await desktopApp.evaluate(({ shell }, file) => {
@@ -200,6 +201,7 @@ read -r line
   let closed = false;
   try {
     const page = await desktopApp.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     expect(
       await desktopApp.evaluate(({ app }) => app.getPath("userData"))
     ).toBe(data);
@@ -263,6 +265,7 @@ read -r line
       )
       .toBe(true);
     await page.reload();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     const closedPid = await startProvider();
     expect(exited(closedPid)).toBe(false);
     await desktopApp.close();

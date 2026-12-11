@@ -32,6 +32,7 @@ export {
   currentProjectResultSchema,
   projectCloseResultSchema,
   workerShutdownResultSchema,
+  folderInspectionResultSchema,
 } from "./projects/project";
 export type {
   Project,
@@ -39,6 +40,8 @@ export type {
   CurrentProjectResult,
   ProjectCloseResult,
   WorkerShutdownResult,
+  FolderInspection,
+  FolderInspectionResult,
 } from "./projects/project";
 
 export {
@@ -76,6 +79,9 @@ export {
   importedSourceInputSchema,
   importResultSchema,
   importedCandidatesResultSchema,
+  importMetadataResultSchema,
+  importInspectionSchema,
+  confirmImportInputSchema,
 } from "./assets/import-png";
 export type { Candidate, ResultMetadata } from "./assets/candidate";
 export type {
@@ -83,6 +89,9 @@ export type {
   ImportedSourceInput,
   ImportResult,
   ImportedCandidatesResult,
+  ConfirmImportInput,
+  ImportInspection,
+  ImportInspectionResult,
 } from "./assets/import-png";
 
 export {

@@ -196,3 +196,43 @@ fn a_damaged_record_or_missing_source_does_not_hide_other_imports() {
         Err(ImportError::ArtifactUnavailable)
     );
 }
+
+#[test]
+fn confirms_only_the_exact_previewed_png_without_publishing_from_inspection() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("fern.png");
+    fs::write(&external, PNG).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Confirm import").unwrap();
+    let input = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let inspection = assets::inspect_import_png(&projects, input, &external).unwrap();
+    assert_eq!(
+        (inspection.metadata.width, inspection.metadata.height),
+        (2, 2)
+    );
+    assert_eq!(inspection.metadata.byte_length, PNG.len() as u64);
+    assert!(assets::list_imports(&projects, input).unwrap().is_empty());
+    assert!(!folder.join("assets").exists());
+    image::RgbaImage::from_pixel(4, 3, image::Rgba([22, 33, 44, 255]))
+        .save(&external)
+        .unwrap();
+    assert_eq!(
+        assets::import_confirmed_png(&projects, input, &external, &inspection.metadata.sha256),
+        Err(ImportError::FileChanged)
+    );
+    assert!(assets::list_imports(&projects, input).unwrap().is_empty());
+
+    let inspection = assets::inspect_import_png(&projects, input, &external).unwrap();
+    let bytes = fs::read(&external).unwrap();
+    let candidate =
+        assets::import_confirmed_png(&projects, input, &external, &inspection.metadata.sha256)
+            .unwrap();
+    assert_eq!((candidate.width, candidate.height), (4, 3));
+    assert_eq!(candidate.sha256, inspection.metadata.sha256);
+    assert_eq!(fs::read(folder.join(candidate.image_path)).unwrap(), bytes);
+    assert_eq!(fs::read(&external).unwrap(), bytes);
+}

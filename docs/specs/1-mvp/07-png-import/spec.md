@@ -17,6 +17,8 @@ Kullanıcı harici bir PNG'yi yerel düzenleme için projeye alır; özgün dosy
 
 Projedeki kopya düzenleme kaynağıdır. Dışarıdaki özgün PNG kendi konumunda kalır.
 
+Paper 01.3 ile native dosya seçimi yalnız önizleme başlatır. Önizlemede gerçek decode ölçüsü, dosya boyutu, kaynak yolu ve görsel gösterilir; yalnız **Import and edit** onayıyla korunan Source ve Candidate oluşturulur. Onay, incelenen dosya içeriğinin hash'ine ve aktif Project'e bağlıdır. Değişen dosya yeni önizleme/onay gerektirir; iptalde kayıt oluşmaz, kopyalama hatası güvenli biçimde aynı seçimle tekrar denenebilir. Import ayarları Editor taslağıdır; hedef ölçü kaynak ölçüsünü değiştirmez ve ancak gerçek düzenleme uygulandığında ayrı sonuç/yerel tarif oluşur. Mevcut pixel-grid ölçü sözleşmesi ve henüz tamamlanmamış HD boyutlandırma (20.01) korunur.
+
 ## Testing Decisions
 
 Kaynak PNG taşındıktan sonra proje çevrimdışı açılır ve iç kopya düzenlenir.

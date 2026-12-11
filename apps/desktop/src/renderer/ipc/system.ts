@@ -3,6 +3,7 @@ declare global {
     gameArtCraftDesktop: {
       chooseExportPng: () => Promise<string | null>;
       chooseImportPng: () => Promise<string | null>;
+      showProjectFolder: () => Promise<boolean>;
       chooseProjectFolder: () => Promise<string | null>;
       chooseCodexExecutable: () => Promise<boolean>;
     };
@@ -23,4 +24,8 @@ export async function chooseImportPng() {
 
 export async function chooseExportPng() {
   return await window.gameArtCraftDesktop.chooseExportPng();
+}
+
+export async function showProjectFolder() {
+  return await window.gameArtCraftDesktop.showProjectFolder();
 }

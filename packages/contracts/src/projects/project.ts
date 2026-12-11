@@ -118,7 +118,22 @@ export const projectErrors = {
   },
 };
 
+const folderInspectionSchema = z.strictObject({
+  folder: z.string().min(1),
+  existingEntries: z.number().int().nonnegative(),
+  projectName: z.string().nullable(),
+});
+export const folderInspectionResultSchema = z.union([
+  z.strictObject({ Ok: folderInspectionSchema }),
+  z.strictObject({ Err: projectErrorSchema }),
+]);
+export type FolderInspection = z.infer<typeof folderInspectionSchema>;
+export type FolderInspectionResult = z.infer<
+  typeof folderInspectionResultSchema
+>;
+
 export const projectsContract = {
+  inspectFolder: oc.errors(projectErrors).output(folderInspectionSchema),
   create: oc
     .errors(projectErrors)
     .input(createProjectInputSchema)

@@ -67,6 +67,9 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline background");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
@@ -79,6 +82,10 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, fixture);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await page
+      .getByRole("tab", { name: "Background & alpha", exact: true })
+      .click();
     await expect(
       page.getByText("Opaque pixels — no native transparency.")
     ).toBeVisible();
@@ -140,15 +147,19 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
     expect(preserved).toEqual(result);
     expect(readFileSync(source)).toEqual(readFileSync(fixture));
     expect(readFileSync(sourceRecord)).toEqual(originalRecord);
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await page.getByRole("button", { name: "Edit locally" }).click();
     await page
-      .getByRole("button", { name: `Open candidate ${sourceId}` })
+      .getByRole("tab", { name: "Background & alpha", exact: true })
       .click();
     await expect(
       page.getByRole("img", { name: "Background result preview" })
@@ -156,9 +167,7 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
     expect(
       readFileSync(resolve(folder, "assets", id, "pre-threshold.png"))
     ).toEqual(preserved);
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     expect(existsSync(marker)).toBeFalsy();
   } finally {
@@ -213,6 +222,9 @@ test("offline threshold restores the knight tip and approves a new Revision with
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline threshold");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
@@ -225,6 +237,10 @@ test("offline threshold restores the knight tip and approves a new Revision with
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, nativeFixture);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await page
+      .getByRole("tab", { name: "Background & alpha", exact: true })
+      .click();
     await expect(
       page.getByText("Native alpha — partial transparency present.")
     ).toBeVisible();
@@ -344,7 +360,8 @@ test("offline threshold restores the knight tip and approves a new Revision with
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
-    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
     const first = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
@@ -357,8 +374,10 @@ test("offline threshold restores the knight tip and approves a new Revision with
       name: identity,
       exact: true,
     });
-    await firstRevision.getByRole("button", { name: "Open Revision" }).click();
-    await firstRevision.getByText("Revision details", { exact: true }).click();
+    await firstRevision.getByRole("button", { name: "Edit locally" }).click();
+    await page
+      .getByRole("tab", { name: "Background & alpha", exact: true })
+      .click();
     const asset = await firstRevision.getByText(/^Asset /u).textContent();
     const firstPng = await firstRevision
       .getByRole("img", { name: "Approved Revision preview" })
@@ -424,7 +443,9 @@ test("offline threshold restores the knight tip and approves a new Revision with
     const active = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
-    await active.getByText("Revision details", { exact: true }).click();
+    await page
+      .getByRole("tab", { name: "Background & alpha", exact: true })
+      .click();
     await expect(active).toContainText(asset ?? "Missing Asset");
     await expect(
       active.getByRole("slider", { name: "Alpha threshold slider" })
@@ -435,15 +456,17 @@ test("offline threshold restores the knight tip and approves a new Revision with
         .filter({ hasText: "Active Revision" })
         .getByRole("button", { name: "Remove Background" })
     ).toHaveCount(0);
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
-    await firstRevision.getByRole("button", { name: "Open Revision" }).click();
+    await page.getByRole("button", { name: /^Previous revisions/u }).click();
     await expect(
       firstRevision.getByText("Previous Revision", { exact: true })
     ).toBeVisible();
@@ -452,9 +475,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
     ).toHaveAttribute("src", firstPng ?? "Missing PNG");
     expect(readFileSync(source)).toEqual(readFileSync(nativeFixture));
     expect(readFileSync(sourceRecord)).toEqual(immutableRecord);
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     expect(existsSync(marker)).toBeFalsy();
   } finally {

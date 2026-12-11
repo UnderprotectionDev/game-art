@@ -56,6 +56,9 @@ test("offline grid correction and integer scale preserve the Source and remount 
   );
   try {
     const page = await app.firstWindow();
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
     await expect(
       page.getByRole("textbox", { name: "Project name" })
     ).toBeVisible();
@@ -76,6 +79,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, fixture);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(
       page.getByRole("img", { name: "Imported source preview" })
     ).toBeVisible();
@@ -118,6 +122,21 @@ test("offline grid correction and integer scale preserve the Source and remount 
     await expect(canvas).toHaveCount(0);
     await open.press("Enter");
     await expect(canvas).toHaveAttribute("data-draws", /^\d+$/u);
+    // A layout change after opening (for example a scrollbar) redraws once more.
+    await expect
+      .poll(
+        async () =>
+          await canvas.evaluate(async (element: HTMLCanvasElement) => {
+            const before = element.dataset.draws;
+            const settled = Promise.withResolvers<null>();
+            setTimeout(() => {
+              settled.resolve(null);
+            }, 250);
+            await settled.promise;
+            return element.dataset.draws === before;
+          })
+      )
+      .toBe(true);
     const initiallyDrawn = Number(await canvas.getAttribute("data-draws"));
     await page.getByRole("checkbox", { name: "Manual grid" }).press("Space");
     const phase = page.getByRole("spinbutton", { name: "Grid phase X" });
@@ -229,6 +248,8 @@ test("offline grid correction and integer scale preserve the Source and remount 
       await cdp.send("Emulation.clearDeviceMetricsOverride");
       await cdp.detach();
     }
+    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
     await page
       .getByRole("button", { name: "Apply grid correction" })
       .press("Enter");
@@ -371,16 +392,17 @@ test("offline grid correction and integer scale preserve the Source and remount 
     expect(readFileSync(sourcePath)).toEqual(original);
     expect(readFileSync(recordPath)).toEqual(originalRecord);
     expect(readFileSync(fixture)).toEqual(original);
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await page
-      .getByRole("button", { name: `Open candidate ${sourceDirectory}` })
-      .click();
+    await page.getByRole("button", { name: "Edit locally" }).click();
     await page.getByRole("tab", { name: "Pixel grid", exact: true }).click();
     await open.press("Enter");
     await expect(page.getByText("Result 32 × 32 px")).toBeVisible();
@@ -390,9 +412,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
       .analyze();
     expect(accessibility.violations).toEqual([]);
     expect(existsSync(marker)).toBe(false);
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
   } finally {
     await app.close();

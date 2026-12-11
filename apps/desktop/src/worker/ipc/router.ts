@@ -30,6 +30,7 @@ import type {
   CodexLoginStatus,
   CurrentProjectResult,
   ProjectResult,
+  FolderInspectionResult,
   ProjectCloseResult,
   StartJob,
   RetrySlot,
@@ -42,6 +43,8 @@ import type {
   ProjectAssetsInput,
   ImportedSourceInput,
   ImportResult,
+  ConfirmImportInput,
+  ImportInspectionResult,
   InspectPngResult,
   ImportedCandidatesResult,
 } from "@gameartcraft/contracts";
@@ -64,6 +67,7 @@ export function createRouter(
     cancel: () => CodexLoginStatus;
   },
   projects: {
+    inspectFolder: () => Promise<FolderInspectionResult>;
     create: (name: string) => Promise<ProjectResult>;
     current: () => Promise<CurrentProjectResult>;
     open: () => Promise<ProjectResult>;
@@ -82,7 +86,11 @@ export function createRouter(
   },
   assets: {
     approve: (input: ApprovalInput) => Promise<ApprovalResult>;
-    importPng: (input: ProjectAssetsInput) => Promise<ImportResult>;
+    inspectImport: (
+      input: ProjectAssetsInput
+    ) => Promise<ImportInspectionResult>;
+    discardImport: (input: ProjectAssetsInput) => null;
+    importPng: (input: ConfirmImportInput) => Promise<ImportResult>;
     listImports: (
       input: ProjectAssetsInput
     ) => Promise<ImportedCandidatesResult>;
@@ -369,6 +377,18 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      inspectImport: os.assets.inspectImport.handler(
+        async ({ input, errors }) => {
+          const result = await assets.inspectImport(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      discardImport: os.assets.discardImport.handler(({ input }) =>
+        assets.discardImport(input)
+      ),
       importPng: os.assets.importPng.handler(async ({ input, errors }) => {
         const result = await assets.importPng(input);
         if ("Err" in result) {
@@ -465,6 +485,13 @@ export function createRouter(
       }),
     },
     projects: {
+      inspectFolder: os.projects.inspectFolder.handler(async ({ errors }) => {
+        const result = await projects.inspectFolder();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       current: os.projects.current.handler(async ({ errors }) => {
         const result = await projects.current();
         if ("Err" in result) {

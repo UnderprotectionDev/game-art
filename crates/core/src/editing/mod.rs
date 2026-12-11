@@ -9,6 +9,9 @@ pub(crate) mod threshold_lineage;
 mod integer_scale;
 pub use integer_scale::*;
 
+mod palette_remap;
+pub use palette_remap::*;
+
 mod pixel_grid;
 pub use pixel_grid::*;
 

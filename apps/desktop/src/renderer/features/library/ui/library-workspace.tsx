@@ -14,6 +14,7 @@ import { RevisionCorrections } from "../../candidates/ui/revision-corrections";
 import { BackgroundRemoval } from "../../editor/ui/background";
 import { ColorVariant } from "../../editor/ui/color-variant";
 import { PaletteLock } from "../../editor/ui/palette-lock";
+import { PaletteRemap } from "../../editor/ui/palette-remap";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
 import { ExportInspection } from "../../exports/ui/export-inspection";
 
@@ -149,6 +150,13 @@ export function LibraryWorkspace({
               />
             </TabsContent>
             <TabsContent value="palette">
+              <PaletteRemap
+                editing={orpc.editing}
+                styles={orpc.styles}
+                projectId={project.id}
+                candidate={candidate}
+                renderApproval={renderSavedApproval}
+              />
               <ColorVariant
                 editing={orpc.editing}
                 projectId={project.id}

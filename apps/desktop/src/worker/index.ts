@@ -184,6 +184,18 @@ const handler = new RPCHandler(
       integerScalePreview: async (input) =>
         await core.integerScalePreview(input),
       pixelGridPreview: async (input) => await core.pixelGridPreview(input),
+      previewPaletteRemap: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewPaletteRemap(input),
+      applyPaletteRemap: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyPaletteRemap(input),
+      listPaletteRemapResults: async (input) =>
+        await core.listPaletteRemapResults(input),
+      paletteRemapPreview: async (input) =>
+        await core.paletteRemapPreview(input),
       applyPaletteLock: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

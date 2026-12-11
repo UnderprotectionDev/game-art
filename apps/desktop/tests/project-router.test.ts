@@ -119,6 +119,14 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["integerScalePreview"]>(),
       pixelGridPreview:
         vi.fn<Parameters<typeof createRouter>[8]["pixelGridPreview"]>(),
+      previewPaletteRemap:
+        vi.fn<Parameters<typeof createRouter>[8]["previewPaletteRemap"]>(),
+      applyPaletteRemap:
+        vi.fn<Parameters<typeof createRouter>[8]["applyPaletteRemap"]>(),
+      listPaletteRemapResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listPaletteRemapResults"]>(),
+      paletteRemapPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["paletteRemapPreview"]>(),
       applyPaletteLock:
         vi.fn<Parameters<typeof createRouter>[8]["applyPaletteLock"]>(),
       listPaletteLockResults:

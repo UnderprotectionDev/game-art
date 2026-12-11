@@ -1,4 +1,8 @@
-import { cleanupErrors, cleanupErrorSchema } from "@gameartcraft/contracts";
+import {
+  cleanupBrushSizeSchema,
+  cleanupErrors,
+  cleanupErrorSchema,
+} from "@gameartcraft/contracts";
 import type {
   Candidate,
   CleanupInput,
@@ -11,6 +15,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@gameartcraft/ui/components/collapsible";
+import { NumberField } from "@gameartcraft/ui/components/number-field";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
@@ -18,6 +23,7 @@ import { useCallback, useId } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import type { AttachCanvasInteraction } from "../../image-viewer/canvas/grid-canvas";
 import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 import { connectCleanupStroke } from "../canvas/cleanup-stroke";
 
@@ -88,12 +94,22 @@ interface Draft {
   strokes: CleanupStroke[];
   preview: CleanupPreview | null;
   eraser: boolean;
+  brushSize: string;
+}
+
+function initialBrushSize(width: number, height: number) {
+  const longest = Math.max(width, height);
+  // Keep single-pixel precision for small sprites, but use a useful
+  // starting footprint on a high-resolution Source instead of 1/1254.
+  return String(longest <= 64 ? 1 : Math.min(64, Math.round(longest / 32)));
 }
 
 function DraftControls({
   current,
   strokeCount,
   eraser,
+  brushSize,
+  onSizeChange,
   busy,
   saving,
   savedSha256,
@@ -106,15 +122,18 @@ function DraftControls({
   current: CleanupPreview;
   strokeCount: number;
   eraser: boolean;
+  brushSize: string;
+  onSizeChange: (value: string) => void;
   busy: boolean;
   saving: boolean;
   savedSha256: string | undefined;
   resultId: string;
-  attach: (canvas: HTMLCanvasElement) => () => void;
+  attach: AttachCanvasInteraction;
   toggleEraser: () => void;
   onUndo: () => void;
   onApply: () => void;
 }) {
+  const size = cleanupBrushSizeSchema.safeParse(Number(brushSize));
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -122,12 +141,12 @@ function DraftControls({
           type="button"
           variant="secondary"
           aria-pressed={eraser}
-          disabled={busy}
+          disabled={busy || !size.success}
           onClick={() => {
             toggleEraser();
           }}
         >
-          Eraser (1 px)
+          {size.success ? `Eraser (${size.data} px)` : "Eraser"}
         </Button>
         <Button
           type="button"
@@ -148,6 +167,25 @@ function DraftControls({
           </p>
         )}
       </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="w-36">
+          <NumberField
+            label="Eraser size (px)"
+            value={brushSize}
+            onChange={onSizeChange}
+            min={1}
+            max={256}
+            step={1}
+            disabled={busy}
+          />
+        </div>
+        <p className="text-caption text-workbench-muted-text">
+          Square brush · actual image pixels, independent of zoom.
+        </p>
+      </div>
+      {!size.success && (
+        <p role="alert">Enter a whole-number eraser size from 1 to 256 px.</p>
+      )}
       <ImageViewer
         width={current.width}
         height={current.height}
@@ -156,7 +194,7 @@ function DraftControls({
         canvasLabel="Cleanup draft canvas"
         identity={resultId}
         attachInteraction={attach}
-        interactive={eraser && !busy}
+        interactive={eraser && !busy && size.success}
       />
       {busy && (
         <output>
@@ -188,8 +226,9 @@ function CleanupEditor({
     strokes: [],
     preview: null,
     eraser: false,
+    brushSize: initialBrushSize(candidate.width, candidate.height),
   });
-  const { strokes, preview, eraser } = useSelector(draft);
+  const { strokes, preview, eraser, brushSize } = useSelector(draft);
   const identity = { projectId, resultId: candidate.resultId };
   const initialOptions = editing.previewCleanup.queryOptions({
     input: { ...identity, strokes: [] },
@@ -248,20 +287,25 @@ function CleanupEditor({
   const { mutate: undoStroke, reset: resetUndo } = undo;
   const { reset: resetApply } = apply;
   const attach = useCallback(
-    (canvas: HTMLCanvasElement) =>
+    (canvas: HTMLCanvasElement, redraw: () => void) =>
       connectCleanupStroke(
         canvas,
         candidate.width,
         candidate.height,
-        (stroke) => {
+        () => Number(draft.get().brushSize),
+        (stroke, finishPreview) => {
           resetUndo();
           resetApply();
-          erase({
-            projectId,
-            resultId: candidate.resultId,
-            strokes: [...draft.get().strokes, stroke],
-          });
-        }
+          erase(
+            {
+              projectId,
+              resultId: candidate.resultId,
+              strokes: [...draft.get().strokes, stroke],
+            },
+            { onSettled: finishPreview }
+          );
+        },
+        redraw
       ),
     [
       candidate.width,
@@ -284,8 +328,8 @@ function CleanupEditor({
     <div className="space-y-3">
       <p className="text-caption text-workbench-muted-text">
         Local · Input {candidate.resultId}. Source {candidate.sourceId} is
-        preserved. Drag on the enlarged preview to erase. Unsaved strokes belong
-        to this open editor.
+        preserved. Select the eraser, set its size, then click or drag on the
+        preview. Unsaved strokes belong to this open editor.
       </p>
       {initial.isFetching && <output>Reading cleanup input…</output>}
       {initial.isError && (
@@ -307,6 +351,10 @@ function CleanupEditor({
           current={current}
           strokeCount={strokes.length}
           eraser={eraser}
+          brushSize={brushSize}
+          onSizeChange={(value) => {
+            draft.setState((previous) => ({ ...previous, brushSize: value }));
+          }}
           busy={busy}
           saving={apply.isPending}
           savedSha256={apply.data?.sha256}

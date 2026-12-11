@@ -230,15 +230,18 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       generation: null,
       local: {
         operation: "manualCleanup",
-        algorithmVersion: "1",
+        algorithmVersion: "2",
         parameters: {
           strokes: [
-            [
-              [
-                { x: 0, y: 0 },
-                { x: 1, y: 0 },
+            {
+              size: 1,
+              paths: [
+                [
+                  { x: 0, y: 0 },
+                  { x: 1, y: 0 },
+                ],
               ],
-            ],
+            },
           ],
         },
       },
@@ -296,6 +299,165 @@ test("offline eraser groups a drag into one undo and saves a correction without 
         )
       )
     ).toBe(true);
+  } finally {
+    await app.close();
+  }
+});
+
+test("large image eraser has a useful visible size, live feedback and stable zoom", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary unavailable");
+  }
+  const root = test.info().outputPath("large-fixture");
+  const folder = resolve(root, "project");
+  mkdirSync(folder, { recursive: true });
+  const external = resolve(root, "large.png");
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    await page.context().setOffline(true);
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1254;
+      canvas.height = 1254;
+      const ctx = canvas.getContext("2d");
+      if (ctx === null) {
+        throw new Error("No drawing surface");
+      }
+      ctx.fillStyle = "#00ffff";
+      ctx.fillRect(600, 700, 30, 30);
+      ctx.fillStyle = "#f80";
+      ctx.fillRect(660, 700, 20, 30);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    if (png === undefined) {
+      throw new Error("Fixture unavailable");
+    }
+    writeFileSync(external, Buffer.from(png, "base64"));
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Large cleanup");
+    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, external);
+    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
+    const editor = page.getByRole("region", { name: "Manual cleanup" });
+    await editor
+      .getByRole("button", { name: "Manual cleanup", exact: true })
+      .click();
+    const canvas = editor.getByRole("img", { name: "Cleanup draft canvas" });
+    await expect(canvas).toBeVisible();
+    const size = editor.getByRole("spinbutton", { name: "Eraser size (px)" });
+    await expect(size).toHaveValue("39");
+    await size.fill("40");
+    await editor.getByRole("button", { name: "Eraser (40 px)" }).click();
+    await editor.getByRole("button", { name: "1:1", exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          await canvas.evaluate((element: HTMLCanvasElement) => element.width)
+      )
+      .toBe(1254);
+    const viewport = editor.getByRole("region", {
+      name: /Cleanup draft viewport/u,
+    });
+    await viewport.scrollIntoViewIfNeeded();
+    await viewport.evaluate((element) => {
+      element.scrollLeft = 180;
+      element.scrollTop = 300;
+    });
+    const scrollBefore = await viewport.evaluate((element) => [
+      element.scrollLeft,
+      element.scrollTop,
+    ]);
+    expect(scrollBefore[1]).toBeGreaterThan(0);
+    const pixels = async () =>
+      await canvas.evaluate((element: HTMLCanvasElement) => {
+        const ctx = element.getContext("2d");
+        if (ctx === null) {
+          throw new Error("No drawing surface");
+        }
+        return [
+          ...ctx
+            .getImageData(600, 700, 30, 30)
+            .data.filter((_, index) => index % 4 === 3),
+          ctx.getImageData(665, 715, 1, 1).data[3],
+        ];
+      });
+    await expect.poll(pixels).toEqual(Array.from({ length: 901 }, () => 255));
+    const rect = await canvas.boundingBox();
+    if (rect === null) {
+      throw new Error("Canvas unavailable");
+    }
+    await page.mouse.move(
+      rect.x + (615.5 * rect.width) / 1254,
+      rect.y + (715.5 * rect.height) / 1254
+    );
+    await page.mouse.down();
+    // Visible erasure during the gesture, before any command can be committed.
+    await expect
+      .poll(pixels)
+      .toEqual([...Array.from({ length: 900 }, () => 0), 255]);
+    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
+    await page.mouse.up();
+    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await expect(canvas).toBeVisible();
+    await expect
+      .poll(pixels)
+      .toEqual([...Array.from({ length: 900 }, () => 0), 255]);
+    await expect
+      .poll(
+        async () =>
+          await viewport.evaluate((element) => [
+            element.scrollLeft,
+            element.scrollTop,
+          ])
+      )
+      .toEqual(scrollBefore);
+    await editor.getByRole("button", { name: "Undo stroke" }).press("Enter");
+    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
+    await expect.poll(pixels).toEqual(Array.from({ length: 901 }, () => 255));
+    await expect
+      .poll(
+        async () =>
+          await viewport.evaluate((element) => [
+            element.scrollLeft,
+            element.scrollTop,
+          ])
+      )
+      .toEqual(scrollBefore);
+    expect(readFileSync(external)).toEqual(Buffer.from(png, "base64"));
   } finally {
     await app.close();
   }

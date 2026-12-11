@@ -1,4 +1,6 @@
-import type { CleanupPoint, CleanupStroke } from "@gameartcraft/contracts";
+import type { CleanupBrushStroke, CleanupPoint } from "@gameartcraft/contracts";
+
+import type { CanvasInteraction } from "../../image-viewer/canvas/grid-canvas";
 
 /** Clip the pointer segment in continuous image coordinates before rounding.
  * Outside segments must not be projected onto the nearest edge.
@@ -49,59 +51,109 @@ function appendPoint(path: CleanupPoint[], point: CleanupPoint) {
 }
 
 /** Pointer capture groups a complete drag in native image coordinates.
- * No pixel data is modified here; the core interprets each connected path
+ * No project pixel data is modified here; the core interprets each connected path
  * and undoes all paths from the drag together.
  */
 export function connectCleanupStroke(
   canvas: HTMLCanvasElement,
   width: number,
   height: number,
-  onStroke: (stroke: CleanupStroke) => void
-) {
+  size: () => number,
+  onStroke: (stroke: CleanupBrushStroke, finishPreview: () => void) => void,
+  redraw: () => void
+): CanvasInteraction {
   let drag:
-    | { pointer: number; stroke: CleanupStroke; previous?: CleanupPoint }
+    | { pointer: number; stroke: CleanupBrushStroke; previous?: CleanupPoint }
     | undefined;
+  let pending: CleanupBrushStroke | undefined;
+  const cursor = document.createElement("span");
+  cursor.className =
+    "pointer-events-none absolute z-10 border border-white shadow-[0_0_0_1px_black]";
+  cursor.setAttribute("aria-hidden", "true");
+  cursor.hidden = true;
+  canvas.parentElement?.append(cursor);
   const inside = (point: CleanupPoint) =>
     point.x >= 0 && point.x < width && point.y >= 0 && point.y < height;
-  const sample = (event: PointerEvent) => {
+  const position = (event: PointerEvent) => {
     const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0 || drag === undefined) {
+    if (rect.width === 0 || rect.height === 0) {
+      return null;
+    }
+    return {
+      rect,
+      point: {
+        x: ((event.clientX - rect.left) * width) / rect.width,
+        y: ((event.clientY - rect.top) * height) / rect.height,
+      },
+    };
+  };
+  const updateCursor = (event: PointerEvent) => {
+    const hit = position(event);
+    if (
+      canvas.dataset.interactive !== "true" ||
+      pending ||
+      !hit ||
+      !inside(hit.point)
+    ) {
+      cursor.hidden = true;
       return;
     }
-    const point = {
-      x: ((event.clientX - rect.left) * width) / rect.width,
-      y: ((event.clientY - rect.top) * height) / rect.height,
-    };
+    const side = drag?.stroke.size ?? size();
+    const { rect, point } = hit;
+    const left = Math.floor(point.x) - Math.floor(side / 2);
+    const top = Math.floor(point.y) - Math.floor(side / 2);
+    const x = Math.max(0, left);
+    const y = Math.max(0, top);
+    cursor.style.left = `${canvas.offsetLeft + (x * rect.width) / width}px`;
+    cursor.style.top = `${canvas.offsetTop + (y * rect.height) / height}px`;
+    cursor.style.width = `${((Math.min(width, left + side) - x) * rect.width) / width}px`;
+    cursor.style.height = `${((Math.min(height, top + side) - y) * rect.height) / height}px`;
+    cursor.hidden = false;
+  };
+  const hideCursor = () => {
+    cursor.hidden = true;
+  };
+
+  const sample = (event: PointerEvent) => {
+    const hit = position(event);
+    if (!hit || drag === undefined) {
+      return;
+    }
+    const { point } = hit;
     const previous = drag.previous ?? point;
     drag.previous = point;
     const segment = clip(previous, point, width, height);
     if (segment === undefined) {
       return;
     }
-    let path = inside(previous) ? drag.stroke.at(-1) : undefined;
+    let path = inside(previous) ? drag.stroke.paths.at(-1) : undefined;
     if (path === undefined) {
       path = [];
-      drag.stroke.push(path);
+      drag.stroke.paths.push(path);
     }
     appendPoint(path, segment[0]);
     appendPoint(path, segment[1]);
+    redraw();
   };
   const down = (event: PointerEvent) => {
     if (
       canvas.dataset.interactive !== "true" ||
       event.button !== 0 ||
-      drag !== undefined
+      drag !== undefined ||
+      pending !== undefined
     ) {
       return;
     }
-    drag = { pointer: event.pointerId, stroke: [] };
+    drag = { pointer: event.pointerId, stroke: { size: size(), paths: [] } };
     canvas.setPointerCapture(event.pointerId);
     sample(event);
+    updateCursor(event);
   };
   const move = (event: PointerEvent) => {
     if (drag?.pointer === event.pointerId) {
       sample(event);
     }
+    updateCursor(event);
   };
   const up = (event: PointerEvent) => {
     if (drag?.pointer !== event.pointerId) {
@@ -113,28 +165,86 @@ export function connectCleanupStroke(
     if (canvas.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
     }
-    if (stroke.length > 0 && canvas.dataset.interactive === "true") {
-      onStroke(stroke);
+    hideCursor();
+    if (stroke.paths.length > 0 && canvas.dataset.interactive === "true") {
+      // Keep the display-only mark until the core accepts or rejects the stroke.
+      pending = stroke;
+      onStroke(stroke, () => {
+        pending = undefined;
+        redraw();
+      });
+    } else {
+      redraw();
     }
   };
   const cancel = (event: PointerEvent) => {
     if (drag?.pointer === event.pointerId) {
       drag = undefined;
+      redraw();
     }
+    hideCursor();
   };
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", cancel);
   canvas.addEventListener("lostpointercapture", cancel);
-  return () => {
-    canvas.removeEventListener("pointerdown", down);
-    canvas.removeEventListener("pointermove", move);
-    canvas.removeEventListener("pointerup", up);
-    canvas.removeEventListener("pointercancel", cancel);
-    canvas.removeEventListener("lostpointercapture", cancel);
-    if (drag !== undefined && canvas.hasPointerCapture(drag.pointer)) {
-      canvas.releasePointerCapture(drag.pointer);
-    }
+  canvas.addEventListener("pointerleave", hideCursor);
+  canvas.parentElement?.addEventListener("scroll", hideCursor);
+  return {
+    // Gesture feedback only: the display canvas is not project data. Rust
+    // rasterizes the exact stroke and supplies the verified PNG at completion.
+    draw(ctx) {
+      const stroke = drag?.stroke ?? pending;
+      if (!stroke) {
+        return;
+      }
+      ctx.save();
+      ctx.scale(canvas.width / width, canvas.height / height);
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000";
+      const half = Math.floor(stroke.size / 2);
+      const side = stroke.size;
+      for (const path of stroke.paths) {
+        let previous: CleanupPoint | undefined;
+        for (const point of path) {
+          const left = point.x - half;
+          const top = point.y - half;
+          ctx.fillRect(left, top, side, side);
+          if (previous) {
+            // Sweep the square between samples for continuous feedback.
+            // The core will snap its exact raster to image pixels.
+            const oldLeft = previous.x - half;
+            const oldTop = previous.y - half;
+            const sameDirection =
+              (point.x - previous.x) * (point.y - previous.y) >= 0;
+            const a = sameDirection ? side : 0;
+            const b = side - a;
+            ctx.beginPath();
+            ctx.moveTo(oldLeft + a, oldTop);
+            ctx.lineTo(left + a, top);
+            ctx.lineTo(left + b, top + side);
+            ctx.lineTo(oldLeft + b, oldTop + side);
+            ctx.closePath();
+            ctx.fill();
+          }
+          previous = point;
+        }
+      }
+      ctx.restore();
+    },
+    disconnect() {
+      canvas.removeEventListener("pointerdown", down);
+      canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerup", up);
+      canvas.removeEventListener("pointercancel", cancel);
+      canvas.removeEventListener("lostpointercapture", cancel);
+      canvas.removeEventListener("pointerleave", hideCursor);
+      canvas.parentElement?.removeEventListener("scroll", hideCursor);
+      cursor.remove();
+      if (drag !== undefined && canvas.hasPointerCapture(drag.pointer)) {
+        canvas.releasePointerCapture(drag.pointer);
+      }
+    },
   };
 }

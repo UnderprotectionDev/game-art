@@ -55,20 +55,26 @@ fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
     let decode = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().into_rgba8();
     let before = editing::preview_cleanup(&projects, input.clone()).unwrap();
     assert_eq!(decode(&before.png), original);
-    input.strokes.push(vec![vec![
-        CleanupPoint { x: 0, y: 0 },
-        CleanupPoint { x: 2, y: 0 },
-    ]]);
+    input.strokes.push(
+        vec![vec![
+            CleanupPoint { x: 0, y: 0 },
+            CleanupPoint { x: 2, y: 0 },
+        ]]
+        .into(),
+    );
     let erased = editing::preview_cleanup(&projects, input.clone()).unwrap();
     let mut expected = original.clone();
     for x in 0..=2 {
         expected.get_pixel_mut(x, 0)[3] = 0;
     }
     assert_eq!(decode(&erased.png), expected);
-    input.strokes.push(vec![vec![
-        CleanupPoint { x: 1, y: 0 },
-        CleanupPoint { x: 1, y: 1 },
-    ]]);
+    input.strokes.push(
+        vec![vec![
+            CleanupPoint { x: 1, y: 0 },
+            CleanupPoint { x: 1, y: 1 },
+        ]]
+        .into(),
+    );
     let second = editing::preview_cleanup(&projects, input.clone()).unwrap();
     expected.get_pixel_mut(1, 1)[3] = 0;
     assert_eq!(decode(&second.png), expected);
@@ -83,10 +89,13 @@ fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
     // Leaving the image and re-entering is still one drag, but disconnected
     // in-image paths must not erase the gap or require multiple undos.
     let mut disconnected = input.clone();
-    disconnected.strokes = vec![vec![
-        vec![CleanupPoint { x: 0, y: 0 }],
-        vec![CleanupPoint { x: 3, y: 0 }],
-    ]];
+    disconnected.strokes = vec![
+        vec![
+            vec![CleanupPoint { x: 0, y: 0 }],
+            vec![CleanupPoint { x: 3, y: 0 }],
+        ]
+        .into(),
+    ];
     let corners = editing::preview_cleanup(&projects, disconnected.clone()).unwrap();
     let mut expected = original.clone();
     expected.get_pixel_mut(0, 0)[3] = 0;
@@ -111,7 +120,7 @@ fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
     let mut invalid = input.clone();
     invalid
         .strokes
-        .push(vec![vec![CleanupPoint { x: 4, y: 0 }]]);
+        .push(vec![vec![CleanupPoint { x: 4, y: 0 }]].into());
     assert!(matches!(
         editing::preview_cleanup(&projects, invalid),
         Err(editing::CleanupError::InvalidStroke)
@@ -186,6 +195,8 @@ fn shared_cleanup_contract_roundtrips_requests_metadata_and_errors() {
     .unwrap();
     let input: CleanupInput = serde_json::from_value(fixture["input"].clone()).unwrap();
     assert_eq!(serde_json::to_value(&input).unwrap(), fixture["input"]);
+    let brush: CleanupInput = serde_json::from_value(fixture["brushInput"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(&brush).unwrap(), fixture["brushInput"]);
     let apply: SaveCleanupInput = serde_json::from_value(fixture["applyInput"].clone()).unwrap();
     assert_eq!(serde_json::to_value(&apply).unwrap(), fixture["applyInput"]);
     let list: assets::ImportedSourceInput =
@@ -267,7 +278,7 @@ fn cleanup_after_background_keeps_the_prepared_candidate_and_preserved_alpha_imm
     let input = CleanupInput {
         project_id: project.id,
         result_id: background.candidate.result_id,
-        strokes: vec![vec![vec![CleanupPoint { x: 30, y: 6 }]]],
+        strokes: vec![vec![vec![CleanupPoint { x: 30, y: 6 }]].into()],
     };
     let edited = editing::preview_cleanup(&projects, input.clone()).unwrap();
     let before = image::load_from_memory(&saved).unwrap().into_rgba8();
@@ -344,7 +355,7 @@ fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
     let input = CleanupInput {
         project_id: project.id,
         result_id: source.result_id,
-        strokes: vec![vec![vec![CleanupPoint { x: 0, y: 0 }]]],
+        strokes: vec![vec![vec![CleanupPoint { x: 0, y: 0 }]].into()],
     };
     let preview = editing::preview_cleanup(&projects, input.clone()).unwrap();
     let decode = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().into_rgba16();
@@ -379,6 +390,115 @@ fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
         fs::read(folder.join(approved.revision.image_path)).unwrap(),
         preview.png
     );
+    assert_eq!(
+        fs::read(folder.join(source.image_path)).unwrap(),
+        fs::read(external).unwrap()
+    );
+}
+
+#[test]
+fn sized_eraser_removes_a_large_visible_residue_in_one_stroke_and_undo_restores_it() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("large.png");
+    // A small opaque residue and a nearby detail in a high-resolution image.
+    let original = RgbaImage::from_fn(1254, 1254, |x, y| {
+        if (280..310).contains(&x) && (720..750).contains(&y) {
+            Rgba([0, 245, 251, 254])
+        } else if (330..350).contains(&x) && (720..750).contains(&y) {
+            Rgba([220, 90, 20, 255])
+        } else {
+            Rgba([17, 18, 19, 0])
+        }
+    });
+    original.save(&external).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Cleanup brush").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let input: CleanupInput = serde_json::from_value(serde_json::json!({
+        "projectId": project.id,
+        "resultId": source.result_id,
+        "strokes": [{"size": 40, "paths": [[{"x": 295, "y": 735}]]}]
+    }))
+    .unwrap();
+    let erased = editing::preview_cleanup(&projects, input.clone()).unwrap();
+    let decoded = image::load_from_memory(&erased.png).unwrap().into_rgba8();
+    let mut expected = original.clone();
+    for y in 720..750 {
+        for x in 280..310 {
+            expected.get_pixel_mut(x, y)[3] = 0;
+        }
+    }
+    assert_eq!(decoded, expected);
+    assert_eq!(erased.metadata.stroke_count, 1);
+    let mut continued = input.clone();
+    continued.strokes.push(
+        serde_json::from_value(serde_json::json!({
+            "size": 6, "paths": [[{"x": 335, "y": 735}, {"x": 344, "y": 735}]]
+        }))
+        .unwrap(),
+    );
+    let second = editing::preview_cleanup(&projects, continued.clone()).unwrap();
+    // The second, differently sized stroke sweeps one contiguous square
+    // brush along the segment, without reinterpreting the first stroke.
+    for y in 732..738 {
+        for x in 332..347 {
+            expected.get_pixel_mut(x, y)[3] = 0;
+        }
+    }
+    assert_eq!(
+        image::load_from_memory(&second.png).unwrap().into_rgba8(),
+        expected
+    );
+    assert_eq!(
+        editing::undo_cleanup(&projects, continued).unwrap().png,
+        erased.png
+    );
+    let mut invalid = input.clone();
+    invalid.strokes.push(
+        serde_json::from_value(serde_json::json!({
+            "size": 257, "paths": [[{"x": 0, "y": 0}]]
+        }))
+        .unwrap(),
+    );
+    assert!(matches!(
+        editing::preview_cleanup(&projects, invalid),
+        Err(editing::CleanupError::InvalidStroke)
+    ));
+    let restored = editing::undo_cleanup(&projects, input.clone()).unwrap();
+    assert_eq!(
+        image::load_from_memory(&restored.png).unwrap().into_rgba8(),
+        original
+    );
+    let saved = editing::apply_cleanup(
+        &projects,
+        SaveCleanupInput {
+            input,
+            expected_sha256: erased.metadata.sha256,
+        },
+    )
+    .unwrap();
+    projects.close();
+    projects.open(&folder).unwrap();
+    let results = editing::prepare_cleanup_list(
+        &projects,
+        assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: source.result_id,
+        },
+    )
+    .unwrap()
+    .run()
+    .unwrap();
+    assert_eq!(results, vec![saved]);
     assert_eq!(
         fs::read(folder.join(source.image_path)).unwrap(),
         fs::read(external).unwrap()

@@ -19,12 +19,30 @@ describe("Manual cleanup contract", () => {
     expect(cleanupInputSchema.parse(fixture.input)).toStrictEqual(
       fixture.input
     );
+    expect(cleanupInputSchema.parse(fixture.brushInput)).toStrictEqual(
+      fixture.brushInput
+    );
     expect(saveCleanupInputSchema.parse(fixture.applyInput)).toStrictEqual(
       fixture.applyInput
     );
     expect(importedSourceInputSchema.parse(fixture.listInput)).toStrictEqual(
       fixture.listInput
     );
+  });
+
+  it("rejects sizes outside the image-pixel brush bounds", () => {
+    expect(
+      cleanupInputSchema.safeParse({
+        ...fixture.brushInput,
+        strokes: [{ size: 0, paths: [[{ x: 0, y: 0 }]] }],
+      }).success
+    ).toBeFalsy();
+    expect(
+      cleanupInputSchema.safeParse({
+        ...fixture.brushInput,
+        strokes: [{ size: 257, paths: [[{ x: 0, y: 0 }]] }],
+      }).success
+    ).toBeFalsy();
   });
 
   it("shares preview, candidate, list and bytes", () => {

@@ -290,6 +290,7 @@ export type {
 
 export {
   cleanupInputSchema,
+  cleanupBrushSizeSchema,
   saveCleanupInputSchema,
   cleanupErrors,
   cleanupErrorSchema,
@@ -301,6 +302,7 @@ export {
 export type {
   CleanupPoint,
   CleanupStroke,
+  CleanupBrushStroke,
   CleanupInput,
   SaveCleanupInput,
   CleanupPreview,

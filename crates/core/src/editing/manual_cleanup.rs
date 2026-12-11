@@ -18,7 +18,43 @@ pub struct CleanupPoint {
 }
 
 /// Separate in-image paths belonging to the same drag and Undo operation.
-pub type CleanupStroke = Vec<Vec<CleanupPoint>>;
+/// Legacy one-pixel recipes remain readable without rewriting project files.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CleanupStroke {
+    Brush(CleanupBrushStroke),
+    Legacy(Vec<Vec<CleanupPoint>>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CleanupBrushStroke {
+    /// The side of the square eraser in actual image pixels, independent of zoom.
+    pub size: u32,
+    pub paths: Vec<Vec<CleanupPoint>>,
+}
+
+impl From<Vec<Vec<CleanupPoint>>> for CleanupStroke {
+    fn from(paths: Vec<Vec<CleanupPoint>>) -> Self {
+        Self::Legacy(paths)
+    }
+}
+
+impl CleanupStroke {
+    fn size(&self) -> u32 {
+        match self {
+            Self::Brush(brush) => brush.size,
+            Self::Legacy(_) => 1,
+        }
+    }
+
+    fn paths(&self) -> &[Vec<CleanupPoint>] {
+        match self {
+            Self::Brush(brush) => &brush.paths,
+            Self::Legacy(paths) => paths,
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -56,7 +92,7 @@ pub enum CleanupError {
     ProjectRequired,
     #[error("The saved input is unavailable or requires target-size preparation")]
     ArtifactUnavailable,
-    #[error("A stroke is empty or outside the image")]
+    #[error("A stroke is empty, has an invalid size or is outside the image")]
     InvalidStroke,
     #[error("There is no stroke to undo")]
     NothingToUndo,
@@ -88,6 +124,9 @@ impl CleanupInputFacts {
 const MAX_STROKES: usize = 256;
 const MAX_POINTS: usize = 4096;
 const MAX_VISITS: u64 = 4 * 1024 * 1024;
+const MAX_BRUSH_SIZE: u32 = 256;
+// Bounds actual work even for a long, wide stroke and replay of the draft.
+const MAX_BRUSH_WRITES: u64 = 128 * 1024 * 1024;
 
 fn validate_strokes(
     strokes: &[CleanupStroke],
@@ -95,29 +134,43 @@ fn validate_strokes(
     height: u32,
 ) -> Result<(), CleanupError> {
     if strokes.len() > MAX_STROKES
-        || strokes.iter().flatten().map(Vec::len).sum::<usize>() > MAX_POINTS
+        || strokes
+            .iter()
+            .flat_map(CleanupStroke::paths)
+            .map(Vec::len)
+            .sum::<usize>()
+            > MAX_POINTS
     {
         return Err(CleanupError::ProcessingLimit);
     }
-    if strokes.iter().any(Vec::is_empty) {
-        return Err(CleanupError::InvalidStroke);
-    }
     let mut visits = 0;
-    for path in strokes.iter().flatten() {
-        if path.is_empty() || path.iter().any(|p| p.x >= width || p.y >= height) {
+    let mut writes = 0;
+    for stroke in strokes {
+        let size = stroke.size();
+        if !(1..=MAX_BRUSH_SIZE).contains(&size) || stroke.paths().is_empty() {
             return Err(CleanupError::InvalidStroke);
         }
-        visits += 1;
-        for pair in path.windows(2) {
-            visits += u64::from(
-                pair[0]
-                    .x
-                    .abs_diff(pair[1].x)
-                    .max(pair[0].y.abs_diff(pair[1].y)),
-            ) + 1;
+        let side = u64::from(size);
+        for path in stroke.paths() {
+            if path.is_empty() || path.iter().any(|p| p.x >= width || p.y >= height) {
+                return Err(CleanupError::InvalidStroke);
+            }
+            visits += 1;
+            writes += side * side;
+            for pair in path.windows(2) {
+                let steps = u64::from(
+                    pair[0]
+                        .x
+                        .abs_diff(pair[1].x)
+                        .max(pair[0].y.abs_diff(pair[1].y)),
+                );
+                visits += steps + 1;
+                // Adjacent square stamps expose at most one row and one column.
+                writes += steps * 2 * side;
+            }
         }
     }
-    if visits > MAX_VISITS {
+    if visits > MAX_VISITS || writes > MAX_BRUSH_WRITES {
         return Err(CleanupError::ProcessingLimit);
     }
     Ok(())
@@ -145,6 +198,47 @@ fn line(a: CleanupPoint, b: CleanupPoint, mut erase: impl FnMut(u32, u32)) {
         if twice <= dx {
             error += dx;
             y += sy;
+        }
+    }
+}
+
+/// One clipped square stamp. Only newly exposed strips of successive stamps
+/// need to be cleared; a wide brush therefore costs O(size * path length),
+/// rather than repainting the entire square at every interpolated pixel.
+#[derive(Clone, Copy)]
+struct Stamp {
+    left: u32,
+    top: u32,
+    right: u32,
+    bottom: u32,
+}
+
+impl Stamp {
+    fn at(x: u32, y: u32, size: u32, width: u32, height: u32) -> Self {
+        let before = size / 2;
+        let after = size - before;
+        Self {
+            left: x.saturating_sub(before),
+            top: y.saturating_sub(before),
+            right: (x + after).min(width),
+            bottom: (y + after).min(height),
+        }
+    }
+
+    fn clear_new(self, previous: Option<Self>, erase: &mut impl FnMut(u32, u32)) {
+        for y in self.top..self.bottom {
+            if let Some(old) = previous.filter(|old| (old.top..old.bottom).contains(&y)) {
+                for x in self.left..self.right.min(old.left) {
+                    erase(x, y);
+                }
+                for x in self.left.max(old.right)..self.right {
+                    erase(x, y);
+                }
+            } else {
+                for x in self.left..self.right {
+                    erase(x, y);
+                }
+            }
         }
     }
 }
@@ -249,17 +343,26 @@ impl CleanupOperation {
         } else {
             DynamicImage::ImageRgba8(image.into_rgba8())
         };
-        for path in strokes.iter().flatten() {
-            self.check()?;
+        for stroke in strokes {
+            let size = stroke.size();
             let mut erase = |x, y| match &mut image {
                 DynamicImage::ImageRgba8(rgba) => rgba.get_pixel_mut(x, y)[3] = 0,
                 DynamicImage::ImageRgba16(rgba) => rgba.get_pixel_mut(x, y)[3] = 0,
                 _ => unreachable!(),
             };
-            erase(path[0].x, path[0].y);
-            for pair in path.windows(2) {
+            for path in stroke.paths() {
                 self.check()?;
-                line(pair[0], pair[1], &mut erase);
+                let mut previous = None;
+                let mut stamp = |x, y| {
+                    let next = Stamp::at(x, y, size, width, height);
+                    next.clear_new(previous, &mut erase);
+                    previous = Some(next);
+                };
+                stamp(path[0].x, path[0].y);
+                for pair in path.windows(2) {
+                    self.check()?;
+                    line(pair[0], pair[1], &mut stamp);
+                }
             }
         }
         let png = super::encode_verified_png(&image).map_err(|_| CleanupError::WriteFailed)?;
@@ -335,7 +438,7 @@ impl CleanupRecipe {
     }
     pub(crate) fn from_record(local: &project_files::LocalGeneration) -> Option<Self> {
         if !Self::is_operation(local)
-            || local.algorithm_version != "1"
+            || !matches!(local.algorithm_version.as_str(), "1" | "2")
             || local.selection_id.is_some()
             || local.selection_sha256.is_some()
             || local.local_seed.is_some()
@@ -343,7 +446,13 @@ impl CleanupRecipe {
             return None;
         }
         let recipe: Self = serde_json::from_value(serde_json::json!(local.parameters)).ok()?;
-        (!recipe.input_result_id.is_nil() && !recipe.strokes.is_empty()).then_some(recipe)
+        let legacy = recipe
+            .strokes
+            .iter()
+            .all(|stroke| matches!(stroke, CleanupStroke::Legacy(_)));
+        let version_matches = (local.algorithm_version == "1") == legacy;
+        (!recipe.input_result_id.is_nil() && !recipe.strokes.is_empty() && version_matches)
+            .then_some(recipe)
     }
     pub(crate) fn valid_for(&self, width: u32, height: u32) -> bool {
         validate_strokes(&self.strokes, width, height).is_ok()
@@ -351,7 +460,16 @@ impl CleanupRecipe {
     fn to_record(&self) -> project_files::LocalGeneration {
         project_files::LocalGeneration {
             operation: "manualCleanup".into(),
-            algorithm_version: "1".into(),
+            algorithm_version: if self
+                .strokes
+                .iter()
+                .all(|stroke| matches!(stroke, CleanupStroke::Legacy(_)))
+            {
+                "1"
+            } else {
+                "2"
+            }
+            .into(),
             selection_id: None,
             selection_sha256: None,
             local_seed: None,

@@ -8,7 +8,11 @@ const coordinate = z.number().int().min(0).max(16_383);
 const point = z.strictObject({ x: coordinate, y: coordinate });
 // One drag can leave and re-enter the image. Only consecutive in-image
 // paths are connected; all of them are undone as a single stroke.
-const stroke = z.array(z.array(point).min(1).max(4096)).min(1).max(4096);
+const paths = z.array(z.array(point).min(1).max(4096)).min(1).max(4096);
+export const cleanupBrushSizeSchema = z.number().int().min(1).max(256);
+const brushStroke = z.strictObject({ size: cleanupBrushSizeSchema, paths });
+// Legacy one-pixel requests and their saved recipes retain their original shape.
+const stroke = z.union([brushStroke, paths]);
 export const cleanupInputSchema = importedSourceInputSchema.extend({
   strokes: z
     .array(stroke)
@@ -16,8 +20,12 @@ export const cleanupInputSchema = importedSourceInputSchema.extend({
     .refine(
       (strokes) =>
         strokes.reduce(
-          (sum, paths) =>
-            sum + paths.reduce((points, path) => points + path.length, 0),
+          (sum, entry) =>
+            sum +
+            (Array.isArray(entry) ? entry : entry.paths).reduce(
+              (points, path) => points + path.length,
+              0
+            ),
           0
         ) <= 4096
     ),
@@ -42,7 +50,9 @@ export const cleanupErrors = {
     message:
       "The saved input is unavailable or requires target-size preparation.",
   },
-  INVALID_STROKE: { message: "A stroke is empty or outside the image." },
+  INVALID_STROKE: {
+    message: "A stroke is empty, has an invalid size or is outside the image.",
+  },
   NOTHING_TO_UNDO: { message: "There is no stroke to undo." },
   PROCESSING_LIMIT: {
     message: "The image or draft exceeds the local processing budget.",
@@ -79,6 +89,7 @@ export const cleanupListResultSchema = z.union([
 
 export type CleanupPoint = z.infer<typeof point>;
 export type CleanupStroke = z.infer<typeof stroke>;
+export type CleanupBrushStroke = z.infer<typeof brushStroke>;
 export type CleanupInput = z.infer<typeof cleanupInputSchema>;
 export type SaveCleanupInput = z.infer<typeof saveCleanupInputSchema>;
 export type CleanupPreview = z.infer<typeof preview>;

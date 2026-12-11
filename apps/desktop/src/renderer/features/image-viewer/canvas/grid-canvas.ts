@@ -21,6 +21,16 @@ interface CanvasSource {
   src: string;
 }
 
+export interface CanvasInteraction {
+  draw: (context: CanvasRenderingContext2D) => void;
+  disconnect: () => void;
+}
+
+export type AttachCanvasInteraction = (
+  canvas: HTMLCanvasElement,
+  redraw: () => void
+) => CanvasInteraction;
+
 interface GridOverlay {
   store: Store<GridSettings>;
   detectedGrid: PixelGrid | null;
@@ -36,7 +46,8 @@ export function connectImageCanvas(
   canvas: HTMLCanvasElement,
   view: Store<ViewSettings>,
   source: CanvasSource,
-  overlay?: GridOverlay
+  overlay?: GridOverlay,
+  attachInteraction?: AttachCanvasInteraction
 ) {
   const ctx = canvas.getContext("2d");
   const setStatus = (status: ViewSettings["status"]) => {
@@ -48,6 +59,8 @@ export function connectImageCanvas(
       /* Canvas context unavailable. */
     };
   }
+  const keepFrame =
+    attachInteraction !== undefined && view.get().status === "ready";
   const image = new Image();
   let frame: number | undefined;
   let disposed = false;
@@ -57,6 +70,7 @@ export function connectImageCanvas(
     | { pointer: number; x: number; y: number; phaseX: number; phaseY: number }
     | undefined;
 
+  const fitLimit = attachInteraction === undefined ? fitMaxCssWidth : 480;
   const draw = () => {
     frame = undefined;
     if (disposed || !loaded) {
@@ -65,9 +79,7 @@ export function connectImageCanvas(
     const { zoom } = view.get();
     const availableWidth = canvas.parentElement?.clientWidth ?? 0;
     const fitWidth =
-      availableWidth > 0
-        ? Math.min(fitMaxCssWidth, availableWidth)
-        : fitMaxCssWidth;
+      availableWidth > 0 ? Math.min(fitLimit, availableWidth) : fitLimit;
     const shownScale =
       zoom === "fit"
         ? (fitWidth * dpr) / Math.max(source.width, source.height)
@@ -95,6 +107,7 @@ export function connectImageCanvas(
     ctx.clearRect(0, 0, width, height);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, 0, 0, width, height);
+    interaction?.draw(ctx);
     // Actual Size must show the image itself, not pixels painted by the grid.
     if (overlay === undefined || zoom === 1) {
       return;
@@ -127,6 +140,7 @@ export function connectImageCanvas(
       frame = requestAnimationFrame(draw);
     }
   };
+  const interaction = attachInteraction?.(canvas, schedule);
   const subscription = view.subscribe(schedule);
   const gridSubscription = overlay?.store.subscribe(schedule);
   const onError = () => {
@@ -142,6 +156,14 @@ export function connectImageCanvas(
       return;
     }
     loaded = true;
+    if (attachInteraction !== undefined) {
+      // Swap the verified frame before re-enabling the eraser; keep the
+      // viewport size/scroll stable while the next PNG decodes.
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+      }
+      draw();
+    }
     setStatus("ready");
     schedule();
   };
@@ -237,12 +259,15 @@ export function connectImageCanvas(
   canvas.addEventListener("lostpointercapture", pointerEnd);
   canvas.addEventListener("pointerup", pointerEnd);
   canvas.addEventListener("pointercancel", pointerEnd);
-  canvas.width = 1;
-  canvas.height = 1;
+  if (!keepFrame) {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
   setStatus("loading");
   image.src = source.src;
   return () => {
     disposed = true;
+    interaction?.disconnect();
     if (frame !== undefined) {
       cancelAnimationFrame(frame);
     }

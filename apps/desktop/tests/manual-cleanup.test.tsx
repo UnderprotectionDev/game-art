@@ -140,7 +140,7 @@ describe("Manual cleanup", () => {
     await dragOutside(user);
     expect(previewCleanup).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        strokes: [[[{ x: 0, y: 0 }], [{ x: 1, y: 0 }]]],
+        strokes: [{ size: 1, paths: [[{ x: 0, y: 0 }], [{ x: 1, y: 0 }]] }],
       }),
       expect.anything()
     );
@@ -159,6 +159,42 @@ describe("Manual cleanup", () => {
         .hasAttribute("disabled")
     ).toBeTruthy();
     expect(applyCleanup).not.toHaveBeenCalled();
+  });
+
+  it("uses the selected image-pixel eraser size for a complete stroke", async () => {
+    const { user, previewCleanup } = renderEditor();
+    await openCleanup(user);
+    const size = await screen.findByRole("spinbutton", {
+      name: "Eraser size (px)",
+    });
+    await user.clear(size);
+    await user.type(size, "32");
+    const eraser = screen.getByRole("button", { name: /Eraser/u });
+    await user.click(eraser);
+    const canvas = await screen.findByRole("img", {
+      name: "Cleanup draft canvas",
+    });
+    Object.defineProperties(canvas, {
+      setPointerCapture: { value: vi.fn<() => void>() },
+      hasPointerCapture: { value: () => false },
+    });
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 20, 10)
+    );
+    fireEvent.pointerDown(canvas, {
+      pointerId: 2,
+      button: 0,
+      clientX: 2,
+      clientY: 2,
+    });
+    fireEvent.pointerUp(canvas, { pointerId: 2, clientX: 2, clientY: 2 });
+    await screen.findByText("1 stroke");
+    expect(previewCleanup).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        strokes: [{ size: 32, paths: [[{ x: 0, y: 0 }]] }],
+      }),
+      expect.anything()
+    );
   });
 
   it("loads on demand and retains the draft when changing tools or collapsing", async () => {

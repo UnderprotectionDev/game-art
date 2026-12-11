@@ -5,7 +5,11 @@ import type { Store } from "@tanstack/store";
 import { useCallback } from "react";
 
 import { connectImageCanvas } from "../canvas/grid-canvas";
-import type { ViewSettings, Zoom } from "../canvas/grid-canvas";
+import type {
+  AttachCanvasInteraction,
+  ViewSettings,
+  Zoom,
+} from "../canvas/grid-canvas";
 import type { GridSettings } from "../store/grid-settings";
 
 const zoomLevels = [
@@ -28,7 +32,7 @@ interface ImageViewerProps {
   initialZoom?: Zoom;
   fixedZoom?: boolean;
   viewStore?: Store<ViewSettings>;
-  attachInteraction?: (canvas: HTMLCanvasElement) => () => void;
+  attachInteraction?: AttachCanvasInteraction;
   interactive?: boolean;
 }
 
@@ -54,20 +58,20 @@ function ImageViewerCanvas({
           /* No canvas attached. */
         };
       }
-      const disconnect = connectImageCanvas(
+      return connectImageCanvas(
         canvas,
         view,
         { width, height, src },
-        gridStore === undefined ? undefined : { store: gridStore, detectedGrid }
+        gridStore === undefined
+          ? undefined
+          : { store: gridStore, detectedGrid },
+        attachInteraction
       );
-      const disconnectInteraction = attachInteraction?.(canvas);
-      return () => {
-        disconnectInteraction?.();
-        disconnect();
-      };
     },
     [view, width, height, src, gridStore, detectedGrid, attachInteraction]
   );
+  const editable = attachInteraction !== undefined;
+  const showCanvas = status === "ready" || (editable && status === "loading");
   return (
     <fieldset className="min-w-0 space-y-2">
       <legend className="text-caption">{label}</legend>
@@ -105,18 +109,18 @@ function ImageViewerCanvas({
         aria-label={`${label} viewport — ${identity}`}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Oversized images must remain keyboard-scrollable without shrinking.
         tabIndex={0}
-        className="bg-workbench-preview border-workbench-divider rounded-card max-h-80 min-w-0 overflow-auto border"
+        className={`bg-workbench-preview border-workbench-divider rounded-card relative min-w-0 overflow-auto border ${editable ? "max-h-[480px]" : "max-h-80"}`}
       >
         <canvas
           ref={attach}
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
           role="img"
           aria-label={canvasLabel}
-          hidden={status !== "ready"}
+          hidden={!showCanvas}
           data-interactive={interactive && status === "ready"}
           className={
-            status === "ready"
-              ? `block max-w-none touch-none [image-rendering:pixelated] ${interactive ? "cursor-crosshair" : ""}`
+            showCanvas
+              ? `block max-w-none touch-none [image-rendering:pixelated] ${editable ? "mx-auto bg-[repeating-conic-gradient(var(--color-canvas-checker-dark-alt)_0%_25%,var(--color-canvas-checker-dark)_0%_50%)] bg-[length:16px_16px]" : ""} ${interactive && status === "ready" ? "cursor-crosshair" : ""}`
               : "hidden"
           }
         />

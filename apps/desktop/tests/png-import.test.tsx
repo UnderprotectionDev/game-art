@@ -9,6 +9,7 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -20,6 +21,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/png-import.json";
+import { ImportConfirmation } from "../src/renderer/features/candidates/ui/import-confirmation";
 import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
 
 type Assets = ContractRouterClient<typeof contract>["assets"];
@@ -144,6 +146,36 @@ describe("Import PNG", () => {
       name: "Imported source preview",
     });
     expect(image.getAttribute("src")).toBe(preview);
+  });
+
+  it("cancels the automatic Editor transition if the confirmation unmounts", () => {
+    vi.useFakeTimers();
+    try {
+      const onContinue = vi.fn<() => void>();
+      const { unmount } = render(
+        <ImportConfirmation
+          draft={{ file }}
+          pending={false}
+          saved={examples.candidate}
+          onChange={vi.fn<() => void>()}
+          onCancel={vi.fn<() => void>()}
+          onConfirm={vi.fn<() => void>()}
+          onContinue={onContinue}
+        />
+      );
+      expect(screen.getByText("Import complete")).toBeTruthy();
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(onContinue).not.toHaveBeenCalled();
+      unmount();
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(onContinue).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows recovered imports offline without selecting the external file", async () => {
@@ -300,11 +332,14 @@ describe("Import PNG", () => {
     ]);
   });
 
-  it("keeps the inspected Candidate mounted when approval moves it off its shelf", async () => {
+  it("keeps the inspected Candidate mounted when keyboard approval moves it off its shelf", async () => {
+    const user = userEvent.setup();
     setup([examples.candidate]);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Review original" })
-    );
+    const review = await screen.findByRole("button", {
+      name: "Review original",
+    });
+    review.focus();
+    await user.keyboard("{Enter}");
     await screen.findByText("Approved as Revision");
     expect(
       screen.getByRole("button", { name: "Review original" })

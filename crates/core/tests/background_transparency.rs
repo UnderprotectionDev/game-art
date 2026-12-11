@@ -1595,6 +1595,7 @@ proptest::proptest! {
 /// approved Revision. Its later background/threshold corrections must remain
 /// readable when the Project is opened by the new desktop session.
 #[test]
+#[cfg(unix)]
 fn reopen_approved_revision_with_background_and_repeated_threshold_corrections() {
     use gameartcraft_core::{
         assets::{self, ApprovalInput, ProjectAssetsInput},

@@ -299,6 +299,42 @@ interface ConfirmationProps {
   onContinue: () => void;
 }
 
+function ImportComplete({
+  saved,
+  onContinue,
+}: {
+  saved: Candidate;
+  onContinue: () => void;
+}) {
+  useEffect(() => {
+    const timer = window.setTimeout(onContinue, 1000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [onContinue]);
+
+  return (
+    <output className="import-control-plate import-complete">
+      <div>
+        <p>Project Source</p>
+        <p className="font-mono break-all">{saved.sourceId} · Saved locally</p>
+      </div>
+      <div>
+        <p>Prepared Candidate</p>
+        <p className="text-workbench-review font-mono break-all">
+          {saved.resultId} · Awaiting approval
+        </p>
+      </div>
+      <div className="ml-auto text-right">
+        <p className="text-workbench-success">Import complete</p>
+        <Button variant="ghost" onClick={onContinue}>
+          Opening in Editor…
+        </Button>
+      </div>
+    </output>
+  );
+}
+
 function ImportOutcome({
   draft,
   pending,
@@ -312,26 +348,11 @@ function ImportOutcome({
 }: ConfirmationProps) {
   if (saved) {
     return (
-      <output className="import-control-plate import-complete">
-        <div>
-          <p>Project Source</p>
-          <p className="font-mono break-all">
-            {saved.sourceId} · Saved locally
-          </p>
-        </div>
-        <div>
-          <p>Prepared Candidate</p>
-          <p className="text-workbench-review font-mono break-all">
-            {saved.resultId} · Awaiting approval
-          </p>
-        </div>
-        <div className="ml-auto text-right">
-          <p className="text-workbench-success">Import complete</p>
-          <Button variant="ghost" onClick={onContinue}>
-            Opening in Editor…
-          </Button>
-        </div>
-      </output>
+      <ImportComplete
+        key={saved.resultId}
+        saved={saved}
+        onContinue={onContinue}
+      />
     );
   }
   const failure = draft.error ?? error;
@@ -398,14 +419,6 @@ export function ImportConfirmation({
 }: ConfirmationProps) {
   const source = draft.inspection;
   const failure = draft.error ?? error;
-  useEffect(() => {
-    const timer = saved ? window.setTimeout(onContinue, 1000) : undefined;
-    return () => {
-      if (timer !== undefined) {
-        window.clearTimeout(timer);
-      }
-    };
-  }, [saved, onContinue]);
   const name = fileName(draft.file);
   let title = `Import ${name}`;
   if (failure !== null && failure !== undefined) {

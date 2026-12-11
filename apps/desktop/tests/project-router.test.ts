@@ -1,4 +1,7 @@
 import {
+  colorVariantInputSchema,
+  saveColorVariantInputSchema,
+  colorVariantErrorSchema,
   projectErrorSchema,
   backgroundErrorSchema,
   backgroundResultSchema,
@@ -17,6 +20,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import backgroundExamples from "../../../packages/contracts/tests/fixtures/background.json";
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json";
@@ -85,6 +89,14 @@ function routerWith(
       listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
     },
     {
+      previewColorVariant:
+        vi.fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>(),
+      applyColorVariant:
+        vi.fn<Parameters<typeof createRouter>[8]["applyColorVariant"]>(),
+      listColorVariants:
+        vi.fn<Parameters<typeof createRouter>[8]["listColorVariants"]>(),
+      colorVariantPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["colorVariantPreview"]>(),
       inspectBackground: async () =>
         await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
       applyBackground: async () =>
@@ -113,6 +125,14 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["integerScalePreview"]>(),
       pixelGridPreview:
         vi.fn<Parameters<typeof createRouter>[8]["pixelGridPreview"]>(),
+      previewPaletteRemap:
+        vi.fn<Parameters<typeof createRouter>[8]["previewPaletteRemap"]>(),
+      applyPaletteRemap:
+        vi.fn<Parameters<typeof createRouter>[8]["applyPaletteRemap"]>(),
+      listPaletteRemapResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listPaletteRemapResults"]>(),
+      paletteRemapPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["paletteRemapPreview"]>(),
       applyPaletteLock:
         vi.fn<Parameters<typeof createRouter>[8]["applyPaletteLock"]>(),
       listPaletteLockResults:
@@ -467,6 +487,80 @@ describe("Background oRPC commands", () => {
         call(
           router.editing.applyBackground,
           applyBackgroundInputSchema.parse(backgroundExamples.input)
+        )
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Color variant oRPC commands", () => {
+  it("preserves the maximum uint64 string, current preview and Candidate", async () => {
+    const input = colorVariantInputSchema.parse(colorVariantExamples.input);
+    const output = colorVariantExamples.preview;
+    const native = vi
+      .fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>()
+      .mockResolvedValue({ Ok: output });
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      previewColorVariant: native,
+      applyColorVariant: vi
+        .fn<Parameters<typeof createRouter>[8]["applyColorVariant"]>()
+        .mockResolvedValue({ Ok: colorVariantExamples.result }),
+      listColorVariants: vi
+        .fn<Parameters<typeof createRouter>[8]["listColorVariants"]>()
+        .mockResolvedValue({ Ok: [colorVariantExamples.result] }),
+      colorVariantPreview: vi
+        .fn<Parameters<typeof createRouter>[8]["colorVariantPreview"]>()
+        .mockResolvedValue(colorVariantExamples.preview.png),
+    });
+    await expect(
+      call(router.editing.previewColorVariant, input)
+    ).resolves.toStrictEqual(output);
+    expect(native).toHaveBeenCalledWith(input);
+    await expect(
+      call(
+        router.editing.applyColorVariant,
+        saveColorVariantInputSchema.parse(colorVariantExamples.applyInput)
+      )
+    ).resolves.toStrictEqual(colorVariantExamples.result);
+    await expect(
+      call(router.editing.listColorVariants, colorVariantExamples.listInput)
+    ).resolves.toStrictEqual([colorVariantExamples.result]);
+    await expect(
+      call(
+        router.editing.colorVariantPreview,
+        colorVariantExamples.savedPreviewInput
+      )
+    ).resolves.toBe(colorVariantExamples.preview.png);
+  });
+
+  it("rejects a uint64 overflow before calling the native worker", async () => {
+    const native =
+      vi.fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>();
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      previewColorVariant: native,
+    });
+    await expect(
+      call(router.editing.previewColorVariant, {
+        ...colorVariantInputSchema.parse(colorVariantExamples.input),
+        material: { materialId: "glass", seed: "18446744073709551616" },
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(native).not.toHaveBeenCalled();
+  });
+
+  it.each(colorVariantExamples.errors)(
+    "preserves typed color variant error %s",
+    async (example) => {
+      const code = colorVariantErrorSchema.parse(example);
+      const router = routerWith({ Ok: examples.project }, undefined, null, {
+        previewColorVariant: vi
+          .fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>()
+          .mockResolvedValue({ Err: code }),
+      });
+      await expect(
+        call(
+          router.editing.previewColorVariant,
+          colorVariantInputSchema.parse(colorVariantExamples.input)
         )
       ).rejects.toMatchObject({ code, defined: true });
     }

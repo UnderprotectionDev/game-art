@@ -5,9 +5,10 @@ use crate::{
         ResultMetadata, RevisionContent, correction_parent_matches,
     },
     editing::{
-        AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe, GridPreview,
-        GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
-        PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
+        AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
+        ColorVariantInputFacts, ColorVariantRecipe, GridPreview, GridSource, IntegerScaleRecipe,
+        IntegerScaleResult, PALETTE_LOCK_VERSION, PaletteLockRecipe, PaletteLockResult,
+        PaletteRemapRecipe, PaletteRemapResult, PixelGridRecipe, PixelGridResult,
         threshold_lineage::{
             LineageStep, PreparationLineage, grid_recipe_with_version, threshold_ancestor,
             threshold_input_eligible,
@@ -18,7 +19,7 @@ use crate::{
         ArtDirection, AttemptRequest, GenerationAttempt, JobError, ObservedInputImage, Preparation,
         StartJob, TerminalOutcome,
     },
-    projects::{GenerationRecordEntry, Project, ProjectError},
+    projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
     styles::Palette,
 };
 use image::{DynamicImage, ImageDecoder, Limits, codecs::png::PngDecoder};
@@ -354,6 +355,18 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
                 && (recipe.palette.is_some() || record.source_sha256 == record.sha256)
         })
     });
+    let palette_remap_valid = record.local.as_ref().is_none_or(|local| {
+        if !PaletteRemapRecipe::is_operation(local) {
+            return true;
+        }
+        PaletteRemapRecipe::from_record(local).is_some_and(|recipe| {
+            record.lineage == [recipe.input_result_id]
+                && recipe.input_result_id != record.result_id
+                && record.asset_id.is_none()
+                && record.source_path != record.image_path
+                && record.has_alpha
+        })
+    });
     let background_valid = record.local.as_ref().is_none_or(|local| {
         if !BackgroundRecipe::is_operation(local) {
             return true;
@@ -397,6 +410,19 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
                 && record.has_alpha
         })
     });
+    let color_variant_valid = record.local.as_ref().is_none_or(|local| {
+        if !ColorVariantRecipe::is_operation(local) {
+            return true;
+        }
+        ColorVariantRecipe::from_record(local).is_some_and(|recipe| {
+            record.lineage == [recipe.input_result_id]
+                && recipe.input_result_id != record.result_id
+                && record.asset_id.is_none()
+                && record.source_path != record.image_path
+                && (record.width, record.height) == (recipe.width, recipe.height)
+                && record.has_alpha
+        })
+    });
     // A revision publication remains identifiable by its directory even
     // if approval fields have been damaged. Legacy valid records remain
     // readable from their original paths.
@@ -421,6 +447,8 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
         || !valid_kind
         || !grid_valid
         || !palette_lock_valid
+        || !color_variant_valid
+        || !palette_remap_valid
         || record.result_id.is_nil()
         || record.source_id.is_nil()
         || record.asset_id.is_some() != record.revision_id.is_some()
@@ -450,6 +478,29 @@ fn validate_palette_lock_lineage(
         return Ok(());
     };
     let recipe = PaletteLockRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    validate_palette_input_lineage(folder, record, recipe.input_result_id)
+}
+
+fn validate_palette_remap_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| PaletteRemapRecipe::is_operation(local))
+    else {
+        return Ok(());
+    };
+    let recipe = PaletteRemapRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    validate_palette_input_lineage(folder, record, recipe.input_result_id)
+}
+
+fn validate_palette_input_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+    input_result_id: Uuid,
+) -> Result<(), ProjectError> {
     // Confirm the lineage points to the actual imported Source record, not
     // just a UUID copied into two fields of the local recipe.
     let input_path = project_file(
@@ -458,7 +509,7 @@ fn validate_palette_lock_lineage(
     )?;
     let input = read_record_metadata(folder, &input_path)?;
     if !matches!(input.kind, RecordKind::Import)
-        || input.result_id != recipe.input_result_id
+        || input.result_id != input_result_id
         || input.source_id != record.source_id
         || input.image_path != record.source_path
         || input.source_path != input.image_path
@@ -482,8 +533,10 @@ fn read_record_cancellable(
     let record = read_record_metadata(folder, path)?;
     validate_background_lineage(folder, &record, cancellation)?;
     validate_palette_lock_lineage(folder, &record)?;
+    validate_palette_remap_lineage(folder, &record)?;
     validate_grid_lineage(folder, &record, cancellation)?;
     validate_scale_lineage(folder, &record, cancellation)?;
+    validate_color_variant_lineage(folder, &record, cancellation)?;
     validate_approval_lineage(folder, &record)?;
     if let Some(parent) = &record.correction_parent {
         if record.asset_id != Some(parent.asset_id)
@@ -515,6 +568,13 @@ fn read_record_cancellable(
                 .and_then(PixelGridRecipe::from_record)
                 .and_then(|recipe| recipe.palette)
         });
+    let palette = palette.or_else(|| {
+        record
+            .local
+            .as_ref()
+            .and_then(PaletteRemapRecipe::from_record)
+            .map(|recipe| recipe.palette)
+    });
     read_png(
         folder,
         &record.image_path,
@@ -540,6 +600,18 @@ fn read_record_cancellable(
 
 /// Every Generation Record entry below `assets`, without following links.
 fn record_entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, ProjectError> {
+    record_entries_cancellable(folder, None)
+}
+
+fn record_entries_cancellable(
+    folder: &Path,
+    cancellation: Option<&tokio_util::sync::CancellationToken>,
+) -> Result<Vec<(PathBuf, fs::FileType)>, ProjectError> {
+    let check = || match cancellation {
+        Some(token) if token.is_cancelled() => Err(ProjectError::RecordInvalid),
+        _ => Ok(()),
+    };
+    check()?;
     let assets = folder.join("assets");
     match fs::symlink_metadata(&assets) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -552,7 +624,9 @@ fn record_entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, Project
     let mut directories = vec![assets];
     let mut records = Vec::new();
     while let Some(directory) = directories.pop() {
+        check()?;
         for entry in fs::read_dir(&directory).map_err(record_error)? {
+            check()?;
             let entry = entry.map_err(record_error)?;
             let kind = entry.file_type().map_err(record_error)?;
             // The atomically published revision directory is durable
@@ -800,7 +874,7 @@ pub(crate) fn import_png(
         result_id,
         result_id,
         &bytes,
-        AfterRename::Keep,
+        Publication::Keep,
         ResultSource::Original,
         |candidate| {
             Ok(GenerationRecord {
@@ -839,18 +913,19 @@ pub(crate) fn import_png(
 /// Publish a local result without altering the imported Source. The editing
 /// owner supplies the versioned recipe and already verified PNG bytes.
 pub(crate) fn publish_local_result(
-    folder: &Path,
+    project: &OwnedProject,
     source: &Candidate,
     bytes: &[u8],
     local: LocalGeneration,
 ) -> Result<Candidate, ProjectError> {
     publish_derived_result(
-        folder,
+        &project.project.folder,
         &GridSource::from(source.clone()),
         source.result_id,
         bytes,
         local,
         None,
+        Publication::WhileOpen(project),
     )
 }
 
@@ -874,6 +949,7 @@ pub(crate) fn publish_grid_result(
         bytes,
         local,
         Some(target),
+        Publication::Keep,
     )
 }
 
@@ -884,6 +960,7 @@ fn publish_derived_result(
     bytes: &[u8],
     local: LocalGeneration,
     target_size: Option<TargetSize>,
+    publication: Publication<'_>,
 ) -> Result<Candidate, ProjectError> {
     let expected_hash = png_hash(bytes);
     let id = Uuid::new_v4();
@@ -892,7 +969,7 @@ fn publish_derived_result(
         id,
         id,
         bytes,
-        AfterRename::Keep,
+        publication,
         ResultSource::Local(source.source_id),
         |candidate| {
             if candidate.sha256 != expected_hash {
@@ -1085,7 +1162,7 @@ fn publish_background(
         id,
         id,
         bytes,
-        AfterRename::Keep,
+        Publication::Keep,
         ResultSource::Background(parent.source_id, preserved),
         |candidate| {
             if candidate.sha256 != png_hash(bytes)
@@ -1615,7 +1692,7 @@ fn lineage_walk(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Vec<GenerationRecord>, ProjectError> {
     let mut index = HashMap::new();
-    for (path, kind) in record_entries(folder)? {
+    for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
         }
@@ -1740,7 +1817,15 @@ pub(crate) fn publish_scaled_result(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    publish_derived_result(folder, &source, input.result_id, bytes, local, Some(target))
+    publish_derived_result(
+        folder,
+        &source,
+        input.result_id,
+        bytes,
+        local,
+        Some(target),
+        Publication::Keep,
+    )
 }
 
 fn validate_scale_lineage(
@@ -1880,6 +1965,73 @@ pub(crate) fn read_palette_lock_result(
     Ok((result, image))
 }
 
+pub(crate) fn list_palette_remap_results(
+    folder: &Path,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<PaletteRemapResult>, ProjectError> {
+    let mut results = Vec::new();
+    for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
+        if cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let record = if kind.is_file() {
+            read_record_metadata(folder, &path)
+        } else {
+            Err(ProjectError::RecordInvalid)
+        };
+        let record = match record {
+            Ok(record) => record,
+            Err(error) => {
+                tracing::warn!(%error, "Skipped an unreadable Generation Record");
+                continue;
+            }
+        };
+        if let Some(local) = record
+            .local
+            .as_ref()
+            .filter(|local| PaletteRemapRecipe::is_operation(local))
+        {
+            validate_palette_remap_lineage(folder, &record)?;
+            let recipe =
+                PaletteRemapRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+            results.push((
+                record.created_at,
+                path,
+                PaletteRemapResult {
+                    candidate: result_metadata(&record),
+                    input_result_id: recipe.input_result_id,
+                    palette: recipe.palette,
+                },
+            ));
+        }
+    }
+    Ok(newest_first(results))
+}
+
+pub(crate) fn read_palette_remap_result(
+    folder: &Path,
+    result_id: Uuid,
+) -> Result<(PaletteRemapResult, DynamicImage), ProjectError> {
+    let record = local_record_by_id(folder, result_id, PaletteRemapRecipe::is_operation)?;
+    validate_palette_remap_lineage(folder, &record)?;
+    let recipe =
+        PaletteRemapRecipe::from_record(record.local.as_ref().ok_or(ProjectError::RecordInvalid)?)
+            .ok_or(ProjectError::RecordInvalid)?;
+    let candidate = result_metadata(&record);
+    let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
+        .map_err(record_error)?;
+    Ok((
+        PaletteRemapResult {
+            candidate,
+            input_result_id: recipe.input_result_id,
+            palette: recipe.palette,
+        },
+        image,
+    ))
+}
+
 fn approved_candidate_result_id(record: &GenerationRecord) -> Option<Uuid> {
     if approved_revision(record).is_some()
         && record.lineage.len() == 1
@@ -1993,13 +2145,15 @@ impl From<&RevisionReference> for Reference {
     }
 }
 
-/// What a directory sync failure after the publishing rename means.
+/// Publication policy: commit ordering and post-rename durability handling.
 #[derive(Clone, Copy)]
-enum AfterRename {
+enum Publication<'a> {
     /// AI attempts report a write failure and are reconciled by attempt ID.
     Fail,
     /// Imports have no journal; a retry would publish a second Candidate.
     Keep,
+    /// A local color operation commits only while its Project session is open.
+    WhileOpen(&'a OwnedProject),
 }
 
 /// Resolve only a regular, bounded PNG reported within the provider output directory.
@@ -2058,7 +2212,7 @@ pub(crate) fn publish_candidate(
         request.attempt_id,
         Uuid::new_v4(),
         bytes,
-        AfterRename::Fail,
+        Publication::Fail,
         ResultSource::Original,
         |candidate| {
             let mut requested_settings = BTreeMap::from([(
@@ -2258,7 +2412,7 @@ fn publish_result(
     directory_id: Uuid,
     result_id: Uuid,
     bytes: &[u8],
-    after_rename: AfterRename,
+    publication: Publication<'_>,
     source: ResultSource<'_>,
     record: impl FnOnce(&ResultMetadata) -> Result<GenerationRecord, ProjectError>,
 ) -> Result<ResultMetadata, ProjectError> {
@@ -2334,14 +2488,19 @@ fn publish_result(
         if fs::symlink_metadata(&final_directory).is_ok() {
             return Err(ProjectError::WriteFailed);
         }
-        fs::rename(&staging, &final_directory).map_err(|_| ProjectError::WriteFailed)?;
+        let rename =
+            || fs::rename(&staging, &final_directory).map_err(|_| ProjectError::WriteFailed);
+        match publication {
+            Publication::WhileOpen(project) => project.commit_publication(rename)?,
+            Publication::Fail | Publication::Keep => rename()?,
+        }
         // Rename is the visibility/commit point: both validated files are now
         // published together. A later sync error leaves durability uncertain.
-        match after_rename {
-            AfterRename::Fail => asset_directory
+        match publication {
+            Publication::Fail => asset_directory
                 .sync_all()
                 .map_err(|_| ProjectError::WriteFailed)?,
-            AfterRename::Keep => {
+            Publication::Keep | Publication::WhileOpen(_) => {
                 for (directory, parent) in [
                     (&asset_directory, "assets"),
                     (&project_directory, "project"),
@@ -2905,7 +3064,7 @@ pub(crate) fn publish_approved_revision(
         result_id,
         result_id,
         &bytes,
-        AfterRename::Keep,
+        Publication::Keep,
         ResultSource::Revision(record.source_id),
         |result| {
             if result.sha256 != expected_hash {
@@ -2982,4 +3141,220 @@ fn validate_approval_lineage(folder: &Path, record: &GenerationRecord) -> Result
         return Err(ProjectError::RecordInvalid);
     }
     Ok(())
+}
+
+fn color_variant_input_facts(record: &GenerationRecord) -> ColorVariantInputFacts {
+    ColorVariantInputFacts {
+        approved: approved_revision(record).is_some(),
+        imported: matches!(record.kind, RecordKind::Import),
+        operation: local_operation(record),
+    }
+}
+
+pub(crate) fn color_variant_input(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(Candidate, DynamicImage), ProjectError> {
+    let record = record_by_id(folder, id)?;
+    if !color_variant_input_facts(&record).eligible() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let image = background_input_image(folder, id, cancellation)?;
+    Ok((result_metadata(&record), image))
+}
+
+pub(crate) fn publish_color_variant(
+    project: &OwnedProject,
+    input: &Candidate,
+    bytes: &[u8],
+    local: LocalGeneration,
+) -> Result<Candidate, ProjectError> {
+    let folder = &project.project.folder;
+    let cancellation = &project.cancellation;
+    let parent = record_by_id(folder, input.result_id)?;
+    let recipe = ColorVariantRecipe::from_record(&local).ok_or(ProjectError::RecordInvalid)?;
+    if !color_variant_input_facts(&parent).eligible()
+        || result_metadata(&parent) != *input
+        || recipe.input_result_id != input.result_id
+        || recipe.input_sha256 != input.sha256
+        || (recipe.width, recipe.height) != (input.width, input.height)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    // Validate the same parent bytes and preserved original before publishing.
+    let path = project_file(folder, &input.record_path)?;
+    read_record_cancellable(folder, &path, cancellation)?;
+    let (source, _) = grid_source_for_record(folder, &parent)?;
+    if cancellation.is_cancelled() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    publish_derived_result(
+        folder,
+        &source,
+        input.result_id,
+        bytes,
+        local,
+        parent.target_size,
+        Publication::WhileOpen(project),
+    )
+}
+
+fn validate_color_variant_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| ColorVariantRecipe::is_operation(local))
+    else {
+        return Ok(());
+    };
+    let recipe = ColorVariantRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let parent = lineage.get(1).ok_or(ProjectError::RecordInvalid)?;
+    if !color_variant_input_facts(parent).eligible()
+        || parent.result_id != recipe.input_result_id
+        || parent.sha256 != recipe.input_sha256
+        || parent.target_size != record.target_size
+        || (parent.width, parent.height) != (record.width, record.height)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    read_png(
+        folder,
+        &parent.image_path,
+        &parent.sha256,
+        Some((parent.width, parent.height, parent.has_alpha)),
+        None,
+        cancellation,
+    )
+}
+
+pub(crate) fn list_color_variants(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<Candidate>, ProjectError> {
+    let mut results = Vec::new();
+    for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
+        if cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        if !kind.is_file() {
+            continue;
+        }
+        let record = match read_record_metadata(folder, &path) {
+            Ok(record) => record,
+            Err(error) => {
+                tracing::warn!(%error, "Skipped an unreadable Generation Record");
+                continue;
+            }
+        };
+        let Some(recipe) = record
+            .local
+            .as_ref()
+            .and_then(ColorVariantRecipe::from_record)
+        else {
+            continue;
+        };
+        if recipe.input_result_id != id {
+            continue;
+        }
+        let record = read_record_cancellable(folder, &path, cancellation)?;
+        results.push((record.created_at, path, result_metadata(&record)));
+    }
+    Ok(newest_first(results))
+}
+
+pub(crate) fn color_variant_saved_png(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<u8>, ProjectError> {
+    let record = local_record_by_id(folder, id, ColorVariantRecipe::is_operation)?;
+    read_record_cancellable(
+        folder,
+        &project_file(folder, &record.image_path.with_extension("generation.json"))?,
+        cancellation,
+    )?;
+    // Use the recorded original bytes, not a replay of the recipe.
+    let bytes = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    if png_hash(&bytes) != record.sha256 {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(bytes)
+}
+
+#[cfg(all(test, unix))]
+mod publication_tests {
+    use super::*;
+    use crate::projects::Projects;
+
+    #[test]
+    fn closing_project_during_staging_does_not_publish_a_candidate() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("art");
+        fs::create_dir(&folder).unwrap();
+        let mut projects = Projects::default();
+        projects.create(&folder, "Cancelled publication").unwrap();
+        let owner = projects.lease().unwrap();
+        let id = Uuid::new_v4();
+        let png = include_bytes!("../../../tests/fixtures/palette-lock.png");
+        let result = publish_result(
+            &folder,
+            id,
+            id,
+            png,
+            Publication::WhileOpen(&owner),
+            ResultSource::Original,
+            |candidate| {
+                // Real staging and PNG validation are done. Close before the
+                // record is returned to the atomic publisher, without timing races.
+                projects.close();
+                Ok(GenerationRecord {
+                    schema_version: 1,
+                    result_id: candidate.result_id,
+                    source_id: candidate.source_id,
+                    source_path: candidate.image_path.clone(),
+                    source_sha256: candidate.sha256.clone(),
+                    asset_id: None,
+                    revision_id: None,
+                    correction_parent: None,
+                    linked_sources: vec![],
+                    lineage: vec![],
+                    image_path: candidate.image_path.clone(),
+                    sha256: candidate.sha256.clone(),
+                    width: candidate.width,
+                    height: candidate.height,
+                    has_alpha: candidate.has_alpha,
+                    target_size: None,
+                    kind: RecordKind::Import,
+                    generation: None,
+                    local: None,
+                    created_at: None,
+                })
+            },
+        );
+        assert!(result.is_err());
+        assert!(!folder.join("assets").join(id.to_string()).exists());
+        assert!(fs::read_dir(&folder).unwrap().all(|entry| {
+            !entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp")
+        }));
+        drop(owner);
+        assert!(
+            projects
+                .open(&folder)
+                .unwrap()
+                .generation_records
+                .is_empty()
+        );
+    }
 }

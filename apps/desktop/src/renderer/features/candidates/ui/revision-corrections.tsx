@@ -13,6 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { BackgroundRemoval } from "../../editor/ui/background";
+import { ColorVariant, SavedVariants } from "../../editor/ui/color-variant";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
@@ -60,6 +61,17 @@ export function RevisionCorrection({
       approvedRevision={findApprovedRevision(project, candidate.resultId)}
     />
   );
+  const approveVariant = (saved: Candidate, png: string) => (
+    <CandidateApproval
+      assets={orpc.assets}
+      projects={orpc.projects}
+      projectId={project.id}
+      candidate={saved}
+      png={png}
+      variantReferenceRevisionId={identity.revisionId}
+      approvedRevision={findApprovedRevision(project, saved.resultId)}
+    />
+  );
   return (
     <article
       aria-label={`Revision ${identity.revisionId}`}
@@ -97,6 +109,13 @@ export function RevisionCorrection({
                 Previous Revisions are read-only. Open the active Revision to
                 edit.
               </p>
+              <SavedVariants
+                editing={orpc.editing}
+                projectId={project.id}
+                candidate={revision}
+                approvedCandidateIds={approvedCandidateIds}
+                renderApproval={approveVariant}
+              />
               {onViewActive && (
                 <Button
                   className="w-full"
@@ -110,12 +129,14 @@ export function RevisionCorrection({
           )}
           {entry.activeRevision === true && editing && (
             <Tabs defaultValue="grid" className="min-w-0">
+              <h2 className="text-subhead font-semibold">Revision editor</h2>
               <TabsList
                 aria-label="Revision editor tools"
                 className="max-w-full flex-wrap"
               >
                 <TabsTrigger value="background">Background & alpha</TabsTrigger>
                 <TabsTrigger value="grid">Pixel grid</TabsTrigger>
+                <TabsTrigger value="color-variant">Color variant</TabsTrigger>
               </TabsList>
               <TabsContent value="background">
                 <BackgroundRemoval
@@ -148,6 +169,15 @@ export function RevisionCorrection({
                       )}
                     </>
                   )}
+                />
+              </TabsContent>
+              <TabsContent value="color-variant">
+                <ColorVariant
+                  editing={orpc.editing}
+                  projectId={project.id}
+                  candidate={revision}
+                  approvedCandidateIds={approvedCandidateIds}
+                  renderApproval={approveVariant}
                 />
               </TabsContent>
               <TabsContent value="grid">

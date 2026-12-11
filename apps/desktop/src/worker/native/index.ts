@@ -2,6 +2,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import {
+  colorVariantPreviewMetadataResultSchema,
+  colorVariantPreviewResultSchema,
+  colorVariantResultSchema,
+  colorVariantListResultSchema,
   backgroundInspectionResultSchema,
   alphaThresholdPreviewMetadataResultSchema,
   alphaThresholdPreviewResultSchema,
@@ -10,6 +14,10 @@ import {
   codexDiagnosisSchema,
   approvalResultSchema,
   paletteLockResultSchema,
+  paletteRemapResultSchema,
+  paletteRemapListResultSchema,
+  paletteRemapPreviewResultSchema,
+  paletteRemapPreviewMetadataResultSchema,
   pixelGridInspectionResultSchema,
   gridPreviewMetadataResultSchema,
   gridPreviewResultSchema,
@@ -36,11 +44,15 @@ import {
   currentProjectResultSchema,
 } from "@gameartcraft/contracts";
 import type {
+  ColorVariantInput,
+  SaveColorVariantInput,
   ApplyBackgroundInput,
   AlphaThresholdInput,
   StartJob,
   ApprovalInput,
   ApplyPaletteLockInput,
+  PaletteRemapInput,
+  ApplyPaletteRemapInput,
   ApplyPixelGridInput,
   ApplyIntegerScaleInput,
   SavePaletteInput,
@@ -121,6 +133,10 @@ export const loadCore = (directory: string, logs: string) => {
       "approveCandidate",
       "inspectExportPng",
       "applyPaletteLock",
+      "previewColorVariant",
+      "applyColorVariant",
+      "listColorVariants",
+      "colorVariantPreview",
       "inspectBackground",
       "applyBackground",
       "previewAlphaThreshold",
@@ -139,6 +155,10 @@ export const loadCore = (directory: string, logs: string) => {
 
       "listPaletteLockResults",
       "paletteLockPreview",
+      "previewPaletteRemap",
+      "applyPaletteRemap",
+      "listPaletteRemapResults",
+      "paletteRemapPreview",
       "savePalette",
       "saveStyleProfile",
       "getStyleProfile",
@@ -183,6 +203,10 @@ export const loadCore = (directory: string, logs: string) => {
     approveCandidate,
     inspectExportPng,
     applyPaletteLock,
+    previewColorVariant,
+    applyColorVariant,
+    listColorVariants,
+    colorVariantPreview,
     inspectBackground,
     applyBackground,
     previewAlphaThreshold,
@@ -201,6 +225,10 @@ export const loadCore = (directory: string, logs: string) => {
 
     listPaletteLockResults,
     paletteLockPreview,
+    previewPaletteRemap,
+    applyPaletteRemap,
+    listPaletteRemapResults,
+    paletteRemapPreview,
     savePalette,
     saveStyleProfile,
     getStyleProfile,
@@ -230,6 +258,38 @@ export const loadCore = (directory: string, logs: string) => {
       return backgroundResultSchema.parse(
         decode(await applyBackground(JSON.stringify(input)))
       );
+    },
+    async previewColorVariant(input: ColorVariantInput) {
+      const result: unknown = await previewColorVariant(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native color variant preview");
+      }
+      const metadata = colorVariantPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return colorVariantPreviewResultSchema.parse({
+        Ok: {
+          ...metadata.Ok,
+          png: pngDataUrl(Reflect.get(result, "png")),
+          matchesPng: pngDataUrl(Reflect.get(result, "matchesPng")),
+        },
+      });
+    },
+    async applyColorVariant(input: SaveColorVariantInput) {
+      return colorVariantResultSchema.parse(
+        decode(await applyColorVariant(JSON.stringify(input)))
+      );
+    },
+    async listColorVariants(input: ImportedSourceInput) {
+      return colorVariantListResultSchema.parse(
+        decode(await listColorVariants(JSON.stringify(input)))
+      );
+    },
+    async colorVariantPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await colorVariantPreview(JSON.stringify(input)));
     },
     async previewAlphaThreshold(input: AlphaThresholdInput) {
       const result: unknown = await previewAlphaThreshold(
@@ -313,6 +373,38 @@ export const loadCore = (directory: string, logs: string) => {
     },
     async pixelGridPreview(input: ImportedSourceInput) {
       return pngDataUrl(await pixelGridPreview(JSON.stringify(input)));
+    },
+    async previewPaletteRemap(input: PaletteRemapInput) {
+      const result: unknown = await previewPaletteRemap(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native palette remap preview");
+      }
+      const metadata = paletteRemapPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return paletteRemapPreviewResultSchema.parse({
+        Ok: {
+          ...metadata.Ok,
+          beforePng: pngDataUrl(Reflect.get(result, "beforePng")),
+          afterPng: pngDataUrl(Reflect.get(result, "afterPng")),
+        },
+      });
+    },
+    async applyPaletteRemap(input: ApplyPaletteRemapInput) {
+      return paletteRemapResultSchema.parse(
+        decode(await applyPaletteRemap(JSON.stringify(input)))
+      );
+    },
+    async listPaletteRemapResults(input: ProjectAssetsInput) {
+      return paletteRemapListResultSchema.parse(
+        decode(await listPaletteRemapResults(JSON.stringify(input)))
+      );
+    },
+    async paletteRemapPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await paletteRemapPreview(JSON.stringify(input)));
     },
     async applyPaletteLock(input: ApplyPaletteLockInput) {
       return paletteLockResultSchema.parse(

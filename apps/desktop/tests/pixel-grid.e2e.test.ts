@@ -122,22 +122,22 @@ test("offline grid correction and integer scale preserve the Source and remount 
     await expect(canvas).toHaveCount(0);
     await open.press("Enter");
     await expect(canvas).toHaveAttribute("data-draws", /^\d+$/u);
-    // A layout change after opening (for example a scrollbar) redraws once more.
-    await expect
-      .poll(
-        async () =>
-          await canvas.evaluate(async (element: HTMLCanvasElement) => {
-            const before = element.dataset.draws;
-            const settled = Promise.withResolvers<null>();
-            setTimeout(() => {
-              settled.resolve(null);
-            }, 250);
-            await settled.promise;
-            return element.dataset.draws === before;
-          })
-      )
-      .toBe(true);
+    const sourceView = page.getByRole("group", { name: "Source view" });
+    // Fit legitimately redraws on layout changes. Use a fixed zoom with the
+    // overlay visible and wait for that frame before counting grid edits.
+    await sourceView.getByRole("button", { name: "8×" }).press("Enter");
+    await expect(canvas).toHaveAttribute("width", "1024");
     const initiallyDrawn = Number(await canvas.getAttribute("data-draws"));
+    // Deliver a resize in its own frame to reproduce the CI timing hazard.
+    // At fixed zoom this must not add a draw to the grid interaction counts.
+    await page.evaluate(async () => {
+      window.dispatchEvent(new Event("resize"));
+      const frame = Promise.withResolvers<number>();
+      requestAnimationFrame(() => {
+        requestAnimationFrame(frame.resolve);
+      });
+      await frame.promise;
+    });
     await page.getByRole("checkbox", { name: "Manual grid" }).press("Space");
     const phase = page.getByRole("spinbutton", { name: "Grid phase X" });
     await expect(phase).toBeVisible();
@@ -156,7 +156,6 @@ test("offline grid correction and integer scale preserve the Source and remount 
       "data-draws",
       String(initiallyDrawn + 3)
     );
-    const sourceView = page.getByRole("group", { name: "Source view" });
     await expect(
       sourceView.getByText("Actual Size 128 × 128 px")
     ).toBeVisible();

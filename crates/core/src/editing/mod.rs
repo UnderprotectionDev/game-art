@@ -9,6 +9,9 @@ pub(crate) mod threshold_lineage;
 mod integer_scale;
 pub use integer_scale::*;
 
+mod palette_remap;
+pub use palette_remap::*;
+
 mod pixel_grid;
 pub use pixel_grid::*;
 
@@ -153,8 +156,14 @@ impl PaletteLockOperation {
             palette,
         };
         let candidate =
-            project_files::publish_local_result(folder, &source, &bytes, recipe.to_record())
-                .map_err(|_| PaletteLockError::WriteFailed)?;
+            project_files::publish_local_result(&self.project, &source, &bytes, recipe.to_record())
+                .map_err(|_| {
+                    if cancellation.is_cancelled() {
+                        PaletteLockError::ProjectRequired
+                    } else {
+                        PaletteLockError::WriteFailed
+                    }
+                })?;
         Ok(PaletteLockResult {
             candidate,
             input_result_id: recipe.input_result_id,
@@ -427,3 +436,6 @@ fn nearest<T: Copy + Into<i64>>(rgb: [T; 3], colors: &[[T; 3]]) -> Option<[T; 3]
             .sum::<i64>()
     })
 }
+
+mod color_variant;
+pub use color_variant::*;

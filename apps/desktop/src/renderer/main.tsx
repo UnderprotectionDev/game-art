@@ -30,7 +30,9 @@ import { awaitsTargetSize } from "./features/candidates/ui/import-session";
 import { PngImport } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
 import { BackgroundRemoval } from "./features/editor/ui/background";
+import { ColorVariant } from "./features/editor/ui/color-variant";
 import { PaletteLock } from "./features/editor/ui/palette-lock";
+import { PaletteRemap } from "./features/editor/ui/palette-remap";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { JobQueue } from "./features/jobs/ui/job-queue";
@@ -152,6 +154,14 @@ function OpenWorkspace({
               settings?.targetSize
             ).data;
             const resize = awaitsTargetSize(candidate, settings);
+            const approveColorResult = (saved: Candidate, png: string) =>
+              awaitsTargetSize(saved, settings) ? (
+                <p className="text-caption text-workbench-muted-text">
+                  Prepare the target size before approval.
+                </p>
+              ) : (
+                renderSavedApproval(saved, png)
+              );
             return (
               <Tabs
                 defaultValue={resize ? "grid" : "background"}
@@ -216,20 +226,26 @@ function OpenWorkspace({
                 )}
                 {!hd && (
                   <TabsContent value="palette">
+                    <PaletteRemap
+                      editing={orpc.editing}
+                      styles={orpc.styles}
+                      projectId={openProject.id}
+                      candidate={candidate}
+                      renderApproval={approveColorResult}
+                    />
+                    <ColorVariant
+                      editing={orpc.editing}
+                      projectId={openProject.id}
+                      candidate={candidate}
+                      renderApproval={approveColorResult}
+                      approvedCandidateIds={approvedCandidateIds}
+                    />
                     <PaletteLock
                       editing={orpc.editing}
                       styles={orpc.styles}
                       projectId={openProject.id}
                       candidate={candidate}
-                      renderApproval={(saved, png) =>
-                        awaitsTargetSize(saved, settings) ? (
-                          <p className="text-caption text-workbench-muted-text">
-                            Prepare the target size before approval.
-                          </p>
-                        ) : (
-                          renderSavedApproval(saved, png)
-                        )
-                      }
+                      renderApproval={approveColorResult}
                     />
                   </TabsContent>
                 )}

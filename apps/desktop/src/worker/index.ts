@@ -136,8 +136,24 @@ const handler = new RPCHandler(
       listPalettes: async (input) => await core.listPalettes(input),
     },
     {
+      inspectBackground: async (input) => await core.inspectBackground(input),
+      applyBackground: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyBackground(input),
+      previewAlphaThreshold: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewAlphaThreshold(input),
+      applyAlphaThreshold: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyAlphaThreshold(input),
+      listBackgroundResults: async (input) =>
+        await core.listBackgroundResults(input),
+      backgroundPreview: async (input) => await core.backgroundPreview(input),
       inspectPixelGrid: async (input) => await core.inspectPixelGrid(input),
-      gridSourcePreview: async (input) => await core.gridSourcePreview(input),
+      gridInputPreview: async (input) => await core.gridInputPreview(input),
       previewPixelGrid: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

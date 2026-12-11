@@ -137,7 +137,7 @@ describe("Candidate comparison", () => {
           targetSha256: examples.previewMetadata.targetSha256,
           hasTransparency: true,
           gridDetectionSkipped: false,
-          sourcePng: "data:image/png;base64,source",
+          inputPng: "data:image/png;base64,source",
           targetPng: "data:image/png;base64,target",
         };
         if (input.manualGrid) {
@@ -269,7 +269,7 @@ describe("Candidate comparison", () => {
       targetSha256: adjustedHash,
       hasTransparency: true,
       gridDetectionSkipped: false,
-      sourcePng: "data:image/png;base64,source",
+      inputPng: "data:image/png;base64,source",
       targetPng: "data:image/png;base64,target",
     });
     await within(first).findByText(/Manual grid: X 2, Y 1 px; phase X 0.5/u);
@@ -322,7 +322,7 @@ describe("Candidate comparison", () => {
         inputResultId: candidate.resultId,
         detectedGrid: null,
       },
-      sourcePng: "data:image/png;base64,source",
+      inputPng: "data:image/png;base64,source",
       targetPng: "data:image/png;base64,target",
     };
     const late = Promise.withResolvers<GridPreview>();
@@ -411,7 +411,7 @@ describe("Candidate comparison", () => {
     const parsed = gridPreviewResultSchema.parse({
       Ok: {
         ...examples.previewMetadata,
-        sourcePng: "data:image/png;base64,source",
+        inputPng: "data:image/png;base64,source",
         targetPng: "data:image/png;base64,target",
       },
     });

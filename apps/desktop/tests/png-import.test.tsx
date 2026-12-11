@@ -14,8 +14,10 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/png-import.json";
@@ -24,13 +26,19 @@ import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
 type Assets = ContractRouterClient<typeof contract>["assets"];
 const file = "/Downloads/fern.png";
 const preview = "data:image/png;base64,aW1hZ2U=";
-function setup(initial: Candidate[] = []) {
+function setup(
+  initial: Candidate[] = [],
+  layout?: Pick<
+    ComponentProps<typeof PngImport>,
+    "renderLayout" | "onImported" | "renderCandidateTools"
+  >
+) {
   let candidates = [...initial];
   const choose = vi.fn<() => Promise<string | null>>().mockResolvedValue(file);
   const importPng = vi
     .fn<Assets["importPng"]>()
     .mockImplementation(async () => {
-      candidates = [...candidates, examples.candidate];
+      candidates = [examples.candidate, ...candidates];
       return await Promise.resolve(examples.candidate);
     });
   const listImports = vi
@@ -51,6 +59,7 @@ function setup(initial: Candidate[] = []) {
           }
           projectId={examples.input.projectId}
           choosePng={choose}
+          {...layout}
         />
       </QueryClientProvider>
     );
@@ -76,6 +85,7 @@ describe("Import PNG", () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Import PNG" }));
     await screen.findByText("Pending approval");
+    fireEvent.click(screen.getByText("Source details"));
     expect(screen.getByText(file)).toBeTruthy();
     expect(screen.getByText(examples.candidate.sourceId)).toBeTruthy();
     expect(screen.getByText(examples.candidate.resultId)).toBeTruthy();
@@ -89,14 +99,17 @@ describe("Import PNG", () => {
   it("shows recovered imports offline without selecting the external file", async () => {
     onlineManager.setOnline(false);
     setup([examples.candidate]);
+    await screen.findByRole("img", { name: "Candidate thumbnail" });
+    fireEvent.click(screen.getByRole("button", { name: /^Open candidate/u }));
     await screen.findByRole("img", { name: "Imported source preview" });
+    fireEvent.click(screen.getByText("Source details"));
     expect(screen.getByText("Pending approval")).toBeTruthy();
     expect(screen.getByText(examples.candidate.imagePath)).toBeTruthy();
   });
 
   it("does not show cached Candidates while reopening a project with the same identity", async () => {
     const { listImports, mounted, renderFeature } = setup([examples.candidate]);
-    await screen.findByRole("img", { name: "Imported source preview" });
+    await screen.findByRole("img", { name: "Candidate thumbnail" });
     mounted.unmount();
 
     const next = Promise.withResolvers<Candidate[]>();
@@ -141,6 +154,61 @@ describe("Import PNG", () => {
     button.focus();
     await user.keyboard(" ");
     await screen.findByText("Pending approval");
+    fireEvent.click(screen.getByText("Source details"));
     expect(screen.getByText(file)).toBeTruthy();
+  });
+
+  it("opens only the latest imported Candidate, then returns to a compact gallery", async () => {
+    const older = {
+      ...examples.candidate,
+      resultId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    };
+    const onImported = vi.fn<() => void>();
+    setup([older], {
+      onImported,
+      renderCandidateTools: (candidate) => <p>Editing {candidate.resultId}</p>,
+      renderLayout: (action, candidates) => (
+        <>
+          <header aria-label="Library actions">{action}</header>
+          {candidates}
+        </>
+      ),
+    });
+    const toolbar = screen.getByRole("banner", { name: "Library actions" });
+    await screen.findByRole("button", {
+      name: `Open candidate ${older.resultId}`,
+    });
+    expect(screen.getAllByRole("button", { name: "Import PNG" })).toHaveLength(
+      1
+    );
+    fireEvent.click(
+      within(toolbar).getByRole("button", { name: "Import PNG" })
+    );
+    await screen.findByText(`Editing ${examples.candidate.resultId}`);
+    await waitFor(() => {
+      expect(onImported).toHaveBeenCalledOnce();
+    });
+    expect([
+      screen.queryByText(`Editing ${older.resultId}`),
+      screen.queryByRole("img", { name: "Candidate thumbnail" }),
+    ]).toStrictEqual([null, null]);
+    expect(
+      screen.getAllByRole("region", { name: "Selected candidate" })
+    ).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Back to candidates" }));
+    const buttons = screen.getAllByRole("button", { name: /^Open candidate/u });
+    expect(
+      buttons.map((button) => button.getAttribute("aria-label"))
+    ).toStrictEqual([
+      `Open candidate ${examples.candidate.resultId}`,
+      `Open candidate ${older.resultId}`,
+    ]);
+    fireEvent.click(
+      screen.getByRole("button", { name: `Open candidate ${older.resultId}` })
+    );
+    await screen.findByText(`Editing ${older.resultId}`);
+    expect(
+      screen.queryByText(`Editing ${examples.candidate.resultId}`)
+    ).toBeNull();
   });
 });

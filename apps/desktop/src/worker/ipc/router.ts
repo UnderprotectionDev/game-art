@@ -1,4 +1,10 @@
 import type {
+  ApplyBackgroundInput,
+  AlphaThresholdInput,
+  AlphaThresholdPreviewResult,
+  BackgroundInspectionResult,
+  ApplyBackgroundResult,
+  BackgroundListResult,
   CodexDiagnosis,
   ApprovalInput,
   ApprovalResult,
@@ -95,10 +101,26 @@ export function createRouter(
     listPalettes: (input: ListPalettesInput) => Promise<ListPalettesResult>;
   },
   editing: {
+    inspectBackground: (
+      input: ImportedSourceInput
+    ) => Promise<BackgroundInspectionResult>;
+    applyBackground: (
+      input: ApplyBackgroundInput
+    ) => Promise<ApplyBackgroundResult>;
+    previewAlphaThreshold: (
+      input: AlphaThresholdInput
+    ) => Promise<AlphaThresholdPreviewResult>;
+    applyAlphaThreshold: (
+      input: AlphaThresholdInput
+    ) => Promise<ApplyBackgroundResult>;
+    listBackgroundResults: (
+      input: ProjectAssetsInput
+    ) => Promise<BackgroundListResult>;
+    backgroundPreview: (input: ImportedSourceInput) => Promise<string | null>;
     inspectPixelGrid: (
       input: ImportedSourceInput
     ) => Promise<PixelGridInspectionResult>;
-    gridSourcePreview: (input: ImportedSourceInput) => Promise<string | null>;
+    gridInputPreview: (input: ImportedSourceInput) => Promise<string | null>;
     previewPixelGrid: (
       input: ApplyPixelGridInput
     ) => Promise<GridPreviewResult>;
@@ -140,6 +162,60 @@ export function createRouter(
       }),
     },
     editing: {
+      inspectBackground: os.editing.inspectBackground.handler(
+        async ({ input, errors }) => {
+          const result = await editing.inspectBackground(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyBackground: os.editing.applyBackground.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyBackground(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      previewAlphaThreshold: os.editing.previewAlphaThreshold.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewAlphaThreshold(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyAlphaThreshold: os.editing.applyAlphaThreshold.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyAlphaThreshold(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listBackgroundResults: os.editing.listBackgroundResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listBackgroundResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      backgroundPreview: os.editing.backgroundPreview.handler(
+        async ({ input, errors }) => {
+          const png = await editing.backgroundPreview(input);
+          if (png === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return png;
+        }
+      ),
       inspectPixelGrid: os.editing.inspectPixelGrid.handler(
         async ({ input, errors }) => {
           const result = await editing.inspectPixelGrid(input);
@@ -149,9 +225,9 @@ export function createRouter(
           return result.Ok;
         }
       ),
-      gridSourcePreview: os.editing.gridSourcePreview.handler(
+      gridInputPreview: os.editing.gridInputPreview.handler(
         async ({ input, errors }) => {
-          const preview = await editing.gridSourcePreview(input);
+          const preview = await editing.gridInputPreview(input);
           if (preview === null) {
             throw errors.ARTIFACT_UNAVAILABLE();
           }

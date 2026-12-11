@@ -705,7 +705,7 @@ pub fn inspect_pixel_grid(input: String) -> Result<AsyncTask<InspectPixelGrid>> 
 #[napi(object)]
 pub struct NativeGridPreview {
     pub metadata: String,
-    pub source_png: Option<napi::bindgen_prelude::Buffer>,
+    pub input_png: Option<napi::bindgen_prelude::Buffer>,
     pub target_png: Option<napi::bindgen_prelude::Buffer>,
 }
 
@@ -722,10 +722,10 @@ impl Task for PreviewPixelGrid {
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        let (metadata, source_png, target_png) = match output {
+        let (metadata, input_png, target_png) = match output {
             Ok(preview) => (
                 Ok(preview.metadata),
-                Some(preview.source_png.into()),
+                Some(preview.input_png.into()),
                 Some(preview.target_png.into()),
             ),
             Err(error) => (Err(error), None, None),
@@ -733,7 +733,7 @@ impl Task for PreviewPixelGrid {
         Ok(NativeGridPreview {
             metadata: serde_json::to_string(&metadata)
                 .map_err(|_| Error::from_reason("Grid preview encoding failed"))?,
-            source_png,
+            input_png,
             target_png,
         })
     }
@@ -812,9 +812,9 @@ impl Task for PixelGridPreview {
     }
 }
 #[napi]
-pub fn grid_source_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> {
+pub fn grid_input_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> {
     let input = serde_json::from_str(&input)
-        .map_err(|_| Error::from_reason("Invalid grid source preview input"))?;
+        .map_err(|_| Error::from_reason("Invalid grid input preview request"))?;
     Ok(AsyncTask::new(PixelGridPreview(input, true)))
 }
 #[napi]
@@ -956,4 +956,160 @@ pub fn approve_candidate(input: String) -> Result<AsyncTask<ApproveCandidate>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid approval input"))?;
     Ok(AsyncTask::new(ApproveCandidate(input)))
+}
+
+use gameartcraft_core::editing::{
+    ApplyBackgroundInput, BackgroundCandidateError, BackgroundInspection, BackgroundResult,
+};
+pub struct InspectBackground(ImportedSourceInput);
+impl Task for InspectBackground {
+    type Output = std::result::Result<BackgroundInspection, BackgroundCandidateError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_read(projects, self.0))?
+                .and_then(editing::BackgroundRead::inspect),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Background inspection encoding failed"))
+    }
+}
+#[napi]
+pub fn inspect_background(input: String) -> Result<AsyncTask<InspectBackground>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background inspection input"))?;
+    Ok(AsyncTask::new(InspectBackground(input)))
+}
+
+pub struct ApplyBackground(ApplyBackgroundInput);
+impl Task for ApplyBackground {
+    type Output = std::result::Result<BackgroundResult, BackgroundCandidateError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_operation(projects, self.0))?
+                .and_then(editing::BackgroundOperation::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Background result encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_background(input: String) -> Result<AsyncTask<ApplyBackground>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid background input"))?;
+    Ok(AsyncTask::new(ApplyBackground(input)))
+}
+
+pub struct ListBackgroundResults(ProjectAssetsInput);
+impl Task for ListBackgroundResults {
+    type Output = std::result::Result<Vec<BackgroundResult>, BackgroundCandidateError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_list(projects, self.0))?
+                .and_then(editing::BackgroundList::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Background list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_background_results(input: String) -> Result<AsyncTask<ListBackgroundResults>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background list input"))?;
+    Ok(AsyncTask::new(ListBackgroundResults(input)))
+}
+
+pub struct BackgroundPreview(ImportedSourceInput);
+impl Task for BackgroundPreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_read(projects, self.0))?
+                .and_then(editing::BackgroundRead::preview)
+                .ok(),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn background_preview(input: String) -> Result<AsyncTask<BackgroundPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background preview input"))?;
+    Ok(AsyncTask::new(BackgroundPreview(input)))
+}
+
+use gameartcraft_core::editing::{AlphaThresholdInput, AlphaThresholdPreview};
+
+#[napi(object)]
+pub struct NativeAlphaThresholdPreview {
+    pub metadata: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PreviewAlphaThreshold(AlphaThresholdInput);
+impl Task for PreviewAlphaThreshold {
+    type Output = std::result::Result<AlphaThresholdPreview, BackgroundCandidateError>;
+    type JsValue = NativeAlphaThresholdPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_alpha_threshold(projects, self.0))?
+                .and_then(editing::AlphaThresholdOperation::preview),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (metadata, png) = match output {
+            Ok(preview) => (Ok(preview.metadata), Some(preview.png.into())),
+            Err(error) => (Err(error), None),
+        };
+        Ok(NativeAlphaThresholdPreview {
+            metadata: serde_json::to_string(&metadata)
+                .map_err(|_| Error::from_reason("Alpha threshold preview encoding failed"))?,
+            png,
+        })
+    }
+}
+
+#[napi]
+pub fn preview_alpha_threshold(input: String) -> Result<AsyncTask<PreviewAlphaThreshold>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid alpha threshold input"))?;
+    Ok(AsyncTask::new(PreviewAlphaThreshold(input)))
+}
+
+pub struct ApplyAlphaThreshold(AlphaThresholdInput);
+impl Task for ApplyAlphaThreshold {
+    type Output = std::result::Result<BackgroundResult, BackgroundCandidateError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_alpha_threshold(projects, self.0))?
+                .and_then(editing::AlphaThresholdOperation::run),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Alpha threshold result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn apply_alpha_threshold(input: String) -> Result<AsyncTask<ApplyAlphaThreshold>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid alpha threshold input"))?;
+    Ok(AsyncTask::new(ApplyAlphaThreshold(input)))
 }

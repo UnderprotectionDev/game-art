@@ -2,6 +2,11 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import {
+  backgroundInspectionResultSchema,
+  alphaThresholdPreviewMetadataResultSchema,
+  alphaThresholdPreviewResultSchema,
+  backgroundResultSchema,
+  backgroundListResultSchema,
   codexDiagnosisSchema,
   approvalResultSchema,
   paletteLockResultSchema,
@@ -29,6 +34,8 @@ import {
   currentProjectResultSchema,
 } from "@gameartcraft/contracts";
 import type {
+  ApplyBackgroundInput,
+  AlphaThresholdInput,
   StartJob,
   ApprovalInput,
   ApplyPaletteLockInput,
@@ -110,8 +117,14 @@ export const loadCore = (directory: string, logs: string) => {
       "approveCandidate",
       "inspectExportPng",
       "applyPaletteLock",
+      "inspectBackground",
+      "applyBackground",
+      "previewAlphaThreshold",
+      "applyAlphaThreshold",
+      "listBackgroundResults",
+      "backgroundPreview",
       "inspectPixelGrid",
-      "gridSourcePreview",
+      "gridInputPreview",
       "applyPixelGrid",
       "previewPixelGrid",
       "listPixelGridResults",
@@ -164,8 +177,14 @@ export const loadCore = (directory: string, logs: string) => {
     approveCandidate,
     inspectExportPng,
     applyPaletteLock,
+    inspectBackground,
+    applyBackground,
+    previewAlphaThreshold,
+    applyAlphaThreshold,
+    listBackgroundResults,
+    backgroundPreview,
     inspectPixelGrid,
-    gridSourcePreview,
+    gridInputPreview,
     applyPixelGrid,
     previewPixelGrid,
     listPixelGridResults,
@@ -195,13 +214,53 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async inspectBackground(input: ImportedSourceInput) {
+      return backgroundInspectionResultSchema.parse(
+        decode(await inspectBackground(JSON.stringify(input)))
+      );
+    },
+    async applyBackground(input: ApplyBackgroundInput) {
+      return backgroundResultSchema.parse(
+        decode(await applyBackground(JSON.stringify(input)))
+      );
+    },
+    async previewAlphaThreshold(input: AlphaThresholdInput) {
+      const result: unknown = await previewAlphaThreshold(
+        JSON.stringify(input)
+      );
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native alpha threshold preview");
+      }
+      const metadata = alphaThresholdPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return alphaThresholdPreviewResultSchema.parse({
+        Ok: { ...metadata.Ok, png: pngDataUrl(Reflect.get(result, "png")) },
+      });
+    },
+    async applyAlphaThreshold(input: AlphaThresholdInput) {
+      return backgroundResultSchema.parse(
+        decode(await applyAlphaThreshold(JSON.stringify(input)))
+      );
+    },
+    async listBackgroundResults(input: ProjectAssetsInput) {
+      return backgroundListResultSchema.parse(
+        decode(await listBackgroundResults(JSON.stringify(input)))
+      );
+    },
+    async backgroundPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await backgroundPreview(JSON.stringify(input)));
+    },
     async inspectPixelGrid(input: ImportedSourceInput) {
       return pixelGridInspectionResultSchema.parse(
         decode(await inspectPixelGrid(JSON.stringify(input)))
       );
     },
-    async gridSourcePreview(input: ImportedSourceInput) {
-      return pngDataUrl(await gridSourcePreview(JSON.stringify(input)));
+    async gridInputPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await gridInputPreview(JSON.stringify(input)));
     },
     async previewPixelGrid(input: ApplyPixelGridInput) {
       const result: unknown = await previewPixelGrid(JSON.stringify(input));
@@ -217,7 +276,7 @@ export const loadCore = (directory: string, logs: string) => {
       return gridPreviewResultSchema.parse({
         Ok: {
           ...metadata.Ok,
-          sourcePng: pngDataUrl(Reflect.get(result, "sourcePng")),
+          inputPng: pngDataUrl(Reflect.get(result, "inputPng")),
           targetPng: pngDataUrl(Reflect.get(result, "targetPng")),
         },
       });

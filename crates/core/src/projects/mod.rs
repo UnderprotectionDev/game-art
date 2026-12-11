@@ -154,7 +154,9 @@ impl ProjectSnapshot {
         let Some(owned) = self.0 else {
             return Ok(None);
         };
-        let entries = owned.known_approvals.read(&owned.project.folder);
+        let entries = owned
+            .known_approvals
+            .read(&owned.project.folder, &owned.cancellation);
         // The Project may have been closed while its records were read.
         if owned.cancellation.is_cancelled() {
             return Ok(None);

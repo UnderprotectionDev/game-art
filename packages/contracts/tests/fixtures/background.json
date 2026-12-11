@@ -1,0 +1,104 @@
+{
+  "input": {
+    "projectId": "11111111-1111-4111-8111-111111111111",
+    "resultId": "33333333-3333-4333-8333-333333333333",
+    "method": {
+      "chromaKey": {
+        "color": [30, 210, 80],
+        "tolerance": 0
+      }
+    },
+    "profile": "singleObject"
+  },
+  "result": {
+    "candidate": {
+      "resultId": "44444444-4444-4444-8444-444444444444",
+      "sourceId": "22222222-2222-4222-8222-222222222222",
+      "imagePath": "assets/44444444-4444-4444-8444-444444444444/result.png",
+      "recordPath": "assets/44444444-4444-4444-8444-444444444444/result.generation.json",
+      "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+      "width": 32,
+      "height": 32,
+      "hasAlpha": true
+    },
+    "settings": {
+      "inputResultId": "33333333-3333-4333-8333-333333333333",
+      "method": {
+        "chromaKey": {
+          "color": [30, 210, 80],
+          "tolerance": 0
+        }
+      },
+      "profile": "singleObject",
+      "preservedPath": "assets/44444444-4444-4444-8444-444444444444/pre-threshold.png",
+      "preservedSha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03"
+    },
+    "alpha": {
+      "hasTransparency": true,
+      "hasPartialAlpha": false,
+      "hasVisiblePixels": true
+    }
+  },
+  "inspection": {
+    "hasTransparency": true,
+    "hasPartialAlpha": false,
+    "hasVisiblePixels": true
+  },
+  "revisionInspection": {
+    "hasTransparency": true,
+    "hasPartialAlpha": false,
+    "hasVisiblePixels": true,
+    "backgroundPrepared": true,
+    "threshold": 32
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "ARTIFACT_UNAVAILABLE",
+    "AMBIGUOUS_BACKGROUND",
+    "NO_NATIVE_ALPHA",
+    "BACKGROUND_ALREADY_PREPARED",
+    "UNSUPPORTED_PROFILE",
+    "PROCESSING_LIMIT",
+    "WRITE_FAILED"
+  ],
+  "thresholdInput": {
+    "projectId": "11111111-1111-4111-8111-111111111111",
+    "resultId": "44444444-4444-4444-8444-444444444444",
+    "threshold": 128
+  },
+  "thresholdMetadata": {
+    "width": 32,
+    "height": 32
+  },
+  "thresholdResult": {
+    "candidate": {
+      "resultId": "55555555-5555-4555-8555-555555555555",
+      "sourceId": "22222222-2222-4222-8222-222222222222",
+      "imagePath": "assets/55555555-5555-4555-8555-555555555555/result.png",
+      "recordPath": "assets/55555555-5555-4555-8555-555555555555/result.generation.json",
+      "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+      "width": 32,
+      "height": 32,
+      "hasAlpha": true
+    },
+    "settings": {
+      "inputResultId": "44444444-4444-4444-8444-444444444444",
+      "method": {
+        "chromaKey": {
+          "color": [30, 210, 80],
+          "tolerance": 0
+        }
+      },
+      "profile": "singleObject",
+      "preservedPath": "assets/55555555-5555-4555-8555-555555555555/pre-threshold.png",
+      "preservedSha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+      "threshold": 128
+    },
+    "alpha": {
+      "hasTransparency": true,
+      "hasPartialAlpha": false,
+      "hasVisiblePixels": true
+    },
+    "requiresGridPreparation": true
+  }
+}

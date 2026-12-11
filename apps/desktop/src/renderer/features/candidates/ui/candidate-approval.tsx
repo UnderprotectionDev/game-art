@@ -115,11 +115,7 @@ function approvalRequest(
       : {}),
   };
   if (selection && preview) {
-    const {
-      sourcePng: _sourcePng,
-      targetPng: _targetPng,
-      ...metadata
-    } = preview;
+    const { inputPng: _inputPng, targetPng: _targetPng, ...metadata } = preview;
     input.prepared = { request: selection.request, metadata };
   }
   return input;
@@ -206,6 +202,7 @@ export function CandidateApproval({
   approvedRevision,
   correctionParent,
   variantReferenceRevisionId,
+  triggerLabel = "Review approval",
 }: {
   assets: Pick<CoreQueryUtils["assets"], "approve">;
   projects: Pick<CoreQueryUtils["projects"], "current">;
@@ -216,6 +213,7 @@ export function CandidateApproval({
   incompleteTurn?: boolean;
   correctionParent?: CorrectionParent;
   variantReferenceRevisionId?: string;
+  triggerLabel?: string;
   approvedRevision?: Project["generationRecords"][number]["approvedRevision"];
 }) {
   const queries = useQueryClient();
@@ -267,7 +265,7 @@ export function CandidateApproval({
           />
         }
       >
-        {saved ? "Approved" : "Review approval"}
+        {saved ? "Approved" : triggerLabel}
       </DialogTrigger>
       <DialogContent showCloseButton={!approve.isPending}>
         <DialogHeader>

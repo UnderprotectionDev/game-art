@@ -235,11 +235,23 @@ function matchesAdjustment(
 ) {
   return (
     matchesCandidate(preview, candidate, submitted) &&
-    hashKey([preview.source]) === hashKey([initial.source]) &&
+    hashKey([preview.source, preview.preparationInput]) ===
+      hashKey([initial.source, initial.preparationInput]) &&
     hashKey([preview.settings.palette]) === hashKey([initial.settings.palette])
   );
 }
 
+function sourceLabel(preview: GridPreview) {
+  return preview.preparationInput === undefined
+    ? "Original Source"
+    : "Background-prepared input";
+}
+function comparisonInput(preview: GridPreview) {
+  return {
+    ...(preview.preparationInput ?? preview.source),
+    identity: preview.preparationInput?.resultId ?? preview.source.sourceId,
+  };
+}
 function AdjustableComparison({
   editing,
   candidate,
@@ -284,7 +296,7 @@ function AdjustableComparison({
   );
   const submitted = adjustment.variables ?? request;
   const current = adjustment.isIdle ? initial : adjustment.data;
-  const { source } = initial;
+  const source = comparisonInput(initial);
   const parseDraft = (
     fit: ApplyPixelGridInput["fit"],
     manual: ApplyPixelGridInput["manualGrid"]
@@ -334,10 +346,10 @@ function AdjustableComparison({
       <ImageViewer
         width={source.width}
         height={source.height}
-        src={initial.sourcePng}
-        label="Original Source"
-        canvasLabel="Original Source"
-        identity={source.sourceId}
+        src={initial.inputPng}
+        label={sourceLabel(initial)}
+        canvasLabel={sourceLabel(initial)}
+        identity={source.identity}
         gridStore={active ? gridStore : undefined}
         detectedGrid={initial.settings.detectedGrid}
         viewStore={sourceView}

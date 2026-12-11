@@ -49,7 +49,7 @@ function setup(
           request: input.prepared.request,
           preview: {
             ...input.prepared.metadata,
-            sourcePng: "data:image/png;base64,source",
+            inputPng: "data:image/png;base64,source",
             targetPng: "data:image/png;base64,target",
           },
         }}

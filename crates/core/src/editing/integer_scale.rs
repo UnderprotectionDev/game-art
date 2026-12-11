@@ -158,7 +158,7 @@ impl IntegerScaleOperation {
         }
         let folder = &self.project.project.folder;
         let (candidate, image) =
-            project_files::read_corrected_candidate(folder, self.input.result_id)
+            project_files::read_corrected_candidate(folder, self.input.result_id, token)
                 .map_err(|_| IntegerScaleError::ArtifactUnavailable)?;
         let settings = IntegerScaleRecipe {
             input_result_id: candidate.result_id,
@@ -209,6 +209,7 @@ impl IntegerScaleOperation {
             &bytes,
             settings.to_record(),
             target,
+            token,
         )
         .map_err(|_| IntegerScaleError::WriteFailed)?;
         Ok(IntegerScaleResult {
@@ -259,14 +260,14 @@ pub fn list_integer_scale_results(
 impl IntegerScaleRead {
     pub fn list(self) -> Result<Vec<IntegerScaleResult>, IntegerScaleError> {
         ensure_open(&self.project.cancellation)?;
-        project_files::list_scale_results(&self.project.project.folder, self.input.result_id)
+        project_files::list_scale_results(&self.project.project.folder, self.input.result_id, &self.project.cancellation)
             .map_err(|_| IntegerScaleError::ArtifactUnavailable)
             .inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, result_id = %self.input.result_id, ?error, "Integer scale list failed"))
     }
 
     pub fn run(self) -> Result<Vec<u8>, IntegerScaleError> {
         ensure_open(&self.project.cancellation)?;
-        project_files::scale_result_preview(&self.project.project.folder, self.input.result_id)
+        project_files::scale_result_preview(&self.project.project.folder, self.input.result_id, &self.project.cancellation)
             .map_err(|_| IntegerScaleError::ArtifactUnavailable)
             .inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, result_id = %self.input.result_id, ?error, "Integer scale preview failed"))
     }

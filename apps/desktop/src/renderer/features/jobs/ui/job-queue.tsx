@@ -40,7 +40,8 @@ type RenderCandidateTools = (
     slotId: string;
     attemptId: string;
   },
-  variantReferenceRevisionId?: string
+  variantReferenceRevisionId?: string,
+  hd?: boolean
 ) => ReactNode;
 type RenderCandidateApproval = (
   candidate: Candidate,
@@ -413,12 +414,12 @@ function JobDetail({
                     recorded.candidate &&
                     recorded.terminal &&
                     recorded.preparation !== "pending" &&
-                    job.request.settings?.artType !== "hd" &&
                     renderCandidateTools?.(
                       recorded.candidate,
                       job.request.settings?.targetSize ?? undefined,
                       undefined,
-                      variantReferenceRevisionId
+                      variantReferenceRevisionId,
+                      job.request.settings?.artType === "hd"
                     )}
                 </div>
               ))}

@@ -104,6 +104,7 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     }, external);
     await importButton.press("Enter");
     await expect(page.getByText("Pending approval")).toBeVisible();
+    await page.getByText("Source details", { exact: true }).click();
     await expect(page.getByText(external, { exact: true })).toBeVisible();
     await expect(page.getByText("2 × 2 px")).toBeVisible();
     const preview = page.getByRole("img", { name: "Imported source preview" });
@@ -154,6 +155,8 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await expect(page.getByText("1 saved result recovered")).toBeVisible();
+    await page.getByRole("button", { name: `Open candidate ${id}` }).click();
+    await page.getByText("Source details", { exact: true }).click();
     await expect(page.getByText("Pending approval")).toBeVisible();
     await expect(page.getByText(id, { exact: true })).toBeVisible();
     await expect(preview).toBeVisible();
@@ -170,6 +173,58 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       .setLegacyMode(true)
       .analyze();
     expect(accessibility.violations).toEqual([]);
+    // Importing from another Library section must enter just the new editor,
+    // even when a previous Candidate is already saved.
+    const sections = page.getByRole("tablist", { name: "Library sections" });
+    await sections.getByRole("tab", { name: "Inspect PNG" }).click();
+    await expect(
+      page.getByRole("button", { name: "Open exported PNG" })
+    ).toBeVisible();
+    await desktopApp.evaluate(
+      ({ dialog }, filePath) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({ canceled: false, filePaths: [filePath] });
+      },
+      resolve(
+        import.meta.dirname,
+        "../../../crates/core/tests/fixtures/background-transparency/knight-opaque.png"
+      )
+    );
+    await importButton.press("Enter");
+    await expect(
+      page.getByRole("region", { name: "Selected candidate" })
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole("region", { name: "Background and alpha" })
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole("img", { name: "Candidate thumbnail" })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Open exported PNG" })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("textbox", { name: "Background color (hex)" })
+    ).toBeVisible();
+    await expect(page.getByText("32 × 32 px", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Correct pixel grid" })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("combobox", { name: "Palette for lock" })
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to candidates" }).click();
+    await expect(
+      page.getByRole("button", { name: /^Open candidate /u })
+    ).toHaveCount(2);
+    await expect(
+      page.getByRole("region", { name: "Background and alpha" })
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: `Open candidate ${id}` }).click();
+    await expect(page.getByText("2 × 2 px", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Selected candidate" })
+    ).toHaveCount(1);
   } finally {
     await desktopApp.close();
   }

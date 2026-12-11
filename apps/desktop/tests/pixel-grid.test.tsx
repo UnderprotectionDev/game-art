@@ -87,8 +87,8 @@ function setupGridEditor(inspection = examples.inspection) {
       inspectPixelGrid: vi
         .fn<Client["editing"]["inspectPixelGrid"]>()
         .mockResolvedValue(inspection),
-      gridSourcePreview: vi
-        .fn<Client["editing"]["gridSourcePreview"]>()
+      gridInputPreview: vi
+        .fn<Client["editing"]["gridInputPreview"]>()
         .mockResolvedValue(importExample.preview.dataUrl),
       applyPixelGrid,
       listPixelGridResults: vi

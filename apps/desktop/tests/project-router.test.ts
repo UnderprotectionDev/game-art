@@ -1,5 +1,9 @@
 import {
   projectErrorSchema,
+  backgroundErrorSchema,
+  backgroundResultSchema,
+  applyBackgroundInputSchema,
+  alphaThresholdInputSchema,
   approvalErrorSchema,
   approvalResultSchema,
   approvalInputSchema,
@@ -11,6 +15,7 @@ import {
 import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
 
+import backgroundExamples from "../../../packages/contracts/tests/fixtures/background.json";
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
@@ -75,10 +80,20 @@ function routerWith(
       listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
     },
     {
+      inspectBackground: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      applyBackground: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      listBackgroundResults: async () => await Promise.resolve({ Ok: [] }),
+      backgroundPreview: async () => await Promise.resolve(null),
+      previewAlphaThreshold: async () =>
+        await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
+      applyAlphaThreshold: async () =>
+        await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
       inspectPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
-      gridSourcePreview:
-        vi.fn<Parameters<typeof createRouter>[8]["gridSourcePreview"]>(),
+      gridInputPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["gridInputPreview"]>(),
       previewPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["previewPixelGrid"]>(),
       applyPixelGrid:
@@ -148,7 +163,10 @@ describe("Project oRPC commands", () => {
     });
     await expect(
       call(router.projects.current, undefined)
-    ).rejects.toMatchObject({ code, defined: true });
+    ).rejects.toMatchObject({
+      code,
+      defined: true,
+    });
     await expect(call(router.projects.open, undefined)).rejects.toMatchObject({
       code,
       defined: true,
@@ -195,8 +213,8 @@ describe("Pixel grid oRPC commands", () => {
       listPixelGridResults: vi
         .fn<Parameters<typeof createRouter>[8]["listPixelGridResults"]>()
         .mockResolvedValue({ Ok: [parsed.Ok] }),
-      gridSourcePreview: vi
-        .fn<Parameters<typeof createRouter>[8]["gridSourcePreview"]>()
+      gridInputPreview: vi
+        .fn<Parameters<typeof createRouter>[8]["gridInputPreview"]>()
         .mockResolvedValue(importExamples.preview.dataUrl),
       pixelGridPreview: vi
         .fn<Parameters<typeof createRouter>[8]["pixelGridPreview"]>()
@@ -218,7 +236,7 @@ describe("Pixel grid oRPC commands", () => {
       })
     ).resolves.toStrictEqual([gridExamples.result]);
     await expect(
-      call(router.editing.gridSourcePreview, sourceInput)
+      call(router.editing.gridInputPreview, sourceInput)
     ).resolves.toBe(importExamples.preview.dataUrl);
     await expect(
       call(router.editing.pixelGridPreview, {
@@ -342,6 +360,108 @@ describe("Candidate approval oRPC command", () => {
         call(
           router.assets.approve,
           approvalInputSchema.parse(approvalExamples.input)
+        )
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Background oRPC commands", () => {
+  it("returns actual alpha evidence, the persisted Candidate and its preview", async () => {
+    const input = applyBackgroundInputSchema.parse(backgroundExamples.input);
+    const result = backgroundResultSchema.parse({
+      Ok: backgroundExamples.result,
+    });
+    if (!("Ok" in result)) {
+      throw new Error("Invalid background fixture");
+    }
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      inspectBackground: vi
+        .fn<Parameters<typeof createRouter>[8]["inspectBackground"]>()
+        .mockResolvedValue({ Ok: backgroundExamples.inspection }),
+      applyBackground: vi
+        .fn<Parameters<typeof createRouter>[8]["applyBackground"]>()
+        .mockResolvedValue(result),
+      listBackgroundResults: vi
+        .fn<Parameters<typeof createRouter>[8]["listBackgroundResults"]>()
+        .mockResolvedValue({ Ok: [result.Ok] }),
+      backgroundPreview: vi
+        .fn<Parameters<typeof createRouter>[8]["backgroundPreview"]>()
+        .mockResolvedValue(importExamples.preview.dataUrl),
+    });
+    const source = { projectId: input.projectId, resultId: input.resultId };
+    await expect(
+      call(router.editing.inspectBackground, source)
+    ).resolves.toStrictEqual(backgroundExamples.inspection);
+    await expect(
+      call(router.editing.applyBackground, input)
+    ).resolves.toStrictEqual(backgroundExamples.result);
+    await expect(
+      call(router.editing.listBackgroundResults, { projectId: input.projectId })
+    ).resolves.toStrictEqual([backgroundExamples.result]);
+    await expect(
+      call(router.editing.backgroundPreview, {
+        ...source,
+        resultId: result.Ok.candidate.resultId,
+      })
+    ).resolves.toBe(importExamples.preview.dataUrl);
+  });
+
+  it("routes local threshold preview and durable Candidate", async () => {
+    const input = alphaThresholdInputSchema.parse(
+      backgroundExamples.thresholdInput
+    );
+    const result = backgroundResultSchema.parse({
+      Ok: backgroundExamples.thresholdResult,
+    });
+    const preview = {
+      ...backgroundExamples.thresholdMetadata,
+      png: importExamples.preview.dataUrl,
+    };
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      previewAlphaThreshold: vi
+        .fn<Parameters<typeof createRouter>[8]["previewAlphaThreshold"]>()
+        .mockResolvedValue({ Ok: preview }),
+      applyAlphaThreshold: vi
+        .fn<Parameters<typeof createRouter>[8]["applyAlphaThreshold"]>()
+        .mockResolvedValue(result),
+    });
+    await expect(
+      call(router.editing.previewAlphaThreshold, input)
+    ).resolves.toStrictEqual(preview);
+    await expect(
+      call(router.editing.applyAlphaThreshold, input)
+    ).resolves.toStrictEqual(backgroundExamples.thresholdResult);
+  });
+
+  it.each(backgroundExamples.errors)(
+    "preserves typed background error %s",
+    async (example) => {
+      const code = backgroundErrorSchema.parse(example);
+      const router = routerWith({ Ok: examples.project }, undefined, null, {
+        applyBackground: vi
+          .fn<Parameters<typeof createRouter>[8]["applyBackground"]>()
+          .mockResolvedValue({ Err: code }),
+        previewAlphaThreshold: vi
+          .fn<Parameters<typeof createRouter>[8]["previewAlphaThreshold"]>()
+          .mockResolvedValue({ Err: code }),
+        applyAlphaThreshold: vi
+          .fn<Parameters<typeof createRouter>[8]["applyAlphaThreshold"]>()
+          .mockResolvedValue({ Err: code }),
+      });
+      const thresholdInput = alphaThresholdInputSchema.parse(
+        backgroundExamples.thresholdInput
+      );
+      await expect(
+        call(router.editing.previewAlphaThreshold, thresholdInput)
+      ).rejects.toMatchObject({ code, defined: true });
+      await expect(
+        call(router.editing.applyAlphaThreshold, thresholdInput)
+      ).rejects.toMatchObject({ code, defined: true });
+      await expect(
+        call(
+          router.editing.applyBackground,
+          applyBackgroundInputSchema.parse(backgroundExamples.input)
         )
       ).rejects.toMatchObject({ code, defined: true });
     }

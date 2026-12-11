@@ -75,8 +75,9 @@ pub(crate) fn mark_active_revisions(
 /// Read durable approval evidence and derive the current lifecycle state.
 pub(crate) fn approved_entries(
     folder: &std::path::Path,
+    cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
-    let mut entries = crate::storage::project_files::approved_entries(folder)?;
+    let mut entries = crate::storage::project_files::approved_entries(folder, cancellation)?;
     mark_active_revisions(&mut entries)?;
     Ok(entries)
 }
@@ -97,9 +98,13 @@ impl KnownApprovals {
         ))
     }
 
-    pub(crate) fn read(&self, folder: &Path) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+    pub(crate) fn read(
+        &self,
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
         let known = self.0.lock().map_err(|_| ProjectError::RecordInvalid)?;
-        let entries = approved_entries(folder)?;
+        let entries = approved_entries(folder, cancellation)?;
         let revisions: HashMap<_, _> = entries
             .iter()
             .filter_map(|entry| entry.approved_revision.as_ref())

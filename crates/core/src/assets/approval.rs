@@ -10,6 +10,23 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
 
+/// Verified lineage facts, interpreted here rather than in persistence or UI.
+pub(crate) struct PreparationFacts {
+    pub(crate) pixel_art_origin: bool,
+    pub(crate) threshold_target: Option<crate::generation::TargetSize>,
+    pub(crate) inherited_grid: bool,
+}
+
+impl PreparationFacts {
+    pub(crate) fn requires_grid(&self, width: u32, height: u32) -> bool {
+        self.pixel_art_origin
+            || self.inherited_grid
+            || self
+                .threshold_target
+                .is_some_and(|target| (width, height) != (target.width, target.height))
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PreparedApproval {
@@ -57,24 +74,46 @@ pub enum ApprovalError {
     WriteFailed,
 }
 
-/// What a local result consumed, as its Generation Records describe it.
-pub(crate) enum LocalInput {
-    /// A grid correction, with the Revision it read if that input was approved.
-    Grid(Option<RevisionReference>),
-    /// An integer scale of another local result.
-    Scale(Box<LocalInput>),
+/// Operation and approval facts from a verified result lineage, newest first.
+pub(crate) enum LocalOperation {
+    Grid,
+    Background,
+    Scale,
     Other,
 }
 
+pub(crate) struct LocalInputStep {
+    pub(crate) operation: LocalOperation,
+    pub(crate) revision: Option<RevisionReference>,
+}
+
+pub(crate) struct LocalInput(pub(crate) Vec<LocalInputStep>);
+
 impl LocalInput {
-    /// A grid result made from a Revision corrects it, and enlarging that
-    /// result keeps the same parent.
+    /// A background or grid correction belongs to the Revision it consumed.
+    /// Grid can inherit that parent through background preparation; integer
+    /// scaling retains the parent of its verified grid input.
     pub(crate) fn correction_parent(self) -> Option<RevisionReference> {
-        match self {
-            Self::Grid(revision) => revision,
-            Self::Scale(input) => input.correction_parent(),
-            Self::Other => None,
+        for (result, input) in self.0.iter().zip(self.0.iter().skip(1)) {
+            match result.operation {
+                LocalOperation::Scale => continue,
+                LocalOperation::Background => {
+                    if let Some(revision) = &input.revision {
+                        return Some(revision.clone());
+                    }
+                }
+                LocalOperation::Grid => {
+                    if let Some(revision) = &input.revision {
+                        return Some(revision.clone());
+                    }
+                    if !matches!(input.operation, LocalOperation::Background) {
+                        return None;
+                    }
+                }
+                LocalOperation::Other => return None,
+            }
         }
+        None
     }
 }
 
@@ -191,12 +230,18 @@ impl ApprovalOperation {
         {
             return Err(ApprovalError::ArtifactUnavailable);
         }
-        if preview.is_none() && selected.is_generated_pixel_art() {
+        if preview.is_none()
+            && selected
+                .preparation_lineage(folder, &self.project.cancellation)
+                .map_err(|_| ApprovalError::ArtifactUnavailable)?
+                .facts()
+                .requires_grid(selected.identity().width, selected.identity().height)
+        {
             return Err(ApprovalError::PreparationRequired);
         }
         let parent = self.input.correction_parent;
         let local_parent = selected
-            .local_input(folder)
+            .local_input(folder, &self.project.cancellation)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?
             .correction_parent();
         // Without a parent the result becomes a separate Asset, such as a
@@ -215,7 +260,7 @@ impl ApprovalOperation {
         let entries = self
             .project
             .known_approvals
-            .read(folder)
+            .read(folder, &self.project.cancellation)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         if parent.as_ref().is_some_and(|parent| {
             !entries
@@ -227,6 +272,7 @@ impl ApprovalOperation {
         if preview.as_ref().is_some_and(|preview| {
             let (source_path, source_sha256) = selected.source();
             selected.identity() != preview.metadata.input_candidate
+                || preview.metadata.source.source_id != preview.metadata.input_candidate.source_id
                 || source_path != preview.metadata.source.image_path
                 || source_sha256 != preview.metadata.source.sha256
         }) {
@@ -237,8 +283,9 @@ impl ApprovalOperation {
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         // Repeated confirmation or a lost response returns the previous
         // identity only for the same exact reviewed content and recipe.
-        if let Some(existing) = project_files::existing_approval(folder, &entries, &content)
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        if let Some(existing) =
+            project_files::existing_approval(folder, &entries, &content, &self.project.cancellation)
+                .map_err(|_| ApprovalError::ArtifactUnavailable)?
         {
             return if existing.content == content.revision_content() {
                 Ok(existing.approval)

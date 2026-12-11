@@ -397,6 +397,14 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(
       page.getByText(/Image tool verified in a turn/u)
     ).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("02.1-connected-narrow.png"),
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({
+      path: test.info().outputPath("02.1-connected.png"),
+    });
+    await page.setViewportSize({ width: 700, height: 660 });
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(
@@ -919,7 +927,9 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       page.getByText("0/1 candidates ready · 0/1 successful")
     ).toBeVisible();
     await expect(
-      page.getByText("Image tool unavailable", { exact: true })
+      page
+        .locator(".workspace-surfaces")
+        .getByText("Image tool unavailable", { exact: true })
     ).toBeVisible();
     await page
       .getByRole("button", { name: "AI Connection →", exact: true })
@@ -927,6 +937,9 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(
       page.getByText(/Generation and AI Edit are unavailable/u)
     ).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("02.3-observed-unavailable.png"),
+    });
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(

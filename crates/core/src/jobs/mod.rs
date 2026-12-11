@@ -431,6 +431,11 @@ pub trait GenerationProvider: Send + Sync + 'static {
     }
     fn restore_rate_limit_scope(&self, _scope: Option<&str>) {}
 
+    /// False once the user withdraws the connection this work was queued on.
+    fn accepts_submissions(&self) -> bool {
+        true
+    }
+
     /// Read only account metadata; never submits a generation request.
     fn read_rate_limits(&self) -> Option<RateLimitReading> {
         None
@@ -807,6 +812,18 @@ impl Jobs {
             .unwrap();
         !entries.values().any(|entry| entry.project_id == project_id)
     }
+    /// Only positive diagnostic exhaustion is actionable; a scoped recheck
+    /// is required to reopen an existing gate.
+    pub(crate) fn observe_diagnostic_limit(
+        &self,
+        reading: RateLimitReading,
+    ) -> Result<(), JobError> {
+        if matches!(reading, RateLimitReading::Exhausted { .. }) {
+            self.gate.observe(reading, None)?;
+        }
+        Ok(())
+    }
+
     pub fn usage_limit(&self) -> UsageLimitStatus {
         self.gate.status()
     }
@@ -1040,6 +1057,12 @@ impl Jobs {
                     });
                 }
                 Err(_) => break,
+            }
+            if !provider.accepts_submissions() {
+                // Never sent, so not a failure; never resend it on its own.
+                recovery::cancel_waiting(&mut job);
+                journal.save(&project.project, &job)?;
+                break;
             }
             Self::run_slot(
                 journal,

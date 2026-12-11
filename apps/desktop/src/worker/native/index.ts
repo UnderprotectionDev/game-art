@@ -118,6 +118,8 @@ export const loadCore = (directory: string, logs: string) => {
       "cancelCodexLogin",
       "currentCodexDiagnosis",
       "clearCodexDiagnosis",
+      "codexEnabled",
+      "setCodexEnabled",
       "candidatePreview",
       "referencePreview",
       "cancelGenerationJob",
@@ -194,6 +196,8 @@ export const loadCore = (directory: string, logs: string) => {
     listGenerationJobs,
     currentCodexDiagnosis,
     clearCodexDiagnosis,
+    codexEnabled,
+    setCodexEnabled,
     diagnoseCodex,
     startCodexLogin,
     codexLoginStatus,
@@ -555,6 +559,20 @@ export const loadCore = (directory: string, logs: string) => {
       return jobListResultSchema.parse(
         decode(await listGenerationJobs(projectId))
       );
+    },
+    codexEnabled() {
+      const enabled = codexEnabled();
+      if (typeof enabled !== "boolean") {
+        throw new TypeError("Invalid Codex enable state");
+      }
+      return enabled;
+    },
+    setCodexEnabled(value: boolean) {
+      const enabled = setCodexEnabled(value);
+      if (typeof enabled !== "boolean") {
+        throw new TypeError("Invalid Codex enable state");
+      }
+      return enabled;
     },
     currentDiagnosis() {
       return codexDiagnosisSchema

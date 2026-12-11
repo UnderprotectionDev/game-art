@@ -110,6 +110,10 @@ impl Jobs {
             // remains eligible for another explicit retry.
             return Ok(());
         }
+        if !provider.accepts_submissions() {
+            // No new attempt: the slot stays eligible for an explicit retry.
+            return Ok(());
+        }
         Self::run_slot(
             journal,
             gate,

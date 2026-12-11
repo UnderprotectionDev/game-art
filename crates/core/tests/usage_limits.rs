@@ -3,8 +3,8 @@ use gameartcraft_core::jobs::{JobError, UsageLimitStatus};
 #[cfg(unix)]
 use gameartcraft_core::{
     jobs::{
-        AttemptRequest, GenerationProvider, Jobs, ProviderEvent, RateLimitReading, StartJob,
-        TerminalOutcome,
+        AttemptRequest, GenerationProvider, Jobs, ProviderEvent, RateLimitReading, SlotStatus,
+        StartJob, TerminalOutcome,
     },
     projects::Projects,
 };
@@ -63,6 +63,46 @@ fn wait_for(predicate: impl Fn() -> bool) {
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[cfg(unix)]
+struct Withdrawn(AtomicUsize);
+
+#[cfg(unix)]
+impl GenerationProvider for Withdrawn {
+    fn accepts_submissions(&self) -> bool {
+        false
+    }
+    fn generate(
+        &self,
+        _: &AttemptRequest,
+        _: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        TerminalOutcome::Failed
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn withdrawn_connection_cancels_unsent_slots_instead_of_failing_them() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(Withdrawn(AtomicUsize::new(0)));
+    jobs.start(&projects, input(&projects, 3), provider.clone())
+        .unwrap();
+    assert!(jobs.wait_for_project(projects.current().unwrap().id, Duration::from_secs(5)));
+    let job = jobs.list(&projects).unwrap().remove(0);
+    assert!(
+        job.slots
+            .iter()
+            .all(|slot| slot.status() == SlotStatus::Cancelled && slot.attempts.is_empty())
+    );
+    assert_eq!(provider.0.load(Ordering::SeqCst), 0);
 }
 
 #[cfg(unix)]
@@ -256,11 +296,13 @@ done
                 include_bytes!("fixtures/populated-project/assets/knight/source.png"),
             )
             .unwrap();
-            fs::write(root.path().join("account-update"), update.to_string()).unwrap();
             let connection = Connection::default();
             let diagnosis = connection.diagnose(Some(&executable)).unwrap();
             assert_eq!(diagnosis.status, DiagnosisStatus::ChatgptSession);
             assert_eq!(diagnosis.image_generation_capability, Some(true));
+            // Simulate an account change after a successful diagnosis so the
+            // real job preflight and turn still exercise their fail-closed path.
+            fs::write(root.path().join("account-update"), update.to_string()).unwrap();
             let mut projects = Projects::default();
             let project = projects.create(&folder, "Project").unwrap();
             let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
@@ -297,6 +339,17 @@ done
                 connection.current().is_some(),
                 expected == SlotStatus::Succeeded
             );
+            // Diagnostics now also observe post-account/read notifications.
+            // A later recheck must not expose metadata for a changed account.
+            let refreshed = connection.diagnose(Some(&executable)).unwrap();
+            if expected == SlotStatus::Succeeded {
+                assert_eq!(refreshed.status, DiagnosisStatus::ChatgptSession);
+            } else {
+                assert_eq!(refreshed.status, DiagnosisStatus::AccountCheckFailed);
+                assert!(refreshed.usage.is_none());
+                assert!(refreshed.runtime.unwrap().account_plan.is_none());
+                assert!(connection.provider().is_err());
+            }
         }
     }
 

@@ -19,3 +19,8 @@ export function generationAvailability(diagnosis: CodexDiagnosis | undefined) {
     ? "verified"
     : "firstGeneration";
 }
+
+export function allowsGeneration(diagnosis: CodexDiagnosis | undefined) {
+  const availability = generationAvailability(diagnosis);
+  return availability === "firstGeneration" || availability === "verified";
+}

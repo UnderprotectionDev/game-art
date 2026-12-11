@@ -24,7 +24,10 @@ import { CandidateComparison } from "../../candidates/ui/candidate-comparison";
 import type { PreparedSelection } from "../../candidates/ui/candidate-comparison";
 import { GenerationCapabilities } from "../../generation/ui/components/generation-capabilities";
 import { GenerateForm } from "../../generation/ui/forms/generate-form";
-import { generationAvailability } from "../../generation/ui/generation-availability";
+import {
+  allowsGeneration,
+  generationAvailability,
+} from "../../generation/ui/generation-availability";
 import { RetrySlotAction } from "./retry-slot";
 import { UsageLimitNotice } from "./usage-limit-notice";
 
@@ -469,8 +472,7 @@ export function JobQueue({
   renderCandidateApproval?: RenderCandidateApproval;
 }) {
   const availability = generationAvailability(diagnosis);
-  const canGenerate =
-    availability === "verified" || availability === "firstGeneration";
+  const canGenerate = allowsGeneration(diagnosis);
   const usage = useQuery(
     jobs.usageLimit.queryOptions({
       networkMode: "always",
@@ -493,9 +495,15 @@ export function JobQueue({
       className={
         view === "both"
           ? "grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]"
-          : "mx-auto max-w-[1100px] min-w-0"
+          : "mx-auto grid max-w-[1100px] min-w-0 gap-4"
       }
     >
+      <UsageLimitNotice
+        jobs={jobs}
+        projectId={projectId}
+        status={usage.data}
+        canGenerate={canGenerate}
+      />
       <Card className="min-w-0" hidden={view === "jobs"}>
         <CardHeader>
           <CardTitle>
@@ -506,12 +514,6 @@ export function JobQueue({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <UsageLimitNotice
-            jobs={jobs}
-            projectId={projectId}
-            status={usage.data}
-            canGenerate={canGenerate}
-          />
           {usage.isError && (
             <p role="alert">Could not check submission status.</p>
           )}

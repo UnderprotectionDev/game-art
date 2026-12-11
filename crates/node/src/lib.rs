@@ -19,7 +19,7 @@ impl Task for DiagnoseCodex {
 
     fn compute(&mut self) -> Result<Self::Output> {
         connection()
-            .diagnose(self.executable.as_deref())
+            .diagnose_with_jobs(self.executable.as_deref(), jobs().ok())
             .map_err(|_| Error::from_reason("Codex diagnostic runtime unavailable"))
     }
 
@@ -51,6 +51,16 @@ pub fn current_codex_diagnosis() -> Result<String> {
 }
 
 #[napi]
+pub fn codex_enabled() -> bool {
+    connection().enabled()
+}
+
+#[napi]
+pub fn set_codex_enabled(enabled: bool) -> bool {
+    connection().set_enabled(enabled)
+}
+
+#[napi]
 pub fn clear_codex_diagnosis() {
     connection().clear();
 }
@@ -69,8 +79,9 @@ impl Task for StartCodexLogin {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        connection().clear();
-        Ok(login().start(self.executable.as_deref()))
+        connection()
+            .start_login(login(), self.executable.as_deref())
+            .map_err(|error| Error::from_reason(error.to_string()))
     }
 
     fn resolve(&mut self, _env: Env, output: LoginStart) -> Result<String> {

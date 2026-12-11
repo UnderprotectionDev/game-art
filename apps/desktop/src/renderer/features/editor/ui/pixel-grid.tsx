@@ -255,7 +255,7 @@ function GridSourceEvidence({
       </p>
       {inspection.preparationInput !== undefined && (
         <p className="text-caption">
-          Background-prepared input {inspection.preparationInput.width} ×{" "}
+          Prepared input {inspection.preparationInput.width} ×{" "}
           {inspection.preparationInput.height} px
         </p>
       )}
@@ -283,12 +283,12 @@ function SourcePreview({
         label={
           inspection.preparationInput === undefined
             ? "Source view"
-            : "Background-prepared input view"
+            : "Prepared input view"
         }
         canvasLabel={
           inspection.preparationInput === undefined
             ? "Source grid overlay"
-            : "Background-prepared input grid overlay"
+            : "Prepared input grid overlay"
         }
         identity={
           inspection.preparationInput?.resultId ?? inspection.source.sourceId

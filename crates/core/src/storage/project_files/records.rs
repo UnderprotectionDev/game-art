@@ -1529,8 +1529,18 @@ fn effective_grid_source(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(GridSource, Option<Candidate>, Vec<u8>), ProjectError> {
     let (source, bytes) = grid_source_for_record(folder, record)?;
-    if let Some(background) = background_ancestor(folder, record, cancellation)? {
-        let candidate = result_metadata(&background);
+    // Re-grid the newest local pixel edit, so erased or removed pixels stay so.
+    let edited = lineage_walk(folder, record.result_id, cancellation)?
+        .into_iter()
+        .find(|current| {
+            current.local.as_ref().is_some_and(|local| {
+                BackgroundRecipe::is_operation(local) || CleanupRecipe::is_operation(local)
+            })
+        });
+    if let Some(edited) = edited {
+        validate_background_lineage(folder, &edited, cancellation)?;
+        validate_cleanup_lineage(folder, &edited, cancellation)?;
+        let candidate = result_metadata(&edited);
         let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
             .map_err(record_error)?;
         verified_candidate_decoder(&candidate, &bytes)?;

@@ -291,6 +291,7 @@ export type {
 export {
   cleanupInputSchema,
   cleanupBrushSizeSchema,
+  cleanupDraftWithinLimits,
   saveCleanupInputSchema,
   cleanupErrors,
   cleanupErrorSchema,

@@ -26,22 +26,16 @@ const brushStroke = z.strictObject({
 });
 // Legacy one-pixel requests and their saved recipes retain their original shape.
 const stroke = z.union([brushStroke, paths]);
+/** Draft size accepted by the core. Editors check it before adding a stroke so
+ * an oversized draft reports PROCESSING_LIMIT instead of a transport failure. */
+export function cleanupDraftWithinLimits(strokes: z.infer<typeof stroke>[]) {
+  const points = strokes
+    .flatMap((entry) => (Array.isArray(entry) ? entry : entry.paths))
+    .reduce((sum, path) => sum + path.length, 0);
+  return strokes.length <= 256 && points <= 4096;
+}
 export const cleanupInputSchema = importedSourceInputSchema.extend({
-  strokes: z
-    .array(stroke)
-    .max(256)
-    .refine(
-      (strokes) =>
-        strokes.reduce(
-          (sum, entry) =>
-            sum +
-            (Array.isArray(entry) ? entry : entry.paths).reduce(
-              (points, path) => points + path.length,
-              0
-            ),
-          0
-        ) <= 4096
-    ),
+  strokes: z.array(stroke).max(256).refine(cleanupDraftWithinLimits),
 });
 export const saveCleanupInputSchema = z.strictObject({
   input: cleanupInputSchema,

@@ -4,7 +4,7 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/store";
 import { useCallback, useLayoutEffect } from "react";
 
-import { connectImageCanvas } from "../canvas/grid-canvas";
+import { connectImageCanvas, editableMaxCssSize } from "../canvas/grid-canvas";
 import type {
   AttachCanvasInteraction,
   CanvasSource,
@@ -210,7 +210,8 @@ function ImageViewerCanvas({
         aria-label={`${label} viewport — ${identity}`}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Oversized images must remain keyboard-scrollable without shrinking.
         tabIndex={0}
-        className={`bg-workbench-preview border-workbench-divider rounded-card relative min-w-0 overflow-auto border ${editable ? "max-h-[480px]" : "max-h-80"}`}
+        className={`bg-workbench-preview border-workbench-divider rounded-card relative min-w-0 overflow-auto border ${editable ? "" : "max-h-80"}`}
+        style={editable ? { maxHeight: editableMaxCssSize } : undefined}
       >
         <canvas
           ref={attach}
@@ -221,7 +222,7 @@ function ImageViewerCanvas({
           data-interactive={canInteract}
           className={
             showCanvas
-              ? `block max-w-none touch-none [image-rendering:pixelated] ${editable ? "mx-auto bg-[repeating-conic-gradient(var(--color-canvas-checker-dark-alt)_0%_25%,var(--color-canvas-checker-dark)_0%_50%)] bg-[length:16px_16px]" : ""} ${canInteract ? "cursor-crosshair" : ""}`
+              ? `block max-w-none touch-none [image-rendering:pixelated] ${editable ? "transparency-checker mx-auto" : ""} ${canInteract ? "cursor-crosshair" : ""}`
               : "hidden"
           }
         />

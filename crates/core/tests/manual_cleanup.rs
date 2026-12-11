@@ -588,3 +588,103 @@ fn viewport_limited_brush_cannot_erase_hidden_pixels_and_reopens_with_exact_undo
         vec![saved]
     );
 }
+
+#[test]
+fn saved_cleanup_can_be_cleaned_again_and_pixel_grid_keeps_both_erasures() {
+    use editing::{ApplyPixelGridInput, GridFit};
+    use gameartcraft_core::generation::TargetSize;
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("flat.png");
+    RgbaImage::from_pixel(16, 16, Rgba([30, 60, 90, 255]))
+        .save(&external)
+        .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Cleanup lineage").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+
+    let clean = |projects: &Projects, result_id, x| {
+        let input = CleanupInput {
+            project_id: project.id,
+            result_id,
+            strokes: vec![vec![vec![CleanupPoint { x, y: 0 }]].into()],
+        };
+        let preview = editing::preview_cleanup(projects, input.clone()).unwrap();
+        editing::apply_cleanup(
+            projects,
+            SaveCleanupInput {
+                input,
+                expected_sha256: preview.metadata.sha256,
+            },
+        )
+        .unwrap()
+    };
+    let first = clean(&projects, source.result_id, 0);
+    let second = clean(&projects, first.result_id, 5);
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: second.result_id,
+            expected_sha256: second.sha256.clone(),
+            prepared: None,
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+
+    let inspection = editing::inspect_pixel_grid(
+        &projects,
+        assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: approved.revision.result_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(inspection.preparation_input, Some(second));
+    let grid = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: approved.revision.result_id,
+            target_size: TargetSize {
+                width: 16,
+                height: 16,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    let pixels = image::open(folder.join(&grid.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(pixels.get_pixel(0, 0)[3], 0);
+    assert_eq!(pixels.get_pixel(5, 0)[3], 0);
+    assert_eq!(pixels.get_pixel(1, 0)[3], 255);
+
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        editing::list_pixel_grid_results(
+            &projects,
+            ProjectAssetsInput {
+                project_id: project.id
+            }
+        )
+        .unwrap()
+        .len(),
+        1
+    );
+}

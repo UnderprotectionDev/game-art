@@ -108,13 +108,14 @@ function renderEditor() {
   const applyCleanup = vi
     .fn<Client["applyCleanup"]>()
     .mockResolvedValue(fixture.candidate);
+  const listCleanupResults = vi
+    .fn<Client["listCleanupResults"]>()
+    .mockResolvedValue([]);
   const editing = createTanstackQueryUtils({
     previewCleanup,
     undoCleanup,
     applyCleanup,
-    listCleanupResults: vi
-      .fn<Client["listCleanupResults"]>()
-      .mockResolvedValue([]),
+    listCleanupResults,
   });
   const user = userEvent.setup();
   const queryClient = new QueryClient();
@@ -141,6 +142,7 @@ function renderEditor() {
   return {
     user,
     previewCleanup,
+    listCleanupResults,
     queryClient,
     decodeFailures,
     drawImage: context.drawImage,
@@ -478,5 +480,67 @@ describe("Manual cleanup", () => {
     await screen.findByText("1 stroke");
     const reopenedUndo = screen.getByRole("button", { name: "Undo stroke" });
     expect(reopenedUndo.hasAttribute("disabled")).toBeFalsy();
+  });
+
+  it("refuses a gesture over the draft limit and keeps the draft usable", async () => {
+    const { user } = renderEditor();
+    await openCleanup(user);
+    await user.click(
+      await screen.findByRole("button", { name: "Eraser (1 px)" })
+    );
+    const canvas = await mockCanvas();
+    clickCanvas(canvas);
+    await screen.findByText("1 stroke");
+    // One endless drag: alternating samples add a point on every move.
+    fireEvent.pointerDown(canvas, {
+      pointerId: 7,
+      button: 0,
+      clientX: 2,
+      clientY: 2,
+    });
+    for (let move = 0; move < 4100; move += 1) {
+      fireEvent.pointerMove(canvas, {
+        pointerId: 7,
+        clientX: move % 2 === 0 ? 12 : 2,
+        clientY: 2,
+      });
+    }
+    fireEvent.pointerUp(canvas, { pointerId: 7, clientX: 2, clientY: 2 });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("The last stroke was not added");
+    expect(screen.getByText("1 stroke")).toBeTruthy();
+    await readyUndo();
+  });
+
+  it("offers further cleanup on a saved Candidate", async () => {
+    const { user, listCleanupResults } = renderEditor();
+    const saved = {
+      ...fixture.candidate,
+      resultId: "00000000-0000-4000-8000-00000000000a",
+      sha256: fixture.preview.sha256,
+    };
+    listCleanupResults.mockImplementation(
+      async ({ resultId }) =>
+        await Promise.resolve(
+          resultId === fixture.candidate.resultId ? [saved] : []
+        )
+    );
+    await openCleanup(user);
+    await user.click(
+      await screen.findByRole("button", { name: "Continue cleanup" })
+    );
+    await waitFor(() => {
+      expect(
+        listCleanupResults.mock.calls.map(([input]) => input)
+      ).toContainEqual({
+        projectId: fixture.input.projectId,
+        resultId: saved.resultId,
+      });
+    });
+    expect(
+      screen.getByRole("region", {
+        name: `Continue cleanup — ${saved.resultId}`,
+      })
+    ).toBeTruthy();
   });
 });

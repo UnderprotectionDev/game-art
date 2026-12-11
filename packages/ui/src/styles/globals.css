@@ -475,3 +475,12 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Shows through transparent pixels of a raster preview. */
+@utility transparency-checker {
+  background-image: repeating-conic-gradient(
+    var(--color-canvas-checker-dark-alt) 0% 25%,
+    var(--color-canvas-checker-dark) 0% 50%
+  );
+  background-size: 16px 16px;
+}

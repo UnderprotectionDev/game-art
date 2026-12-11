@@ -558,6 +558,9 @@ impl CleanupList {
         if token.is_cancelled() {
             return Err(CleanupError::ProjectRequired);
         }
-        result.map_err(|_| CleanupError::ArtifactUnavailable)
+        result.map_err(|error| {
+            tracing::warn!(project_id = %self.input.project_id, result_id = %self.input.result_id, ?error, "Cleanup list failed");
+            CleanupError::ArtifactUnavailable
+        })
     }
 }

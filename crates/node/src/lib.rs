@@ -1348,22 +1348,24 @@ pub struct NativeCleanupPreview {
     pub png: Option<napi::bindgen_prelude::Buffer>,
 }
 
-pub struct PreviewCleanup(CleanupInput, bool);
+pub struct PreviewCleanup {
+    input: CleanupInput,
+    undo: bool,
+}
 impl Task for PreviewCleanup {
     type Output = std::result::Result<CleanupPreview, CleanupError>;
     type JsValue = NativeCleanupPreview;
 
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
-            with_projects(|projects| editing::prepare_cleanup(projects, self.0.clone()))?.and_then(
-                |operation| {
-                    if self.1 {
+            with_projects(|projects| editing::prepare_cleanup(projects, self.input.clone()))?
+                .and_then(|operation| {
+                    if self.undo {
                         operation.undo()
                     } else {
                         operation.preview()
                     }
-                },
-            ),
+                }),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -1382,13 +1384,13 @@ impl Task for PreviewCleanup {
 pub fn preview_cleanup(input: String) -> Result<AsyncTask<PreviewCleanup>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid cleanup input"))?;
-    Ok(AsyncTask::new(PreviewCleanup(input, false)))
+    Ok(AsyncTask::new(PreviewCleanup { input, undo: false }))
 }
 #[napi]
 pub fn undo_cleanup(input: String) -> Result<AsyncTask<PreviewCleanup>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid cleanup input"))?;
-    Ok(AsyncTask::new(PreviewCleanup(input, true)))
+    Ok(AsyncTask::new(PreviewCleanup { input, undo: true }))
 }
 
 pub struct ApplyCleanup(SaveCleanupInput);

@@ -25,6 +25,9 @@ export interface CanvasSource {
   frameVersion?: number;
 }
 
+/** Fit and viewport bound, in CSS pixels, for a canvas that accepts edits. */
+export const editableMaxCssSize = 480;
+
 export interface CanvasInteraction {
   draw: (context: CanvasRenderingContext2D, frameVersion: number) => void;
   disconnect: () => void;
@@ -118,7 +121,8 @@ export function connectImageCanvas(
     | { pointer: number; x: number; y: number; phaseX: number; phaseY: number }
     | undefined;
 
-  const fitLimit = attachInteraction === undefined ? fitMaxCssWidth : 480;
+  const editable = attachInteraction !== undefined;
+  const fitLimit = editable ? editableMaxCssSize : fitMaxCssWidth;
   const draw = () => {
     frame = undefined;
     if (disposed || image === undefined) {
@@ -177,7 +181,7 @@ export function connectImageCanvas(
     cancelLoad?.();
     const next = sourceStore.get();
     const keep =
-      attachInteraction !== undefined &&
+      editable &&
       image !== undefined &&
       next.identity === source.identity &&
       next.width === source.width &&
@@ -215,7 +219,7 @@ export function connectImageCanvas(
       }
       source = next;
       image = incoming;
-      if (attachInteraction !== undefined) {
+      if (editable) {
         // Paint the exact new frame before it becomes available for Apply.
         if (frame !== undefined) {
           cancelAnimationFrame(frame);

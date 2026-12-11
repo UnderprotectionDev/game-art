@@ -244,7 +244,7 @@ function matchesAdjustment(
 function sourceLabel(preview: GridPreview) {
   return preview.preparationInput === undefined
     ? "Original Source"
-    : "Background-prepared input";
+    : "Prepared input";
 }
 function comparisonInput(preview: GridPreview) {
   return {

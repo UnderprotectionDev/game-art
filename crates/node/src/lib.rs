@@ -1113,3 +1113,115 @@ pub fn apply_alpha_threshold(input: String) -> Result<AsyncTask<ApplyAlphaThresh
         .map_err(|_| Error::from_reason("Invalid alpha threshold input"))?;
     Ok(AsyncTask::new(ApplyAlphaThreshold(input)))
 }
+
+use gameartcraft_core::editing::{
+    ColorVariantError, ColorVariantInput, ColorVariantPreview, SaveColorVariantInput,
+};
+
+#[napi(object)]
+pub struct NativeColorVariantPreview {
+    pub metadata: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+    pub matches_png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PreviewColorVariant(ColorVariantInput);
+impl Task for PreviewColorVariant {
+    type Output = std::result::Result<ColorVariantPreview, ColorVariantError>;
+    type JsValue = NativeColorVariantPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_color_variant(projects, self.0.clone()))?
+                .and_then(editing::ColorVariantOperation::preview),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (metadata, png, matches_png) = match output {
+            Ok(preview) => (
+                Ok(preview.metadata),
+                Some(preview.png.into()),
+                Some(preview.matches_png.into()),
+            ),
+            Err(error) => (Err(error), None, None),
+        };
+        Ok(NativeColorVariantPreview {
+            metadata: serde_json::to_string(&metadata)
+                .map_err(|_| Error::from_reason("Color variant preview encoding failed"))?,
+            png,
+            matches_png,
+        })
+    }
+}
+#[napi]
+pub fn preview_color_variant(input: String) -> Result<AsyncTask<PreviewColorVariant>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid color variant input"))?;
+    Ok(AsyncTask::new(PreviewColorVariant(input)))
+}
+
+pub struct ApplyColorVariant(SaveColorVariantInput);
+impl Task for ApplyColorVariant {
+    type Output = std::result::Result<gameartcraft_core::assets::Candidate, ColorVariantError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(with_projects(|projects| {
+            editing::prepare_color_variant(projects, self.0.input.clone())
+        })?
+        .and_then(|op| op.run(&self.0.expected_sha256)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Color variant result encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_color_variant(input: String) -> Result<AsyncTask<ApplyColorVariant>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid color variant apply input"))?;
+    Ok(AsyncTask::new(ApplyColorVariant(input)))
+}
+
+pub struct ListColorVariants(ImportedSourceInput);
+impl Task for ListColorVariants {
+    type Output = std::result::Result<Vec<gameartcraft_core::assets::Candidate>, ColorVariantError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_color_variant_read(projects, self.0))?
+                .and_then(editing::ColorVariantRead::list),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Color variant list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_color_variants(input: String) -> Result<AsyncTask<ListColorVariants>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid color variant list input"))?;
+    Ok(AsyncTask::new(ListColorVariants(input)))
+}
+
+pub struct SavedColorVariantPreview(ImportedSourceInput);
+impl Task for SavedColorVariantPreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_color_variant_read(projects, self.0))?
+                .and_then(editing::ColorVariantRead::preview)
+                .ok(),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn color_variant_preview(input: String) -> Result<AsyncTask<SavedColorVariantPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid saved color variant input"))?;
+    Ok(AsyncTask::new(SavedColorVariantPreview(input)))
+}

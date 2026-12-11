@@ -12,6 +12,7 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import { PngImport } from "../../candidates/ui/png-import";
 import { RevisionCorrections } from "../../candidates/ui/revision-corrections";
 import { BackgroundRemoval } from "../../editor/ui/background";
+import { ColorVariant } from "../../editor/ui/color-variant";
 import { PaletteLock } from "../../editor/ui/palette-lock";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
 import { ExportInspection } from "../../exports/ui/export-inspection";
@@ -148,6 +149,13 @@ export function LibraryWorkspace({
               />
             </TabsContent>
             <TabsContent value="palette">
+              <ColorVariant
+                editing={orpc.editing}
+                projectId={project.id}
+                candidate={candidate}
+                renderApproval={renderSavedApproval}
+                approvedCandidateIds={approvedCandidateIds}
+              />
               <PaletteLock
                 editing={orpc.editing}
                 styles={orpc.styles}

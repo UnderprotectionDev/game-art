@@ -1,0 +1,455 @@
+//! Deterministic local color changes of the selected result, never its Source.
+use crate::{
+    assets::{Candidate, ImportedSourceInput},
+    projects::{OwnedProject, Projects},
+    storage::project_files,
+};
+use image::{DynamicImage, Rgba, RgbaImage};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeMap, sync::Arc};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ColorMapping {
+    pub source: [u8; 3],
+    pub target: [u8; 3],
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ColorMask {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl ColorMask {
+    fn valid(self, width: u32, height: u32) -> bool {
+        self.width > 0
+            && self.height > 0
+            && self
+                .x
+                .checked_add(self.width)
+                .is_some_and(|end| end <= width)
+            && self
+                .y
+                .checked_add(self.height)
+                .is_some_and(|end| end <= height)
+    }
+    fn contains(self, x: u32, y: u32) -> bool {
+        x >= self.x && y >= self.y && x - self.x < self.width && y - self.y < self.height
+    }
+    fn identity(self, width: u32, height: u32) -> (Uuid, String) {
+        // Canonical rectangular mask descriptor: domain followed by big-endian
+        // input dimensions and rectangle coordinates. No external file pointer.
+        let mut bytes = b"color-mask-v1\0".to_vec();
+        for value in [width, height, self.x, self.y, self.width, self.height] {
+            bytes.extend(value.to_be_bytes());
+        }
+        let digest = Sha256::digest(&bytes);
+        let mut id = [0; 16];
+        id.copy_from_slice(&digest[..16]);
+        id[6] = (id[6] & 0x0f) | 0x80;
+        id[8] = (id[8] & 0x3f) | 0x80;
+        (Uuid::from_bytes(id), project_files::png_hash(&bytes))
+    }
+}
+
+fn parse_seed(seed: &str) -> Option<u64> {
+    seed.parse::<u64>().ok().filter(|n| n.to_string() == seed)
+}
+
+fn deserialize_seed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let seed = String::deserialize(d)?;
+    parse_seed(&seed)
+        .map(|_| seed)
+        .ok_or_else(|| serde::de::Error::custom("Expected canonical decimal uint64"))
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MaterialVariation {
+    pub material_id: String,
+    #[serde(deserialize_with = "deserialize_seed")]
+    pub seed: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ColorVariantInput {
+    pub project_id: Uuid,
+    pub result_id: Uuid,
+    pub mappings: Vec<ColorMapping>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub mask: Option<ColorMask>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub material: Option<MaterialVariation>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SaveColorVariantInput {
+    pub input: ColorVariantInput,
+    pub expected_sha256: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ColorVariantPreviewMetadata {
+    pub width: u32,
+    pub height: u32,
+    pub sha256: String,
+    pub matched_pixels: u32,
+}
+
+pub struct ColorVariantPreview {
+    pub metadata: ColorVariantPreviewMetadata,
+    pub png: Vec<u8>,
+    pub matches_png: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ColorVariantError {
+    #[error("Open the project first")]
+    ProjectRequired,
+    #[error("The saved input is unavailable")]
+    ArtifactUnavailable,
+    #[error("Choose unique source colors, valid mask coordinates and a valid material seed")]
+    InvalidSelection,
+    #[error("The image exceeds the local processing budget")]
+    ProcessingLimit,
+    #[error("The preview changed; review it again")]
+    StalePreview,
+    #[error("Could not save the color variant")]
+    WriteFailed,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ColorVariantRecipe {
+    pub(crate) input_result_id: Uuid,
+    pub(crate) input_sha256: String,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    mappings: Vec<ColorMapping>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    mask: Option<ColorMask>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    material_id: Option<String>,
+}
+
+impl ColorVariantRecipe {
+    const OPERATION: &str = "colorVariant";
+    const VERSION: &str = "1";
+
+    pub(crate) fn is_operation(record: &project_files::LocalGeneration) -> bool {
+        record.operation == Self::OPERATION
+    }
+    fn valid(&self, seed: Option<&str>) -> bool {
+        !self.input_result_id.is_nil()
+            && self.input_sha256.len() == 64
+            && self
+                .input_sha256
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            && (1..=256).contains(&self.mappings.len())
+            && self
+                .mappings
+                .windows(2)
+                .all(|pair| pair[0].source < pair[1].source)
+            && self
+                .mask
+                .is_none_or(|mask| mask.valid(self.width, self.height))
+            && self.width > 0
+            && self.height > 0
+            && match (&self.material_id, seed) {
+                (None, None) => true,
+                (Some(id), Some(seed)) => {
+                    !id.is_empty()
+                        && id.len() <= 128
+                        && id
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                        && parse_seed(seed).is_some()
+                }
+                _ => false,
+            }
+    }
+    pub(crate) fn from_record(record: &project_files::LocalGeneration) -> Option<Self> {
+        if !Self::is_operation(record) || record.algorithm_version != Self::VERSION {
+            return None;
+        }
+        let recipe: Self = serde_json::from_value(serde_json::json!(record.parameters)).ok()?;
+        let (id, hash) = recipe.selection_identity();
+        (recipe.valid(record.local_seed.as_deref())
+            && record.selection_id == id
+            && record.selection_sha256 == hash)
+            .then_some(recipe)
+    }
+    fn selection_identity(&self) -> (Option<Uuid>, Option<String>) {
+        self.mask.map_or((None, None), |mask| {
+            let (id, sha) = mask.identity(self.width, self.height);
+            (Some(id), Some(sha))
+        })
+    }
+    fn to_record(&self, seed: Option<String>) -> project_files::LocalGeneration {
+        let (selection_id, selection_sha256) = self.selection_identity();
+        project_files::LocalGeneration {
+            operation: Self::OPERATION.into(),
+            algorithm_version: Self::VERSION.into(),
+            selection_id,
+            selection_sha256,
+            local_seed: seed,
+            parameters: serde_json::from_value(serde_json::json!(self))
+                .expect("serializable color variant recipe"),
+        }
+    }
+    fn palette(&self, seed: Option<&str>) -> BTreeMap<[u8; 3], [u8; 3]> {
+        // Version 1 material transform: stable rotation of targets ordered by
+        // source RGB. Hash the version, material identity and canonical u64
+        // bytes. Neither mapping-list order nor pixel traversal affects it.
+        let offset = seed.zip(self.material_id.as_ref()).map_or(0, |(seed, id)| {
+            let mut hash = Sha256::new();
+            hash.update(b"color-variant-v1\0");
+            hash.update(parse_seed(seed).expect("validated seed").to_be_bytes());
+            hash.update(id.as_bytes());
+            let digest = hash.finalize();
+            (u64::from_be_bytes(digest[..8].try_into().expect("eight bytes"))
+                % self.mappings.len() as u64) as usize
+        });
+        self.mappings
+            .iter()
+            .enumerate()
+            .map(|(i, mapping)| {
+                (
+                    mapping.source,
+                    self.mappings[(i + offset) % self.mappings.len()].target,
+                )
+            })
+            .collect()
+    }
+}
+
+fn ensure_open(token: &CancellationToken) -> Result<(), ColorVariantError> {
+    if token.is_cancelled() {
+        Err(ColorVariantError::ProjectRequired)
+    } else {
+        Ok(())
+    }
+}
+
+pub struct ColorVariantOperation {
+    project: Arc<OwnedProject>,
+    input: ColorVariantInput,
+}
+
+pub fn prepare_color_variant(
+    projects: &Projects,
+    input: ColorVariantInput,
+) -> Result<ColorVariantOperation, ColorVariantError> {
+    let project = projects
+        .lease()
+        .filter(|p| p.project.id == input.project_id)
+        .ok_or(ColorVariantError::ProjectRequired)?;
+    Ok(ColorVariantOperation { project, input })
+}
+
+pub fn preview_color_variant(
+    projects: &Projects,
+    input: ColorVariantInput,
+) -> Result<ColorVariantPreview, ColorVariantError> {
+    prepare_color_variant(projects, input)?.preview()
+}
+
+pub fn apply_color_variant(
+    projects: &Projects,
+    input: ColorVariantInput,
+    expected_sha256: &str,
+) -> Result<Candidate, ColorVariantError> {
+    prepare_color_variant(projects, input)?.run(expected_sha256)
+}
+
+impl ColorVariantOperation {
+    fn calculate(
+        &self,
+        matches: bool,
+    ) -> Result<(Candidate, ColorVariantRecipe, ColorVariantPreview), ColorVariantError> {
+        let token = &self.project.cancellation;
+        ensure_open(token)?;
+        let (candidate, image) = project_files::color_variant_input(
+            &self.project.project.folder,
+            self.input.result_id,
+            token,
+        )
+        .map_err(|_| ColorVariantError::ArtifactUnavailable)?;
+        let (width, height) = (image.width(), image.height());
+        let mut mappings = self.input.mappings.clone();
+        mappings.sort_unstable_by_key(|mapping| mapping.source);
+        let recipe = ColorVariantRecipe {
+            input_result_id: self.input.result_id,
+            input_sha256: candidate.sha256.clone(),
+            width,
+            height,
+            mappings,
+            mask: self.input.mask,
+            material_id: self.input.material.as_ref().map(|m| m.material_id.clone()),
+        };
+        let seed = self.input.material.as_ref().map(|m| m.seed.as_str());
+        if !recipe.valid(seed) {
+            return Err(ColorVariantError::InvalidSelection);
+        }
+        let sixteen = image.color().bytes_per_pixel() > image.color().channel_count();
+        let pixels = u64::from(width) * u64::from(height);
+        if pixels * if sixteen { 8 } else { 4 } > project_files::MAX_PNG_OUTPUT_BYTES {
+            return Err(ColorVariantError::ProcessingLimit);
+        }
+        let mut overlay = matches.then(|| image.to_rgba8());
+        let palette = recipe.palette(seed);
+        let mut matched_pixels = 0;
+        // All matching, visible colors are changed (or highlighted), alpha
+        // and every other RGBA sample remain unmodified, even at 16 bits.
+        let mut transform = |x, y, rgb: [u8; 3]| {
+            let target = palette
+                .get(&rgb)
+                .filter(|_| recipe.mask.is_none_or(|m| m.contains(x, y)))?;
+            matched_pixels += 1;
+            if let Some(overlay) = &mut overlay {
+                overlay.put_pixel(x, y, Rgba([255, 0, 255, 255]));
+            }
+            Some(*target)
+        };
+        let output = if sixteen {
+            let mut rgba = image.into_rgba16();
+            for (x, y, pixel) in rgba.enumerate_pixels_mut() {
+                if x % 1024 == 0 {
+                    ensure_open(token)?;
+                }
+                if pixel[3] != 0
+                    && pixel.0[..3].iter().all(|v| v % 257 == 0)
+                    && let Some(target) = transform(x, y, [0, 1, 2].map(|i| (pixel[i] / 257) as u8))
+                {
+                    pixel.0[..3].copy_from_slice(&target.map(|v| u16::from(v) * 257));
+                }
+            }
+            DynamicImage::ImageRgba16(rgba)
+        } else {
+            let mut rgba = image.into_rgba8();
+            for (x, y, pixel) in rgba.enumerate_pixels_mut() {
+                if x % 1024 == 0 {
+                    ensure_open(token)?;
+                }
+                if pixel[3] != 0
+                    && let Some(target) = transform(x, y, [pixel[0], pixel[1], pixel[2]])
+                {
+                    pixel.0[..3].copy_from_slice(&target);
+                }
+            }
+            DynamicImage::ImageRgba8(rgba)
+        };
+        let encode = |image: DynamicImage| {
+            let png =
+                super::encode_verified_png(&image).map_err(|_| ColorVariantError::WriteFailed)?;
+            if png.len() as u64 > project_files::MAX_PNG_BYTES {
+                return Err(ColorVariantError::ProcessingLimit);
+            }
+            Ok(png)
+        };
+        let png = encode(output)?;
+        let matches_png = overlay
+            .map(|image: RgbaImage| encode(DynamicImage::ImageRgba8(image)))
+            .transpose()?
+            .unwrap_or_default();
+        ensure_open(token)?;
+        Ok((
+            candidate,
+            recipe,
+            ColorVariantPreview {
+                metadata: ColorVariantPreviewMetadata {
+                    width,
+                    height,
+                    sha256: project_files::png_hash(&png),
+                    matched_pixels,
+                },
+                png,
+                matches_png,
+            },
+        ))
+    }
+
+    pub fn preview(self) -> Result<ColorVariantPreview, ColorVariantError> {
+        self.calculate(true).map(|(_, _, preview)| preview).inspect_err(|error|
+            tracing::warn!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, ?error, "Color variant preview failed"))
+    }
+
+    pub fn run(self, expected_sha256: &str) -> Result<Candidate, ColorVariantError> {
+        let result = (|| {
+            let (input, recipe, preview) = self.calculate(false)?;
+            if preview.metadata.sha256 != expected_sha256 {
+                return Err(ColorVariantError::StalePreview);
+            }
+            ensure_open(&self.project.cancellation)?;
+            let local = recipe.to_record(self.input.material.as_ref().map(|m| m.seed.clone()));
+            project_files::publish_color_variant(
+                &self.project.project.folder,
+                &input,
+                &preview.png,
+                local,
+                &self.project.cancellation,
+            )
+            .map_err(|_| ColorVariantError::WriteFailed)
+        })();
+        match &result {
+            Ok(saved) => {
+                tracing::info!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, result_id = %saved.result_id, "Color variant saved")
+            }
+            Err(error) => {
+                tracing::warn!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, ?error, "Color variant save failed")
+            }
+        }
+        result
+    }
+}
+
+pub struct ColorVariantRead {
+    project: Arc<OwnedProject>,
+    input: ImportedSourceInput,
+}
+
+pub fn prepare_color_variant_read(
+    projects: &Projects,
+    input: ImportedSourceInput,
+) -> Result<ColorVariantRead, ColorVariantError> {
+    Ok(ColorVariantRead {
+        project: projects
+            .lease()
+            .filter(|p| p.project.id == input.project_id)
+            .ok_or(ColorVariantError::ProjectRequired)?,
+        input,
+    })
+}
+
+impl ColorVariantRead {
+    pub fn list(self) -> Result<Vec<Candidate>, ColorVariantError> {
+        ensure_open(&self.project.cancellation)?;
+        project_files::list_color_variants(
+            &self.project.project.folder,
+            self.input.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| ColorVariantError::ArtifactUnavailable)
+    }
+    pub fn preview(self) -> Result<Vec<u8>, ColorVariantError> {
+        ensure_open(&self.project.cancellation)?;
+        project_files::color_variant_saved_png(
+            &self.project.project.folder,
+            self.input.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| ColorVariantError::ArtifactUnavailable)
+    }
+}

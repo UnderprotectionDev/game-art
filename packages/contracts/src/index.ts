@@ -8,6 +8,7 @@ import {
 import { approvalContract } from "./assets/approval";
 import { assetsContract } from "./assets/import-png";
 import { backgroundContract } from "./editing/background";
+import { colorVariantContract } from "./editing/color-variant";
 import { integerScaleContract } from "./editing/integer-scale";
 import { editingContract } from "./editing/palette-lock";
 import { pixelGridContract } from "./editing/pixel-grid";
@@ -187,6 +188,7 @@ export const contract = {
     ...pixelGridContract,
     ...integerScaleContract,
     ...backgroundContract,
+    ...colorVariantContract,
   },
   jobs: jobsContract,
   codex: {
@@ -244,3 +246,21 @@ export type {
   BackgroundListResult,
   BackgroundResult,
 } from "./editing/background";
+
+export {
+  colorVariantInputSchema,
+  saveColorVariantInputSchema,
+  colorVariantErrors,
+  colorVariantErrorSchema,
+  colorVariantPreviewMetadataResultSchema,
+  colorVariantPreviewResultSchema,
+  colorVariantResultSchema,
+  colorVariantListResultSchema,
+} from "./editing/color-variant";
+export type {
+  ColorVariantInput,
+  SaveColorVariantInput,
+  ColorVariantPreviewResult,
+  ColorVariantResult,
+  ColorVariantListResult,
+} from "./editing/color-variant";

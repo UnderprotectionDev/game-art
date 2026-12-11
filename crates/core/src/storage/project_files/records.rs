@@ -5,9 +5,10 @@ use crate::{
         ResultMetadata, RevisionContent, correction_parent_matches,
     },
     editing::{
-        AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe, GridPreview,
-        GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
-        PaletteLockRecipe, PaletteLockResult, PixelGridRecipe, PixelGridResult,
+        AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
+        ColorVariantRecipe, GridPreview, GridSource, IntegerScaleRecipe, IntegerScaleResult,
+        PALETTE_LOCK_VERSION, PaletteLockRecipe, PaletteLockResult, PixelGridRecipe,
+        PixelGridResult,
         threshold_lineage::{
             LineageStep, PreparationLineage, grid_recipe_with_version, threshold_ancestor,
             threshold_input_eligible,
@@ -397,6 +398,19 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
                 && record.has_alpha
         })
     });
+    let color_variant_valid = record.local.as_ref().is_none_or(|local| {
+        if !ColorVariantRecipe::is_operation(local) {
+            return true;
+        }
+        ColorVariantRecipe::from_record(local).is_some_and(|recipe| {
+            record.lineage == [recipe.input_result_id]
+                && recipe.input_result_id != record.result_id
+                && record.asset_id.is_none()
+                && record.source_path != record.image_path
+                && (record.width, record.height) == (recipe.width, recipe.height)
+                && record.has_alpha
+        })
+    });
     // A revision publication remains identifiable by its directory even
     // if approval fields have been damaged. Legacy valid records remain
     // readable from their original paths.
@@ -421,6 +435,7 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
         || !valid_kind
         || !grid_valid
         || !palette_lock_valid
+        || !color_variant_valid
         || record.result_id.is_nil()
         || record.source_id.is_nil()
         || record.asset_id.is_some() != record.revision_id.is_some()
@@ -484,6 +499,7 @@ fn read_record_cancellable(
     validate_palette_lock_lineage(folder, &record)?;
     validate_grid_lineage(folder, &record, cancellation)?;
     validate_scale_lineage(folder, &record, cancellation)?;
+    validate_color_variant_lineage(folder, &record, cancellation)?;
     validate_approval_lineage(folder, &record)?;
     if let Some(parent) = &record.correction_parent {
         if record.asset_id != Some(parent.asset_id)
@@ -2950,4 +2966,146 @@ fn validate_approval_lineage(folder: &Path, record: &GenerationRecord) -> Result
         return Err(ProjectError::RecordInvalid);
     }
     Ok(())
+}
+
+/// Color variants consume the selected, approved Revision or an eligible
+/// imported/prepared Candidate. The immutable Original Source is not sampled.
+fn color_variant_eligible(record: &GenerationRecord) -> bool {
+    approved_revision(record).is_some()
+        || matches!(record.kind, RecordKind::Import)
+        || record.local.as_ref().is_some_and(|local| {
+            PixelGridRecipe::is_operation(local) || IntegerScaleRecipe::is_operation(local)
+        })
+}
+
+pub(crate) fn color_variant_input(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(Candidate, DynamicImage), ProjectError> {
+    let record = record_by_id(folder, id)?;
+    if !color_variant_eligible(&record) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let image = background_input_image(folder, id, cancellation)?;
+    Ok((result_metadata(&record), image))
+}
+
+pub(crate) fn publish_color_variant(
+    folder: &Path,
+    input: &Candidate,
+    bytes: &[u8],
+    local: LocalGeneration,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Candidate, ProjectError> {
+    let parent = record_by_id(folder, input.result_id)?;
+    let recipe = ColorVariantRecipe::from_record(&local).ok_or(ProjectError::RecordInvalid)?;
+    if !color_variant_eligible(&parent)
+        || result_metadata(&parent) != *input
+        || recipe.input_result_id != input.result_id
+        || recipe.input_sha256 != input.sha256
+        || (recipe.width, recipe.height) != (input.width, input.height)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    // Validate the same parent bytes and preserved original before publishing.
+    let path = project_file(folder, &input.record_path)?;
+    read_record_cancellable(folder, &path, cancellation)?;
+    let (source, _) = grid_source_for_record(folder, &parent)?;
+    if cancellation.is_cancelled() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    publish_derived_result(
+        folder,
+        &source,
+        input.result_id,
+        bytes,
+        local,
+        parent.target_size,
+    )
+}
+
+fn validate_color_variant_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| ColorVariantRecipe::is_operation(local))
+    else {
+        return Ok(());
+    };
+    let recipe = ColorVariantRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let parent = lineage.get(1).ok_or(ProjectError::RecordInvalid)?;
+    if !color_variant_eligible(parent)
+        || parent.result_id != recipe.input_result_id
+        || parent.sha256 != recipe.input_sha256
+        || parent.target_size != record.target_size
+        || (parent.width, parent.height) != (record.width, record.height)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    read_png(
+        folder,
+        &parent.image_path,
+        &parent.sha256,
+        Some((parent.width, parent.height, parent.has_alpha)),
+        None,
+        cancellation,
+    )
+}
+
+pub(crate) fn list_color_variants(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<Candidate>, ProjectError> {
+    let mut results = Vec::new();
+    for (path, kind) in record_entries(folder)? {
+        if cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        if !kind.is_file() {
+            continue;
+        }
+        let Ok(record) = read_record_metadata(folder, &path) else {
+            continue;
+        };
+        let Some(recipe) = record
+            .local
+            .as_ref()
+            .and_then(ColorVariantRecipe::from_record)
+        else {
+            continue;
+        };
+        if recipe.input_result_id != id {
+            continue;
+        }
+        let record = read_record_cancellable(folder, &path, cancellation)?;
+        results.push((record.created_at, path, result_metadata(&record)));
+    }
+    Ok(newest_first(results))
+}
+
+pub(crate) fn color_variant_saved_png(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<u8>, ProjectError> {
+    let record = local_record_by_id(folder, id, ColorVariantRecipe::is_operation)?;
+    read_record_cancellable(
+        folder,
+        &project_file(folder, &record.image_path.with_extension("generation.json"))?,
+        cancellation,
+    )?;
+    // Use the recorded original bytes, not a replay of the recipe.
+    let bytes = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    if png_hash(&bytes) != record.sha256 {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(bytes)
 }

@@ -1,4 +1,9 @@
 import type {
+  ColorVariantInput,
+  SaveColorVariantInput,
+  ColorVariantPreviewResult,
+  ColorVariantResult,
+  ColorVariantListResult,
   ApplyBackgroundInput,
   AlphaThresholdInput,
   AlphaThresholdPreviewResult,
@@ -101,6 +106,16 @@ export function createRouter(
     listPalettes: (input: ListPalettesInput) => Promise<ListPalettesResult>;
   },
   editing: {
+    previewColorVariant: (
+      input: ColorVariantInput
+    ) => Promise<ColorVariantPreviewResult>;
+    applyColorVariant: (
+      input: SaveColorVariantInput
+    ) => Promise<ColorVariantResult>;
+    listColorVariants: (
+      input: ImportedSourceInput
+    ) => Promise<ColorVariantListResult>;
+    colorVariantPreview: (input: ImportedSourceInput) => Promise<string | null>;
     inspectBackground: (
       input: ImportedSourceInput
     ) => Promise<BackgroundInspectionResult>;
@@ -295,6 +310,42 @@ export function createRouter(
             throw errors.ARTIFACT_UNAVAILABLE();
           }
           return preview;
+        }
+      ),
+      previewColorVariant: os.editing.previewColorVariant.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewColorVariant(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyColorVariant: os.editing.applyColorVariant.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyColorVariant(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listColorVariants: os.editing.listColorVariants.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listColorVariants(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      colorVariantPreview: os.editing.colorVariantPreview.handler(
+        async ({ input, errors }) => {
+          const result = await editing.colorVariantPreview(input);
+          if (result === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return result;
         }
       ),
       applyPaletteLock: os.editing.applyPaletteLock.handler(

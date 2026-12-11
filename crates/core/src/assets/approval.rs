@@ -74,6 +74,49 @@ pub enum ApprovalError {
     WriteFailed,
 }
 
+/// Operation and approval facts from a verified result lineage, newest first.
+pub(crate) enum LocalOperation {
+    Grid,
+    Background,
+    Scale,
+    Other,
+}
+
+pub(crate) struct LocalInputStep {
+    pub(crate) operation: LocalOperation,
+    pub(crate) revision: Option<RevisionReference>,
+}
+
+pub(crate) struct LocalInput(pub(crate) Vec<LocalInputStep>);
+
+impl LocalInput {
+    /// A background or grid correction belongs to the Revision it consumed.
+    /// Grid can inherit that parent through background preparation; integer
+    /// scaling retains the parent of its verified grid input.
+    pub(crate) fn correction_parent(self) -> Option<RevisionReference> {
+        for (result, input) in self.0.iter().zip(self.0.iter().skip(1)) {
+            match result.operation {
+                LocalOperation::Scale => continue,
+                LocalOperation::Background => {
+                    if let Some(revision) = &input.revision {
+                        return Some(revision.clone());
+                    }
+                }
+                LocalOperation::Grid => {
+                    if let Some(revision) = &input.revision {
+                        return Some(revision.clone());
+                    }
+                    if !matches!(input.operation, LocalOperation::Background) {
+                        return None;
+                    }
+                }
+                LocalOperation::Other => return None,
+            }
+        }
+        None
+    }
+}
+
 /// A correction may supersede only the Revision its local result was derived
 /// from, or the Revision its Candidate was generated with.
 pub(crate) fn correction_parent_matches(
@@ -198,8 +241,9 @@ impl ApprovalOperation {
         }
         let parent = self.input.correction_parent;
         let local_parent = selected
-            .local_correction_parent(folder)
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+            .local_input(folder, &self.project.cancellation)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
+            .correction_parent();
         // Without a parent the result becomes a separate Asset, such as a
         // color variant made from an approved Revision.
         if parent.as_ref().is_some_and(|parent| {

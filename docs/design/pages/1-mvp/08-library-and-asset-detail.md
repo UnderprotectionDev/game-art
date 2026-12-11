@@ -14,11 +14,18 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Viewer](06-i
 
 **Artboard’lar**
 
-- [ ] `08.1 · Library · Approved gallery · 1440`
-- [ ] `08.1 · Library · Pending candidates · 1440`
-- [ ] `08.1 · Library · Search tags filtered · 1440`
-- [ ] `08.1 · Library · Empty and no results · 1440`
-- [ ] `08.1 · Library · Rebuilding catalog offline · 1440`
+- [x] `08.1 · Library · Approved gallery · 1440`
+- [x] `08.1 · Library · Pending candidates · 1440`
+- [x] `08.1 · Library · Search tags filtered · 1440`
+- [x] `08.1 · Library · List and Asset inspector · 1440`
+- [x] `08.1 · Library · Narrow list and keyboard focus · 1100`
+- [x] `08.1 · Library · Empty project · 1440`
+- [x] `08.1 · Library · No search results · 1440`
+- [x] `08.1 · Library · Loading saved catalog · 1440`
+- [x] `08.1 · Library · Rebuilding catalog offline · 1440`
+- [x] `08.1 · Library · Missing media in gallery · 1440`
+
+**Paper yerleşimi:** 00 Library shell ve 320 px Asset inspector korunur; All assets / Candidates ayrı Library görünümleridir. Candidate inspector da aynı kimlik başlığı, preview, detay satırları ve footer iskeletini kullanır; Revision/Export yerine Candidate kimliği, Source ve onay eylemleri görünür. Shelves ve List aynı katalog görünümünün sunumlarıdır. 1440 px List görünümünde seçili Asset inspector ile birlikte; 1100 px List varyantında inspector kapalı çizilir. Seçili satırda görünür klavye odağı, ↑/↓ gezinme ve Enter ile detay erişimi korunur. Detaydan dönüşte filtre ve seçim korunur. Shell aramasında 00 ile aynı ⌘K kısayolu görünür; aktif iş yoksa Jobs sayacı gizlenir ve gerçek bağlantı durumu gösterilir. Katalog yüklenirken ve yeniden kurulurken henüz kullanılamayan kontroller disabled durumundadır. Shelves/List varsayılan Fit önizlemesini gösterir; 2×/3× gerçek ölçek seçenekleri ayrı seçilir. Inspector'daki 1:1 inset ana görselin üzerine binmez; iki sunum ayrı alanlarda tutulur.
 
 ### İçerik ve eylemler
 
@@ -38,10 +45,21 @@ Mevcut yerel düzenleme yüzeyinde Library üst alanında Import PNG ve gerçek 
 
 **Artboard’lar**
 
-- [ ] `08.2 · Asset · Knight active R2 · 1440`
-- [ ] `08.2 · Asset · Previous R1 · 1440`
-- [ ] `08.2 · Candidate · Imported unapproved · 1440`
-- [ ] `08.2 · Asset · Edit tags · 1440`
+- [x] `08.2 · Asset · Knight active R2 · 1440`
+- [x] `08.2 · Asset · Previous R1 · 1440`
+- [x] `08.2 · Asset · Compare last exported · 1440`
+- [x] `08.2 · Candidate · Imported unapproved · 1440`
+- [x] `08.2 · Asset · HD Forest guardian · 1440`
+- [x] `08.2 · Asset · Edit tags · 1440`
+- [x] `08.2 · Asset · Tag save failed · 1440`
+- [x] `08.2 · Asset · Missing media · 1440`
+- [x] `08.2 · Asset · Offline AI action unavailable · 1440`
+
+**Paper yerleşimi:** 06.1 viewer ve kimlik satırı, Preview / Record seçimi, Revision dock ve True size kartı kullanılır. Last exported karşılaştırması E-01'e bağlı R1 ile R2'yi aynı zoom'da gösterir; 32×32 ve 64×64 farklı gerçek ölçüler olduğundan doğrudan değişen piksel sayısı gösterilmez. Karşılaştırma kartlarının başlıkları ve ölçü etiketleri görsel boyutundan bağımsız aynı üst/alt hizayı korur. Export eylemi görüntülenen onaylı Revision'a bağlıdır; ortak örnekte E-01, R1 ve game/art/knight.png yoluna işaret eder. Tag popover'da Enter ekler, Save kaydeder, Escape/Cancel kapatır; kayıt hatası taslağı korur.
+
+Candidate, Revision ve Record inspector'ları aynı 336 px kart ailesini, başlık bandını, 14 px yatay iç boşluğu, bölüm ayraçlarını ve label/değer satırlarını kullanır. 08.2'de inspector kartları 12 px aralıklı tek dikey akıştadır; kartların bağımsız sabit Y konumları yoktur. True size karşılaştırmasında önizleme kuyularının üst/alt hizası ve etiket baseline'ı aynıdır; görseller kendi gerçek ölçü ve zoom değerlerini korur. Onaysız Candidate'da Revision ve Export bölümleri yerine Source ve Approval bilgisi bulunur; True size aynı viewer kartının 1×/2× sunumudur. Recovery kartı da aynı başlık ve eylem düzenini korur. Target ve Actual ayrı gösterilir; medya açılamadığında kayıtlı ölçü Saved actual olarak tanımlanır, doğrulanmış yeni bir ölçüm gibi sunulmaz. Eksik thumbnail durumunda görsel yerine recovery işareti kullanılır; zoom, karşılaştırma ve görüntüye bağlı eylemler devre dışı, kayıt ve mevcut diğer Revision erişimi açık kalır.
+
+HD aynı viewer ve Revision inspector'ını kullanır. A-06/R1 kaynak, hedef ve gerçek ölçüsü 1536×1024 olan örnekte 50% önizleme ve 1:1 center crop ayrıdır; pixel-art grid, Palette Lock ve değişen piksel lensi varsayılan olarak gösterilmez.
 
 ### İçerik ve eylemler
 
@@ -59,10 +77,16 @@ Candidate detail: Candidate ID, Source, varsa amaç/parent, hazırlanan preview;
 
 **Artboard’lar**
 
-- [ ] `08.3 · Record · AI generated asset and reference · 1440`
-- [ ] `08.3 · Record · Candidate verified turn incomplete · 1440`
-- [ ] `08.3 · Record · Local import or variant · 1440`
-- [ ] `08.3 · Record · Unknown settings or invalid record · 1440`
+- [x] `08.3 · Record · AI generated asset and reference · 1440`
+- [x] `08.3 · Record · Candidate verified turn incomplete · 1440`
+- [x] `08.3 · Record · Local import · 1440`
+- [x] `08.3 · Record · Local color variant · 1440`
+- [x] `08.3 · Record · Unknown settings · 1440`
+- [x] `08.3 · Record · Invalid record · 1440`
+
+**Paper yerleşimi:** Aynı detayın Record sekmesi; tıklanabilir adım kartları, Asked / Sent / Verified tablosu, kimlik/dosya satırı, Related bağlantıları ve teknik kanıt inspector'ı. Yerel import ve renk varyantında AI alanları yoktur. Renk varyantı SRC-031 → A-03/R1 → C-108 → A-04/R1 zincirini, üç açık renk eşlemesini, seçim kapsamını, algoritma sürümünü, maske/source/output hash'lerini ve seed kullanılmayan örneği gösterir. Bilinmeyen ayar ile bozuk kayıt ayrı örneklenir; gerçek görüntü erişilebildiği sürece korunur. Yerel import ve geçersiz kayıt inspector'ları da kanonik Record kartı iskeletini korur; yalnız kimlik, durum, içerik ve uygun eylemler değişir.
+
+Tüm Record varyantlarında 336 px kart, aynı başlık bandı, ayraçlı içerik bölümleri ve en altta tek eylem footer'ı kullanılır. Teknik kanıt veya sonuç bilgisi ayrı iç içe kart değil, kanonik label/değer satırlarının bulunduğu bir section'dır. Seçili Lineage kartı sınır stili değişse de adım kartı ölçüleri değişmez. Local import, AI kaydının tablo ve adım kartı bileşenlerini kendi alanlarıyla kullanır.
 
 ### İçerik ve eylemler
 

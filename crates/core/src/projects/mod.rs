@@ -129,6 +129,22 @@ fn acquire(folder: &Path) -> Result<ProjectOwnership, ProjectError> {
     }
 }
 
+pub struct ReferencePreviewOperation {
+    project: Arc<OwnedProject>,
+    revision_id: Uuid,
+}
+
+impl ReferencePreviewOperation {
+    pub fn run(self) -> Result<Vec<u8>, ProjectError> {
+        let preview = project_files::reference_preview(&self.project.project, self.revision_id);
+        // The Project may have been closed while the PNG was read.
+        if self.project.cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        preview
+    }
+}
+
 pub struct ProjectSnapshot(Option<Arc<OwnedProject>>);
 
 impl ProjectSnapshot {
@@ -174,11 +190,24 @@ impl Projects {
         project_id: Uuid,
         revision_id: Uuid,
     ) -> Result<Vec<u8>, ProjectError> {
+        self.prepare_reference_preview(project_id, revision_id)?
+            .run()
+    }
+
+    /// Like `snapshot`, reads PNGs without holding the lock around `Projects`.
+    pub fn prepare_reference_preview(
+        &self,
+        project_id: Uuid,
+        revision_id: Uuid,
+    ) -> Result<ReferencePreviewOperation, ProjectError> {
         let project = self
-            .current()
-            .filter(|project| project.id == project_id)
+            .lease()
+            .filter(|owned| owned.project.id == project_id)
             .ok_or(ProjectError::RecordInvalid)?;
-        project_files::reference_preview(project, revision_id)
+        Ok(ReferencePreviewOperation {
+            project,
+            revision_id,
+        })
     }
 
     /// Background operations retain the same OS ownership handle.

@@ -301,7 +301,6 @@ test("offline correction keeps the earlier Revision active until approval succee
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
-    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
     const open = page.getByRole("button", { name: "Open Project" });
     await expect(open).toBeEnabled();
     await open.press("Enter");

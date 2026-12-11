@@ -1,8 +1,8 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
     assets::{
-        Approval, Candidate, ImportError, ResultMetadata, RevisionContent,
-        correction_parent_matches,
+        Approval, Candidate, ImportError, LocalInput, LocalInputStep, LocalOperation,
+        ResultMetadata, RevisionContent, correction_parent_matches,
     },
     editing::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe, GridPreview,
@@ -495,7 +495,7 @@ fn read_record_cancellable(
             return Err(ProjectError::RecordInvalid);
         };
         let input = record_by_id(folder, *input_id)?;
-        let local_parent = local_correction_parent(folder, &input)?;
+        let local_parent = local_input(folder, &input, cancellation)?.correction_parent();
         let referenced = input
             .generation
             .as_ref()
@@ -2639,40 +2639,43 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
     }
 }
 
-fn local_correction_parent(
+fn local_operation(record: &GenerationRecord) -> LocalOperation {
+    match record.local.as_ref() {
+        Some(local) if IntegerScaleRecipe::is_operation(local) => LocalOperation::Scale,
+        Some(local) if PixelGridRecipe::is_operation(local) => LocalOperation::Grid,
+        Some(local) if BackgroundRecipe::is_operation(local) => LocalOperation::Background,
+        _ => LocalOperation::Other,
+    }
+}
+
+fn local_input(
     folder: &Path,
     record: &GenerationRecord,
-) -> Result<Option<RevisionReference>, ProjectError> {
-    let mut current = record_by_id(folder, record.result_id)?;
-    let mut visited = HashSet::new();
-    while let Some(local) = current.local.as_ref() {
-        if !visited.insert(current.result_id) {
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<LocalInput, ProjectError> {
+    if matches!(local_operation(record), LocalOperation::Other) {
+        return Ok(LocalInput(Vec::new()));
+    }
+    // The shared lineage reader rejects cycles, duplicate IDs and mismatched
+    // Sources. A scale edge is valid only when it consumes an unapproved grid.
+    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    for edge in lineage.windows(2) {
+        if matches!(local_operation(&edge[0]), LocalOperation::Scale)
+            && (edge[1].asset_id.is_some()
+                || !matches!(local_operation(&edge[1]), LocalOperation::Grid))
+        {
             return Err(ProjectError::RecordInvalid);
         }
-        if let Some(scale) = IntegerScaleRecipe::from_record(local) {
-            current = record_by_id(folder, scale.input_result_id)?;
-        } else if let Some(recipe) = BackgroundRecipe::from_record(local) {
-            current = record_by_id(folder, recipe.input_result_id)?;
-            if let Some(revision) = approved_revision(&current) {
-                return Ok(Some(revision));
-            }
-        } else if let Some(recipe) = PixelGridRecipe::from_record(local) {
-            current = record_by_id(folder, recipe.input_result_id)?;
-            if let Some(revision) = approved_revision(&current) {
-                return Ok(Some(revision));
-            }
-            if !current
-                .local
-                .as_ref()
-                .is_some_and(BackgroundRecipe::is_operation)
-            {
-                return Ok(None);
-            }
-        } else {
-            return Ok(None);
-        }
     }
-    Ok(None)
+    Ok(LocalInput(
+        lineage
+            .iter()
+            .map(|record| LocalInputStep {
+                operation: local_operation(record),
+                revision: approved_revision(record),
+            })
+            .collect(),
+    ))
 }
 
 /// A verified portable Candidate record. Approval policy is owned by assets;
@@ -2682,11 +2685,12 @@ pub(crate) struct ApprovalCandidate {
 }
 
 impl ApprovalCandidate {
-    pub(crate) fn local_correction_parent(
+    pub(crate) fn local_input(
         &self,
         folder: &Path,
-    ) -> Result<Option<RevisionReference>, ProjectError> {
-        local_correction_parent(folder, &self.record)
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<LocalInput, ProjectError> {
+        local_input(folder, &self.record, cancellation)
     }
     pub(crate) fn references_revision(&self, parent: &RevisionReference) -> bool {
         self.record

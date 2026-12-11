@@ -1000,27 +1000,24 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
     );
     // The saved restoration stays eligible for normal target-grid and
     // integer-scale preparation; the 64x64 delivery pixels are original RGB.
-    let grid = editing::apply_pixel_grid(
-        &projects,
-        ApplyPixelGridInput {
-            project_id: project.id,
-            result_id: low.candidate.result_id,
-            target_size: TargetSize {
-                width: 32,
-                height: 32,
-            },
-            manual_grid: Some(PixelGrid {
-                pitch_x: 1.,
-                pitch_y: 1.,
-                phase_x: 0.,
-                phase_y: 0.,
-            }),
-            fit: GridFit::Pad,
-            palette_id: None,
-            alpha_threshold: None,
+    let grid_request = ApplyPixelGridInput {
+        project_id: project.id,
+        result_id: low.candidate.result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
         },
-    )
-    .unwrap();
+        manual_grid: Some(PixelGrid {
+            pitch_x: 1.,
+            pitch_y: 1.,
+            phase_x: 0.,
+            phase_y: 0.,
+        }),
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let grid = editing::apply_pixel_grid(&projects, grid_request).unwrap();
     let scaled = editing::apply_integer_scale(
         &projects,
         ApplyIntegerScaleInput {
@@ -1083,6 +1080,59 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
             .list(&projects)
             .unwrap()
             .is_empty()
+    );
+    // Approving a scaled grid derived from a threshold correction must also
+    // retain the active Revision parent (including when recovered from disk).
+    let restored = editing::apply_candidate_alpha_threshold(
+        &projects,
+        AlphaThresholdInput {
+            result_id: second.revision.result_id,
+            threshold: 48,
+            ..request
+        },
+    )
+    .unwrap();
+    let corrected = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            result_id: restored.candidate.result_id,
+            ..grid_request
+        },
+    )
+    .unwrap();
+    let scaled = editing::apply_integer_scale(
+        &projects,
+        ApplyIntegerScaleInput {
+            project_id: project.id,
+            result_id: corrected.candidate.result_id,
+            factor: 2,
+        },
+    )
+    .unwrap();
+    let third = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: scaled.candidate.result_id,
+            expected_sha256: scaled.candidate.sha256,
+            prepared: None,
+            correction_parent: Some(gameartcraft_core::generation::RevisionReference {
+                asset_id: second.asset_id,
+                revision_id: second.revision_id,
+                sha256: second.revision.sha256.clone(),
+                source_id: second.revision.source_id,
+            }),
+        },
+    )
+    .unwrap();
+    assert_eq!(third.asset_id, second.asset_id);
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        projects
+            .reference_preview(project.id, third.revision_id)
+            .unwrap(),
+        fs::read(folder.join(&third.revision.image_path)).unwrap()
     );
     // Closing the Project cancels an already acquired operation lease
     // instead of publishing into the closed Project.

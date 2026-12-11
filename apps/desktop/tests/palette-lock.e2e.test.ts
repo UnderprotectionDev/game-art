@@ -68,10 +68,9 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline lock");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    await expect(
-      page.getByRole("button", { name: "Create Project" })
-    ).toBeEnabled();
-    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     await expect(page.getByText("No saved palettes yet.")).toBeVisible();
     await page

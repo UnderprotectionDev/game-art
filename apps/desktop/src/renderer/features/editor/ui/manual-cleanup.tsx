@@ -2,10 +2,15 @@ import { cleanupErrors, cleanupErrorSchema } from "@gameartcraft/contracts";
 import type {
   Candidate,
   CleanupInput,
-  CleanupPoint,
+  CleanupStroke,
   CleanupPreview,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@gameartcraft/ui/components/collapsible";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
@@ -80,7 +85,7 @@ function SavedCleanup({
 }
 
 interface Draft {
-  strokes: CleanupPoint[][];
+  strokes: CleanupStroke[];
   preview: CleanupPreview | null;
   eraser: boolean;
 }
@@ -248,13 +253,13 @@ function CleanupEditor({
         canvas,
         candidate.width,
         candidate.height,
-        (points) => {
+        (stroke) => {
           resetUndo();
           resetApply();
           erase({
             projectId,
             resultId: candidate.resultId,
-            strokes: [...draft.get().strokes, points],
+            strokes: [...draft.get().strokes, stroke],
           });
         }
       ),
@@ -344,24 +349,48 @@ function CleanupEditor({
 }
 
 export function ManualCleanup(props: Props) {
-  const panel = useCreateStore({ open: false });
-  const open = useSelector(panel, (state) => state.open);
+  // The disclosure owns its open state. Remember only whether the expensive
+  // editor has been opened so collapsing it does not discard an open draft.
+  const lifecycle = useCreateStore({ visited: false });
+  const visited = useSelector(lifecycle, (state) => state.visited);
   return (
     <section
       aria-label={`Manual cleanup — ${props.candidate.resultId}`}
       className="border-workbench-divider space-y-3 border-t pt-3"
     >
-      <Button
-        type="button"
-        variant="secondary"
-        aria-expanded={open}
-        onClick={() => {
-          panel.setState(({ open: current }) => ({ open: !current }));
+      <Collapsible
+        className="space-y-3"
+        onOpenChange={(open) => {
+          if (open) {
+            lifecycle.setState(() => ({ visited: true }));
+          }
         }}
       >
-        {open ? "Close manual cleanup" : "Manual cleanup"}
-      </Button>
-      {open && <CleanupEditor {...props} key={props.candidate.resultId} />}
+        <CollapsibleTrigger render={<Button variant="secondary" />}>
+          Manual cleanup
+        </CollapsibleTrigger>
+        <CollapsibleContent keepMounted={visited}>
+          {visited && (
+            <CleanupEditor {...props} key={props.candidate.resultId} />
+          )}
+        </CollapsibleContent>
+      </Collapsible>
     </section>
+  );
+}
+
+export function ApprovalWithCleanup({
+  png,
+  renderApproval,
+  ...props
+}: Props & {
+  png: string;
+  renderApproval: NonNullable<Props["renderApproval"]>;
+}) {
+  return (
+    <>
+      {renderApproval(props.candidate, png)}
+      <ManualCleanup {...props} renderApproval={renderApproval} />
+    </>
   );
 }

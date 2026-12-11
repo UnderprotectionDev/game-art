@@ -27,7 +27,10 @@ import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-di
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import { CandidateApproval } from "./features/candidates/ui/candidate-approval";
 import { BackgroundRemoval } from "./features/editor/ui/background";
-import { ManualCleanup } from "./features/editor/ui/manual-cleanup";
+import {
+  ApprovalWithCleanup,
+  ManualCleanup,
+} from "./features/editor/ui/manual-cleanup";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { LibraryWorkspace } from "./features/library/ui/library-workspace";
@@ -128,17 +131,15 @@ function ProjectWorkspace({ orpc }: { orpc: CoreQueryUtils }) {
     png: string,
     variantReferenceRevisionId?: string
   ) => (
-    <>
-      {renderSavedApproval(candidate, png, variantReferenceRevisionId)}
-      <ManualCleanup
-        editing={orpc.editing}
-        projectId={openProject.id}
-        candidate={candidate}
-        renderApproval={(saved, resultPng) =>
-          renderSavedApproval(saved, resultPng, variantReferenceRevisionId)
-        }
-      />
-    </>
+    <ApprovalWithCleanup
+      editing={orpc.editing}
+      projectId={openProject.id}
+      candidate={candidate}
+      png={png}
+      renderApproval={(saved, resultPng) =>
+        renderSavedApproval(saved, resultPng, variantReferenceRevisionId)
+      }
+    />
   );
   return (
     <div key={openProject.id} className="min-w-0 space-y-4">

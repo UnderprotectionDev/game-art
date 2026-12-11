@@ -146,6 +146,21 @@ test("offline eraser groups a drag into one undo and saves a correction without 
         .toEqual([[0, 0, 0, 0], [0, 0, 0, 0], ...originalPixels.slice(2)]);
     };
     await drag();
+    await page.getByRole("tab", { name: "Pixel grid", exact: true }).click();
+    await expect(canvas).toBeHidden();
+    await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
+    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    const disclosure = editor.getByRole("button", {
+      name: "Manual cleanup",
+      exact: true,
+    });
+    await disclosure.click();
+    await expect(canvas).toBeHidden();
+    await disclosure.click();
+    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await expect
+      .poll(pixels)
+      .toEqual([[0, 0, 0, 0], [0, 0, 0, 0], ...originalPixels.slice(2)]);
     const undo = editor.getByRole("button", { name: "Undo stroke" });
     await undo.press("Enter");
     await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
@@ -158,6 +173,37 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     expect(
       readFileSync(resolve(assetDir, redDir, "result.generation.json"))
     ).toEqual(redRecord);
+
+    // Pointer capture sees the entire excursion above the canvas. Do not
+    // erase the middle pixel on the top edge merely because the pointer
+    // travelled outside it.
+    await canvas.scrollIntoViewIfNeeded();
+    const bounds = await canvas.boundingBox();
+    if (!bounds) {
+      throw new Error("Cleanup canvas hidden");
+    }
+    const left = bounds.x + bounds.width / 6;
+    const right = bounds.x + (bounds.width * 5) / 6;
+    const topPixel = bounds.y + bounds.height / 4;
+    const outside = bounds.y - 8;
+    await page.mouse.move(left, topPixel);
+    await page.mouse.down();
+    await page.mouse.move(left, outside);
+    await page.mouse.move(right, outside);
+    await page.mouse.move(right, topPixel);
+    await page.mouse.up();
+    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await expect
+      .poll(pixels)
+      .toEqual([
+        [0, 0, 0, 0],
+        originalPixels[1],
+        [0, 0, 0, 0],
+        ...originalPixels.slice(3),
+      ]);
+    await undo.press("Enter");
+    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
+    await expect.poll(pixels).toEqual(originalPixels);
 
     await drag();
     await editor.getByRole("button", { name: "Apply cleanup" }).press("Enter");
@@ -188,8 +234,10 @@ test("offline eraser groups a drag into one undo and saves a correction without 
         parameters: {
           strokes: [
             [
-              { x: 0, y: 0 },
-              { x: 1, y: 0 },
+              [
+                { x: 0, y: 0 },
+                { x: 1, y: 0 },
+              ],
             ],
           ],
         },

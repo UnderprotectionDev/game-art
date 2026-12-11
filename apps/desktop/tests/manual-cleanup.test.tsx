@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { contract } from "@gameartcraft/contracts";
+import { TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -13,9 +14,117 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import fixture from "../../../packages/contracts/tests/fixtures/manual-cleanup.json";
+import {
+  EditorToolPanel,
+  EditorToolTabs,
+} from "../src/renderer/features/editor/ui/editor-tool-tabs";
 import { ManualCleanup } from "../src/renderer/features/editor/ui/manual-cleanup";
 
 type Client = ContractRouterClient<typeof contract>["editing"];
+
+function renderEditor() {
+  onlineManager.setOnline(false);
+  const context = {
+    drawImage: vi.fn<() => void>(),
+    clearRect: vi.fn<() => void>(),
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- jsdom only needs the viewer's drawing methods.
+    context as unknown as CanvasRenderingContext2D
+  );
+  vi.stubGlobal(
+    "Image",
+    class extends EventTarget {
+      readonly naturalWidth = 2;
+      readonly naturalHeight = 1;
+      private value = "";
+      get src() {
+        return this.value;
+      }
+      set src(value: string) {
+        this.value = value;
+        this.dispatchEvent(new Event("load"));
+      }
+    }
+  );
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    /* no frame */
+  });
+  const previewCleanup = vi.fn<Client["previewCleanup"]>().mockImplementation(
+    async ({ strokes }) =>
+      await Promise.resolve({
+        ...fixture.preview,
+        strokeCount: strokes.length,
+      })
+  );
+  const undoCleanup = vi
+    .fn<Client["undoCleanup"]>()
+    .mockRejectedValueOnce(new ORPCError("WRITE_FAILED"))
+    .mockResolvedValue({ ...fixture.preview, strokeCount: 0 });
+  const applyCleanup = vi
+    .fn<Client["applyCleanup"]>()
+    .mockResolvedValue(fixture.candidate);
+  const editing = createTanstackQueryUtils({
+    previewCleanup,
+    undoCleanup,
+    applyCleanup,
+    listCleanupResults: vi
+      .fn<Client["listCleanupResults"]>()
+      .mockResolvedValue([]),
+  });
+  const user = userEvent.setup();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <EditorToolTabs defaultValue="other">
+        <TabsList>
+          <TabsTrigger value="other">Other tool</TabsTrigger>
+          <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
+        </TabsList>
+        <EditorToolPanel value="other">Another tool</EditorToolPanel>
+        <EditorToolPanel value="cleanup">
+          <ManualCleanup
+            editing={editing}
+            projectId={fixture.input.projectId}
+            candidate={fixture.candidate}
+          />
+        </EditorToolPanel>
+      </EditorToolTabs>
+    </QueryClientProvider>
+  );
+  return { user, previewCleanup, applyCleanup };
+}
+
+async function openCleanup(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("tab", { name: "Cleanup" }));
+  await user.click(screen.getByRole("button", { name: "Manual cleanup" }));
+}
+
+async function dragOutside(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByRole("button", { name: "Undo stroke" });
+  const eraser = screen.getByRole("button", { name: "Eraser (1 px)" });
+  await user.click(eraser);
+  const canvas = await screen.findByRole("img", {
+    name: "Cleanup draft canvas",
+  });
+  Object.defineProperties(canvas, {
+    setPointerCapture: { value: vi.fn<() => void>() },
+    hasPointerCapture: { value: () => false },
+  });
+  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 20, 10)
+  );
+  fireEvent.pointerDown(canvas, {
+    pointerId: 1,
+    button: 0,
+    clientX: 2,
+    clientY: 2,
+  });
+  fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 2, clientY: -5 });
+  fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 12, clientY: -5 });
+  fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 12, clientY: 2 });
+  await screen.findByText("1 stroke");
+}
 
 describe("Manual cleanup", () => {
   afterEach(() => {
@@ -25,114 +134,53 @@ describe("Manual cleanup", () => {
     vi.unstubAllGlobals();
   });
 
-  it("erases one drag, undoes by keyboard offline and preserves the previous draft on failure", async () => {
-    onlineManager.setOnline(false);
-    const context = {
-      drawImage: vi.fn<() => void>(),
-      clearRect: vi.fn<() => void>(),
-    };
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- jsdom only needs the viewer's drawing methods.
-      context as unknown as CanvasRenderingContext2D
-    );
-    vi.stubGlobal(
-      "Image",
-      class extends EventTarget {
-        readonly naturalWidth = 2;
-        readonly naturalHeight = 1;
-        private value = "";
-        get src() {
-          return this.value;
-        }
-        set src(value: string) {
-          this.value = value;
-          this.dispatchEvent(new Event("load"));
-        }
-      }
-    );
-    vi.stubGlobal("requestAnimationFrame", () => 1);
-    vi.stubGlobal("cancelAnimationFrame", () => {
-      /* no frame */
-    });
-    const previewCleanup = vi.fn<Client["previewCleanup"]>().mockImplementation(
-      async ({ strokes }) =>
-        await Promise.resolve({
-          ...fixture.preview,
-          strokeCount: strokes.length,
-        })
-    );
-    const undoCleanup = vi
-      .fn<Client["undoCleanup"]>()
-      .mockRejectedValueOnce(new ORPCError("WRITE_FAILED"))
-      .mockResolvedValue({ ...fixture.preview, strokeCount: 0 });
-    const applyCleanup = vi
-      .fn<Client["applyCleanup"]>()
-      .mockResolvedValue(fixture.candidate);
-    const editing = createTanstackQueryUtils({
-      previewCleanup,
-      undoCleanup,
-      applyCleanup,
-      listCleanupResults: vi
-        .fn<Client["listCleanupResults"]>()
-        .mockResolvedValue([]),
-    });
-    const user = userEvent.setup();
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ManualCleanup
-          editing={editing}
-          projectId={fixture.input.projectId}
-          candidate={fixture.candidate}
-        />
-      </QueryClientProvider>
-    );
-    await user.click(screen.getByRole("button", { name: "Manual cleanup" }));
-    const undo = await screen.findByRole("button", { name: "Undo stroke" });
-    const eraser = screen.getByRole("button", { name: "Eraser (1 px)" });
-    await user.click(eraser);
-    const canvas = await screen.findByRole("img", {
-      name: "Cleanup draft canvas",
-    });
-    Object.defineProperties(canvas, {
-      setPointerCapture: { value: vi.fn<() => void>() },
-      hasPointerCapture: { value: () => false },
-    });
-    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
-      new DOMRect(0, 0, 20, 10)
-    );
-    fireEvent.pointerDown(canvas, {
-      pointerId: 1,
-      button: 0,
-      clientX: 2,
-      clientY: 2,
-    });
-    fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 12, clientY: 2 });
-    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 12, clientY: 2 });
-    await screen.findByText("1 stroke");
+  it("clips a drag, undoes by keyboard offline, and keeps the previous draft on failure", async () => {
+    const { user, previewCleanup, applyCleanup } = renderEditor();
+    await openCleanup(user);
+    await dragOutside(user);
     expect(previewCleanup).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        strokes: [
-          [
-            { x: 0, y: 0 },
-            { x: 1, y: 0 },
-          ],
-        ],
+        strokes: [[[{ x: 0, y: 0 }], [{ x: 1, y: 0 }]]],
       }),
       expect.anything()
     );
-    undo.focus();
+    const reopenedUndo = screen.getByRole("button", { name: "Undo stroke" });
+    reopenedUndo.focus();
     await user.keyboard("{Enter}");
     await screen.findByRole("alert");
     expect(screen.getByText("1 stroke")).toBeTruthy();
-    undo.focus();
+    reopenedUndo.focus();
     await user.keyboard("{Enter}");
     await screen.findByText("0 strokes");
-    expect(undo.hasAttribute("disabled")).toBeTruthy();
+    expect(reopenedUndo.hasAttribute("disabled")).toBeTruthy();
     expect(
       screen
         .getByRole("button", { name: "Apply cleanup" })
         .hasAttribute("disabled")
     ).toBeTruthy();
     expect(applyCleanup).not.toHaveBeenCalled();
+  });
+
+  it("loads on demand and retains the draft when changing tools or collapsing", async () => {
+    const { user, previewCleanup } = renderEditor();
+    await user.click(screen.getByRole("tab", { name: "Cleanup" }));
+    expect(previewCleanup).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Manual cleanup" }));
+    await dragOutside(user);
+    await user.click(screen.getByRole("tab", { name: "Other tool" }));
+    expect(screen.queryByRole("button", { name: "Undo stroke" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Cleanup" }));
+    expect(
+      screen
+        .getByRole("button", { name: "Undo stroke" })
+        .hasAttribute("disabled")
+    ).toBeFalsy();
+    // Collapsing the current tool is not an implicit discard of the draft.
+    await user.click(screen.getByRole("button", { name: "Manual cleanup" }));
+    expect(screen.queryByRole("button", { name: "Undo stroke" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Manual cleanup" }));
+    await screen.findByText("1 stroke");
+    const reopenedUndo = screen.getByRole("button", { name: "Undo stroke" });
+    expect(reopenedUndo.hasAttribute("disabled")).toBeFalsy();
   });
 });

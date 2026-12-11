@@ -55,20 +55,20 @@ fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
     let decode = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().into_rgba8();
     let before = editing::preview_cleanup(&projects, input.clone()).unwrap();
     assert_eq!(decode(&before.png), original);
-    input.strokes.push(vec![
+    input.strokes.push(vec![vec![
         CleanupPoint { x: 0, y: 0 },
         CleanupPoint { x: 2, y: 0 },
-    ]);
+    ]]);
     let erased = editing::preview_cleanup(&projects, input.clone()).unwrap();
     let mut expected = original.clone();
     for x in 0..=2 {
         expected.get_pixel_mut(x, 0)[3] = 0;
     }
     assert_eq!(decode(&erased.png), expected);
-    input.strokes.push(vec![
+    input.strokes.push(vec![vec![
         CleanupPoint { x: 1, y: 0 },
         CleanupPoint { x: 1, y: 1 },
-    ]);
+    ]]);
     let second = editing::preview_cleanup(&projects, input.clone()).unwrap();
     expected.get_pixel_mut(1, 1)[3] = 0;
     assert_eq!(decode(&second.png), expected);
@@ -80,6 +80,23 @@ fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
     assert_eq!(restored.metadata.stroke_count, 0);
     assert_eq!(decode(&restored.png), original);
     assert_eq!(restored.png, revision_bytes);
+    // Leaving the image and re-entering is still one drag, but disconnected
+    // in-image paths must not erase the gap or require multiple undos.
+    let mut disconnected = input.clone();
+    disconnected.strokes = vec![vec![
+        vec![CleanupPoint { x: 0, y: 0 }],
+        vec![CleanupPoint { x: 3, y: 0 }],
+    ]];
+    let corners = editing::preview_cleanup(&projects, disconnected.clone()).unwrap();
+    let mut expected = original.clone();
+    expected.get_pixel_mut(0, 0)[3] = 0;
+    expected.get_pixel_mut(3, 0)[3] = 0;
+    assert_eq!(decode(&corners.png), expected);
+    assert_eq!(corners.metadata.stroke_count, 1);
+    assert_eq!(
+        editing::undo_cleanup(&projects, disconnected).unwrap().png,
+        revision_bytes
+    );
     assert_eq!(fs::read_dir(folder.join("assets")).unwrap().count(), 2);
     assert_eq!(
         editing::apply_cleanup(
@@ -92,7 +109,9 @@ fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
         Err(editing::CleanupError::StalePreview)
     );
     let mut invalid = input.clone();
-    invalid.strokes.push(vec![CleanupPoint { x: 4, y: 0 }]);
+    invalid
+        .strokes
+        .push(vec![vec![CleanupPoint { x: 4, y: 0 }]]);
     assert!(matches!(
         editing::preview_cleanup(&projects, invalid),
         Err(editing::CleanupError::InvalidStroke)
@@ -248,7 +267,7 @@ fn cleanup_after_background_keeps_the_prepared_candidate_and_preserved_alpha_imm
     let input = CleanupInput {
         project_id: project.id,
         result_id: background.candidate.result_id,
-        strokes: vec![vec![CleanupPoint { x: 30, y: 6 }]],
+        strokes: vec![vec![vec![CleanupPoint { x: 30, y: 6 }]]],
     };
     let edited = editing::preview_cleanup(&projects, input.clone()).unwrap();
     let before = image::load_from_memory(&saved).unwrap().into_rgba8();
@@ -325,7 +344,7 @@ fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
     let input = CleanupInput {
         project_id: project.id,
         result_id: source.result_id,
-        strokes: vec![vec![CleanupPoint { x: 0, y: 0 }]],
+        strokes: vec![vec![vec![CleanupPoint { x: 0, y: 0 }]]],
     };
     let preview = editing::preview_cleanup(&projects, input.clone()).unwrap();
     let decode = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().into_rgba16();
@@ -334,7 +353,34 @@ fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
         [1234, 2345, 3456, 0, 1234, 2345, 3456, 4567]
     );
     assert_eq!(
-        decode(&editing::undo_cleanup(&projects, input).unwrap().png),
+        decode(&editing::undo_cleanup(&projects, input.clone()).unwrap().png),
         original
+    );
+    let saved = editing::apply_cleanup(
+        &projects,
+        SaveCleanupInput {
+            input,
+            expected_sha256: preview.metadata.sha256,
+        },
+    )
+    .unwrap();
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: saved.result_id,
+            expected_sha256: saved.sha256,
+            prepared: None,
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(folder.join(approved.revision.image_path)).unwrap(),
+        preview.png
+    );
+    assert_eq!(
+        fs::read(folder.join(source.image_path)).unwrap(),
+        fs::read(external).unwrap()
     );
 }

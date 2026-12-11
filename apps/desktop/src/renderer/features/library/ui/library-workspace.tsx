@@ -13,7 +13,14 @@ import { PngImport } from "../../candidates/ui/png-import";
 import { RevisionCorrections } from "../../candidates/ui/revision-corrections";
 import { BackgroundRemoval } from "../../editor/ui/background";
 import { ColorVariant } from "../../editor/ui/color-variant";
-import { ManualCleanup } from "../../editor/ui/manual-cleanup";
+import {
+  EditorToolPanel,
+  EditorToolTabs,
+} from "../../editor/ui/editor-tool-tabs";
+import {
+  ApprovalWithCleanup,
+  ManualCleanup,
+} from "../../editor/ui/manual-cleanup";
 import { PaletteLock } from "../../editor/ui/palette-lock";
 import { PaletteRemap } from "../../editor/ui/palette-remap";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
@@ -44,15 +51,13 @@ export function LibraryWorkspace({
     navigation.setState(() => ({ section: value }));
   };
   const renderEditableApproval = (candidate: Candidate, png: string) => (
-    <>
-      {renderSavedApproval(candidate, png)}
-      <ManualCleanup
-        editing={orpc.editing}
-        projectId={project.id}
-        candidate={candidate}
-        renderApproval={renderSavedApproval}
-      />
-    </>
+    <ApprovalWithCleanup
+      editing={orpc.editing}
+      projectId={project.id}
+      candidate={candidate}
+      png={png}
+      renderApproval={renderSavedApproval}
+    />
   );
   return (
     <section
@@ -115,7 +120,7 @@ export function LibraryWorkspace({
           </Tabs>
         )}
         renderCandidateTools={(candidate) => (
-          <Tabs defaultValue="background" className="min-w-0">
+          <EditorToolTabs defaultValue="background">
             <TabsList
               aria-label="Candidate editor tools"
               className="max-w-full flex-wrap"
@@ -125,7 +130,7 @@ export function LibraryWorkspace({
               <TabsTrigger value="palette">Palette & color</TabsTrigger>
               <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
             </TabsList>
-            <TabsContent value="background">
+            <EditorToolPanel value="background">
               <BackgroundRemoval
                 editing={orpc.editing}
                 projectId={project.id}
@@ -151,8 +156,8 @@ export function LibraryWorkspace({
                   </>
                 )}
               />
-            </TabsContent>
-            <TabsContent value="grid">
+            </EditorToolPanel>
+            <EditorToolPanel value="grid">
               <PixelGridEditor
                 editing={orpc.editing}
                 styles={orpc.styles}
@@ -161,16 +166,16 @@ export function LibraryWorkspace({
                 renderApproval={renderEditableApproval}
                 approvedCandidateIds={approvedCandidateIds}
               />
-            </TabsContent>
-            <TabsContent value="cleanup">
+            </EditorToolPanel>
+            <EditorToolPanel value="cleanup">
               <ManualCleanup
                 editing={orpc.editing}
                 projectId={project.id}
                 candidate={candidate}
                 renderApproval={renderSavedApproval}
               />
-            </TabsContent>
-            <TabsContent value="palette">
+            </EditorToolPanel>
+            <EditorToolPanel value="palette">
               <PaletteRemap
                 editing={orpc.editing}
                 styles={orpc.styles}
@@ -192,8 +197,8 @@ export function LibraryWorkspace({
                 candidate={candidate}
                 renderApproval={renderEditableApproval}
               />
-            </TabsContent>
-          </Tabs>
+            </EditorToolPanel>
+          </EditorToolTabs>
         )}
       />
     </section>

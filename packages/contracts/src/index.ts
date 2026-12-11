@@ -300,6 +300,7 @@ export {
 } from "./editing/manual-cleanup";
 export type {
   CleanupPoint,
+  CleanupStroke,
   CleanupInput,
   SaveCleanupInput,
   CleanupPreview,

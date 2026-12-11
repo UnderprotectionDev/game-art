@@ -1,7 +1,7 @@
 //! Open cleanup drafts are replayed from the immutable selected result.
 //! Undo drops exactly one complete stroke, not individual pointer samples.
 use crate::{
-    assets::{Candidate, ImportedSourceInput},
+    assets::{Candidate, ImportedSourceInput, PreparationFacts},
     projects::{OwnedProject, Projects},
     storage::project_files,
 };
@@ -17,12 +17,15 @@ pub struct CleanupPoint {
     pub y: u32,
 }
 
+/// Separate in-image paths belonging to the same drag and Undo operation.
+pub type CleanupStroke = Vec<Vec<CleanupPoint>>;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CleanupInput {
     pub project_id: Uuid,
     pub result_id: Uuid,
-    pub strokes: Vec<Vec<CleanupPoint>>,
+    pub strokes: Vec<CleanupStroke>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,25 +68,47 @@ pub enum CleanupError {
     WriteFailed,
 }
 
+/// Cleanup starts with a verified exact result, not unprepared pixel art.
+pub(crate) struct CleanupInputFacts {
+    pub(crate) approved: bool,
+    pub(crate) incomplete_preparation: bool,
+    pub(crate) preparation: PreparationFacts,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+impl CleanupInputFacts {
+    pub(crate) fn eligible(&self) -> bool {
+        self.approved
+            || (!self.incomplete_preparation
+                && !self.preparation.requires_grid(self.width, self.height))
+    }
+}
+
 const MAX_STROKES: usize = 256;
 const MAX_POINTS: usize = 4096;
 const MAX_VISITS: u64 = 4 * 1024 * 1024;
 
 fn validate_strokes(
-    strokes: &[Vec<CleanupPoint>],
+    strokes: &[CleanupStroke],
     width: u32,
     height: u32,
 ) -> Result<(), CleanupError> {
-    if strokes.len() > MAX_STROKES || strokes.iter().map(Vec::len).sum::<usize>() > MAX_POINTS {
+    if strokes.len() > MAX_STROKES
+        || strokes.iter().flatten().map(Vec::len).sum::<usize>() > MAX_POINTS
+    {
         return Err(CleanupError::ProcessingLimit);
     }
+    if strokes.iter().any(Vec::is_empty) {
+        return Err(CleanupError::InvalidStroke);
+    }
     let mut visits = 0;
-    for stroke in strokes {
-        if stroke.is_empty() || stroke.iter().any(|p| p.x >= width || p.y >= height) {
+    for path in strokes.iter().flatten() {
+        if path.is_empty() || path.iter().any(|p| p.x >= width || p.y >= height) {
             return Err(CleanupError::InvalidStroke);
         }
         visits += 1;
-        for pair in stroke.windows(2) {
+        for pair in path.windows(2) {
             visits += u64::from(
                 pair[0]
                     .x
@@ -224,15 +249,15 @@ impl CleanupOperation {
         } else {
             DynamicImage::ImageRgba8(image.into_rgba8())
         };
-        for stroke in strokes {
+        for path in strokes.iter().flatten() {
             self.check()?;
             let mut erase = |x, y| match &mut image {
                 DynamicImage::ImageRgba8(rgba) => rgba.get_pixel_mut(x, y)[3] = 0,
                 DynamicImage::ImageRgba16(rgba) => rgba.get_pixel_mut(x, y)[3] = 0,
                 _ => unreachable!(),
             };
-            erase(stroke[0].x, stroke[0].y);
-            for pair in stroke.windows(2) {
+            erase(path[0].x, path[0].y);
+            for pair in path.windows(2) {
                 self.check()?;
                 line(pair[0], pair[1], &mut erase);
             }
@@ -301,7 +326,7 @@ impl CleanupOperation {
 pub(crate) struct CleanupRecipe {
     pub(crate) input_result_id: Uuid,
     pub(crate) input_sha256: String,
-    strokes: Vec<Vec<CleanupPoint>>,
+    strokes: Vec<CleanupStroke>,
 }
 
 impl CleanupRecipe {

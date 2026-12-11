@@ -6,10 +6,10 @@ use crate::{
     },
     editing::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
-        CleanupRecipe, ColorVariantInputFacts, ColorVariantRecipe, GridPreview, GridSource,
-        IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION, PaletteLockRecipe,
-        PaletteLockResult, PaletteRemapRecipe, PaletteRemapResult, PixelGridRecipe,
-        PixelGridResult,
+        CleanupInputFacts, CleanupRecipe, ColorVariantInputFacts, ColorVariantRecipe, GridPreview,
+        GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
+        PaletteLockRecipe, PaletteLockResult, PaletteRemapRecipe, PaletteRemapResult,
+        PixelGridRecipe, PixelGridResult,
         threshold_lineage::{
             LineageStep, PreparationLineage, grid_recipe_with_version, threshold_ancestor,
             threshold_input_eligible,
@@ -3303,15 +3303,18 @@ fn cleanup_eligible(
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<bool, ProjectError> {
-    Ok(approved_revision(record).is_some()
-        || (!record
+    Ok(CleanupInputFacts {
+        approved: approved_revision(record).is_some(),
+        incomplete_preparation: record
             .generation
             .as_ref()
             .and_then(|ai| ai.preparation)
-            .is_some_and(Preparation::incomplete)
-            && !preparation_lineage(folder, record, cancellation)?
-                .facts()
-                .requires_grid(record.width, record.height)))
+            .is_some_and(Preparation::incomplete),
+        preparation: preparation_lineage(folder, record, cancellation)?.facts(),
+        width: record.width,
+        height: record.height,
+    }
+    .eligible())
 }
 
 pub(crate) fn publish_cleanup(

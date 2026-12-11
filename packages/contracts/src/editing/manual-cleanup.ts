@@ -6,13 +6,20 @@ import { importedSourceInputSchema } from "../assets/import-png";
 
 const coordinate = z.number().int().min(0).max(16_383);
 const point = z.strictObject({ x: coordinate, y: coordinate });
+// One drag can leave and re-enter the image. Only consecutive in-image
+// paths are connected; all of them are undone as a single stroke.
+const stroke = z.array(z.array(point).min(1).max(4096)).min(1).max(4096);
 export const cleanupInputSchema = importedSourceInputSchema.extend({
   strokes: z
-    .array(z.array(point).min(1).max(4096))
+    .array(stroke)
     .max(256)
     .refine(
       (strokes) =>
-        strokes.reduce((sum, stroke) => sum + stroke.length, 0) <= 4096
+        strokes.reduce(
+          (sum, paths) =>
+            sum + paths.reduce((points, path) => points + path.length, 0),
+          0
+        ) <= 4096
     ),
 });
 export const saveCleanupInputSchema = z.strictObject({
@@ -71,6 +78,7 @@ export const cleanupListResultSchema = z.union([
 ]);
 
 export type CleanupPoint = z.infer<typeof point>;
+export type CleanupStroke = z.infer<typeof stroke>;
 export type CleanupInput = z.infer<typeof cleanupInputSchema>;
 export type SaveCleanupInput = z.infer<typeof saveCleanupInputSchema>;
 export type CleanupPreview = z.infer<typeof preview>;

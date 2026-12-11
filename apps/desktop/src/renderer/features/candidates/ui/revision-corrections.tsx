@@ -9,12 +9,7 @@ import {
   CardTitle,
 } from "@gameartcraft/ui/components/card";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@gameartcraft/ui/components/tabs";
+import { TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { ArrowLeftIcon } from "lucide-react";
@@ -22,7 +17,14 @@ import { ArrowLeftIcon } from "lucide-react";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { BackgroundRemoval } from "../../editor/ui/background";
 import { ColorVariant, SavedVariants } from "../../editor/ui/color-variant";
-import { ManualCleanup } from "../../editor/ui/manual-cleanup";
+import {
+  EditorToolPanel,
+  EditorToolTabs,
+} from "../../editor/ui/editor-tool-tabs";
+import {
+  ApprovalWithCleanup,
+  ManualCleanup,
+} from "../../editor/ui/manual-cleanup";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
@@ -102,17 +104,15 @@ function RevisionCorrection({
     png: string,
     parentPng: string
   ) => (
-    <>
-      {approveCorrection(candidate, png, parentPng)}
-      <ManualCleanup
-        editing={orpc.editing}
-        projectId={project.id}
-        candidate={candidate}
-        renderApproval={(saved, resultPng) =>
-          approveCorrection(saved, resultPng, parentPng)
-        }
-      />
-    </>
+    <ApprovalWithCleanup
+      editing={orpc.editing}
+      projectId={project.id}
+      candidate={candidate}
+      png={png}
+      renderApproval={(saved, resultPng) =>
+        approveCorrection(saved, resultPng, parentPng)
+      }
+    />
   );
   const approveVariant = (saved: Candidate, png: string) => (
     <CandidateApproval
@@ -187,7 +187,7 @@ function RevisionCorrection({
         preview.isSuccess &&
         entry.activeRevision === true ? (
           <div className="border-workbench-divider rounded-card min-w-0 p-3">
-            <Tabs defaultValue="background" className="min-w-0">
+            <EditorToolTabs defaultValue="background">
               <TabsList
                 aria-label="Revision editor tools"
                 className="max-w-full flex-wrap"
@@ -197,7 +197,7 @@ function RevisionCorrection({
                 <TabsTrigger value="color-variant">Color variant</TabsTrigger>
                 <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
               </TabsList>
-              <TabsContent value="background">
+              <EditorToolPanel value="background">
                 <BackgroundRemoval
                   editing={orpc.editing}
                   projectId={project.id}
@@ -229,8 +229,8 @@ function RevisionCorrection({
                     </>
                   )}
                 />
-              </TabsContent>
-              <TabsContent value="color-variant">
+              </EditorToolPanel>
+              <EditorToolPanel value="color-variant">
                 <ColorVariant
                   editing={orpc.editing}
                   projectId={project.id}
@@ -238,8 +238,8 @@ function RevisionCorrection({
                   approvedCandidateIds={approvedCandidateIds}
                   renderApproval={approveVariant}
                 />
-              </TabsContent>
-              <TabsContent value="cleanup">
+              </EditorToolPanel>
+              <EditorToolPanel value="cleanup">
                 <ManualCleanup
                   editing={orpc.editing}
                   projectId={project.id}
@@ -248,8 +248,8 @@ function RevisionCorrection({
                     approveCorrection(saved, png, preview.data)
                   }
                 />
-              </TabsContent>
-              <TabsContent value="grid">
+              </EditorToolPanel>
+              <EditorToolPanel value="grid">
                 <PixelGridEditor
                   editing={orpc.editing}
                   styles={orpc.styles}
@@ -266,8 +266,8 @@ function RevisionCorrection({
                     editableCorrection(correction, png, preview.data)
                   }
                 />
-              </TabsContent>
-            </Tabs>
+              </EditorToolPanel>
+            </EditorToolTabs>
           </div>
         ) : (
           <div className="border-workbench-divider rounded-card p-4">

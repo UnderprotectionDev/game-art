@@ -859,8 +859,9 @@ pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, Proje
 pub(crate) fn gallery_records(
     folder: &Path,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<Vec<GalleryRecord>, ProjectError> {
+) -> Result<(Vec<GalleryRecord>, u32), ProjectError> {
     let mut results = Vec::new();
+    let mut unreadable = 0;
     let mut ids = HashSet::new();
     for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
         if cancellation.is_cancelled() {
@@ -870,6 +871,7 @@ pub(crate) fn gallery_records(
             Ok(record) => record,
             Err(_) if !is_revision_record(&path) => {
                 tracing::warn!("Skipped an unreadable Generation Record in the Library");
+                unreadable += 1;
                 continue;
             }
             Err(error) => return Err(error),
@@ -889,12 +891,14 @@ pub(crate) fn gallery_records(
             (RecordKind::Local, [id]) => Some(*id),
             _ => None,
         };
+        let preparation = record.generation.as_ref().and_then(|ai| ai.preparation);
         results.push(GalleryRecord {
             candidate: GalleryCandidate {
                 result: result_metadata(&record),
                 origin,
                 target_size: record.target_size,
                 art_type: record.art_type(),
+                source_only: preparation.is_some_and(Preparation::incomplete),
             },
             approval: approved_revision(&record).map(|_| record_entry(&record)),
             lineage: crate::assets::ResultLineage {
@@ -904,18 +908,14 @@ pub(crate) fn gallery_records(
                 parent_result_id,
                 approved: record.asset_id.is_some(),
             },
-            // An incomplete Palette Lock has only published the Source.
-            // The provisional record can disappear when preparation commits.
-            source_only: record
-                .generation
-                .as_ref()
-                .and_then(|ai| ai.preparation)
-                .is_some_and(Preparation::incomplete),
+            // The provisional Source record can disappear when preparation
+            // commits. A failed or cancelled preparation stays reachable.
+            preparation_pending: preparation == Some(Preparation::Pending),
             generation_prompt: record.generation.map(|ai| ai.prompt),
             published: record.created_at,
         });
     }
-    Ok(results)
+    Ok((results, unreadable))
 }
 
 pub(crate) fn gallery_preview(

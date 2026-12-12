@@ -5,6 +5,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@gameartcraft/ui/components/input-group";
+import { Kbd } from "@gameartcraft/ui/components/kbd";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -63,9 +64,7 @@ export function LibraryFilters({
           }}
         />
         <InputGroupAddon align="inline-end">
-          <kbd aria-hidden="true" className="text-workbench-muted-text">
-            {formatShortcut("Mod+K")}
-          </kbd>
+          <Kbd aria-hidden="true">{formatShortcut("Mod+K")}</Kbd>
         </InputGroupAddon>
       </InputGroup>
       {assetScope && (

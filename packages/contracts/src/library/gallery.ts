@@ -25,6 +25,7 @@ const galleryCandidateSchema = z.strictObject({
     })
     .nullable(),
   artType: artTypeSchema.nullable(),
+  sourceOnly: z.boolean().optional(),
 });
 const galleryRevisionSchema = generationRecordEntrySchema.required({
   approvedRevision: true,
@@ -40,6 +41,7 @@ export const gallerySchema = z.strictObject({
     galleryRevisionSchema.extend({ activeRevision: z.literal(false) })
   ),
   imports: z.array(resultMetadataSchema),
+  unreadableRecords: z.number().int().positive().optional(),
   ...galleryTagFields,
 });
 export type Gallery = z.infer<typeof gallerySchema>;

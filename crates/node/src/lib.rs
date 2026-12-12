@@ -604,8 +604,8 @@ pub fn imported_source_preview(input: String) -> Result<AsyncTask<ImportedSource
 }
 
 use gameartcraft_core::library::{
-    Gallery, GalleryArtifact, GalleryArtifactInput, GalleryError, GalleryListInput,
-    GalleryPreviewInput, Library, LibraryRecord, SaveAssetTagsInput,
+    Gallery, GalleryArtifactInput, GalleryError, GalleryListInput, GalleryPreviewInput, Library,
+    LibraryRecord, SaveAssetTagsInput,
 };
 
 static LIBRARY: OnceLock<Library> = OnceLock::new();
@@ -688,10 +688,7 @@ impl Task for GalleryPreview {
         let library = library()?;
         Ok(
             with_projects(|projects| library.prepare(projects, self.0.project_id))?.and_then(
-                |gallery| match self.0.artifact.unwrap_or(GalleryArtifact::Result) {
-                    GalleryArtifact::Result => gallery.preview(library, self.0.result_id),
-                    GalleryArtifact::Source => gallery.preview_source(self.0.result_id),
-                },
+                |gallery| gallery.preview_artifact(library, self.0.result_id, self.0.artifact),
             ),
         )
     }

@@ -7,6 +7,14 @@ import {
 } from "@gameartcraft/ui/components/collapsible";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@gameartcraft/ui/components/table";
+import {
   Tabs,
   TabsContent,
   TabsList,
@@ -173,34 +181,31 @@ function GenerationSettings({ generation }: { generation: Generation }) {
         Generation settings
       </summary>
       {fields.size > 0 ? (
-        <table
+        <Table
           aria-label="Generation settings"
-          className="text-caption w-full table-fixed border-collapse text-left"
+          className="text-caption table-fixed [&_td]:px-1 [&_td]:wrap-anywhere [&_td]:whitespace-normal [&_th]:px-1 [&_th]:wrap-anywhere [&_th]:whitespace-normal"
         >
-          <thead>
-            <tr>
-              <th scope="col">Setting</th>
-              <th scope="col">Asked</th>
-              <th scope="col">Sent</th>
-              <th scope="col">Verified</th>
-            </tr>
-          </thead>
-          <tbody>
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Setting</TableHead>
+              <TableHead scope="col">Asked</TableHead>
+              <TableHead scope="col">Sent</TableHead>
+              <TableHead scope="col">Verified</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {[...fields].map((field) => (
-              <tr
-                key={field}
-                className="border-workbench-divider border-t align-top wrap-anywhere [&>*]:py-1.5 [&>*]:pr-1"
-              >
-                <th scope="row" className="font-medium">
-                  {label(field)}
-                </th>
-                <td>{formatValue(requestedSettings[field])}</td>
-                <td>{formatValue(sentSettings[field])}</td>
-                <td>{formatValue(actualSettings[field], "Unknown")}</td>
-              </tr>
+              <TableRow key={field}>
+                <TableHead scope="row">{label(field)}</TableHead>
+                <TableCell>{formatValue(requestedSettings[field])}</TableCell>
+                <TableCell>{formatValue(sentSettings[field])}</TableCell>
+                <TableCell>
+                  {formatValue(actualSettings[field], "Unknown")}
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       ) : (
         <p>No settings recorded.</p>
       )}

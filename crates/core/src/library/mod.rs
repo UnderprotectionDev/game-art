@@ -79,6 +79,9 @@ pub struct GalleryCandidate {
     pub origin: CandidateOrigin,
     pub target_size: Option<TargetSize>,
     pub art_type: Option<ArtType>,
+    /// The Palette Lock ended without a result; only the Source can be used.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub source_only: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,13 +98,19 @@ pub struct Gallery {
     pub tag_options: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub matched_results: Option<Vec<Uuid>>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unreadable_records: u32,
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 pub(crate) struct GalleryRecord {
     pub candidate: GalleryCandidate,
     pub approval: Option<GenerationRecordEntry>,
     pub lineage: ResultLineage,
-    pub source_only: bool,
+    pub preparation_pending: bool,
     pub generation_prompt: Option<String>,
     pub published: Option<OffsetDateTime>,
 }
@@ -304,7 +313,7 @@ impl OpenGallery {
             .lock()
             .map_err(|_| GalleryError::CatalogUnavailable)?;
         self.ensure_open()?;
-        let (records, revisions) = self.records_and_revisions()?;
+        let (records, revisions, unreadable_records) = self.records_and_revisions()?;
         let asset_tags = self.read_tags(&revisions);
         self.ensure_open()?;
 
@@ -334,7 +343,7 @@ impl OpenGallery {
                 let result_id = candidate.result.result_id;
                 let summary = if let Some(revision) = revisions.get(&result_id) {
                     IndexedResult::Revision(Box::new(std::borrow::Cow::Borrowed(revision)))
-                } else if !record.source_only && !consumed.contains(&result_id) {
+                } else if !record.preparation_pending && !consumed.contains(&result_id) {
                     IndexedResult::Candidate(std::borrow::Cow::Borrowed(candidate))
                 } else if candidate.origin == CandidateOrigin::Import {
                     IndexedResult::Import(std::borrow::Cow::Borrowed(&candidate.result))
@@ -370,6 +379,7 @@ impl OpenGallery {
             tag_options: tags::tag_options(&asset_tags),
             asset_tags,
             matched_results: indexed.matched_results,
+            unreadable_records,
             ..Gallery::default()
         };
         for summary in indexed.results {
@@ -390,20 +400,34 @@ impl OpenGallery {
 
     fn records_and_revisions(
         &self,
-    ) -> Result<(Vec<GalleryRecord>, Vec<GenerationRecordEntry>), GalleryError> {
+    ) -> Result<(Vec<GalleryRecord>, Vec<GenerationRecordEntry>, u32), GalleryError> {
         let owned = &self.0;
         let result = owned.known_approvals.read_with(|| {
-            let records =
+            let (records, unreadable) =
                 project_files::gallery_records(&owned.project.folder, &owned.cancellation)?;
             let mut revisions: Vec<_> = records
                 .iter()
                 .filter_map(|record| record.approval.clone())
                 .collect();
             crate::assets::mark_active_revisions(&mut revisions)?;
-            Ok((records, revisions))
+            Ok(((records, unreadable), revisions))
         });
         self.ensure_open()?;
-        result.map_err(|_| GalleryError::RecordInvalid)
+        result
+            .map(|((records, unreadable), revisions)| (records, revisions, unreadable))
+            .map_err(|_| GalleryError::RecordInvalid)
+    }
+
+    pub fn preview_artifact(
+        self,
+        library: &Library,
+        result_id: Uuid,
+        artifact: Option<GalleryArtifact>,
+    ) -> Result<Vec<u8>, GalleryError> {
+        match artifact.unwrap_or(GalleryArtifact::Result) {
+            GalleryArtifact::Result => self.preview(library, result_id),
+            GalleryArtifact::Source => self.preview_source(result_id),
+        }
     }
 
     pub fn preview(self, library: &Library, result_id: Uuid) -> Result<Vec<u8>, GalleryError> {

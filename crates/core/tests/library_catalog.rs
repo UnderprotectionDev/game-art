@@ -393,6 +393,30 @@ fn keeps_saved_turn_pending_candidates_but_excludes_provisional_palette_lock_sou
     let gallery = library.list(&projects, input).unwrap();
     assert_eq!(gallery.candidates.len(), 1);
     assert_eq!(gallery.candidates[0].result.result_id, SAVED_LOCAL);
+
+    // A failed preparation publishes nothing later, so its Source stays listed.
+    projects.close();
+    source["generation"]["preparation"] = serde_json::json!("failed");
+    fs::write(&path, serde_json::to_vec(&source).unwrap()).unwrap();
+    projects.open(&folder).unwrap();
+    let gallery = library.list(&projects, input).unwrap();
+    assert_eq!(gallery.candidates.len(), 2);
+    assert_eq!(
+        gallery
+            .candidates
+            .iter()
+            .filter(|item| item.source_only)
+            .count(),
+        1
+    );
+
+    // A record that breaks while the Project is open is reported, not dropped.
+    assert_eq!(gallery.unreadable_records, 0);
+    fs::write(&path, b"{").unwrap();
+    assert_eq!(
+        library.list(&projects, input).unwrap().unreadable_records,
+        1
+    );
 }
 
 #[test]

@@ -7,6 +7,25 @@ import type { ReactNode } from "react";
 
 import type { AssetsQueryUtils } from "./import-session";
 
+function CandidateStatus({
+  approved,
+  saved,
+}: {
+  approved: boolean;
+  saved?: Gallery["candidates"][number];
+}) {
+  if (approved) {
+    return <Badge variant="success">Approved as Revision</Badge>;
+  }
+  return (
+    <Badge variant="working-draft">
+      {saved?.sourceOnly === true
+        ? "Original Source saved; not Palette Locked"
+        : "Pending approval"}
+    </Badge>
+  );
+}
+
 export function CandidateDetails({
   candidate,
   preview,
@@ -26,9 +45,7 @@ export function CandidateDetails({
   const target = saved?.targetSize;
   return (
     <div className="min-w-0 space-y-3">
-      <Badge variant={approved ? "success" : "working-draft"}>
-        {approved ? "Approved as Revision" : "Pending approval"}
-      </Badge>
+      <CandidateStatus approved={approved} saved={saved} />
       {!preview.isFetchedAfterMount && <output>Loading source preview…</output>}
       {preview.isFetchedAfterMount && preview.isError && (
         <p role="alert">{label} unavailable. Check the saved project files.</p>

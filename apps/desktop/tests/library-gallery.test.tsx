@@ -132,4 +132,64 @@ describe("Library gallery", () => {
       screen.findByRole("button", { name: /^Asset baaaaaaa/u })
     ).resolves.toBeTruthy();
   });
+
+  it("approves a saved Candidate from Library and keeps it mounted after it leaves its shelf", async () => {
+    const user = userEvent.setup();
+    const list = vi.fn<Client["library"]["list"]>().mockResolvedValue({
+      ...gallery,
+      approved: [],
+      imports: [],
+      candidates: gallery.candidates.map((item) => ({
+        ...item,
+        targetSize: null,
+      })),
+    });
+    const client = createTanstackQueryUtils({
+      assets: {
+        importPng: vi.fn<Client["assets"]["importPng"]>(),
+        inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
+        discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+        importedSourcePreview: vi
+          .fn<Client["assets"]["importedSourcePreview"]>()
+          .mockResolvedValue(png),
+      },
+      library: {
+        saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
+        record: vi.fn<Client["library"]["record"]>(),
+        list,
+        preview: vi.fn<Client["library"]["preview"]>().mockResolvedValue(png),
+      },
+    });
+    const queries = new QueryClient();
+    const view = (approved: ReadonlySet<string>) => (
+      <QueryClientProvider client={queries}>
+        <PngImport
+          assets={client.assets}
+          catalog={client.library}
+          projectId={examples.input.projectId}
+          choosePng={async () => await Promise.resolve(null)}
+          approvedCandidateIds={approved}
+          renderCandidateApproval={(saved) => <p>Approve {saved.resultId}</p>}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view(new Set()));
+
+    await user.click(
+      await screen.findByRole("button", { name: /AI Candidate 33333333/u })
+    );
+    const inspector = screen.getByRole("complementary", {
+      name: "Selected result",
+    });
+    await user.click(
+      await within(inspector).findByText(`Approve ${candidate.resultId}`)
+    );
+    list.mockResolvedValue({ ...gallery, approved: [], candidates: [] });
+    rerender(view(new Set([candidate.resultId])));
+    await queries.invalidateQueries();
+    await waitFor(() => {
+      expect(screen.queryByRole("region", { name: /^Candidates/u })).toBeNull();
+    });
+    expect(within(inspector).getByText("Approved as Revision")).toBeTruthy();
+  });
 });

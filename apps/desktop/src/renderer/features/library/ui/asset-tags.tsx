@@ -25,6 +25,11 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 const emptyTags: string[] = [];
 const tagsSchema = saveAssetTagsInputSchema.shape.tags;
 
+// The core treats tags that differ only in case as one tag.
+function hasTag(tags: string[], tag: string) {
+  return tags.some((saved) => saved.toLowerCase() === tag.toLowerCase());
+}
+
 export function AssetTagList({ tags }: { tags?: string[] | null }) {
   return tags && tags.length > 0 ? (
     <span className="flex flex-wrap gap-1">
@@ -57,7 +62,7 @@ function AssetTagForm({
     onSubmit: async ({ value }) => {
       const pending = value.draft.trim();
       const next =
-        pending && !value.tags.includes(pending)
+        pending && !hasTag(value.tags, pending)
           ? [...value.tags, pending]
           : value.tags;
       const validated = tagsSchema.safeParse(next);
@@ -74,7 +79,7 @@ function AssetTagForm({
     if (saving || atLimit || !validTag) {
       return;
     }
-    if (!values.tags.includes(draft)) {
+    if (!hasTag(values.tags, draft)) {
       form.pushFieldValue("tags", draft);
     }
     form.setFieldValue("draft", "");

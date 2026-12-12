@@ -76,11 +76,14 @@ function setup(initial: Candidate[] = []) {
       candidates = [examples.candidate, ...candidates];
       return await Promise.resolve(examples.candidate);
     });
-  const listGallery = vi
-    .fn<Client["library"]["list"]>()
-    .mockImplementation(
-      async () => await Promise.resolve(galleryFor(candidates))
-    );
+  const listGallery = vi.fn<Client["library"]["list"]>().mockImplementation(
+    async ({ filter }) =>
+      await Promise.resolve({
+        ...galleryFor(candidates),
+        // The catalog never knows a session import's file name.
+        ...(filter ? { matchedResults: [] } : {}),
+      })
+  );
   const importedSourcePreview = vi
     .fn<Assets["importedSourcePreview"]>()
     .mockResolvedValue(preview);
@@ -370,6 +373,24 @@ describe("Import PNG", () => {
     expect(
       screen.getByRole("button", { name: "Review original" })
     ).toBeTruthy();
+  });
+
+  it("finds a session import by its file name, which the catalog does not hold", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(await screen.findByRole("button", { name: "Import PNG" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Import and edit" })
+    );
+    await screen.findByRole("region", { name: "Editor" }, { timeout: 2500 });
+    await user.click(screen.getByRole("button", { name: "Library" }));
+    await user.type(
+      screen.getByRole("textbox", { name: /Filter library|Search assets/u }),
+      "fern"
+    );
+    await expect(
+      screen.findByRole("button", { name: /^fern\.png/u })
+    ).resolves.toBeTruthy();
   });
 
   it("zooms a sprite tile by an exact multiple of its pixels", async () => {

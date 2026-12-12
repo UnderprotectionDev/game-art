@@ -155,6 +155,7 @@ function LibraryTile({
 
 interface LibraryState {
   selectedId?: string;
+  pinned?: LibraryItem;
   filter?: string;
   search: string;
   tag?: string;
@@ -250,6 +251,14 @@ function LibrarySelection({
   const settings = targetSize
     ? { artType: saved?.artType ?? "pixelArt", targetSize }
     : imported?.settings;
+  const renderApproval = (png: string): ReactNode =>
+    awaitsTargetSize(selected.candidate, settings) ? (
+      <p>
+        Apply the selected Target Size before approving the prepared Candidate.
+      </p>
+    ) : (
+      renderCandidateApproval?.(selected.candidate, png)
+    );
   return (
     <>
       {saved ? (
@@ -257,6 +266,12 @@ function LibrarySelection({
           catalog={catalog}
           projectId={projectId}
           candidate={saved}
+          approved={
+            approvedCandidateIds?.has(selected.candidate.resultId) ?? false
+          }
+          renderApproval={
+            saved.sourceOnly === true ? undefined : renderApproval
+          }
         />
       ) : (
         <CandidateDetail
@@ -266,16 +281,7 @@ function LibrarySelection({
           approved={
             approvedCandidateIds?.has(selected.candidate.resultId) ?? false
           }
-          renderApproval={(png): ReactNode =>
-            awaitsTargetSize(selected.candidate, settings) ? (
-              <p>
-                Apply the selected Target Size before approving the prepared
-                Candidate.
-              </p>
-            ) : (
-              renderCandidateApproval?.(selected.candidate, png)
-            )
-          }
+          renderApproval={renderApproval}
         />
       )}
       <Button
@@ -458,6 +464,13 @@ function LibraryNotices({
       {active === true &&
         !gallery.isFetchedAfterMount &&
         !gallery.isPlaceholderData && <output>Reading project catalog…</output>}
+      {gallery.data?.unreadableRecords !== undefined && (
+        <p role="alert">
+          {gallery.data.unreadableRecords} Generation Record
+          {gallery.data.unreadableRecords === 1 ? "" : "s"} could not be read.
+          Check the saved project files.
+        </p>
+      )}
       {gallery.isFetchedAfterMount && gallery.isError && (
         <div role="alert">
           {message ?? "Could not read the Library catalog."}{" "}
@@ -607,9 +620,16 @@ interface GalleryGroup {
 function filterGalleryGroups(
   groups: GalleryGroup[],
   filter: string,
+  search: string,
   matchedResults?: string[]
 ) {
   const matches = matchedResults && new Set(matchedResults);
+  const text = search.trim().toLowerCase();
+  // Import file names live only in this session, so the catalog cannot match them.
+  const matchesName = (item: LibraryItem) =>
+    text.length > 0 &&
+    item.kind === "import" &&
+    item.name.toLowerCase().includes(text);
   return groups
     .filter((group) =>
       filter === "all" ? group.id === "approved" : filter === group.id
@@ -617,7 +637,8 @@ function filterGalleryGroups(
     .map((group) => ({
       ...group,
       items: group.items.filter(
-        (item) => matches?.has(item.candidate.resultId) ?? true
+        (item) =>
+          !matches || matches.has(item.candidate.resultId) || matchesName(item)
       ),
     }))
     .filter((group) => group.items.length > 0);
@@ -677,7 +698,9 @@ function galleryView(
   {
     filter: chosenFilter,
     selectedId,
-  }: Pick<LibraryState, "filter" | "selectedId">,
+    pinned,
+    search,
+  }: Pick<LibraryState, "filter" | "selectedId" | "pinned" | "search">,
   approvedCandidateIds?: ReadonlySet<string>
 ) {
   const active = saved?.approved ?? [];
@@ -704,10 +727,11 @@ function galleryView(
   const visibleGroups = filterGalleryGroups(
     groups,
     filter,
+    search,
     saved?.matchedResults
   );
   const visible = visibleGroups.flatMap((group) => group.items);
-  const justApproved = importsItems.find(
+  const justApproved = [...importsItems, ...(pinned ? [pinned] : [])].find(
     (item) =>
       item.candidate.resultId === selectedId &&
       approvedCandidateIds?.has(item.candidate.resultId) === true
@@ -809,6 +833,7 @@ export function LibraryBrowser({
 }: LibraryBrowserProps) {
   const {
     selectedId,
+    pinned,
     filter: chosenFilter,
     search,
     tag,
@@ -839,7 +864,7 @@ export function LibraryBrowser({
   } = galleryView(
     saved,
     sessionImports,
-    { filter: chosenFilter, selectedId },
+    { filter: chosenFilter, selectedId, pinned, search },
     approvedCandidateIds
   );
   const inspecting = filter === "inspect" && exportInspection !== undefined;
@@ -926,7 +951,11 @@ export function LibraryBrowser({
           selected={selected}
           onViewActive={viewActiveRevision(selected, records, library)}
           onInteract={() => {
-            update({ selectedId: selected?.candidate.resultId, filter });
+            update({
+              selectedId: selected?.candidate.resultId,
+              pinned: selected,
+              filter,
+            });
           }}
           assets={assets}
           catalog={catalog}

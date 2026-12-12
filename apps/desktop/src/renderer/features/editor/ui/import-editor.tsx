@@ -100,14 +100,19 @@ export function CandidateEditor({
 }) {
   const approved =
     approvedCandidateIds?.has(editor.candidate.resultId) ?? false;
-  const renderApproval = (png: string): ReactNode =>
-    awaitsTargetSize(editor.candidate, editor.settings) ? (
+  const renderApproval = (png: string): ReactNode => {
+    // A Source without its Palette Lock result cannot be approved.
+    if (editor.savedCandidate?.sourceOnly === true) {
+      return null;
+    }
+    return awaitsTargetSize(editor.candidate, editor.settings) ? (
       <p>
         Apply the selected Target Size before approving the prepared Candidate.
       </p>
     ) : (
       renderCandidateApproval?.(editor.candidate, png)
     );
+  };
   return (
     <section className="import-editor" aria-label="Editor">
       <header className="border-workbench-divider flex flex-wrap items-center justify-between gap-3 border-b pb-3">

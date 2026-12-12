@@ -253,6 +253,16 @@ impl GenerationJob {
             .map(|identity| (identity, self.request.edit_revision_id.is_some()))
     }
 
+    fn edit_source_is_active(&self, project: &OwnedProject) -> bool {
+        self.request.edit_revision_id.is_none()
+            || self.reference.as_ref().is_some_and(|reference| {
+                project
+                    .known_approvals
+                    .is_active(&project.project.folder, &project.cancellation, reference)
+                    .unwrap_or(false)
+            })
+    }
+
     pub fn view(&self) -> GenerationJobView {
         GenerationJobView {
             id: self.id,
@@ -992,8 +1002,6 @@ impl Jobs {
         }
         let (art_direction, reference) = ArtDirection::resolve(&project.project, &input)?;
         project_files::validate_effective_input(&input, art_direction.as_ref())?;
-        self.ensure_submission_allowed()?;
-        let provider = provider()?;
         let job = GenerationJob {
             id: Uuid::new_v4(),
             slots: (1..=input.candidate_count)
@@ -1008,6 +1016,11 @@ impl Jobs {
             reference,
             art_direction,
         };
+        if !job.edit_source_is_active(&project) {
+            return Err(JobError::InvalidRequest);
+        }
+        self.ensure_submission_allowed()?;
+        let provider = provider()?;
         let (job, inserted) = self.journal.insert(&project.project, job)?;
         if inserted {
             self.enqueue(project, job.clone(), provider, None)?;
@@ -1093,7 +1106,7 @@ impl Jobs {
             Self::run_slot(
                 journal,
                 gate,
-                &project.project,
+                &project,
                 &mut job,
                 index,
                 provider,
@@ -1106,12 +1119,13 @@ impl Jobs {
     fn run_slot(
         journal: &JobJournal,
         gate: &UsageLimitGate,
-        project: &Project,
+        owned: &OwnedProject,
         job: &mut GenerationJob,
         index: usize,
         provider: &dyn GenerationProvider,
         cancellation: &CancellationToken,
     ) -> Result<(), PersistenceFailure> {
+        let project = &owned.project;
         if cancellation.is_cancelled() {
             recovery::cancel_waiting(job);
             return Ok(journal.save(project, job)?);
@@ -1139,7 +1153,12 @@ impl Jobs {
                 None => None,
                 Some(expected) => {
                     match project_files::resolve_reference(project, expected.revision_id) {
-                        Ok(reference) if &reference.identity == expected => Some(reference),
+                        Ok(reference)
+                            if &reference.identity == expected
+                                && job.edit_source_is_active(owned) =>
+                        {
+                            Some(reference)
+                        }
                         _ => {
                             let attempt = job.slots[index].attempts.last_mut().unwrap();
                             attempt.artifact_invalid = true;

@@ -108,6 +108,18 @@ impl KnownApprovals {
             .map(|(_, entries)| entries)
     }
 
+    pub(crate) fn is_active(
+        &self,
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+        revision: &RevisionReference,
+    ) -> Result<bool, ProjectError> {
+        Ok(self.read(folder, cancellation)?.iter().any(|entry| {
+            entry.active_revision == Some(true)
+                && entry.approved_revision.as_ref() == Some(revision)
+        }))
+    }
+
     pub(crate) fn read_with<T>(
         &self,
         read: impl FnOnce() -> Result<(T, Vec<GenerationRecordEntry>), ProjectError>,

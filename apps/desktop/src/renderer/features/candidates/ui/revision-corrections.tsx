@@ -136,7 +136,7 @@ export function RevisionCorrection({
             {revision.width} × {revision.height} px
           </p>
           {exportAction}
-          {onAiEdit && !editing && (
+          {onAiEdit && entry.activeRevision === true && !editing && (
             <Button className="w-full" variant="secondary" onClick={onAiEdit}>
               AI Edit
             </Button>

@@ -179,7 +179,9 @@ fn edits_an_exact_approved_revision_and_activates_a_correction_only_on_approval(
         .start(&projects, input.clone(), provider.clone())
         .unwrap();
     assert_eq!(
-        jobs.start(&projects, input, provider.clone()).unwrap().id,
+        jobs.start(&projects, input.clone(), provider.clone())
+            .unwrap()
+            .id,
         started.id
     );
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -264,6 +266,23 @@ fn edits_an_exact_approved_revision_and_activates_a_correction_only_on_approval(
     assert_ne!(corrected.revision_id, knight.revision_id);
     assert_eq!(corrected.revision.source_id, candidate.source_id);
     assert_eq!(original_entry(&projects).active_revision, Some(false));
+    assert_eq!(
+        jobs.start(&projects, input.clone(), provider.clone())
+            .unwrap()
+            .id,
+        started.id
+    );
+    assert_eq!(
+        jobs.start_with_provider(
+            &projects,
+            StartJob {
+                request_id: Uuid::new_v4(),
+                ..input
+            },
+            || panic!("a historical edit source must be rejected before provider admission")
+        ),
+        Err(JobError::InvalidRequest)
+    );
     assert_eq!(fs::read(&revision_path).unwrap(), original_revision);
     assert_eq!(fs::read(&record_path).unwrap(), original_record);
     assert_eq!(fs::read(&export_path).unwrap(), delivered);

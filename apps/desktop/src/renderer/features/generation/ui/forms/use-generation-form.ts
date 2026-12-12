@@ -241,6 +241,7 @@ export function useGenerationForm({
         (value.mode === "edit" &&
           !generationRecords.some(
             (entry) =>
+              entry.activeRevision === true &&
               entry.approvedRevision?.revisionId === value.editRevisionId
           ))
       ) {
@@ -291,6 +292,20 @@ export function useGenerationForm({
 export type Form = ReturnType<typeof useGenerationForm>["form"];
 export type ComposerSelection = ReturnType<typeof resolveSelection>;
 
+function referenceDetails(
+  revision: Project["generationRecords"][number] | undefined,
+  names: StyleProfile["referenceNames"] | undefined
+) {
+  const size = revision?.revisionResult;
+  return {
+    size,
+    name: revision
+      ? referenceDisplayName(revision, names)
+      : "Approved Revision",
+    detail: size && dimensions(size),
+  };
+}
+
 export function useComposerReference(
   { jobs, projectId, generationRecords }: DraftProps,
   draft: Draft,
@@ -319,18 +334,15 @@ export function useComposerReference(
     selection.valid &&
     (revisionId === undefined
       ? draft.mode === "text"
-      : referenceReady && (!edit || revision !== undefined));
+      : referenceReady && (!edit || revision?.activeRevision === true));
   if (revisionId === undefined) {
     return { ready };
   }
   const reference: ComposerReference = {
     revisionId,
-    size: revision?.revisionResult,
-    name: revision
-      ? referenceDisplayName(revision, savedProfile?.referenceNames)
-      : "Approved Revision",
-    detail: revision?.revisionResult && dimensions(revision.revisionResult),
+    ...referenceDetails(revision, savedProfile?.referenceNames),
     data: referenceReady ? preview.data : undefined,
+    inactive: edit && revision?.activeRevision === false,
     unavailable:
       preview.isError ||
       (edit ? revision === undefined : !selection.referenceMatches),

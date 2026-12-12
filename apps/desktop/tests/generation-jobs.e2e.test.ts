@@ -1751,11 +1751,24 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       oldRevision.getByText("Previous Revision", { exact: true })
     ).toBeVisible();
     await expect(
+      oldRevision.getByRole("button", { name: "AI Edit", exact: true })
+    ).toHaveCount(0);
+    await expect(
       oldRevision.getByRole("img", { name: "Approved Revision preview" })
     ).toHaveAttribute("src", oldPreview ?? "");
     expect(readFileSync(originalPng)).toEqual(originalBytes);
     expect(readFileSync(originalSidecar)).toEqual(originalRecord);
     expect(readFileSync(delivery)).toEqual(delivered);
+    await page
+      .getByRole("tab", { name: "Generate", exact: true })
+      .press("Enter");
+    await expect(
+      page.getByText(/source revision is no longer active/iu)
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Generate 1 edit" })
+    ).toBeDisabled();
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
   } finally {
     await app.close();
   }

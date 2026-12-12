@@ -12,7 +12,37 @@ export interface ComposerReference {
   size?: { width: number; height: number };
   detail?: string;
   data?: string;
+  inactive: boolean;
   unavailable: boolean;
+}
+
+function ReferenceStatus({
+  reference,
+  pinned,
+}: {
+  reference: ComposerReference;
+  pinned: boolean;
+}) {
+  if (reference.unavailable) {
+    return (
+      <p role="alert">
+        {pinned
+          ? "The approved Revision is unavailable. Open an available Revision from the Library."
+          : "The approved Revision is unavailable. Select another Revision."}
+      </p>
+    );
+  }
+  if (reference.inactive) {
+    return (
+      <output>
+        The Source Revision is no longer active. Open the active Revision to
+        start an AI Edit.
+      </output>
+    );
+  }
+  return reference.data === undefined ? (
+    <output>Loading Reference…</output>
+  ) : null;
 }
 
 export function ReferenceField({
@@ -110,16 +140,7 @@ export function ReferenceField({
           </NativeSelect>
         )}
       </div>
-      {reference?.unavailable === true && (
-        <p role="alert">
-          {pinned
-            ? "The approved Revision is unavailable. Open an available Revision from the Library."
-            : "The approved Revision is unavailable. Select another Revision."}
-        </p>
-      )}
-      {reference && reference.data === undefined && !reference.unavailable && (
-        <output>Loading Reference…</output>
-      )}
+      {reference && <ReferenceStatus reference={reference} pinned={pinned} />}
     </section>
   );
 }

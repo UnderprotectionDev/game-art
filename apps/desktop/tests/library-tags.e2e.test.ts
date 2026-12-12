@@ -68,6 +68,7 @@ function approvedTiles(page: Page) {
 test("searches and filters an Asset by its saved tag after an offline Project move and catalog rebuild", async () => {
   test.setTimeout(60_000);
 
+  const knightTag = "Knight-library-accept";
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
     throw new TypeError("Electron binary path is unavailable");
@@ -146,9 +147,9 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     await inspector.getByRole("button", { name: "Edit tags" }).press("Enter");
     const editor = page.getByRole("dialog", { name: "Edit tags" });
     const input = editor.getByRole("textbox", { name: "New tag" });
-    await input.fill("Knight");
+    await input.fill(knightTag);
     await editor.getByRole("button", { name: "Save tags" }).click();
-    await expect(inspector.getByText("Knight")).toBeVisible();
+    await expect(inspector.getByText(knightTag)).toBeVisible();
 
     const search = page.getByRole("textbox", { name: "Search assets" });
     await page.keyboard.press("ControlOrMeta+k");
@@ -159,7 +160,7 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     await expect(approvedTiles(page)).toHaveAttribute("title", knightId ?? "");
     await page
       .getByRole("combobox", { name: "Filter by tag" })
-      .selectOption("Knight");
+      .selectOption(knightTag);
     await search.fill("missing");
     await expect(
       page.getByRole("heading", { name: "No matching results" })
@@ -185,7 +186,19 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     const page = await openOffline(reopened, moved);
     await expect(approvedTiles(page)).toHaveCount(2);
     await page.getByRole("combobox", { name: "Filter by tag" }).click();
-    await page.getByRole("option", { name: "Knight", exact: true }).click();
+    const tagOption = page.getByRole("option", {
+      name: knightTag,
+      exact: true,
+    });
+    await expect(tagOption).toBeVisible();
+    expect(
+      await tagOption.evaluate((option) => {
+        const label = document.createRange();
+        label.selectNodeContents(option);
+        return label.getClientRects().length;
+      })
+    ).toBe(1);
+    await tagOption.click();
     await expect(approvedTiles(page)).toHaveCount(1);
     await expect(approvedTiles(page)).toHaveAttribute("title", knightId ?? "");
     await expect(approvedTiles(page).locator("img")).toBeVisible();

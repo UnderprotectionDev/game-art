@@ -613,6 +613,11 @@ body,
   flex: 1;
   min-width: 95px;
 }
+.library-tag-filter select::picker(select) {
+  width: max-content;
+  min-width: 12rem;
+  max-width: 20rem;
+}
 .library-empty {
   padding: 72px 20px;
   display: grid;

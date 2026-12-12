@@ -71,7 +71,7 @@ export function LibraryFilters({
       {assetScope && (
         <NativeSelect
           aria-label="Filter by tag"
-          className="max-w-[10rem]"
+          className="library-tag-filter max-w-[10rem]"
           disabled={!enabled}
           value={tag ?? ""}
           onChange={(event) => {

@@ -23,6 +23,7 @@ import type { RefObject } from "react";
 import type { CoreQueryUtils } from "../../../ipc/client";
 
 const emptyTags: string[] = [];
+const tagsSchema = saveAssetTagsInputSchema.shape.tags;
 
 export function AssetTagList({ tags }: { tags?: string[] | null }) {
   return tags && tags.length > 0 ? (
@@ -54,16 +55,21 @@ function AssetTagForm({
   const form = useForm({
     defaultValues: { tags, draft: "" },
     onSubmit: async ({ value }) => {
-      if (!value.draft.trim()) {
-        await onSave(value.tags);
+      const pending = value.draft.trim();
+      const next =
+        pending && !value.tags.includes(pending)
+          ? [...value.tags, pending]
+          : value.tags;
+      const validated = tagsSchema.safeParse(next);
+      if (validated.success) {
+        await onSave(validated.data);
       }
     },
   });
   const values = useSelector(form.store, (state) => state.values);
   const draft = values.draft.trim();
   const atLimit = values.tags.length >= MAX_ASSET_TAGS;
-  const validTag =
-    saveAssetTagsInputSchema.shape.tags.element.safeParse(draft).success;
+  const validTag = tagsSchema.element.safeParse(draft).success;
   const add = () => {
     if (saving || atLimit || !validTag) {
       return;
@@ -152,7 +158,10 @@ function AssetTagForm({
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={saving || draft.length > 0}>
+        <Button
+          type="submit"
+          disabled={saving || (draft.length > 0 && !validTag)}
+        >
           {saving ? "Saving tags…" : "Save tags"}
         </Button>
       </div>

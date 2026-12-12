@@ -9,6 +9,7 @@ import {
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
+import { AxeBuilder } from "@axe-core/playwright";
 import { _electron as electron, expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 import type { BrowserWindow } from "electron";
@@ -115,6 +116,18 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     await approveImport(first, page, "source.png");
     await page.getByRole("button", { name: /^All assets 2$/u }).press("Enter");
     await expect(approvedTiles(page)).toHaveCount(2);
+    const tagFilter = page.getByRole("combobox", { name: "Filter by tag" });
+    await expect(tagFilter).toBeEnabled();
+    await tagFilter.click();
+    await expect(
+      page.getByRole("option", { name: "No saved tags yet" })
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    const accessibility = await new AxeBuilder({ page })
+      .setLegacyMode(true)
+      .include('[aria-label="Filter by tag"]')
+      .analyze();
+    expect(accessibility.violations).toEqual([]);
     await page
       .getByRole("button", { name: "List", exact: true })
       .press("Enter");
@@ -134,8 +147,7 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     const editor = page.getByRole("dialog", { name: "Edit tags" });
     const input = editor.getByRole("textbox", { name: "New tag" });
     await input.fill("Knight");
-    await input.press("Enter");
-    await editor.getByRole("button", { name: "Save tags" }).press("Enter");
+    await editor.getByRole("button", { name: "Save tags" }).click();
     await expect(inspector.getByText("Knight")).toBeVisible();
 
     const search = page.getByRole("textbox", { name: "Search assets" });
@@ -172,9 +184,8 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
   try {
     const page = await openOffline(reopened, moved);
     await expect(approvedTiles(page)).toHaveCount(2);
-    await page
-      .getByRole("combobox", { name: "Filter by tag" })
-      .selectOption("Knight");
+    await page.getByRole("combobox", { name: "Filter by tag" }).click();
+    await page.getByRole("option", { name: "Knight", exact: true }).click();
     await expect(approvedTiles(page)).toHaveCount(1);
     await expect(approvedTiles(page)).toHaveAttribute("title", knightId ?? "");
     await expect(approvedTiles(page).locator("img")).toBeVisible();

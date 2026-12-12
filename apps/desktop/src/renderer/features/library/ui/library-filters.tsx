@@ -72,13 +72,16 @@ export function LibraryFilters({
         <NativeSelect
           aria-label="Filter by tag"
           className="max-w-[10rem]"
-          disabled={!enabled || tags.length === 0}
+          disabled={!enabled}
           value={tag ?? ""}
           onChange={(event) => {
             onTag(event.target.value || undefined);
           }}
         >
           <NativeSelectOption value="">All tags</NativeSelectOption>
+          {tags.length === 0 && (
+            <NativeSelectOption disabled>No saved tags yet</NativeSelectOption>
+          )}
           {tags.map((name) => (
             <NativeSelectOption key={name} value={name}>
               {name}

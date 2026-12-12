@@ -3,17 +3,20 @@ import { targetSizeSchema } from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
 import { Button } from "@gameartcraft/ui/components/button";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@gameartcraft/ui/components/tabs";
+import { TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { BackgroundRemoval } from "../../editor/ui/background";
 import { ColorVariant, SavedVariants } from "../../editor/ui/color-variant";
+import {
+  EditorToolPanel,
+  EditorToolTabs,
+} from "../../editor/ui/editor-tool-tabs";
+import {
+  ApprovalWithCleanup,
+  ManualCleanup,
+} from "../../editor/ui/manual-cleanup";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
@@ -59,6 +62,21 @@ export function RevisionCorrection({
       png={png}
       correctionParent={{ identity, png: parentPng }}
       approvedRevision={findApprovedRevision(project, candidate.resultId)}
+    />
+  );
+  const editableCorrection = (
+    candidate: Candidate,
+    png: string,
+    parentPng: string
+  ) => (
+    <ApprovalWithCleanup
+      editing={orpc.editing}
+      projectId={project.id}
+      candidate={candidate}
+      png={png}
+      renderApproval={(saved, resultPng) =>
+        approveCorrection(saved, resultPng, parentPng)
+      }
     />
   );
   const approveVariant = (saved: Candidate, png: string) => (
@@ -128,7 +146,7 @@ export function RevisionCorrection({
             </>
           )}
           {entry.activeRevision === true && editing && (
-            <Tabs defaultValue="grid" className="min-w-0">
+            <EditorToolTabs defaultValue="grid">
               <h2 className="text-subhead font-semibold">Revision editor</h2>
               <TabsList
                 aria-label="Revision editor tools"
@@ -137,8 +155,9 @@ export function RevisionCorrection({
                 <TabsTrigger value="background">Background & alpha</TabsTrigger>
                 <TabsTrigger value="grid">Pixel grid</TabsTrigger>
                 <TabsTrigger value="color-variant">Color variant</TabsTrigger>
+                <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
               </TabsList>
-              <TabsContent value="background">
+              <EditorToolPanel value="background">
                 <BackgroundRemoval
                   editing={orpc.editing}
                   projectId={project.id}
@@ -148,7 +167,7 @@ export function RevisionCorrection({
                   renderResult={(correction, png, result) => (
                     <>
                       {result.requiresGridPreparation !== true &&
-                        approveCorrection(correction, png, preview.data)}
+                        editableCorrection(correction, png, preview.data)}
                       {result.settings.profile === "singleObject" && (
                         <PixelGridEditor
                           editing={orpc.editing}
@@ -163,15 +182,15 @@ export function RevisionCorrection({
                           }
                           approvedCandidateIds={approvedCandidateIds}
                           renderApproval={(saved, resultPng) =>
-                            approveCorrection(saved, resultPng, preview.data)
+                            editableCorrection(saved, resultPng, preview.data)
                           }
                         />
                       )}
                     </>
                   )}
                 />
-              </TabsContent>
-              <TabsContent value="color-variant">
+              </EditorToolPanel>
+              <EditorToolPanel value="color-variant">
                 <ColorVariant
                   editing={orpc.editing}
                   projectId={project.id}
@@ -179,8 +198,18 @@ export function RevisionCorrection({
                   approvedCandidateIds={approvedCandidateIds}
                   renderApproval={approveVariant}
                 />
-              </TabsContent>
-              <TabsContent value="grid">
+              </EditorToolPanel>
+              <EditorToolPanel value="cleanup">
+                <ManualCleanup
+                  editing={orpc.editing}
+                  projectId={project.id}
+                  candidate={revision}
+                  renderApproval={(saved, png) =>
+                    approveCorrection(saved, png, preview.data)
+                  }
+                />
+              </EditorToolPanel>
+              <EditorToolPanel value="grid">
                 <PixelGridEditor
                   editing={orpc.editing}
                   styles={orpc.styles}
@@ -194,11 +223,11 @@ export function RevisionCorrection({
                   initiallyOpen
                   approvedCandidateIds={approvedCandidateIds}
                   renderApproval={(correction, png) =>
-                    approveCorrection(correction, png, preview.data)
+                    editableCorrection(correction, png, preview.data)
                   }
                 />
-              </TabsContent>
-            </Tabs>
+              </EditorToolPanel>
+            </EditorToolTabs>
           )}
         </>
       )}

@@ -160,6 +160,8 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     unlinkSync(resolve(folder, "assets"));
     await page.getByRole("button", { name: "Retry import" }).press("Enter");
     await expect(page.getByRole("region", { name: "Editor" })).toBeVisible();
+    // Cleanup cannot bypass the selected target-size preparation.
+    await expect(page.getByRole("tab", { name: "Cleanup" })).toHaveCount(0);
     const grid = page.getByRole("region", { name: "Pixel grid" });
     await expect(
       grid.getByRole("spinbutton", { name: "Target width" })
@@ -337,6 +339,13 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     await expect(
       page.getByRole("tab", { name: "Palette & color" })
     ).toHaveCount(0);
+    await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Manual cleanup", exact: true })
+      .click();
+    await expect(
+      page.getByRole("img", { name: "Cleanup draft canvas" })
+    ).toBeVisible();
     await expect(page.getByText("32 × 32 px", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Library", exact: true }).click();
     await expect(page.locator(".library-tile")).toHaveCount(2);

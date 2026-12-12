@@ -439,3 +439,6 @@ fn nearest<T: Copy + Into<i64>>(rgb: [T; 3], colors: &[[T; 3]]) -> Option<[T; 3]
 
 mod color_variant;
 pub use color_variant::*;
+
+mod manual_cleanup;
+pub use manual_cleanup::*;

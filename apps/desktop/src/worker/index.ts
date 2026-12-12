@@ -247,6 +247,22 @@ const handler = new RPCHandler(
       listBackgroundResults: async (input) =>
         await core.listBackgroundResults(input),
       backgroundPreview: async (input) => await core.backgroundPreview(input),
+      previewCleanup: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewCleanup(input),
+      undoCleanup: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.undoCleanup(input),
+      applyCleanup: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyCleanup(input),
+      listCleanupResults: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.listCleanupResults(input),
       previewColorVariant: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

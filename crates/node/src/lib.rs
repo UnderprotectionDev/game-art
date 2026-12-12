@@ -1413,3 +1413,100 @@ pub fn palette_remap_preview(input: String) -> Result<AsyncTask<ReadPaletteRemap
         .map_err(|_| Error::from_reason("Invalid saved palette remap preview input"))?;
     Ok(AsyncTask::new(ReadPaletteRemapPreview(input)))
 }
+
+use gameartcraft_core::editing::{CleanupError, CleanupInput, CleanupPreview, SaveCleanupInput};
+
+#[napi(object)]
+pub struct NativeCleanupPreview {
+    pub metadata: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PreviewCleanup {
+    input: CleanupInput,
+    undo: bool,
+}
+impl Task for PreviewCleanup {
+    type Output = std::result::Result<CleanupPreview, CleanupError>;
+    type JsValue = NativeCleanupPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_cleanup(projects, self.input.clone()))?
+                .and_then(|operation| {
+                    if self.undo {
+                        operation.undo()
+                    } else {
+                        operation.preview()
+                    }
+                }),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (metadata, png) = match output {
+            Ok(preview) => (Ok(preview.metadata), Some(preview.png.into())),
+            Err(error) => (Err(error), None),
+        };
+        Ok(NativeCleanupPreview {
+            metadata: serde_json::to_string(&metadata)
+                .map_err(|_| Error::from_reason("Cleanup preview encoding failed"))?,
+            png,
+        })
+    }
+}
+#[napi]
+pub fn preview_cleanup(input: String) -> Result<AsyncTask<PreviewCleanup>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid cleanup input"))?;
+    Ok(AsyncTask::new(PreviewCleanup { input, undo: false }))
+}
+#[napi]
+pub fn undo_cleanup(input: String) -> Result<AsyncTask<PreviewCleanup>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid cleanup input"))?;
+    Ok(AsyncTask::new(PreviewCleanup { input, undo: true }))
+}
+
+pub struct ApplyCleanup(SaveCleanupInput);
+impl Task for ApplyCleanup {
+    type Output = std::result::Result<gameartcraft_core::assets::Candidate, CleanupError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_cleanup(projects, self.0.input.clone()))?
+                .and_then(|operation| operation.apply(&self.0.expected_sha256)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Cleanup save encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_cleanup(input: String) -> Result<AsyncTask<ApplyCleanup>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid cleanup save input"))?;
+    Ok(AsyncTask::new(ApplyCleanup(input)))
+}
+
+pub struct ListCleanupResults(ImportedSourceInput);
+impl Task for ListCleanupResults {
+    type Output = std::result::Result<Vec<gameartcraft_core::assets::Candidate>, CleanupError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_cleanup_list(projects, self.0))?
+                .and_then(editing::CleanupList::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Cleanup list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_cleanup_results(input: String) -> Result<AsyncTask<ListCleanupResults>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid cleanup list input"))?;
+    Ok(AsyncTask::new(ListCleanupResults(input)))
+}

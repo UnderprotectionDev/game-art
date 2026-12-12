@@ -26,8 +26,7 @@ function PreviewWell({
           "max-w-full object-contain",
           size === "large" ? "h-64" : "h-40",
           pixelated && "[image-rendering:pixelated]",
-          showTransparency &&
-            "bg-[repeating-conic-gradient(var(--color-canvas-checker-dark-alt)_0%_25%,var(--color-canvas-checker-dark)_0%_50%)] bg-[length:16px_16px]"
+          showTransparency && "transparency-checker"
         )}
       />
     </div>

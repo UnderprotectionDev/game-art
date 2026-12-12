@@ -1,4 +1,7 @@
 import {
+  cleanupInputSchema,
+  saveCleanupInputSchema,
+  cleanupErrorSchema,
   colorVariantInputSchema,
   saveColorVariantInputSchema,
   colorVariantErrorSchema,
@@ -22,6 +25,7 @@ import backgroundExamples from "../../../packages/contracts/tests/fixtures/backg
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
+import cleanupExamples from "../../../packages/contracts/tests/fixtures/manual-cleanup.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json";
 import examples from "../../../packages/contracts/tests/fixtures/projects.json";
@@ -91,6 +95,12 @@ function routerWith(
       listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
     },
     {
+      previewCleanup:
+        vi.fn<Parameters<typeof createRouter>[8]["previewCleanup"]>(),
+      undoCleanup: vi.fn<Parameters<typeof createRouter>[8]["undoCleanup"]>(),
+      applyCleanup: vi.fn<Parameters<typeof createRouter>[8]["applyCleanup"]>(),
+      listCleanupResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listCleanupResults"]>(),
       previewColorVariant:
         vi.fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>(),
       applyColorVariant:
@@ -481,10 +491,16 @@ describe("Background oRPC commands", () => {
       );
       await expect(
         call(router.editing.previewAlphaThreshold, thresholdInput)
-      ).rejects.toMatchObject({ code, defined: true });
+      ).rejects.toMatchObject({
+        code,
+        defined: true,
+      });
       await expect(
         call(router.editing.applyAlphaThreshold, thresholdInput)
-      ).rejects.toMatchObject({ code, defined: true });
+      ).rejects.toMatchObject({
+        code,
+        defined: true,
+      });
       await expect(
         call(
           router.editing.applyBackground,
@@ -564,6 +580,78 @@ describe("Color variant oRPC commands", () => {
           router.editing.previewColorVariant,
           colorVariantInputSchema.parse(colorVariantExamples.input)
         )
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Manual cleanup oRPC commands", () => {
+  it("passes the reviewed draft, undo, save and saved list through the worker boundary", async () => {
+    const input = cleanupInputSchema.parse(cleanupExamples.input);
+    const preview = vi
+      .fn<Parameters<typeof createRouter>[8]["previewCleanup"]>()
+      .mockResolvedValue({ Ok: cleanupExamples.preview });
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      previewCleanup: preview,
+      undoCleanup: vi
+        .fn<Parameters<typeof createRouter>[8]["undoCleanup"]>()
+        .mockResolvedValue({
+          Ok: { ...cleanupExamples.preview, strokeCount: 0 },
+        }),
+      applyCleanup: vi
+        .fn<Parameters<typeof createRouter>[8]["applyCleanup"]>()
+        .mockResolvedValue({ Ok: cleanupExamples.candidate }),
+      listCleanupResults: vi
+        .fn<Parameters<typeof createRouter>[8]["listCleanupResults"]>()
+        .mockResolvedValue({ Ok: [cleanupExamples.candidate] }),
+    });
+    await expect(
+      call(router.editing.previewCleanup, input)
+    ).resolves.toStrictEqual(cleanupExamples.preview);
+    expect(preview).toHaveBeenCalledWith(input);
+    await expect(
+      call(router.editing.undoCleanup, input)
+    ).resolves.toMatchObject({ strokeCount: 0 });
+    await expect(
+      call(
+        router.editing.applyCleanup,
+        saveCleanupInputSchema.parse(cleanupExamples.applyInput)
+      )
+    ).resolves.toStrictEqual(cleanupExamples.candidate);
+    await expect(
+      call(router.editing.listCleanupResults, cleanupExamples.listInput)
+    ).resolves.toStrictEqual([cleanupExamples.candidate]);
+  });
+
+  it.each(cleanupExamples.errors)(
+    "preserves typed cleanup error %s",
+    async (example) => {
+      const code = cleanupErrorSchema.parse(example);
+      const router = routerWith({ Ok: examples.project }, undefined, null, {
+        previewCleanup: vi
+          .fn<Parameters<typeof createRouter>[8]["previewCleanup"]>()
+          .mockResolvedValue({ Err: code }),
+        undoCleanup: vi
+          .fn<Parameters<typeof createRouter>[8]["undoCleanup"]>()
+          .mockResolvedValue({ Err: code }),
+        applyCleanup: vi
+          .fn<Parameters<typeof createRouter>[8]["applyCleanup"]>()
+          .mockResolvedValue({ Err: code }),
+        listCleanupResults: vi
+          .fn<Parameters<typeof createRouter>[8]["listCleanupResults"]>()
+          .mockResolvedValue({ Err: code }),
+      });
+      await expect(
+        call(router.editing.previewCleanup, cleanupExamples.input)
+      ).rejects.toMatchObject({ code, defined: true });
+      await expect(
+        call(router.editing.undoCleanup, cleanupExamples.input)
+      ).rejects.toMatchObject({ code, defined: true });
+      await expect(
+        call(router.editing.applyCleanup, cleanupExamples.applyInput)
+      ).rejects.toMatchObject({ code, defined: true });
+      await expect(
+        call(router.editing.listCleanupResults, cleanupExamples.listInput)
       ).rejects.toMatchObject({ code, defined: true });
     }
   );

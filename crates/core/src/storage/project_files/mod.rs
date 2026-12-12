@@ -24,7 +24,8 @@ pub(crate) use records::{
     verified_candidate_decoder,
 };
 pub(crate) use records::{
-    color_variant_input, color_variant_saved_png, list_color_variants, publish_color_variant,
+    cleanup_input, color_variant_input, color_variant_saved_png, list_cleanup_results,
+    list_color_variants, publish_cleanup, publish_color_variant,
 };
 use serde::{Deserialize, Serialize};
 use std::{

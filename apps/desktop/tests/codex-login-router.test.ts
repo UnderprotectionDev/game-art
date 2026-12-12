@@ -61,6 +61,12 @@ function routerWith(
       listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
     },
     {
+      previewCleanup:
+        vi.fn<Parameters<typeof createRouter>[8]["previewCleanup"]>(),
+      undoCleanup: vi.fn<Parameters<typeof createRouter>[8]["undoCleanup"]>(),
+      applyCleanup: vi.fn<Parameters<typeof createRouter>[8]["applyCleanup"]>(),
+      listCleanupResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listCleanupResults"]>(),
       previewColorVariant:
         vi.fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>(),
       applyColorVariant:

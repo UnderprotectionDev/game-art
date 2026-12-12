@@ -2,6 +2,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import {
+  cleanupPreviewMetadataResultSchema,
+  cleanupPreviewResultSchema,
+  cleanupResultSchema,
+  cleanupListResultSchema,
   colorVariantPreviewMetadataResultSchema,
   colorVariantPreviewResultSchema,
   colorVariantResultSchema,
@@ -44,6 +48,8 @@ import {
   currentProjectResultSchema,
 } from "@gameartcraft/contracts";
 import type {
+  CleanupInput,
+  SaveCleanupInput,
   ColorVariantInput,
   SaveColorVariantInput,
   ApplyBackgroundInput,
@@ -95,6 +101,21 @@ const pngDataUrl = (bytes: unknown) =>
     ? `data:image/png;base64,${bytes.toString("base64")}`
     : null;
 
+const cleanupPreview = (result: unknown) => {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid native cleanup preview");
+  }
+  const metadata = cleanupPreviewMetadataResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in metadata) {
+    return metadata;
+  }
+  return cleanupPreviewResultSchema.parse({
+    Ok: { ...metadata.Ok, png: pngDataUrl(Reflect.get(result, "png")) },
+  });
+};
+
 export const loadCore = (directory: string, logs: string) => {
   let abi = "";
   if (process.platform === "win32") {
@@ -135,6 +156,10 @@ export const loadCore = (directory: string, logs: string) => {
       "approveCandidate",
       "inspectExportPng",
       "applyPaletteLock",
+      "previewCleanup",
+      "undoCleanup",
+      "applyCleanup",
+      "listCleanupResults",
       "previewColorVariant",
       "applyColorVariant",
       "listColorVariants",
@@ -207,6 +232,10 @@ export const loadCore = (directory: string, logs: string) => {
     approveCandidate,
     inspectExportPng,
     applyPaletteLock,
+    previewCleanup,
+    undoCleanup,
+    applyCleanup,
+    listCleanupResults,
     previewColorVariant,
     applyColorVariant,
     listColorVariants,
@@ -253,6 +282,22 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async previewCleanup(input: CleanupInput) {
+      return cleanupPreview(await previewCleanup(JSON.stringify(input)));
+    },
+    async undoCleanup(input: CleanupInput) {
+      return cleanupPreview(await undoCleanup(JSON.stringify(input)));
+    },
+    async applyCleanup(input: SaveCleanupInput) {
+      return cleanupResultSchema.parse(
+        decode(await applyCleanup(JSON.stringify(input)))
+      );
+    },
+    async listCleanupResults(input: ImportedSourceInput) {
+      return cleanupListResultSchema.parse(
+        decode(await listCleanupResults(JSON.stringify(input)))
+      );
+    },
     async inspectBackground(input: ImportedSourceInput) {
       return backgroundInspectionResultSchema.parse(
         decode(await inspectBackground(JSON.stringify(input)))

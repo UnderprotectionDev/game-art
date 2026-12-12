@@ -10,6 +10,7 @@ import { assetsContract } from "./assets/import-png";
 import { backgroundContract } from "./editing/background";
 import { colorVariantContract } from "./editing/color-variant";
 import { integerScaleContract } from "./editing/integer-scale";
+import { cleanupContract } from "./editing/manual-cleanup";
 import { editingContract } from "./editing/palette-lock";
 import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
@@ -200,6 +201,7 @@ export const contract = {
     ...integerScaleContract,
     ...backgroundContract,
     ...colorVariantContract,
+    ...cleanupContract,
   },
   jobs: jobsContract,
   codex: {
@@ -298,3 +300,28 @@ export type {
   PaletteRemapListResult,
   PaletteRemapPreviewResult,
 } from "./editing/palette-remap";
+
+export {
+  cleanupInputSchema,
+  cleanupBrushSizeSchema,
+  cleanupDraftWithinLimits,
+  saveCleanupInputSchema,
+  cleanupErrors,
+  cleanupErrorSchema,
+  cleanupPreviewMetadataResultSchema,
+  cleanupPreviewResultSchema,
+  cleanupResultSchema,
+  cleanupListResultSchema,
+} from "./editing/manual-cleanup";
+export type {
+  CleanupPoint,
+  CleanupStroke,
+  CleanupBrushStroke,
+  CleanupClip,
+  CleanupInput,
+  SaveCleanupInput,
+  CleanupPreview,
+  CleanupPreviewResult,
+  CleanupResult,
+  CleanupListResult,
+} from "./editing/manual-cleanup";

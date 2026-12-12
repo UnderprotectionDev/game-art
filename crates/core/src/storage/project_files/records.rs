@@ -6,9 +6,10 @@ use crate::{
     },
     editing::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
-        ColorVariantInputFacts, ColorVariantRecipe, GridPreview, GridSource, IntegerScaleRecipe,
-        IntegerScaleResult, PALETTE_LOCK_VERSION, PaletteLockRecipe, PaletteLockResult,
-        PaletteRemapRecipe, PaletteRemapResult, PixelGridRecipe, PixelGridResult,
+        CleanupInputFacts, CleanupRecipe, ColorVariantInputFacts, ColorVariantRecipe, GridPreview,
+        GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
+        PaletteLockRecipe, PaletteLockResult, PaletteRemapRecipe, PaletteRemapResult,
+        PixelGridRecipe, PixelGridResult,
         threshold_lineage::{
             LineageStep, PreparationLineage, grid_recipe_with_version, threshold_ancestor,
             threshold_input_eligible,
@@ -423,6 +424,17 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
                 && record.has_alpha
         })
     });
+    let cleanup_valid = record.local.as_ref().is_none_or(|local| {
+        !CleanupRecipe::is_operation(local)
+            || CleanupRecipe::from_record(local).is_some_and(|recipe| {
+                record.lineage == [recipe.input_result_id]
+                    && recipe.input_result_id != record.result_id
+                    && record.asset_id.is_none()
+                    && record.source_path != record.image_path
+                    && record.has_alpha
+                    && recipe.valid_for(record.width, record.height)
+            })
+    });
     // A revision publication remains identifiable by its directory even
     // if approval fields have been damaged. Legacy valid records remain
     // readable from their original paths.
@@ -447,6 +459,7 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
         || !valid_kind
         || !grid_valid
         || !palette_lock_valid
+        || !cleanup_valid
         || !color_variant_valid
         || !palette_remap_valid
         || record.result_id.is_nil()
@@ -537,6 +550,7 @@ fn read_record_cancellable(
     validate_grid_lineage(folder, &record, cancellation)?;
     validate_scale_lineage(folder, &record, cancellation)?;
     validate_color_variant_lineage(folder, &record, cancellation)?;
+    validate_cleanup_lineage(folder, &record, cancellation)?;
     validate_approval_lineage(folder, &record)?;
     if let Some(parent) = &record.correction_parent {
         if record.asset_id != Some(parent.asset_id)
@@ -1547,8 +1561,18 @@ fn effective_grid_source(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(GridSource, Option<Candidate>, Vec<u8>), ProjectError> {
     let (source, bytes) = grid_source_for_record(folder, record)?;
-    if let Some(background) = background_ancestor(folder, record, cancellation)? {
-        let candidate = result_metadata(&background);
+    // Re-grid the newest local pixel edit, so erased or removed pixels stay so.
+    let edited = lineage_walk(folder, record.result_id, cancellation)?
+        .into_iter()
+        .find(|current| {
+            current.local.as_ref().is_some_and(|local| {
+                BackgroundRecipe::is_operation(local) || CleanupRecipe::is_operation(local)
+            })
+        });
+    if let Some(edited) = edited {
+        validate_background_lineage(folder, &edited, cancellation)?;
+        validate_cleanup_lineage(folder, &edited, cancellation)?;
+        let candidate = result_metadata(&edited);
         let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
             .map_err(record_error)?;
         verified_candidate_decoder(&candidate, &bytes)?;
@@ -2832,6 +2856,7 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
 
 fn local_operation(record: &GenerationRecord) -> LocalOperation {
     match record.local.as_ref() {
+        Some(local) if CleanupRecipe::is_operation(local) => LocalOperation::Cleanup,
         Some(local) if IntegerScaleRecipe::is_operation(local) => LocalOperation::Scale,
         Some(local) if PixelGridRecipe::is_operation(local) => LocalOperation::Grid,
         Some(local) if BackgroundRecipe::is_operation(local) => LocalOperation::Background,
@@ -2909,23 +2934,30 @@ impl ApprovalCandidate {
         folder: &Path,
         cancellation: &tokio_util::sync::CancellationToken,
     ) -> Result<PreparationLineage, ProjectError> {
-        if cancellation.is_cancelled() {
-            return Err(ProjectError::RecordInvalid);
-        }
-        let Some(recipe) = self
-            .record
-            .local
-            .as_ref()
-            .and_then(BackgroundRecipe::from_record)
-        else {
-            return Ok(PreparationLineage::Direct(self.record.art_type()));
-        };
-        let parent = record_by_id(folder, recipe.input_result_id)?;
-        Ok(PreparationLineage::Background {
-            input: lineage(folder, parent.result_id, cancellation)?,
-            threshold: recipe.threshold.is_some(),
-        })
+        preparation_lineage(folder, &self.record, cancellation)
     }
+}
+
+fn preparation_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<PreparationLineage, ProjectError> {
+    if cancellation.is_cancelled() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let Some(recipe) = record
+        .local
+        .as_ref()
+        .and_then(BackgroundRecipe::from_record)
+    else {
+        return Ok(PreparationLineage::Direct(record.art_type()));
+    };
+    let parent = record_by_id(folder, recipe.input_result_id)?;
+    Ok(PreparationLineage::Background {
+        input: lineage(folder, parent.result_id, cancellation)?,
+        threshold: recipe.threshold.is_some(),
+    })
 }
 
 pub(crate) fn load_approval_candidate(
@@ -3287,6 +3319,134 @@ pub(crate) fn color_variant_saved_png(
         return Err(ProjectError::RecordInvalid);
     }
     Ok(bytes)
+}
+
+/// Cleanup edits the current exact image, never the larger original Source.
+pub(crate) fn cleanup_input(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(Candidate, Vec<u8>), ProjectError> {
+    let candidate = load_approval_candidate(folder, id, cancellation)?;
+    if !cleanup_eligible(folder, &candidate.record, cancellation)? {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let identity = candidate.identity();
+    let bytes = read_bounded(&project_file(folder, &identity.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    if png_hash(&bytes) != identity.sha256 {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok((identity, bytes))
+}
+
+fn cleanup_eligible(
+    folder: &Path,
+    record: &GenerationRecord,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<bool, ProjectError> {
+    Ok(CleanupInputFacts {
+        approved: approved_revision(record).is_some(),
+        incomplete_preparation: record
+            .generation
+            .as_ref()
+            .and_then(|ai| ai.preparation)
+            .is_some_and(Preparation::incomplete),
+        preparation: preparation_lineage(folder, record, cancellation)?.facts(),
+        width: record.width,
+        height: record.height,
+    }
+    .eligible())
+}
+
+pub(crate) fn publish_cleanup(
+    project: &OwnedProject,
+    input: &Candidate,
+    bytes: &[u8],
+    local: LocalGeneration,
+) -> Result<Candidate, ProjectError> {
+    let folder = &project.project.folder;
+    let cancellation = &project.cancellation;
+    let parent = load_approval_candidate(folder, input.result_id, cancellation)?;
+    let recipe = CleanupRecipe::from_record(&local).ok_or(ProjectError::RecordInvalid)?;
+    if parent.identity() != *input
+        || !cleanup_eligible(folder, &parent.record, cancellation)?
+        || recipe.input_result_id != input.result_id
+        || recipe.input_sha256 != input.sha256
+        || !recipe.valid_for(input.width, input.height)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let (source, _) = grid_source_for_record(folder, &parent.record)?;
+    publish_derived_result(
+        folder,
+        &source,
+        input.result_id,
+        bytes,
+        local,
+        parent.record.target_size,
+        Publication::WhileOpen(project),
+    )
+}
+
+fn validate_cleanup_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| CleanupRecipe::is_operation(local))
+    else {
+        return Ok(());
+    };
+    let recipe = CleanupRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let parent = lineage.get(1).ok_or(ProjectError::RecordInvalid)?;
+    if !cleanup_eligible(folder, parent, cancellation)?
+        || parent.result_id != recipe.input_result_id
+        || parent.sha256 != recipe.input_sha256
+        || parent.target_size != record.target_size
+        || (parent.width, parent.height) != (record.width, record.height)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    read_png(
+        folder,
+        &parent.image_path,
+        &parent.sha256,
+        Some((parent.width, parent.height, parent.has_alpha)),
+        None,
+        cancellation,
+    )
+}
+
+pub(crate) fn list_cleanup_results(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<Candidate>, ProjectError> {
+    let mut results = Vec::new();
+    for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
+        if cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        if !kind.is_file() {
+            continue;
+        }
+        let Ok(record) = read_record_metadata(folder, &path) else {
+            continue;
+        };
+        let Some(recipe) = record.local.as_ref().and_then(CleanupRecipe::from_record) else {
+            continue;
+        };
+        if recipe.input_result_id == id {
+            let record = read_record_cancellable(folder, &path, cancellation)?;
+            results.push((record.created_at, path, result_metadata(&record)));
+        }
+    }
+    Ok(newest_first(results))
 }
 
 #[cfg(all(test, unix))]

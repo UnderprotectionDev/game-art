@@ -35,6 +35,9 @@ use std::{
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+const CODEX_PROVIDER: &str = "codex-app-server";
+const CODEX_PROTOCOL_VERSION: &str = "v2";
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Reference {
@@ -100,6 +103,40 @@ fn verified_used_references(
 }
 
 impl AiGeneration {
+    fn actual_settings_evidence_valid(&self) -> bool {
+        // The App-server v2 image event does not report verified settings.
+        self.provider != CODEX_PROVIDER
+            || self.protocol_version != CODEX_PROTOCOL_VERSION
+            || self
+                .actual_settings
+                .values()
+                .all(serde_json::Value::is_null)
+    }
+
+    fn terminal_outcome(&self) -> Result<Option<TerminalOutcome>, ProjectError> {
+        match (self.turn_status.as_str(), self.error_reason.as_deref()) {
+            ("pending", None) => return Ok(None),
+            ("pending", Some(_)) | ("completed", Some(_)) => {
+                return Err(ProjectError::RecordInvalid);
+            }
+            _ => {}
+        }
+        let reason = self.error_reason.as_deref().unwrap_or(&self.turn_status);
+        let terminal = serde_json::from_value(serde_json::Value::String(reason.into()))
+            .map_err(record_error)?;
+        if self.turn_status != Self::terminal_turn_status(terminal, reason) {
+            return Err(ProjectError::RecordInvalid);
+        }
+        Ok(Some(terminal))
+    }
+
+    fn terminal_turn_status(terminal: TerminalOutcome, reason: &str) -> &str {
+        match terminal {
+            TerminalOutcome::ToolUnavailable | TerminalOutcome::UsageLimit => "failed",
+            _ => reason,
+        }
+    }
+
     fn palette_lock_evidence_valid(&self, record: &GenerationRecord) -> bool {
         let requested_lock = match self.requested_settings.get("paletteLock") {
             None => false,
@@ -335,6 +372,8 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
     let valid_kind = match (&record.kind, &record.generation, &record.local) {
         (RecordKind::Ai, Some(ai), None) => {
             ai.png_status == "verified"
+                && ai.terminal_outcome().is_ok()
+                && ai.actual_settings_evidence_valid()
                 && ai.reference_evidence_valid()
                 && ai.palette_lock_evidence_valid(&record)
         }
@@ -2296,9 +2335,9 @@ pub(crate) fn publish_candidate(
                     thread_id: attempt.thread_id.clone(),
                     turn_id: attempt.turn_id.clone(),
                     tool_id: attempt.tool_id.clone(),
-                    provider: "codex-app-server".into(),
+                    provider: CODEX_PROVIDER.into(),
                     binary_version: binary_version.into(),
-                    protocol_version: "v2".into(),
+                    protocol_version: CODEX_PROTOCOL_VERSION.into(),
                     prompt: request.prompt.clone(),
                     requested_settings,
                     sent_settings: BTreeMap::from([(
@@ -2581,11 +2620,7 @@ pub(crate) fn finish_candidate(
     }
     let status = serde_json::to_value(terminal).map_err(record_error)?;
     let reason = status.as_str().ok_or(ProjectError::RecordInvalid)?;
-    ai.turn_status = match terminal {
-        TerminalOutcome::ToolUnavailable | TerminalOutcome::UsageLimit => "failed",
-        _ => reason,
-    }
-    .into();
+    ai.turn_status = AiGeneration::terminal_turn_status(terminal, reason).into();
     ai.error_reason = (terminal != TerminalOutcome::Completed).then(|| reason.to_owned());
     replace_record(&path, &record)
 }
@@ -2776,16 +2811,7 @@ pub(crate) fn recover_candidate(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    let terminal = if ai.turn_status == "pending" {
-        None
-    } else {
-        Some(
-            serde_json::from_value(serde_json::Value::String(
-                ai.error_reason.unwrap_or(ai.turn_status),
-            ))
-            .map_err(record_error)?,
-        )
-    };
+    let terminal = ai.terminal_outcome()?;
     let preparation = if locked && prepared {
         // Legacy successfully locked records predate the preparation field.
         Some(Preparation::Locked)

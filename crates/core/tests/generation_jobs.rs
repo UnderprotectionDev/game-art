@@ -400,7 +400,10 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
         jobs.close_project(&mut projects, Duration::from_secs(5))
             .unwrap()
     );
-    let recovered = projects.open(&folder).unwrap();
+    let moved = root.path().join("moved-project");
+    std::fs::rename(&folder, &moved).unwrap();
+    // Recover in a fresh session using only the project folder.
+    let recovered = Projects::default().open(&moved).unwrap();
     assert_eq!(recovered.generation_records.len(), 4);
     assert_eq!(
         recovered
@@ -410,10 +413,43 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
             .count(),
         2
     );
-    let record: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(folder.join(&candidate.record_path)).unwrap())
-            .unwrap();
-    assert_eq!(record["generation"]["turnStatus"], "failed");
+    let source_record = std::fs::read(moved.join(&candidate.record_path)).unwrap();
+    assert_eq!(source_record, original_record);
+    assert_eq!(
+        std::fs::read(moved.join(&candidate.image_path)).unwrap(),
+        original
+    );
+    let source_record: serde_json::Value = serde_json::from_slice(&source_record).unwrap();
+    assert_eq!(source_record["schemaVersion"], 1);
+    assert_eq!(source_record["sourceSha256"], candidate.sha256);
+    let generation = &source_record["generation"];
+    assert_eq!(generation["provider"], "codex-app-server");
+    assert_eq!(generation["protocolVersion"], "v2");
+    assert_eq!(generation["binaryVersion"], "0.174.0");
+    assert_eq!(generation["prompt"], "Knight");
+    assert_eq!(
+        generation["actualSettings"]["quality"],
+        serde_json::Value::Null
+    );
+    assert_eq!(generation["usedReferences"], serde_json::Value::Null);
+    assert_eq!(generation["pngStatus"], "verified");
+    assert_eq!(generation["turnStatus"], "failed");
+    assert_eq!(generation["errorReason"], "failed");
+    assert_eq!(generation["approval"], "pending");
+
+    let local_record = std::fs::read(moved.join(&approval.revision.record_path)).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&local_record).unwrap(),
+        revision_record
+    );
+    assert_eq!(revision_record["kind"], "local");
+    assert_eq!(revision_record["sourceSha256"], candidate.sha256);
+    assert_eq!(revision_record["sha256"], approval.revision.sha256);
+    assert_ne!(revision_record["sha256"], revision_record["sourceSha256"]);
+    assert_eq!(
+        std::fs::read(moved.join(&approval.revision.image_path)).unwrap(),
+        preview.target_png
+    );
 }
 
 struct FourOutcomes {

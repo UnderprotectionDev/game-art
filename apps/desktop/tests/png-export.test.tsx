@@ -134,12 +134,7 @@ describe("Approved Revision export", () => {
   it("loads a previous Revision receipt and preserves it when replacement is cancelled", async () => {
     const selectedRevisionId = "4430e1c9-6d75-4e3c-92a9-6a7bbc85abfc";
     const { user, chooseDestination, writePng, openWrittenPng } = setup(
-      [
-        {
-          receipt: fixture.result,
-          replacedByExportId: fixture.replacedByExportId,
-        },
-      ],
+      [{ receipt: fixture.result, replacedByExportId: null }],
       selectedRevisionId
     );
     await screen.findByText(
@@ -148,11 +143,6 @@ describe("Approved Revision export", () => {
     expect(
       screen.getByText(
         `Selected Revision ${selectedRevisionId.slice(0, 8)} · 64 × 64 px`
-      )
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        `Replaced by Export ${fixture.replacedByExportId.slice(0, 8)} at this path.`
       )
     ).toBeTruthy();
     chooseDestination.mockResolvedValueOnce(null);
@@ -174,5 +164,20 @@ describe("Approved Revision export", () => {
       expect.anything()
     );
     screen.getByText("Actual Size 32 × 32 px");
+  });
+
+  it("offers no re-export to a path another export has taken", async () => {
+    setup([
+      {
+        receipt: fixture.result,
+        replacedByExportId: fixture.replacedByExportId,
+      },
+    ]);
+    await screen.findByText(
+      `Replaced by Export ${fixture.replacedByExportId.slice(0, 8)} at this path.`
+    );
+    expect(
+      screen.queryByRole("button", { name: "Re-export to this path" })
+    ).toBeNull();
   });
 });

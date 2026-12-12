@@ -19,6 +19,14 @@ pub(crate) struct PublicationIdentity {
 }
 
 impl PublicationIdentity {
+    /// A removable volume can get another device number when it is remounted.
+    pub(crate) fn matches_after_remount(self, current: Self) -> bool {
+        Self {
+            device: current.device,
+            ..self
+        } == current
+    }
+
     #[cfg(unix)]
     pub(crate) fn of(metadata: &Metadata) -> Option<Self> {
         use std::os::unix::fs::MetadataExt;
@@ -101,6 +109,52 @@ impl ExportReceipts {
             return Ok(None);
         }
         self.read(&self.pending_path())
+    }
+
+    fn deferred_path(&self, export_id: Uuid) -> PathBuf {
+        self.directory.join(format!("{export_id}.deferred"))
+    }
+
+    /// Intents whose destination could not be checked yet.
+    pub(crate) fn deferred(&self) -> io::Result<Vec<ExportRecord>> {
+        if !self.directory_exists()? {
+            return Ok(Vec::new());
+        }
+        let mut records = Vec::new();
+        for entry in fs::read_dir(&self.directory)? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|value| value == "deferred") {
+                records.push(self.read(&path)?.ok_or(io::ErrorKind::InvalidData)?);
+            }
+        }
+        Ok(records)
+    }
+
+    /// Deferred intents keep their place in the write order.
+    pub(crate) fn next_sequence(&self) -> io::Result<u64> {
+        self.list()?
+            .iter()
+            .chain(&self.deferred()?)
+            .map(|record| record.sequence)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or_else(|| io::ErrorKind::InvalidData.into())
+    }
+
+    pub(crate) fn defer_pending(&self, export_id: Uuid) -> io::Result<()> {
+        fs::rename(self.pending_path(), self.deferred_path(export_id))?;
+        sync_directory(&self.directory)
+    }
+
+    pub(crate) fn commit_deferred(&self, export_id: Uuid) -> io::Result<()> {
+        fs::rename(self.deferred_path(export_id), self.receipt_path(export_id))?;
+        sync_directory(&self.directory)
+    }
+
+    pub(crate) fn discard_deferred(&self, export_id: Uuid) -> io::Result<()> {
+        fs::remove_file(self.deferred_path(export_id))?;
+        sync_directory(&self.directory)
     }
 
     pub(crate) fn get(&self, export_id: Uuid) -> io::Result<Option<ExportRecord>> {

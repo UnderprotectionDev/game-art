@@ -16,7 +16,7 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { ExportFileViewer, exportSize } from "./export-file-viewer";
+import { ExportFileViewer, exportSize } from "./components/export-file-viewer";
 
 function errorCode(error: unknown): unknown {
   return error instanceof ORPCError ? error.code : undefined;
@@ -237,15 +237,18 @@ export function RevisionExport({
               {exportSize(size)}
             </p>
           )}
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={() => {
-              chooser.mutate(latest.receipt.exportId);
-            }}
-          >
-            Re-export to this path
-          </Button>
+          {/* Another Asset's export holds this path now. */}
+          {latest.replacedByExportId === null && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                chooser.mutate(latest.receipt.exportId);
+              }}
+            >
+              Re-export to this path
+            </Button>
+          )}
           <Receipt
             key={latest.receipt.exportId}
             entry={latest}

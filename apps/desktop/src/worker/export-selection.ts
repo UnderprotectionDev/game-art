@@ -9,7 +9,7 @@ import type {
   WrittenPng,
   WritePngInput,
   WritePngResult,
-  WrittenPngInput,
+  WritePngRequest,
 } from "@gameartcraft/contracts";
 
 interface SelectedDestination {
@@ -23,7 +23,7 @@ interface Reservation {
   destination?: SelectedDestination;
 }
 
-function matchesSelection(expected: WrittenPngInput, actual: WrittenPngInput) {
+function matchesSelection(expected: WritePngRequest, actual: WritePngRequest) {
   return (
     expected.selectionId === actual.selectionId &&
     expected.projectId === actual.projectId &&
@@ -102,7 +102,7 @@ export function createExportSelection(
       return true;
     },
     async write(
-      input: WrittenPngInput,
+      input: WritePngRequest,
       run: (
         revision: WritePngInput,
         file: string,

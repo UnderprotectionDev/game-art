@@ -62,7 +62,7 @@ import type {
   ConfirmImportInput,
   ImportInspectionResult,
   InspectPngResult,
-  WrittenPngInput,
+  WritePngRequest,
   ListExportsInput,
   ExportHistoryResult,
   ExportReceiptInput,
@@ -217,7 +217,7 @@ export function createRouter(
   },
   exports: {
     inspectPng: (input: ProjectAssetsInput) => Promise<InspectPngResult>;
-    writePng: (input: WrittenPngInput) => Promise<WritePngResult>;
+    writePng: (input: WritePngRequest) => Promise<WritePngResult>;
     list: (input: ListExportsInput) => Promise<ExportHistoryResult>;
     openWrittenPng: (
       input: ExportReceiptInput

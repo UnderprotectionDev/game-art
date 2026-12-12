@@ -123,7 +123,7 @@ function createPngSelection() {
 }
 const importSelection = createPngSelection();
 const exportSelection = createPngSelection();
-const exportDestination = createExportSelection(
+const destinationSelection = createExportSelection(
   async (projectId) => {
     const result = await core.currentProject();
     return !shuttingDown && "Ok" in result && result.Ok?.id === projectId;
@@ -172,12 +172,12 @@ const handler = new RPCHandler(
       close: async () => {
         importSelection.clear();
         exportSelection.clear();
-        exportDestination.clear();
+        destinationSelection.clear();
         selectedProjectFolder = undefined;
         try {
           return await core.closeProject();
         } finally {
-          exportDestination.clear();
+          destinationSelection.clear();
         }
       },
     },
@@ -345,7 +345,7 @@ const handler = new RPCHandler(
         if (shuttingDown) {
           return { Err: "PROJECT_REQUIRED" };
         }
-        return await exportDestination.write(
+        return await destinationSelection.write(
           input,
           async (revision, file, version) =>
             await core.writeExportPng(revision, file, version)
@@ -391,7 +391,7 @@ process.parentPort.on("message", (event) => {
     shuttingDown = true;
     importSelection.clear();
     exportSelection.clear();
-    exportDestination.clear();
+    destinationSelection.clear();
     const [reply] = event.ports;
     void (async () => {
       try {
@@ -424,7 +424,7 @@ process.parentPort.on("message", (event) => {
     })();
     return;
   }
-  const exportReply = exportDestination.receive(message);
+  const exportReply = destinationSelection.receive(message);
   if (exportReply !== undefined) {
     const [reply] = event.ports;
     void (async () => {

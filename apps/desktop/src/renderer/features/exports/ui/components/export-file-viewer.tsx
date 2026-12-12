@@ -1,6 +1,6 @@
 import type { InspectedPng, WrittenPng } from "@gameartcraft/contracts";
 
-import { ImageViewer } from "../../image-viewer/ui/image-viewer";
+import { ImageViewer } from "../../../image-viewer/ui/image-viewer";
 
 export function exportSize(size: WrittenPng["targetSize"]) {
   return size === null ? "Unknown" : `${size.width} × ${size.height} px`;

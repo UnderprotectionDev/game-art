@@ -296,7 +296,7 @@ export type {
   ExportReceiptInput,
   ListExportsInput,
   WritePngInput,
-  WrittenPngInput,
+  WritePngRequest,
   WrittenPng,
   WritePngResult,
   ReopenWrittenPngResult,

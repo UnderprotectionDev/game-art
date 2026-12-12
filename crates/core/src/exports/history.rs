@@ -167,9 +167,28 @@ impl ExportHistory {
 
 /// Resolve interrupted recording under the Project's single export receipt lock.
 /// A visible PNG is evidence only when both the staged file identity and bytes
-/// match. An interruption can never cause another external write.
+/// match. An interruption can never cause another external write. An intent
+/// whose destination folder is unreachable is kept aside and checked again.
 pub(super) fn recover_receipts(project: &OwnedProject) -> io::Result<ExportReceipts> {
     let records = ExportReceipts::new(&project.project.folder, project.project.id);
+    for deferred in records.deferred()? {
+        let id = deferred.receipt.export_id;
+        let identity = deferred.identity;
+        match recovered_publication(project, &deferred.receipt, |current| {
+            identity.is_some_and(|staged| staged.matches_after_remount(current))
+        })? {
+            Publication::Confirmed => {
+                sync_parent(&deferred.receipt.path)?;
+                records.commit_deferred(id)?;
+                tracing::info!(export_id = %id, "Recovered PNG export receipt");
+            }
+            Publication::Absent => {
+                records.discard_deferred(id)?;
+                tracing::warn!(export_id = %id, "Interrupted PNG export has no confirmed publication");
+            }
+            Publication::Unreachable => {}
+        }
+    }
     let Some(pending) = records.pending()? else {
         return Ok(records);
     };
@@ -179,50 +198,76 @@ pub(super) fn recover_receipts(project: &OwnedProject) -> io::Result<ExportRecei
             return Err(io::ErrorKind::InvalidData.into());
         }
         records.clear_pending()?;
-    } else if recovered_publication(project, &pending.receipt, pending.identity)? {
-        project_files::sync_directory(
-            pending
-                .receipt
-                .path
-                .parent()
-                .ok_or(io::ErrorKind::InvalidData)?,
-        )?;
-        records.commit(id)?;
-        tracing::info!(export_id = %id, "Recovered PNG export receipt");
-    } else {
-        records.clear_pending()?;
-        tracing::warn!(export_id = %id, "Interrupted PNG export has no confirmed publication");
+        return Ok(records);
+    }
+    match recovered_publication(project, &pending.receipt, |current| {
+        pending.identity == Some(current)
+    })? {
+        Publication::Confirmed => {
+            sync_parent(&pending.receipt.path)?;
+            records.commit(id)?;
+            tracing::info!(export_id = %id, "Recovered PNG export receipt");
+        }
+        Publication::Absent => {
+            records.clear_pending()?;
+            tracing::warn!(export_id = %id, "Interrupted PNG export has no confirmed publication");
+        }
+        Publication::Unreachable => {
+            records.defer_pending(id)?;
+            tracing::warn!(export_id = %id, "Interrupted PNG export destination is unreachable");
+        }
     }
     Ok(records)
+}
+
+fn sync_parent(path: &Path) -> io::Result<()> {
+    project_files::sync_directory(path.parent().ok_or(io::ErrorKind::InvalidData)?)
+}
+
+enum Publication {
+    Confirmed,
+    Absent,
+    Unreachable,
 }
 
 fn recovered_publication(
     project: &OwnedProject,
     receipt: &WrittenPng,
-    identity: Option<PublicationIdentity>,
-) -> io::Result<bool> {
+    is_staged_file: impl Fn(PublicationIdentity) -> bool,
+) -> io::Result<Publication> {
     let path = &receipt.path;
-    if identity.is_none()
-        || !super::write_png::external_destination(path, &project.project.folder)
-            .is_ok_and(|external| external == *path)
+    if !path.parent().is_some_and(Path::is_dir) {
+        return Ok(Publication::Unreachable);
+    }
+    if !super::write_png::external_destination(path, &project.project.folder)
+        .is_ok_and(|external| external == *path)
     {
-        return Ok(false);
+        return Ok(Publication::Absent);
     }
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Publication::Absent),
         Err(error) => return Err(error),
     };
-    if !metadata.is_file() || PublicationIdentity::of(&metadata) != identity {
-        return Ok(false);
+    let staged =
+        |metadata: &fs::Metadata| PublicationIdentity::of(metadata).is_some_and(&is_staged_file);
+    if !metadata.is_file() || !staged(&metadata) {
+        return Ok(Publication::Absent);
     }
     let file = File::open(path)?;
-    if PublicationIdentity::of(&file.metadata()?) != identity {
-        return Ok(false);
+    if !staged(&file.metadata()?) {
+        return Ok(Publication::Absent);
     }
     let mut bytes = Vec::new();
     file.take(project_files::MAX_PNG_BYTES + 1)
         .read_to_end(&mut bytes)?;
-    Ok(bytes.len() as u64 <= project_files::MAX_PNG_BYTES
-        && project_files::png_hash(&bytes) == receipt.revision.sha256)
+    Ok(
+        if bytes.len() as u64 <= project_files::MAX_PNG_BYTES
+            && project_files::png_hash(&bytes) == receipt.revision.sha256
+        {
+            Publication::Confirmed
+        } else {
+            Publication::Absent
+        },
+    )
 }

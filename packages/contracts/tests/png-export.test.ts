@@ -6,7 +6,7 @@ import {
   exportReceiptInputSchema,
   listExportsInputSchema,
   writePngContract,
-  writtenPngInputSchema,
+  writePngRequestSchema,
   writePngInputSchema,
   writePngResultSchema,
 } from "../src/exports/write-png";
@@ -18,10 +18,10 @@ describe("PNG export contract", () => {
       fixture.input
     );
     const request = { ...fixture.input, selectionId: fixture.selectionId };
-    expect(writtenPngInputSchema.parse(request)).toStrictEqual(request);
-    expect(writtenPngInputSchema.safeParse(fixture.input).success).toBeFalsy();
+    expect(writePngRequestSchema.parse(request)).toStrictEqual(request);
+    expect(writePngRequestSchema.safeParse(fixture.input).success).toBeFalsy();
     expect(
-      writtenPngInputSchema.safeParse({ ...request, path: fixture.result.path })
+      writePngRequestSchema.safeParse({ ...request, path: fixture.result.path })
         .success
     ).toBeFalsy();
   });

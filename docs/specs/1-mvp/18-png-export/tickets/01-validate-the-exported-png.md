@@ -14,6 +14,6 @@
 - [x] Son PNG'nin ölçüsü, piksel blokları, paleti ve saydamlığı dışa aktarımda kontrol edilir.
 - [x] 32×32 ve tam sayı ölçeklemesiyle hazırlanmış 64×64 teslim dosyaları uygulamada yeniden açılır. PNG’den okunan boyut 1:1 görünümde doğrulanır. Palet kilidi açıkken saydam olmayan pikseller kayıtlı paletle karşılaştırılır.
 
-**Doğrulama:** `d68c3a7` üzerinde Rust entegrasyonu, ortak TS–Rust sözleşmesi ve arka planda paketlenmiş macOS arm64 Playwright testi geçti. Test, PNG'leri 1:1 açtı ve 64×64 çıktının RGBA bloklarını 32×32 teslimle karşılaştırdı.
+**Doğrulama:** `d68c3a7` üzerinde Rust entegrasyonu, ortak TS–Rust sözleşmesi ve arka planda paketlenmiş macOS arm64 Playwright testi geçti. Test, PNG'leri 1:1 açtı ve 64×64 çıktının RGBA bloklarını 32×32 teslimle karşılaştırdı. Review düzeltmelerinden sonra (`660b4f7` üzeri) tam paketli koşuda 30 test geçti, 1 dev-only test atlandı. Hard link desteklemeyen exFAT disk görüntüsünde yeni export, üstüne yazma ve yeniden takma sonrası receipt kurtarma da doğrulandı.
 
 [Phase Specification](../spec.md)

@@ -14,7 +14,7 @@ export const writePngInputSchema = projectAssetsInputSchema.extend({
   revisionId: z.uuid(),
 });
 
-export const writtenPngInputSchema = writePngInputSchema.extend({
+export const writePngRequestSchema = writePngInputSchema.extend({
   selectionId: z.uuid(),
 });
 
@@ -131,7 +131,7 @@ export type ListExportsInput = z.infer<typeof listExportsInputSchema>;
 export type ExportHistoryResult = z.infer<typeof exportHistoryResultSchema>;
 export type ExportHistoryEntry = z.infer<typeof exportHistorySchema>[number];
 export type WritePngInput = z.infer<typeof writePngInputSchema>;
-export type WrittenPngInput = z.infer<typeof writtenPngInputSchema>;
+export type WritePngRequest = z.infer<typeof writePngRequestSchema>;
 export type WrittenPng = z.infer<typeof writtenPngSchema>;
 export type WritePngResult = z.infer<typeof writePngResultSchema>;
 export type ReopenWrittenPngResult =
@@ -141,7 +141,7 @@ export type ReopenWrittenPngResult =
 export const writePngContract = {
   writePng: oc
     .errors(pngExportErrors)
-    .input(writtenPngInputSchema)
+    .input(writePngRequestSchema)
     .output(writtenPngSchema),
   list: oc
     .errors(exportHistoryErrors)

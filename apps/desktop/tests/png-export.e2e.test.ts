@@ -44,14 +44,27 @@ async function chooseOutput(
     ({ dialog }, { filePath, confirmation }) => {
       dialog.showSaveDialog = async () =>
         await Promise.resolve({ canceled: false, filePath });
-      dialog.showMessageBox = async () =>
-        await Promise.resolve({
+      process.env.GAC_TEST_CONFIRMED = "0";
+      dialog.showMessageBox = async () => {
+        process.env.GAC_TEST_CONFIRMED = "1";
+        return await Promise.resolve({
           response: confirmation,
           checkboxChecked: false,
         });
+      };
     },
     { filePath: path, confirmation: response }
   );
+}
+
+// The button stays enabled until the click is handled, so wait for the dialog
+// before the next step replaces its answer.
+async function cancelReplacement(app: ElectronApplication, button: Locator) {
+  await activate(button);
+  await expect
+    .poll(async () => await app.evaluate(() => process.env.GAC_TEST_CONFIRMED))
+    .toBe("1");
+  await expect(button).toBeEnabled();
 }
 
 async function approve(page: Page, review: Locator) {
@@ -204,8 +217,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       const exportPng = article.getByRole("button", { name: "Export PNG" });
       writeFileSync(output32, "existing delivery");
       await chooseOutput(app, output32, 0);
-      await activate(exportPng);
-      await expect(exportPng).toBeEnabled();
+      await cancelReplacement(app, exportPng);
       expect(readFileSync(output32, "utf-8")).toBe("existing delivery");
       await expect(article.getByText("PNG validated at export")).toHaveCount(0);
       await chooseOutput(app, output32, 1);
@@ -295,8 +307,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         name: "Re-export to this path",
       });
       await chooseOutput(app, output32, 0);
-      await activate(reExport);
-      await expect(reExport).toBeEnabled();
+      await cancelReplacement(app, reExport);
       expect(readFileSync(output32)).toEqual(previous);
       await expect(article.getByText(/^Earlier exports/u)).toHaveCount(0);
 

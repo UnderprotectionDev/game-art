@@ -169,12 +169,8 @@ impl PngExport {
         let records = super::history::recover_receipts(&self.project)
             .map_err(|_| PngExportError::ReceiptUnavailable)?;
         let sequence = records
-            .list()
-            .map_err(|_| PngExportError::ReceiptUnavailable)?
-            .first()
-            .map_or(0, |record| record.sequence)
-            .checked_add(1)
-            .ok_or(PngExportError::ReceiptUnavailable)?;
+            .next_sequence()
+            .map_err(|_| PngExportError::ReceiptUnavailable)?;
         let receipt = WrittenPng {
             export_id,
             exported_at: time::OffsetDateTime::now_utc(),
@@ -289,7 +285,7 @@ fn publish_destination(
     if confirmed_version.is_some() {
         fs::rename(staged, destination)
     } else {
-        fs::hard_link(staged, destination)
+        publish_new(staged, destination)
     }
     .map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists {
@@ -297,6 +293,21 @@ fn publish_destination(
         } else {
             PngExportError::WriteFailed
         }
+    })
+}
+
+fn publish_new(staged: &Path, destination: &Path) -> io::Result<()> {
+    let Err(error) = fs::hard_link(staged, destination) else {
+        return Ok(());
+    };
+    if error.kind() == io::ErrorKind::AlreadyExists {
+        return Err(error);
+    }
+    // Volumes such as exFAT have no hard links. Claim the unused name
+    // exclusively, then replace only that empty placeholder.
+    File::create_new(destination)?;
+    fs::rename(staged, destination).inspect_err(|_| {
+        let _ = fs::remove_file(destination);
     })
 }
 

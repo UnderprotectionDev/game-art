@@ -573,6 +573,36 @@ fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_i
     assert_eq!(fs::metadata(&destination).unwrap().ino(), published_inode);
     assert_eq!(fs::read(&destination).unwrap(), original);
 
+    // An unreachable destination keeps the intent while other exports continue.
+    let drive = root.path().join("drive");
+    let unmounted = root.path().join("unmounted");
+    fs::create_dir(&drive).unwrap();
+    let removable = exports::prepare_png_export(&projects, input)
+        .unwrap()
+        .run(&drive.join("knight.png"), None)
+        .unwrap();
+    let removable_record = receipt_folder.join(format!("{}.json", removable.export_id));
+    projects.close();
+    fs::rename(&removable_record, &pending).unwrap();
+    fs::rename(&drive, &unmounted).unwrap();
+    projects.open(&folder).unwrap();
+    assert_eq!(exports::list_exports(&projects, history).unwrap().len(), 1);
+    let later = exports::prepare_png_export(&projects, input)
+        .unwrap()
+        .run(&root.path().join("later.png"), None)
+        .unwrap();
+    fs::rename(&unmounted, &drive).unwrap();
+    let restored = exports::list_exports(&projects, history).unwrap();
+    assert_eq!(
+        restored
+            .iter()
+            .map(|entry| entry.receipt.export_id)
+            .collect::<Vec<_>>(),
+        [later.export_id, removable.export_id, receipt.export_id]
+    );
+    fs::remove_file(receipt_folder.join(format!("{}.json", later.export_id))).unwrap();
+    fs::remove_file(&removable_record).unwrap();
+
     // A different file with the same bytes cannot prove the interrupted write.
     projects.close();
     fs::rename(&committed, &pending).unwrap();

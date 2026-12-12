@@ -17,6 +17,8 @@ pub struct Palette {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SavePaletteInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editing_id: Option<Uuid>,
     pub project_id: Uuid,
     pub name: String,
     pub colors: Vec<String>,
@@ -37,6 +39,10 @@ pub enum PaletteError {
     InvalidName,
     #[error("Enter distinct RGB hex colors")]
     InvalidColors,
+    #[error("The selected palette no longer exists")]
+    RecordNotFound,
+    #[error("The Style Profile using this palette would exceed the generation record budget")]
+    InputTooLarge,
     #[error("Could not save the palette")]
     WriteFailed,
     #[error("Could not read saved palettes")]
@@ -72,12 +78,29 @@ pub fn save_palette(projects: &Projects, input: SavePaletteInput) -> Result<Pale
     let result = (|| {
         let project = active(projects, input.project_id)?;
         validate_palette(&input.name, &input.colors)?;
+        let id = match input.editing_id {
+            Some(id) if palette_for_project(project, id)?.is_some() => id,
+            Some(_) => return Err(PaletteError::RecordNotFound),
+            None => Uuid::new_v4(),
+        };
         let palette = Palette {
-            id: Uuid::new_v4(),
+            id,
             name: input.name.trim().to_owned(),
             colors: input.colors,
         };
-        project_files::save_palette(&project.folder, &palette)?;
+        if input.editing_id.is_some()
+            && let Some(profile) =
+                style_profile_for_project(project).map_err(|_| PaletteError::ReadFailed)?
+            && profile.palette_id == Some(id)
+        {
+            project_files::validate_profile_budget(&profile, Some(&palette)).map_err(|error| {
+                match error {
+                    StyleProfileError::InputTooLarge => PaletteError::InputTooLarge,
+                    _ => PaletteError::WriteFailed,
+                }
+            })?;
+        }
+        project_files::save_palette(&project.folder, &palette, input.editing_id.is_some())?;
         tracing::info!(project_id = %project.id, palette_id = %palette.id, "Palette saved");
         Ok(palette)
     })();
@@ -97,7 +120,7 @@ pub fn list_palettes(
         )
 }
 
-/// Read the immutable saved Palette selected by the editing operation.
+/// Read the saved Palette selected by the editing operation.
 pub(crate) fn palette_for_project(
     project: &Project,
     id: Uuid,

@@ -32,18 +32,27 @@ pub(crate) fn get_style_profile(folder: &Path) -> Result<Option<StyleProfile>, S
     read().map_err(|_| StyleProfileError::ReadFailed)
 }
 
-pub(crate) fn save_style_profile(
-    folder: &Path,
+pub(crate) fn validate_profile_budget(
     profile: &StyleProfile,
     palette: Option<&Palette>,
 ) -> Result<(), StyleProfileError> {
-    // A singleton cannot be edited in MVP. Reserve room for a maximum-length
+    // Reserve room for a maximum-length
     // escaped prompt (8192 UTF-16 units), request fields and snapshot formatting.
     if !super::generation_input_fits(&(profile, palette), 128 * 1024)
         .map_err(|_| StyleProfileError::WriteFailed)?
     {
         return Err(StyleProfileError::InputTooLarge);
     }
+    Ok(())
+}
+
+pub(crate) fn save_style_profile(
+    folder: &Path,
+    profile: &StyleProfile,
+    palette: Option<&Palette>,
+    replace: bool,
+) -> Result<(), StyleProfileError> {
+    validate_profile_budget(profile, palette)?;
     let publish = || -> io::Result<()> {
         let bytes = serde_json::to_vec_pretty(&StyleProfileRecord {
             schema_version: 1,
@@ -60,10 +69,20 @@ pub(crate) fn save_style_profile(
         let result = (|| {
             file.write_all(&bytes)?;
             file.sync_all()?;
-            fs::hard_link(&stage, folder.join(FILE_NAME))
+            let target = folder.join(FILE_NAME);
+            if replace {
+                if !fs::symlink_metadata(&target)?.is_file() {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
+                fs::rename(&stage, target)
+            } else {
+                fs::hard_link(&stage, target)
+            }
         })();
         drop(file);
-        if let Err(error) = fs::remove_file(stage) {
+        if let Err(error) = fs::remove_file(stage)
+            && error.kind() != io::ErrorKind::NotFound
+        {
             tracing::warn!(kind = ?error.kind(), "Style Profile staging cleanup failed");
         }
         result?;

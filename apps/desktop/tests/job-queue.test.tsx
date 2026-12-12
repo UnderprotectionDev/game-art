@@ -270,7 +270,7 @@ describe("Job Queue", () => {
     });
     fireEvent.change(paletteChoice, { target: { value: independent.id } });
     fireEvent.change(choice, { target: { value: profile.id } });
-    await screen.findByText(/Choose one Reference:/u);
+    await screen.findByText(/Choose one Reference/u);
     await screen.findByText(/Choose one Palette:/u);
     const generate = screen.getByRole<HTMLButtonElement>("button", {
       name: "Generate candidates",
@@ -278,6 +278,13 @@ describe("Job Queue", () => {
     const blocked = generate.disabled;
     fireEvent.change(reference, { target: { value: "" } });
     fireEvent.change(paletteChoice, { target: { value: "" } });
+    expect(
+      screen.queryByLabelText("Approved Revision Reference (optional)")
+    ).toBeNull();
+    expect(
+      screen.queryByLabelText("Independent Palette (optional)")
+    ).toBeNull();
+    await screen.findByText("From the Style Profile");
     await screen.findByRole("img", { name: "Selected approved Revision" });
     const activeArt = screen.getByLabelText<HTMLSelectElement>("Art type");
     expect({
@@ -317,10 +324,15 @@ describe("Job Queue", () => {
       palette: null,
       preview: null,
     });
-    fireEvent.change(reference, {
-      target: { value: profileExamples.styleProfile.reference.revisionId },
+    fireEvent.change(
+      screen.getByLabelText("Approved Revision Reference (optional)"),
+      {
+        target: { value: profileExamples.styleProfile.reference.revisionId },
+      }
+    );
+    fireEvent.change(screen.getByLabelText("Independent Palette (optional)"), {
+      target: { value: independent.id },
     });
-    fireEvent.change(paletteChoice, { target: { value: independent.id } });
     await screen.findByRole("img", { name: "Selected approved Revision" });
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Independent Palette Lock" })

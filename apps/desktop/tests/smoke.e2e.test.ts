@@ -149,7 +149,7 @@ test("compiled Electron round trip and worker recovery", async () => {
     const create = page.getByRole("button", { name: "Create Project" });
     await create.focus();
     await create.press("Enter");
-    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await expect(
       page.getByText("Ormancı Platformer", { exact: true })
     ).toBeVisible();

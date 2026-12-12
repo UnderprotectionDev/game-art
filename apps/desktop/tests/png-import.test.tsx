@@ -23,6 +23,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import examples from "../../../packages/contracts/tests/fixtures/png-import.json";
 import { ImportConfirmation } from "../src/renderer/features/candidates/ui/import-confirmation";
 import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
+import { useProjectLibraryStore } from "../src/renderer/features/library/ui/library-state";
 
 type Assets = ContractRouterClient<typeof contract>["assets"];
 const file = "/Downloads/fern.png";
@@ -30,13 +31,15 @@ const preview = "data:image/png;base64,aW1hZ2U=";
 function ApprovingFeature(
   props: Omit<
     Parameters<typeof PngImport>[0],
-    "renderCandidateApproval" | "approvedCandidateIds"
+    "renderCandidateApproval" | "approvedCandidateIds" | "library"
   >
 ) {
+  const library = useProjectLibraryStore(props.projectId);
   const [approved, setApproved] = useState<ReadonlySet<string>>(new Set());
   return (
     <PngImport
       {...props}
+      library={library}
       approvedCandidateIds={approved}
       renderCandidateApproval={(candidate) => (
         <button

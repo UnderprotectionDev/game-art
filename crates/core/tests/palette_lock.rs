@@ -33,6 +33,7 @@ fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
     let saved = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Ember 16".into(),
             colors,
@@ -241,6 +242,7 @@ fn expensive_work_is_bounded_and_closed_project_lease_cancels_before_publication
     let palette = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Large palette".into(),
             colors: (0..300).map(|color| format!("#{color:06x}")).collect(),
@@ -346,6 +348,7 @@ proptest::proptest! {
         let project = projects.create(&folder, "16 bit").unwrap();
         let source = assets::import_png(&projects, ProjectAssetsInput { project_id: project.id }, &external).unwrap();
         let palette = styles::save_palette(&projects, SavePaletteInput {
+            editing_id: None,
             project_id: project.id, name: "Black and white".into(), colors: vec!["#000000".into(), "#FFFFFF".into()],
         }).unwrap();
         let result = editing::apply_palette_lock(&projects, ApplyPaletteLockInput {
@@ -428,6 +431,7 @@ fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_c
     let palette = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Blue and black".into(),
             colors: vec!["#000000".into(), "#0000FF".into()],

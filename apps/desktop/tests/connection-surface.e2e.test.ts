@@ -98,7 +98,7 @@ test("AI Connection Paper variants use real IPC data and preserve the project wo
     await page.getByLabel("Project name").fill("Connection fixture");
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
-    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     const entry = page.getByRole("button", { name: "AI Connection →" });
     await entry.click();
     const surface = page.getByRole("region", {

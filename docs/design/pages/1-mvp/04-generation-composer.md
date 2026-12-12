@@ -51,6 +51,8 @@ Generate ile kalıcı Job kimliği → [05](05-jobs-and-candidate-review.md). Gi
 
 - Pixel art/HD, metin veya sabit referans, profil etkin/Off; HD kaynak boyutu hedefi veya yerel resize. Geçersiz seçimler ve AI gönderim durumu 04.3.
 
+Profil bir Reference taşıdığında **Reference for this job** alanı adını, görselini ve Style Profile kaynağını gösterir. Bağımsız seçim mevcutsa çakışma çözümünde **Use profile reference** sunulur. **No reference** seçeneği, işin profil kaynaklı Reference’ı olmadığı durumda kullanılabilir. Aynı kaynak ayrımı Palette seçimine uygulanır.
+
 **İlgili ticket’lar:** [06.01](../../../specs/1-mvp/06-generation/tickets/01-list-supported-generation-controls.md) · [06.02](../../../specs/1-mvp/06-generation/tickets/02-generate-multiple-candidates-from-text.md) · [06.03](../../../specs/1-mvp/06-generation/tickets/03-generate-a-candidate-from-a-reference.md) · [08.02](../../../specs/1-mvp/08-palette-lock/tickets/02-apply-palette-lock.md) · [09.02](../../../specs/1-mvp/09-style-profile/tickets/02-select-or-disable-a-style-profile.md) · [13.03](../../../specs/1-mvp/13-candidate-approval/tickets/03-approve-an-independent-variant-as-a-separate-asset.md) · [20.01](../../../specs/1-mvp/20-hd-art/tickets/01-hd-artwork-preparation.md)
 
 ## 04.2 · AI prompt edit

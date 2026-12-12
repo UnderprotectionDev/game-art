@@ -4,9 +4,10 @@ use crate::{
 };
 use std::{
     collections::{HashMap, HashSet},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Mutex,
 };
+use uuid::Uuid;
 
 /// The sole active Revision is the tip of each immutable correction chain.
 /// Publishing the next Revision and its parent link in the same directory
@@ -85,7 +86,7 @@ pub(crate) fn approved_entries(
 /// Session evidence detects disappearance of a whole previously observed
 /// revision directory (where no portable record remains to scan). This is
 /// not an active pointer: the durable chain is always read and validated.
-pub(crate) struct KnownApprovals(Mutex<HashMap<uuid::Uuid, RevisionReference>>);
+pub(crate) struct KnownApprovals(Mutex<HashMap<Uuid, RevisionReference>>);
 
 impl KnownApprovals {
     pub(crate) fn new(entries: &[GenerationRecordEntry]) -> Self {
@@ -103,8 +104,16 @@ impl KnownApprovals {
         folder: &Path,
         cancellation: &tokio_util::sync::CancellationToken,
     ) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+        self.read_with(|| Ok(((), approved_entries(folder, cancellation)?)))
+            .map(|(_, entries)| entries)
+    }
+
+    pub(crate) fn read_with<T>(
+        &self,
+        read: impl FnOnce() -> Result<(T, Vec<GenerationRecordEntry>), ProjectError>,
+    ) -> Result<(T, Vec<GenerationRecordEntry>), ProjectError> {
         let known = self.0.lock().map_err(|_| ProjectError::RecordInvalid)?;
-        let entries = approved_entries(folder, cancellation)?;
+        let (data, entries) = read()?;
         let revisions: HashMap<_, _> = entries
             .iter()
             .filter_map(|entry| entry.approved_revision.as_ref())
@@ -116,7 +125,7 @@ impl KnownApprovals {
         {
             return Err(ProjectError::RecordInvalid);
         }
-        Ok(entries)
+        Ok((data, entries))
     }
 
     pub(crate) fn remember(&self, approval: &super::Approval) -> Result<(), ProjectError> {
@@ -134,4 +143,44 @@ impl KnownApprovals {
             );
         Ok(())
     }
+}
+
+/// The portable facts needed to follow a local Candidate lineage.
+pub(crate) struct ResultLineage {
+    pub(crate) source_id: Uuid,
+    pub(crate) source_path: PathBuf,
+    pub(crate) source_sha256: String,
+    pub(crate) parent_result_id: Option<Uuid>,
+    pub(crate) approved: bool,
+}
+
+impl ResultLineage {
+    pub(crate) fn shares_source(&self, other: &Self) -> bool {
+        self.source_id == other.source_id
+            && self.source_path == other.source_path
+            && self.source_sha256 == other.source_sha256
+    }
+}
+
+/// An approval consumes the selected Candidate and the local preparations it
+/// used. Sharing a Source or an AI reference does not consume a sibling branch.
+pub(crate) fn consumed_candidates(
+    results: &HashMap<Uuid, &ResultLineage>,
+    approvals: impl IntoIterator<Item = (Uuid, Uuid)>,
+) -> HashSet<Uuid> {
+    let mut consumed = HashSet::new();
+    for (approval_id, candidate_id) in approvals {
+        let mut child = results[&approval_id];
+        let mut parent_id = Some(candidate_id);
+        while let Some((id, parent)) =
+            parent_id.and_then(|id| results.get(&id).map(|parent| (id, *parent)))
+        {
+            if parent.approved || !parent.shares_source(child) || !consumed.insert(id) {
+                break;
+            }
+            child = parent;
+            parent_id = parent.parent_result_id;
+        }
+    }
+    consumed
 }

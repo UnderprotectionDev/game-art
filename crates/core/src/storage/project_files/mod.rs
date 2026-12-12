@@ -1,3 +1,6 @@
+mod asset_tags;
+pub(crate) use asset_tags::{read_asset_tags, save_asset_tags};
+
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};
 
@@ -11,22 +14,23 @@ pub(crate) use records::{
     ApprovedGridStart, LocalGeneration, MAX_PNG_BYTES, MAX_PNG_DECODER_BYTES, MAX_PNG_DIMENSION,
     MAX_PNG_OUTPUT_BYTES, StoredBackground, approved_entries, background_ancestor_recipe,
     background_input_image, background_preserved, bounded_png_decoder, candidate_preview,
-    encode_editor_image, encode_preview, existing_approval, finish_candidate, grid_input_bytes,
-    grid_result_preview, grid_source_mode, import_png, imported_bytes, imported_source_preview,
-    inspect_import_png, lineage, list_background_results, list_grid_results, list_imports,
-    list_palette_lock_results, list_palette_remap_results, list_scale_results,
-    load_approval_candidate, mark_preparation, origin_art_type, png_hash, prepare_approval_content,
-    publish_approved_revision, publish_background_result, publish_candidate, publish_grid_result,
-    publish_local_result, publish_prepared_candidate, publish_scaled_result,
-    publish_threshold_result, read_corrected_candidate, read_palette_lock_result,
-    read_palette_remap_result, read_png_pixels, read_provider_artifact, recover, recover_candidate,
-    reference_preview, resolve_reference, scale_result_preview, validate_effective_input,
-    verified_candidate_decoder,
+    encode_editor_image, encode_preview, existing_approval, finish_candidate, gallery_preview,
+    gallery_records, grid_input_bytes, grid_result_preview, grid_source_mode, import_png,
+    imported_bytes, imported_source_preview, inspect_import_png, lineage, list_background_results,
+    list_grid_results, list_imports, list_palette_lock_results, list_palette_remap_results,
+    list_scale_results, load_approval_candidate, mark_preparation, origin_art_type, png_hash,
+    prepare_approval_content, publish_approved_revision, publish_background_result,
+    publish_candidate, publish_grid_result, publish_local_result, publish_prepared_candidate,
+    publish_scaled_result, publish_threshold_result, read_corrected_candidate,
+    read_palette_lock_result, read_palette_remap_result, read_png_pixels, read_provider_artifact,
+    recover, recover_candidate, reference_preview, resolve_reference, scale_result_preview,
+    validate_effective_input, verified_candidate_decoder,
 };
 pub(crate) use records::{
     cleanup_input, color_variant_input, color_variant_saved_png, list_cleanup_results,
     list_color_variants, publish_cleanup, publish_color_variant,
 };
+pub(crate) use records::{library_record, library_source_preview};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

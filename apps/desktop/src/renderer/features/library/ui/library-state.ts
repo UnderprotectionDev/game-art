@@ -1,17 +1,38 @@
+import type { Candidate, Gallery } from "@gameartcraft/contracts";
 import { createStore } from "@tanstack/store";
 import { useState } from "react";
 
+import type { RevisionEntry } from "../../candidates/ui/import-session";
+
+export type LibraryItem =
+  | { kind: "import"; candidate: Candidate; name: string }
+  | {
+      kind: "saved";
+      saved: Gallery["candidates"][number];
+      candidate: Candidate;
+      name: string;
+    }
+  | {
+      kind: "revision";
+      entry: RevisionEntry;
+      candidate: Candidate;
+      name: string;
+      tags?: string[] | null;
+    };
+
 export interface LibraryState {
   selectedId?: string;
+  pinned?: LibraryItem;
   filter?: string;
   search: string;
+  tag?: string;
   /** Bumped by a submitted search so an open editor can give way to results. */
   searchSubmissions: number;
   zoom: number | "fit";
   layout: "shelves" | "crates" | "list";
 }
 
-function createLibraryStore() {
+export function createLibraryStore() {
   const initial: LibraryState = {
     search: "",
     searchSubmissions: 0,
@@ -31,6 +52,7 @@ function createLibraryStore() {
         search,
         selectedId: undefined,
         filter: "all",
+        tag: undefined,
       }));
     },
   }));

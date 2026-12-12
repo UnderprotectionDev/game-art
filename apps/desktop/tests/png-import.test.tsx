@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Candidate, contract } from "@gameartcraft/contracts";
+import type { Candidate, Gallery, contract } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -25,7 +25,22 @@ import { ImportConfirmation } from "../src/renderer/features/candidates/ui/impor
 import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
 import { useProjectLibraryStore } from "../src/renderer/features/library/ui/library-state";
 
-type Assets = ContractRouterClient<typeof contract>["assets"];
+type Client = ContractRouterClient<typeof contract>;
+type Assets = Client["assets"];
+
+function galleryFor(imports: Candidate[]): Gallery {
+  return {
+    approved: [],
+    previous: [],
+    imports,
+    candidates: imports.map((result) => ({
+      result,
+      origin: "import",
+      targetSize: null,
+      artType: null,
+    })),
+  };
+}
 const file = "/Downloads/fern.png";
 const preview = "data:image/png;base64,aW1hZ2U=";
 function ApprovingFeature(
@@ -64,9 +79,14 @@ function setup(initial: Candidate[] = []) {
       candidates = [examples.candidate, ...candidates];
       return await Promise.resolve(examples.candidate);
     });
-  const listImports = vi
-    .fn<Assets["listImports"]>()
-    .mockImplementation(async () => await Promise.resolve(candidates));
+  const listGallery = vi.fn<Client["library"]["list"]>().mockImplementation(
+    async ({ filter }) =>
+      await Promise.resolve({
+        ...galleryFor(candidates),
+        // The catalog never knows a session import's file name.
+        ...(filter ? { matchedResults: [] } : {}),
+      })
+  );
   const importedSourcePreview = vi
     .fn<Assets["importedSourcePreview"]>()
     .mockResolvedValue(preview);
@@ -95,12 +115,21 @@ function setup(initial: Candidate[] = []) {
             createTanstackQueryUtils({
               assets: {
                 importPng,
-                listImports,
                 importedSourcePreview,
                 inspectImport,
                 discardImport,
               },
             }).assets
+          }
+          catalog={
+            createTanstackQueryUtils({
+              library: {
+                list: listGallery,
+                preview: importedSourcePreview,
+                saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
+                record: vi.fn<Client["library"]["record"]>(),
+              },
+            }).library
           }
           projectId={examples.input.projectId}
           choosePng={choose}
@@ -116,7 +145,7 @@ function setup(initial: Candidate[] = []) {
     inspectImport,
     discardImport,
     importedSourcePreview,
-    listImports,
+    listGallery,
     mounted,
     renderFeature,
   };
@@ -190,16 +219,16 @@ describe("Import PNG", () => {
   });
 
   it("does not show cached Candidates while reopening a project with the same identity", async () => {
-    const { listImports, mounted, renderFeature } = setup([examples.candidate]);
+    const { listGallery, mounted, renderFeature } = setup([examples.candidate]);
     await screen.findByRole("img", { name: "Imported source preview" });
     mounted.unmount();
 
-    const next = Promise.withResolvers<Candidate[]>();
-    listImports.mockReturnValueOnce(next.promise);
+    const next = Promise.withResolvers<Gallery>();
+    listGallery.mockReturnValueOnce(next.promise);
     renderFeature();
     expect(screen.queryByText("Pending approval")).toBeNull();
-    next.resolve([]);
-    await screen.findByText("No imported candidates yet.");
+    next.resolve(galleryFor([]));
+    await screen.findByText("No results to show.");
   });
 
   it("does not create a Candidate on chooser cancellation, invalid PNG, or preview cancellation", async () => {
@@ -347,6 +376,24 @@ describe("Import PNG", () => {
     expect(
       screen.getByRole("button", { name: "Review original" })
     ).toBeTruthy();
+  });
+
+  it("finds a session import by its file name, which the catalog does not hold", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(await screen.findByRole("button", { name: "Import PNG" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Import and edit" })
+    );
+    await screen.findByRole("region", { name: "Editor" }, { timeout: 2500 });
+    await user.click(screen.getByRole("button", { name: "Library" }));
+    await user.type(
+      screen.getByRole("textbox", { name: /Filter library|Search assets/u }),
+      "fern"
+    );
+    await expect(
+      screen.findByRole("button", { name: /^fern\.png/u })
+    ).resolves.toBeTruthy();
   });
 
   it("zooms a sprite tile by an exact multiple of its pixels", async () => {

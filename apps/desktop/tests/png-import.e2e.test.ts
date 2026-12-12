@@ -92,7 +92,7 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     });
     await importButton.press("Enter");
     await expect(importButton).toBeEnabled();
-    await expect(page.getByText("No imported candidates yet.")).toBeVisible();
+    await expect(page.getByText("No results to show.")).toBeVisible();
 
     await desktopApp.evaluate(({ dialog }, filePath) => {
       dialog.showOpenDialog = async () =>
@@ -104,7 +104,7 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     await page
       .getByRole("button", { name: "Cancel", exact: true })
       .press("Enter");
-    await expect(page.getByText("No imported candidates yet.")).toBeVisible();
+    await expect(page.getByText("No results to show.")).toBeVisible();
 
     await desktopApp.evaluate(({ dialog }, filePath) => {
       dialog.showOpenDialog = async () =>

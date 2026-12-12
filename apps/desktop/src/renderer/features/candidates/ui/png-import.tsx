@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useCallback } from "react";
 
@@ -22,7 +22,8 @@ export function PngImport({
   renderCandidateApproval,
   approvedCandidateIds,
   project,
-  jobs,
+  catalog,
+  active = true,
   renderRevision,
   showFolder,
   exportInspection,
@@ -38,12 +39,6 @@ export function PngImport({
     },
   });
   const input = { projectId };
-  const list = assets.listImports.queryOptions({
-    input,
-    retry: false,
-    networkMode: "always",
-  });
-  const imports = useQuery(list);
   // View-local selections cannot be inferred from records: the user can choose
   // a different result or filter without changing any saved project data.
   const view = useCreateStore<{
@@ -72,7 +67,9 @@ export function PngImport({
     assets.importPng.mutationOptions({
       networkMode: "always",
       onSuccess: async () => {
-        await queries.invalidateQueries({ queryKey: list.queryKey });
+        await queries.invalidateQueries({
+          queryKey: catalog.list.queryKey({ input }),
+        });
         await onImported?.();
       },
     })
@@ -188,6 +185,7 @@ export function PngImport({
       <CandidateEditor
         editor={editor}
         assets={assets}
+        catalog={catalog}
         projectId={projectId}
         sessionImports={sessionImports}
         approvedCandidateIds={approvedCandidateIds}
@@ -202,15 +200,14 @@ export function PngImport({
   return (
     <LibraryBrowser
       assets={assets}
-      jobs={jobs}
-      project={project}
+      catalog={catalog}
+      active={active}
       projectId={projectId}
       approvedCandidateIds={approvedCandidateIds}
       renderRevision={renderRevision}
       renderCandidateApproval={renderCandidateApproval}
       exportInspection={exportInspection}
       showFolder={showFolder}
-      imports={imports}
       library={library}
       sessionImports={sessionImports}
       pending={pending}

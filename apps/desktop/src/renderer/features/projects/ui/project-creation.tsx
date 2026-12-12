@@ -1,3 +1,4 @@
+import { MAX_LIBRARY_SEARCH_LENGTH } from "@gameartcraft/contracts";
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
@@ -222,6 +223,7 @@ function TitlebarTools({
           <Input
             aria-label="Search assets"
             placeholder="Search assets…"
+            maxLength={MAX_LIBRARY_SEARCH_LENGTH}
             value={search}
             onChange={(event) => {
               library.actions.searchAll(event.target.value);
@@ -492,7 +494,8 @@ export function ProjectCreation({
   const setCurrent = useSetCurrentProject(projects);
   const launcher = useProjectLauncher(projects, chooseFolder);
   const [view, setView] = useState<WorkspaceView>("library");
-  const project = current.isSuccess ? current.data : null;
+  // Keep the open Project available if a refresh reports damaged saved media.
+  const project = current.data ?? null;
   const library = useProjectLibraryStore(project?.id);
   const { connectionOpen, connectionRoot, exitConnection, toggleConnection } =
     useConnectionNavigation();
@@ -590,7 +593,7 @@ export function ProjectCreation({
             </Button>
           </div>
         )}
-        {current.isSuccess &&
+        {current.data !== undefined &&
           (project ? (
             <div
               key={project.id}

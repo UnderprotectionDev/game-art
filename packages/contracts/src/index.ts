@@ -16,6 +16,9 @@ import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
 import { exportsContract } from "./exports/inspect-png";
 import { jobsContract } from "./jobs/job";
+import { libraryContract } from "./library/gallery";
+import { libraryRecordContract } from "./library/record";
+import { assetTagsContract } from "./library/tags";
 import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
@@ -183,6 +186,42 @@ export type {
   IntegerScaleListResult,
 } from "./editing/integer-scale";
 
+export {
+  gallerySchema,
+  galleryErrors,
+  galleryPreviewInputSchema,
+  galleryListResultSchema,
+  galleryPreviewMetadataResultSchema,
+  galleryPreviewResultSchema,
+} from "./library/gallery";
+export type {
+  Gallery,
+  GalleryListResult,
+  GalleryPreviewInput,
+  GalleryPreviewResult,
+} from "./library/gallery";
+
+export {
+  galleryListInputSchema,
+  MAX_ASSET_TAG_LENGTH,
+  MAX_ASSET_TAGS,
+  MAX_LIBRARY_SEARCH_LENGTH,
+  saveAssetTagsErrors,
+  saveAssetTagsInputSchema,
+  saveAssetTagsResultSchema,
+} from "./library/tags";
+export type {
+  GalleryListInput,
+  SaveAssetTagsInput,
+  SaveAssetTagsResult,
+} from "./library/tags";
+export { libraryRecordResultSchema } from "./library/record";
+export type {
+  LibraryRecord,
+  LibraryRecordInput,
+  LibraryRecordResult,
+} from "./library/record";
+
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
   coreVersion: z.string().min(1),
@@ -195,6 +234,11 @@ export const contract = {
   projects: projectsContract,
   assets: { ...assetsContract, ...approvalContract },
   exports: exportsContract,
+  library: {
+    ...libraryContract,
+    ...assetTagsContract,
+    record: libraryRecordContract,
+  },
   styles: { ...stylesContract, ...styleProfileContract },
   editing: {
     ...editingContract,

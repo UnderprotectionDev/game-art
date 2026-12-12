@@ -142,11 +142,16 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
       - run: rustup show
+      # v1: the v0 entry held only release artifacts, so every run rebuilt debug deps.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-rust
       - run: test "$(uname -m)" = arm64
       - run: bun run test
       - run: cargo test --workspace --locked
-      - run: cargo build --workspace --locked
+      # Packaging links the same workspace through its native release build.
+      - if: env.RUN_PACKAGE != 'true'
+        run: cargo build --workspace --locked
       - if: env.RUN_PACKAGE == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -167,8 +172,9 @@ jobs:
           test -s "$scratch/$version/include/node/node.h"
       - if: env.RUN_PACKAGE == 'true'
         run: bun run package:smoke
+      # Each scenario owns its user data, project, fake CLI and Electron app.
       - if: env.RUN_PACKAGE == 'true'
-        run: bun run test:packaged
+        run: bun run test:packaged --workers=2
       - if: env.RUN_PACKAGE == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

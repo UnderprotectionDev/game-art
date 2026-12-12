@@ -298,6 +298,8 @@ test("reopens an approved variant's saved AI Record and verified reference offli
       expect(readFileSync(resolve(moved, path))).toEqual(bytes);
     }
     await inspector.getByRole("tab", { name: "Preview" }).press("Enter");
+    // Returning to Record must mount a fresh panel that reads the moved files.
+    await expect(record).toHaveCount(0);
     rmSync(resolve(moved, imagePath));
     rmSync(resolve(moved, savedAi.imagePath));
     rmSync(resolve(moved, candidate.result.imagePath));

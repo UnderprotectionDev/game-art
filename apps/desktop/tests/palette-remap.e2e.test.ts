@@ -129,16 +129,24 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
       .getByRole("group", { name: "After — remapped to palette" })
       .getByRole("button", { name: "1:1" })
       .press("Enter");
-    const previewPixels = await after.evaluate((canvas: HTMLCanvasElement) => {
-      const context = canvas.getContext("2d");
-      if (!context) {
-        throw new Error("Canvas unavailable");
-      }
-      return [...context.getImageData(0, 0, canvas.width, canvas.height).data];
-    });
-    expect(previewPixels).toEqual([
+    const expectedPreviewPixels = [
       0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 127, 0, 0, 0, 0,
-    ]);
+    ];
+    // The canvas is visible before its asynchronous draw completes.
+    await expect
+      .poll(
+        async () =>
+          await after.evaluate((canvas: HTMLCanvasElement) => {
+            const context = canvas.getContext("2d");
+            if (!context) {
+              throw new Error("Canvas unavailable");
+            }
+            return [
+              ...context.getImageData(0, 0, canvas.width, canvas.height).data,
+            ];
+          })
+      )
+      .toEqual(expectedPreviewPixels);
     expect(readdirSync(resolve(folder, "assets"))).toEqual([sourceId]);
     await page
       .getByRole("button", { name: "Apply remap", exact: true })
@@ -174,7 +182,7 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
       },
       [...result]
     );
-    expect(rgba).toEqual(previewPixels);
+    expect(rgba).toEqual(expectedPreviewPixels);
     expect(result).not.toEqual(original);
     expect(readFileSync(source)).toEqual(original);
     expect(readFileSync(fixture)).toEqual(original);

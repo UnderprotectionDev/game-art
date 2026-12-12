@@ -6,6 +6,8 @@ import { resolve } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, _electron as electron } from "@playwright/test";
 
+import { offlineCodexEnvironment } from "./offline-codex-environment";
+
 const ember = [
   "1A1C2C",
   "3B2A1F",
@@ -113,13 +115,7 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
       name: "Ormancı Platformer",
     })
   );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
+  const env = offlineCodexEnvironment(test.info().outputPath("codex"));
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"

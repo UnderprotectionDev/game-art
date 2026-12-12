@@ -97,6 +97,51 @@ describe("Create project", () => {
     expect(screen.getByTitle(/This app holds write ownership/u)).toBeTruthy();
   });
 
+  it("keeps Create project disabled until the chosen folder is inspected", async () => {
+    const { inspectFolder } = setup();
+    const inspection =
+      Promise.withResolvers<
+        Awaited<
+          ReturnType<
+            ContractRouterClient<typeof contract>["projects"]["inspectFolder"]
+          >
+        >
+      >();
+    inspectFolder.mockReturnValue(inspection.promise);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create project" })
+    );
+    fireEvent.change(
+      await screen.findByRole("textbox", { name: "Project name" }),
+      { target: { value: example.project.name } }
+    );
+    const submit = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Create project",
+    });
+    // Mutation status arrives on a later timer than the chosen folder value.
+    // A transiently enabled button would drop an immediate Enter.
+    const enabledEarly = vi.fn<() => void>();
+    const observer = new MutationObserver(() => {
+      if (!submit.disabled) {
+        enabledEarly();
+      }
+    });
+    observer.observe(submit, { attributes: true });
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    await screen.findByText(example.project.folder);
+    expect(enabledEarly).not.toHaveBeenCalled();
+    expect(submit.disabled).toBeTruthy();
+    observer.disconnect();
+    inspection.resolve({
+      folder: example.project.folder,
+      existingEntries: 12,
+      projectName: null,
+    });
+    await waitFor(() => {
+      expect(submit.disabled).toBeFalsy();
+    });
+  });
+
   it("does not present stale ownership after an invalid approval refresh and permits close", async () => {
     const { current, close, queryClient } = setup();
     await screen.findByRole("button", { name: "Create project" });
@@ -196,6 +241,40 @@ describe("Create project", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/manifest is invalid/iu);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("Writable", { exact: true });
+  });
+
+  it("locks failed Open actions until the replacement folder chooser settles", async () => {
+    const { chooseFolder, open } = setup();
+    open.mockRejectedValueOnce(new ORPCError("MANIFEST_INVALID"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open project…" })
+    );
+    await screen.findByText(/manifest is invalid/iu);
+
+    const selection = Promise.withResolvers<string | null>();
+    chooseFolder.mockReturnValueOnce(selection.promise);
+    const chooseAnother = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Choose another folder…",
+    });
+    const retry = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Retry",
+    });
+    const cancel = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Cancel",
+    });
+    fireEvent.click(chooseAnother);
+    expect(chooseAnother.disabled).toBeTruthy();
+    expect(retry.disabled).toBeTruthy();
+    expect(cancel.disabled).toBeTruthy();
+
+    selection.resolve(null);
+    await waitFor(() => {
+      expect(chooseAnother.disabled).toBeFalsy();
+      expect(retry.disabled).toBeFalsy();
+      expect(cancel.disabled).toBeFalsy();
+    });
+    fireEvent.click(retry);
     await screen.findByText("Writable", { exact: true });
   });
 

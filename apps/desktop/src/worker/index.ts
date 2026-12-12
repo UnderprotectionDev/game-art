@@ -10,11 +10,11 @@ import { openCodexLoginBrowser } from "./ipc/codex-login-browser";
 import { createRouter } from "./ipc/router";
 import { loadCore } from "./native";
 
-const [appVersion, directory, logs] = process.argv.slice(-3);
-if (!appVersion || !directory || !logs) {
+const [appVersion, directory, appData] = process.argv.slice(-3);
+if (!appVersion || !directory || !appData) {
   throw new Error("Missing core worker configuration");
 }
-const core = loadCore(directory, logs);
+const core = loadCore(directory, appData);
 let selectedExecutable: string | undefined;
 let selectedProjectFolder: string | undefined;
 let shuttingDown = false;
@@ -326,6 +326,10 @@ const handler = new RPCHandler(
         }
         return await core.inspectExportPng(input, selected.file);
       },
+    },
+    {
+      list: async (input) => await core.listGallery(input),
+      preview: async (input) => await core.galleryPreview(input),
     }
   )
 );

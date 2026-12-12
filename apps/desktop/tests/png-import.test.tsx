@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Candidate, contract } from "@gameartcraft/contracts";
+import type { Candidate, Gallery, contract } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -24,7 +24,22 @@ import examples from "../../../packages/contracts/tests/fixtures/png-import.json
 import { ImportConfirmation } from "../src/renderer/features/candidates/ui/import-confirmation";
 import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
 
-type Assets = ContractRouterClient<typeof contract>["assets"];
+type Client = ContractRouterClient<typeof contract>;
+type Assets = Client["assets"];
+
+function galleryFor(imports: Candidate[]): Gallery {
+  return {
+    approved: [],
+    previous: [],
+    imports,
+    candidates: imports.map((result) => ({
+      result,
+      origin: "import",
+      targetSize: null,
+      artType: null,
+    })),
+  };
+}
 const file = "/Downloads/fern.png";
 const preview = "data:image/png;base64,aW1hZ2U=";
 function ApprovingFeature(
@@ -61,9 +76,11 @@ function setup(initial: Candidate[] = []) {
       candidates = [examples.candidate, ...candidates];
       return await Promise.resolve(examples.candidate);
     });
-  const listImports = vi
-    .fn<Assets["listImports"]>()
-    .mockImplementation(async () => await Promise.resolve(candidates));
+  const listGallery = vi
+    .fn<Client["library"]["list"]>()
+    .mockImplementation(
+      async () => await Promise.resolve(galleryFor(candidates))
+    );
   const importedSourcePreview = vi
     .fn<Assets["importedSourcePreview"]>()
     .mockResolvedValue(preview);
@@ -92,12 +109,16 @@ function setup(initial: Candidate[] = []) {
             createTanstackQueryUtils({
               assets: {
                 importPng,
-                listImports,
                 importedSourcePreview,
                 inspectImport,
                 discardImport,
               },
             }).assets
+          }
+          catalog={
+            createTanstackQueryUtils({
+              library: { list: listGallery, preview: importedSourcePreview },
+            }).library
           }
           projectId={examples.input.projectId}
           choosePng={choose}
@@ -113,7 +134,7 @@ function setup(initial: Candidate[] = []) {
     inspectImport,
     discardImport,
     importedSourcePreview,
-    listImports,
+    listGallery,
     mounted,
     renderFeature,
   };
@@ -187,16 +208,16 @@ describe("Import PNG", () => {
   });
 
   it("does not show cached Candidates while reopening a project with the same identity", async () => {
-    const { listImports, mounted, renderFeature } = setup([examples.candidate]);
+    const { listGallery, mounted, renderFeature } = setup([examples.candidate]);
     await screen.findByRole("img", { name: "Imported source preview" });
     mounted.unmount();
 
-    const next = Promise.withResolvers<Candidate[]>();
-    listImports.mockReturnValueOnce(next.promise);
+    const next = Promise.withResolvers<Gallery>();
+    listGallery.mockReturnValueOnce(next.promise);
     renderFeature();
     expect(screen.queryByText("Pending approval")).toBeNull();
-    next.resolve([]);
-    await screen.findByText("No imported candidates yet.");
+    next.resolve(galleryFor([]));
+    await screen.findByText("No results to show.");
   });
 
   it("does not create a Candidate on chooser cancellation, invalid PNG, or preview cancellation", async () => {

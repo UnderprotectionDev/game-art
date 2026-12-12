@@ -276,10 +276,16 @@ describe("Color variant", () => {
     };
     type Router = ContractRouterClient<typeof contract>;
     const orpc = createTanstackQueryUtils({
-      jobs: {
-        referencePreview: vi
-          .fn<Router["jobs"]["referencePreview"]>()
+      library: {
+        preview: vi
+          .fn<Router["library"]["preview"]>()
           .mockResolvedValue(imported.preview.dataUrl),
+        list: vi.fn<Router["library"]["list"]>().mockResolvedValue({
+          approved: [],
+          candidates: [],
+          previous: [],
+          imports: [],
+        }),
       },
       editing: {
         listColorVariants: vi

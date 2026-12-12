@@ -36,6 +36,9 @@ import {
   listPalettesResultSchema,
   codexLoginStatusSchema,
   jobResultSchema,
+  galleryListResultSchema,
+  galleryPreviewMetadataResultSchema,
+  galleryPreviewResultSchema,
   importResultSchema,
   importMetadataResultSchema,
   exportDimensionsResultSchema,
@@ -66,6 +69,7 @@ import type {
   GetStyleProfileInput,
   ListPalettesInput,
   ProjectAssetsInput,
+  GalleryPreviewInput,
   ImportedSourceInput,
   InspectPngResult,
   ImportInspectionResult,
@@ -116,7 +120,7 @@ const cleanupPreview = (result: unknown) => {
   });
 };
 
-export const loadCore = (directory: string, logs: string) => {
+export const loadCore = (directory: string, appData: string) => {
   let abi = "";
   if (process.platform === "win32") {
     abi = "-msvc";
@@ -132,6 +136,9 @@ export const loadCore = (directory: string, logs: string) => {
     addon === null ||
     !hasMethods(addon, [
       "initializeLogging",
+      "initializeLibrary",
+      "listGallery",
+      "galleryPreview",
       "coreVersion",
       "diagnoseCodex",
       "startCodexLogin",
@@ -202,12 +209,13 @@ export const loadCore = (directory: string, logs: string) => {
     throw new Error("Invalid core addon");
   }
   try {
-    addon.initializeLogging(logs);
+    addon.initializeLogging(path.join(appData, "logs"));
   } catch {
     // Local work remains usable when the diagnostic directory is unavailable.
     console.warn("Core logging unavailable");
   }
-  addon.initializeJobs(path.join(path.dirname(logs), "jobs.sqlite3"));
+  addon.initializeJobs(path.join(appData, "jobs.sqlite3"));
+  addon.initializeLibrary(appData);
   const {
     generationUsageLimit,
     recheckGenerationUsageLimit,
@@ -267,6 +275,8 @@ export const loadCore = (directory: string, logs: string) => {
     getStyleProfile,
     listPalettes,
     listImports,
+    listGallery,
+    galleryPreview,
     importedSourcePreview,
     createProject,
     inspectProjectFolder,
@@ -282,6 +292,25 @@ export const loadCore = (directory: string, logs: string) => {
     return result;
   };
   return {
+    async listGallery(input: ProjectAssetsInput) {
+      return galleryListResultSchema.parse(
+        decode(await listGallery(JSON.stringify(input)))
+      );
+    },
+    async galleryPreview(input: GalleryPreviewInput) {
+      const result = await galleryPreview(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native Library preview");
+      }
+      const metadata = galleryPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "result"))
+      );
+      return "Err" in metadata
+        ? metadata
+        : galleryPreviewResultSchema.parse({
+            Ok: pngDataUrl(Reflect.get(result, "png")),
+          });
+    },
     async previewCleanup(input: CleanupInput) {
       return cleanupPreview(await previewCleanup(JSON.stringify(input)));
     },

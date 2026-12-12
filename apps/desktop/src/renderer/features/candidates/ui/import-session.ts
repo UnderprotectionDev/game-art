@@ -1,4 +1,4 @@
-import type { Candidate, Project } from "@gameartcraft/contracts";
+import type { Candidate, Gallery, Project } from "@gameartcraft/contracts";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -6,11 +6,7 @@ import type { ImportEditorSettings } from "./import-confirmation";
 
 export type AssetsQueryUtils = Pick<
   CoreQueryUtils["assets"],
-  | "inspectImport"
-  | "discardImport"
-  | "importPng"
-  | "listImports"
-  | "importedSourcePreview"
+  "inspectImport" | "discardImport" | "importPng" | "importedSourcePreview"
 >;
 export type RevisionEntry = Project["generationRecords"][number] &
   Required<
@@ -65,7 +61,8 @@ export interface PngImportProps {
   renderCandidateApproval?: (candidate: Candidate, png: string) => ReactNode;
   approvedCandidateIds?: ReadonlySet<string>;
   project?: Project;
-  jobs?: CoreQueryUtils["jobs"];
+  catalog: CoreQueryUtils["library"];
+  active?: boolean;
   renderRevision?: (
     entry: RevisionEntry,
     editing: boolean,
@@ -80,6 +77,7 @@ export interface EditorSelection {
   candidate: Candidate;
   settings?: ImportEditorSettings;
   revisionId?: string;
+  savedCandidate?: Gallery["candidates"][number];
   name: string;
 }
 export interface SessionImport {

@@ -16,7 +16,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
@@ -96,6 +96,7 @@ function OpenWorkspace({
   diagnosis?: CodexDiagnosis;
 }) {
   const queries = useQueryClient();
+  const catalog = useMemo(() => orpc.library, [orpc]);
   const approvedCandidateIds = new Set(
     openProject.generationRecords.flatMap((entry) =>
       entry.approvedCandidateResultId === undefined
@@ -112,6 +113,7 @@ function OpenWorkspace({
     <CandidateApproval
       assets={orpc.assets}
       projects={orpc.projects}
+      catalog={catalog}
       projectId={openProject.id}
       candidate={candidate}
       png={png}
@@ -140,7 +142,8 @@ function OpenWorkspace({
       <div hidden={view !== "library"} className="library-surface">
         <PngImport
           assets={orpc.assets}
-          jobs={orpc.jobs}
+          catalog={catalog}
+          active={view === "library"}
           project={openProject}
           projectId={openProject.id}
           choosePng={chooseImportPng}
@@ -320,6 +323,7 @@ function OpenWorkspace({
             description="Choose the style for this job, generate candidates, and track their progress."
           />
           <JobQueue
+            catalog={catalog}
             view={view === "jobs" ? "jobs" : "both"}
             jobs={orpc.jobs}
             editing={orpc.editing}
@@ -336,6 +340,7 @@ function OpenWorkspace({
               <CandidateApproval
                 assets={orpc.assets}
                 projects={orpc.projects}
+                catalog={catalog}
                 projectId={openProject.id}
                 candidate={candidate}
                 selection={selection}

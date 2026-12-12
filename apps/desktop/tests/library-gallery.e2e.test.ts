@@ -1,0 +1,209 @@
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+
+import { test, expect, _electron as electron } from "@playwright/test";
+import type { ElectronApplication } from "@playwright/test";
+import type { BrowserWindow } from "electron";
+
+const desktop = resolve(import.meta.dirname, "..");
+const fixture = resolve(
+  import.meta.dirname,
+  "../../../crates/core/tests/fixtures/populated-project"
+);
+
+async function selectFolderOrPng(app: ElectronApplication, filePath: string) {
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () =>
+      await Promise.resolve({ canceled: false, filePaths: [path] });
+  }, filePath);
+}
+
+test("rebuilds the offline Project gallery from portable records after a move", async () => {
+  test.setTimeout(60_000);
+
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const userData = test.info().outputPath("user-data");
+  const folder = test.info().outputPath("project");
+  const moved = test.info().outputPath("moved");
+  const fakeBin = test.info().outputPath("bin");
+  const providerMarker = test.info().outputPath("provider-called");
+  cpSync(fixture, folder, { recursive: true });
+  mkdirSync(fakeBin, { recursive: true });
+  writeFileSync(
+    resolve(fakeBin, "codex"),
+    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
+    { mode: 0o755 }
+  );
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${fakeBin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PROVIDER_MARKER = providerMarker;
+  const userDataArg = `--user-data-dir=${userData}`;
+  const launch = async () =>
+    await electron.launch(
+      process.env.PACKAGED_SMOKE === "1"
+        ? {
+            env,
+            args: [userDataArg],
+            executablePath: resolve(
+              desktop,
+              "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+            ),
+          }
+        : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+    );
+
+  const first = await launch();
+  try {
+    const page = await first.firstWindow();
+    await page.context().setOffline(true);
+    await selectFolderOrPng(first, folder);
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await expect(
+      page.getByRole("button", { name: /^Candidates 2$/u })
+    ).toBeVisible();
+
+    await selectFolderOrPng(
+      first,
+      resolve(fixture, "assets/knight/source.png")
+    );
+    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "HD", exact: true }).click();
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await page.getByRole("button", { name: "Review original" }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
+    await dialog
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    await expect(dialog.getByText("Approved", { exact: true })).toBeVisible();
+    await dialog
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .press("Enter");
+    await page
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
+    await expect(
+      page.getByRole("button", { name: /^All assets 1$/u })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Candidates 2$/u })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Open Project" })
+    ).toBeEnabled();
+  } finally {
+    await first.close();
+  }
+
+  const revisionDirectory = readdirSync(resolve(folder, "assets")).find(
+    (entry) => entry.startsWith("revision-")
+  );
+  if (revisionDirectory === undefined) {
+    throw new Error("Approval did not publish a Revision");
+  }
+  const retained = [
+    "assets/knight/source.png",
+    "assets/knight/source.generation.json",
+    "assets/knight/candidate.png",
+    "assets/knight/candidate.generation.json",
+    `assets/${revisionDirectory}/result.png`,
+    `assets/${revisionDirectory}/result.generation.json`,
+  ].map((path) => ({ path, bytes: readFileSync(resolve(folder, path)) }));
+  rmSync(resolve(userData, "catalog"), { recursive: true });
+  rmSync(resolve(userData, "jobs.sqlite3"));
+  renameSync(folder, moved);
+
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    await page.context().setOffline(true);
+    await selectFolderOrPng(reopened, moved);
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    const approved = page.getByRole("region", { name: /^Approved assets/u });
+    await expect(
+      approved.getByRole("button", { name: /^Asset /u })
+    ).toHaveCount(1);
+    const thumbnail = approved.locator("img");
+    await expect(thumbnail).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          await thumbnail.evaluate(
+            (image: HTMLImageElement) => image.naturalWidth
+          )
+      )
+      .toBe(2);
+    await expect(
+      page.getByRole("button", { name: /^Candidates 2$/u })
+    ).toBeVisible();
+
+    // Remove a local result after a strictly valid open. Other rows and
+    // previews still work and the invalid PNG is never shown as a success.
+    rmSync(resolve(moved, "assets/knight/candidate.png"));
+    await page.getByRole("button", { name: /^Candidates 2$/u }).press("Enter");
+    const pending = page.getByRole("region", { name: /^Candidates 2$/u });
+    const ai = pending.getByRole("button", { name: "AI Candidate 33333333" });
+    await expect(ai.locator("img")).toBeVisible();
+    await expect(
+      pending.getByRole("button", {
+        name: /Local Candidate 77777777.*Preview unavailable/u,
+      })
+    ).toBeVisible();
+    await ai.press("Enter");
+    const inspector = page.getByRole("complementary", {
+      name: "Selected result",
+    });
+    await expect(
+      inspector.getByRole("img", { name: "Saved Candidate preview" })
+    ).toBeVisible();
+    await inspector.getByText("Source details", { exact: true }).click();
+    await expect(
+      inspector.getByText("assets/knight/source.generation.json")
+    ).toBeVisible();
+    expect(
+      existsSync(
+        resolve(
+          userData,
+          "catalog",
+          "11111111-1111-4111-8111-111111111111.sqlite3"
+        )
+      )
+    ).toBe(true);
+    for (const { path, bytes } of retained.filter(
+      ({ path: relative }) => relative !== "assets/knight/candidate.png"
+    )) {
+      expect(readFileSync(resolve(moved, path))).toEqual(bytes);
+    }
+    expect(existsSync(providerMarker)).toBe(false);
+    const window = await reopened.browserWindow(page);
+    expect(
+      await window.evaluate((appWindow: BrowserWindow) => ({
+        visible: appWindow.isVisible(),
+        focused: appWindow.isFocused(),
+      }))
+    ).toEqual({ visible: false, focused: false });
+  } finally {
+    await reopened.close();
+  }
+});

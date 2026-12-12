@@ -62,6 +62,9 @@ import type {
   ImportInspectionResult,
   InspectPngResult,
   ImportedCandidatesResult,
+  GalleryListResult,
+  GalleryPreviewInput,
+  GalleryPreviewResult,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
@@ -199,6 +202,10 @@ export function createRouter(
   },
   exports: {
     inspectPng: (input: ProjectAssetsInput) => Promise<InspectPngResult>;
+  },
+  library: {
+    list: (input: ProjectAssetsInput) => Promise<GalleryListResult>;
+    preview: (input: GalleryPreviewInput) => Promise<GalleryPreviewResult>;
   }
 ) {
   const os = implement(contract);
@@ -517,6 +524,22 @@ export function createRouter(
           return result.Ok;
         }
       ),
+    },
+    library: {
+      list: os.library.list.handler(async ({ input, errors }) => {
+        const result = await library.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      preview: os.library.preview.handler(async ({ input, errors }) => {
+        const result = await library.preview(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
     },
     assets: {
       approve: os.assets.approve.handler(async ({ input, errors }) => {

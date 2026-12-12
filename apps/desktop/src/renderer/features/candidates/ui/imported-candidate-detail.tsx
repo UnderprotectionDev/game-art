@@ -1,10 +1,83 @@
-import type { Candidate } from "@gameartcraft/contracts";
+import type { Candidate, Gallery } from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import type { AssetsQueryUtils } from "./import-session";
+
+export function CandidateDetails({
+  candidate,
+  preview,
+  approved,
+  saved,
+  renderApproval,
+  externalFile,
+}: {
+  candidate: Candidate;
+  preview: UseQueryResult<string>;
+  approved: boolean;
+  saved?: Gallery["candidates"][number];
+  renderApproval?: (png: string) => ReactNode;
+  externalFile?: string;
+}) {
+  const label = saved ? "Saved Candidate preview" : "Imported source preview";
+  const target = saved?.targetSize;
+  return (
+    <div className="min-w-0 space-y-3">
+      <Badge variant={approved ? "success" : "working-draft"}>
+        {approved ? "Approved as Revision" : "Pending approval"}
+      </Badge>
+      {!preview.isFetchedAfterMount && <output>Loading source preview…</output>}
+      {preview.isFetchedAfterMount && preview.isError && (
+        <p role="alert">{label} unavailable. Check the saved project files.</p>
+      )}
+      {preview.isFetchedAfterMount && preview.isSuccess && (
+        <PreviewWell
+          src={preview.data}
+          alt={label}
+          pixelated={candidate.width <= 128 && candidate.height <= 128}
+          showTransparency
+        />
+      )}
+      <p className="text-caption text-workbench-muted-text">
+        {target && (
+          <>
+            Target {target.width} × {target.height} px · Actual{" "}
+          </>
+        )}
+        {candidate.width} × {candidate.height} px
+      </p>
+      <details className="text-caption">
+        <summary className="cursor-pointer">Source details</summary>
+        <dl className="library-details pt-2">
+          {externalFile !== undefined && (
+            <>
+              <dt>External file</dt>
+              <dd>{externalFile}</dd>
+            </>
+          )}
+          <dt>Candidate ID</dt>
+          <dd title={candidate.resultId}>{candidate.resultId}</dd>
+          <dt>Source ID</dt>
+          <dd title={candidate.sourceId}>{candidate.sourceId}</dd>
+          <dt>{saved ? "Saved result" : "Saved immutable Source"}</dt>
+          <dd title={candidate.imagePath}>{candidate.imagePath}</dd>
+          {saved && (
+            <>
+              <dt>Generation Record</dt>
+              <dd title={candidate.recordPath}>{candidate.recordPath}</dd>
+            </>
+          )}
+        </dl>
+      </details>
+      {preview.isFetchedAfterMount &&
+        preview.isSuccess &&
+        renderApproval?.(preview.data)}
+    </div>
+  );
+}
 
 export function CandidateDetail({
   assets,
@@ -29,47 +102,12 @@ export function CandidateDetail({
     })
   );
   return (
-    <div className="min-w-0 space-y-3">
-      <Badge variant={approved ? "success" : "working-draft"}>
-        {approved ? "Approved as Revision" : "Pending approval"}
-      </Badge>
-      {!preview.isFetchedAfterMount && <output>Loading source preview…</output>}
-      {preview.isFetchedAfterMount && preview.isError && (
-        <p role="alert">
-          Imported source preview unavailable. Check the saved project files.
-        </p>
-      )}
-      {preview.isFetchedAfterMount && preview.isSuccess && (
-        <PreviewWell
-          src={preview.data}
-          alt="Imported source preview"
-          pixelated={candidate.width <= 128 && candidate.height <= 128}
-          showTransparency
-        />
-      )}
-      <p className="text-caption text-workbench-muted-text">
-        {candidate.width} × {candidate.height} px
-      </p>
-      <details className="text-caption">
-        <summary className="cursor-pointer">Source details</summary>
-        <dl className="library-details pt-2">
-          {externalFile !== undefined && (
-            <>
-              <dt>External file</dt>
-              <dd>{externalFile}</dd>
-            </>
-          )}
-          <dt>Candidate ID</dt>
-          <dd title={candidate.resultId}>{candidate.resultId}</dd>
-          <dt>Source ID</dt>
-          <dd title={candidate.sourceId}>{candidate.sourceId}</dd>
-          <dt>Saved immutable Source</dt>
-          <dd title={candidate.imagePath}>{candidate.imagePath}</dd>
-        </dl>
-      </details>
-      {preview.isFetchedAfterMount &&
-        preview.isSuccess &&
-        renderApproval?.(preview.data)}
-    </div>
+    <CandidateDetails
+      candidate={candidate}
+      preview={preview}
+      approved={approved}
+      renderApproval={renderApproval}
+      externalFile={externalFile}
+    />
   );
 }

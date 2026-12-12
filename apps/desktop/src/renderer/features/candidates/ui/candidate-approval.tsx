@@ -194,6 +194,7 @@ function ApprovalActions({
 export function CandidateApproval({
   assets,
   projects,
+  catalog,
   projectId,
   candidate,
   selection,
@@ -206,6 +207,7 @@ export function CandidateApproval({
 }: {
   assets: Pick<CoreQueryUtils["assets"], "approve">;
   projects: Pick<CoreQueryUtils["projects"], "current">;
+  catalog?: Pick<CoreQueryUtils["library"], "list">;
   projectId: string;
   candidate: Candidate;
   selection?: PreparedSelection;
@@ -225,6 +227,11 @@ export function CandidateApproval({
         await queries.invalidateQueries({
           queryKey: projects.current.queryOptions().queryKey,
         });
+        if (catalog) {
+          await queries.invalidateQueries({
+            queryKey: catalog.list.queryKey({ input: { projectId } }),
+          });
+        }
       },
     })
   );

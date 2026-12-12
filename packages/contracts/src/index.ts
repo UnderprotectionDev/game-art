@@ -16,6 +16,7 @@ import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
 import { exportsContract } from "./exports/inspect-png";
 import { jobsContract } from "./jobs/job";
+import { libraryContract } from "./library/gallery";
 import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
@@ -181,6 +182,21 @@ export type {
   IntegerScaleListResult,
 } from "./editing/integer-scale";
 
+export {
+  gallerySchema,
+  galleryErrors,
+  galleryPreviewInputSchema,
+  galleryListResultSchema,
+  galleryPreviewMetadataResultSchema,
+  galleryPreviewResultSchema,
+} from "./library/gallery";
+export type {
+  Gallery,
+  GalleryListResult,
+  GalleryPreviewInput,
+  GalleryPreviewResult,
+} from "./library/gallery";
+
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
   coreVersion: z.string().min(1),
@@ -193,6 +209,7 @@ export const contract = {
   projects: projectsContract,
   assets: { ...assetsContract, ...approvalContract },
   exports: exportsContract,
+  library: libraryContract,
   styles: { ...stylesContract, ...styleProfileContract },
   editing: {
     ...editingContract,

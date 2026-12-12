@@ -4,6 +4,7 @@ pub mod editing;
 pub mod exports;
 pub mod generation;
 pub mod jobs;
+pub mod library;
 pub mod projects;
 mod storage;
 pub mod styles;

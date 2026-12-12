@@ -305,7 +305,9 @@ export function ProjectCreation({
       },
     })
   );
-  const project = current.isSuccess ? current.data : null;
+  // A failed refresh can report damaged saved media in an already open
+  // Project. Retain the session so its Library can show unaffected results.
+  const project = current.data ?? null;
   const opening =
     launcher.open.isPending ||
     launcher.create.isPending ||
@@ -383,7 +385,7 @@ export function ProjectCreation({
             </Button>
           </div>
         )}
-        {current.isSuccess &&
+        {current.data !== undefined &&
           (project ? (
             <div
               key={project.id}

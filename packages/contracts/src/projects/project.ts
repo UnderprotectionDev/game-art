@@ -12,7 +12,7 @@ export const approvedRevisionSchema = z.strictObject({
   sourceId: z.uuid(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/u),
 });
-const generationRecordEntrySchema = z.strictObject({
+export const generationRecordEntrySchema = z.strictObject({
   resultId: z.uuid(),
   sourceId: z.uuid(),
   imagePath: z.string().min(1),

@@ -43,11 +43,17 @@ export function RevisionCorrection({
   const identity = entry.approvedRevision;
   const revision = entry.revisionResult;
   const preview = useQuery(
-    orpc.jobs.referencePreview.queryOptions({
-      input: { projectId: project.id, revisionId: identity.revisionId },
-      retry: false,
-      networkMode: "always",
-    })
+    editing
+      ? orpc.jobs.referencePreview.queryOptions({
+          input: { projectId: project.id, revisionId: identity.revisionId },
+          retry: false,
+          networkMode: "always",
+        })
+      : orpc.library.preview.queryOptions({
+          input: { projectId: project.id, resultId: revision.resultId },
+          retry: false,
+          networkMode: "always",
+        })
   );
   const approveCorrection = (
     candidate: Candidate,
@@ -57,6 +63,7 @@ export function RevisionCorrection({
     <CandidateApproval
       assets={orpc.assets}
       projects={orpc.projects}
+      catalog={orpc.library}
       projectId={project.id}
       candidate={candidate}
       png={png}
@@ -83,6 +90,7 @@ export function RevisionCorrection({
     <CandidateApproval
       assets={orpc.assets}
       projects={orpc.projects}
+      catalog={orpc.library}
       projectId={project.id}
       candidate={saved}
       png={png}
@@ -104,6 +112,11 @@ export function RevisionCorrection({
       <p className="font-mono break-all">Revision {identity.revisionId}</p>
       {preview.isFetchedAfterMount && preview.isError && (
         <p role="alert">Approved Revision preview unavailable.</p>
+      )}
+      {entry.activeRevision !== true && onViewActive && (
+        <Button className="w-full" variant="secondary" onClick={onViewActive}>
+          View active Revision
+        </Button>
       )}
       {preview.isFetchedAfterMount && preview.isSuccess && (
         <>
@@ -134,15 +147,6 @@ export function RevisionCorrection({
                 approvedCandidateIds={approvedCandidateIds}
                 renderApproval={approveVariant}
               />
-              {onViewActive && (
-                <Button
-                  className="w-full"
-                  variant="secondary"
-                  onClick={onViewActive}
-                >
-                  View active Revision
-                </Button>
-              )}
             </>
           )}
           {entry.activeRevision === true && editing && (

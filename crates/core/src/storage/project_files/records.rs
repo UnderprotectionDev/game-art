@@ -1,4 +1,5 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
+use crate::library::{CandidateOrigin, GalleryCandidate, GalleryRecord};
 use crate::{
     assets::{
         Approval, Candidate, ImportError, LocalInput, LocalInputStep, LocalOperation,
@@ -712,7 +713,11 @@ fn record_entries_cancellable(
 /// A process may stop after the prepared record was published but before
 /// removing its provisional raw record. Both must remain readable; expose the
 /// committed result only, without deleting evidence during portable recovery.
-fn superseded_preparation(folder: &Path, record: &GenerationRecord) -> Result<bool, ProjectError> {
+fn superseded_preparation(
+    folder: &Path,
+    record: &GenerationRecord,
+    read: fn(&Path, &Path) -> Result<GenerationRecord, ProjectError>,
+) -> Result<bool, ProjectError> {
     let Some(ai) = record
         .generation
         .as_ref()
@@ -726,7 +731,7 @@ fn superseded_preparation(folder: &Path, record: &GenerationRecord) -> Result<bo
         Err(_) => return Err(ProjectError::RecordInvalid),
         Ok(_) => {}
     }
-    let prepared = read_record(folder, &project_file(folder, &path)?)?;
+    let prepared = read(folder, &project_file(folder, &path)?)?;
     let prepared_ai = prepared
         .generation
         .as_ref()
@@ -767,7 +772,7 @@ fn recover_records<T>(
         if *hash != record.source_sha256 {
             return Err(ProjectError::RecordInvalid);
         }
-        if !superseded_preparation(folder, &record)?
+        if !superseded_preparation(folder, &record, read_record)?
             && let Some(result) = map(record)
         {
             results.push(result);
@@ -780,6 +785,85 @@ pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, Proje
     let mut results = recover_records(folder, |record| Some(record_entry(&record)))?;
     results.sort_by(|a, b| a.record_path.cmp(&b.record_path));
     Ok(results)
+}
+
+/// The Library indexes metadata so its rows survive a missing PNG in an open
+/// session. Open and Create still use full portable record validation.
+pub(crate) fn gallery_records(
+    folder: &Path,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<GalleryRecord>, ProjectError> {
+    let mut results = Vec::new();
+    let mut ids = HashSet::new();
+    for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
+        if cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let record = match read_entry_metadata(folder, &path, kind) {
+            Ok(record) => record,
+            Err(_) if !is_revision_record(&path) => {
+                tracing::warn!("Skipped an unreadable Generation Record in the Library");
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        if !ids.insert(record.result_id) {
+            return Err(ProjectError::RecordInvalid);
+        }
+        if superseded_preparation(folder, &record, read_record_metadata)? {
+            continue;
+        }
+        let origin = match record.kind {
+            RecordKind::Ai => CandidateOrigin::Ai,
+            RecordKind::Import => CandidateOrigin::Import,
+            RecordKind::Local => CandidateOrigin::Local,
+        };
+        let parent_result_id = match (&record.kind, record.lineage.as_slice()) {
+            (RecordKind::Local, [id]) => Some(*id),
+            _ => None,
+        };
+        results.push(GalleryRecord {
+            candidate: GalleryCandidate {
+                result: result_metadata(&record),
+                origin,
+                target_size: record.target_size,
+                art_type: record.art_type(),
+            },
+            approval: approved_revision(&record).map(|_| record_entry(&record)),
+            parent_result_id,
+            // An incomplete Palette Lock has only published the Source.
+            // The provisional record can disappear when preparation commits.
+            source_only: record
+                .generation
+                .as_ref()
+                .and_then(|ai| ai.preparation)
+                .is_some_and(Preparation::incomplete),
+            source_path: record.source_path,
+            source_sha256: record.source_sha256,
+            published: record.created_at,
+        });
+    }
+    Ok(results)
+}
+
+pub(crate) fn gallery_preview(
+    folder: &Path,
+    record_path: &Path,
+    result_id: Uuid,
+) -> Result<Vec<u8>, ProjectError> {
+    if !record_path.starts_with("assets") {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let record = read_record_metadata(folder, &project_file(folder, record_path)?)?;
+    if record.result_id != result_id {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let candidate = result_metadata(&record);
+    let path = project_file(folder, &candidate.image_path)?;
+    let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
+    let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
+        .map_err(record_error)?;
+    encode_preview(image)
 }
 
 fn imported_candidate(record: GenerationRecord) -> Option<Candidate> {
@@ -2825,6 +2909,25 @@ pub(crate) fn recover_candidate(
     }))
 }
 
+fn is_revision_record(path: &Path) -> bool {
+    path.parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("revision-"))
+}
+
+fn read_entry_metadata(
+    folder: &Path,
+    path: &Path,
+    kind: fs::FileType,
+) -> Result<GenerationRecord, ProjectError> {
+    if kind.is_file() {
+        read_record_metadata(folder, path)
+    } else {
+        Err(ProjectError::RecordInvalid)
+    }
+}
+
 /// Only approval records are refreshed; a missing unrelated Candidate
 /// must not hide a valid approved Revision from the reference selector.
 pub(crate) fn approved_entries(
@@ -2836,16 +2939,8 @@ pub(crate) fn approved_entries(
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
         }
-        let published_revision = path
-            .parent()
-            .and_then(Path::file_name)
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("revision-"));
-        let record = if kind.is_file() {
-            read_record_metadata(folder, &path)
-        } else {
-            Err(ProjectError::RecordInvalid)
-        };
+        let published_revision = is_revision_record(&path);
+        let record = read_entry_metadata(folder, &path, kind);
         let record = match record {
             Ok(record) => record,
             // An unreadable record elsewhere is not approval evidence. A lost

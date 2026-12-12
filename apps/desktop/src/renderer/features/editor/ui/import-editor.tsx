@@ -16,6 +16,7 @@ import type {
 } from "../../candidates/ui/import-session";
 import { CandidateDetail } from "../../candidates/ui/imported-candidate-detail";
 import { revealDetail } from "../../candidates/ui/reveal-detail";
+import { SavedCandidateDetail } from "../../library/ui/saved-candidate-detail";
 
 export function RevisionEditor({
   editor,
@@ -77,6 +78,7 @@ export function RevisionEditor({
 export function CandidateEditor({
   editor,
   assets,
+  catalog,
   projectId,
   sessionImports,
   approvedCandidateIds,
@@ -86,6 +88,7 @@ export function CandidateEditor({
 }: Pick<
   PngImportProps,
   | "assets"
+  | "catalog"
   | "projectId"
   | "approvedCandidateIds"
   | "renderCandidateApproval"
@@ -95,6 +98,16 @@ export function CandidateEditor({
   sessionImports: ReadonlyMap<string, SessionImport>;
   onBack: () => void;
 }) {
+  const approved =
+    approvedCandidateIds?.has(editor.candidate.resultId) ?? false;
+  const renderApproval = (png: string): ReactNode =>
+    awaitsTargetSize(editor.candidate, editor.settings) ? (
+      <p>
+        Apply the selected Target Size before approving the prepared Candidate.
+      </p>
+    ) : (
+      renderCandidateApproval?.(editor.candidate, png)
+    );
   return (
     <section className="import-editor" aria-label="Editor">
       <header className="border-workbench-divider flex flex-wrap items-center justify-between gap-3 border-b pb-3">
@@ -116,25 +129,24 @@ export function CandidateEditor({
       <div className="import-editor-layout">
         <div className="min-w-0 space-y-3">
           <h2 className="text-subhead font-semibold">Source</h2>
-          <CandidateDetail
-            assets={assets}
-            projectId={projectId}
-            candidate={editor.candidate}
-            approved={
-              approvedCandidateIds?.has(editor.candidate.resultId) ?? false
-            }
-            externalFile={sessionImports.get(editor.candidate.resultId)?.file}
-            renderApproval={(png): ReactNode =>
-              awaitsTargetSize(editor.candidate, editor.settings) ? (
-                <p>
-                  Apply the selected Target Size before approving the prepared
-                  Candidate.
-                </p>
-              ) : (
-                renderCandidateApproval?.(editor.candidate, png)
-              )
-            }
-          />
+          {editor.savedCandidate ? (
+            <SavedCandidateDetail
+              catalog={catalog}
+              projectId={projectId}
+              candidate={editor.savedCandidate}
+              approved={approved}
+              renderApproval={renderApproval}
+            />
+          ) : (
+            <CandidateDetail
+              assets={assets}
+              projectId={projectId}
+              candidate={editor.candidate}
+              approved={approved}
+              externalFile={sessionImports.get(editor.candidate.resultId)?.file}
+              renderApproval={renderApproval}
+            />
+          )}
         </div>
         <div className="min-w-0 space-y-3">
           <h2 className="text-subhead font-semibold">Editor</h2>

@@ -73,6 +73,7 @@ import type {
   ProjectAssetsInput,
   GalleryListInput,
   GalleryPreviewInput,
+  LibraryRecordInput,
   SaveAssetTagsInput,
   ImportedSourceInput,
   InspectPngResult,
@@ -310,7 +311,7 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await saveAssetTags(JSON.stringify(input)))
       );
     },
-    async inspectLibraryRecord(input: GalleryPreviewInput) {
+    async inspectLibraryRecord(input: LibraryRecordInput) {
       return libraryRecordResultSchema.parse(
         decode(await inspectLibraryRecord(JSON.stringify(input)))
       );

@@ -6,7 +6,7 @@ pub(crate) use tags::normalize_tags;
 pub use tags::{GalleryFilter, GalleryListInput, SaveAssetTagsInput};
 
 use crate::{
-    assets::{ProjectAssetsInput, ResultMetadata},
+    assets::{ProjectAssetsInput, ResultLineage, ResultMetadata},
     generation::{ArtType, TargetSize},
     projects::{GenerationRecordEntry, OwnedProject, Projects},
     storage::{catalog, project_files},
@@ -14,7 +14,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, Mutex},
 };
 use time::OffsetDateTime;
@@ -49,6 +49,22 @@ pub struct GalleryPreviewInput {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GalleryArtifactInput {
+    pub project_id: Uuid,
+    pub result_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<GalleryArtifact>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GalleryArtifact {
+    Result,
+    Source,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CandidateOrigin {
     Ai,
@@ -78,16 +94,15 @@ pub struct Gallery {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tag_options: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub matched_revisions: Option<Vec<Uuid>>,
+    pub matched_results: Option<Vec<Uuid>>,
 }
 
 pub(crate) struct GalleryRecord {
     pub candidate: GalleryCandidate,
     pub approval: Option<GenerationRecordEntry>,
-    pub parent_result_id: Option<Uuid>,
+    pub lineage: ResultLineage,
     pub source_only: bool,
-    pub source_path: PathBuf,
-    pub source_sha256: String,
+    pub generation_prompt: Option<String>,
     pub published: Option<OffsetDateTime>,
 }
 
@@ -100,6 +115,50 @@ enum IndexedResult<'a> {
 }
 
 impl IndexedResult<'_> {
+    fn search_fields(
+        &self,
+        asset_tags: &tags::AssetTags,
+        prompt: Option<&str>,
+    ) -> (Option<String>, Vec<String>) {
+        let (text, tag_keys) = match self {
+            Self::Candidate(candidate) => {
+                let origin = match candidate.origin {
+                    CandidateOrigin::Ai => "AI Candidate",
+                    CandidateOrigin::Local => "Local Candidate",
+                    CandidateOrigin::Import => "Source",
+                };
+                (result_search_text(origin, &candidate.result), vec![])
+            }
+            Self::Import(result) => (result_search_text("Source", result), vec![]),
+            Self::Revision(entry) => {
+                let Some(revision) = &entry.approved_revision else {
+                    return (None, vec![]);
+                };
+                let asset_id = revision.asset_id;
+                let tag_keys = tags::tag_keys(asset_tags, asset_id);
+                let search = format!(
+                    "Asset {}\n{asset_id}\n{}\n{}\n{}",
+                    &asset_id.to_string()[..8],
+                    revision.revision_id,
+                    entry.result_id,
+                    entry.image_path.display(),
+                );
+                (search, tag_keys)
+            }
+            Self::Hidden => return (None, vec![]),
+        };
+        let mut text = text.to_lowercase();
+        if let Some(prompt) = prompt {
+            text.push('\n');
+            text.push_str(&prompt.to_lowercase());
+        }
+        for tag in &tag_keys {
+            text.push('\n');
+            text.push_str(tag);
+        }
+        (Some(text), tag_keys)
+    }
+
     fn section(&self) -> Option<&'static str> {
         match self {
             Self::Candidate(_) => Some("candidate"),
@@ -109,6 +168,46 @@ impl IndexedResult<'_> {
             Self::Hidden => None,
         }
     }
+}
+
+// These synthetic labels use the same short Result ID as the gallery cards.
+fn result_search_text(label: &str, result: &ResultMetadata) -> String {
+    let id = result.result_id.to_string();
+    format!("{label} {} {id} {}", &id[..8], result.image_path.display())
+}
+
+/// Follow local inputs to the saved AI generation. AI reference edges
+/// identify an input Revision and never replace this result's own prompt.
+fn saved_prompt<'a>(
+    mut record: &'a GalleryRecord,
+    records: &HashMap<Uuid, &'a GalleryRecord>,
+    cache: &mut HashMap<Uuid, Option<&'a str>>,
+) -> Option<&'a str> {
+    let mut visited = Vec::new();
+    let prompt = loop {
+        let id = record.candidate.result.result_id;
+        match cache.entry(id) {
+            std::collections::hash_map::Entry::Occupied(entry) => break *entry.get(),
+            std::collections::hash_map::Entry::Vacant(entry) => entry.insert(None),
+        };
+        visited.push(id);
+        if let Some(prompt) = record.generation_prompt.as_deref() {
+            break Some(prompt);
+        }
+        let parent = record
+            .lineage
+            .parent_result_id
+            .and_then(|id| records.get(&id))
+            .filter(|parent| record.lineage.shares_source(&parent.lineage));
+        match parent {
+            Some(parent) => record = parent,
+            None => break None,
+        }
+    };
+    for id in visited {
+        cache.insert(id, prompt);
+    }
+    prompt
 }
 
 pub struct Library {
@@ -150,6 +249,15 @@ impl Library {
     ) -> Result<Vec<u8>, GalleryError> {
         self.prepare(projects, input.project_id)?
             .preview(self, input.result_id)
+    }
+
+    pub fn preview_source(
+        &self,
+        projects: &Projects,
+        input: GalleryPreviewInput,
+    ) -> Result<Vec<u8>, GalleryError> {
+        self.prepare(projects, input.project_id)?
+            .preview_source(input.result_id)
     }
 
     /// Lease the open Project without holding the execution host's state lock
@@ -200,40 +308,57 @@ impl OpenGallery {
         let asset_tags = self.read_tags(&revisions);
         self.ensure_open()?;
 
-        let consumed = crate::assets::consumed_candidates(&records, &revisions);
+        let records_by_id: HashMap<_, _> = records
+            .iter()
+            .map(|record| (record.candidate.result.result_id, record))
+            .collect();
+        let lineage = records_by_id
+            .iter()
+            .map(|(&id, record)| (id, &record.lineage))
+            .collect();
+        let consumed = crate::assets::consumed_candidates(
+            &lineage,
+            revisions
+                .iter()
+                .filter_map(|entry| Some((entry.result_id, entry.approved_candidate_result_id?))),
+        );
+        let mut prompts = HashMap::new();
         let revisions: HashMap<_, _> = revisions
             .into_iter()
             .map(|entry| (entry.result_id, entry))
             .collect();
-        let rows = records.iter().map(|record| {
-            let candidate = &record.candidate;
-            let result_id = candidate.result.result_id;
-            let summary = if let Some(revision) = revisions.get(&result_id) {
-                IndexedResult::Revision(Box::new(std::borrow::Cow::Borrowed(revision)))
-            } else if !record.source_only && !consumed.contains(&result_id) {
-                IndexedResult::Candidate(std::borrow::Cow::Borrowed(candidate))
-            } else if candidate.origin == CandidateOrigin::Import {
-                IndexedResult::Import(std::borrow::Cow::Borrowed(&candidate.result))
-            } else {
-                IndexedResult::Hidden
-            };
-            let (search_text, tag_keys) =
-                tags::search_fields(revisions.get(&result_id), &asset_tags);
-            catalog::Row {
-                result_id,
-                record_path: &candidate.result.record_path,
-                section: summary.section(),
-                published: record.published,
-                summary,
-                search_text,
-                tag_keys,
-            }
-        });
+        let rows: Vec<_> = records
+            .iter()
+            .map(|record| {
+                let candidate = &record.candidate;
+                let result_id = candidate.result.result_id;
+                let summary = if let Some(revision) = revisions.get(&result_id) {
+                    IndexedResult::Revision(Box::new(std::borrow::Cow::Borrowed(revision)))
+                } else if !record.source_only && !consumed.contains(&result_id) {
+                    IndexedResult::Candidate(std::borrow::Cow::Borrowed(candidate))
+                } else if candidate.origin == CandidateOrigin::Import {
+                    IndexedResult::Import(std::borrow::Cow::Borrowed(&candidate.result))
+                } else {
+                    IndexedResult::Hidden
+                };
+                let prompt = saved_prompt(record, &records_by_id, &mut prompts);
+                let (search_text, tag_keys) = summary.search_fields(&asset_tags, prompt);
+                catalog::Row {
+                    result_id,
+                    record_path: &candidate.result.record_path,
+                    section: summary.section(),
+                    published: record.published,
+                    summary,
+                    search_text,
+                    tag_keys,
+                }
+            })
+            .collect();
         let indexed = library
             .catalog
             .refresh(
                 &owned.project,
-                rows,
+                &rows,
                 filter.as_ref().map(|filter| catalog::Search {
                     text: filter.text.as_deref(),
                     tag: filter.tag.as_deref(),
@@ -244,16 +369,13 @@ impl OpenGallery {
         let mut gallery = Gallery {
             tag_options: tags::tag_options(&asset_tags),
             asset_tags,
-            matched_revisions: indexed.matched_revisions,
+            matched_results: indexed.matched_results,
             ..Gallery::default()
         };
         for summary in indexed.results {
             match summary {
                 IndexedResult::Candidate(candidate) => {
-                    if candidate.origin == CandidateOrigin::Import {
-                        gallery.imports.push(candidate.result.clone());
-                    }
-                    gallery.candidates.push(candidate.into_owned());
+                    gallery.candidates.push(candidate.into_owned())
                 }
                 IndexedResult::Revision(revision) if revision.active_revision == Some(true) => {
                     gallery.approved.push(revision.into_owned())
@@ -299,6 +421,16 @@ impl OpenGallery {
         self.ensure_open()?;
         preview.inspect_err(|error| {
             tracing::warn!(project_id = %project.id, %result_id, ?error, "Library preview failed");
+        })
+    }
+
+    pub fn preview_source(self, result_id: Uuid) -> Result<Vec<u8>, GalleryError> {
+        self.ensure_open()?;
+        let preview = project_files::library_source_preview(&self.0, result_id)
+            .map_err(|_| GalleryError::ArtifactUnavailable);
+        self.ensure_open()?;
+        preview.inspect_err(|error| {
+            tracing::warn!(project_id = %self.0.project.id, %result_id, ?error, "Library Source preview failed");
         })
     }
 

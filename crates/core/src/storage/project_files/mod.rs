@@ -10,7 +10,6 @@ pub(crate) use palettes::{list_palettes, save_palette};
 
 use crate::projects::{GenerationRecordEntry, ProjectError};
 
-pub(crate) use records::library_record;
 pub(crate) use records::{
     ApprovedGridStart, LocalGeneration, MAX_PNG_BYTES, MAX_PNG_DECODER_BYTES, MAX_PNG_DIMENSION,
     MAX_PNG_OUTPUT_BYTES, StoredBackground, approved_entries, background_ancestor_recipe,
@@ -31,6 +30,7 @@ pub(crate) use records::{
     cleanup_input, color_variant_input, color_variant_saved_png, list_cleanup_results,
     list_color_variants, publish_cleanup, publish_color_variant,
 };
+pub(crate) use records::{library_record, library_source_preview};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

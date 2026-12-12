@@ -5,11 +5,14 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 export function useGalleryPreview(
   catalog: CoreQueryUtils["library"],
   projectId: string,
-  resultId: string
+  resultId: string,
+  artifact?: "source"
 ) {
   return useQuery(
     catalog.preview.queryOptions({
-      input: { projectId, resultId },
+      input: artifact
+        ? { projectId, resultId, artifact }
+        : { projectId, resultId },
       retry: false,
       networkMode: "always",
     })

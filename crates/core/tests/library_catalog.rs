@@ -2,7 +2,10 @@
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
-    library::{GalleryError, GalleryPreviewInput, Library},
+    library::{
+        GalleryArtifactInput, GalleryError, GalleryFilter, GalleryListInput, GalleryPreviewInput,
+        Library,
+    },
     projects::{ProjectError, Projects},
 };
 use std::{fs, path::Path};
@@ -73,6 +76,37 @@ fn rebuilds_approved_and_pending_results_after_moving_the_project_without_a_jour
         [pending.result_id, SAVED_LOCAL, SAVED_AI]
     );
     assert!(before.previous.is_empty());
+    assert_eq!(
+        before
+            .imports
+            .iter()
+            .map(|result| result.result_id)
+            .collect::<Vec<_>>(),
+        [knight.result_id]
+    );
+    let matches = |text: &str| {
+        library
+            .browse(
+                &projects,
+                GalleryListInput {
+                    project_id: project.id,
+                    filter: Some(GalleryFilter {
+                        text: Some(text.into()),
+                        tag: None,
+                    }),
+                },
+            )
+            .unwrap()
+            .matched_results
+            .unwrap()
+    };
+    assert_eq!(matches("LOCAl Candidate 7777"), [SAVED_LOCAL]);
+    assert_eq!(matches("assets/knight/source.png"), [SAVED_AI]);
+    assert_eq!(
+        matches(&format!("Source {}", &knight.result_id.to_string()[..8])),
+        [knight.result_id]
+    );
+    assert_eq!(matches(&pending.result_id.to_string()), [pending.result_id]);
 
     projects.close();
     fs::remove_dir_all(app_data.join("catalog")).unwrap();
@@ -158,6 +192,15 @@ fn round_trips_the_shared_gallery_contract() {
         serde_json::to_value(preview_input).unwrap(),
         fixture["previewInput"]
     );
+    let source_input: GalleryArtifactInput =
+        serde_json::from_value(fixture["sourcePreviewInput"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(source_input).unwrap(),
+        fixture["sourcePreviewInput"]
+    );
+    let mut invalid = fixture["sourcePreviewInput"].clone();
+    invalid["path"] = serde_json::json!("/tmp/knight.png");
+    assert!(serde_json::from_value::<GalleryArtifactInput>(invalid).is_err());
     let gallery: gameartcraft_core::library::Gallery =
         serde_json::from_value(fixture["gallery"].clone()).unwrap();
     assert_eq!(
@@ -298,7 +341,7 @@ fn approval_consumes_only_its_preparations_and_keeps_previous_revisions_browsabl
         )
         .unwrap();
     assert_eq!(
-        filtered.matched_revisions,
+        filtered.matched_results,
         Some(vec![
             corrected.revision.result_id,
             original.revision.result_id
@@ -384,13 +427,7 @@ fn finds_tagged_approved_assets_after_reopen_and_rebuild() {
         )
         .unwrap()
     };
-    let knight = assets::import_png(
-        &projects,
-        ProjectAssetsInput { project_id },
-        &folder.join("assets/knight/candidate.png"),
-    )
-    .unwrap();
-    let guardian = approve(knight.result_id);
+    let guardian = approve(SAVED_LOCAL);
     let other = assets::import_png(
         &projects,
         ProjectAssetsInput { project_id },
@@ -399,6 +436,23 @@ fn finds_tagged_approved_assets_after_reopen_and_rebuild() {
     .unwrap();
     let other = approve(other.result_id);
     let library = Library::new(&device);
+    let before_tags = library
+        .browse(
+            &projects,
+            GalleryListInput {
+                project_id,
+                filter: Some(GalleryFilter {
+                    text: Some("TINY KNIGHT ICON".into()),
+                    tag: None,
+                }),
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        before_tags.matched_results,
+        Some(vec![guardian.revision.result_id])
+    );
+    assert!(before_tags.tag_options.is_empty());
     let tags = ["Knight".to_owned(), "Playable".to_owned()];
     let blocked_device = root.path().join("blocked-device");
     fs::create_dir(&blocked_device).unwrap();
@@ -466,7 +520,7 @@ fn finds_tagged_approved_assets_after_reopen_and_rebuild() {
     };
     let found = search(&projects, "nIgHt", "PLAYABLE");
     assert_eq!(
-        found.matched_revisions,
+        found.matched_results,
         Some(vec![guardian.revision.result_id])
     );
     assert_eq!(found.asset_tags[&guardian.asset_id], Some(tags.to_vec()));
@@ -477,7 +531,7 @@ fn finds_tagged_approved_assets_after_reopen_and_rebuild() {
             .any(|entry| entry.result_id == other.revision.result_id)
     );
     assert_eq!(
-        search(&projects, "night", "play").matched_revisions,
+        search(&projects, "night", "play").matched_results,
         Some(vec![])
     );
 
@@ -548,4 +602,89 @@ fn round_trips_the_shared_library_tag_contract() {
             serde_json::json!({ "Err": error })
         );
     }
+}
+
+#[test]
+fn rolls_back_the_actual_v2_migration_when_its_second_alter_fails() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    let device = root.path().join("device");
+    copy_knight_project(&folder);
+    let mut projects = Projects::default();
+    let project_id = projects.open(&folder).unwrap().id;
+    let input = ProjectAssetsInput { project_id };
+    let library = Library::new(&device);
+    fs::create_dir_all(device.join("catalog")).unwrap();
+    let path = device.join(format!("catalog/{project_id}.sqlite3"));
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute_batch(include_str!(
+            "../src/storage/catalog/migrations/001-gallery.sql"
+        ))
+        .unwrap();
+    // Force the real migration's second ALTER to fail after its first succeeds.
+    connection
+        .execute_batch("ALTER TABLE results ADD COLUMN tag_keys TEXT; PRAGMA user_version = 1;")
+        .unwrap();
+    let before = fs::read(&path).unwrap();
+    drop(connection);
+    assert_eq!(
+        library.list(&projects, input),
+        Err(GalleryError::CatalogUnavailable)
+    );
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    assert_eq!(
+        connection
+            .query_row("PRAGMA user_version", [], |row| row.get::<_, i32>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+
+    // Removing only the injected conflict is sufficient for a successful retry.
+    connection
+        .execute_batch("ALTER TABLE results DROP COLUMN tag_keys;")
+        .unwrap();
+    drop(connection);
+    let before = library.list(&projects, input).unwrap();
+    assert_eq!(before.candidates.len(), 2);
+}
+
+#[test]
+fn rebuilds_only_a_corrupt_catalog_when_browsing_a_reopened_project() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    let device = root.path().join("device");
+    copy_knight_project(&folder);
+    let mut projects = Projects::default();
+    let project_id = projects.open(&folder).unwrap().id;
+    let input = ProjectAssetsInput { project_id };
+    let library = Library::new(&device);
+    let original = library.list(&projects, input).unwrap();
+    let path = device.join(format!("catalog/{project_id}.sqlite3"));
+    let journal = device.join("jobs.sqlite3");
+    fs::write(&journal, b"unrelated journal fixture").unwrap();
+    let sidecar = folder.join("assets/knight/source.generation.json");
+    let portable = fs::read(&sidecar).unwrap();
+    projects.close();
+    fs::write(&path, b"not a SQLite database").unwrap();
+    projects.open(&folder).unwrap();
+
+    assert_eq!(library.list(&projects, input).unwrap(), original);
+    // Leave a valid SQLite header and corrupt the first b-tree page.
+    let mut corrupt = fs::read(&path).unwrap();
+    corrupt[100] = 0;
+    fs::write(&path, corrupt).unwrap();
+    assert_eq!(library.list(&projects, input).unwrap(), original);
+    assert_eq!(fs::read(&sidecar).unwrap(), portable);
+    assert_eq!(fs::read(&journal).unwrap(), b"unrelated journal fixture");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection.pragma_update(None, "user_version", 99).unwrap();
+    drop(connection);
+    let future = fs::read(&path).unwrap();
+    assert_eq!(
+        library.list(&projects, input),
+        Err(GalleryError::CatalogUnavailable)
+    );
+    assert_eq!(fs::read(&path).unwrap(), future);
 }

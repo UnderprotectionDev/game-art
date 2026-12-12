@@ -214,7 +214,11 @@ export type {
   SaveAssetTagsResult,
 } from "./library/tags";
 export { libraryRecordResultSchema } from "./library/record";
-export type { LibraryRecord, LibraryRecordResult } from "./library/record";
+export type {
+  LibraryRecord,
+  LibraryRecordInput,
+  LibraryRecordResult,
+} from "./library/record";
 
 export const versionSchema = z.object({
   appVersion: z.string().min(1),

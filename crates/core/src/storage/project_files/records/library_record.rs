@@ -1,7 +1,8 @@
 use super::{
-    AiGeneration, CandidateOrigin, LocalGeneration, RecordKind, Reference, approved_revision,
-    lineage_walk, project_file, read_record_cancellable, result_metadata,
-    verified_reference_record,
+    AiGeneration, CandidateOrigin, GenerationRecord, LocalGeneration, MAX_PNG_BYTES, RecordKind,
+    RecordMedia, Reference, approved_revision, bounded_png_decoder, encode_preview, lineage_walk,
+    png_hash, project_file, read_bounded, record_error, reference_record, result_metadata,
+    validate_record_lineage, verified_candidate_decoder,
 };
 use crate::{
     library::record::{
@@ -9,15 +10,14 @@ use crate::{
     },
     projects::{OwnedProject, ProjectError},
 };
+use image::DynamicImage;
 use uuid::Uuid;
 
 pub(crate) fn library_record(
     project: &OwnedProject,
     result_id: Uuid,
 ) -> Result<LibraryRecord, ProjectError> {
-    let folder = &project.project.folder;
-    let cancellation = &project.cancellation;
-    let lineage = lineage_walk(folder, result_id, cancellation)?;
+    let lineage = record_lineage(project, result_id)?;
     let selected = lineage.first().ok_or(ProjectError::RecordInvalid)?;
     let source = RecordSource {
         source_id: selected.source_id,
@@ -26,19 +26,8 @@ pub(crate) fn library_record(
     };
     let mut steps = Vec::with_capacity(lineage.len());
     let mut generation = None;
-    for saved in lineage {
-        let metadata = result_metadata(&saved);
-        let path = project_file(folder, &metadata.record_path)?;
-        let record = read_record_cancellable(folder, &path, cancellation)?;
-        if metadata != result_metadata(&record)
-            || record.source_path != source.image_path
-            || record.source_sha256 != source.sha256
-            || saved.kind != record.kind
-            || saved.lineage != record.lineage
-            || approved_revision(&saved) != approved_revision(&record)
-        {
-            return Err(ProjectError::RecordInvalid);
-        }
+    for record in lineage {
+        let metadata = result_metadata(&record);
         let revision = approved_revision(&record);
         if let Some(ai) = record.generation {
             generation = Some(generation_details(project, record.result_id, ai)?);
@@ -62,6 +51,38 @@ pub(crate) fn library_record(
         steps,
         generation,
     })
+}
+
+pub(crate) fn library_source_preview(
+    project: &OwnedProject,
+    result_id: Uuid,
+) -> Result<Vec<u8>, ProjectError> {
+    let lineage = record_lineage(project, result_id)?;
+    let selected = lineage.first().ok_or(ProjectError::RecordInvalid)?;
+    let path = project_file(&project.project.folder, &selected.source_path)?;
+    let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
+    let decoder = if selected.source_path == selected.image_path {
+        verified_candidate_decoder(&result_metadata(selected), &bytes)?
+    } else {
+        if png_hash(&bytes) != selected.source_sha256 {
+            return Err(ProjectError::RecordInvalid);
+        }
+        bounded_png_decoder(&bytes)?
+    };
+    encode_preview(DynamicImage::from_decoder(decoder).map_err(record_error)?)
+}
+
+fn record_lineage(
+    project: &OwnedProject,
+    result_id: Uuid,
+) -> Result<Vec<GenerationRecord>, ProjectError> {
+    let folder = &project.project.folder;
+    let cancellation = &project.cancellation;
+    let lineage = lineage_walk(folder, result_id, cancellation)?;
+    for record in &lineage {
+        validate_record_lineage(folder, record, cancellation, RecordMedia::SavedMetadata)?;
+    }
+    Ok(lineage)
 }
 
 fn generation_details(
@@ -121,8 +142,13 @@ fn generation_details(
 
 fn reference_details(project: &OwnedProject, reference: Reference) -> RecordReference {
     let result_id = reference.revision_id.and_then(|id| {
-        let (record, identity) =
-            verified_reference_record(&project.project, id, &project.cancellation).ok()?;
+        let (record, identity) = reference_record(
+            &project.project,
+            id,
+            &project.cancellation,
+            RecordMedia::SavedMetadata,
+        )
+        .ok()?;
         (reference.asset_id == Some(identity.asset_id)
             && reference.source_id == identity.source_id
             && reference.source_version == identity.revision_id.to_string()

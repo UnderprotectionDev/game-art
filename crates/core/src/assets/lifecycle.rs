@@ -1,11 +1,10 @@
 use crate::{
     generation::RevisionReference,
-    library::GalleryRecord,
     projects::{GenerationRecordEntry, ProjectError},
 };
 use std::{
     collections::{HashMap, HashSet},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Mutex,
 };
 use uuid::Uuid;
@@ -146,27 +145,37 @@ impl KnownApprovals {
     }
 }
 
+/// The portable facts needed to follow a local Candidate lineage.
+pub(crate) struct ResultLineage {
+    pub(crate) source_id: Uuid,
+    pub(crate) source_path: PathBuf,
+    pub(crate) source_sha256: String,
+    pub(crate) parent_result_id: Option<Uuid>,
+    pub(crate) approved: bool,
+}
+
+impl ResultLineage {
+    pub(crate) fn shares_source(&self, other: &Self) -> bool {
+        self.source_id == other.source_id
+            && self.source_path == other.source_path
+            && self.source_sha256 == other.source_sha256
+    }
+}
+
 /// An approval consumes the selected Candidate and the local preparations it
 /// used. Sharing a Source or an AI reference does not consume a sibling branch.
 pub(crate) fn consumed_candidates(
-    records: &[GalleryRecord],
-    revisions: &[GenerationRecordEntry],
+    results: &HashMap<Uuid, &ResultLineage>,
+    approvals: impl IntoIterator<Item = (Uuid, Uuid)>,
 ) -> HashSet<Uuid> {
-    let by_id: HashMap<_, _> = records
-        .iter()
-        .map(|record| (record.candidate.result.result_id, record))
-        .collect();
     let mut consumed = HashSet::new();
-    for approval in revisions {
-        let mut child = by_id[&approval.result_id];
-        let mut parent_id = approval.approved_candidate_result_id;
-        while let Some(parent) = parent_id.and_then(|id| by_id.get(&id).copied()) {
-            if parent.approval.is_some()
-                || parent.candidate.result.source_id != child.candidate.result.source_id
-                || parent.source_path != child.source_path
-                || parent.source_sha256 != child.source_sha256
-                || !consumed.insert(parent.candidate.result.result_id)
-            {
+    for (approval_id, candidate_id) in approvals {
+        let mut child = results[&approval_id];
+        let mut parent_id = Some(candidate_id);
+        while let Some((id, parent)) =
+            parent_id.and_then(|id| results.get(&id).map(|parent| (id, *parent)))
+        {
+            if parent.approved || !parent.shares_source(child) || !consumed.insert(id) {
                 break;
             }
             child = parent;

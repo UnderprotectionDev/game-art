@@ -61,45 +61,40 @@ function RecordFields({
   );
 }
 
-function RelatedPreview({
+interface RecordPreviewProps extends ProjectProps {
+  resultId: string;
+  alt: string;
+  artifact?: "source";
+}
+
+function RecordPreview({
   catalog,
   projectId,
   resultId,
   alt,
-}: ProjectProps & { resultId: string; alt: string }) {
-  const preview = useGalleryPreview(catalog, projectId, resultId);
+  artifact,
+}: RecordPreviewProps) {
+  const preview = useGalleryPreview(catalog, projectId, resultId, artifact);
   if (!preview.isFetchedAfterMount) {
     return <output>Loading saved preview…</output>;
   }
   if (!preview.isSuccess) {
-    return <p role="alert">Saved preview unavailable.</p>;
+    return <p role="alert">{alt} unavailable.</p>;
   }
   return <PreviewWell src={preview.data} alt={alt} showTransparency />;
 }
 
 function PreviewDisclosure({
-  catalog,
-  projectId,
-  resultId,
   trigger,
-  alt,
-}: ProjectProps & {
-  resultId: string;
-  trigger: string;
-  alt: string;
-}) {
+  ...preview
+}: RecordPreviewProps & { trigger: string }) {
   return (
     <Collapsible>
       <CollapsibleTrigger render={<Button variant="secondary" size="sm" />}>
         {trigger}
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-2">
-        <RelatedPreview
-          catalog={catalog}
-          projectId={projectId}
-          resultId={resultId}
-          alt={alt}
-        />
+        <RecordPreview {...preview} />
       </CollapsibleContent>
     </Collapsible>
   );
@@ -326,6 +321,12 @@ function RecordContent({
 
   return (
     <>
+      <RecordPreview
+        catalog={catalog}
+        projectId={projectId}
+        resultId={result.resultId}
+        alt="Selected result preview"
+      />
       <RecordFields
         fields={[
           ["Approval", selected.revision ? "Approved" : "Pending approval"],
@@ -336,7 +337,10 @@ function RecordContent({
               ? `${selected.targetSize.width} × ${selected.targetSize.height} px`
               : "Not recorded",
           ],
-          ["Generation artifact", generation ? "Verified PNG" : null],
+          [
+            "Generation artifact at publication",
+            generation ? "Verified PNG" : null,
+          ],
           [
             "Turn status",
             generation ? label(generation.turnStatus ?? "Unknown") : null,
@@ -365,6 +369,14 @@ function RecordContent({
             ["Correction parent", selected.correctionParent?.revisionId],
             ["Parent Asset ID", selected.correctionParent?.assetId],
           ]}
+        />
+        <PreviewDisclosure
+          catalog={catalog}
+          projectId={projectId}
+          resultId={result.resultId}
+          artifact="source"
+          trigger="Preview original Source"
+          alt="Original Source preview"
         />
         <ol className="space-y-2">
           {detail.steps.toReversed().map((step) => (

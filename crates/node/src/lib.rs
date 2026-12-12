@@ -604,8 +604,8 @@ pub fn imported_source_preview(input: String) -> Result<AsyncTask<ImportedSource
 }
 
 use gameartcraft_core::library::{
-    Gallery, GalleryError, GalleryListInput, GalleryPreviewInput, Library, LibraryRecord,
-    SaveAssetTagsInput,
+    Gallery, GalleryArtifact, GalleryArtifactInput, GalleryError, GalleryListInput,
+    GalleryPreviewInput, Library, LibraryRecord, SaveAssetTagsInput,
 };
 
 static LIBRARY: OnceLock<Library> = OnceLock::new();
@@ -678,7 +678,7 @@ pub fn save_asset_tags(input: String) -> Result<AsyncTask<SaveAssetTags>> {
     Ok(AsyncTask::new(SaveAssetTags(input)))
 }
 
-pub struct GalleryPreview(GalleryPreviewInput);
+pub struct GalleryPreview(GalleryArtifactInput);
 
 impl Task for GalleryPreview {
     type Output = std::result::Result<Vec<u8>, GalleryError>;
@@ -687,8 +687,12 @@ impl Task for GalleryPreview {
     fn compute(&mut self) -> Result<Self::Output> {
         let library = library()?;
         Ok(
-            with_projects(|projects| library.prepare(projects, self.0.project_id))?
-                .and_then(|gallery| gallery.preview(library, self.0.result_id)),
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?.and_then(
+                |gallery| match self.0.artifact.unwrap_or(GalleryArtifact::Result) {
+                    GalleryArtifact::Result => gallery.preview(library, self.0.result_id),
+                    GalleryArtifact::Source => gallery.preview_source(self.0.result_id),
+                },
+            ),
         )
     }
 

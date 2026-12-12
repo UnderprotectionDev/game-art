@@ -78,14 +78,33 @@ function writeVariantProject(folder: string) {
       generation: null,
     })
   );
+  const preparedFile = "assets/knight/prepared.png";
+  copyFileSync(
+    resolve(folder, candidate.result.imagePath),
+    resolve(folder, preparedFile)
+  );
+  rmSync(resolve(folder, "assets/knight/source.generation.json"));
   writeFileSync(
-    resolve(folder, "assets/knight/source.generation.json"),
+    resolve(folder, "assets/knight/prepared.generation.json"),
     JSON.stringify({
       ...savedAi,
+      imagePath: preparedFile,
+      sha256: candidate.result.sha256,
       lineage: [revisionId],
       linkedSources: [sourceId],
       generation: {
         ...savedAi.generation,
+        requestedSettings: {
+          ...savedAi.generation.requestedSettings,
+          paletteLock: true,
+          palette: {
+            id: "88888888-8888-4888-8888-888888888888",
+            name: "Knight",
+            colors: ["#C86464", "#5A3232"],
+          },
+        },
+        preparation: "locked",
+        paletteLockAlgorithmVersion: "1",
         references: [evidence],
         sentReferences: [evidence],
         usedReferences: [evidence],
@@ -147,7 +166,8 @@ test("reopens an approved variant's saved AI Record and verified reference offli
   const retained = [
     recordPath,
     imagePath,
-    "assets/knight/source.generation.json",
+    "assets/knight/prepared.generation.json",
+    "assets/knight/source.png",
     "assets/reference/source.png",
   ].map((path) => ({ path, bytes: readFileSync(resolve(folder, path)) }));
 
@@ -199,8 +219,14 @@ test("reopens an approved variant's saved AI Record and verified reference offli
     const inspector = page.getByRole("complementary", {
       name: "Selected result",
     });
-    await page
-      .getByRole("button", { name: /^Asset ffffffff$/u })
+    const search = page.getByRole("textbox", { name: "Search assets" });
+    await search.fill("tiny knight icon");
+    const gallery = page.getByRole("region", { name: /^Approved assets/u });
+    await expect(gallery.getByRole("button", { name: /^Asset /u })).toHaveCount(
+      1
+    );
+    await gallery
+      .getByRole("button", { name: "Asset ffffffff" })
       .press("Enter");
     await inspector.getByRole("tab", { name: "Preview" }).focus();
     await page.keyboard.press("ArrowRight");
@@ -255,12 +281,47 @@ test("reopens an approved variant's saved AI Record and verified reference offli
       )
       .toBe(2);
 
+    await record
+      .getByRole("button", { name: "Preview original Source" })
+      .press("Enter");
+    await expect(
+      record.getByRole("img", { name: "Original Source preview" })
+    ).toBeVisible();
+
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .include('[aria-label="Generation Record"]')
       .analyze();
     expect(accessibility.violations).toEqual([]);
 
+    for (const { path, bytes } of retained) {
+      expect(readFileSync(resolve(moved, path))).toEqual(bytes);
+    }
+    await inspector.getByRole("tab", { name: "Preview" }).press("Enter");
+    rmSync(resolve(moved, imagePath));
+    rmSync(resolve(moved, savedAi.imagePath));
+    rmSync(resolve(moved, candidate.result.imagePath));
+    await inspector.getByRole("tab", { name: "Record" }).press("Enter");
+    await expect(
+      record.getByText("Selected result preview unavailable.")
+    ).toBeVisible();
+    await expect(
+      record.getByText(savedAi.generation.prompt, { exact: true })
+    ).toBeVisible();
+    await record
+      .getByRole("button", { name: "Preview original Source" })
+      .press("Enter");
+    await expect(
+      record.getByText("Original Source preview unavailable.")
+    ).toBeVisible();
+    await record
+      .getByRole("button", { name: "Preview Local Candidate" })
+      .press("Enter");
+    await expect(
+      record.getByText("Saved Local Candidate preview unavailable.")
+    ).toBeVisible();
+
+    await search.fill("");
     await page
       .getByRole("button", { name: /^Asset aaaaaaaa$/u })
       .press("Enter");
@@ -269,9 +330,6 @@ test("reopens an approved variant's saved AI Record and verified reference offli
     await expect(
       record.getByRole("heading", { name: "AI generation" })
     ).toHaveCount(0);
-    for (const { path, bytes } of retained) {
-      expect(readFileSync(resolve(moved, path))).toEqual(bytes);
-    }
     expect(existsSync(marker)).toBe(false);
     const window = await reopened.browserWindow(page);
     expect(

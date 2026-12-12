@@ -17,6 +17,9 @@ describe("Library contract", () => {
       galleryPreviewInputSchema.parse(examples.previewInput)
     ).toStrictEqual(examples.previewInput);
     expect(
+      galleryPreviewInputSchema.parse(examples.sourcePreviewInput)
+    ).toStrictEqual(examples.sourcePreviewInput);
+    expect(
       galleryListResultSchema.parse({ Ok: examples.gallery })
     ).toStrictEqual({
       Ok: examples.gallery,
@@ -31,7 +34,7 @@ describe("Library contract", () => {
     }
     expect(
       galleryPreviewInputSchema.safeParse({
-        ...examples.previewInput,
+        ...examples.sourcePreviewInput,
         path: "/tmp/knight.png",
       }).success
     ).toBeFalsy();

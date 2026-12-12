@@ -28,7 +28,7 @@ async function selectFolderOrPng(app: ElectronApplication, filePath: string) {
   }, filePath);
 }
 
-test("rebuilds the offline Project gallery from portable records after a move", async () => {
+test("rebuilds a corrupt offline Project catalog from portable records after a move", async () => {
   test.setTimeout(60_000);
 
   const electronPath: unknown = createRequire(import.meta.url)("electron");
@@ -88,6 +88,21 @@ test("rebuilds the offline Project gallery from portable records after a move", 
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
     await page.getByRole("button", { name: "HD", exact: true }).click();
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await page
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Candidates 3" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Imported PNGs 0" })
+    ).toBeVisible();
+    const selection = page.getByRole("complementary", {
+      name: "Selected result",
+    });
+    await selection
+      .getByRole("button", { name: "Edit locally" })
+      .press("Enter");
     await page.getByRole("button", { name: "Review original" }).press("Enter");
     const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
     await dialog
@@ -106,6 +121,9 @@ test("rebuilds the offline Project gallery from portable records after a move", 
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: /^Candidates 2$/u })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Imported PNGs 1" })
     ).toBeVisible();
     await page.getByRole("button", { name: "Project switcher" }).press("Enter");
     await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
@@ -130,8 +148,12 @@ test("rebuilds the offline Project gallery from portable records after a move", 
     `assets/${revisionDirectory}/result.png`,
     `assets/${revisionDirectory}/result.generation.json`,
   ].map((path) => ({ path, bytes: readFileSync(resolve(folder, path)) }));
-  rmSync(resolve(userData, "catalog"), { recursive: true });
-  rmSync(resolve(userData, "jobs.sqlite3"));
+  const catalog = resolve(
+    userData,
+    "catalog",
+    "11111111-1111-4111-8111-111111111111.sqlite3"
+  );
+  writeFileSync(catalog, "not a SQLite database");
   renameSync(folder, moved);
 
   const reopened = await launch();
@@ -181,15 +203,17 @@ test("rebuilds the offline Project gallery from portable records after a move", 
     await expect(
       inspector.getByText("assets/knight/source.generation.json")
     ).toBeVisible();
-    expect(
-      existsSync(
-        resolve(
-          userData,
-          "catalog",
-          "11111111-1111-4111-8111-111111111111.sqlite3"
-        )
-      )
-    ).toBe(true);
+    expect(readFileSync(catalog).subarray(0, 15).toString()).toBe(
+      "SQLite format 3"
+    );
+    const search = page.getByRole("textbox", { name: "Filter library" });
+    await search.fill("does not exist");
+    await expect(
+      page.getByRole("heading", { name: "No matching results" })
+    ).toBeVisible();
+    await search.fill("tiny knight icon");
+    await expect(pending.getByRole("button")).toHaveCount(2);
+    expect(existsSync(resolve(userData, "jobs.sqlite3"))).toBe(true);
     for (const { path, bytes } of retained.filter(
       ({ path: relative }) => relative !== "assets/knight/candidate.png"
     )) {

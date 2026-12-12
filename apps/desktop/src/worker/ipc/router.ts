@@ -67,6 +67,7 @@ import type {
   SaveAssetTagsInput,
   SaveAssetTagsResult,
   GalleryPreviewInput,
+  LibraryRecordInput,
   GalleryPreviewResult,
   LibraryRecordResult,
 } from "@gameartcraft/contracts";
@@ -211,7 +212,7 @@ export function createRouter(
     list: (input: GalleryListInput) => Promise<GalleryListResult>;
     saveAssetTags: (input: SaveAssetTagsInput) => Promise<SaveAssetTagsResult>;
     preview: (input: GalleryPreviewInput) => Promise<GalleryPreviewResult>;
-    record: (input: GalleryPreviewInput) => Promise<LibraryRecordResult>;
+    record: (input: LibraryRecordInput) => Promise<LibraryRecordResult>;
   }
 ) {
   const os = implement(contract);

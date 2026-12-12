@@ -165,5 +165,5 @@ pub(crate) use approval::{
     correction_parent_matches,
 };
 pub(crate) use lifecycle::{
-    KnownApprovals, approved_entries, consumed_candidates, mark_active_revisions,
+    KnownApprovals, ResultLineage, approved_entries, consumed_candidates, mark_active_revisions,
 };

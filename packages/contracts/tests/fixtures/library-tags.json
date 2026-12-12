@@ -17,7 +17,7 @@
       "baaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa": ["Knight", "Playable"]
     },
     "tagOptions": ["Knight", "Playable"],
-    "matchedRevisions": ["cccccccc-cccc-4ccc-8ccc-cccccccccccc"]
+    "matchedResults": ["cccccccc-cccc-4ccc-8ccc-cccccccccccc"]
   },
   "saveErrors": [
     "PROJECT_REQUIRED",

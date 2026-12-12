@@ -1,5 +1,5 @@
 mod library_record;
-pub(crate) use library_record::library_record;
+pub(crate) use library_record::{library_record, library_source_preview};
 
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::library::{CandidateOrigin, GalleryCandidate, GalleryRecord};
@@ -270,14 +270,17 @@ fn record_error<T>(_: T) -> ProjectError {
     ProjectError::RecordInvalid
 }
 
+fn valid_relative_path(relative: &Path) -> bool {
+    !relative.as_os_str().is_empty()
+        && relative
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+        && relative.to_str().is_some_and(|path| !path.contains('\\'))
+}
+
 /// Only regular files within the canonical project root can be recovered.
 fn project_file(folder: &Path, relative: &Path) -> Result<PathBuf, ProjectError> {
-    if relative.as_os_str().is_empty()
-        || relative
-            .components()
-            .any(|part| !matches!(part, Component::Normal(_)))
-        || relative.to_str().is_none_or(|path| path.contains('\\'))
-    {
+    if !valid_relative_path(relative) {
         return Err(ProjectError::RecordInvalid);
     }
     let mut path = folder.to_path_buf();
@@ -367,6 +370,13 @@ pub(crate) fn read_png_pixels(decoder: impl ImageDecoder) -> Result<(), ProjectE
     output.try_reserve_exact(size).map_err(record_error)?;
     output.resize(size, 0);
     decoder.read_image(&mut output).map_err(record_error)
+}
+
+fn valid_png_hash(hash: &str) -> bool {
+    hash.len() == 64
+        && hash
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
@@ -507,6 +517,13 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
         || !palette_remap_valid
         || record.result_id.is_nil()
         || record.source_id.is_nil()
+        || !valid_relative_path(&record.image_path)
+        || !valid_relative_path(&record.source_path)
+        || !valid_png_hash(&record.sha256)
+        || !valid_png_hash(&record.source_sha256)
+        || !(1..=MAX_PNG_DIMENSION).contains(&record.width)
+        || !(1..=MAX_PNG_DIMENSION).contains(&record.height)
+        || (record.source_path == record.image_path && record.source_sha256 != record.sha256)
         || record.asset_id.is_some() != record.revision_id.is_some()
         || record
             .target_size
@@ -587,33 +604,7 @@ fn read_record_cancellable(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<GenerationRecord, ProjectError> {
     let record = read_record_metadata(folder, path)?;
-    validate_background_lineage(folder, &record, cancellation)?;
-    validate_palette_lock_lineage(folder, &record)?;
-    validate_palette_remap_lineage(folder, &record)?;
-    validate_grid_lineage(folder, &record, cancellation)?;
-    validate_scale_lineage(folder, &record, cancellation)?;
-    validate_color_variant_lineage(folder, &record, cancellation)?;
-    validate_cleanup_lineage(folder, &record, cancellation)?;
-    validate_approval_lineage(folder, &record)?;
-    if let Some(parent) = &record.correction_parent {
-        if record.asset_id != Some(parent.asset_id)
-            || record.revision_id == Some(parent.revision_id)
-        {
-            return Err(ProjectError::RecordInvalid);
-        }
-        let [input_id] = record.lineage.as_slice() else {
-            return Err(ProjectError::RecordInvalid);
-        };
-        let input = record_by_id(folder, *input_id)?;
-        let local_parent = local_input(folder, &input, cancellation)?.correction_parent();
-        let referenced = input
-            .generation
-            .as_ref()
-            .is_some_and(|ai| ai.references.contains(&Reference::from(parent)));
-        if !correction_parent_matches(parent, local_parent.as_ref(), referenced) {
-            return Err(ProjectError::RecordInvalid);
-        }
-    }
+    validate_record_lineage(folder, &record, cancellation, RecordMedia::Required)?;
     let palette = record
         .generation
         .as_ref()
@@ -649,10 +640,83 @@ fn read_record_cancellable(
             None,
             cancellation,
         )?;
-    } else if record.source_sha256 != record.sha256 {
-        return Err(ProjectError::RecordInvalid);
     }
     Ok(record)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RecordMedia {
+    Required,
+    SavedMetadata,
+}
+
+impl RecordMedia {
+    fn verify_png(
+        self,
+        folder: &Path,
+        relative: &Path,
+        hash: &str,
+        expected: Option<(u32, u32, bool)>,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<(), ProjectError> {
+        match self {
+            Self::Required => read_png(folder, relative, hash, expected, None, cancellation),
+            Self::SavedMetadata if valid_relative_path(relative) && valid_png_hash(hash) => Ok(()),
+            Self::SavedMetadata => Err(ProjectError::RecordInvalid),
+        }
+    }
+}
+
+fn read_record_with_media(
+    folder: &Path,
+    path: &Path,
+    cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
+) -> Result<GenerationRecord, ProjectError> {
+    match media {
+        RecordMedia::Required => read_record_cancellable(folder, path, cancellation),
+        RecordMedia::SavedMetadata => {
+            let record = read_record_metadata(folder, path)?;
+            validate_record_lineage(folder, &record, cancellation, media)?;
+            Ok(record)
+        }
+    }
+}
+
+fn validate_record_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+    cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
+) -> Result<(), ProjectError> {
+    validate_background_lineage(folder, record, cancellation, media)?;
+    validate_palette_lock_lineage(folder, record)?;
+    validate_palette_remap_lineage(folder, record)?;
+    validate_grid_lineage(folder, record, cancellation, media)?;
+    validate_scale_lineage(folder, record, cancellation, media)?;
+    validate_color_variant_lineage(folder, record, cancellation, media)?;
+    validate_cleanup_lineage(folder, record, cancellation, media)?;
+    validate_approval_lineage(folder, record)?;
+    if let Some(parent) = &record.correction_parent {
+        if record.asset_id != Some(parent.asset_id)
+            || record.revision_id == Some(parent.revision_id)
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let [input_id] = record.lineage.as_slice() else {
+            return Err(ProjectError::RecordInvalid);
+        };
+        let input = record_by_id(folder, *input_id)?;
+        let local_parent = local_input(folder, &input, cancellation)?.correction_parent();
+        let referenced = input
+            .generation
+            .as_ref()
+            .is_some_and(|ai| ai.references.contains(&Reference::from(parent)));
+        if !correction_parent_matches(parent, local_parent.as_ref(), referenced) {
+            return Err(ProjectError::RecordInvalid);
+        }
+    }
+    Ok(())
 }
 
 /// Every Generation Record entry below `assets`, without following links.
@@ -833,7 +897,13 @@ pub(crate) fn gallery_records(
                 art_type: record.art_type(),
             },
             approval: approved_revision(&record).map(|_| record_entry(&record)),
-            parent_result_id,
+            lineage: crate::assets::ResultLineage {
+                source_id: record.source_id,
+                source_path: record.source_path,
+                source_sha256: record.source_sha256,
+                parent_result_id,
+                approved: record.asset_id.is_some(),
+            },
             // An incomplete Palette Lock has only published the Source.
             // The provisional record can disappear when preparation commits.
             source_only: record
@@ -841,8 +911,7 @@ pub(crate) fn gallery_records(
                 .as_ref()
                 .and_then(|ai| ai.preparation)
                 .is_some_and(Preparation::incomplete),
-            source_path: record.source_path,
-            source_sha256: record.source_sha256,
+            generation_prompt: record.generation.map(|ai| ai.prompt),
             published: record.created_at,
         });
     }
@@ -1346,6 +1415,7 @@ fn validate_background_lineage(
     folder: &Path,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
 ) -> Result<(), ProjectError> {
     let Some(local) = record
         .local
@@ -1385,29 +1455,26 @@ fn validate_background_lineage(
         {
             return Err(ProjectError::RecordInvalid);
         }
-        read_png(
+        media.verify_png(
             folder,
             &original.preserved_path,
             &original.preserved_sha256,
             Some((origin.width, origin.height, true)),
-            None,
             cancellation,
         )?;
     }
-    read_png(
+    media.verify_png(
         folder,
         &parent.image_path,
         &parent.sha256,
         Some((parent.width, parent.height, parent.has_alpha)),
-        None,
         cancellation,
     )?;
-    read_png(
+    media.verify_png(
         folder,
         &recipe.preserved_path,
         &recipe.preserved_sha256,
         Some((record.width, record.height, true)),
-        None,
         cancellation,
     )?;
     Ok(())
@@ -1583,7 +1650,7 @@ fn approved_grid_recipe(
     }
     if let Some(candidate_id) = approved_candidate_result_id(record) {
         let candidate = record_by_id(folder, candidate_id)?;
-        validate_grid_lineage(folder, &candidate, cancellation)?;
+        validate_grid_lineage(folder, &candidate, cancellation, RecordMedia::Required)?;
         return Ok(candidate.local.as_ref().and_then(grid_recipe_with_version));
     }
     Ok(None)
@@ -1674,11 +1741,17 @@ fn background_ancestor(
             .as_ref()
             .is_some_and(BackgroundRecipe::is_operation)
         {
-            validate_background_lineage(folder, &current, cancellation)?;
+            validate_background_lineage(folder, &current, cancellation, RecordMedia::Required)?;
             return Ok(Some(current));
         }
     }
     Ok(None)
+}
+
+fn is_grid_preparation(record: &GenerationRecord) -> bool {
+    record.local.as_ref().is_some_and(|local| {
+        BackgroundRecipe::is_operation(local) || CleanupRecipe::is_operation(local)
+    })
 }
 
 fn effective_grid_source(
@@ -1690,14 +1763,10 @@ fn effective_grid_source(
     // Re-grid the newest local pixel edit, so erased or removed pixels stay so.
     let edited = lineage_walk(folder, record.result_id, cancellation)?
         .into_iter()
-        .find(|current| {
-            current.local.as_ref().is_some_and(|local| {
-                BackgroundRecipe::is_operation(local) || CleanupRecipe::is_operation(local)
-            })
-        });
+        .find(is_grid_preparation);
     if let Some(edited) = edited {
-        validate_background_lineage(folder, &edited, cancellation)?;
-        validate_cleanup_lineage(folder, &edited, cancellation)?;
+        validate_background_lineage(folder, &edited, cancellation, RecordMedia::Required)?;
+        validate_cleanup_lineage(folder, &edited, cancellation, RecordMedia::Required)?;
         let candidate = result_metadata(&edited);
         let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
             .map_err(record_error)?;
@@ -1738,6 +1807,7 @@ fn validate_grid_lineage(
     folder: &Path,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
 ) -> Result<(), ProjectError> {
     let Some(local) = record
         .local
@@ -1747,8 +1817,23 @@ fn validate_grid_lineage(
         return Ok(());
     };
     let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-    validated_grid_source(folder, record, &settings, cancellation)?;
-    Ok(())
+    if media == RecordMedia::Required {
+        validated_grid_source(folder, record, &settings, cancellation)?;
+        return Ok(());
+    }
+
+    let input = grid_input_record(folder, settings.input_result_id)?;
+    let lineage = lineage_walk(folder, input.result_id, cancellation)?;
+    let edited = lineage.iter().find(|step| is_grid_preparation(step));
+    let dimensions = edited
+        .or_else(|| lineage.last())
+        .ok_or(ProjectError::RecordInvalid)?;
+    validate_grid_geometry(
+        &settings,
+        dimensions.width,
+        dimensions.height,
+        edited.is_some(),
+    )
 }
 
 fn validated_grid_source(
@@ -1770,12 +1855,20 @@ fn validated_grid_source(
         .map_or((source.width, source.height), |input| {
             (input.width, input.height)
         });
-    if !settings.valid_for(width, height)
-        || (preparation_input.is_some() && settings.alpha_threshold.is_some())
-    {
+    validate_grid_geometry(settings, width, height, preparation_input.is_some())?;
+    Ok(source)
+}
+
+fn validate_grid_geometry(
+    settings: &PixelGridRecipe,
+    width: u32,
+    height: u32,
+    edited: bool,
+) -> Result<(), ProjectError> {
+    if !settings.valid_for(width, height) || (edited && settings.alpha_threshold.is_some()) {
         return Err(ProjectError::RecordInvalid);
     }
-    Ok(source)
+    Ok(())
 }
 
 pub(crate) fn list_grid_results(
@@ -1801,7 +1894,7 @@ pub(crate) fn list_grid_results(
             continue;
         }
         let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-        validate_grid_lineage(folder, &record, cancellation)?;
+        validate_grid_lineage(folder, &record, cancellation, RecordMedia::Required)?;
         results.push(PixelGridResult {
             candidate: result_metadata(&record),
             settings,
@@ -1982,6 +2075,7 @@ fn validate_scale_lineage(
     folder: &Path,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
 ) -> Result<(), ProjectError> {
     let Some(local) = record
         .local
@@ -1996,7 +2090,7 @@ fn validate_scale_lineage(
         settings.input_result_id,
         PixelGridRecipe::is_operation,
     )?;
-    validate_grid_lineage(folder, &input, cancellation)?;
+    validate_grid_lineage(folder, &input, cancellation, media)?;
     if input.source_id != record.source_id
         || input.source_path != record.source_path
         || input.source_sha256 != record.source_sha256
@@ -2030,7 +2124,7 @@ pub(crate) fn list_scale_results(
         if record.asset_id.is_some() || settings.input_result_id != id {
             continue;
         }
-        validate_scale_lineage(folder, &record, cancellation)?;
+        validate_scale_lineage(folder, &record, cancellation, RecordMedia::Required)?;
         results.push(IntegerScaleResult {
             candidate: result_metadata(&record),
             settings,
@@ -2047,7 +2141,7 @@ pub(crate) fn scale_result_preview(
 ) -> Result<Vec<u8>, ProjectError> {
     let record = local_record_by_id(folder, id, IntegerScaleRecipe::is_operation)?;
     let candidate = result_metadata(&record);
-    validate_scale_lineage(folder, &record, cancellation)?;
+    validate_scale_lineage(folder, &record, cancellation, RecordMedia::Required)?;
     let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
         .map_err(record_error)?;
     read_png_pixels(verified_candidate_decoder(&candidate, &bytes)?)?;
@@ -2258,6 +2352,15 @@ fn verified_reference_record(
     revision_id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(GenerationRecord, RevisionReference), ProjectError> {
+    reference_record(project, revision_id, cancellation, RecordMedia::Required)
+}
+
+fn reference_record(
+    project: &Project,
+    revision_id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
+) -> Result<(GenerationRecord, RevisionReference), ProjectError> {
     // Keep the identity pinned at open for existing Revisions. Newly
     // committed approvals are immediately discoverable without closing.
     let entries = if project.generation_records.iter().any(|entry| {
@@ -2268,7 +2371,17 @@ fn verified_reference_record(
     }) {
         project.generation_records.clone()
     } else {
-        crate::assets::approved_entries(&project.folder, cancellation)?
+        match media {
+            RecordMedia::Required => {
+                crate::assets::approved_entries(&project.folder, cancellation)?
+            }
+            RecordMedia::SavedMetadata => {
+                let mut entries =
+                    approved_entries_with_media(&project.folder, cancellation, media)?;
+                crate::assets::mark_active_revisions(&mut entries)?;
+                entries
+            }
+        }
     };
     let mut matches = entries.iter().filter(|entry| {
         entry
@@ -2281,7 +2394,7 @@ fn verified_reference_record(
         return Err(ProjectError::RecordInvalid);
     }
     let record_path = project_file(&project.folder, &entry.record_path)?;
-    let record = read_record_cancellable(&project.folder, &record_path, cancellation)?;
+    let record = read_record_with_media(&project.folder, &record_path, cancellation, media)?;
     let identity = approved_revision(&record).ok_or(ProjectError::RecordInvalid)?;
     if entry.approved_revision.as_ref() != Some(&identity)
         || entry.result_id != record.result_id
@@ -2948,6 +3061,14 @@ pub(crate) fn approved_entries(
     folder: &Path,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+    approved_entries_with_media(folder, cancellation, RecordMedia::Required)
+}
+
+fn approved_entries_with_media(
+    folder: &Path,
+    cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
+) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
     let mut entries = Vec::new();
     for (path, kind) in record_entries(folder)? {
         if cancellation.is_cancelled() {
@@ -2966,7 +3087,7 @@ pub(crate) fn approved_entries(
             if approved_revision(&record).is_none() {
                 return Err(ProjectError::RecordInvalid);
             }
-            let record = read_record_cancellable(folder, &path, cancellation)?;
+            let record = read_record_with_media(folder, &path, cancellation, media)?;
             entries.push(record_entry(&record));
         }
     }
@@ -3371,6 +3492,7 @@ fn validate_color_variant_lineage(
     folder: &Path,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
 ) -> Result<(), ProjectError> {
     let Some(local) = record
         .local
@@ -3390,12 +3512,11 @@ fn validate_color_variant_lineage(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    read_png(
+    media.verify_png(
         folder,
         &parent.image_path,
         &parent.sha256,
         Some((parent.width, parent.height, parent.has_alpha)),
-        None,
         cancellation,
     )
 }
@@ -3528,6 +3649,7 @@ fn validate_cleanup_lineage(
     folder: &Path,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
 ) -> Result<(), ProjectError> {
     let Some(local) = record
         .local
@@ -3547,12 +3669,11 @@ fn validate_cleanup_lineage(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    read_png(
+    media.verify_png(
         folder,
         &parent.image_path,
         &parent.sha256,
         Some((parent.width, parent.height, parent.has_alpha)),
-        None,
         cancellation,
     )
 }

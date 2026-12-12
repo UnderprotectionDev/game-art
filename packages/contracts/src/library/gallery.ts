@@ -7,8 +7,11 @@ import { artTypeSchema } from "../jobs/art-type";
 import { generationRecordEntrySchema } from "../projects/project";
 import { galleryListInputSchema, galleryTagFields } from "./tags";
 
-export const galleryPreviewInputSchema = projectAssetsInputSchema.extend({
+export const galleryResultInputSchema = projectAssetsInputSchema.extend({
   resultId: z.uuid(),
+});
+export const galleryPreviewInputSchema = galleryResultInputSchema.extend({
+  artifact: z.enum(["result", "source"]).optional(),
 });
 export type GalleryPreviewInput = z.infer<typeof galleryPreviewInputSchema>;
 

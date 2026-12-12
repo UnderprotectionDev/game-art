@@ -87,39 +87,14 @@ pub(super) fn tag_options(tags: &AssetTags) -> Vec<String> {
     options.into_values().collect()
 }
 
-/// The label shown for an approved result is derived from its Asset ID.
-/// Index the same identity, the saved revision metadata, and the assigned tags.
-pub(super) fn search_fields(
-    revision: Option<&GenerationRecordEntry>,
-    asset_tags: &AssetTags,
-) -> (Option<String>, Vec<String>) {
-    let Some(entry) = revision else {
-        return (None, vec![]);
-    };
-    let Some(revision) = &entry.approved_revision else {
-        return (None, vec![]);
-    };
-    let asset_id = revision.asset_id;
-    let tag_keys: Vec<_> = asset_tags
+pub(super) fn tag_keys(asset_tags: &AssetTags, asset_id: Uuid) -> Vec<String> {
+    asset_tags
         .get(&asset_id)
         .and_then(Option::as_ref)
         .into_iter()
         .flatten()
         .map(|tag| tag.to_lowercase())
-        .collect();
-    let mut search = format!(
-        "asset {}\n{asset_id}\n{}\n{}\n{}",
-        &asset_id.to_string()[..8],
-        revision.revision_id,
-        entry.result_id,
-        entry.image_path.display(),
-    )
-    .to_lowercase();
-    for key in &tag_keys {
-        search.push('\n');
-        search.push_str(key);
-    }
-    (Some(search), tag_keys)
+        .collect()
 }
 
 impl Library {

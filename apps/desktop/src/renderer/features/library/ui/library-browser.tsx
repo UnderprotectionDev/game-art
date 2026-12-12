@@ -607,22 +607,17 @@ interface GalleryGroup {
 function filterGalleryGroups(
   groups: GalleryGroup[],
   filter: string,
-  needle: string,
-  matchedRevisions?: string[]
+  matchedResults?: string[]
 ) {
-  const matches = matchedRevisions && new Set(matchedRevisions);
+  const matches = matchedResults && new Set(matchedResults);
   return groups
     .filter((group) =>
       filter === "all" ? group.id === "approved" : filter === group.id
     )
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) =>
-        item.kind === "revision"
-          ? (matches?.has(item.candidate.resultId) ?? true)
-          : `${item.name} ${item.candidate.resultId} ${item.candidate.imagePath}`
-              .toLowerCase()
-              .includes(needle)
+      items: group.items.filter(
+        (item) => matches?.has(item.candidate.resultId) ?? true
       ),
     }))
     .filter((group) => group.items.length > 0);
@@ -681,9 +676,8 @@ function galleryView(
   sessionImports: ReadonlyMap<string, SessionImport>,
   {
     filter: chosenFilter,
-    search,
     selectedId,
-  }: Pick<LibraryState, "filter" | "search" | "selectedId">,
+  }: Pick<LibraryState, "filter" | "selectedId">,
   approvedCandidateIds?: ReadonlySet<string>
 ) {
   const active = saved?.approved ?? [];
@@ -707,12 +701,10 @@ function galleryView(
   const filter =
     chosenFilter ??
     (active.length === 0 && candidates.length > 0 ? "candidates" : "all");
-  const needle = search.trim().toLowerCase();
   const visibleGroups = filterGalleryGroups(
     groups,
     filter,
-    needle,
-    saved?.matchedRevisions
+    saved?.matchedResults
   );
   const visible = visibleGroups.flatMap((group) => group.items);
   const justApproved = importsItems.find(
@@ -760,11 +752,10 @@ function useLibraryGallery(
 ) {
   const text = useDeferredValue(search.trim());
   const input: GalleryListInput = { projectId };
-  if (
-    (filter === undefined || usesAssetFilter(filter)) &&
-    (text.length > 0 || tag !== undefined)
-  ) {
-    input.filter = { text, tag };
+  const assetTag =
+    filter === undefined || usesAssetFilter(filter) ? tag : undefined;
+  if (filter !== "inspect" && (text.length > 0 || assetTag !== undefined)) {
+    input.filter = { text, tag: assetTag };
   }
   const gallery = useQuery(
     catalog.list.queryOptions({
@@ -848,7 +839,7 @@ export function LibraryBrowser({
   } = galleryView(
     saved,
     sessionImports,
-    { filter: chosenFilter, search, selectedId },
+    { filter: chosenFilter, selectedId },
     approvedCandidateIds
   );
   const inspecting = filter === "inspect" && exportInspection !== undefined;

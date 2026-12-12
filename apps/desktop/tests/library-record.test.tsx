@@ -38,7 +38,10 @@ const gallery: Gallery = {
   ],
 };
 
-function openLibrary(record: Client["library"]["record"]) {
+function openLibrary(
+  record: Client["library"]["record"],
+  preview = vi.fn<Client["library"]["preview"]>().mockResolvedValue(png)
+) {
   const client = createTanstackQueryUtils({
     assets: {
       importPng: vi.fn<Client["assets"]["importPng"]>(),
@@ -48,7 +51,7 @@ function openLibrary(record: Client["library"]["record"]) {
     },
     library: {
       list: vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
-      preview: vi.fn<Client["library"]["preview"]>().mockResolvedValue(png),
+      preview,
       record,
       saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
     },
@@ -99,6 +102,39 @@ describe("Library Record inspector", () => {
       name: "Saved reference preview",
     });
     expect(reference.getAttribute("src")).toBe(png);
+  });
+
+  it("keeps saved history visible when selected media is missing and previews the original Source", async () => {
+    openLibrary(
+      vi.fn<Client["library"]["record"]>().mockResolvedValue(detail),
+      vi
+        .fn<Client["library"]["preview"]>()
+        .mockImplementation(async ({ artifact }) => {
+          if (artifact !== "source") {
+            throw new ORPCError("ARTIFACT_UNAVAILABLE");
+          }
+          return await Promise.resolve(png);
+        })
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Record" }));
+    const panel = within(screen.getByRole("tabpanel", { name: "Record" }));
+    await expect(
+      panel.findByText("Selected result preview unavailable.")
+    ).resolves.toBeTruthy();
+    expect(panel.getByText("Fixture: a tiny knight icon")).toBeTruthy();
+    await user.click(
+      panel.getByRole("button", { name: "Preview original Source" })
+    );
+    await expect(
+      panel.findByRole("img", { name: "Original Source preview" })
+    ).resolves.toBeTruthy();
+    await user.click(
+      panel.getByRole("button", { name: "Preview sent reference" })
+    );
+    await expect(
+      panel.findByText("Saved reference preview unavailable.")
+    ).resolves.toBeTruthy();
   });
 
   it("keeps the Preview tab available when the portable Record is invalid", async () => {

@@ -3,7 +3,9 @@ import { z } from "zod";
 
 import { resultMetadataSchema } from "../assets/candidate";
 import { approvedRevisionSchema } from "../projects/project";
-import { galleryErrors, galleryPreviewInputSchema } from "./gallery";
+import { galleryErrors, galleryResultInputSchema } from "./gallery";
+
+export type LibraryRecordInput = z.infer<typeof galleryResultInputSchema>;
 
 const sha256Schema = resultMetadataSchema.shape.sha256;
 const settingsSchema = z.record(z.string(), z.json());
@@ -105,5 +107,5 @@ export const libraryRecordResultSchema = z.union([
 export type LibraryRecordResult = z.infer<typeof libraryRecordResultSchema>;
 export const libraryRecordContract = oc
   .errors(recordErrors)
-  .input(galleryPreviewInputSchema)
+  .input(galleryResultInputSchema)
   .output(libraryRecordSchema);

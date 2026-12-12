@@ -1,11 +1,11 @@
 //! Device-local, disposable index. Each transaction replaces one folder's
 //! projection of a Project. A copied Project can share its ID with the original.
 use crate::projects::Project;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, TransactionBehavior, params};
 use rusqlite_migration::{M, Migrations};
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
-    fs,
+    fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -24,6 +24,7 @@ pub(crate) struct Row<'a, T> {
     pub tag_keys: Vec<String>,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Search<'a> {
     pub text: Option<&'a str>,
     pub tag: Option<&'a str>,
@@ -31,7 +32,7 @@ pub(crate) struct Search<'a> {
 
 pub(crate) struct Projection<T> {
     pub results: Vec<T>,
-    pub matched_revisions: Option<Vec<Uuid>>,
+    pub matched_results: Option<Vec<Uuid>>,
 }
 
 pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -48,11 +49,30 @@ impl Catalog {
     pub(crate) fn refresh<'a, T: Serialize + DeserializeOwned>(
         &self,
         project: &Project,
-        rows: impl IntoIterator<Item = Row<'a, T>>,
+        rows: &[Row<'a, T>],
         search: Option<Search<'_>>,
     ) -> Result<Projection<T>, Error> {
         fs::create_dir_all(&self.0)?;
-        let mut connection = Connection::open(self.path(project))?;
+        let path = self.path(project);
+        let lock = recovery_lock(&path)?;
+        lock.lock()?;
+        match Self::refresh_once(project, &path, rows, search) {
+            Err(error) if is_corrupt(error.as_ref()) => {
+                reset_corrupt_catalog(&path)?;
+                tracing::warn!(project_id = %project.id, "Rebuilding a corrupt Library catalog");
+                Self::refresh_once(project, &path, rows, search)
+            }
+            result => result,
+        }
+    }
+
+    fn refresh_once<T: Serialize + DeserializeOwned>(
+        project: &Project,
+        path: &Path,
+        rows: &[Row<'_, T>],
+        search: Option<Search<'_>>,
+    ) -> Result<Projection<T>, Error> {
+        let mut connection = Connection::open(path)?;
         connection.busy_timeout(Duration::from_secs(5))?;
         Migrations::new(vec![
             M::up(include_str!("migrations/001-gallery.sql")),
@@ -94,7 +114,7 @@ impl Catalog {
             }
             indexed
         };
-        let matched_revisions = if let Some(Search { text, tag }) = search {
+        let matched_results = if let Some(Search { text, tag }) = search {
             let mut matching = transaction.prepare_cached(
                 "SELECT result_id FROM results
                  WHERE folder = ?1 AND search_text IS NOT NULL
@@ -114,7 +134,7 @@ impl Catalog {
         transaction.commit()?;
         Ok(Projection {
             results: indexed,
-            matched_revisions,
+            matched_results,
         })
     }
 
@@ -123,10 +143,11 @@ impl Catalog {
         project: &Project,
         result_id: Uuid,
     ) -> Result<Option<PathBuf>, Error> {
-        let connection = Connection::open_with_flags(
-            self.path(project),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )?;
+        let path = self.path(project);
+        let lock = recovery_lock(&path)?;
+        lock.lock_shared()?;
+        let connection =
+            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         connection.busy_timeout(Duration::from_secs(5))?;
         let folder = project.folder.to_str().ok_or("Invalid Project folder")?;
         let path = connection
@@ -138,4 +159,52 @@ impl Catalog {
             .optional()?;
         Ok(path.map(PathBuf::from))
     }
+}
+
+// A copied Project can share this database with another process. SQLite
+// protects open transactions; this lock also protects the file replacement.
+fn recovery_lock(path: &Path) -> std::io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_extension("lock"))
+}
+
+fn is_corrupt(error: &(dyn std::error::Error + 'static)) -> bool {
+    if let Some(sqlite) = error.downcast_ref::<rusqlite::Error>() {
+        return matches!(
+            sqlite.sqlite_error_code(),
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+        );
+    }
+    error.source().is_some_and(is_corrupt)
+}
+
+fn reset_corrupt_catalog(path: &Path) -> Result<(), Error> {
+    // Honor permissions and never reset through a link or a non-regular file.
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err("Catalog is not a regular file".into());
+    }
+    OpenOptions::new().write(true).open(path)?;
+    let sidecars = ["sqlite3-journal", "sqlite3-wal", "sqlite3-shm"]
+        .map(|extension| path.with_extension(extension));
+    for sidecar in &sidecars {
+        match fs::symlink_metadata(sidecar) {
+            Ok(metadata) if metadata.is_file() => {}
+            Ok(_) => return Err("Catalog sidecar is not a regular file".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    for sidecar in &sidecars {
+        match fs::remove_file(sidecar) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    fs::remove_file(path)?;
+    Ok(())
 }

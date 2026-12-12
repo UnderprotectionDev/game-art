@@ -31,7 +31,7 @@ export type GalleryListInput = z.infer<typeof galleryListInputSchema>;
 export const galleryTagFields = {
   assetTags: z.record(z.uuid(), tagsSchema.nullable()).optional(),
   tagOptions: z.array(tagSchema).optional(),
-  matchedRevisions: z.array(z.uuid()).optional(),
+  matchedResults: z.array(z.uuid()).optional(),
 };
 
 export const saveAssetTagsInputSchema = projectAssetsInputSchema.extend({

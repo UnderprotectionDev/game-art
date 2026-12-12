@@ -373,6 +373,7 @@ pub fn candidate_preview(
 pub struct ReferencePreview {
     project_id: String,
     revision_id: String,
+    actual_size: bool,
 }
 impl Task for ReferencePreview {
     type Output = Option<Vec<u8>>;
@@ -385,7 +386,13 @@ impl Task for ReferencePreview {
                 .prepare_reference_preview(project_id, revision_id)
                 .ok()
         })?;
-        Ok(operation.and_then(|operation| operation.run().ok()))
+        Ok(operation.and_then(|operation| {
+            if self.actual_size {
+                operation.run_at_actual_size().ok()
+            } else {
+                operation.run().ok()
+            }
+        }))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         Ok(output.map(napi::bindgen_prelude::Buffer::from))
@@ -396,6 +403,19 @@ pub fn reference_preview(project_id: String, revision_id: String) -> AsyncTask<R
     AsyncTask::new(ReferencePreview {
         project_id,
         revision_id,
+        actual_size: false,
+    })
+}
+
+#[napi]
+pub fn approved_revision_preview(
+    project_id: String,
+    revision_id: String,
+) -> AsyncTask<ReferencePreview> {
+    AsyncTask::new(ReferencePreview {
+        project_id,
+        revision_id,
+        actual_size: true,
     })
 }
 

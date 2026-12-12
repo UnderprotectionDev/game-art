@@ -203,6 +203,8 @@ const handler = new RPCHandler(
       list: async (projectId) => await core.listJobs(projectId),
     },
     {
+      approvedRevisionPreview: async (input) =>
+        shuttingDown ? null : await core.previewApprovedRevision(input),
       approve: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

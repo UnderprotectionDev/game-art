@@ -310,6 +310,7 @@ export {
 } from "./assets/approval";
 export type {
   ApprovalInput,
+  ApprovedRevisionPreviewInput,
   ApprovalResult,
   Approval,
 } from "./assets/approval";

@@ -47,8 +47,9 @@ export function RevisionCorrection({
   const revision = entry.revisionResult;
   const preview = useQuery(
     editing
-      ? orpc.jobs.referencePreview.queryOptions({
+      ? orpc.assets.approvedRevisionPreview.queryOptions({
           input: { projectId: project.id, revisionId: identity.revisionId },
+          gcTime: 0,
           retry: false,
           networkMode: "always",
         })

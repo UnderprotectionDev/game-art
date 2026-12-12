@@ -43,6 +43,8 @@ function routerWith(
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
     },
     {
+      approvedRevisionPreview:
+        vi.fn<Parameters<typeof createRouter>[6]["approvedRevisionPreview"]>(),
       approve: vi.fn<Parameters<typeof createRouter>[6]["approve"]>(),
       inspectImport:
         vi.fn<Parameters<typeof createRouter>[6]["inspectImport"]>(),

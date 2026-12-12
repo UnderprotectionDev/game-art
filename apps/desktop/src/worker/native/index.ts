@@ -87,6 +87,7 @@ import type {
   ImportInspectionResult,
   CandidatePreviewInput,
   ReferencePreviewInput,
+  ApprovedRevisionPreviewInput,
   CancelJobInput,
   RetrySlot,
 } from "@gameartcraft/contracts";
@@ -181,6 +182,7 @@ export const loadCore = (directory: string, appData: string) => {
       "setCodexEnabled",
       "candidatePreview",
       "referencePreview",
+      "approvedRevisionPreview",
       "cancelGenerationJob",
       "generationUsageLimit",
       "recheckGenerationUsageLimit",
@@ -260,6 +262,7 @@ export const loadCore = (directory: string, appData: string) => {
     retryGenerationSlot,
     candidatePreview,
     referencePreview,
+    approvedRevisionPreview,
     cancelGenerationJob,
     listGenerationJobs,
     currentCodexDiagnosis,
@@ -685,6 +688,13 @@ export const loadCore = (directory: string, appData: string) => {
     },
     async previewReference(input: ReferencePreviewInput) {
       const bytes = await referencePreview(input.projectId, input.revisionId);
+      return pngDataUrl(bytes);
+    },
+    async previewApprovedRevision(input: ApprovedRevisionPreviewInput) {
+      const bytes = await approvedRevisionPreview(
+        input.projectId,
+        input.revisionId
+      );
       return pngDataUrl(bytes);
     },
     async startJob(input: StartJob) {

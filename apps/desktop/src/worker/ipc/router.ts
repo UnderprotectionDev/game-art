@@ -17,6 +17,7 @@ import type {
   BackgroundListResult,
   CodexDiagnosis,
   ApprovalInput,
+  ApprovedRevisionPreviewInput,
   ApprovalResult,
   ApplyPaletteLockInput,
   PaletteRemapInput,
@@ -116,6 +117,9 @@ export function createRouter(
     list: (projectId: string) => Promise<JobListResult>;
   },
   assets: {
+    approvedRevisionPreview: (
+      input: ApprovedRevisionPreviewInput
+    ) => Promise<string | null>;
     approve: (input: ApprovalInput) => Promise<ApprovalResult>;
     inspectImport: (
       input: ProjectAssetsInput
@@ -599,6 +603,15 @@ export function createRouter(
       }),
     },
     assets: {
+      approvedRevisionPreview: os.assets.approvedRevisionPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await assets.approvedRevisionPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
       approve: os.assets.approve.handler(async ({ input, errors }) => {
         const result = await assets.approve(input);
         if ("Err" in result) {

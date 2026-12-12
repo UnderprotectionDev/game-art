@@ -63,7 +63,9 @@ export function LibraryFilters({
           }}
         />
         <InputGroupAddon align="inline-end">
-          <kbd aria-hidden="true">{formatShortcut("Mod+K")}</kbd>
+          <kbd aria-hidden="true" className="text-workbench-muted-text">
+            {formatShortcut("Mod+K")}
+          </kbd>
         </InputGroupAddon>
       </InputGroup>
       {assetScope && (

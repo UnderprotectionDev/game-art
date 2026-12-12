@@ -9,9 +9,11 @@
 - [11.02 Reopen an Exported PNG at Its Actual Size](../../11-real-size-view/tickets/02-reopen-an-exported-png-at-its-actual-size.md) — yeniden açılan PNG’nin çözülmüş gerçek ölçüsü.
 - [08.02 Apply Palette Lock](../../08-palette-lock/tickets/02-apply-palette-lock.md) — seçili paletle doğrulanmış yerel PNG.
 
-**Status:** ready-for-agent
+**Status:** completed — local acceptance verified (12 Dec 2026)
 
-- [ ] Son PNG'nin ölçüsü, piksel blokları, paleti ve saydamlığı dışa aktarımda kontrol edilir.
-- [ ] 32×32 ve tam sayı ölçeklemesiyle hazırlanmış 64×64 teslim dosyaları uygulamada yeniden açılır. PNG’den okunan boyut 1:1 görünümde doğrulanır. Palet kilidi açıkken saydam olmayan pikseller kayıtlı paletle karşılaştırılır.
+- [x] Son PNG'nin ölçüsü, piksel blokları, paleti ve saydamlığı dışa aktarımda kontrol edilir.
+- [x] 32×32 ve tam sayı ölçeklemesiyle hazırlanmış 64×64 teslim dosyaları uygulamada yeniden açılır. PNG’den okunan boyut 1:1 görünümde doğrulanır. Palet kilidi açıkken saydam olmayan pikseller kayıtlı paletle karşılaştırılır.
+
+**Doğrulama:** `d68c3a7` üzerinde Rust entegrasyonu, ortak TS–Rust sözleşmesi ve arka planda paketlenmiş macOS arm64 Playwright testi geçti. Test, PNG'leri 1:1 açtı ve 64×64 çıktının RGBA bloklarını 32×32 teslimle karşılaştırdı.
 
 [Phase Specification](../spec.md)

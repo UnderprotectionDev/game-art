@@ -40,6 +40,10 @@ export function useProjectLauncher(
   // Only the choice of surface is transient. Mutation status, folder inspection
   // and the core's current Project are the actual lifecycle/ownership sources.
   const [creating, setCreating] = useState(false);
+  // Mutation status reaches React on a later timer, after the chosen folder is
+  // already in the form. Lock the form synchronously for the whole choice so
+  // Create Project enables once, when the folder and inspection are settled.
+  const [choosing, setChoosing] = useState(false);
   const create = useMutation(
     projects.create.mutationOptions({
       networkMode: "always",
@@ -86,11 +90,20 @@ export function useProjectLauncher(
         open.mutate();
       }
     },
+    // Option callbacks run when the mutation function settles, not on the
+    // delayed observer notification.
+    onSettled: () => {
+      setChoosing(false);
+    },
   });
+  const choose = (action: "select" | "open") => {
+    setChoosing(true);
+    chooser.mutate(action);
+  };
   const blocked = [create.error, open.error].some(
     (error) => error instanceof ORPCError && error.code === "OWNERSHIP_BLOCKED"
   );
-  const pending = create.isPending || open.isPending || chooser.isPending;
+  const pending = create.isPending || open.isPending || choosing;
   const reset = () => {
     setCreating(false);
     create.reset();
@@ -109,6 +122,7 @@ export function useProjectLauncher(
     pending,
     blocked,
     handleReset: reset,
+    handleChooseFolder: choose,
     handleStartCreate: () => {
       reset();
       setCreating(true);
@@ -120,7 +134,7 @@ export function useProjectLauncher(
     },
     handleStartOpen: () => {
       reset();
-      chooser.mutate("open");
+      choose("open");
     },
   };
 }
@@ -148,7 +162,7 @@ function CreateProjectForm({ launcher }: { launcher: Launcher }) {
   const { create, open, chooser, inspect, form, pending } = launcher;
   const error = create.error ?? open.error ?? chooser.error;
   const handleChangeFolder = () => {
-    chooser.mutate("select");
+    launcher.handleChooseFolder("select");
   };
   return (
     <form
@@ -271,7 +285,7 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
     launcher;
   const error = create.error ?? open.error ?? chooser.error;
   const handleChangeFolder = () => {
-    chooser.mutate(creating ? "select" : "open");
+    launcher.handleChooseFolder(creating ? "select" : "open");
   };
   if (blocked) {
     return (

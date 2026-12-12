@@ -3,11 +3,11 @@ import { z } from "zod";
 
 import { projectAssetsInputSchema } from "../assets/import-png";
 
-const exportDimensionsSchema = z.strictObject({
+export const exportDimensionsSchema = z.strictObject({
   width: z.number().int().positive().max(16_384),
   height: z.number().int().positive().max(16_384),
 });
-const inspectedPngSchema = exportDimensionsSchema.extend({
+export const inspectedPngSchema = exportDimensionsSchema.extend({
   preview: z.string().startsWith("data:image/png;base64,"),
 });
 export type InspectedPng = z.infer<typeof inspectedPngSchema>;

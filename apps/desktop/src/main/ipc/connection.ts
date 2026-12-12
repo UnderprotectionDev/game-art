@@ -1,3 +1,14 @@
+import { lstat, realpath } from "node:fs/promises";
+
+import {
+  exportDestinationInputSchema,
+  exportReceiptInputSchema,
+} from "@gameartcraft/contracts";
+import type {
+  ExportDestinationInput,
+  ExportReceiptInput,
+  WrittenPng,
+} from "@gameartcraft/contracts";
 import { dialog, ipcMain, MessageChannelMain, shell } from "electron";
 import type { BrowserWindow, MessagePortMain } from "electron";
 
@@ -9,7 +20,11 @@ export function installConnection(
   selectProjectFolder: (folder: string) => Promise<boolean>,
   selectImportPng: (file: string) => Promise<boolean>,
   selectExportPng: (file: string) => Promise<boolean>,
-  currentFolder: () => Promise<string | null>
+  currentFolder: () => Promise<string | null>,
+  chooseExportDestination: (
+    input: ExportDestinationInput
+  ) => Promise<string | null>,
+  getExportReceipt: (input: ExportReceiptInput) => Promise<WrittenPng | null>
 ) {
   const sendPort = () => {
     if (window.isDestroyed() || window.webContents.getURL() !== url) {
@@ -101,6 +116,34 @@ export function installConnection(
     "export:choose-png",
     choosePng("Open exported PNG", selectExportPng)
   );
+  ipcMain.handle("export:choose-destination", async (event, input: unknown) => {
+    if (!isTrustedSender(event)) {
+      return null;
+    }
+    const revision = exportDestinationInputSchema.parse(input);
+    return await chooseExportDestination(revision);
+  });
+  ipcMain.handle("export:show-in-folder", async (event, input: unknown) => {
+    if (!isTrustedSender(event)) {
+      return false;
+    }
+    const receipt = await getExportReceipt(
+      exportReceiptInputSchema.parse(input)
+    );
+    if (receipt === null) {
+      return false;
+    }
+    try {
+      const stats = await lstat(receipt.path);
+      if (!stats.isFile() || (await realpath(receipt.path)) !== receipt.path) {
+        return false;
+      }
+      shell.showItemInFolder(receipt.path);
+      return true;
+    } catch {
+      return false;
+    }
+  });
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
     ipcMain.removeHandler("codex:choose-executable");
@@ -108,6 +151,8 @@ export function installConnection(
     ipcMain.removeHandler("project:show-folder");
     ipcMain.removeHandler("import:choose-png");
     ipcMain.removeHandler("export:choose-png");
+    ipcMain.removeHandler("export:choose-destination");
+    ipcMain.removeHandler("export:show-in-folder");
   });
   return sendPort;
 }

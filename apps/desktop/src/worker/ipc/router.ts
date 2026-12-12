@@ -17,6 +17,7 @@ import type {
   BackgroundListResult,
   CodexDiagnosis,
   ApprovalInput,
+  ApprovedRevisionPreviewInput,
   ApprovalResult,
   ApplyPaletteLockInput,
   PaletteRemapInput,
@@ -61,6 +62,12 @@ import type {
   ConfirmImportInput,
   ImportInspectionResult,
   InspectPngResult,
+  WritePngRequest,
+  ListExportsInput,
+  ExportHistoryResult,
+  ExportReceiptInput,
+  WritePngResult,
+  ReopenWrittenPngResult,
   ImportedCandidatesResult,
   GalleryListInput,
   GalleryListResult,
@@ -110,6 +117,9 @@ export function createRouter(
     list: (projectId: string) => Promise<JobListResult>;
   },
   assets: {
+    approvedRevisionPreview: (
+      input: ApprovedRevisionPreviewInput
+    ) => Promise<string | null>;
     approve: (input: ApprovalInput) => Promise<ApprovalResult>;
     inspectImport: (
       input: ProjectAssetsInput
@@ -207,6 +217,11 @@ export function createRouter(
   },
   exports: {
     inspectPng: (input: ProjectAssetsInput) => Promise<InspectPngResult>;
+    writePng: (input: WritePngRequest) => Promise<WritePngResult>;
+    list: (input: ListExportsInput) => Promise<ExportHistoryResult>;
+    openWrittenPng: (
+      input: ExportReceiptInput
+    ) => Promise<ReopenWrittenPngResult>;
   },
   library: {
     list: (input: GalleryListInput) => Promise<GalleryListResult>;
@@ -225,6 +240,29 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      writePng: os.exports.writePng.handler(async ({ input, errors }) => {
+        const result = await exports.writePng(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      list: os.exports.list.handler(async ({ input, errors }) => {
+        const result = await exports.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      openWrittenPng: os.exports.openWrittenPng.handler(
+        async ({ input, errors }) => {
+          const result = await exports.openWrittenPng(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
     },
     editing: {
       inspectBackground: os.editing.inspectBackground.handler(
@@ -565,6 +603,15 @@ export function createRouter(
       }),
     },
     assets: {
+      approvedRevisionPreview: os.assets.approvedRevisionPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await assets.approvedRevisionPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
       approve: os.assets.approve.handler(async ({ input, errors }) => {
         const result = await assets.approve(input);
         if ("Err" in result) {

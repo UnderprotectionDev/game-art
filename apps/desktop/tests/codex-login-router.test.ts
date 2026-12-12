@@ -43,6 +43,8 @@ function routerWith(
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
     },
     {
+      approvedRevisionPreview:
+        vi.fn<Parameters<typeof createRouter>[6]["approvedRevisionPreview"]>(),
       approve: vi.fn<Parameters<typeof createRouter>[6]["approve"]>(),
       inspectImport:
         vi.fn<Parameters<typeof createRouter>[6]["inspectImport"]>(),
@@ -118,7 +120,13 @@ function routerWith(
       paletteLockPreview:
         vi.fn<Parameters<typeof createRouter>[8]["paletteLockPreview"]>(),
     },
-    { inspectPng: vi.fn<Parameters<typeof createRouter>[9]["inspectPng"]>() },
+    {
+      inspectPng: vi.fn<Parameters<typeof createRouter>[9]["inspectPng"]>(),
+      writePng: vi.fn<Parameters<typeof createRouter>[9]["writePng"]>(),
+      list: vi.fn<Parameters<typeof createRouter>[9]["list"]>(),
+      openWrittenPng:
+        vi.fn<Parameters<typeof createRouter>[9]["openWrittenPng"]>(),
+    },
     {
       list: vi.fn<Parameters<typeof createRouter>[10]["list"]>(),
       saveAssetTags:

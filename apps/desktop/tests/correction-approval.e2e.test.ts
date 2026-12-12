@@ -17,7 +17,7 @@ const fixture = resolve(
   "../../../crates/core/tests/fixtures/pixel-grid-soft.png"
 );
 
-test("offline correction keeps the earlier Revision active until approval succeeds", async () => {
+async function launchCorrectionApp() {
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
@@ -51,6 +51,71 @@ test("offline correction keeps the earlier Revision active until approval succee
         }
       : { env, executablePath: electronPath, args: [desktop, userDataArg] }
   );
+  return { app, folder };
+}
+
+test("opens a large approved Revision at 1:1 in the pixel grid editor", async () => {
+  const { app, folder } = await launchCorrectionApp();
+  try {
+    const page = await app.firstWindow();
+    await page.context().setOffline(true);
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Large Revision");
+    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
+    await app.evaluate(
+      ({ dialog }, path) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({ canceled: false, filePaths: [path] });
+      },
+      resolve(import.meta.dirname, "fixtures/art-direction/knight.asset.png")
+    );
+    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await page.getByRole("button", { name: "Review original" }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
+    await dialog
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    await expect(dialog.getByText("Approved", { exact: true })).toBeVisible();
+    await dialog
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .press("Enter");
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    const revision = page
+      .getByRole("article")
+      .filter({ hasText: "Active Revision" });
+    await revision.getByRole("button", { name: "Edit locally" }).press("Enter");
+    const viewer = revision.getByRole("group", {
+      name: "Approved Revision starting preview",
+    });
+    await expect(
+      viewer.getByRole("img", { name: "Editor starting approved Revision" })
+    ).toBeVisible();
+    await expect(viewer.getByText("Actual Size 336 × 384 px")).toBeVisible();
+    await expect(viewer.getByRole("button", { name: "1:1" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  } finally {
+    await app.close();
+  }
+});
+
+test("offline correction keeps the earlier Revision active until approval succeeds", async () => {
+  const { app, folder } = await launchCorrectionApp();
   try {
     const page = await app.firstWindow();
     await page.context().setOffline(true);

@@ -15,6 +15,7 @@ import { editingContract } from "./editing/palette-lock";
 import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
 import { exportsContract } from "./exports/inspect-png";
+import { writePngContract } from "./exports/write-png";
 import { jobsContract } from "./jobs/job";
 import { libraryContract } from "./library/gallery";
 import { libraryRecordContract } from "./library/record";
@@ -233,7 +234,7 @@ export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
   assets: { ...assetsContract, ...approvalContract },
-  exports: exportsContract,
+  exports: { ...exportsContract, ...writePngContract },
   library: {
     ...libraryContract,
     ...assetTagsContract,
@@ -276,6 +277,30 @@ export {
   exportInspectionErrorSchema,
 } from "./exports/inspect-png";
 export type { InspectPngResult, InspectedPng } from "./exports/inspect-png";
+export {
+  exportDestinationInputSchema,
+  exportHistoryErrors,
+  exportHistoryResultSchema,
+  exportReceiptInputSchema,
+  exportReceiptResultSchema,
+  writtenPngSchema,
+  writePngInputSchema,
+  writePngResultSchema,
+  pngExportErrors,
+  pngExportErrorSchema,
+} from "./exports/write-png";
+export type {
+  ExportDestinationInput,
+  ExportHistoryEntry,
+  ExportHistoryResult,
+  ExportReceiptInput,
+  ListExportsInput,
+  WritePngInput,
+  WritePngRequest,
+  WrittenPng,
+  WritePngResult,
+  ReopenWrittenPngResult,
+} from "./exports/write-png";
 
 export {
   approvalInputSchema,
@@ -285,6 +310,7 @@ export {
 } from "./assets/approval";
 export type {
   ApprovalInput,
+  ApprovedRevisionPreviewInput,
   ApprovalResult,
   Approval,
 } from "./assets/approval";

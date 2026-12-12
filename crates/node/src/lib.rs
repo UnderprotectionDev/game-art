@@ -384,6 +384,7 @@ pub fn candidate_preview(
 pub struct ReferencePreview {
     project_id: String,
     revision_id: String,
+    actual_size: bool,
 }
 impl Task for ReferencePreview {
     type Output = Option<Vec<u8>>;
@@ -396,7 +397,13 @@ impl Task for ReferencePreview {
                 .prepare_reference_preview(project_id, revision_id)
                 .ok()
         })?;
-        Ok(operation.and_then(|operation| operation.run().ok()))
+        Ok(operation.and_then(|operation| {
+            if self.actual_size {
+                operation.run_at_actual_size().ok()
+            } else {
+                operation.run().ok()
+            }
+        }))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         Ok(output.map(napi::bindgen_prelude::Buffer::from))
@@ -407,6 +414,19 @@ pub fn reference_preview(project_id: String, revision_id: String) -> AsyncTask<R
     AsyncTask::new(ReferencePreview {
         project_id,
         revision_id,
+        actual_size: false,
+    })
+}
+
+#[napi]
+pub fn approved_revision_preview(
+    project_id: String,
+    revision_id: String,
+) -> AsyncTask<ReferencePreview> {
+    AsyncTask::new(ReferencePreview {
+        project_id,
+        revision_id,
+        actual_size: true,
     })
 }
 
@@ -1112,33 +1132,63 @@ pub fn integer_scale_preview(input: String) -> Result<AsyncTask<IntegerScalePrev
 }
 
 use gameartcraft_core::exports::{self, ExportInspectionError, InspectedPng};
+
 #[napi(object)]
 pub struct NativeInspectedPng {
     pub result: String,
     pub png: Option<napi::bindgen_prelude::Buffer>,
 }
 
-pub struct InspectExportPng {
-    input: ProjectAssetsInput,
-    path: PathBuf,
+#[napi(object)]
+pub struct NativeInspectedExportPng {
+    pub result: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+    pub matches_written_png: Option<bool>,
 }
 
+enum ExportPngSelection {
+    Chosen {
+        input: ProjectAssetsInput,
+        path: PathBuf,
+    },
+    Written(exports::ExportReceiptInput),
+}
+
+pub struct InspectExportPng(ExportPngSelection);
+
 impl Task for InspectExportPng {
-    type Output = std::result::Result<InspectedPng, ExportInspectionError>;
-    type JsValue = NativeInspectedPng;
+    type Output = std::result::Result<(InspectedPng, Option<bool>), ExportInspectionError>;
+    type JsValue = NativeInspectedExportPng;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        Ok(
-            with_projects(|projects| exports::prepare_png_inspection(projects, self.input))?
-                .and_then(|inspection| inspection.run(&self.path)),
-        )
+        match &self.0 {
+            ExportPngSelection::Chosen { input, path } => {
+                Ok(
+                    with_projects(|projects| exports::prepare_png_inspection(projects, *input))?
+                        .and_then(|inspection| inspection.run(path))
+                        .map(|file| (file, None)),
+                )
+            }
+            ExportPngSelection::Written(input) => Ok(with_projects(|projects| {
+                exports::prepare_export_history(projects, input.project_id)
+            })?
+            .map_err(|_| ExportInspectionError::ProjectRequired)
+            .and_then(|history| history.open(input.export_id))
+            .map(|(file, matches)| (file, Some(matches)))),
+        }
     }
+
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        let result = serde_json::to_string(&output.as_ref().map(|file| file.dimensions))
+        let result = serde_json::to_string(&output.as_ref().map(|(file, _)| file.dimensions))
             .map_err(|_| Error::from_reason("Export inspection encoding failed"))?;
-        Ok(NativeInspectedPng {
+        let (png, matches_written_png) = output
+            .ok()
+            .map(|(file, matches)| (Some(file.png.into()), matches))
+            .unwrap_or_default();
+        Ok(NativeInspectedExportPng {
             result,
-            png: output.ok().map(|file| file.png.into()),
+            png,
+            matches_written_png,
         })
     }
 }
@@ -1147,9 +1197,110 @@ impl Task for InspectExportPng {
 pub fn inspect_export_png(input: String, path: String) -> Result<AsyncTask<InspectExportPng>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid export inspection input"))?;
-    Ok(AsyncTask::new(InspectExportPng {
+    Ok(AsyncTask::new(InspectExportPng(
+        ExportPngSelection::Chosen {
+            input,
+            path: PathBuf::from(path),
+        },
+    )))
+}
+
+#[napi]
+pub fn open_written_png(input: String) -> Result<AsyncTask<InspectExportPng>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export receipt input"))?;
+    Ok(AsyncTask::new(InspectExportPng(
+        ExportPngSelection::Written(input),
+    )))
+}
+
+pub struct ListExports(exports::ListExportsInput);
+
+impl Task for ListExports {
+    type Output =
+        std::result::Result<Vec<exports::ExportHistoryEntry>, exports::ExportHistoryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_export_history(projects, self.0.project_id))?
+                .and_then(|history| history.list(self.0.asset_id)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("PNG export history encoding failed"))
+    }
+}
+
+#[napi]
+pub fn list_exports(input: String) -> Result<AsyncTask<ListExports>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export history input"))?;
+    Ok(AsyncTask::new(ListExports(input)))
+}
+
+pub struct GetExportReceipt(exports::ExportReceiptInput);
+
+impl Task for GetExportReceipt {
+    type Output = std::result::Result<Option<exports::WrittenPng>, exports::ExportHistoryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_export_history(projects, self.0.project_id))?
+                .and_then(|history| history.destination_receipt(self.0.export_id)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("PNG export receipt encoding failed"))
+    }
+}
+
+#[napi]
+pub fn get_export_receipt(input: String) -> Result<AsyncTask<GetExportReceipt>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export receipt input"))?;
+    Ok(AsyncTask::new(GetExportReceipt(input)))
+}
+
+pub struct WriteExportPng {
+    input: exports::WritePngInput,
+    path: PathBuf,
+    confirmed_version: Option<String>,
+}
+
+impl Task for WriteExportPng {
+    type Output = std::result::Result<exports::WrittenPng, exports::PngExportError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_png_export(projects, self.input))?
+                .and_then(|export| export.run(&self.path, self.confirmed_version.as_deref())),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("PNG export encoding failed"))
+    }
+}
+
+#[napi]
+pub fn write_export_png(
+    input: String,
+    path: String,
+    confirmed_version: Option<String>,
+) -> Result<AsyncTask<WriteExportPng>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid PNG export input"))?;
+    Ok(AsyncTask::new(WriteExportPng {
         input,
         path: PathBuf::from(path),
+        confirmed_version,
     }))
 }
 

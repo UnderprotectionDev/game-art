@@ -51,7 +51,10 @@ jobs:
               - 'apps/desktop/tests/manual-cleanup*.test.*'
               - 'apps/desktop/tests/palette-remap*.test.*'
               - 'apps/desktop/tests/export-inspection*.test.*'
+              - 'apps/desktop/tests/png-export*.test.*'
+              - 'apps/desktop/src/main/ipc/export-destination.ts'
               - 'apps/desktop/src/renderer/features/exports/**'
+              - 'apps/desktop/src/worker/export-selection.ts'
               - 'packages/contracts/**'
               - 'rust-toolchain.toml'
               - '.github/workflows/**'
@@ -264,7 +267,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Project JSON remains v1; job-contract tests also exercise the v1 → v2 journal migration.
-      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract --test project_reopen --test job_contract --test png_import --test import_contract --test saved_palettes --test style_profile --test palette_lock --test color_variant --test library_catalog --test library_record
+      - run: cargo test -p gameartcraft-core --locked --test project_creation --test project_contract --test project_reopen --test job_contract --test png_import --test import_contract --test saved_palettes --test style_profile --test palette_lock --test color_variant --test library_catalog --test library_record --test png_export
   job-recovery:
     needs: changes
     if: needs.changes.outputs.job-recovery == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true
@@ -290,7 +293,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test -p gameartcraft-core --locked --test palette_lock --test reference_generation
-      - run: cargo test -p gameartcraft-core --locked --test pixel_grid --test integer_scale --test export_inspection --test candidate_approval --test background_transparency --test background_transparency_real --test color_variant --test manual_cleanup
+      - run: cargo test -p gameartcraft-core --locked --test pixel_grid --test integer_scale --test export_inspection --test png_export --test candidate_approval --test background_transparency --test background_transparency_real --test color_variant --test manual_cleanup
   coverage-report:
     needs: coverage
     runs-on: ubuntu-latest

@@ -6,6 +6,7 @@ import type {
 } from "@gameartcraft/contracts";
 import { RPCHandler } from "@orpc/server/message-port";
 
+import { createExportSelection } from "./export-selection";
 import { openCodexLoginBrowser } from "./ipc/codex-login-browser";
 import { createRouter } from "./ipc/router";
 import { loadCore } from "./native";
@@ -122,6 +123,13 @@ function createPngSelection() {
 }
 const importSelection = createPngSelection();
 const exportSelection = createPngSelection();
+const destinationSelection = createExportSelection(
+  async (projectId) => {
+    const result = await core.currentProject();
+    return !shuttingDown && "Ok" in result && result.Ok?.id === projectId;
+  },
+  async (input) => (shuttingDown ? null : await core.getExportReceipt(input))
+);
 const handler = new RPCHandler(
   createRouter(
     appVersion,
@@ -164,8 +172,13 @@ const handler = new RPCHandler(
       close: async () => {
         importSelection.clear();
         exportSelection.clear();
+        destinationSelection.clear();
         selectedProjectFolder = undefined;
-        return await core.closeProject();
+        try {
+          return await core.closeProject();
+        } finally {
+          destinationSelection.clear();
+        }
       },
     },
     {
@@ -190,6 +203,8 @@ const handler = new RPCHandler(
       list: async (projectId) => await core.listJobs(projectId),
     },
     {
+      approvedRevisionPreview: async (input) =>
+        shuttingDown ? null : await core.previewApprovedRevision(input),
       approve: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
@@ -326,6 +341,26 @@ const handler = new RPCHandler(
         }
         return await core.inspectExportPng(input, selected.file);
       },
+      async writePng(input) {
+        if (shuttingDown) {
+          return { Err: "PROJECT_REQUIRED" };
+        }
+        return await destinationSelection.write(
+          input,
+          async (revision, file, version) =>
+            await core.writeExportPng(revision, file, version)
+        );
+      },
+      async list(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.listExports(input);
+      },
+      async openWrittenPng(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.openWrittenPng(input);
+      },
     },
     {
       list: async (input) => await core.listGallery(input),
@@ -356,6 +391,7 @@ process.parentPort.on("message", (event) => {
     shuttingDown = true;
     importSelection.clear();
     exportSelection.clear();
+    destinationSelection.clear();
     const [reply] = event.ports;
     void (async () => {
       try {
@@ -380,6 +416,20 @@ process.parentPort.on("message", (event) => {
           "Ok" in result ? (result.Ok?.folder ?? null) : null,
           []
         );
+      } catch {
+        reply?.postMessage(null, []);
+      } finally {
+        reply?.close();
+      }
+    })();
+    return;
+  }
+  const exportReply = destinationSelection.receive(message);
+  if (exportReply !== undefined) {
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        reply?.postMessage(await exportReply, []);
       } catch {
         reply?.postMessage(null, []);
       } finally {

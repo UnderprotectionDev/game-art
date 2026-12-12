@@ -1,3 +1,7 @@
+import type {
+  ExportDestinationInput,
+  ExportReceiptInput,
+} from "@gameartcraft/contracts";
 import { contextBridge, ipcRenderer } from "electron";
 
 ipcRenderer.on("core:port", (event) => {
@@ -10,6 +14,17 @@ window.addEventListener("message", (event) => {
 });
 
 contextBridge.exposeInMainWorld("gameArtCraftDesktop", {
+  chooseExportDestination: async (
+    input: ExportDestinationInput
+  ): Promise<string | null> => {
+    const result: unknown = await ipcRenderer.invoke(
+      "export:choose-destination",
+      input
+    );
+    return typeof result === "string" ? result : null;
+  },
+  showExportInFolder: async (input: ExportReceiptInput): Promise<boolean> =>
+    (await ipcRenderer.invoke("export:show-in-folder", input)) === true,
   chooseExportPng: async (): Promise<string | null> => {
     const result: unknown = await ipcRenderer.invoke("export:choose-png");
     return typeof result === "string" ? result : null;

@@ -112,6 +112,7 @@ pub(crate) struct OwnedProject {
     // A token check alone cannot order cancellation against the publishing rename.
     publication: std::sync::Mutex<()>,
     pub(crate) approval: std::sync::Mutex<()>,
+    pub(crate) export_receipts: std::sync::Mutex<()>,
     pub(crate) known_approvals: crate::assets::KnownApprovals,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
 }
@@ -192,7 +193,20 @@ pub struct ReferencePreviewOperation {
 
 impl ReferencePreviewOperation {
     pub fn run(self) -> Result<Vec<u8>, ProjectError> {
-        let preview = project_files::reference_preview(&self.project.project, self.revision_id);
+        self.read(project_files::reference_preview)
+    }
+
+    pub fn run_at_actual_size(self) -> Result<Vec<u8>, ProjectError> {
+        self.read(|project, revision_id| {
+            project_files::resolve_reference(project, revision_id).map(|reference| reference.bytes)
+        })
+    }
+
+    fn read(
+        self,
+        preview: impl FnOnce(&Project, Uuid) -> Result<Vec<u8>, ProjectError>,
+    ) -> Result<Vec<u8>, ProjectError> {
+        let preview = preview(&self.project.project, self.revision_id);
         // The Project may have been closed while the PNG was read.
         if self.project.cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
@@ -307,6 +321,7 @@ impl Projects {
             cancellation: CancellationToken::new(),
             publication: std::sync::Mutex::new(()),
             approval: std::sync::Mutex::new(()),
+            export_receipts: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
         }));
@@ -340,6 +355,7 @@ impl Projects {
             cancellation: CancellationToken::new(),
             publication: std::sync::Mutex::new(()),
             approval: std::sync::Mutex::new(()),
+            export_receipts: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
         }));

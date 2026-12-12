@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { app, BrowserWindow } from "electron";
 
 import { installConnection } from "./ipc/connection";
+import { createExportDestinationChooser } from "./ipc/export-destination";
 import { createCoreWorker } from "./workers/core-worker";
 
 // The Playwright runner opts into a hidden, non-activating instance. Normal
@@ -54,7 +55,9 @@ const start = async () => {
     async (folder) => await worker.selectProjectFolder(folder),
     async (file) => await worker.selectImportPng(file),
     async (file) => await worker.selectExportPng(file),
-    worker.currentFolder
+    worker.currentFolder,
+    createExportDestinationChooser(window, worker),
+    async (input) => await worker.getExportReceipt(input)
   );
   worker.onRestart(reconnect);
   let stopped = false;

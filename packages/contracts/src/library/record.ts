@@ -1,0 +1,109 @@
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+import { resultMetadataSchema } from "../assets/candidate";
+import { approvedRevisionSchema } from "../projects/project";
+import { galleryErrors, galleryPreviewInputSchema } from "./gallery";
+
+const sha256Schema = resultMetadataSchema.shape.sha256;
+const settingsSchema = z.record(z.string(), z.json());
+const recordSourceSchema = z.strictObject({
+  sourceId: z.uuid(),
+  imagePath: z.string().min(1),
+  sha256: sha256Schema,
+});
+const recordReferenceSchema = z.strictObject({
+  role: z.string(),
+  assetId: z.uuid().nullable(),
+  revisionId: z.uuid().nullable(),
+  sourceId: z.uuid(),
+  sourceVersion: z.string(),
+  sha256: sha256Schema,
+  resultId: z.uuid().nullable(),
+});
+const recordLocalSchema = z.strictObject({
+  selectionId: z.uuid().nullable(),
+  selectionSha256: sha256Schema.nullable(),
+  operation: z.string(),
+  parameters: settingsSchema,
+  localSeed: z.string().nullable(),
+  algorithmVersion: z.string(),
+});
+const recordStepSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  kind: z.enum(["ai", "import", "local"]),
+  result: resultMetadataSchema,
+  revision: approvedRevisionSchema.nullable(),
+  correctionParent: approvedRevisionSchema.nullable(),
+  targetSize: z
+    .strictObject({
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+    })
+    .nullable(),
+  local: recordLocalSchema.nullable(),
+});
+const recordGenerationSchema = z.strictObject({
+  resultId: z.uuid(),
+  jobId: z.uuid(),
+  slotId: z.uuid(),
+  attemptId: z.uuid(),
+  threadId: z.string().nullable(),
+  turnId: z.string().nullable(),
+  toolId: z.string().nullable(),
+  provider: z.string(),
+  binaryVersion: z.string(),
+  protocolVersion: z.string(),
+  prompt: z.string(),
+  requestedSettings: settingsSchema,
+  sentSettings: settingsSchema,
+  actualSettings: settingsSchema,
+  sentReferences: z.array(recordReferenceSchema).nullable(),
+  usedReferences: z.array(recordReferenceSchema).nullable(),
+  pngStatus: z.literal("verified"),
+  turnStatus: z
+    .enum([
+      "completed",
+      "failed",
+      "unknown",
+      "interrupted",
+      "cancelled",
+      "timeout",
+    ])
+    .nullable(),
+  errorReason: z.string().nullable(),
+  preparation: z
+    .enum([
+      "pending",
+      "locked",
+      "processingLimit",
+      "cancelled",
+      "failed",
+      "interrupted",
+    ])
+    .nullable(),
+  paletteLockAlgorithmVersion: z.string().nullable(),
+});
+const libraryRecordSchema = z.strictObject({
+  source: recordSourceSchema,
+  steps: z.tuple([recordStepSchema], recordStepSchema),
+  generation: recordGenerationSchema.nullable(),
+});
+export type LibraryRecord = z.infer<typeof libraryRecordSchema>;
+
+const recordErrors = {
+  PROJECT_REQUIRED: galleryErrors.PROJECT_REQUIRED,
+  RECORD_INVALID: {
+    message:
+      "Could not verify the Generation Record. Check the saved project files.",
+  },
+};
+export const libraryRecordResultSchema = z.union([
+  z.strictObject({ Ok: libraryRecordSchema }),
+  z.strictObject({ Err: z.enum(["PROJECT_REQUIRED", "RECORD_INVALID"]) }),
+]);
+export type LibraryRecordResult = z.infer<typeof libraryRecordResultSchema>;
+export const libraryRecordContract = oc
+  .errors(recordErrors)
+  .input(galleryPreviewInputSchema)
+  .output(libraryRecordSchema);

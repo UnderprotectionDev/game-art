@@ -33,6 +33,7 @@ import type {
 } from "../../candidates/ui/import-session";
 import { CandidateDetail } from "../../candidates/ui/imported-candidate-detail";
 import { useGalleryPreview } from "./gallery-preview";
+import { LibraryDetailTabs } from "./library-record";
 import { SavedCandidateDetail } from "./saved-candidate-detail";
 
 type LibraryItem =
@@ -290,7 +291,13 @@ function LibraryInspector({
           <h2 className="text-heading-compact font-semibold break-all">
             {selected.name}
           </h2>
-          <LibrarySelection {...props} selected={selected} />
+          <LibraryDetailTabs
+            catalog={props.catalog}
+            projectId={props.projectId}
+            resultId={selected.candidate.resultId}
+          >
+            <LibrarySelection {...props} selected={selected} />
+          </LibraryDetailTabs>
         </div>
       ) : (
         <p className="text-workbench-muted-text text-label">

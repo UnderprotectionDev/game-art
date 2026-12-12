@@ -122,6 +122,7 @@ function routerWith(
     {
       list: vi.fn<Parameters<typeof createRouter>[10]["list"]>(),
       preview: vi.fn<Parameters<typeof createRouter>[10]["preview"]>(),
+      record: vi.fn<Parameters<typeof createRouter>[10]["record"]>(),
     }
   );
 }

@@ -1,3 +1,6 @@
+pub(crate) mod record;
+pub use record::LibraryRecord;
+
 use crate::{
     assets::{ProjectAssetsInput, ResultMetadata},
     generation::{ArtType, TargetSize},

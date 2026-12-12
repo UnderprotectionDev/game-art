@@ -17,6 +17,7 @@ import { pixelGridContract } from "./editing/pixel-grid";
 import { exportsContract } from "./exports/inspect-png";
 import { jobsContract } from "./jobs/job";
 import { libraryContract } from "./library/gallery";
+import { libraryRecordContract } from "./library/record";
 import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
@@ -197,6 +198,9 @@ export type {
   GalleryPreviewResult,
 } from "./library/gallery";
 
+export { libraryRecordResultSchema } from "./library/record";
+export type { LibraryRecord, LibraryRecordResult } from "./library/record";
+
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
   coreVersion: z.string().min(1),
@@ -209,7 +213,7 @@ export const contract = {
   projects: projectsContract,
   assets: { ...assetsContract, ...approvalContract },
   exports: exportsContract,
-  library: libraryContract,
+  library: { ...libraryContract, record: libraryRecordContract },
   styles: { ...stylesContract, ...styleProfileContract },
   editing: {
     ...editingContract,

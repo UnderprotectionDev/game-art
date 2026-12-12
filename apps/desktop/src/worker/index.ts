@@ -330,6 +330,7 @@ const handler = new RPCHandler(
     {
       list: async (input) => await core.listGallery(input),
       preview: async (input) => await core.galleryPreview(input),
+      record: async (input) => await core.inspectLibraryRecord(input),
     }
   )
 );

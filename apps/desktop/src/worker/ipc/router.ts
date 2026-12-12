@@ -65,6 +65,7 @@ import type {
   GalleryListResult,
   GalleryPreviewInput,
   GalleryPreviewResult,
+  LibraryRecordResult,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
@@ -206,6 +207,7 @@ export function createRouter(
   library: {
     list: (input: ProjectAssetsInput) => Promise<GalleryListResult>;
     preview: (input: GalleryPreviewInput) => Promise<GalleryPreviewResult>;
+    record: (input: GalleryPreviewInput) => Promise<LibraryRecordResult>;
   }
 ) {
   const os = implement(contract);
@@ -528,6 +530,13 @@ export function createRouter(
     library: {
       list: os.library.list.handler(async ({ input, errors }) => {
         const result = await library.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      record: os.library.record.handler(async ({ input, errors }) => {
+        const result = await library.record(input);
         if ("Err" in result) {
           throw errors[result.Err]();
         }

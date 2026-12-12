@@ -39,6 +39,7 @@ import {
   galleryListResultSchema,
   galleryPreviewMetadataResultSchema,
   galleryPreviewResultSchema,
+  libraryRecordResultSchema,
   importResultSchema,
   importMetadataResultSchema,
   exportDimensionsResultSchema,
@@ -139,6 +140,7 @@ export const loadCore = (directory: string, appData: string) => {
       "initializeLibrary",
       "listGallery",
       "galleryPreview",
+      "inspectLibraryRecord",
       "coreVersion",
       "diagnoseCodex",
       "startCodexLogin",
@@ -277,6 +279,7 @@ export const loadCore = (directory: string, appData: string) => {
     listImports,
     listGallery,
     galleryPreview,
+    inspectLibraryRecord,
     importedSourcePreview,
     createProject,
     inspectProjectFolder,
@@ -295,6 +298,11 @@ export const loadCore = (directory: string, appData: string) => {
     async listGallery(input: ProjectAssetsInput) {
       return galleryListResultSchema.parse(
         decode(await listGallery(JSON.stringify(input)))
+      );
+    },
+    async inspectLibraryRecord(input: GalleryPreviewInput) {
+      return libraryRecordResultSchema.parse(
+        decode(await inspectLibraryRecord(JSON.stringify(input)))
       );
     },
     async galleryPreview(input: GalleryPreviewInput) {

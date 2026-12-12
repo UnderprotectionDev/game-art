@@ -603,7 +603,9 @@ pub fn imported_source_preview(input: String) -> Result<AsyncTask<ImportedSource
     Ok(AsyncTask::new(ImportedSourcePreview(input)))
 }
 
-use gameartcraft_core::library::{Gallery, GalleryError, GalleryPreviewInput, Library};
+use gameartcraft_core::library::{
+    Gallery, GalleryError, GalleryPreviewInput, Library, LibraryRecord,
+};
 
 static LIBRARY: OnceLock<Library> = OnceLock::new();
 
@@ -676,6 +678,33 @@ pub fn gallery_preview(input: String) -> Result<AsyncTask<GalleryPreview>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid Library preview input"))?;
     Ok(AsyncTask::new(GalleryPreview(input)))
+}
+
+pub struct InspectLibraryRecord(GalleryPreviewInput);
+
+impl Task for InspectLibraryRecord {
+    type Output = std::result::Result<LibraryRecord, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.record(self.0.result_id)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Library Record encoding failed"))
+    }
+}
+
+#[napi]
+pub fn inspect_library_record(input: String) -> Result<AsyncTask<InspectLibraryRecord>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Library Record input"))?;
+    Ok(AsyncTask::new(InspectLibraryRecord(input)))
 }
 
 use gameartcraft_core::styles::{self, ListPalettesInput, Palette, PaletteError, SavePaletteInput};

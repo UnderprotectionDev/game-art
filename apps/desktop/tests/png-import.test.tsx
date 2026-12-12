@@ -117,7 +117,11 @@ function setup(initial: Candidate[] = []) {
           }
           catalog={
             createTanstackQueryUtils({
-              library: { list: listGallery, preview: importedSourcePreview },
+              library: {
+                list: listGallery,
+                preview: importedSourcePreview,
+                record: vi.fn<Client["library"]["record"]>(),
+              },
             }).library
           }
           projectId={examples.input.projectId}

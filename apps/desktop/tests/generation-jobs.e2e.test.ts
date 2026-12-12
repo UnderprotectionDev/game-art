@@ -1586,6 +1586,14 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     expect(original.revisionId).toBe(revisionId);
     expect(original.assetId).toBe(assetId);
 
+    const prompt = "Make the sword blue";
+    await page
+      .getByRole("tab", { name: "Generate", exact: true })
+      .press("Enter");
+    await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
+    await page
+      .getByRole("tab", { name: "Library", exact: true })
+      .press("Enter");
     await oldRevision
       .getByRole("button", { name: "AI Edit", exact: true })
       .press("Enter");
@@ -1599,8 +1607,9 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     ).toHaveAttribute("src", sourcePreview);
     await expect(source.getByRole("combobox")).toHaveCount(0);
     await expect(page.getByText(/can change the entire image/u)).toBeVisible();
-    const prompt = "Make the sword blue";
-    await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
+    await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveValue(
+      prompt
+    );
     const submit = page.getByRole("button", { name: "Generate 1 edit" });
     await expect(submit).toBeEnabled();
     expect(existsSync(resolve(home, "count"))).toBe(false);

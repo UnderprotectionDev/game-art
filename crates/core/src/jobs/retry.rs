@@ -69,7 +69,7 @@ impl Jobs {
             return Err(JobError::JournalUnavailable);
         }
         input.eligible_index(&job)?;
-        if !job.edit_source_is_active(&project) {
+        if !job.edit_source_is_active(&project)? {
             return Err(JobError::RetryNotEligible);
         }
         project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;

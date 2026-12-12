@@ -277,7 +277,7 @@ fn edits_an_exact_approved_revision_and_activates_a_correction_only_on_approval(
             &projects,
             StartJob {
                 request_id: Uuid::new_v4(),
-                ..input
+                ..input.clone()
             },
             || panic!("a historical edit source must be rejected before provider admission")
         ),
@@ -313,4 +313,19 @@ fn edits_an_exact_approved_revision_and_activates_a_correction_only_on_approval(
             && entry.correction_parent.as_ref() == Some(&parent)
     }));
     assert_eq!(jobs.list(&projects).unwrap(), vec![completed]);
+    let unreadable_revision = folder.join("assets/revision-unreadable");
+    fs::create_dir(&unreadable_revision).unwrap();
+    fs::write(unreadable_revision.join("result.generation.json"), b"{").unwrap();
+    assert_eq!(
+        jobs.start_with_provider(
+            &projects,
+            StartJob {
+                request_id: Uuid::new_v4(),
+                edit_revision_id: Some(corrected.revision_id),
+                ..input
+            },
+            || panic!("unreadable approval records must stop provider admission")
+        ),
+        Err(JobError::ArtifactUnavailable)
+    );
 }

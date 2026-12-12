@@ -602,7 +602,7 @@ export function GenerateForm(props: ComposerProps) {
     openConnection,
     renderStage,
     usageError,
-    pinnedEditRevisionId,
+    editLaunch,
   } = props;
   const { form, draft, selection, start, savedProfile, readFailed, palettes } =
     useGenerationForm(props);
@@ -655,7 +655,7 @@ export function GenerateForm(props: ComposerProps) {
             savedProfile={savedProfile}
             records={generationRecords}
             disabled={start.isPending}
-            pinnedEditRevisionId={pinnedEditRevisionId}
+            pinnedEditRevisionId={editLaunch?.revisionId}
           />
           <ComposerPrompt
             form={form}

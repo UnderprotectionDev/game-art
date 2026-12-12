@@ -2,6 +2,7 @@ import {
   cancelJobInputSchema,
   jobErrorSchema,
   jobSchema,
+  startJobDraftSchema,
   startJobInputSchema,
   retrySlotInputSchema,
 } from "@gameartcraft/contracts";
@@ -53,6 +54,18 @@ describe("Generation Job contract", () => {
     for (const invalid of examples.invalidEditInputs) {
       expect(startJobInputSchema.safeParse(invalid).success).toBeFalsy();
     }
+  });
+
+  it("validates the AI edit draft before transport identities are assigned", () => {
+    const {
+      projectId: _projectId,
+      requestId: _requestId,
+      ...draft
+    } = examples.editInput;
+    expect(startJobDraftSchema.parse(draft)).toStrictEqual(draft);
+    expect(
+      startJobDraftSchema.safeParse({ ...draft, candidateCount: 2 }).success
+    ).toBeFalsy();
   });
 
   it("carries a single Style Profile or independent Palette choice and the immutable snapshot", () => {

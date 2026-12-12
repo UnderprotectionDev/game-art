@@ -6,9 +6,13 @@ import type {
   StartJob,
   StyleProfile,
 } from "@gameartcraft/contracts";
-import { startJobInputSchema } from "@gameartcraft/contracts";
+import {
+  startJobDraftSchema,
+  startJobInputSchema,
+} from "@gameartcraft/contracts";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import {
@@ -28,7 +32,7 @@ export interface DraftProps {
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   generationRecords: Project["generationRecords"];
-  pinnedEditRevisionId?: string;
+  editLaunch?: { revisionId: string };
 }
 
 export const promptLimit = 8192;
@@ -191,7 +195,7 @@ export function useGenerationForm({
   styles,
   projectId,
   generationRecords,
-  pinnedEditRevisionId,
+  editLaunch,
 }: DraftProps) {
   const queries = useQueryClient();
   const { savedProfile, readFailed, palettes } = useSavedArtDirection(
@@ -209,23 +213,11 @@ export function useGenerationForm({
     })
   );
   const validateDraft = ({ value }: { value: Draft }) =>
-    startJobInputSchema.safeParse({
-      ...jobInput(value),
-      projectId,
-      requestId: projectId,
-    }).success
+    startJobDraftSchema.safeParse(jobInput(value)).success
       ? undefined
       : "Enter valid generation settings.";
-  const initialDraft: Draft =
-    pinnedEditRevisionId === undefined
-      ? defaultValues
-      : {
-          ...defaultValues,
-          mode: "edit",
-          editRevisionId: pinnedEditRevisionId,
-        };
   const form = useForm({
-    defaultValues: initialDraft,
+    defaultValues,
     validators: { onMount: validateDraft, onChange: validateDraft },
     onSubmit: async ({ value }) => {
       const input = jobInput(value);
@@ -279,6 +271,12 @@ export function useGenerationForm({
         .catch(() => null);
     },
   });
+  useEffect(() => {
+    if (editLaunch) {
+      form.setFieldValue("editRevisionId", editLaunch.revisionId);
+      form.setFieldValue("mode", "edit");
+    }
+  }, [editLaunch, form]);
   const draft = useSelector(form.store, (state) => state.values);
   const selection = resolveSelection(
     jobInput(draft),

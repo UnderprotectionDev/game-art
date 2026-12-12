@@ -92,7 +92,6 @@ function OpenWorkspace({
   const [reviewJobId, setReviewJobId] = useState<string>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
-    key: string;
   }>();
   const approvedCandidateIds = new Set(
     openProject.generationRecords.flatMap((entry) =>
@@ -168,7 +167,6 @@ function OpenWorkspace({
               onAiEdit={() => {
                 setEditLaunch({
                   revisionId: entry.approvedRevision.revisionId,
-                  key: crypto.randomUUID(),
                 });
                 onNavigate("generate");
               }}

@@ -71,7 +71,7 @@ pub enum JobError {
     InputTooLarge,
     #[error("The generation job journal is unavailable")]
     JournalUnavailable,
-    #[error("Could not persist a generation artifact")]
+    #[error("Could not read or save a generation artifact")]
     ArtifactUnavailable,
     #[error("The generation provider is not available")]
     ProviderUnavailable,
@@ -253,13 +253,25 @@ impl GenerationJob {
             .map(|identity| (identity, self.request.edit_revision_id.is_some()))
     }
 
-    fn edit_source_is_active(&self, project: &OwnedProject) -> bool {
-        self.request.edit_revision_id.is_none()
-            || self.reference.as_ref().is_some_and(|reference| {
-                project
-                    .known_approvals
-                    .is_active(&project.project.folder, &project.cancellation, reference)
-                    .unwrap_or(false)
+    fn edit_source_is_active(&self, project: &OwnedProject) -> Result<bool, JobError> {
+        if self.request.edit_revision_id.is_none() {
+            return Ok(true);
+        }
+        let Some(reference) = &self.reference else {
+            return Ok(false);
+        };
+        project
+            .known_approvals
+            .is_active(&project.project.folder, &project.cancellation, reference)
+            .map_err(|error| {
+                tracing::warn!(
+                    project_id = %project.project.id,
+                    job_id = %self.id,
+                    request_id = %self.request.request_id,
+                    ?error,
+                    "Could not verify AI Edit approval records"
+                );
+                JobError::ArtifactUnavailable
             })
     }
 
@@ -1016,7 +1028,7 @@ impl Jobs {
             reference,
             art_direction,
         };
-        if !job.edit_source_is_active(&project) {
+        if !job.edit_source_is_active(&project)? {
             return Err(JobError::InvalidRequest);
         }
         self.ensure_submission_allowed()?;
@@ -1155,7 +1167,7 @@ impl Jobs {
                     match project_files::resolve_reference(project, expected.revision_id) {
                         Ok(reference)
                             if &reference.identity == expected
-                                && job.edit_source_is_active(owned) =>
+                                && matches!(job.edit_source_is_active(owned), Ok(true)) =>
                         {
                             Some(reference)
                         }

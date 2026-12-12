@@ -49,7 +49,7 @@ function validEditIntent({
   referenceRevisionId,
   candidateCount,
   settings,
-}: z.infer<typeof savedJobFields>) {
+}: Omit<z.infer<typeof savedJobFields>, "projectId" | "requestId">) {
   return (
     editRevisionId === undefined ||
     (referenceRevisionId === undefined &&
@@ -61,6 +61,9 @@ function validEditIntent({
 const editIntentError = {
   message: "AI Edit requires one candidate and one approved source Revision.",
 };
+export const startJobDraftSchema = startJobFields
+  .omit({ projectId: true, requestId: true })
+  .refine(validEditIntent, editIntentError);
 export const startJobInputSchema = startJobFields.refine(
   validEditIntent,
   editIntentError
@@ -162,7 +165,7 @@ export const jobErrors = {
       "Generation job journal unavailable. Reopen the project and retry.",
   },
   ARTIFACT_UNAVAILABLE: {
-    message: "Could not persist the generation artifact.",
+    message: "Could not read or save a generation image or its record.",
   },
   USAGE_LIMIT_REACHED: {
     message: "Usage limit reached. Recheck and confirm continuation.",

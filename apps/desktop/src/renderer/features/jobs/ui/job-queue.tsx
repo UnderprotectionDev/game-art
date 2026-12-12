@@ -447,7 +447,7 @@ export function JobQueue({
   openJob?: (jobId: string) => void;
   openConnection?: () => void;
   reviewJobId?: string;
-  editLaunch?: { revisionId: string; key: string };
+  editLaunch?: { revisionId: string };
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
   renderCandidateTools?: RenderCandidateTools;
@@ -509,8 +509,7 @@ export function JobQueue({
       />
       <div className="composer-surface" hidden={view === "jobs"}>
         <GenerateForm
-          key={editLaunch?.key}
-          pinnedEditRevisionId={editLaunch?.revisionId}
+          editLaunch={editLaunch}
           jobs={jobs}
           styles={styles}
           projectId={projectId}

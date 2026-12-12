@@ -278,12 +278,23 @@ export {
 } from "./exports/inspect-png";
 export type { InspectPngResult, InspectedPng } from "./exports/inspect-png";
 export {
+  exportDestinationInputSchema,
+  exportHistoryErrors,
+  exportHistoryResultSchema,
+  exportReceiptInputSchema,
+  exportReceiptResultSchema,
+  writtenPngSchema,
   writePngInputSchema,
   writePngResultSchema,
   pngExportErrors,
   pngExportErrorSchema,
 } from "./exports/write-png";
 export type {
+  ExportDestinationInput,
+  ExportHistoryEntry,
+  ExportHistoryResult,
+  ExportReceiptInput,
+  ListExportsInput,
   WritePngInput,
   WrittenPngInput,
   WrittenPng,

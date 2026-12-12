@@ -134,7 +134,10 @@ fn exports_approved_32_and_64_pngs_with_the_recorded_palette_and_exact_rgba() {
 
 #[test]
 fn export_wire_contract_matches_the_shared_examples() {
-    use gameartcraft_core::exports::{PngExportError, WrittenPng};
+    use gameartcraft_core::exports::{
+        ExportHistoryEntry, ExportHistoryError, ExportReceiptInput, ListExportsInput,
+        PngExportError, WrittenPng,
+    };
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../packages/contracts/tests/fixtures/png-export.json"
     ))
@@ -150,6 +153,38 @@ fn export_wire_contract_matches_the_shared_examples() {
         serde_json::to_value(Ok::<_, PngExportError>(receipt)).unwrap(),
         serde_json::json!({"Ok": fixture["result"]})
     );
+    let receipt_input: ExportReceiptInput =
+        serde_json::from_value(fixture["receiptInput"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(receipt_input).unwrap(),
+        fixture["receiptInput"]
+    );
+    let mut unsafe_receipt = fixture["receiptInput"].clone();
+    unsafe_receipt["path"] = fixture["result"]["path"].clone();
+    assert!(serde_json::from_value::<ExportReceiptInput>(unsafe_receipt).is_err());
+    let history_input: ListExportsInput =
+        serde_json::from_value(fixture["historyInput"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(history_input).unwrap(),
+        fixture["historyInput"]
+    );
+    let history = serde_json::json!([{
+        "receipt": fixture["result"],
+        "replacedByExportId": fixture["replacedByExportId"],
+    }]);
+    let entries: Vec<ExportHistoryEntry> = serde_json::from_value(history.clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(Ok::<_, ExportHistoryError>(entries)).unwrap(),
+        serde_json::json!({"Ok": history})
+    );
+    for example in fixture["historyErrors"].as_array().unwrap() {
+        let error: ExportHistoryError = serde_json::from_value(example.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(Err::<Vec<ExportHistoryEntry>, _>(error)).unwrap(),
+            serde_json::json!({"Err": example})
+        );
+    }
+
     for example in fixture["errors"].as_array().unwrap() {
         let error: PngExportError = serde_json::from_value(example.clone()).unwrap();
         assert_eq!(
@@ -264,5 +299,276 @@ fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() 
     assert_eq!(
         pending.run(&destination, None),
         Err(PngExportError::ProjectRequired)
+    );
+}
+
+#[test]
+fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserves_both_receipts() {
+    use gameartcraft_core::exports::{ExportReceiptInput, ListExportsInput, PngExportError};
+    use gameartcraft_core::generation::RevisionReference;
+    use std::os::unix::fs::MetadataExt;
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let source = root.path().join("knight-source.png");
+    fs::write(&source, include_bytes!("fixtures/pixel-grid-soft.png")).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Knight").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let candidate = assets::import_png(&projects, scope, &source).unwrap();
+    let grid = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: candidate.result_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let r1 = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: grid.result_id,
+            expected_sha256: grid.sha256,
+            correction_parent: None,
+            prepared: None,
+        },
+    )
+    .unwrap();
+
+    let history = ListExportsInput {
+        project_id: project.id,
+        asset_id: r1.asset_id,
+    };
+    let path = root.path().join("knight.png");
+    let export = |projects: &Projects, revision_id, path: &std::path::Path, version| {
+        exports::prepare_png_export(
+            projects,
+            WritePngInput {
+                project_id: project.id,
+                revision_id,
+            },
+        )
+        .unwrap()
+        .run(path, version)
+    };
+    let first = export(&projects, r1.revision_id, &path, None).unwrap();
+    let previous_bytes = fs::read(&path).unwrap();
+    let correction = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: r1.revision.result_id,
+            target_size: TargetSize {
+                width: 64,
+                height: 64,
+            },
+            manual_grid: Some(editing::PixelGrid {
+                pitch_x: 4.0,
+                pitch_y: 4.0,
+                phase_x: 0.0,
+                phase_y: 0.0,
+            }),
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let r2 = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: correction.result_id,
+            expected_sha256: correction.sha256,
+            correction_parent: Some(RevisionReference {
+                asset_id: r1.asset_id,
+                revision_id: r1.revision_id,
+                source_id: r1.revision.source_id,
+                sha256: r1.revision.sha256,
+            }),
+            prepared: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(fs::read(&path).unwrap(), previous_bytes);
+    assert_eq!(exports::list_exports(&projects, history).unwrap().len(), 1);
+
+    projects.close();
+    projects.open(&folder).unwrap();
+    let receipts = exports::list_exports(&projects, history).unwrap();
+    assert_eq!(receipts[0].receipt, first);
+    assert_eq!(receipts[0].replaced_by_export_id, None);
+    assert_eq!(
+        export(&projects, r2.revision_id, &path, None),
+        Err(PngExportError::DestinationChanged)
+    );
+
+    let metadata = fs::metadata(&path).unwrap();
+    let version = format!(
+        "{}:{}:{}:{}:{}",
+        metadata.dev(),
+        metadata.ino(),
+        metadata.len(),
+        i128::from(metadata.mtime()) * 1_000_000_000 + i128::from(metadata.mtime_nsec()),
+        i128::from(metadata.ctime()) * 1_000_000_000 + i128::from(metadata.ctime_nsec()),
+    );
+    let second = export(&projects, r2.revision_id, &path, Some(&version)).unwrap();
+    assert_ne!(fs::read(&path).unwrap(), previous_bytes);
+    assert_eq!(second.revision.revision_id, r2.revision_id);
+    assert_eq!(
+        second.actual_size,
+        ExportDimensions {
+            width: 64,
+            height: 64
+        }
+    );
+
+    let other_path = root.path().join("knight-first-revision.png");
+    let separate = export(&projects, r1.revision_id, &other_path, None).unwrap();
+    projects.close();
+    projects.open(&folder).unwrap();
+    let receipts = exports::list_exports(&projects, history).unwrap();
+    assert_eq!(receipts.len(), 3);
+    assert_eq!(receipts[0].receipt, separate);
+    assert_eq!(receipts[0].replaced_by_export_id, None);
+    assert_eq!(receipts[1].receipt, second);
+    assert_eq!(receipts[1].replaced_by_export_id, None);
+    assert_eq!(receipts[2].receipt, first);
+    assert_eq!(receipts[2].replaced_by_export_id, Some(second.export_id));
+
+    let (current, matches) = exports::open_written_png(
+        &projects,
+        ExportReceiptInput {
+            project_id: project.id,
+            export_id: first.export_id,
+        },
+    )
+    .unwrap();
+    assert!(!matches);
+    let latest = image::load_from_memory(&current.png).unwrap().into_rgba8();
+    let previous = image::load_from_memory(&previous_bytes)
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(latest.dimensions(), (64, 64));
+    assert_eq!(previous.dimensions(), (32, 32));
+    assert_eq!(
+        latest,
+        image::open(folder.join(&r2.revision.image_path))
+            .unwrap()
+            .into_rgba8()
+    );
+}
+
+#[test]
+fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_it() {
+    use gameartcraft_core::exports::{ListExportsInput, PngExportError};
+    use std::os::unix::fs::{MetadataExt, symlink};
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    let source = root.path().join("knight-source.png");
+    let destination = root.path().join("knight.png");
+    let original = include_bytes!("fixtures/export-inspection/32.png");
+    fs::create_dir(&folder).unwrap();
+    fs::write(&source, original).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Recover export").unwrap();
+    let candidate = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &source,
+    )
+    .unwrap();
+    let approval = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: candidate.result_id,
+            expected_sha256: candidate.sha256,
+            correction_parent: None,
+            prepared: None,
+        },
+    )
+    .unwrap();
+    let input = WritePngInput {
+        project_id: project.id,
+        revision_id: approval.revision_id,
+    };
+    let history = ListExportsInput {
+        project_id: project.id,
+        asset_id: approval.asset_id,
+    };
+
+    // A Project unable to persist intent never publishes the external file.
+    let receipt_folder = folder.join("png-exports");
+    let external_records = root.path().join("other-records");
+    fs::create_dir(&external_records).unwrap();
+    symlink(&external_records, &receipt_folder).unwrap();
+    assert_eq!(
+        exports::prepare_png_export(&projects, input)
+            .unwrap()
+            .run(&destination, None),
+        Err(PngExportError::ReceiptUnavailable)
+    );
+    assert!(!destination.exists());
+    assert_eq!(fs::read_dir(&external_records).unwrap().count(), 0);
+    fs::remove_file(&receipt_folder).unwrap();
+
+    let receipt = exports::prepare_png_export(&projects, input)
+        .unwrap()
+        .run(&destination, None)
+        .unwrap();
+    let committed = receipt_folder.join(format!("{}.json", receipt.export_id));
+    let pending = receipt_folder.join("pending.json");
+    let published_inode = fs::metadata(&destination).unwrap().ino();
+
+    // Recreate the durable files left by interruption after external publish
+    // and before the Project receipt received its final name.
+    projects.close();
+    fs::rename(&committed, &pending).unwrap();
+    projects.open(&folder).unwrap();
+    let restored = exports::list_exports(&projects, history).unwrap();
+    assert_eq!(restored.len(), 1);
+    assert_eq!(restored[0].receipt, receipt);
+    assert_eq!(fs::metadata(&destination).unwrap().ino(), published_inode);
+    assert_eq!(fs::read(&destination).unwrap(), original);
+
+    // A different file with the same bytes cannot prove the interrupted write.
+    projects.close();
+    fs::rename(&committed, &pending).unwrap();
+    let substitute = root.path().join("substitute.png");
+    fs::write(&substitute, original).unwrap();
+    fs::rename(&substitute, &destination).unwrap();
+    let substitute_inode = fs::metadata(&destination).unwrap().ino();
+    assert_ne!(substitute_inode, published_inode);
+    projects.open(&folder).unwrap();
+    assert!(
+        exports::list_exports(&projects, history)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(fs::metadata(&destination).unwrap().ino(), substitute_inode);
+    assert_eq!(fs::read(&destination).unwrap(), original);
+    assert_eq!(
+        exports::prepare_png_export(&projects, input)
+            .unwrap()
+            .run(&destination, None),
+        Err(PngExportError::DestinationChanged)
     );
 }

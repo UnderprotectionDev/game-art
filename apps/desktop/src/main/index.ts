@@ -56,7 +56,8 @@ const start = async () => {
     async (file) => await worker.selectImportPng(file),
     async (file) => await worker.selectExportPng(file),
     worker.currentFolder,
-    createExportDestinationChooser(window, worker)
+    createExportDestinationChooser(window, worker),
+    async (input) => await worker.getExportReceipt(input)
   );
   worker.onRestart(reconnect);
   let stopped = false;

@@ -4,7 +4,18 @@
     "revisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83"
   },
   "selectionId": "76e80fde-85dc-4b93-8d73-ffdc43dec94a",
+  "receiptInput": {
+    "projectId": "5ae698c8-056c-4609-a11f-cfbc5cf1f23d",
+    "exportId": "e14ee790-662a-43a4-b191-6173a0753e71"
+  },
+  "historyInput": {
+    "projectId": "5ae698c8-056c-4609-a11f-cfbc5cf1f23d",
+    "assetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b"
+  },
+  "replacedByExportId": "a4444c91-af81-4155-90d4-c639522e5497",
   "result": {
+    "exportId": "e14ee790-662a-43a4-b191-6173a0753e71",
+    "exportedAt": "2026-12-12T09:00:00Z",
     "revision": {
       "assetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
       "revisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83",
@@ -28,6 +39,9 @@
     "DESTINATION_CHANGED",
     "REVISION_UNAVAILABLE",
     "WRITE_FAILED",
-    "VALIDATION_FAILED"
-  ]
+    "VALIDATION_FAILED",
+    "RECEIPT_UNAVAILABLE",
+    "RECEIPT_UNCERTAIN"
+  ],
+  "historyErrors": ["PROJECT_REQUIRED", "HISTORY_UNAVAILABLE"]
 }

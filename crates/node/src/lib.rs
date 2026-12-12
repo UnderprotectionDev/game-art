@@ -1115,29 +1115,38 @@ pub struct NativeInspectedExportPng {
     pub matches_written_png: Option<bool>,
 }
 
-pub struct InspectExportPng {
-    input: ProjectAssetsInput,
-    path: PathBuf,
-    expected_sha256: Option<String>,
+enum ExportPngSelection {
+    Chosen {
+        input: ProjectAssetsInput,
+        path: PathBuf,
+    },
+    Written(exports::ExportReceiptInput),
 }
+
+pub struct InspectExportPng(ExportPngSelection);
 
 impl Task for InspectExportPng {
     type Output = std::result::Result<(InspectedPng, Option<bool>), ExportInspectionError>;
     type JsValue = NativeInspectedExportPng;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        Ok(
-            with_projects(|projects| exports::prepare_png_inspection(projects, self.input))?
-                .and_then(|inspection| inspection.run(&self.path))
-                .map(|file| {
-                    let matches = self
-                        .expected_sha256
-                        .as_deref()
-                        .map(|hash| file.matches_sha256(hash));
-                    (file, matches)
-                }),
-        )
+        match &self.0 {
+            ExportPngSelection::Chosen { input, path } => {
+                Ok(
+                    with_projects(|projects| exports::prepare_png_inspection(projects, *input))?
+                        .and_then(|inspection| inspection.run(path))
+                        .map(|file| (file, None)),
+                )
+            }
+            ExportPngSelection::Written(input) => Ok(with_projects(|projects| {
+                exports::prepare_export_history(projects, input.project_id)
+            })?
+            .map_err(|_| ExportInspectionError::ProjectRequired)
+            .and_then(|history| history.open(input.export_id))
+            .map(|(file, matches)| (file, Some(matches)))),
+        }
     }
+
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         let result = serde_json::to_string(&output.as_ref().map(|(file, _)| file.dimensions))
             .map_err(|_| Error::from_reason("Export inspection encoding failed"))?;
@@ -1154,18 +1163,77 @@ impl Task for InspectExportPng {
 }
 
 #[napi]
-pub fn inspect_export_png(
-    input: String,
-    path: String,
-    expected_sha256: Option<String>,
-) -> Result<AsyncTask<InspectExportPng>> {
+pub fn inspect_export_png(input: String, path: String) -> Result<AsyncTask<InspectExportPng>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid export inspection input"))?;
-    Ok(AsyncTask::new(InspectExportPng {
-        input,
-        path: PathBuf::from(path),
-        expected_sha256,
-    }))
+    Ok(AsyncTask::new(InspectExportPng(
+        ExportPngSelection::Chosen {
+            input,
+            path: PathBuf::from(path),
+        },
+    )))
+}
+
+#[napi]
+pub fn open_written_png(input: String) -> Result<AsyncTask<InspectExportPng>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export receipt input"))?;
+    Ok(AsyncTask::new(InspectExportPng(
+        ExportPngSelection::Written(input),
+    )))
+}
+
+pub struct ListExports(exports::ListExportsInput);
+
+impl Task for ListExports {
+    type Output =
+        std::result::Result<Vec<exports::ExportHistoryEntry>, exports::ExportHistoryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_export_history(projects, self.0.project_id))?
+                .and_then(|history| history.list(self.0.asset_id)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("PNG export history encoding failed"))
+    }
+}
+
+#[napi]
+pub fn list_exports(input: String) -> Result<AsyncTask<ListExports>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export history input"))?;
+    Ok(AsyncTask::new(ListExports(input)))
+}
+
+pub struct GetExportReceipt(exports::ExportReceiptInput);
+
+impl Task for GetExportReceipt {
+    type Output = std::result::Result<Option<exports::WrittenPng>, exports::ExportHistoryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_export_history(projects, self.0.project_id))?
+                .and_then(|history| history.destination_receipt(self.0.export_id)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("PNG export receipt encoding failed"))
+    }
+}
+
+#[napi]
+pub fn get_export_receipt(input: String) -> Result<AsyncTask<GetExportReceipt>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export receipt input"))?;
+    Ok(AsyncTask::new(GetExportReceipt(input)))
 }
 
 pub struct WriteExportPng {

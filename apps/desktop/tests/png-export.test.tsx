@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { contract } from "@gameartcraft/contracts";
+import type { contract, ExportHistoryEntry } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -17,14 +17,24 @@ import { RevisionExport } from "../src/renderer/features/exports/ui/revision-exp
 
 type Commands = ContractRouterClient<typeof contract>["exports"];
 
-function setup() {
+function setup(
+  history: ExportHistoryEntry[] = [],
+  revisionId = fixture.input.revisionId
+) {
   onlineManager.setOnline(false);
   const chooseDestination = vi
     .fn<() => Promise<string | null>>()
     .mockResolvedValue(fixture.selectionId);
+  let receipts = history;
+  const list = vi
+    .fn<Commands["list"]>()
+    .mockImplementation(async () => await Promise.resolve(receipts));
   const writePng = vi
     .fn<Commands["writePng"]>()
-    .mockResolvedValue(fixture.result);
+    .mockImplementation(async () => {
+      receipts = [{ receipt: fixture.result, replacedByExportId: null }];
+      return await Promise.resolve(fixture.result);
+    });
   const openWrittenPng = vi.fn<Commands["openWrittenPng"]>().mockResolvedValue({
     width: 32,
     height: 32,
@@ -53,13 +63,16 @@ function setup() {
       }
     }
   );
-  const exports = createTanstackQueryUtils({ writePng, openWrittenPng });
+  const exports = createTanstackQueryUtils({ list, writePng, openWrittenPng });
   const user = userEvent.setup();
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RevisionExport
         exports={exports}
-        revision={fixture.input}
+        revision={{ ...fixture.input, revisionId }}
+        assetId={fixture.historyInput.assetId}
+        size={fixture.result.actualSize}
+        showInFolder={async () => await Promise.resolve(true)}
         chooseDestination={chooseDestination}
       />
     </QueryClientProvider>
@@ -81,7 +94,7 @@ describe("Approved Revision export", () => {
     expect(writePng).not.toHaveBeenCalled();
     button.focus();
     await user.keyboard("{Enter}");
-    await screen.findByText("PNG validated");
+    await screen.findByText("PNG validated at export");
     screen.getByText("64 × 64 px decoded");
     screen.getByText("2 × 2 RGBA blocks verified");
     expect(screen.getByText("Saved Palette Lock verified")).toBeTruthy();
@@ -90,8 +103,8 @@ describe("Approved Revision export", () => {
     expect(screen.getByText("Actual Size 32 × 32 px")).toBeTruthy();
     expect(screen.getByText("Revision Target Size: Unknown")).toBeTruthy();
     openWrittenPng.mockResolvedValueOnce({
-      width: 32,
-      height: 32,
+      width: 64,
+      height: 64,
       preview: "data:image/png;base64,ZmFrZQ==",
       matchesWrittenPng: true,
     });
@@ -115,6 +128,51 @@ describe("Approved Revision export", () => {
     expect(alert.textContent).toContain(
       "The PNG did not match the approved Revision."
     );
-    expect(screen.queryByText("PNG validated")).toBeNull();
+    expect(screen.queryByText("PNG validated at export")).toBeNull();
+  });
+
+  it("loads a previous Revision receipt and preserves it when replacement is cancelled", async () => {
+    const selectedRevisionId = "4430e1c9-6d75-4e3c-92a9-6a7bbc85abfc";
+    const { user, chooseDestination, writePng, openWrittenPng } = setup(
+      [
+        {
+          receipt: fixture.result,
+          replacedByExportId: fixture.replacedByExportId,
+        },
+      ],
+      selectedRevisionId
+    );
+    await screen.findByText(
+      `Source Revision ${fixture.input.revisionId.slice(0, 8)}`
+    );
+    expect(
+      screen.getByText(
+        `Selected Revision ${selectedRevisionId.slice(0, 8)} · 64 × 64 px`
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        `Replaced by Export ${fixture.replacedByExportId.slice(0, 8)} at this path.`
+      )
+    ).toBeTruthy();
+    chooseDestination.mockResolvedValueOnce(null);
+    const replace = screen.getByRole("button", {
+      name: "Re-export to this path",
+    });
+    replace.focus();
+    await user.keyboard("{Enter}");
+    expect(chooseDestination).toHaveBeenCalledWith({
+      ...fixture.input,
+      revisionId: selectedRevisionId,
+      previousExportId: fixture.result.exportId,
+    });
+    expect(writePng).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Open written PNG" }));
+    await screen.findByText("The file has changed since export.");
+    expect(openWrittenPng).toHaveBeenCalledWith(
+      fixture.receiptInput,
+      expect.anything()
+    );
+    screen.getByText("Actual Size 32 × 32 px");
   });
 });

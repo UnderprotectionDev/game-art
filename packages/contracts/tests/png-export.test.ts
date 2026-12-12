@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  exportHistoryResultSchema,
+  exportReceiptInputSchema,
+  listExportsInputSchema,
+  writePngContract,
   writtenPngInputSchema,
   writePngInputSchema,
   writePngResultSchema,
@@ -29,6 +33,42 @@ describe("PNG export contract", () => {
       expect(writePngResultSchema.parse({ Err: error })).toStrictEqual({
         Err: error,
       });
+    }
+  });
+
+  it("loads historical receipts and opens only the saved export identity", () => {
+    expect(listExportsInputSchema.parse(fixture.historyInput)).toStrictEqual(
+      fixture.historyInput
+    );
+    expect(exportReceiptInputSchema.parse(fixture.receiptInput)).toStrictEqual(
+      fixture.receiptInput
+    );
+    expect(
+      exportReceiptInputSchema.safeParse({
+        ...fixture.receiptInput,
+        path: fixture.result.path,
+      }).success
+    ).toBeFalsy();
+    expect(
+      exportReceiptInputSchema.safeParse({
+        ...fixture.input,
+        selectionId: fixture.selectionId,
+      }).success
+    ).toBeFalsy();
+    const history = [
+      {
+        receipt: fixture.result,
+        replacedByExportId: fixture.replacedByExportId,
+      },
+    ];
+    expect(exportHistoryResultSchema.parse({ Ok: history })).toStrictEqual({
+      Ok: history,
+    });
+    for (const code of fixture.historyErrors) {
+      expect(exportHistoryResultSchema.parse({ Err: code })).toStrictEqual({
+        Err: code,
+      });
+      expect(writePngContract.list["~orpc"].errorMap).toHaveProperty(code);
     }
   });
 });

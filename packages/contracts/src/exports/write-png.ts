@@ -18,7 +18,21 @@ export const writtenPngInputSchema = writePngInputSchema.extend({
   selectionId: z.uuid(),
 });
 
-const writtenPngSchema = z.strictObject({
+export const exportReceiptInputSchema = projectAssetsInputSchema.extend({
+  exportId: z.uuid(),
+});
+
+export const listExportsInputSchema = projectAssetsInputSchema.extend({
+  assetId: z.uuid(),
+});
+
+export const exportDestinationInputSchema = writePngInputSchema.extend({
+  previousExportId: z.uuid().optional(),
+});
+
+export const writtenPngSchema = z.strictObject({
+  exportId: z.uuid(),
+  exportedAt: z.iso.datetime(),
   revision: approvedRevisionSchema,
   sourceSize: exportDimensionsSchema,
   targetSize: exportDimensionsSchema.nullable(),
@@ -33,6 +47,13 @@ const writtenPngSchema = z.strictObject({
   }),
   path: z.string().min(1),
 });
+
+const exportHistorySchema = z.array(
+  z.strictObject({
+    receipt: writtenPngSchema,
+    replacedByExportId: z.uuid().nullable(),
+  })
+);
 
 const reopenedPngSchema = inspectedPngSchema.extend({
   matchesWrittenPng: z.boolean(),
@@ -53,6 +74,14 @@ export const pngExportErrors = {
   WRITE_FAILED: {
     message: "Could not write the PNG. Check the destination and try again.",
   },
+  RECEIPT_UNAVAILABLE: {
+    message:
+      "Could not save the export receipt. Check Project write access and try again.",
+  },
+  RECEIPT_UNCERTAIN: {
+    message:
+      "The PNG may have been written. Check the destination and export receipts before trying again.",
+  },
   VALIDATION_FAILED: {
     message:
       "The PNG did not match the approved Revision. Choose a destination to retry.",
@@ -66,11 +95,41 @@ export const pngExportErrorSchema = z.enum([
   "REVISION_UNAVAILABLE",
   "WRITE_FAILED",
   "VALIDATION_FAILED",
+  "RECEIPT_UNAVAILABLE",
+  "RECEIPT_UNCERTAIN",
 ]);
 export const writePngResultSchema = z.union([
   z.strictObject({ Ok: writtenPngSchema }),
   z.strictObject({ Err: pngExportErrorSchema }),
 ]);
+export const exportHistoryErrors = {
+  PROJECT_REQUIRED: {
+    message: "Open the project before viewing export receipts.",
+  },
+  HISTORY_UNAVAILABLE: {
+    message: "Could not read this Project's PNG export receipts.",
+  },
+};
+const exportHistoryErrorSchema = z.enum([
+  "PROJECT_REQUIRED",
+  "HISTORY_UNAVAILABLE",
+]);
+export const exportHistoryResultSchema = z.union([
+  z.strictObject({ Ok: exportHistorySchema }),
+  z.strictObject({ Err: exportHistoryErrorSchema }),
+]);
+export const exportReceiptResultSchema = z.union([
+  z.strictObject({ Ok: writtenPngSchema.nullable() }),
+  z.strictObject({ Err: exportHistoryErrorSchema }),
+]);
+
+export type ExportDestinationInput = z.infer<
+  typeof exportDestinationInputSchema
+>;
+export type ExportReceiptInput = z.infer<typeof exportReceiptInputSchema>;
+export type ListExportsInput = z.infer<typeof listExportsInputSchema>;
+export type ExportHistoryResult = z.infer<typeof exportHistoryResultSchema>;
+export type ExportHistoryEntry = z.infer<typeof exportHistorySchema>[number];
 export type WritePngInput = z.infer<typeof writePngInputSchema>;
 export type WrittenPngInput = z.infer<typeof writtenPngInputSchema>;
 export type WrittenPng = z.infer<typeof writtenPngSchema>;
@@ -84,8 +143,12 @@ export const writePngContract = {
     .errors(pngExportErrors)
     .input(writtenPngInputSchema)
     .output(writtenPngSchema),
+  list: oc
+    .errors(exportHistoryErrors)
+    .input(listExportsInputSchema)
+    .output(exportHistorySchema),
   openWrittenPng: oc
     .errors(exportInspectionErrors)
-    .input(writtenPngInputSchema)
+    .input(exportReceiptInputSchema)
     .output(reopenedPngSchema),
 };

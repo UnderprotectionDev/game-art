@@ -45,6 +45,8 @@ import {
   importMetadataResultSchema,
   exportDimensionsResultSchema,
   writePngResultSchema,
+  exportHistoryResultSchema,
+  exportReceiptResultSchema,
   importedCandidatesResultSchema,
   jobListResultSchema,
   usageLimitResultSchema,
@@ -78,6 +80,8 @@ import type {
   SaveAssetTagsInput,
   ImportedSourceInput,
   InspectPngResult,
+  ExportReceiptInput,
+  ListExportsInput,
   ReopenWrittenPngResult,
   WritePngInput,
   ImportInspectionResult,
@@ -128,6 +132,23 @@ const cleanupPreview = (result: unknown) => {
   });
 };
 
+function decodeInspectedPng(output: unknown): ReopenWrittenPngResult {
+  if (typeof output !== "object" || output === null || !("result" in output)) {
+    throw new TypeError("Invalid export inspection result");
+  }
+  const result = exportDimensionsResultSchema.parse(decode(output.result));
+  if ("Err" in result) {
+    return result;
+  }
+  const preview = pngDataUrl("png" in output ? output.png : null);
+  if (preview === null) {
+    throw new TypeError("Missing inspected PNG");
+  }
+  const matchesWrittenPng =
+    "matchesWrittenPng" in output && output.matchesWrittenPng === true;
+  return { Ok: { ...result.Ok, preview, matchesWrittenPng } };
+}
+
 export const loadCore = (directory: string, appData: string) => {
   let abi = "";
   if (process.platform === "win32") {
@@ -173,6 +194,9 @@ export const loadCore = (directory: string, appData: string) => {
       "approveCandidate",
       "inspectExportPng",
       "writeExportPng",
+      "openWrittenPng",
+      "listExports",
+      "getExportReceipt",
       "applyPaletteLock",
       "previewCleanup",
       "undoCleanup",
@@ -251,6 +275,9 @@ export const loadCore = (directory: string, appData: string) => {
     approveCandidate,
     inspectExportPng,
     writeExportPng,
+    openWrittenPng,
+    listExports,
+    getExportReceipt,
     applyPaletteLock,
     previewCleanup,
     undoCleanup,
@@ -304,31 +331,6 @@ export const loadCore = (directory: string, appData: string) => {
       throw new TypeError("Invalid core version");
     }
     return result;
-  };
-  const inspectPng = async (
-    input: ProjectAssetsInput,
-    file: string,
-    sha256?: string
-  ): Promise<ReopenWrittenPngResult> => {
-    const output = await inspectExportPng(JSON.stringify(input), file, sha256);
-    if (
-      typeof output !== "object" ||
-      output === null ||
-      !("result" in output)
-    ) {
-      throw new TypeError("Invalid export inspection result");
-    }
-    const result = exportDimensionsResultSchema.parse(decode(output.result));
-    if ("Err" in result) {
-      return result;
-    }
-    const preview = pngDataUrl("png" in output ? output.png : null);
-    if (preview === null) {
-      throw new TypeError("Missing inspected PNG");
-    }
-    const matchesWrittenPng =
-      "matchesWrittenPng" in output && output.matchesWrittenPng === true;
-    return { Ok: { ...result.Ok, preview, matchesWrittenPng } };
   };
   return {
     async listGallery(input: GalleryListInput) {
@@ -570,19 +572,28 @@ export const loadCore = (directory: string, appData: string) => {
       input: ProjectAssetsInput,
       file: string
     ): Promise<InspectPngResult> {
-      const result = await inspectPng(input, file);
+      const result = decodeInspectedPng(
+        await inspectExportPng(JSON.stringify(input), file)
+      );
       if ("Err" in result) {
         return result;
       }
       const { width, height, preview } = result.Ok;
       return { Ok: { width, height, preview } };
     },
-    async openWrittenPng(
-      input: ProjectAssetsInput,
-      file: string,
-      sha256: string
-    ) {
-      return await inspectPng(input, file, sha256);
+    async openWrittenPng(input: ExportReceiptInput) {
+      return decodeInspectedPng(await openWrittenPng(JSON.stringify(input)));
+    },
+    async listExports(input: ListExportsInput) {
+      return exportHistoryResultSchema.parse(
+        decode(await listExports(JSON.stringify(input)))
+      );
+    },
+    async getExportReceipt(input: ExportReceiptInput) {
+      const result = exportReceiptResultSchema.parse(
+        decode(await getExportReceipt(JSON.stringify(input)))
+      );
+      return "Ok" in result ? result.Ok : null;
     },
     async writeExportPng(
       input: WritePngInput,

@@ -103,6 +103,12 @@ pub fn inspect_png(
     prepare_png_inspection(projects, input)?.run(path)
 }
 
+mod history;
+pub use history::{
+    ExportHistory, ExportHistoryEntry, ExportHistoryError, ExportReceiptInput, ListExportsInput,
+    list_exports, open_written_png, prepare_export_history,
+};
+
 mod write_png;
 pub use write_png::{
     ExportAlpha, ExportValidation, PngExport, PngExportError, WritePngInput, WrittenPng,

@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { writePngInputSchema } from "@gameartcraft/contracts";
+import {
+  exportReceiptInputSchema,
+  writePngInputSchema,
+} from "@gameartcraft/contracts";
 import type {
-  ReopenWrittenPngResult,
+  ExportReceiptInput,
+  WrittenPng,
   WritePngInput,
   WritePngResult,
   WrittenPngInput,
@@ -19,12 +23,6 @@ interface Reservation {
   destination?: SelectedDestination;
 }
 
-interface WrittenFile {
-  input: WrittenPngInput;
-  path: string;
-  sha256: string;
-}
-
 function matchesSelection(expected: WrittenPngInput, actual: WrittenPngInput) {
   return (
     expected.selectionId === actual.selectionId &&
@@ -34,10 +32,10 @@ function matchesSelection(expected: WrittenPngInput, actual: WrittenPngInput) {
 }
 
 export function createExportSelection(
-  hasOpenProject: (projectId: string) => Promise<boolean>
+  hasOpenProject: (projectId: string) => Promise<boolean>,
+  getReceipt: (input: ExportReceiptInput) => Promise<WrittenPng | null>
 ) {
   let reservation: Reservation | undefined;
-  const written = new Map<string, WrittenFile>();
   let session = 0;
   const reserve = async (input: WritePngInput) => {
     const selectingSession = session;
@@ -53,13 +51,12 @@ export function createExportSelection(
   return {
     clear() {
       reservation = undefined;
-      written.clear();
       session += 1;
     },
     // This bridge accepts messages only from Main's private parent port.
     receive(
       message: unknown
-    ): Promise<string | null> | boolean | null | undefined {
+    ): Promise<string | WrittenPng | null> | boolean | null | undefined {
       if (
         typeof message !== "object" ||
         message === null ||
@@ -75,6 +72,12 @@ export function createExportSelection(
           return null;
         }
         return reserve(input.data);
+      }
+      if (message.type === "export:receipt") {
+        const input = exportReceiptInputSchema.safeParse(
+          "input" in message ? message.input : null
+        );
+        return input.success ? getReceipt(input.data) : null;
       }
       if (message.type !== "export:destination") {
         return undefined;
@@ -114,27 +117,8 @@ export function createExportSelection(
         return { Err: "DESTINATION_REQUIRED" };
       }
       reservation = undefined;
-      const writingSession = session;
       const { file, confirmedVersion } = current.destination;
-      const result = await run(current.input, file, confirmedVersion);
-      if ("Ok" in result && writingSession === session) {
-        written.set(input.revisionId, {
-          input,
-          path: result.Ok.path,
-          sha256: result.Ok.revision.sha256,
-        });
-      }
-      return result;
-    },
-    async reopen(
-      input: WrittenPngInput,
-      run: (file: string, sha256: string) => Promise<ReopenWrittenPngResult>
-    ): Promise<ReopenWrittenPngResult> {
-      const file = written.get(input.revisionId);
-      if (file === undefined || !matchesSelection(file.input, input)) {
-        return { Err: "FILE_REQUIRED" };
-      }
-      return await run(file.path, file.sha256);
+      return await run(current.input, file, confirmedVersion);
     },
   };
 }

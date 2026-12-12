@@ -1,8 +1,12 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import { workerShutdownResultSchema } from "@gameartcraft/contracts";
+import {
+  workerShutdownResultSchema,
+  writtenPngSchema,
+} from "@gameartcraft/contracts";
 import type {
+  ExportReceiptInput,
   WorkerShutdownResult,
   WritePngInput,
 } from "@gameartcraft/contracts";
@@ -104,6 +108,12 @@ export const createCoreWorker = () => {
     async reserveExport(input: WritePngInput): Promise<string | null> {
       const result = await ask({ type: "export:reserve", input });
       return typeof result === "string" ? result : null;
+    },
+    async getExportReceipt(input: ExportReceiptInput) {
+      const result = writtenPngSchema.safeParse(
+        await ask({ type: "export:receipt", input })
+      );
+      return result.success ? result.data : null;
     },
     async selectExportDestination(
       id: string,

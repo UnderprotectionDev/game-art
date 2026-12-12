@@ -56,6 +56,7 @@ import {
   chooseExportPng,
   chooseExportDestination,
   showProjectFolder,
+  showExportInFolder,
 } from "./ipc/system";
 
 import "@ui-sdk/core/layer.css";
@@ -179,7 +180,10 @@ function OpenWorkspace({
                     projectId: openProject.id,
                     revisionId: entry.approvedRevision.revisionId,
                   }}
+                  assetId={entry.approvedRevision.assetId}
+                  size={entry.revisionResult}
                   chooseDestination={chooseExportDestination}
+                  showInFolder={showExportInFolder}
                 />
               }
               approvedCandidateIds={approvedCandidateIds}

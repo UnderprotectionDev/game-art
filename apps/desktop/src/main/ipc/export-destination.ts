@@ -1,11 +1,17 @@
 import { lstat } from "node:fs/promises";
 import { basename } from "node:path";
 
-import type { WritePngInput } from "@gameartcraft/contracts";
+import type {
+  ExportDestinationInput,
+  ExportReceiptInput,
+  WritePngInput,
+  WrittenPng,
+} from "@gameartcraft/contracts";
 import { dialog } from "electron";
 import type { BrowserWindow } from "electron";
 
 interface ExportDestinationBridge {
+  getExportReceipt: (input: ExportReceiptInput) => Promise<WrittenPng | null>;
   reserveExport: (input: WritePngInput) => Promise<string | null>;
   selectExportDestination: (
     id: string,
@@ -44,7 +50,10 @@ export function createExportDestinationChooser(
   bridge: ExportDestinationBridge
 ) {
   let choosing = false;
-  return async (input: WritePngInput): Promise<string | null> => {
+  return async ({
+    previousExportId,
+    ...input
+  }: ExportDestinationInput): Promise<string | null> => {
     if (choosing) {
       return null;
     }
@@ -54,24 +63,51 @@ export function createExportDestinationChooser(
       if (id === null) {
         throw new Error("Core export destination unavailable");
       }
-      const result = await dialog.showSaveDialog(window, {
-        title: "Export PNG",
-        defaultPath: `revision-${input.revisionId.slice(0, 8)}.png`,
-        filters: [{ name: "PNG images", extensions: ["png"] }],
-        properties: ["createDirectory"],
-      });
-      const file = result.filePath;
-      if (result.canceled || file === undefined) {
-        return null;
+      const previous =
+        previousExportId === undefined
+          ? null
+          : await bridge.getExportReceipt({
+              projectId: input.projectId,
+              exportId: previousExportId,
+            });
+      if (previousExportId !== undefined && previous === null) {
+        throw new Error("Previous export receipt unavailable");
+      }
+      let file: string;
+      if (previous === null) {
+        const result = await dialog.showSaveDialog(window, {
+          title: "Export PNG",
+          defaultPath: `revision-${input.revisionId.slice(0, 8)}.png`,
+          filters: [{ name: "PNG images", extensions: ["png"] }],
+          properties: ["createDirectory"],
+        });
+        if (result.canceled || result.filePath === undefined) {
+          return null;
+        }
+        file = result.filePath;
+      } else {
+        file = previous.path;
       }
       const confirmedVersion = await fileVersion(file);
-      if (confirmedVersion !== null) {
+      if (confirmedVersion !== null || previous !== null) {
+        const action = confirmedVersion === null ? "Write PNG" : "Replace PNG";
+        const lines = [
+          `Write Revision ${input.revisionId.slice(0, 8)} to ${file}.`,
+        ];
+        if (previous !== null) {
+          lines.unshift(
+            `Export ${previous.exportId.slice(0, 8)} recorded Revision ${previous.revision.revisionId.slice(0, 8)} at ${previous.actualSize.width} × ${previous.actualSize.height} px.`
+          );
+        }
         const confirmation = await dialog.showMessageBox(window, {
           type: "warning",
-          title: "Replace PNG",
-          message: `Replace “${basename(file)}”?`,
-          detail: "Exporting this Revision will replace the existing file.",
-          buttons: ["Cancel", "Replace PNG"],
+          title: action,
+          message:
+            confirmedVersion === null
+              ? `Write “${basename(file)}” to the previous path?`
+              : `Replace “${basename(file)}”?`,
+          detail: lines.join("\n"),
+          buttons: ["Cancel", action],
           defaultId: 0,
           cancelId: 0,
           noLink: true,

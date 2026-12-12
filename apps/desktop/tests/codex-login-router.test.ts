@@ -121,6 +121,7 @@ function routerWith(
     {
       inspectPng: vi.fn<Parameters<typeof createRouter>[9]["inspectPng"]>(),
       writePng: vi.fn<Parameters<typeof createRouter>[9]["writePng"]>(),
+      list: vi.fn<Parameters<typeof createRouter>[9]["list"]>(),
       openWrittenPng:
         vi.fn<Parameters<typeof createRouter>[9]["openWrittenPng"]>(),
     },

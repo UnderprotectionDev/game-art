@@ -38,6 +38,10 @@ pub enum PngExportError {
     RevisionUnavailable,
     #[error("Could not write the PNG")]
     WriteFailed,
+    #[error("Could not save the PNG export receipt")]
+    ReceiptUnavailable,
+    #[error("The PNG may have been written, but the receipt could not be confirmed")]
+    ReceiptUncertain,
     #[error("The written PNG did not decode to the approved Revision")]
     ValidationFailed,
 }
@@ -61,6 +65,9 @@ pub struct ExportValidation {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WrittenPng {
+    pub export_id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    pub exported_at: time::OffsetDateTime,
     pub revision: RevisionReference,
     pub source_size: ExportDimensions,
     pub target_size: Option<ExportDimensions>,
@@ -99,7 +106,7 @@ impl PngExport {
         let revision_id = self.revision_id;
         match &result {
             Ok(written) => {
-                tracing::info!(%project_id, %revision_id, width = written.actual_size.width, height = written.actual_size.height, "PNG export published")
+                tracing::info!(%project_id, %revision_id, export_id = %written.export_id, width = written.actual_size.width, height = written.actual_size.height, "PNG export published")
             }
             Err(error) => tracing::warn!(%project_id, %revision_id, ?error, "PNG export failed"),
         }
@@ -140,22 +147,57 @@ impl PngExport {
         let parent = destination
             .parent()
             .ok_or(PngExportError::InvalidDestination)?;
-        let staged_path = parent.join(format!(".gac-export-{}.tmp", Uuid::new_v4()));
+        let export_id = Uuid::new_v4();
+        let staged_path = parent.join(format!(".gac-export-{export_id}.tmp"));
         let mut file = File::create_new(&staged_path).map_err(|_| PngExportError::WriteFailed)?;
         let staging = StagedPng(staged_path);
         file.write_all(&content.bytes)
             .and_then(|_| file.sync_all())
             .map_err(|_| PngExportError::WriteFailed)?;
+        let metadata = file.metadata().map_err(|_| PngExportError::WriteFailed)?;
         drop(file);
 
         let bytes = project_files::read_bounded(&staging.0, project_files::MAX_PNG_BYTES)
             .map_err(|_| PngExportError::ValidationFailed)?;
         let (actual_size, validation) = validate_png(&bytes, &content, token)?;
+        let _gate = self
+            .project
+            .export_receipts
+            .lock()
+            .map_err(|_| PngExportError::ReceiptUnavailable)?;
         ensure_open(token)?;
-        self.project
+        let records = super::history::recover_receipts(&self.project)
+            .map_err(|_| PngExportError::ReceiptUnavailable)?;
+        let sequence = records
+            .list()
+            .map_err(|_| PngExportError::ReceiptUnavailable)?
+            .first()
+            .map_or(0, |record| record.sequence)
+            .checked_add(1)
+            .ok_or(PngExportError::ReceiptUnavailable)?;
+        let receipt = WrittenPng {
+            export_id,
+            exported_at: time::OffsetDateTime::now_utc(),
+            revision: content.revision,
+            source_size: content.source_size,
+            target_size: content.target_size,
+            actual_size,
+            validation,
+            path: destination.to_path_buf(),
+        };
+        records
+            .stage(
+                &receipt,
+                sequence,
+                project_files::PublicationIdentity::of(&metadata),
+            )
+            .map_err(|_| PngExportError::ReceiptUnavailable)?;
+        let publication = self
+            .project
             .commit_publication(|| {
                 Ok(publish_destination(
                     &staging.0,
+                    &metadata,
                     destination,
                     &self.project.project.folder,
                     confirmed_version,
@@ -167,20 +209,21 @@ impl PngExport {
                 } else {
                     PngExportError::WriteFailed
                 }
-            })??;
-        drop(staging);
-        #[cfg(unix)]
-        if let Err(error) = File::open(parent).and_then(|dir| dir.sync_all()) {
-            tracing::warn!(revision_id = %self.revision_id, kind = ?error.kind(), "PNG export directory sync failed after publication");
+            })
+            .and_then(std::convert::identity);
+        if let Err(error) = publication {
+            // The destination operation failed. Leave the intent recoverable
+            // if cleaning up the Project file itself fails.
+            if let Err(cleanup) = records.clear_pending() {
+                tracing::warn!(%export_id, kind = ?cleanup.kind(), "PNG export receipt cleanup failed");
+            }
+            return Err(error);
         }
-        Ok(WrittenPng {
-            revision: content.revision,
-            source_size: content.source_size,
-            target_size: content.target_size,
-            actual_size,
-            validation,
-            path: destination.to_path_buf(),
-        })
+        drop(staging);
+        project_files::sync_directory(parent)
+            .and_then(|_| records.commit(export_id))
+            .map_err(|_| PngExportError::ReceiptUncertain)?;
+        Ok(receipt)
     }
 }
 
@@ -199,7 +242,7 @@ fn ensure_open(token: &CancellationToken) -> Result<(), PngExportError> {
     Ok(())
 }
 
-fn external_destination(path: &Path, project: &Path) -> Result<PathBuf, PngExportError> {
+pub(super) fn external_destination(path: &Path, project: &Path) -> Result<PathBuf, PngExportError> {
     if !path.is_absolute()
         || !path
             .extension()
@@ -221,12 +264,17 @@ fn external_destination(path: &Path, project: &Path) -> Result<PathBuf, PngExpor
 
 fn publish_destination(
     staged: &Path,
+    staged_metadata: &Metadata,
     destination: &Path,
     project: &Path,
     confirmed_version: Option<&str>,
 ) -> Result<(), PngExportError> {
     if external_destination(destination, project)? != destination {
         return Err(PngExportError::InvalidDestination);
+    }
+    let current = fs::symlink_metadata(staged).map_err(|_| PngExportError::WriteFailed)?;
+    if !current.is_file() || file_version(&current) != file_version(staged_metadata) {
+        return Err(PngExportError::ValidationFailed);
     }
     check_destination(destination, confirmed_version)?;
     if confirmed_version.is_some() {

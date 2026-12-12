@@ -123,10 +123,13 @@ function createPngSelection() {
 }
 const importSelection = createPngSelection();
 const exportSelection = createPngSelection();
-const exportDestination = createExportSelection(async (projectId) => {
-  const result = await core.currentProject();
-  return !shuttingDown && "Ok" in result && result.Ok?.id === projectId;
-});
+const exportDestination = createExportSelection(
+  async (projectId) => {
+    const result = await core.currentProject();
+    return !shuttingDown && "Ok" in result && result.Ok?.id === projectId;
+  },
+  async (input) => (shuttingDown ? null : await core.getExportReceipt(input))
+);
 const handler = new RPCHandler(
   createRouter(
     appVersion,
@@ -346,19 +349,15 @@ const handler = new RPCHandler(
             await core.writeExportPng(revision, file, version)
         );
       },
+      async list(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.listExports(input);
+      },
       async openWrittenPng(input) {
-        if (shuttingDown) {
-          return { Err: "PROJECT_REQUIRED" };
-        }
-        return await exportDestination.reopen(
-          input,
-          async (file, sha256) =>
-            await core.openWrittenPng(
-              { projectId: input.projectId },
-              file,
-              sha256
-            )
-        );
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.openWrittenPng(input);
       },
     },
     {

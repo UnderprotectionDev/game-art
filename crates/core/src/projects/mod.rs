@@ -112,6 +112,7 @@ pub(crate) struct OwnedProject {
     // A token check alone cannot order cancellation against the publishing rename.
     publication: std::sync::Mutex<()>,
     pub(crate) approval: std::sync::Mutex<()>,
+    pub(crate) export_receipts: std::sync::Mutex<()>,
     pub(crate) known_approvals: crate::assets::KnownApprovals,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
 }
@@ -307,6 +308,7 @@ impl Projects {
             cancellation: CancellationToken::new(),
             publication: std::sync::Mutex::new(()),
             approval: std::sync::Mutex::new(()),
+            export_receipts: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
         }));
@@ -340,6 +342,7 @@ impl Projects {
             cancellation: CancellationToken::new(),
             publication: std::sync::Mutex::new(()),
             approval: std::sync::Mutex::new(()),
+            export_receipts: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
         }));

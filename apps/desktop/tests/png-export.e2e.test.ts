@@ -106,8 +106,8 @@ async function readExport(article: Locator, size: number) {
   return result.rgba;
 }
 
-test("offline delivery validates approved transparent 32 and 64 PNGs and opens them at 1:1", async () => {
-  test.setTimeout(60_000);
+test("offline delivery validates PNGs and keeps each export bound to its source Revision", async () => {
+  test.setTimeout(90_000);
 
   const root = mkdtempSync(resolve(tmpdir(), "gac-png-export-"));
   try {
@@ -207,7 +207,7 @@ test("offline delivery validates approved transparent 32 and 64 PNGs and opens t
       await activate(exportPng);
       await expect(exportPng).toBeEnabled();
       expect(readFileSync(output32, "utf-8")).toBe("existing delivery");
-      await expect(article.getByText("PNG validated")).toHaveCount(0);
+      await expect(article.getByText("PNG validated at export")).toHaveCount(0);
       await chooseOutput(app, output32, 1);
       await activate(exportPng);
       await expect(article.getByText("32 × 32 px decoded")).toBeVisible();
@@ -245,6 +245,120 @@ test("offline delivery validates approved transparent 32 and 64 PNGs and opens t
       expect(sixtyFour).toEqual(repeated);
       expect(readFileSync(output32)).toEqual(previous);
       expect(readFileSync(source)).toEqual(readFileSync(sword));
+      await activate(page.getByRole("button", { name: asset32, exact: true }));
+      const firstExport = article.getByRole("region", { name: /^Export /u });
+      const firstLabel = await firstExport.getAttribute("aria-label");
+      const firstSource = await firstExport
+        .getByText(/^Source Revision /u)
+        .textContent();
+      if (firstLabel === null || firstSource === null) {
+        throw new Error("Missing first export receipt identity");
+      }
+      await activate(article.getByRole("button", { name: "Edit locally" }));
+      const editor = article.getByRole("region", {
+        name: "Pixel grid",
+        exact: true,
+      });
+      await editor.getByLabel("Target width").fill("64");
+      await editor.getByLabel("Target height").fill("64");
+      await activate(
+        editor.getByRole("button", { name: "Apply grid correction" })
+      );
+      const corrected = editor
+        .locator("figure")
+        .filter({ hasText: "Target Size 64 × 64 px" });
+      await activate(
+        corrected.getByRole("button", { name: "Review approval" })
+      );
+      const correction = page.getByRole("dialog", {
+        name: "Approve new Revision",
+      });
+      await activate(
+        correction.getByRole("button", { name: "Approve new Revision" })
+      );
+      await expect(
+        article.getByText("Previous Revision", { exact: true })
+      ).toBeVisible();
+      expect(readFileSync(output32)).toEqual(previous);
+      await activate(
+        article.getByRole("button", { name: "View active Revision" })
+      );
+      await expect(
+        article.getByText(/^Selected Revision .* · 64 × 64 px$/u)
+      ).toBeVisible();
+      await expect(
+        article.getByText(firstSource, { exact: true })
+      ).toBeVisible();
+      await expect(article.getByText("32 × 32 px decoded")).toBeVisible();
+
+      const reExport = article.getByRole("button", {
+        name: "Re-export to this path",
+      });
+      await chooseOutput(app, output32, 0);
+      await activate(reExport);
+      await expect(reExport).toBeEnabled();
+      expect(readFileSync(output32)).toEqual(previous);
+      await expect(article.getByText(/^Earlier exports/u)).toHaveCount(0);
+
+      await chooseOutput(app, output32, 1);
+      await activate(reExport);
+      await expect(article.getByText("64 × 64 px decoded")).toBeVisible();
+      const replacement = readFileSync(output32);
+      expect(replacement).not.toEqual(previous);
+      const latest = article.getByRole("region", { name: /^Export /u });
+      const latestLabel = await latest.getAttribute("aria-label");
+      if (latestLabel === null || latestLabel === firstLabel) {
+        throw new Error("Missing replacement export identity");
+      }
+      await readExport(article, 64);
+
+      await activate(page.getByRole("button", { name: "Project switcher" }));
+      await activate(page.getByRole("menuitem", { name: "Close Project" }));
+      await expect(
+        page.getByRole("heading", { name: "Game Art Craft" })
+      ).toBeVisible();
+      await pickInput(app, folder);
+      await activate(page.getByRole("button", { name: "Open Project" }));
+      await page.getByRole("button", { name: /^All assets/u }).click();
+      await activate(page.getByRole("button", { name: asset32, exact: true }));
+      await expect(
+        article.getByRole("region", { name: latestLabel })
+      ).toBeVisible();
+      await article.getByText("Earlier exports (1)", { exact: true }).click();
+      const historical = article.getByRole("region", {
+        name: firstLabel,
+        exact: true,
+      });
+      await expect(
+        historical.getByText(firstSource, { exact: true })
+      ).toBeVisible();
+      await expect(
+        historical.getByText(`Replaced by ${latestLabel} at this path.`)
+      ).toBeVisible();
+      await expect(historical.getByText("32 × 32 px decoded")).toBeVisible();
+      await activate(
+        historical.getByRole("button", { name: "Open written PNG" })
+      );
+      await expect(
+        historical.getByText("The file has changed since export.")
+      ).toBeVisible();
+      await expect(
+        historical.getByText("Actual Size 64 × 64 px")
+      ).toBeVisible();
+      await expect(
+        historical.getByText("Revision Target Size: Unknown")
+      ).toBeVisible();
+      expect(readFileSync(output32)).toEqual(replacement);
+
+      if (process.env.GAC_BACKGROUND_TEST === "1") {
+        expect(
+          await app.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows().some(
+              (window) => window.isVisible() || window.isFocused()
+            )
+          )
+        ).toBe(false);
+      }
       const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
       expect(axe.violations).toEqual([]);
     } finally {

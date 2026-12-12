@@ -6,6 +6,8 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 
+import { offlineCodexEnvironment } from "./offline-codex-environment";
+
 async function activate(button: Locator) {
   await expect(button).toBeEnabled();
   await button.focus();
@@ -28,13 +30,7 @@ test("reopens current delivery PNG at actual size without creating an imported C
     "../../../crates/core/tests/fixtures/export-inspection"
   );
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
+  const env = offlineCodexEnvironment(test.info().outputPath("codex"));
   const desktopApp = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
       ? {

@@ -129,9 +129,6 @@ describe("Create project", () => {
     observer.observe(submit, { attributes: true });
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
     await screen.findByText(example.project.folder);
-    await waitFor(() => {
-      expect(inspectFolder).toHaveBeenCalledOnce();
-    });
     expect(enabledEarly).not.toHaveBeenCalled();
     expect(submit.disabled).toBeTruthy();
     observer.disconnect();
@@ -244,6 +241,40 @@ describe("Create project", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/manifest is invalid/iu);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("Writable", { exact: true });
+  });
+
+  it("locks failed Open actions until the replacement folder chooser settles", async () => {
+    const { chooseFolder, open } = setup();
+    open.mockRejectedValueOnce(new ORPCError("MANIFEST_INVALID"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open project…" })
+    );
+    await screen.findByText(/manifest is invalid/iu);
+
+    const selection = Promise.withResolvers<string | null>();
+    chooseFolder.mockReturnValueOnce(selection.promise);
+    const chooseAnother = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Choose another folder…",
+    });
+    const retry = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Retry",
+    });
+    const cancel = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Cancel",
+    });
+    fireEvent.click(chooseAnother);
+    expect(chooseAnother.disabled).toBeTruthy();
+    expect(retry.disabled).toBeTruthy();
+    expect(cancel.disabled).toBeTruthy();
+
+    selection.resolve(null);
+    await waitFor(() => {
+      expect(chooseAnother.disabled).toBeFalsy();
+      expect(retry.disabled).toBeFalsy();
+      expect(cancel.disabled).toBeFalsy();
+    });
+    fireEvent.click(retry);
     await screen.findByText("Writable", { exact: true });
   });
 

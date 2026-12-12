@@ -129,7 +129,7 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
       .getByRole("group", { name: "After — remapped to palette" })
       .getByRole("button", { name: "1:1" })
       .press("Enter");
-    const previewPixels = [
+    const expectedPreviewPixels = [
       0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 127, 0, 0, 0, 0,
     ];
     // The canvas is visible before its asynchronous draw completes.
@@ -146,7 +146,7 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
             ];
           })
       )
-      .toEqual(previewPixels);
+      .toEqual(expectedPreviewPixels);
     expect(readdirSync(resolve(folder, "assets"))).toEqual([sourceId]);
     await page
       .getByRole("button", { name: "Apply remap", exact: true })
@@ -182,7 +182,7 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
       },
       [...result]
     );
-    expect(rgba).toEqual(previewPixels);
+    expect(rgba).toEqual(expectedPreviewPixels);
     expect(result).not.toEqual(original);
     expect(readFileSync(source)).toEqual(original);
     expect(readFileSync(fixture)).toEqual(original);

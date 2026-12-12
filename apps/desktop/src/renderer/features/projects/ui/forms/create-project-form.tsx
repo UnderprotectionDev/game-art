@@ -17,7 +17,7 @@ import {
   CheckIcon,
   PlusIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { z } from "zod";
 
 import type { ProjectsQueryUtils } from "../use-set-current-project";
@@ -37,13 +37,12 @@ export function useProjectLauncher(
   chooseFolder: () => Promise<string | null>
 ) {
   const activate = useSetCurrentProject(projects);
-  // Only the choice of surface is transient. Mutation status, folder inspection
-  // and the core's current Project are the actual lifecycle/ownership sources.
   const [creating, setCreating] = useState(false);
   // Mutation status reaches React on a later timer, after the chosen folder is
-  // already in the form. Lock the form synchronously for the whole choice so
-  // Create Project enables once, when the folder and inspection are settled.
+  // already in the form. Render the lock immediately and reject reentry before
+  // React has committed the disabled controls.
   const [choosing, setChoosing] = useState(false);
+  const choiceInProgress = useRef(false);
   const create = useMutation(
     projects.create.mutationOptions({
       networkMode: "always",
@@ -87,16 +86,25 @@ export function useProjectLauncher(
         // Do not claim a manifest or file count without an inspection result.
       }
       if (action === "open") {
-        open.mutate();
+        try {
+          await open.mutateAsync();
+        } catch {
+          // The open mutation publishes its own error on the folder card.
+        }
       }
     },
     // Option callbacks run when the mutation function settles, not on the
     // delayed observer notification.
     onSettled: () => {
+      choiceInProgress.current = false;
       setChoosing(false);
     },
   });
   const choose = (action: "select" | "open") => {
+    if (choiceInProgress.current) {
+      return;
+    }
+    choiceInProgress.current = true;
     setChoosing(true);
     chooser.mutate(action);
   };
@@ -249,7 +257,11 @@ function CreateProjectForm({ launcher }: { launcher: Launcher }) {
       )}
       {create.error instanceof ORPCError &&
         create.error.code === "PROJECT_EXISTS" && (
-          <Button variant="secondary" onClick={launcher.handleOpenExisting}>
+          <Button
+            variant="secondary"
+            onClick={launcher.handleOpenExisting}
+            disabled={pending}
+          >
             Open project…
           </Button>
         )}
@@ -297,7 +309,11 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
           <p>Close it safely in the other window, then retry here.</p>
         </div>
         <div className="project-form-actions">
-          <Button variant="secondary" onClick={launcher.handleReset}>
+          <Button
+            variant="secondary"
+            onClick={launcher.handleReset}
+            disabled={pending}
+          >
             Cancel
           </Button>
           <Button
@@ -357,14 +373,23 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
         {projectError(error, "Could not open the project. Try again.")}
       </p>
       <div className="project-form-actions">
-        <Button variant="secondary" onClick={launcher.handleReset}>
+        <Button
+          variant="secondary"
+          onClick={launcher.handleReset}
+          disabled={pending}
+        >
           Cancel
         </Button>
-        <Button variant="secondary" onClick={handleChangeFolder}>
+        <Button
+          variant="secondary"
+          onClick={handleChangeFolder}
+          disabled={pending}
+        >
           Choose another folder…
         </Button>
         {open.isError && (
           <Button
+            disabled={pending}
             onClick={() => {
               open.mutate();
             }}

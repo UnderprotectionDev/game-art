@@ -1,3 +1,5 @@
+import { writePngInputSchema } from "@gameartcraft/contracts";
+import type { WritePngInput } from "@gameartcraft/contracts";
 import { dialog, ipcMain, MessageChannelMain, shell } from "electron";
 import type { BrowserWindow, MessagePortMain } from "electron";
 
@@ -9,7 +11,8 @@ export function installConnection(
   selectProjectFolder: (folder: string) => Promise<boolean>,
   selectImportPng: (file: string) => Promise<boolean>,
   selectExportPng: (file: string) => Promise<boolean>,
-  currentFolder: () => Promise<string | null>
+  currentFolder: () => Promise<string | null>,
+  chooseExportDestination: (input: WritePngInput) => Promise<string | null>
 ) {
   const sendPort = () => {
     if (window.isDestroyed() || window.webContents.getURL() !== url) {
@@ -101,6 +104,13 @@ export function installConnection(
     "export:choose-png",
     choosePng("Open exported PNG", selectExportPng)
   );
+  ipcMain.handle("export:choose-destination", async (event, input: unknown) => {
+    if (!isTrustedSender(event)) {
+      return null;
+    }
+    const revision = writePngInputSchema.parse(input);
+    return await chooseExportDestination(revision);
+  });
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
     ipcMain.removeHandler("codex:choose-executable");
@@ -108,6 +118,7 @@ export function installConnection(
     ipcMain.removeHandler("project:show-folder");
     ipcMain.removeHandler("import:choose-png");
     ipcMain.removeHandler("export:choose-png");
+    ipcMain.removeHandler("export:choose-destination");
   });
   return sendPort;
 }

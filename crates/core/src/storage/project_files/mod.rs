@@ -26,11 +26,11 @@ pub(crate) use records::{
     recover, recover_candidate, reference_preview, resolve_reference, scale_result_preview,
     validate_effective_input, verified_candidate_decoder,
 };
+pub(crate) use records::{ExportRevision, export_revision, library_record, library_source_preview};
 pub(crate) use records::{
     cleanup_input, color_variant_input, color_variant_saved_png, list_cleanup_results,
     list_color_variants, publish_cleanup, publish_color_variant,
 };
-pub(crate) use records::{library_record, library_source_preview};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

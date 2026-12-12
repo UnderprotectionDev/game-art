@@ -44,6 +44,7 @@ import {
   importResultSchema,
   importMetadataResultSchema,
   exportDimensionsResultSchema,
+  writePngResultSchema,
   importedCandidatesResultSchema,
   jobListResultSchema,
   usageLimitResultSchema,
@@ -77,6 +78,8 @@ import type {
   SaveAssetTagsInput,
   ImportedSourceInput,
   InspectPngResult,
+  ReopenWrittenPngResult,
+  WritePngInput,
   ImportInspectionResult,
   CandidatePreviewInput,
   ReferencePreviewInput,
@@ -169,6 +172,7 @@ export const loadCore = (directory: string, appData: string) => {
       "inspectImportPng",
       "approveCandidate",
       "inspectExportPng",
+      "writeExportPng",
       "applyPaletteLock",
       "previewCleanup",
       "undoCleanup",
@@ -246,6 +250,7 @@ export const loadCore = (directory: string, appData: string) => {
     inspectImportPng,
     approveCandidate,
     inspectExportPng,
+    writeExportPng,
     applyPaletteLock,
     previewCleanup,
     undoCleanup,
@@ -299,6 +304,31 @@ export const loadCore = (directory: string, appData: string) => {
       throw new TypeError("Invalid core version");
     }
     return result;
+  };
+  const inspectPng = async (
+    input: ProjectAssetsInput,
+    file: string,
+    sha256?: string
+  ): Promise<ReopenWrittenPngResult> => {
+    const output = await inspectExportPng(JSON.stringify(input), file, sha256);
+    if (
+      typeof output !== "object" ||
+      output === null ||
+      !("result" in output)
+    ) {
+      throw new TypeError("Invalid export inspection result");
+    }
+    const result = exportDimensionsResultSchema.parse(decode(output.result));
+    if ("Err" in result) {
+      return result;
+    }
+    const preview = pngDataUrl("png" in output ? output.png : null);
+    if (preview === null) {
+      throw new TypeError("Missing inspected PNG");
+    }
+    const matchesWrittenPng =
+      "matchesWrittenPng" in output && output.matchesWrittenPng === true;
+    return { Ok: { ...result.Ok, preview, matchesWrittenPng } };
   };
   return {
     async listGallery(input: GalleryListInput) {
@@ -540,23 +570,31 @@ export const loadCore = (directory: string, appData: string) => {
       input: ProjectAssetsInput,
       file: string
     ): Promise<InspectPngResult> {
-      const output = await inspectExportPng(JSON.stringify(input), file);
-      if (
-        typeof output !== "object" ||
-        output === null ||
-        !("result" in output)
-      ) {
-        throw new TypeError("Invalid export inspection result");
-      }
-      const result = exportDimensionsResultSchema.parse(decode(output.result));
+      const result = await inspectPng(input, file);
       if ("Err" in result) {
         return result;
       }
-      const preview = pngDataUrl("png" in output ? output.png : null);
-      if (preview === null) {
-        throw new TypeError("Missing inspected PNG");
-      }
-      return { Ok: { ...result.Ok, preview } };
+      const { width, height, preview } = result.Ok;
+      return { Ok: { width, height, preview } };
+    },
+    async openWrittenPng(
+      input: ProjectAssetsInput,
+      file: string,
+      sha256: string
+    ) {
+      return await inspectPng(input, file, sha256);
+    },
+    async writeExportPng(
+      input: WritePngInput,
+      file: string,
+      confirmedVersion: string | null
+    ) {
+      const output = await writeExportPng(
+        JSON.stringify(input),
+        file,
+        confirmedVersion
+      );
+      return writePngResultSchema.parse(decode(output));
     },
     async approveCandidate(input: ApprovalInput) {
       return approvalResultSchema.parse(

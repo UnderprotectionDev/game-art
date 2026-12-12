@@ -14,14 +14,14 @@ import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { ImageViewer } from "../../image-viewer/ui/image-viewer";
+import { ExportFileViewer } from "./export-file-viewer";
 
 export function ExportInspection({
   exports,
   projectId,
   choosePng,
 }: {
-  exports: CoreQueryUtils["exports"];
+  exports: Pick<CoreQueryUtils["exports"], "inspectPng">;
   projectId: string;
   choosePng: () => Promise<string | null>;
 }) {
@@ -68,20 +68,10 @@ export function ExportInspection({
           </p>
         )}
         {inspection.isSuccess && inspection.data !== null && (
-          <div className="min-w-0 space-y-2">
-            <p className="font-mono break-all">{inspection.data.path}</p>
-            <p>Source Size: Unknown</p>
-            <p>Revision Target Size: Unknown</p>
-            <ImageViewer
-              label="Export file"
-              canvasLabel="Export file preview"
-              identity={inspection.data.path}
-              width={inspection.data.file.width}
-              height={inspection.data.file.height}
-              src={inspection.data.file.preview}
-              initialZoom={1}
-            />
-          </div>
+          <ExportFileViewer
+            path={inspection.data.path}
+            file={inspection.data.file}
+          />
         )}
       </CardContent>
     </Card>

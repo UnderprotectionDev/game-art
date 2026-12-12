@@ -6,6 +6,7 @@ import type {
 } from "@gameartcraft/contracts";
 import { RPCHandler } from "@orpc/server/message-port";
 
+import { createExportSelection } from "./export-selection";
 import { openCodexLoginBrowser } from "./ipc/codex-login-browser";
 import { createRouter } from "./ipc/router";
 import { loadCore } from "./native";
@@ -122,6 +123,10 @@ function createPngSelection() {
 }
 const importSelection = createPngSelection();
 const exportSelection = createPngSelection();
+const exportDestination = createExportSelection(async (projectId) => {
+  const result = await core.currentProject();
+  return !shuttingDown && "Ok" in result && result.Ok?.id === projectId;
+});
 const handler = new RPCHandler(
   createRouter(
     appVersion,
@@ -164,8 +169,13 @@ const handler = new RPCHandler(
       close: async () => {
         importSelection.clear();
         exportSelection.clear();
+        exportDestination.clear();
         selectedProjectFolder = undefined;
-        return await core.closeProject();
+        try {
+          return await core.closeProject();
+        } finally {
+          exportDestination.clear();
+        }
       },
     },
     {
@@ -326,6 +336,30 @@ const handler = new RPCHandler(
         }
         return await core.inspectExportPng(input, selected.file);
       },
+      async writePng(input) {
+        if (shuttingDown) {
+          return { Err: "PROJECT_REQUIRED" };
+        }
+        return await exportDestination.write(
+          input,
+          async (revision, file, version) =>
+            await core.writeExportPng(revision, file, version)
+        );
+      },
+      async openWrittenPng(input) {
+        if (shuttingDown) {
+          return { Err: "PROJECT_REQUIRED" };
+        }
+        return await exportDestination.reopen(
+          input,
+          async (file, sha256) =>
+            await core.openWrittenPng(
+              { projectId: input.projectId },
+              file,
+              sha256
+            )
+        );
+      },
     },
     {
       list: async (input) => await core.listGallery(input),
@@ -356,6 +390,7 @@ process.parentPort.on("message", (event) => {
     shuttingDown = true;
     importSelection.clear();
     exportSelection.clear();
+    exportDestination.clear();
     const [reply] = event.ports;
     void (async () => {
       try {
@@ -380,6 +415,20 @@ process.parentPort.on("message", (event) => {
           "Ok" in result ? (result.Ok?.folder ?? null) : null,
           []
         );
+      } catch {
+        reply?.postMessage(null, []);
+      } finally {
+        reply?.close();
+      }
+    })();
+    return;
+  }
+  const exportReply = exportDestination.receive(message);
+  if (exportReply !== undefined) {
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        reply?.postMessage(await exportReply, []);
       } catch {
         reply?.postMessage(null, []);
       } finally {

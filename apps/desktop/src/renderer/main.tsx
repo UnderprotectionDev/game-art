@@ -41,6 +41,7 @@ import { PaletteLock } from "./features/editor/ui/palette-lock";
 import { PaletteRemap } from "./features/editor/ui/palette-remap";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
+import { RevisionExport } from "./features/exports/ui/revision-export";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import type { LibraryStore } from "./features/library/ui/library-state";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
@@ -53,6 +54,7 @@ import {
   chooseProjectFolder,
   chooseImportPng,
   chooseExportPng,
+  chooseExportDestination,
   showProjectFolder,
 } from "./ipc/system";
 
@@ -169,6 +171,17 @@ function OpenWorkspace({
               editing={editing}
               onEdit={onEdit}
               onViewActive={onViewActive}
+              exportAction={
+                <RevisionExport
+                  key={entry.approvedRevision.revisionId}
+                  exports={orpc.exports}
+                  revision={{
+                    projectId: openProject.id,
+                    revisionId: entry.approvedRevision.revisionId,
+                  }}
+                  chooseDestination={chooseExportDestination}
+                />
+              }
               approvedCandidateIds={approvedCandidateIds}
             />
           )}

@@ -61,6 +61,9 @@ import type {
   ConfirmImportInput,
   ImportInspectionResult,
   InspectPngResult,
+  WrittenPngInput,
+  WritePngResult,
+  ReopenWrittenPngResult,
   ImportedCandidatesResult,
   GalleryListInput,
   GalleryListResult,
@@ -207,6 +210,8 @@ export function createRouter(
   },
   exports: {
     inspectPng: (input: ProjectAssetsInput) => Promise<InspectPngResult>;
+    writePng: (input: WrittenPngInput) => Promise<WritePngResult>;
+    openWrittenPng: (input: WrittenPngInput) => Promise<ReopenWrittenPngResult>;
   },
   library: {
     list: (input: GalleryListInput) => Promise<GalleryListResult>;
@@ -225,6 +230,22 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      writePng: os.exports.writePng.handler(async ({ input, errors }) => {
+        const result = await exports.writePng(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      openWrittenPng: os.exports.openWrittenPng.handler(
+        async ({ input, errors }) => {
+          const result = await exports.openWrittenPng(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
     },
     editing: {
       inspectBackground: os.editing.inspectBackground.handler(

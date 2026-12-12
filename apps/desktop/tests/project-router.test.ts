@@ -153,7 +153,12 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["paletteLockPreview"]>(),
       ...grid,
     },
-    { inspectPng: vi.fn<Parameters<typeof createRouter>[9]["inspectPng"]>() },
+    {
+      inspectPng: vi.fn<Parameters<typeof createRouter>[9]["inspectPng"]>(),
+      writePng: vi.fn<Parameters<typeof createRouter>[9]["writePng"]>(),
+      openWrittenPng:
+        vi.fn<Parameters<typeof createRouter>[9]["openWrittenPng"]>(),
+    },
     {
       list: vi.fn<Parameters<typeof createRouter>[10]["list"]>(),
       saveAssetTags:

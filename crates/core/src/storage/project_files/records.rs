@@ -3774,3 +3774,89 @@ mod publication_tests {
         );
     }
 }
+
+pub(crate) struct ExportRevision {
+    pub(crate) revision: RevisionReference,
+    pub(crate) source_size: crate::exports::ExportDimensions,
+    pub(crate) target_size: Option<crate::exports::ExportDimensions>,
+    pub(crate) approved_size: crate::exports::ExportDimensions,
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) palette: Option<Palette>,
+    pub(crate) scale: Option<(u32, DynamicImage)>,
+}
+
+/// Supply verified immutable Revision data and the effective recipes used to
+/// prepare it. Export checks the delivery bytes against this saved evidence.
+pub(crate) fn export_revision(
+    project: &Project,
+    revision_id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<ExportRevision, ProjectError> {
+    use crate::exports::ExportDimensions;
+
+    let (record, revision) = verified_reference_record(project, revision_id, cancellation)?;
+    let folder = &project.folder;
+    let (source, _) = grid_source_for_record(folder, &record)?;
+    let bytes = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+
+    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let mut steps = lineage.iter().peekable();
+    // Direct Approval copies the Candidate bytes unchanged. Older records or
+    // an Approval that prepared a grid carry the effective recipe themselves.
+    if record
+        .local
+        .as_ref()
+        .is_some_and(|local| local.operation == "approveCandidate")
+    {
+        steps.next();
+    }
+    let scale = steps
+        .peek()
+        .and_then(|step| step.local.as_ref())
+        .and_then(IntegerScaleRecipe::from_record)
+        .map(|scale| {
+            let (_, input) = read_corrected_candidate(folder, scale.input_result_id, cancellation)?;
+            Ok((scale.factor, input))
+        })
+        .transpose()?;
+    let palette = steps
+        .find(|step| {
+            !step.local.as_ref().is_some_and(|local| {
+                IntegerScaleRecipe::is_operation(local)
+                    || CleanupRecipe::is_operation(local)
+                    || BackgroundRecipe::is_operation(local)
+                    || local.operation == "approveCandidate"
+            })
+        })
+        .and_then(|step| {
+            if let Some(local) = &step.local {
+                if let Some(grid) = PixelGridRecipe::from_record(local) {
+                    return grid.palette;
+                }
+                return PaletteLockRecipe::from_record(local).and_then(|lock| lock.palette);
+            }
+            step.generation
+                .as_ref()
+                .and_then(AiGeneration::locked_palette)
+        });
+
+    Ok(ExportRevision {
+        revision,
+        source_size: ExportDimensions {
+            width: source.width,
+            height: source.height,
+        },
+        target_size: record.target_size.map(|target| ExportDimensions {
+            width: target.width,
+            height: target.height,
+        }),
+        approved_size: ExportDimensions {
+            width: record.width,
+            height: record.height,
+        },
+        bytes,
+        palette,
+        scale,
+    })
+}

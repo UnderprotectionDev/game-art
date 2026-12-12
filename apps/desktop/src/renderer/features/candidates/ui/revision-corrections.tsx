@@ -5,6 +5,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { BackgroundRemoval } from "../../editor/ui/background";
@@ -31,6 +32,7 @@ export function RevisionCorrection({
   editing,
   onEdit,
   onViewActive,
+  exportAction,
 }: {
   orpc: CoreQueryUtils;
   project: Project;
@@ -39,6 +41,7 @@ export function RevisionCorrection({
   editing: boolean;
   onEdit?: () => void;
   onViewActive?: () => void;
+  exportAction?: ReactNode;
 }) {
   const identity = entry.approvedRevision;
   const revision = entry.revisionResult;
@@ -129,6 +132,7 @@ export function RevisionCorrection({
           <p>
             {revision.width} × {revision.height} px
           </p>
+          {exportAction}
           {entry.activeRevision === true && !editing && (
             <Button className="w-full" variant="secondary" onClick={onEdit}>
               Edit locally

@@ -2,7 +2,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import { workerShutdownResultSchema } from "@gameartcraft/contracts";
-import type { WorkerShutdownResult } from "@gameartcraft/contracts";
+import type {
+  WorkerShutdownResult,
+  WritePngInput,
+} from "@gameartcraft/contracts";
 import type { UtilityProcess } from "electron";
 import { app, MessageChannelMain, utilityProcess } from "electron";
 
@@ -97,6 +100,24 @@ export const createCoreWorker = () => {
     },
     async selectImportPng(file: string): Promise<boolean> {
       return await select({ type: "import:select", file });
+    },
+    async reserveExport(input: WritePngInput): Promise<string | null> {
+      const result = await ask({ type: "export:reserve", input });
+      return typeof result === "string" ? result : null;
+    },
+    async selectExportDestination(
+      id: string,
+      file: string,
+      confirmedVersion: string | null
+    ): Promise<boolean> {
+      return (
+        (await ask({
+          type: "export:destination",
+          id,
+          file,
+          confirmedVersion,
+        })) === true
+      );
     },
     async selectExportPng(file: string): Promise<boolean> {
       return await select({ type: "export:select", file });

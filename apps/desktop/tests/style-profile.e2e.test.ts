@@ -12,9 +12,17 @@ import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
+import { z } from "zod";
 
 import examples from "../../../packages/contracts/tests/fixtures/palettes.json" with { type: "json" };
 import profileExamples from "../../../packages/contracts/tests/fixtures/style-profile.json" with { type: "json" };
+import {
+  createPalette,
+  expectSelectedPalette,
+  onlyPaletteId,
+  createProfile,
+  selectProfilePalette,
+} from "./art-direction-helpers";
 
 test("Alevli with a locked sixteen-color palette and immutable Revision is available after moving and reopening offline", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -79,7 +87,7 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
       exact: true,
     });
     const profileName = page.getByRole("textbox", {
-      name: "Style Profile name",
+      name: "Profile name",
     });
     await expect(libraryTab).toHaveAttribute("aria-selected", "true");
     await expect(profileName).toHaveCount(0);
@@ -89,10 +97,8 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
     await expect(artDirectionTab).toHaveAttribute("aria-selected", "true");
+    await createProfile(page);
     await expect(profileName).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Create a Style Profile" })
-    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Generate candidates" })
     ).toHaveCount(0);
@@ -110,25 +116,9 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
           )
       )
       .toBe(true);
-    await expect(page.getByText("No saved palettes yet.")).toBeVisible();
-    await page
-      .getByRole("textbox", { name: "Palette name" })
-      .fill(examples.palette.name);
-    const colors = page.getByRole("textbox", { name: "Palette colors" });
-    await colors.fill(examples.palette.colors.join("\n"));
-    await colors.press("Tab");
-    await expect(
-      page.getByRole("button", { name: "Save palette" })
-    ).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.getByText("Palette saved.")).toBeVisible();
-    const selected = page.getByRole("combobox", { name: "Saved palette" });
-    const swatches = page
-      .getByRole("list", { name: "Selected palette colors" })
-      .getByRole("listitem");
-    await expect(swatches).toHaveText(examples.palette.colors);
-    const paletteId = await selected.inputValue();
-    expect(paletteId).not.toBe("");
+    await createPalette(page, examples.palette.name, examples.palette.colors);
+    await expectSelectedPalette(page, examples.palette.colors);
+    const paletteId = onlyPaletteId(folder);
     const manifest = readFileSync(resolve(folder, "gameartcraft.json"));
     const files = readdirSync(resolve(folder, "palettes"));
     expect(files).toEqual([`${paletteId}.json`]);
@@ -146,23 +136,19 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
       resolve(folder, "assets/knight/revision.generation.json")
     );
     await page
-      .getByRole("textbox", { name: "Style Profile name" })
-      .fill("Alevli");
+      .getByRole("complementary", { name: "Art Direction records" })
+      .getByRole("button", { name: /Unsaved draft/u })
+      .click();
+    await expect(profileName).toHaveValue("Unsaved draft");
+    await profileName.fill("Alevli");
     await page
-      .getByRole("textbox", { name: "Written rules" })
+      .getByRole("textbox", { name: "Style rules" })
       .fill(profileExamples.styleProfile.rules);
+    await selectProfilePalette(page, examples.palette.name);
     await page
-      .getByRole("combobox", { name: "Profile art type" })
-      .selectOption("pixelArt");
-    await page
-      .getByRole("combobox", { name: "Profile palette" })
-      .selectOption(paletteId);
-    await page
-      .getByRole("checkbox", { name: "Profile Palette Lock" })
+      .getByRole("switch", { name: "Profile Palette Lock" })
       .press("Space");
-    await page
-      .getByRole("combobox", { name: "Profile reference" })
-      .selectOption(profileExamples.styleProfile.reference.revisionId);
+    await page.getByRole("button", { name: "Use knight as reference" }).click();
     const preview = page.getByRole("img", {
       name: "Style Profile reference preview",
     });
@@ -172,22 +158,26 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
       `data:image/png;base64,${revision.toString("base64")}`
     );
     const saveProfile = page.getByRole("button", {
-      name: "Save Style Profile",
+      name: "Save profile",
     });
     await expect(saveProfile).toBeEnabled();
     await saveProfile.press("Enter");
-    await expect(
-      page
-        .getByRole("region", { name: "Style Profile" })
-        .getByText("Alevli", { exact: true })
-    ).toBeVisible();
+    await expect(page.getByText("Saved to project")).toBeVisible();
+    await expect(profileName).toHaveValue("Alevli");
     const profileBytes = readFileSync(resolve(folder, "style-profile.json"));
     const profile: unknown = JSON.parse(profileBytes.toString());
+    const {
+      styleProfile: { id: profileId },
+    } = z
+      .object({
+        styleProfile: z.object({ id: z.uuid() }),
+      })
+      .parse(profile);
     expect(profile).toEqual({
       schemaVersion: 1,
       styleProfile: {
         ...profileExamples.styleProfile,
-        id: expect.any(String),
+        id: profileId,
         paletteId,
       },
     });
@@ -215,25 +205,20 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
     }, moved);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    await expect(page.getByText("Saved to project")).toBeVisible();
+    await expect(profileName).toHaveValue("Alevli");
     await expect(
-      page
-        .getByRole("region", { name: "Style Profile" })
-        .getByText("Alevli", { exact: true })
-    ).toBeVisible();
+      page.getByRole("switch", { name: "Profile Palette Lock" })
+    ).toHaveAttribute("aria-checked", "true");
     await expect(
-      page.getByText("Palette Lock on", { exact: true })
-    ).toBeVisible();
-    const profileSwatches = page
-      .getByRole("list", { name: "Profile palette colors" })
-      .getByRole("listitem");
-    await expect(profileSwatches).toHaveText(examples.palette.colors);
-    const profileRegion = page.getByRole("region", { name: "Style Profile" });
+      page.getByRole("img", { name: "Profile palette colors" }).locator("span")
+    ).toHaveCount(16);
     await expect(
-      profileRegion.getByText("Pixel art", { exact: true })
-    ).toBeVisible();
+      page.getByRole("button", { name: "Pixel art", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(
-      page.getByText("Warm outlines Strong silhouettes")
-    ).toBeVisible();
+      page.getByRole("textbox", { name: "Style rules" }).locator(":scope > div")
+    ).toHaveText(profileExamples.styleProfile.rules.split("\n"));
     await expect(preview).toHaveAttribute(
       "src",
       `data:image/png;base64,${revision.toString("base64")}`
@@ -251,6 +236,80 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
     expect(
       readFileSync(resolve(moved, "palettes", `${paletteId}.json`))
     ).toEqual(bytes);
+    const saveEdits = page.getByRole("button", { name: "Save profile" });
+    await expect(saveEdits).toBeDisabled();
+    await page.getByRole("button", { name: "Replace…" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Choose a reference" })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(preview).toHaveCount(0);
+    await page.getByRole("button", { name: "HD", exact: true }).click();
+    const hdLock = page.getByRole("switch", { name: "Profile Palette Lock" });
+    await expect(hdLock).toHaveAttribute("aria-checked", "false");
+    await hdLock.click();
+    await expect(hdLock).toHaveAttribute("aria-checked", "true");
+    await profileName.fill("Alevli HD");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(profileName).toHaveValue("Alevli");
+    await expect(preview).toBeVisible();
+    expect(readFileSync(resolve(moved, "style-profile.json"))).toEqual(
+      profileBytes
+    );
+
+    await page.getByRole("button", { name: "Rename…" }).click();
+    await page
+      .getByRole("textbox", { name: "Reference name" })
+      .fill("Woodland knight");
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(
+      page.getByRole("button", { name: "Use Woodland knight as reference" })
+    ).toBeVisible();
+    await profileName.fill("Alevli · revised");
+    const rules = page.getByRole("textbox", { name: "Style rules" });
+    await page
+      .getByRole("button", { name: "Style rules", exact: true })
+      .click();
+    await expect(rules).toBeFocused();
+    await rules.fill("x".repeat(2001));
+    await expect(
+      page.getByText("Use at most 2000 characters for the style rules.")
+    ).toBeVisible();
+    await expect(saveEdits).toBeDisabled();
+    await rules.fill("Keep the outline readable.");
+    await rules.press("ControlOrMeta+a");
+    await rules.press("ControlOrMeta+b");
+    await expect(rules.locator("b, strong")).toHaveCount(0);
+    await expect(rules).toHaveText("Keep the outline readable.");
+    await rules.press("ArrowRight");
+    await rules.press("Enter");
+    await rules.press("Enter");
+    await page.keyboard.insertText("Keep the silhouette.");
+    await saveEdits.press("Enter");
+    await expect(page.getByText("Saved to project")).toBeVisible();
+    expect(
+      JSON.parse(readFileSync(resolve(moved, "style-profile.json"), "utf-8"))
+    ).toEqual({
+      schemaVersion: 1,
+      styleProfile: {
+        ...profileExamples.styleProfile,
+        id: profileId,
+        paletteId,
+        name: "Alevli · revised",
+        rules: "Keep the outline readable.\n\nKeep the silhouette.",
+        referenceNames: {
+          [profileExamples.styleProfile.reference.revisionId]:
+            "Woodland knight",
+        },
+      },
+    });
+    expect(readFileSync(resolve(moved, "assets/knight/revision.png"))).toEqual(
+      revision
+    );
+    expect(
+      readFileSync(resolve(moved, "assets/knight/revision.generation.json"))
+    ).toEqual(record);
     expect(existsSync(providerMarker)).toBeFalsy();
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)

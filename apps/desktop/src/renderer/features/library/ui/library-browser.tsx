@@ -7,7 +7,7 @@ import {
 } from "@gameartcraft/ui/components/toggle-group";
 import { useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useSelector } from "@tanstack/react-store";
 import {
   FolderIcon,
   FileSearchIcon,
@@ -33,6 +33,7 @@ import type {
   SessionImport,
 } from "../../candidates/ui/import-session";
 import { CandidateDetail } from "../../candidates/ui/imported-candidate-detail";
+import type { LibraryState, LibraryStore } from "./library-state";
 
 type LibraryItem =
   | { kind: "import"; candidate: Candidate; name: string }
@@ -139,21 +140,6 @@ function LibraryTile({
   );
 }
 
-interface LibraryState {
-  selectedId?: string;
-  filter?: string;
-  search: string;
-  zoom: number | "fit";
-  layout: "shelves" | "crates" | "list";
-}
-
-export function useLibraryStore() {
-  return useCreateStore<LibraryState>({
-    search: "",
-    zoom: 3,
-    layout: "shelves",
-  });
-}
 function revisionItem(entry: RevisionEntry): LibraryItem {
   return {
     kind: "revision",
@@ -175,7 +161,7 @@ type LibraryBrowserProps = Pick<
   | "showFolder"
 > & {
   imports: UseQueryResult<Candidate[]>;
-  library: ReturnType<typeof useLibraryStore>;
+  library: LibraryStore;
   sessionImports: ReadonlyMap<string, SessionImport>;
   pending: boolean;
   chooser: { isPending: boolean; isError: boolean; mutate: () => void };
@@ -353,7 +339,7 @@ function LibrarySidebar({
 function viewActiveRevision(
   selected: LibraryItem | undefined,
   records: Project["generationRecords"],
-  library: ReturnType<typeof useLibraryStore>
+  library: LibraryStore
 ): (() => void) | undefined {
   const active =
     selected?.kind === "revision"

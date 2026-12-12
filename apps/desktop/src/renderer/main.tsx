@@ -42,10 +42,10 @@ import { PaletteRemap } from "./features/editor/ui/palette-remap";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { JobQueue } from "./features/jobs/ui/job-queue";
+import type { LibraryStore } from "./features/library/ui/library-state";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import type { WorkspaceView } from "./features/projects/ui/project-creation";
-import { SavedPalettes } from "./features/styles/ui/saved-palettes";
-import { SavedStyleProfile } from "./features/styles/ui/saved-style-profile";
+import { ArtDirection } from "./features/styles/ui/art-direction";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -60,6 +60,7 @@ import "@ui-sdk/core/layer.css";
 import "@gameartcraft/ui/styles.css";
 import "./workbench.css";
 import "./features/ai-connection/ui/connection.css";
+import "./features/styles/ui/art-direction.css";
 
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
@@ -89,11 +90,13 @@ function OpenWorkspace({
   openProject,
   view,
   diagnosis,
+  library,
 }: {
   orpc: CoreQueryUtils;
   openProject: Project;
   view: WorkspaceView;
   diagnosis?: CodexDiagnosis;
+  library: LibraryStore;
 }) {
   const queries = useQueryClient();
   const approvedCandidateIds = new Set(
@@ -139,6 +142,7 @@ function OpenWorkspace({
     <div className="workspace-surfaces">
       <div hidden={view !== "library"} className="library-surface">
         <PngImport
+          library={library}
           assets={orpc.assets}
           jobs={orpc.jobs}
           project={openProject}
@@ -288,26 +292,12 @@ function OpenWorkspace({
           }}
         />
       </div>
-      <div hidden={view !== "art-direction"} className="workspace-page">
-        <section
-          className="mx-auto max-w-[1100px] space-y-4"
-          aria-labelledby="art-direction-heading"
-        >
-          <WorkspaceHeading
-            id="art-direction-heading"
-            title="Art Direction"
-            description="Define the visual style of your project. Save a palette, then create an optional Style Profile to reuse when generating."
-          />
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <SavedStyleProfile
-              styles={orpc.styles}
-              jobs={orpc.jobs}
-              projectId={openProject.id}
-              generationRecords={openProject.generationRecords}
-            />
-            <SavedPalettes styles={orpc.styles} projectId={openProject.id} />
-          </div>
-        </section>
+      <div hidden={view !== "art-direction"} className="art-direction-surface">
+        <ArtDirection
+          styles={orpc.styles}
+          jobs={orpc.jobs}
+          project={openProject}
+        />
       </div>
       <div
         hidden={view !== "generate" && view !== "jobs"}
@@ -449,6 +439,7 @@ function ProjectWorkspace({
   return (
     <ProjectCreation
       projects={orpc.projects}
+      jobs={orpc.jobs}
       chooseFolder={chooseProjectFolder}
       codexStatus={connectionStatus(connection, usageStatus)}
       version={version}
@@ -463,13 +454,14 @@ function ProjectWorkspace({
           onBack={onBack}
         />
       )}
-      renderWorkspace={(project, view) => (
+      renderWorkspace={(project, view, library) => (
         <OpenWorkspace
           key={project.id}
           orpc={orpc}
           openProject={project}
           view={view}
           diagnosis={checked}
+          library={library}
         />
       )}
     />

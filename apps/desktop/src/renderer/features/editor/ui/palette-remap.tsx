@@ -47,6 +47,7 @@ function message(error: unknown, fallback: string) {
 function RemapPreview({
   editing,
   input,
+  colors,
   candidate,
   pending,
   stale,
@@ -55,6 +56,7 @@ function RemapPreview({
 }: {
   editing: Editing;
   input: PaletteRemapInput;
+  colors: string[];
   candidate: Candidate;
   pending: boolean;
   stale: boolean;
@@ -72,7 +74,7 @@ function RemapPreview({
   });
   const preview = useQuery({
     ...options,
-    queryKey: [...options.queryKey, session],
+    queryKey: [...options.queryKey, session, colors],
   });
   const ready =
     preview.isFetchedAfterMount &&
@@ -289,6 +291,7 @@ export function PaletteRemap({
                     resultId: candidate.resultId,
                     paletteId: selected.id,
                   }}
+                  colors={selected.colors}
                   candidate={candidate}
                   pending={apply.isPending}
                   stale={stale}

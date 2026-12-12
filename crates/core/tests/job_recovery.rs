@@ -222,6 +222,7 @@ mod crash {
             let palette = styles::save_palette(
                 &projects,
                 SavePaletteInput {
+                    editing_id: None,
                     project_id,
                     name: "Ember".into(),
                     colors: if mode == "image-preparing" {
@@ -235,6 +236,8 @@ mod crash {
             styles::save_style_profile(
                 &projects,
                 SaveStyleProfileInput {
+                    reference_names: None,
+                    editing_id: None,
                     project_id,
                     name: "Alevli".into(),
                     rules: "Warm outlines".into(),

@@ -115,7 +115,7 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     await page.getByLabel("Project name").fill("Cancellation fixture");
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
-    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page.getByLabel("Prompt", { exact: true }).fill("Knight");
     await page.getByRole("button", { name: "Generate candidates" }).click();

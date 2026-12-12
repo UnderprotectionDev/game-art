@@ -119,6 +119,8 @@ export {
   saveStyleProfileInputSchema,
   saveStyleProfileResultSchema,
   styleProfileErrorSchema,
+  styleProfileRulesLimit,
+  referenceNameLimit,
   styleProfileErrors,
 } from "./styles/style-profile";
 export type {

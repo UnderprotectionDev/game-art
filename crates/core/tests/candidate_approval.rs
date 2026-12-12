@@ -207,6 +207,7 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
     let palette = gameartcraft_core::styles::save_palette(
         &projects,
         gameartcraft_core::styles::SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Knight palette".into(),
             colors: vec!["#102030".into(), "#ffa040".into()],

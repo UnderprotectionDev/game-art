@@ -15,6 +15,13 @@ import { test, expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 
+import {
+  createPalette,
+  onlyPaletteId,
+  createProfile,
+  selectProfilePalette,
+} from "./art-direction-helpers";
+
 function providerFixture(
   home: string,
   png: string,
@@ -324,7 +331,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await page.getByLabel("Project name").fill("Queue fixture");
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
-    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     const composerHeading = page.getByRole("heading", {
       name: "Generate",
@@ -379,6 +386,24 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(
       page.getByRole("img", { name: "Verified candidate" })
     ).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    const activity = page.getByRole("button", {
+      name: /Tiny knight 1\/4 ready · Open Jobs/u,
+    });
+    await expect(activity).toBeVisible();
+    await expect(activity.locator("img")).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("03-active-job.png"),
+      scale: "css",
+    });
+    await activity.click();
+    await expect(
+      page.getByRole("tab", { name: "Jobs", exact: true })
+    ).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.setViewportSize({ width: 700, height: 660 });
+
     await page
       .getByRole("button", { name: "Compare at target size" })
       .press("Enter");
@@ -1023,44 +1048,37 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await page.getByLabel("Project name").fill("Style fixture");
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
-    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     const colors = Array.from(
       { length: 16 },
       (_, n) => `#${n.toString(16).padStart(2, "0")}0000`
     );
-    await page.getByLabel("Palette name").fill("Ember 16");
-    await page.getByLabel("Palette colors").fill(colors.join("\n"));
-    await page.getByRole("button", { name: "Save palette" }).press("Enter");
-    await expect(page.getByText("Palette saved.")).toBeVisible();
-    const paletteId = await page
-      .getByLabel("Saved palette", { exact: true })
-      .inputValue();
-    await page.getByLabel("Style Profile name").fill("Alevli");
+    await createPalette(page, "Ember 16", colors);
+    const paletteId = onlyPaletteId(folder);
+    await createProfile(page);
+    await page.getByRole("textbox", { name: "Profile name" }).fill("Alevli");
     await page
-      .getByLabel("Written rules")
+      .getByRole("textbox", { name: "Style rules" })
       .fill("Warm outlines; strong silhouettes");
+    await selectProfilePalette(page, "Ember 16");
     await page
-      .getByLabel("Profile palette", { exact: true })
-      .selectOption(paletteId);
-    await page
-      .getByRole("checkbox", { name: "Profile Palette Lock" })
+      .getByRole("switch", { name: "Profile Palette Lock" })
       .press("Space");
     const revision = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
+    await page.getByRole("button", { name: "Use knight as reference" }).click();
+    await page.getByRole("button", { name: "Rename…" }).click();
     await page
-      .getByLabel("Profile reference", { exact: true })
-      .selectOption(revision);
-    const saveProfile = page.getByRole("button", {
-      name: "Save Style Profile",
-    });
+      .getByRole("textbox", { name: "Reference name" })
+      .fill("Woodland knight reference");
+    await page.getByRole("button", { name: "Done" }).click();
+    const saveProfile = page.getByRole("button", { name: "Save profile" });
     // Selecting a Revision starts an asynchronous verification. Keyboard
     // presses do not auto-wait for an enabled button as clicks do.
     await expect(saveProfile).toBeEnabled();
     await saveProfile.press("Enter");
     await expect(
-      page
-        .getByRole("region", { name: "Style Profile" })
-        .getByText("Alevli", { exact: true })
+      page.getByRole("textbox", { name: "Profile name" })
     ).toBeVisible();
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     const choice = page.getByLabel("Style Profile for this job");
@@ -1071,18 +1089,35 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
       resolve(folder, "palettes", `${paletteId}.json`)
     );
     await page.getByLabel("Art type", { exact: true }).selectOption("hd");
-    await choice.selectOption({ label: "Alevli" });
     const reference = page.getByLabel("Approved Revision Reference (optional)");
     await reference.selectOption(revision);
+    await choice.selectOption({ label: "Alevli" });
     await page.getByLabel("Prompt", { exact: true }).fill("Styled knight");
     await page.getByLabel("Candidate count (1–4)").fill("1");
     const generate = page.getByRole("button", { name: "Generate candidates" });
-    await expect(page.getByText(/Choose one Reference:/u)).toBeVisible();
+    await expect(page.getByText(/Choose one Reference/u)).toBeVisible();
     await expect(generate).toBeDisabled();
-    await reference.selectOption("");
+    await reference.selectOption({ label: "Use profile reference" });
+    await expect(reference).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("region", { name: "Reference for this job" })
+        .getByText("From the Style Profile")
+    ).toBeVisible();
     await expect(
       page.getByRole("img", { name: "Selected approved Revision" })
     ).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Reference for this job" })
+        .getByText("Woodland knight reference")
+    ).toBeVisible();
+    await page
+      .getByRole("region", { name: "Reference for this job" })
+      .screenshot({
+        path: test.info().outputPath("04-reference-from-profile.png"),
+        scale: "css",
+      });
     await expect(page.getByLabel("Art type", { exact: true })).toHaveValue(
       "pixelArt"
     );
@@ -1114,6 +1149,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
       ],
     });
     expect(JSON.stringify(wireOn)).toContain("Palette: Ember 16");
+    expect(JSON.stringify(wireOn)).not.toContain("Woodland knight reference");
     expect(readFileSync(resolve(home, "reference-1.png"))).toEqual(approvedPng);
     const attempt = readdirSync(resolve(folder, "assets")).find((dir) =>
       existsSync(resolve(folder, "assets", dir, "result.generation.json"))
@@ -1143,6 +1179,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
         }),
       })
     );
+    expect(JSON.stringify(onRecord)).not.toContain("Woodland knight reference");
     expect(
       readFileSync(resolve(folder, "assets", attempt, "source.png"))
     ).toEqual(readFileSync(png));
@@ -1245,6 +1282,39 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     expect(
       readFileSync(resolve(folder, "assets/knight/revision.generation.json"))
     ).toEqual(approvedRecord);
+    // An approved result from an actual profiled job appears in the Paper
+    // Made with strip. An unrelated approved Revision remains in Replace.
+    await styled
+      .getByRole("button", { name: "Compare at target size" })
+      .click();
+    const review = styled.getByRole("region", { name: /Candidate review —/u });
+    await review.getByRole("button", { name: "Select Candidate" }).click();
+    await review.getByRole("button", { name: "Review approval" }).click();
+    const approval = page.getByRole("dialog", {
+      name: "Approve new Asset",
+    });
+    await approval.getByRole("button", { name: "Approve new Asset" }).click();
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await approval
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    await expect(
+      page.getByText("Made with Alevli", { exact: true })
+    ).toBeVisible();
+    const strip = page.locator(".ad-reference-strip").getByRole("button");
+    await expect(strip).toHaveCount(1);
+    await strip.click();
+    await expect(strip).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Save profile", exact: true })
+    ).toBeDisabled();
+    await page.screenshot({
+      path: test.info().outputPath("03-profile-made-with.png"),
+      scale: "css",
+    });
     await page.getByRole("button", { name: "Project switcher" }).press("Enter");
     await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
     await expect(

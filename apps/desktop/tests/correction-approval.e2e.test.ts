@@ -10,6 +10,8 @@ import { resolve } from "node:path";
 
 import { test, expect, _electron as electron } from "@playwright/test";
 
+import { createPalette, onlyPaletteId } from "./art-direction-helpers";
+
 const fixture = resolve(
   import.meta.dirname,
   "../../../crates/core/tests/fixtures/pixel-grid-soft.png"
@@ -65,13 +67,8 @@ test("offline correction keeps the earlier Revision active until approval succee
     await expect(create).toBeEnabled();
     await create.press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
-    await page.getByLabel("Palette name").fill("Knight palette");
-    await page.getByLabel("Palette colors").fill("#102030\n#ffa040");
-    await page.getByRole("button", { name: "Save palette" }).press("Enter");
-    await expect(page.getByText("Palette saved.")).toBeVisible();
-    const paletteId = await page
-      .getByLabel("Saved palette", { exact: true })
-      .inputValue();
+    await createPalette(page, "Knight palette", ["#102030", "#ffa040"]);
+    const paletteId = onlyPaletteId(folder);
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>

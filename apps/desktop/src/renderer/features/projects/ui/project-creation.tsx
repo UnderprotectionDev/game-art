@@ -57,7 +57,9 @@ interface Props {
   renderWorkspace?: (
     project: Project,
     view: WorkspaceView,
-    library: LibraryStore
+    library: LibraryStore,
+    navigate: (view: WorkspaceView) => void,
+    openConnection: () => void
   ) => ReactNode;
 }
 
@@ -115,20 +117,53 @@ function titlebarJobs(jobs: GenerationJob[]) {
   };
 }
 
+function readyForReview(
+  job: GenerationJob,
+  approvedResults: ReadonlySet<string>
+) {
+  return job.slots.filter((slot) =>
+    slot.attempts.some(
+      ({ candidate, artifactInvalid, preparation }) =>
+        candidate !== null &&
+        !artifactInvalid &&
+        (preparation === undefined || preparation === "locked") &&
+        !approvedResults.has(candidate.resultId)
+    )
+  ).length;
+}
+
+function activitySummary(
+  job: GenerationJob,
+  attention: boolean,
+  review: boolean
+) {
+  let suffix = "";
+  if (attention) {
+    const failures = job.slots.filter(
+      (slot) => slot.status === "failed"
+    ).length;
+    suffix = failures > 0 ? ` · ${failures} failed` : " · Check job";
+  } else if (review) {
+    suffix = " · to review";
+  }
+  return `${job.verifiedCount}/${job.slots.length} ready${suffix}`;
+}
+
 function JobActivity({
   jobs,
   jobQueries,
   onClick,
+  reviewCount,
 }: {
   jobs: GenerationJob[];
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
   onClick: () => void;
+  reviewCount: number;
 }) {
   const job = jobs.at(0);
-  const attention = job !== undefined && !job.canCancel;
-  const summary = job
-    ? `${job.verifiedCount}/${job.slots.length} ready${attention ? " · Needs attention" : ""}`
-    : "";
+  const attention = job !== undefined && needsAttention(job);
+  const review = job !== undefined && !job.canCancel && reviewCount > 0;
+  const summary = job ? activitySummary(job, attention, review) : "";
   let tone = "";
   if (job) {
     tone = attention ? "warning" : "success";
@@ -155,6 +190,11 @@ function JobActivity({
     <button
       type="button"
       className="workbench-activity"
+      data-review={review && !attention}
+      data-attention={attention}
+      title={
+        job === undefined ? undefined : `${job.request.prompt} · ${summary}`
+      }
       onClick={onClick}
       aria-label={
         job
@@ -193,8 +233,10 @@ function TitlebarTools({
   jobQueries,
   library,
   onNavigate,
+  reviewCount,
 }: {
   jobs: GenerationJob[];
+  reviewCount: number;
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
   library: LibraryStore;
   onNavigate: (view: WorkspaceView) => void;
@@ -205,6 +247,7 @@ function TitlebarTools({
       <JobActivity
         jobs={jobs}
         jobQueries={jobQueries}
+        reviewCount={reviewCount}
         onClick={() => {
           onNavigate("jobs");
         }}
@@ -231,6 +274,43 @@ function TitlebarTools({
       </search>
     </div>
   );
+}
+
+function latestReviewJob(jobs: GenerationJob[], project: Project | null) {
+  const results = new Set(
+    project?.generationRecords.flatMap((entry) =>
+      entry.approvedCandidateResultId === undefined
+        ? []
+        : [entry.approvedCandidateResultId]
+    )
+  );
+  for (const job of jobs) {
+    if (!job.canCancel && !needsAttention(job)) {
+      const count = readyForReview(job, results);
+      if (count > 0) {
+        return { job, count };
+      }
+    }
+  }
+  return null;
+}
+
+function projectJobIndicators(
+  jobs: GenerationJob[],
+  project: Project | null,
+  view: WorkspaceView
+) {
+  const { activeJobs, pillJobs } = titlebarJobs(jobs);
+  const reviewing =
+    view === "generate" && pillJobs.length === 0
+      ? latestReviewJob(jobs, project)
+      : null;
+  const reviewCount = reviewing?.count ?? 0;
+  return {
+    row: reviewing ? [reviewing.job] : pillJobs,
+    reviewCount,
+    badge: activeJobs.length || reviewCount,
+  };
 }
 
 function ProjectTitlebar({
@@ -266,7 +346,11 @@ function ProjectTitlebar({
         })
       : { queryKey: ["project-titlebar", "no-jobs"], queryFn: skipToken }
   );
-  const { activeJobs, pillJobs } = titlebarJobs(listing.data ?? []);
+  const { row, reviewCount, badge } = projectJobIndicators(
+    listing.data ?? [],
+    project,
+    view
+  );
   const workspaceOpen = project !== null && hasWorkspace;
   return (
     <header
@@ -342,9 +426,9 @@ function ProjectTitlebar({
             <TabsTrigger value="generate">Generate</TabsTrigger>
             <TabsTrigger value="jobs">
               Jobs
-              {activeJobs.length > 0 && (
+              {badge > 0 && (
                 <span className="workbench-job-badge" aria-hidden="true">
-                  {activeJobs.length}
+                  {badge}
                 </span>
               )}
             </TabsTrigger>
@@ -354,7 +438,8 @@ function ProjectTitlebar({
       )}
       {workspaceOpen && (
         <TitlebarTools
-          jobs={pillJobs}
+          jobs={row}
+          reviewCount={reviewCount}
           jobQueries={jobs}
           library={library}
           onNavigate={onNavigate}
@@ -597,7 +682,13 @@ export function ProjectCreation({
               className="workbench-project"
               inert={close.isPending}
             >
-              {renderWorkspace?.(project, view, library) ?? (
+              {renderWorkspace?.(
+                project,
+                view,
+                library,
+                setView,
+                toggleConnection
+              ) ?? (
                 <p className="p-4">
                   Project open · {project.generationRecords.length} saved
                   results recovered

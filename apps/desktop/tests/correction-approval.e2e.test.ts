@@ -313,6 +313,37 @@ test("offline correction keeps the earlier Revision active until approval succee
         .getByRole("article", { name: revisionLabel, exact: true })
         .getByText("Previous Revision", { exact: true })
     ).toBeVisible();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "AI edit", exact: true }).click();
+    await page
+      .getByRole("combobox", { name: "Choose Source Revision" })
+      .selectOption(revisionLabel.replace(/^Revision /u, ""));
+    const compare = page.getByRole("region", { name: "AI Edit preview" });
+    await expect(
+      compare.getByRole("img", { name: "Approved Source Revision" })
+    ).toHaveAttribute("src", previousPng ?? "");
+    await expect(
+      compare.getByRole("img", { name: "After · saved Revision" })
+    ).toHaveAttribute("src", prepared ?? "");
+    await expect(
+      compare.getByText("Changed pixels", { exact: true })
+    ).toHaveCount(0);
+    await compare.getByRole("button", { name: "Flip", exact: true }).click();
+    await expect(
+      compare.getByRole("img", { name: "After · saved Revision" })
+    ).toHaveCount(0);
+    await compare
+      .getByRole("button", { name: "Show after", exact: true })
+      .press("Enter");
+    await expect(
+      compare.getByRole("img", { name: "After · saved Revision" })
+    ).toBeVisible();
+    await expect(
+      compare.getByRole("img", { name: "Approved Source Revision" })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Generate 4 edits" })
+    ).toBeDisabled();
   } finally {
     await app.close();
   }

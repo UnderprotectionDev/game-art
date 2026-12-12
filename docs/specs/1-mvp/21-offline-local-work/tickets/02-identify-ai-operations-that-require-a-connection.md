@@ -15,4 +15,6 @@
 
 **Paper 02 entegrasyon kanıtı (11 Aralık 2026):** Paketlenmiş Electron'da connection offline ve araç yok durumunda Generate disabled; Library erişilebilir, AI Connection'dan geri dönüş çalışır. Job gate açık Continue dışında yeni Job başlatmaz. Bu kanıt 19.01 AI Edit ve tüm 21.02 kabulünün yerine geçmez; bloke bağımlılık ve kabul kutuları korunur.
 
+**Paper 04 entegrasyon kanıtı (12 Aralık 2026):** Paketlenmiş Electron'da Generate taslağı, bağlantı kesildiğinde veya araç kullanılamadığında korunur ve yeniden bağlantı otomatik gönderim yapmaz. AI Edit taslağı ve onaylı Revision önizlemesi açılır. 19.01'in üretim ve onay hattı eksik olduğundan 21.02 kabulü açık kalır.
+
 [Phase Specification](../spec.md)

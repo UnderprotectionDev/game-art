@@ -15,19 +15,21 @@ import {
   CardTitle,
 } from "@gameartcraft/ui/components/card";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { CandidateComparison } from "../../candidates/ui/candidate-comparison";
 import type { PreparedSelection } from "../../candidates/ui/candidate-comparison";
-import { GenerationCapabilities } from "../../generation/ui/components/generation-capabilities";
+import { GenerationStage } from "../../generation/ui/components/generation-stage";
 import { GenerateForm } from "../../generation/ui/forms/generate-form";
 import {
   allowsGeneration,
   generationAvailability,
 } from "../../generation/ui/generation-availability";
+import { CancelJob } from "./cancel-job";
 import { RetrySlotAction } from "./retry-slot";
 import { UsageLimitNotice } from "./usage-limit-notice";
 
@@ -145,48 +147,6 @@ function Preview({
   );
 }
 
-function CancelJob({
-  jobs,
-  projectId,
-  jobId,
-  requested,
-}: {
-  jobs: JobsQueryUtils;
-  projectId: string;
-  jobId: string;
-  requested: boolean;
-}) {
-  const queries = useQueryClient();
-  const cancel = useMutation(
-    jobs.cancel.mutationOptions({
-      networkMode: "always",
-      onSuccess: async () => {
-        await queries.invalidateQueries({
-          queryKey: jobs.list.queryOptions({ input: { projectId } }).queryKey,
-        });
-      },
-    })
-  );
-  return (
-    <>
-      <Button
-        variant="secondary"
-        disabled={cancel.isPending || requested}
-        onClick={() => {
-          cancel.mutate({ projectId, jobId });
-        }}
-      >
-        {cancel.isPending || requested
-          ? "Cancellation requested…"
-          : "Cancel job"}
-      </Button>
-      {cancel.isError && (
-        <p role="alert">Could not confirm cancellation. Retry.</p>
-      )}
-    </>
-  );
-}
-
 function directApproval(
   recorded: Slot["attempts"][number],
   target: ApplyPixelGridInput["targetSize"] | null | undefined,
@@ -241,7 +201,11 @@ function JobDetail({
       ? job.request.settings.targetSize
       : null;
   return (
-    <article className="border-workbench-divider space-y-4 border-t pt-4">
+    <article
+      id={`generation-job-${job.id}`}
+      tabIndex={-1}
+      className="border-workbench-divider space-y-4 border-t pt-4"
+    >
       <div className="space-y-1">
         <h3 className="text-subhead leading-6 wrap-break-word">
           {job.request.prompt}
@@ -450,13 +414,24 @@ function JobDetail({
 
 const emptyGenerationRecords: Project["generationRecords"] = [];
 
+function focusJob(id: string) {
+  const job = document.querySelector<HTMLElement>(`#generation-job-${id}`);
+  if (job) {
+    job.focus({ preventScroll: true });
+    job.scrollIntoView?.({ block: "start" });
+  }
+}
+
 export function JobQueue({
   jobs,
   styles,
   projectId,
   diagnosis,
   generationRecords = emptyGenerationRecords,
-  view = "both",
+  view,
+  openJob,
+  openConnection,
+  reviewJobId,
   renderCandidateTools,
   renderCandidateApproval,
   editing,
@@ -465,7 +440,10 @@ export function JobQueue({
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
-  view?: "jobs" | "both";
+  view: "generate" | "jobs";
+  openJob?: (jobId: string) => void;
+  openConnection?: () => void;
+  reviewJobId?: string;
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
   renderCandidateTools?: RenderCandidateTools;
@@ -490,44 +468,52 @@ export function JobQueue({
       refetchInterval: 500,
     })
   );
+  useEffect(() => {
+    if (view === "jobs" && reviewJobId !== undefined) {
+      focusJob(reviewJobId);
+    }
+  }, [view, reviewJobId]);
+  const jobList = listing.data ?? [];
+  const reviewJob = openJob ?? focusJob;
   return (
-    <div
-      className={
-        view === "both"
-          ? "grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]"
-          : "mx-auto grid max-w-[1100px] min-w-0 gap-4"
-      }
-    >
+    <div className="composer-workspace" data-view={view}>
       <UsageLimitNotice
         jobs={jobs}
         projectId={projectId}
         status={usage.data}
         canGenerate={canGenerate}
       />
-      <Card className="min-w-0" hidden={view === "jobs"}>
-        <CardHeader>
-          <CardTitle>
-            <h2>Generate</h2>
-          </CardTitle>
-          <CardDescription>
-            Describe a new asset or use an approved Revision as a reference.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {usage.isError && (
-            <p role="alert">Could not check submission status.</p>
+      <div className="composer-surface" hidden={view === "jobs"}>
+        <GenerateForm
+          jobs={jobs}
+          styles={styles}
+          projectId={projectId}
+          canGenerate={generationAllowed}
+          generationRecords={generationRecords}
+          availability={availability}
+          listing={jobList}
+          openJob={reviewJob}
+          openConnection={openConnection}
+          usageError={usage.isError}
+          renderStage={(draft, accepted) => (
+            <GenerationStage
+              draft={draft}
+              job={jobList[0] ?? accepted}
+              listing={jobList}
+              jobs={jobs}
+              editing={editing}
+              projectId={projectId}
+              availability={availability}
+              canGenerate={generationAllowed}
+              openJob={reviewJob}
+              openConnection={openConnection}
+              listingError={listing.isError}
+              generationRecords={generationRecords}
+            />
           )}
-          <GenerationCapabilities availability={availability} />
-          <GenerateForm
-            jobs={jobs}
-            styles={styles}
-            projectId={projectId}
-            canGenerate={generationAllowed}
-            generationRecords={generationRecords}
-          />
-        </CardContent>
-      </Card>
-      <Card className="min-w-0">
+        />
+      </div>
+      <Card className="composer-jobs min-w-0" hidden={view === "generate"}>
         <CardHeader>
           <CardTitle>
             <h2>Generation Jobs</h2>

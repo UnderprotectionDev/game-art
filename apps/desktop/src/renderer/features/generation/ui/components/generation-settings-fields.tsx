@@ -1,158 +1,284 @@
 import type { GenerationSettings } from "@gameartcraft/contracts";
-import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
+import { Button } from "@gameartcraft/ui/components/button";
 import { Input } from "@gameartcraft/ui/components/input";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@gameartcraft/ui/components/native-select";
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@gameartcraft/ui/components/toggle-group";
+import type { ReactNode } from "react";
 
 export const pixelArtTargetSize = { width: 32, height: 32 } as const;
+const pixelSizes = [16, 32, 64, 128].map((size) => ({
+  label: String(size),
+  size: { width: size, height: size },
+}));
+const hdSizes = [
+  { label: "Source", size: null },
+  { label: "2K", size: { width: 2048, height: 2048 } },
+  { label: "4K", size: { width: 3840, height: 2160 } },
+];
+
+export function ComposerSegments({
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+  className,
+}: {
+  label: string;
+  options: readonly { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <ToggleGroup
+      aria-label={label}
+      className={`composer-segments ${className ?? ""}`}
+      value={[value]}
+      disabled={disabled}
+      onValueChange={([next]) => {
+        if (next !== undefined) {
+          onChange(next);
+        }
+      }}
+    >
+      {options.map((option) => (
+        <ToggleGroupItem key={option.value} value={option.value}>
+          {option.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+export function ComposerRow({
+  label,
+  children,
+}: {
+  label: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="composer-row">
+      <span>{label}</span>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+export function dimensions(size: GenerationSettings["targetSize"]) {
+  return size === null ? "Source size" : `${size.width} × ${size.height}`;
+}
+
+export function aspectRatio(width: number, height: number) {
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return null;
+  }
+  let larger = width;
+  let divisor = height;
+  while (divisor !== 0) {
+    [larger, divisor] = [divisor, larger % divisor];
+  }
+  return `${width / larger}:${height / larger}`;
+}
 
 export function GenerationSettingsFields({
   settings,
   onChange,
   disabled,
   fixedArtType = false,
+  custom,
+  onCustomChange,
 }: {
   settings: GenerationSettings;
   onChange: (settings: GenerationSettings) => void;
   disabled: boolean;
   fixedArtType?: boolean;
+  custom: boolean;
+  onCustomChange: (custom: boolean) => void;
 }) {
   const isPixelArt = settings.artType === "pixelArt";
+  const presets = isPixelArt ? pixelSizes : hdSizes;
+  const { targetSize } = settings;
+  const preset = presets.find(
+    ({ size }) =>
+      size?.width === targetSize?.width && size?.height === targetSize?.height
+  );
+  const customSize = custom || preset === undefined;
+  const aspect = targetSize && aspectRatio(targetSize.width, targetSize.height);
+
   return (
-    <div className="grid gap-3 @xs:grid-cols-2">
-      <Field className="min-w-0">
-        <FieldLabel htmlFor="generation-art-type">Art type</FieldLabel>
-        <NativeSelect
-          id="generation-art-type"
+    <>
+      <ComposerRow label="Art type">
+        <ComposerSegments
+          label="Art type"
+          options={[
+            { value: "pixelArt", label: "Pixel art" },
+            { value: "hd", label: "HD" },
+          ]}
           value={settings.artType}
           disabled={disabled || fixedArtType}
-          onChange={(event) => {
-            const pixelArt = event.target.value === "pixelArt";
+          onChange={(artType) => {
+            const pixelArt = artType === "pixelArt";
+            onCustomChange(false);
             onChange({
               ...settings,
               artType: pixelArt ? "pixelArt" : "hd",
               grid: pixelArt ? "auto" : "none",
-              targetSize: pixelArt ? { ...pixelArtTargetSize } : null,
+              targetSize: pixelArt ? pixelArtTargetSize : null,
             });
           }}
-        >
-          <NativeSelectOption value="pixelArt">Pixel art</NativeSelectOption>
-          <NativeSelectOption value="hd">HD</NativeSelectOption>
-        </NativeSelect>
-      </Field>
-      <Field className="min-w-0">
-        <FieldLabel htmlFor="generation-background">Background</FieldLabel>
-        <NativeSelect
-          id="generation-background"
+        />
+      </ComposerRow>
+      <ComposerRow label="Target size">
+        <ComposerSegments
+          label="Target Size"
+          options={[
+            ...presets.map(({ label }) => ({ value: label, label })),
+            { value: "custom", label: "W×H" },
+          ]}
+          value={customSize ? "custom" : preset.label}
           disabled={disabled}
-          value={settings.transparentBackground ? "transparent" : "any"}
-          onChange={(event) => {
-            onChange({
-              ...settings,
-              transparentBackground: event.target.value === "transparent",
-            });
-          }}
-        >
-          <NativeSelectOption value="transparent">
-            Request transparency
-          </NativeSelectOption>
-          <NativeSelectOption value="any">
-            No background preference
-          </NativeSelectOption>
-        </NativeSelect>
-      </Field>
-      <p className="text-caption text-workbench-muted-text @xs:col-span-2">
-        Actual alpha is verified on the Source.
-      </p>
-      {!isPixelArt && (
-        <Field className="@xs:col-span-2">
-          <FieldLabel htmlFor="generation-target-mode">Target Size</FieldLabel>
-          <NativeSelect
-            id="generation-target-mode"
-            value={settings.targetSize ? "custom" : "source"}
-            disabled={disabled}
-            onChange={(event) => {
+          onChange={(value) => {
+            onCustomChange(value === "custom");
+            if (value === "custom") {
               onChange({
                 ...settings,
-                targetSize:
-                  event.target.value === "source"
-                    ? null
-                    : { width: 2048, height: 2048 },
+                targetSize: targetSize ?? { width: 2048, height: 2048 },
               });
-            }}
-          >
-            <NativeSelectOption value="source">
-              Keep Source size
-            </NativeSelectOption>
-            <NativeSelectOption value="custom">
-              Custom local size
-            </NativeSelectOption>
-          </NativeSelect>
-        </Field>
-      )}
-      {settings.targetSize && (
-        <div className="grid grid-cols-2 gap-2 @xs:col-span-2">
-          {(["width", "height"] as const).map((dimension) => (
-            <Field key={dimension}>
-              <FieldLabel htmlFor={`generation-target-${dimension}`}>
-                Target {dimension}
-              </FieldLabel>
-              <Input
-                id={`generation-target-${dimension}`}
-                type="number"
-                min={1}
-                max={4_294_967_295}
-                step={1}
-                disabled={disabled}
-                value={
-                  Number.isNaN(settings.targetSize?.[dimension])
-                    ? ""
-                    : settings.targetSize?.[dimension]
-                }
-                onChange={(event) => {
-                  if (settings.targetSize) {
+              return;
+            }
+            const next = presets.find(({ label }) => label === value);
+            if (next) {
+              onChange({ ...settings, targetSize: next.size });
+            }
+          }}
+        />
+      </ComposerRow>
+      {customSize && targetSize && (
+        <ComposerRow label="Width × height">
+          <div className="composer-dimensions">
+            {(["width", "height"] as const).map((dimension) => (
+              <label key={dimension}>
+                <Input
+                  aria-label={`Target ${dimension}`}
+                  type="number"
+                  min={1}
+                  max={4_294_967_295}
+                  step={1}
+                  disabled={disabled}
+                  value={
+                    Number.isNaN(targetSize[dimension])
+                      ? ""
+                      : targetSize[dimension]
+                  }
+                  onChange={(event) => {
                     onChange({
                       ...settings,
                       targetSize: {
-                        ...settings.targetSize,
+                        ...targetSize,
                         [dimension]: event.target.valueAsNumber,
                       },
                     });
-                  }
-                }}
-              />
-            </Field>
-          ))}
-        </div>
+                  }}
+                />
+                <span aria-hidden="true">
+                  {dimension === "width" ? "W" : "H"}
+                </span>
+              </label>
+            ))}
+            <output aria-label="Target aspect ratio">{aspect}</output>
+          </div>
+        </ComposerRow>
       )}
-      <p className="text-caption text-workbench-muted-text @xs:col-span-2">
-        Target Size is a local preparation goal, not the AI Source resolution.
-      </p>
-      {isPixelArt && (
-        <Field className="@xs:col-span-2">
-          <FieldLabel htmlFor="generation-grid">Pixel grid</FieldLabel>
-          <NativeSelect
-            id="generation-grid"
-            value={settings.grid}
-            disabled={disabled}
-            onChange={(event) => {
-              onChange({
-                ...settings,
-                grid: event.target.value === "auto" ? "auto" : "none",
-              });
+      {!isPixelArt && targetSize !== null && (
+        <p className="composer-hd-target-note">
+          Target framing only. HD resize is unavailable.
+        </p>
+      )}
+      <ComposerRow label="Background">
+        <ComposerSegments
+          label="Background"
+          options={[
+            { value: "transparent", label: "Transparent" },
+            { value: "any", label: "Any" },
+          ]}
+          value={settings.transparentBackground ? "transparent" : "any"}
+          disabled={disabled}
+          onChange={(value) => {
+            onChange({
+              ...settings,
+              transparentBackground: value === "transparent",
+            });
+          }}
+        />
+      </ComposerRow>
+    </>
+  );
+}
+
+export function CandidateCount({
+  count,
+  onChange,
+  onBlur,
+  disabled,
+}: {
+  count: number;
+  onChange: (count: number) => void;
+  onBlur: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <ComposerRow label={<label htmlFor="candidate-count">Candidates</label>}>
+      <div className="composer-count">
+        <span>1–4</span>
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            aria-label="Fewer candidates"
+            disabled={disabled || !(count > 1)}
+            onClick={() => {
+              onChange(Math.min(4, count - 1));
             }}
           >
-            <NativeSelectOption value="auto">
-              Automatic local correction
-            </NativeSelectOption>
-            <NativeSelectOption value="none">
-              No grid correction
-            </NativeSelectOption>
-          </NativeSelect>
-        </Field>
-      )}
-    </div>
+            −
+          </Button>
+          <Input
+            id="candidate-count"
+            aria-label="Candidate count (1–4)"
+            type="number"
+            min={1}
+            max={4}
+            step={1}
+            value={Number.isNaN(count) ? "" : count}
+            onChange={(event) => {
+              onChange(event.target.valueAsNumber);
+            }}
+            onBlur={onBlur}
+            disabled={disabled}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            aria-label="More candidates"
+            disabled={disabled || count >= 4}
+            onClick={() => {
+              onChange(Number.isFinite(count) ? Math.max(1, count + 1) : 1);
+            }}
+          >
+            +
+          </Button>
+        </div>
+      </div>
+    </ComposerRow>
   );
 }

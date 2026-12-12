@@ -61,29 +61,11 @@ import "@gameartcraft/ui/styles.css";
 import "./workbench.css";
 import "./features/ai-connection/ui/connection.css";
 import "./features/styles/ui/art-direction.css";
+import "./features/generation/ui/generation-composer.css";
 
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
 const queryClient = new QueryClient();
-
-function WorkspaceHeading({
-  id,
-  title,
-  description,
-}: {
-  id: string;
-  title: string;
-  description: string;
-}) {
-  return (
-    <header className="space-y-1">
-      <h1 id={id} className="text-heading-compact font-semibold">
-        {title}
-      </h1>
-      <p className="text-label text-workbench-muted-text">{description}</p>
-    </header>
-  );
-}
 
 function OpenWorkspace({
   orpc,
@@ -91,14 +73,19 @@ function OpenWorkspace({
   view,
   diagnosis,
   library,
+  onNavigate,
+  openConnection,
 }: {
   orpc: CoreQueryUtils;
   openProject: Project;
   view: WorkspaceView;
   diagnosis?: CodexDiagnosis;
   library: LibraryStore;
+  onNavigate: (view: WorkspaceView) => void;
+  openConnection: () => void;
 }) {
   const queries = useQueryClient();
+  const [reviewJobId, setReviewJobId] = useState<string>();
   const approvedCandidateIds = new Set(
     openProject.generationRecords.flatMap((entry) =>
       entry.approvedCandidateResultId === undefined
@@ -301,119 +288,114 @@ function OpenWorkspace({
       </div>
       <div
         hidden={view !== "generate" && view !== "jobs"}
-        className="workspace-page"
+        className="generation-workspace"
       >
-        <section aria-labelledby="generation-heading" className="space-y-4">
-          <WorkspaceHeading
-            id="generation-heading"
-            title={view === "jobs" ? "Jobs" : "Generation workspace"}
-            description="Choose the style for this job, generate candidates, and track their progress."
-          />
-          <JobQueue
-            view={view === "jobs" ? "jobs" : "both"}
-            jobs={orpc.jobs}
-            editing={orpc.editing}
-            styles={orpc.styles}
-            projectId={openProject.id}
-            generationRecords={openProject.generationRecords}
-            renderCandidateApproval={(
-              candidate,
-              selection,
-              incompleteTurn,
-              png,
-              variantReferenceRevisionId
-            ) => (
-              <CandidateApproval
-                assets={orpc.assets}
-                projects={orpc.projects}
-                projectId={openProject.id}
-                candidate={candidate}
-                selection={selection}
-                png={png}
-                incompleteTurn={incompleteTurn}
-                variantReferenceRevisionId={variantReferenceRevisionId}
-                approvedRevision={findApprovedRevision(
-                  openProject,
-                  candidate.resultId
-                )}
-              />
-            )}
-            renderCandidateTools={(
-              candidate,
-              target,
-              selection,
-              variantReferenceRevisionId,
-              hd
-            ) => (
-              <>
-                {hd === true && (
-                  <ManualCleanup
-                    editing={orpc.editing}
-                    projectId={openProject.id}
-                    candidate={candidate}
-                    renderApproval={(saved, png) =>
-                      renderSavedApproval(
-                        saved,
-                        png,
-                        variantReferenceRevisionId
-                      )
-                    }
-                  />
-                )}
-                {hd !== true && (
-                  <PixelGridEditor
-                    editing={orpc.editing}
-                    styles={orpc.styles}
-                    projectId={openProject.id}
-                    input={candidate}
-                    initialTarget={target}
-                    reviewed={selection}
-                    renderApproval={(saved, png) =>
-                      renderEditableApproval(
-                        saved,
-                        png,
-                        variantReferenceRevisionId
-                      )
-                    }
-                    approvedCandidateIds={approvedCandidateIds}
-                  />
-                )}
-                <BackgroundRemoval
+        <JobQueue
+          view={view === "jobs" ? "jobs" : "generate"}
+          reviewJobId={reviewJobId}
+          openJob={(jobId) => {
+            setReviewJobId(jobId);
+            onNavigate("jobs");
+          }}
+          openConnection={openConnection}
+          jobs={orpc.jobs}
+          editing={orpc.editing}
+          styles={orpc.styles}
+          projectId={openProject.id}
+          generationRecords={openProject.generationRecords}
+          renderCandidateApproval={(
+            candidate,
+            selection,
+            incompleteTurn,
+            png,
+            variantReferenceRevisionId
+          ) => (
+            <CandidateApproval
+              assets={orpc.assets}
+              projects={orpc.projects}
+              projectId={openProject.id}
+              candidate={candidate}
+              selection={selection}
+              png={png}
+              incompleteTurn={incompleteTurn}
+              variantReferenceRevisionId={variantReferenceRevisionId}
+              approvedRevision={findApprovedRevision(
+                openProject,
+                candidate.resultId
+              )}
+            />
+          )}
+          renderCandidateTools={(
+            candidate,
+            target,
+            selection,
+            variantReferenceRevisionId,
+            hd
+          ) => (
+            <>
+              {hd === true && (
+                <ManualCleanup
                   editing={orpc.editing}
                   projectId={openProject.id}
                   candidate={candidate}
-                  preserveGradients={hd}
-                  renderResult={(saved, png, result) =>
-                    result.requiresGridPreparation === true ? (
-                      <PixelGridEditor
-                        editing={orpc.editing}
-                        styles={orpc.styles}
-                        projectId={openProject.id}
-                        input={saved}
-                        initialTarget={target}
-                        renderApproval={(corrected, preview) =>
-                          renderEditableApproval(
-                            corrected,
-                            preview,
-                            variantReferenceRevisionId
-                          )
-                        }
-                        approvedCandidateIds={approvedCandidateIds}
-                      />
-                    ) : (
-                      renderEditableApproval(
-                        saved,
-                        png,
-                        variantReferenceRevisionId
-                      )
-                    )
+                  renderApproval={(saved, png) =>
+                    renderSavedApproval(saved, png, variantReferenceRevisionId)
                   }
                 />
-              </>
-            )}
-            diagnosis={diagnosis}
-          />
-        </section>
+              )}
+              {hd !== true && (
+                <PixelGridEditor
+                  editing={orpc.editing}
+                  styles={orpc.styles}
+                  projectId={openProject.id}
+                  input={candidate}
+                  initialTarget={target}
+                  reviewed={selection}
+                  renderApproval={(saved, png) =>
+                    renderEditableApproval(
+                      saved,
+                      png,
+                      variantReferenceRevisionId
+                    )
+                  }
+                  approvedCandidateIds={approvedCandidateIds}
+                />
+              )}
+              <BackgroundRemoval
+                editing={orpc.editing}
+                projectId={openProject.id}
+                candidate={candidate}
+                preserveGradients={hd}
+                renderResult={(saved, png, result) =>
+                  result.requiresGridPreparation === true ? (
+                    <PixelGridEditor
+                      editing={orpc.editing}
+                      styles={orpc.styles}
+                      projectId={openProject.id}
+                      input={saved}
+                      initialTarget={target}
+                      renderApproval={(corrected, preview) =>
+                        renderEditableApproval(
+                          corrected,
+                          preview,
+                          variantReferenceRevisionId
+                        )
+                      }
+                      approvedCandidateIds={approvedCandidateIds}
+                    />
+                  ) : (
+                    renderEditableApproval(
+                      saved,
+                      png,
+                      variantReferenceRevisionId
+                    )
+                  )
+                }
+              />
+            </>
+          )}
+          diagnosis={diagnosis}
+        />
       </div>
     </div>
   );
@@ -454,7 +436,7 @@ function ProjectWorkspace({
           onBack={onBack}
         />
       )}
-      renderWorkspace={(project, view, library) => (
+      renderWorkspace={(project, view, library, navigate, openConnection) => (
         <OpenWorkspace
           key={project.id}
           orpc={orpc}
@@ -462,6 +444,8 @@ function ProjectWorkspace({
           view={view}
           diagnosis={checked}
           library={library}
+          onNavigate={navigate}
+          openConnection={openConnection}
         />
       )}
     />

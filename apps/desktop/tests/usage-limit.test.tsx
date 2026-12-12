@@ -15,10 +15,9 @@ import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
 const emptyEditing = createTanstackQueryUtils({
-  previewPixelGrid:
-    vi.fn<
-      ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]
-    >(),
+  previewPixelGrid: vi
+    .fn<ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]>()
+    .mockRejectedValue(new Error("Preview unavailable in usage-limit fixture")),
 });
 
 const emptyStyles = createTanstackQueryUtils<
@@ -84,6 +83,7 @@ describe("Generation usage limit", () => {
       render(
         <QueryClientProvider client={new QueryClient()}>
           <JobQueue
+            view="generate"
             jobs={createTanstackQueryUtils(client).jobs}
             styles={emptyStyles}
             editing={emptyEditing}
@@ -102,8 +102,9 @@ describe("Generation usage limit", () => {
         resetsAt === null ? undefined : "2030-03-17T17:46:40.000Z"
       );
       const generate = screen.getByRole("button", {
-        name: "Generate candidates",
+        name: "Generate 4 candidates",
       });
+      fireEvent.click(await screen.findByRole("button", { name: "Original" }));
       await screen.findByRole("img", { name: "Verified candidate" });
       fireEvent.click(
         screen.getByRole("button", { name: "Recheck usage limit" })

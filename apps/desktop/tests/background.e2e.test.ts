@@ -167,7 +167,7 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
     expect(
       readFileSync(resolve(folder, "assets", id, "pre-threshold.png"))
     ).toEqual(preserved);
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     expect(existsSync(marker)).toBeFalsy();
   } finally {
@@ -475,7 +475,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
     ).toHaveAttribute("src", firstPng ?? "Missing PNG");
     expect(readFileSync(source)).toEqual(readFileSync(nativeFixture));
     expect(readFileSync(sourceRecord)).toEqual(immutableRecord);
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     expect(existsSync(marker)).toBeFalsy();
   } finally {

@@ -2632,6 +2632,18 @@ pub(crate) fn candidate_preview(
     encode_preview(image)
 }
 
+pub(crate) fn generation_source_preview(
+    folder: &Path,
+    candidate: &Candidate,
+) -> Result<Vec<u8>, ProjectError> {
+    let record = record_by_id(folder, candidate.result_id)?;
+    if result_metadata(&record) != *candidate {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let (source, bytes) = grid_source_for_record(folder, &record)?;
+    preview_png(bytes, source.width, source.height)
+}
+
 pub(crate) fn reference_preview(
     project: &Project,
     revision_id: Uuid,

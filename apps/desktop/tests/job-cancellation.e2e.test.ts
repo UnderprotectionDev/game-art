@@ -118,7 +118,10 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page.getByLabel("Prompt", { exact: true }).fill("Knight");
-    await page.getByRole("button", { name: "Generate candidates" }).click();
+    await page
+      .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
+      .click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
       page.getByText("Verified candidate / waiting for turn", { exact: true })
     ).toBeVisible();
@@ -136,7 +139,7 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     await page.getByRole("button", { name: "Project switcher" }).press("Enter");
     await page.getByRole("menuitem", { name: "Close Project" }).click();
     await page.getByRole("button", { name: "Open Project" }).click();
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
       page.getByText("Candidate available / turn incomplete", { exact: true })
     ).toBeVisible();
@@ -148,11 +151,15 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     // even after interrupt. Its owned fixture ignores EOF, exercising the
     // forced process boundary and the default post-PNG 5+5+5 budget.
     writeFileSync(resolve(home, "stall"), "yes");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page
       .getByLabel("Prompt", { exact: true })
       .fill("Hanging turn fixture");
     await page.getByLabel("Candidate count (1–4)").fill("1");
-    await page.getByRole("button", { name: "Generate candidates" }).click();
+    await page
+      .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
+      .click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
       page.getByText("Verified candidate / waiting for turn", { exact: true })
     ).toBeVisible();
@@ -178,10 +185,14 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
       page.getByText("Turn timed out", { exact: true })
     ).toBeVisible();
     rmSync(resolve(home, "stall"));
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page
       .getByLabel("Prompt", { exact: true })
       .fill("Quit with live turn");
-    await page.getByRole("button", { name: "Generate candidates" }).click();
+    await page
+      .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
+      .click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
       page.getByText("Verified candidate / waiting for turn", { exact: true })
     ).toBeVisible();
@@ -200,7 +211,7 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
         await Promise.resolve({ canceled: false, filePaths: [selected] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).click();
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
       page.getByText("Candidate available / turn incomplete", { exact: true })
     ).toHaveCount(3);

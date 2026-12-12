@@ -523,17 +523,25 @@ pub struct CandidatePreview {
 
 impl CandidatePreview {
     pub fn run(self) -> Result<Vec<u8>, JobError> {
+        self.preview(false)
+    }
+
+    pub fn original(self) -> Result<Vec<u8>, JobError> {
+        self.preview(true)
+    }
+
+    fn preview(self, original: bool) -> Result<Vec<u8>, JobError> {
         if self.project.cancellation.is_cancelled() {
             return Err(JobError::ProjectRequired);
         }
-        let result = self.verify_and_preview();
+        let result = self.verify_and_preview(original);
         if self.project.cancellation.is_cancelled() {
             return Err(JobError::ProjectRequired);
         }
         result
     }
 
-    fn verify_and_preview(&self) -> Result<Vec<u8>, JobError> {
+    fn verify_and_preview(&self, original: bool) -> Result<Vec<u8>, JobError> {
         let project = &self.project.project;
         let jobs = self.journal.list(project)?;
         let job = jobs
@@ -575,8 +583,12 @@ impl CandidatePreview {
         if self.project.cancellation.is_cancelled() {
             return Err(JobError::ProjectRequired);
         }
-        project_files::candidate_preview(&project.folder, candidate)
-            .map_err(|_| JobError::ArtifactUnavailable)
+        let preview = if original {
+            project_files::generation_source_preview(&project.folder, candidate)
+        } else {
+            project_files::candidate_preview(&project.folder, candidate)
+        };
+        preview.map_err(|_| JobError::ArtifactUnavailable)
     }
 }
 

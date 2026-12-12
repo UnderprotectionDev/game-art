@@ -100,7 +100,7 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
     await createProfile(page);
     await expect(profileName).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Generate candidates" })
+      page.getByRole("button", { name: /^Generate [1-4] candidates?$/u })
     ).toHaveCount(0);
     await profileName.fill("Unsaved draft");
     await libraryTab.click();

@@ -411,7 +411,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
       .analyze();
     expect(accessibility.violations).toEqual([]);
     expect(existsSync(marker)).toBe(false);
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
   } finally {
     await app.close();

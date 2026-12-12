@@ -337,46 +337,67 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       name: "Generate",
       exact: true,
     });
-    const jobsHeading = page.getByRole("heading", {
-      name: "Generation Jobs",
-    });
+    const stage = page.getByRole("heading", { name: "Stage", exact: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     const wideComposer = await composerHeading.boundingBox();
-    const wideJobs = await jobsHeading.boundingBox();
-    if (!wideComposer || !wideJobs) {
+    const wideStage = await stage.boundingBox();
+    if (!wideComposer || !wideStage) {
       throw new Error("Desktop workspace headings are not visible");
     }
-    expect(wideJobs.x).toBeGreaterThan(wideComposer.x);
+    expect(wideStage.x).toBeGreaterThan(wideComposer.x);
     await page.setViewportSize({ width: 700, height: 660 });
     const narrowComposer = await composerHeading.boundingBox();
-    const narrowJobs = await jobsHeading.boundingBox();
-    if (!narrowComposer || !narrowJobs) {
+    const narrowStage = await stage.boundingBox();
+    if (!narrowComposer || !narrowStage) {
       throw new Error("Narrow workspace headings are not visible");
     }
-    expect(narrowJobs.y).toBeGreaterThan(narrowComposer.y);
+    expect(narrowStage.y).toBeGreaterThan(narrowComposer.y);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth
       )
     ).toBe(true);
-    const controls = page.getByRole("region", { name: "Generation controls" });
     await expect(
-      controls.getByText("First generation will verify the image tool.")
+      page.getByText("First generation will verify the image tool.")
     ).toBeVisible();
-    const capabilityDetails = controls.getByRole("button", {
-      name: "Capability details",
-    });
-    await expect(capabilityDetails).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("button", { name: "Capability details" }).click();
+    const controls = page.getByRole("dialog", { name: "Before you spend" });
     await expect(
       controls.getByText("Native controls unavailable")
     ).toBeVisible();
-    await expect(controls.getByText(/Target Size:.*32 × 32/u)).toBeVisible();
-    await expect(controls.getByRole("combobox")).toHaveCount(0);
-    await capabilityDetails.click();
+    await expect(controls.getByText(/Target Size · 32 × 32/u)).toBeVisible();
+    await expect(
+      controls.getByRole("combobox", { name: "Pixel grid" })
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.getByLabel("Prompt", { exact: true }).fill("Tiny knight");
-    const generate = page.getByRole("button", { name: "Generate candidates" });
+    const generate = page.getByRole("button", {
+      name: /^Generate [1-4] candidates?$/u,
+    });
     await generate.focus();
     await generate.press("Enter");
+    await expect(
+      page.getByRole("button", { name: /^Candidate 01 · turn pending/u })
+    ).toBeVisible();
+    const toolbar = page.getByRole("toolbar", {
+      name: "Candidate preview tools",
+    });
+    const original = toolbar.getByRole("button", {
+      name: "Original",
+      exact: true,
+    });
+    await original.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      toolbar.getByRole("button", { name: "Prepared 32 × 32", exact: true })
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("img", { name: "Prepared candidate", exact: true })
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Review candidates", exact: true })
+      .click();
     await expect(
       page.getByText("Verified candidate / waiting for turn", { exact: true })
     ).toBeVisible();
@@ -401,7 +422,6 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(
       page.getByRole("tab", { name: "Jobs", exact: true })
     ).toHaveAttribute("aria-selected", "true");
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page.setViewportSize({ width: 700, height: 660 });
 
     await page
@@ -432,11 +452,14 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await page.setViewportSize({ width: 700, height: 660 });
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Capability details" }).click();
     await expect(
       controls.getByText(
         "Image tool verified in this session. Individual turns may still fail."
       )
     ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     writeFileSync(resolve(home, "release"), "yes");
     await expect(
       page.getByText("3/4 candidates ready · 3/4 successful")
@@ -780,6 +803,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     // Account quota read confirms exhaustion before any turn. Explicit
     // recheck alone does not spend quota or replace the previous job's PNGs.
     writeFileSync(resolve(home, "quota"), "yes");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page.getByLabel("Prompt", { exact: true }).fill("Quota pause test");
     await page.getByLabel("Candidate count (1–4)").fill("2");
     await generate.click();
@@ -788,9 +812,11 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     ).toBeVisible();
     await expect(page.getByText(/Reported reset:/u)).toBeVisible();
     await expect(generate).toBeDisabled();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
       page.getByText("4/4 candidates ready · 4/4 successful")
     ).toBeVisible();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
     rmSync(resolve(home, "quota"));
     await page.getByRole("button", { name: "Recheck usage limit" }).click();
@@ -800,13 +826,14 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
     await resume.focus();
     await resume.press("Enter");
-    await expect(
-      page.getByText("2/2 candidates ready · 2/2 successful")
-    ).toBeVisible();
+    await expect(page.getByText("2 of 2 ready", { exact: true })).toBeVisible();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("7");
 
     // Select the just-approved Revision without closing/reopening the Project.
     const revision = knight.revisionId;
+    await page
+      .getByRole("button", { name: "From reference", exact: true })
+      .click();
     const reference = page.getByLabel("Approved Revision Reference (optional)");
     await reference.selectOption(revision);
     await expect(
@@ -820,6 +847,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       .fill("Raise the knight's sword overhead");
     await page.getByLabel("Candidate count (1–4)").fill("1");
     await generate.click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
       page.getByText("1/1 candidates ready · 1/1 successful")
     ).toBeVisible();
@@ -904,8 +932,10 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     // Older providers may omit evidence; a conflicting reported hash is
     // retained independently and must not be described as verified use.
     const verifyUnknownReference = async (number: number, prompt: string) => {
+      await page.getByRole("tab", { name: "Generate", exact: true }).click();
       await page.getByLabel("Prompt", { exact: true }).fill(prompt);
       await generate.click();
+      await page.getByRole("tab", { name: "Jobs", exact: true }).click();
       await expect(
         page.getByText("1/1 candidates ready · 1/1 successful")
       ).toHaveCount(number - 7);
@@ -929,7 +959,8 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     };
     await verifyUnknownReference(9, "Missing reference evidence");
     await verifyUnknownReference(10, "Mismatched reference evidence");
-    await reference.selectOption("");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Text only", exact: true }).click();
     await expect(
       page.getByRole("img", { name: "Selected approved Revision" })
     ).toHaveCount(0);
@@ -948,6 +979,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await page.getByLabel("Prompt", { exact: true }).fill("Tool error test");
     await page.getByLabel("Candidate count (1–4)").fill("1");
     await generate.click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
       page.getByText("0/1 candidates ready · 0/1 successful")
     ).toBeVisible();
@@ -967,9 +999,11 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     });
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Capability details" }).click();
     await expect(
       controls.getByText("Image generation unavailable in this session.")
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(generate).toBeDisabled();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("11");
   } finally {
@@ -1088,21 +1122,26 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     const paletteBytes = readFileSync(
       resolve(folder, "palettes", `${paletteId}.json`)
     );
-    await page.getByLabel("Art type", { exact: true }).selectOption("hd");
+    await page.getByRole("button", { name: "HD", exact: true }).click();
+    await page
+      .getByRole("button", { name: "From reference", exact: true })
+      .click();
     const reference = page.getByLabel("Approved Revision Reference (optional)");
     await reference.selectOption(revision);
     await choice.selectOption({ label: "Alevli" });
     await page.getByLabel("Prompt", { exact: true }).fill("Styled knight");
     await page.getByLabel("Candidate count (1–4)").fill("1");
-    const generate = page.getByRole("button", { name: "Generate candidates" });
+    const generate = page.getByRole("button", {
+      name: /^Generate [1-4] candidates?$/u,
+    });
     await expect(page.getByText(/Choose one Reference/u)).toBeVisible();
     await expect(generate).toBeDisabled();
     await reference.selectOption({ label: "Use profile reference" });
-    await expect(reference).toHaveCount(0);
+    await expect(reference).toHaveValue("");
     await expect(
       page
         .getByRole("region", { name: "Reference for this job" })
-        .getByText("From the Style Profile")
+        .getByText(/From the Style Profile/u)
     ).toBeVisible();
     await expect(
       page.getByRole("img", { name: "Selected approved Revision" })
@@ -1110,7 +1149,8 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await expect(
       page
         .getByRole("region", { name: "Reference for this job" })
-        .getByText("Woodland knight reference")
+        .getByRole("strong")
+        .filter({ hasText: "Woodland knight reference" })
     ).toBeVisible();
     await page
       .getByRole("region", { name: "Reference for this job" })
@@ -1118,13 +1158,14 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
         path: test.info().outputPath("04-reference-from-profile.png"),
         scale: "css",
       });
-    await expect(page.getByLabel("Art type", { exact: true })).toHaveValue(
-      "pixelArt"
-    );
     await expect(
-      page.getByText("Profile Palette: Ember 16 · Locked locally")
-    ).toBeVisible();
+      page.getByRole("button", { name: "Pixel art", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByRole("switch", { name: "Profile Palette Lock" })
+    ).toBeChecked();
     await generate.press("Enter");
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     const styled = page.getByRole("article").filter({
       has: page.getByRole("heading", { name: "Styled knight", exact: true }),
     });
@@ -1206,10 +1247,38 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     expect(pixels).toEqual([
       0, 0, 0, 0, 15, 0, 0, 255, 15, 0, 0, 255, 15, 0, 0, 255,
     ]);
-    await choice.selectOption("");
-    await expect(page.getByLabel("Art type", { exact: true })).toHaveValue(
-      "hd"
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    const previewTools = page.getByRole("toolbar", {
+      name: "Candidate preview tools",
+    });
+    await previewTools
+      .getByRole("button", { name: "Original", exact: true })
+      .click();
+    await expect(
+      page.getByRole("img", { name: "Verified candidate", exact: true })
+    ).toHaveAttribute(
+      "src",
+      `data:image/png;base64,${readFileSync(png).toString("base64")}`
     );
+    await expect(
+      page.getByText("Original · before Palette Lock")
+    ).toBeVisible();
+    await previewTools.getByRole("button", { name: "Green matte" }).click();
+    await expect(page.locator(".composer-image-canvas")).toHaveCSS(
+      "background-color",
+      "rgb(94, 140, 49)"
+    );
+    await previewTools.getByRole("button", { name: "Light matte" }).click();
+    await expect(page.locator(".composer-image-canvas")).toHaveCSS(
+      "background-color",
+      "rgb(233, 228, 216)"
+    );
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await choice.selectOption("");
+    await page.getByRole("button", { name: "Text only", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "HD", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(
       page.getByRole("img", { name: "Selected approved Revision" })
     ).toHaveCount(0);
@@ -1217,6 +1286,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
       .getByLabel("Prompt", { exact: true })
       .fill("Independent guardian");
     await generate.press("Enter");
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     const off = page.getByRole("article").filter({
       has: page.getByRole("heading", {
         name: "Independent guardian",
@@ -1321,13 +1391,14 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
       page.getByRole("heading", { name: "Game Art Craft" })
     ).toBeVisible();
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
       styled.getByText("1/1 candidates ready · 1/1 successful")
     ).toBeVisible();
     await expect(
       off.getByText("1/1 candidates ready · 1/1 successful")
     ).toBeVisible();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(choice).toHaveValue("");
   } finally {
     await app.close();

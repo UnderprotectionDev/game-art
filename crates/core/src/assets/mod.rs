@@ -162,7 +162,6 @@ pub use approval::*;
 mod lifecycle;
 pub(crate) use approval::{
     LocalInput, LocalInputStep, LocalOperation, PreparationFacts, RevisionContent,
-    correction_parent_matches,
 };
 pub(crate) use lifecycle::{
     KnownApprovals, ResultLineage, approved_entries, consumed_candidates, mark_active_revisions,

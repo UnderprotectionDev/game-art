@@ -116,10 +116,10 @@ export function GenerationCapabilities({
               Style Profile rules{profile === undefined ? "" : ` · ${profile}`}
             </CapabilityRow>
             <CapabilityRow
-              detail={edit ? "AI Edit unavailable" : (reference ?? "none")}
-              active={Boolean(reference) && !edit}
+              detail={reference ?? "none"}
+              active={Boolean(reference)}
             >
-              Reference image
+              {edit ? "Source Revision image" : "Reference image"}
             </CapabilityRow>
           </ul>
         </section>

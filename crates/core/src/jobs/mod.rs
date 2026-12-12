@@ -41,6 +41,9 @@ pub struct StartJob {
     pub settings: Option<GenerationSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_revision_id: Option<Uuid>,
+    /// An explicit full-image correction of an approved Revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_revision_id: Option<Uuid>,
     /// None is Off; existing requests that predate Style Profiles stay Off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style_profile_id: Option<Uuid>,
@@ -244,6 +247,12 @@ impl GenerationJob {
         )
     }
 
+    fn reference_evidence(&self) -> Option<(&RevisionReference, bool)> {
+        self.reference
+            .as_ref()
+            .map(|identity| (identity, self.request.edit_revision_id.is_some()))
+    }
+
     pub fn view(&self) -> GenerationJobView {
         GenerationJobView {
             id: self.id,
@@ -297,6 +306,7 @@ pub struct AttemptRequest {
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
     pub art_direction: Option<ArtDirection>,
+    pub edit: bool,
     pub cancellation: CancellationToken,
 }
 
@@ -354,7 +364,11 @@ impl AttemptRequest {
             .art_direction
             .as_ref()
             .and_then(|direction| direction.profile.as_ref());
-        let prefix = if profile.is_some_and(|profile| profile.reference.is_some()) {
+        let prefix = if self.edit {
+            format!(
+                "{prefix} Edit the attached approved Revision according to the requested change. Return the complete edited image of the same asset."
+            )
+        } else if profile.is_some_and(|profile| profile.reference.is_some()) {
             format!(
                 "{prefix} Use the attached Reference for visual style; create a new independent image following the requested subject."
             )
@@ -367,7 +381,7 @@ impl AttemptRequest {
         };
         let mut prompt = prefix;
         if let Some(settings) = self.settings {
-            prompt.push_str(&format!("\n\n{}", settings.prompt_direction()));
+            prompt.push_str(&format!("\n\n{}", settings.prompt_direction(self.edit)));
         }
         if let Some(profile) = profile {
             prompt.push_str(&format!(
@@ -567,7 +581,7 @@ impl CandidatePreview {
             job.id,
             slot.id,
             attempt,
-            job.reference.as_ref(),
+            job.reference_evidence(),
             job.art_direction.as_ref(),
             &self.project.cancellation,
         )
@@ -1144,6 +1158,7 @@ impl Jobs {
                 settings: job.request.settings,
                 reference,
                 art_direction: job.art_direction.clone(),
+                edit: job.request.edit_revision_id.is_some(),
                 cancellation: cancellation.clone(),
             };
             let mut artifact_root = None;

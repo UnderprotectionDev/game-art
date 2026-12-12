@@ -25,6 +25,7 @@ export function ReferenceField({
   onBlur,
   reference,
   edit,
+  pinned,
 }: {
   records: Project["generationRecords"];
   names?: StyleProfile["referenceNames"];
@@ -35,6 +36,7 @@ export function ReferenceField({
   onBlur: () => void;
   reference?: ComposerReference;
   edit: boolean;
+  pinned: boolean;
 }) {
   let sourceLabel = "Approved Revision";
   if (edit) {
@@ -70,42 +72,49 @@ export function ReferenceField({
                 {sourceLabel}
                 {reference.detail === undefined ? "" : ` · ${reference.detail}`}
               </span>
+              {edit && (
+                <span className="break-all">{reference.revisionId}</span>
+              )}
             </div>
           </>
         )}
-        <NativeSelect
-          aria-label={
-            edit
-              ? "Choose Source Revision"
-              : "Approved Revision Reference (optional)"
-          }
-          value={value ?? ""}
-          onChange={(event) => {
-            onSelect(event.target.value || undefined);
-          }}
-          onBlur={onBlur}
-          disabled={disabled}
-        >
-          <NativeSelectOption value="">
-            {profileReference
-              ? "Use profile reference"
-              : "Choose an approved Revision"}
-          </NativeSelectOption>
-          {records.flatMap((record) => {
-            const id = record.approvedRevision?.revisionId;
-            return id === undefined
-              ? []
-              : [
-                  <NativeSelectOption key={id} value={id}>
-                    {referenceDisplayName(record, names)}
-                  </NativeSelectOption>,
-                ];
-          })}
-        </NativeSelect>
+        {!pinned && (
+          <NativeSelect
+            aria-label={
+              edit
+                ? "Choose Source Revision"
+                : "Approved Revision Reference (optional)"
+            }
+            value={value ?? ""}
+            onChange={(event) => {
+              onSelect(event.target.value || undefined);
+            }}
+            onBlur={onBlur}
+            disabled={disabled}
+          >
+            <NativeSelectOption value="">
+              {profileReference
+                ? "Use profile reference"
+                : "Choose an approved Revision"}
+            </NativeSelectOption>
+            {records.flatMap((record) => {
+              const id = record.approvedRevision?.revisionId;
+              return id === undefined
+                ? []
+                : [
+                    <NativeSelectOption key={id} value={id}>
+                      {referenceDisplayName(record, names)}
+                    </NativeSelectOption>,
+                  ];
+            })}
+          </NativeSelect>
+        )}
       </div>
       {reference?.unavailable === true && (
         <p role="alert">
-          The approved Revision is unavailable. Select another Revision.
+          {pinned
+            ? "The approved Revision is unavailable. Open an available Revision from the Library."
+            : "The approved Revision is unavailable. Select another Revision."}
         </p>
       )}
       {reference && reference.data === undefined && !reference.unavailable && (

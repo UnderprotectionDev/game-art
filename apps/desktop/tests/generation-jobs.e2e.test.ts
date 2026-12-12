@@ -1404,3 +1404,359 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await app.close();
   }
 });
+
+test("AI Edit sends the exact approved Revision and preserves the existing PNG delivery through approval", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const folder = test.info().outputPath("project");
+  const home = test.info().outputPath("provider");
+  const bin = test.info().outputPath("bin");
+  for (const path of [folder, home, bin]) {
+    mkdirSync(path, { recursive: true });
+  }
+  const fixture = resolve(
+    import.meta.dirname,
+    "../../../crates/core/tests/fixtures/target-review/sword-tip-kept.png"
+  );
+  const edited = resolve(home, "blue-sword.png");
+  const delivery = test.info().outputPath("knight.png");
+  writeFileSync(resolve(bin, "codex"), providerFixture(home, edited), {
+    mode: 0o755,
+  });
+  // Release the first fake turn as soon as it has produced its artifact.
+  writeFileSync(resolve(home, "release"), "");
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  const dataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [dataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, dataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(7000);
+    const blue = await page.evaluate(async (base64) => {
+      const input = new Image();
+      input.src = `data:image/png;base64,${base64}`;
+      await input.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = input.naturalWidth;
+      canvas.height = input.naturalHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        throw new Error("Canvas is unavailable");
+      }
+      ctx.drawImage(input, 0, 0);
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let changed = 0;
+      for (let pixel = 0; pixel < image.data.length; pixel += 4) {
+        const [red, green, blueChannel, alpha] = image.data.subarray(
+          pixel,
+          pixel + 4
+        );
+        if (
+          red === 255 &&
+          green === 240 &&
+          blueChannel === 0 &&
+          alpha === 255
+        ) {
+          image.data.set([0, 80, 255, 255], pixel);
+          changed += 1;
+        }
+      }
+      ctx.putImageData(image, 0, 0);
+      return { png: canvas.toDataURL("image/png").split(",")[1], changed };
+    }, readFileSync(fixture).toString("base64"));
+    expect(blue.changed).toBeGreaterThan(0);
+    const editedBytes = Buffer.from(blue.png, "base64");
+    writeFileSync(edited, editedBytes);
+    const chooseInput = async (path: string) => {
+      await app.evaluate(({ dialog }, filePath) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({
+            canceled: false,
+            filePaths: [filePath],
+          });
+      }, path);
+    };
+    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await expect(
+      page.getByText(/verified with your first generation/u)
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await chooseInput(folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Knight edit");
+    await page.getByRole("button", { name: "Choose folder" }).click();
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    await chooseInput(fixture);
+    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await page.getByRole("button", { name: "Review original" }).press("Enter");
+    const firstApproval = page.getByRole("dialog", {
+      name: "Approve new Asset",
+    });
+    await firstApproval
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    await expect(
+      firstApproval.getByText("Approved", { exact: true })
+    ).toBeVisible();
+    const assetLabel = await firstApproval.getByText(/^Asset /u).textContent();
+    const revisionLabel = await firstApproval
+      .getByText(/^Revision /u)
+      .textContent();
+    const assetId = assetLabel?.slice(6);
+    const revisionId = revisionLabel?.slice(9);
+    if (assetId === undefined || revisionId === undefined) {
+      throw new Error("Original approval identity is unavailable");
+    }
+    await firstApproval
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page
+      .getByRole("button", {
+        name: `Asset ${assetId.slice(0, 8)}`,
+        exact: true,
+      })
+      .click();
+    const oldRevision = page.getByRole("article", {
+      name: `Revision ${revisionId}`,
+    });
+    const oldPreview = await oldRevision
+      .getByRole("img", { name: "Approved Revision preview" })
+      .getAttribute("src");
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showSaveDialog = async () =>
+        await Promise.resolve({ canceled: false, filePath: path });
+    }, delivery);
+    await oldRevision
+      .getByRole("button", { name: "Export PNG" })
+      .press("Enter");
+    await expect(
+      oldRevision.getByText("PNG validated at export")
+    ).toBeVisible();
+    const delivered = readFileSync(delivery);
+    const revisionDir = readdirSync(resolve(folder, "assets")).find(
+      (directory) => directory.startsWith("revision-")
+    );
+    if (revisionDir === undefined) {
+      throw new Error("Original Revision was not saved");
+    }
+    const originalPng = resolve(folder, "assets", revisionDir, "result.png");
+    const originalSidecar = resolve(
+      folder,
+      "assets",
+      revisionDir,
+      "result.generation.json"
+    );
+    const originalBytes = readFileSync(originalPng);
+    const sourcePreview = `data:image/png;base64,${originalBytes.toString("base64")}`;
+    const originalRecord = readFileSync(originalSidecar);
+    const original = revisionIdentity.parse(
+      JSON.parse(originalRecord.toString("utf-8"))
+    );
+    expect(original.revisionId).toBe(revisionId);
+    expect(original.assetId).toBe(assetId);
+
+    await oldRevision
+      .getByRole("button", { name: "AI Edit", exact: true })
+      .press("Enter");
+    const source = page.getByRole("region", {
+      name: "Source Revision",
+      exact: true,
+    });
+    await expect(source.getByText(revisionId, { exact: true })).toBeVisible();
+    await expect(
+      source.getByRole("img", { name: "Selected approved Revision" })
+    ).toHaveAttribute("src", sourcePreview);
+    await expect(source.getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByText(/can change the entire image/u)).toBeVisible();
+    const prompt = "Make the sword blue";
+    await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
+    const submit = page.getByRole("button", { name: "Generate 1 edit" });
+    await expect(submit).toBeEnabled();
+    expect(existsSync(resolve(home, "count"))).toBe(false);
+    await submit.press("Enter");
+    await page.getByRole("tab", { name: "Jobs", exact: true }).press("Enter");
+    const job = page.getByRole("article").filter({
+      has: page.getByRole("heading", { name: prompt, exact: true }),
+    });
+    await expect(
+      job.getByText("1/1 candidates ready · 1/1 successful")
+    ).toBeVisible();
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
+
+    const attempt = readdirSync(resolve(folder, "assets")).find((directory) => {
+      const png = resolve(folder, "assets", directory, "source.png");
+      return existsSync(png) && readFileSync(png).equals(editedBytes);
+    });
+    if (attempt === undefined) {
+      throw new Error("Edited Source was not saved");
+    }
+    const wire = z
+      .object({
+        input: z.array(
+          z.object({ type: z.string(), text: z.string().optional() })
+        ),
+      })
+      .parse(
+        JSON.parse(readFileSync(resolve(home, "request-1.json"), "utf-8"))
+      );
+    const sentPrompt = wire.input.find((input) => input.type === "text")?.text;
+    expect(sentPrompt).toContain("Edit the attached approved Revision");
+    expect(sentPrompt).toContain(prompt);
+    expect(wire.input.map(({ type }) => type)).toEqual(["text", "localImage"]);
+    expect(readFileSync(resolve(home, "reference-1.png"))).toEqual(
+      originalBytes
+    );
+    expect(
+      readFileSync(resolve(folder, "assets", attempt, "source.png"))
+    ).toEqual(editedBytes);
+    const sourceRecord: unknown = JSON.parse(
+      readFileSync(
+        resolve(folder, "assets", attempt, "source.generation.json"),
+        "utf-8"
+      )
+    );
+    const reference = {
+      ...original,
+      role: "editSource",
+      sourceVersion: revisionId,
+    };
+    expect(sourceRecord).toMatchObject({
+      sourceId: expect.not.stringMatching(
+        new RegExp(`^${original.sourceId}$`, "u")
+      ),
+      assetId: null,
+      revisionId: null,
+      sha256: createHash("sha256").update(editedBytes).digest("hex"),
+      lineage: [revisionId],
+      generation: {
+        prompt,
+        sentSettings: { prompt: sentPrompt },
+        references: [reference],
+        sentReferences: [reference],
+        usedReferences: [reference],
+        observedInputImages: [
+          { sha256: original.sha256, matchesSentReference: true },
+        ],
+      },
+    });
+    expect(readFileSync(delivery)).toEqual(delivered);
+    expect(readFileSync(originalPng)).toEqual(originalBytes);
+    await job
+      .getByRole("button", { name: "Compare at target size" })
+      .press("Enter");
+    const candidate = job.getByRole("region", { name: /Candidate review —/u });
+    const selectCandidate = candidate.getByRole("button", {
+      name: "Select Candidate",
+    });
+    await expect(selectCandidate).toBeEnabled();
+    await selectCandidate.press("Enter");
+    await candidate
+      .getByRole("button", { name: "Review approval" })
+      .press("Enter");
+    const correction = page.getByRole("dialog", {
+      name: "Approve new Revision",
+    });
+    await expect(
+      correction.getByRole("img", { name: "Previous approved Revision" })
+    ).toHaveAttribute("src", sourcePreview);
+    await expect(
+      correction.getByRole("button", { name: "Approve separate Asset" })
+    ).toHaveCount(0);
+    await correction
+      .getByRole("button", { name: "Approve new Revision" })
+      .press("Enter");
+    await expect(
+      correction.getByText("Approved", { exact: true })
+    ).toBeVisible();
+    await expect(
+      correction.getByText(`Asset ${assetId}`, { exact: true }).last()
+    ).toBeVisible();
+    const currentLabel = await correction
+      .getByText(/^Revision /u)
+      .textContent();
+    const currentId = currentLabel?.slice(9);
+    if (currentId === undefined) {
+      throw new Error("Correction approval identity is unavailable");
+    }
+    expect(currentId).not.toBe(revisionId);
+    await correction
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    const current = page.getByRole("article", {
+      name: `Revision ${currentId}`,
+    });
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page
+      .getByRole("button", {
+        name: `Asset ${assetId.slice(0, 8)}`,
+        exact: true,
+      })
+      .press("Enter");
+    await expect(
+      current.getByText("Active Revision", { exact: true })
+    ).toBeVisible();
+    await expect(
+      current.getByRole("button", { name: "Open written PNG" })
+    ).toBeVisible();
+    await current
+      .getByRole("button", { name: "Open written PNG" })
+      .press("Enter");
+    const exportViewer = current.getByRole("group", {
+      name: "Export file",
+      exact: true,
+    });
+    await expect(
+      exportViewer.getByRole("img", { name: "Export file preview" })
+    ).toBeVisible();
+    await expect(
+      current.getByText(`Source Revision ${revisionId.slice(0, 8)}`, {
+        exact: true,
+      })
+    ).toBeVisible();
+    await page.getByRole("button", { name: /^Previous revisions/u }).click();
+    await expect(
+      oldRevision.getByText("Previous Revision", { exact: true })
+    ).toBeVisible();
+    await expect(
+      oldRevision.getByRole("img", { name: "Approved Revision preview" })
+    ).toHaveAttribute("src", oldPreview ?? "");
+    expect(readFileSync(originalPng)).toEqual(originalBytes);
+    expect(readFileSync(originalSidecar)).toEqual(originalRecord);
+    expect(readFileSync(delivery)).toEqual(delivered);
+  } finally {
+    await app.close();
+  }
+});

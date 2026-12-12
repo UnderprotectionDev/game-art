@@ -27,17 +27,44 @@ export const generationSettingsSchema = z
   );
 export type GenerationSettings = z.infer<typeof generationSettingsSchema>;
 
-export const startJobInputSchema = z.strictObject({
+const startJobFields = z.strictObject({
   projectId: z.uuid(),
   requestId: z.uuid(),
   prompt: z.string().trim().min(1).max(8192),
   candidateCount: z.number().int().min(1).max(4),
   settings: generationSettingsSchema,
   referenceRevisionId: z.uuid().optional(),
+  editRevisionId: z.uuid().optional(),
   styleProfileId: z.uuid().optional(),
   paletteId: z.uuid().optional(),
   paletteLock: z.boolean().optional(),
 });
+
+const savedJobFields = startJobFields.extend({
+  settings: generationSettingsSchema.nullable(),
+});
+
+function validEditIntent({
+  editRevisionId,
+  referenceRevisionId,
+  candidateCount,
+  settings,
+}: z.infer<typeof savedJobFields>) {
+  return (
+    editRevisionId === undefined ||
+    (referenceRevisionId === undefined &&
+      candidateCount === 1 &&
+      settings !== null)
+  );
+}
+
+const editIntentError = {
+  message: "AI Edit requires one candidate and one approved source Revision.",
+};
+export const startJobInputSchema = startJobFields.refine(
+  validEditIntent,
+  editIntentError
+);
 
 export const retrySlotInputSchema = z.strictObject({
   projectId: z.uuid(),
@@ -96,9 +123,7 @@ const slotSchema = z.strictObject({
 });
 export const jobSchema = z.strictObject({
   id: z.uuid(),
-  request: startJobInputSchema.extend({
-    settings: generationSettingsSchema.nullable(),
-  }),
+  request: savedJobFields.refine(validEditIntent, editIntentError),
   artDirection: z
     .strictObject({
       profile: styleProfileSchema.nullable(),

@@ -232,29 +232,22 @@ function EditStage({
       <header className="composer-stage-header">
         <div>
           <h2>{source ? `Edit ${source.name} · draft` : "AI Edit · draft"}</h2>
-          <p>Not sent · {draft.count} candidates</p>
+          <p>1 Candidate</p>
         </div>
         <output>Not sent</output>
       </header>
-      <div className="composer-edit-alert">
-        <div>
+      {!connectionAvailable && (
+        <div className="composer-edit-alert">
           <strong>
-            {connectionAvailable
-              ? "AI Edit generation is unavailable. You can inspect saved Revisions."
-              : "The AI tool can’t be reached. Your edit draft is kept."}
+            The AI tool can’t be reached. Your edit draft is kept.
           </strong>
-          <p>
-            {connectionAvailable
-              ? "The comparison opens saved Revisions. This draft has not been sent."
-              : "AI Edit generation is unavailable. Recheck only updates the Codex connection."}
-          </p>
+          {openConnection && (
+            <Button size="compact" variant="secondary" onClick={openConnection}>
+              Recheck
+            </Button>
+          )}
         </div>
-        {!connectionAvailable && openConnection && (
-          <Button size="compact" variant="secondary" onClick={openConnection}>
-            Recheck
-          </Button>
-        )}
-      </div>
+      )}
       <EditRevisionPreview
         key={source?.revisionId}
         source={source}
@@ -534,7 +527,7 @@ export function GenerationStage({
   listingError: boolean;
   generationRecords: Project["generationRecords"];
 }) {
-  if (draft.mode === "edit") {
+  if (draft.mode === "edit" && !draft.pending && !job) {
     return (
       <EditStage
         draft={draft}

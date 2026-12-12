@@ -19,6 +19,8 @@ pub struct LibraryRecord {
     /// are separate because they refer to a Revision, with its own Source.
     pub steps: Vec<RecordStep>,
     pub generation: Option<RecordGeneration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_source: Option<RevisionReference>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]

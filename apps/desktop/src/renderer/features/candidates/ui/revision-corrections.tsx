@@ -32,6 +32,7 @@ export function RevisionCorrection({
   editing,
   onEdit,
   onViewActive,
+  onAiEdit,
   exportAction,
 }: {
   orpc: CoreQueryUtils;
@@ -41,6 +42,7 @@ export function RevisionCorrection({
   editing: boolean;
   onEdit?: () => void;
   onViewActive?: () => void;
+  onAiEdit?: () => void;
   exportAction?: ReactNode;
 }) {
   const identity = entry.approvedRevision;
@@ -134,6 +136,11 @@ export function RevisionCorrection({
             {revision.width} × {revision.height} px
           </p>
           {exportAction}
+          {onAiEdit && !editing && (
+            <Button className="w-full" variant="secondary" onClick={onAiEdit}>
+              AI Edit
+            </Button>
+          )}
           {entry.activeRevision === true && !editing && (
             <Button className="w-full" variant="secondary" onClick={onEdit}>
               Edit locally

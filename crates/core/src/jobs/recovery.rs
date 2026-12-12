@@ -34,6 +34,9 @@ pub(super) fn reconcile_job(
         return Err(JobError::ArtifactUnavailable);
     }
     let before = job.clone();
+    let reference = job
+        .reference_evidence()
+        .map(|(identity, edit)| (identity.clone(), edit));
     for slot in &mut job.slots {
         for attempt in &mut slot.attempts {
             let recovered = project_files::recover_candidate(
@@ -41,7 +44,7 @@ pub(super) fn reconcile_job(
                 job.id,
                 slot.id,
                 attempt,
-                job.reference.as_ref(),
+                reference.as_ref().map(|(identity, edit)| (identity, *edit)),
                 job.art_direction.as_ref(),
                 &CancellationToken::new(),
             )

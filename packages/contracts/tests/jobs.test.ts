@@ -45,6 +45,16 @@ describe("Generation Job contract", () => {
     ).toBeFalsy();
   });
 
+  it("carries one pinned AI edit source and rejects conflicting reference inputs", () => {
+    expect(startJobInputSchema.parse(examples.editInput)).toStrictEqual(
+      examples.editInput
+    );
+    expect(jobSchema.parse(examples.editJob)).toStrictEqual(examples.editJob);
+    for (const invalid of examples.invalidEditInputs) {
+      expect(startJobInputSchema.safeParse(invalid).success).toBeFalsy();
+    }
+  });
+
   it("carries a single Style Profile or independent Palette choice and the immutable snapshot", () => {
     expect(startJobInputSchema.parse(examples.styleProfileInput)).toStrictEqual(
       examples.styleProfileInput

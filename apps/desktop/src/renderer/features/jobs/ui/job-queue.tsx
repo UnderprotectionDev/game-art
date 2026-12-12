@@ -433,6 +433,7 @@ export function JobQueue({
   openJob,
   openConnection,
   reviewJobId,
+  editLaunch,
   renderCandidateTools,
   renderCandidateApproval,
   editing,
@@ -446,6 +447,7 @@ export function JobQueue({
   openJob?: (jobId: string) => void;
   openConnection?: () => void;
   reviewJobId?: string;
+  editLaunch?: { revisionId: string; key: string };
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
   renderCandidateTools?: RenderCandidateTools;
@@ -507,6 +509,8 @@ export function JobQueue({
       />
       <div className="composer-surface" hidden={view === "jobs"}>
         <GenerateForm
+          key={editLaunch?.key}
+          pinnedEditRevisionId={editLaunch?.revisionId}
           jobs={jobs}
           styles={styles}
           projectId={projectId}
@@ -520,7 +524,13 @@ export function JobQueue({
           renderStage={(draft, accepted) => (
             <GenerationStage
               draft={draft}
-              job={jobList[0] ?? accepted}
+              job={
+                draft.mode === "edit"
+                  ? accepted
+                  : (jobList.find(
+                      (item) => item.request.editRevisionId === undefined
+                    ) ?? accepted)
+              }
               listing={jobList}
               jobs={jobs}
               editing={editing}

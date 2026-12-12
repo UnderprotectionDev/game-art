@@ -1,0 +1,143 @@
+{
+  "input": {
+    "projectId": "11111111-1111-4111-8111-111111111111",
+    "resultId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+  },
+  "detail": {
+    "source": {
+      "sourceId": "22222222-2222-4222-8222-222222222222",
+      "imagePath": "assets/knight/source.png",
+      "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03"
+    },
+    "steps": [
+      {
+        "schemaVersion": 1,
+        "kind": "local",
+        "result": {
+          "resultId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "imagePath": "assets/revision-eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/result.png",
+          "sha256": "07d84cc78723818535cabcf1549f35535c83bf74ccda35678e683ed853b16ce9",
+          "width": 2,
+          "height": 2,
+          "hasAlpha": true,
+          "recordPath": "assets/revision-eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee/result.generation.json"
+        },
+        "revision": {
+          "assetId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "revisionId": "99999999-9999-4999-8999-999999999999",
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "sha256": "07d84cc78723818535cabcf1549f35535c83bf74ccda35678e683ed853b16ce9"
+        },
+        "correctionParent": null,
+        "targetSize": {
+          "width": 32,
+          "height": 32
+        },
+        "local": {
+          "selectionId": null,
+          "selectionSha256": null,
+          "operation": "approveCandidate",
+          "parameters": {},
+          "localSeed": null,
+          "algorithmVersion": "1"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "kind": "local",
+        "result": {
+          "resultId": "77777777-7777-4777-8777-777777777777",
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "imagePath": "assets/knight/candidate.png",
+          "sha256": "07d84cc78723818535cabcf1549f35535c83bf74ccda35678e683ed853b16ce9",
+          "width": 2,
+          "height": 2,
+          "hasAlpha": true,
+          "recordPath": "assets/knight/candidate.generation.json"
+        },
+        "revision": null,
+        "correctionParent": null,
+        "targetSize": {
+          "width": 32,
+          "height": 32
+        },
+        "local": {
+          "selectionId": null,
+          "selectionSha256": null,
+          "operation": "palette-map",
+          "parameters": {
+            "mapping": {
+              "#6464c8": "#c86464"
+            }
+          },
+          "localSeed": null,
+          "algorithmVersion": "1"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "kind": "ai",
+        "result": {
+          "resultId": "33333333-3333-4333-8333-333333333333",
+          "sourceId": "22222222-2222-4222-8222-222222222222",
+          "imagePath": "assets/knight/source.png",
+          "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+          "width": 2,
+          "height": 2,
+          "hasAlpha": true,
+          "recordPath": "assets/knight/source.generation.json"
+        },
+        "revision": null,
+        "correctionParent": null,
+        "targetSize": {
+          "width": 32,
+          "height": 32
+        },
+        "local": null
+      }
+    ],
+    "generation": {
+      "jobId": "44444444-4444-4444-8444-444444444444",
+      "slotId": "55555555-5555-4555-8555-555555555555",
+      "attemptId": "66666666-6666-4666-8666-666666666666",
+      "threadId": "fixture-thread",
+      "turnId": "fixture-turn",
+      "toolId": "fixture-tool",
+      "provider": "codex-app-server",
+      "binaryVersion": "0.173.0",
+      "protocolVersion": "v2",
+      "prompt": "Fixture: a tiny knight icon",
+      "requestedSettings": {
+        "targetSize": {
+          "width": 32,
+          "height": 32
+        }
+      },
+      "sentSettings": {},
+      "actualSettings": {
+        "quality": null,
+        "seed": null
+      },
+      "usedReferences": null,
+      "pngStatus": "verified",
+      "turnStatus": "failed",
+      "errorReason": "toolUnavailable",
+      "resultId": "33333333-3333-4333-8333-333333333333",
+      "sentReferences": [
+        {
+          "role": "reference",
+          "assetId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "revisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "sourceId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "sourceVersion": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+          "resultId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        }
+      ],
+      "preparation": null,
+      "paletteLockAlgorithmVersion": null
+    }
+  },
+  "errors": ["PROJECT_REQUIRED", "RECORD_INVALID"]
+}

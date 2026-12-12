@@ -121,6 +121,7 @@ function setup(initial: Candidate[] = []) {
                 list: listGallery,
                 preview: importedSourcePreview,
                 saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
+                record: vi.fn<Client["library"]["record"]>(),
               },
             }).library
           }

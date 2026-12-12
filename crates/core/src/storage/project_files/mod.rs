@@ -10,6 +10,7 @@ pub(crate) use palettes::{list_palettes, save_palette};
 
 use crate::projects::{GenerationRecordEntry, ProjectError};
 
+pub(crate) use records::library_record;
 pub(crate) use records::{
     ApprovedGridStart, LocalGeneration, MAX_PNG_BYTES, MAX_PNG_DECODER_BYTES, MAX_PNG_DIMENSION,
     MAX_PNG_OUTPUT_BYTES, StoredBackground, approved_entries, background_ancestor_recipe,

@@ -1,5 +1,7 @@
+pub(crate) mod record;
 mod tags;
 
+pub use record::LibraryRecord;
 pub(crate) use tags::normalize_tags;
 pub use tags::{GalleryFilter, GalleryListInput, SaveAssetTagsInput};
 

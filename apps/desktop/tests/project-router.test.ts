@@ -159,6 +159,7 @@ function routerWith(
       saveAssetTags:
         vi.fn<Parameters<typeof createRouter>[10]["saveAssetTags"]>(),
       preview: vi.fn<Parameters<typeof createRouter>[10]["preview"]>(),
+      record: vi.fn<Parameters<typeof createRouter>[10]["record"]>(),
     }
   );
 }

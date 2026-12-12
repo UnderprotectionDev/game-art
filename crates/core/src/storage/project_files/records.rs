@@ -1,3 +1,6 @@
+mod library_record;
+pub(crate) use library_record::library_record;
+
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::library::{CandidateOrigin, GalleryCandidate, GalleryRecord};
 use crate::{
@@ -209,7 +212,7 @@ pub(crate) struct LocalGeneration {
     pub(crate) algorithm_version: String,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 enum RecordKind {
     Ai,
@@ -2223,40 +2226,11 @@ fn resolve_reference_with_dimensions(
     project: &Project,
     revision_id: Uuid,
 ) -> Result<(ResolvedReference, u32, u32), ProjectError> {
-    // Keep the identity pinned at open for existing Revisions. Newly
-    // committed approvals are immediately discoverable without closing.
-    let entries = if project.generation_records.iter().any(|entry| {
-        entry
-            .approved_revision
-            .as_ref()
-            .is_some_and(|revision| revision.revision_id == revision_id)
-    }) {
-        project.generation_records.clone()
-    } else {
-        crate::assets::approved_entries(
-            &project.folder,
-            &tokio_util::sync::CancellationToken::new(),
-        )?
-    };
-    let mut matches = entries.iter().filter(|entry| {
-        entry
-            .approved_revision
-            .as_ref()
-            .is_some_and(|revision| revision.revision_id == revision_id)
-    });
-    let entry = matches.next().ok_or(ProjectError::RecordInvalid)?;
-    if matches.next().is_some() {
-        return Err(ProjectError::RecordInvalid);
-    }
-    let record_path = project_file(&project.folder, &entry.record_path)?;
-    let record = read_record(&project.folder, &record_path)?;
-    let identity = approved_revision(&record).ok_or(ProjectError::RecordInvalid)?;
-    if entry.approved_revision.as_ref() != Some(&identity)
-        || entry.result_id != record.result_id
-        || entry.image_path != record.image_path
-    {
-        return Err(ProjectError::RecordInvalid);
-    }
+    let (record, identity) = verified_reference_record(
+        project,
+        revision_id,
+        &tokio_util::sync::CancellationToken::new(),
+    )?;
     let bytes = read_bounded(
         &project_file(&project.folder, &record.image_path)?,
         MAX_PNG_BYTES,
@@ -2277,6 +2251,46 @@ fn resolve_reference_with_dimensions(
         record.width,
         record.height,
     ))
+}
+
+fn verified_reference_record(
+    project: &Project,
+    revision_id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(GenerationRecord, RevisionReference), ProjectError> {
+    // Keep the identity pinned at open for existing Revisions. Newly
+    // committed approvals are immediately discoverable without closing.
+    let entries = if project.generation_records.iter().any(|entry| {
+        entry
+            .approved_revision
+            .as_ref()
+            .is_some_and(|revision| revision.revision_id == revision_id)
+    }) {
+        project.generation_records.clone()
+    } else {
+        crate::assets::approved_entries(&project.folder, cancellation)?
+    };
+    let mut matches = entries.iter().filter(|entry| {
+        entry
+            .approved_revision
+            .as_ref()
+            .is_some_and(|revision| revision.revision_id == revision_id)
+    });
+    let entry = matches.next().ok_or(ProjectError::RecordInvalid)?;
+    if matches.next().is_some() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let record_path = project_file(&project.folder, &entry.record_path)?;
+    let record = read_record_cancellable(&project.folder, &record_path, cancellation)?;
+    let identity = approved_revision(&record).ok_or(ProjectError::RecordInvalid)?;
+    if entry.approved_revision.as_ref() != Some(&identity)
+        || entry.result_id != record.result_id
+        || entry.image_path != record.image_path
+        || entry.record_path != result_metadata(&record).record_path
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok((record, identity))
 }
 
 impl From<&RevisionReference> for Reference {

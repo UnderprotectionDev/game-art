@@ -79,6 +79,7 @@ describe("Library gallery", () => {
       },
       library: {
         saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
+        record: vi.fn<Client["library"]["record"]>(),
         list: vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
         preview: vi
           .fn<Client["library"]["preview"]>()

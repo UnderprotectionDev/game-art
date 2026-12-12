@@ -40,6 +40,7 @@ import { CandidateDetail } from "../../candidates/ui/imported-candidate-detail";
 import { AssetTagEditor, AssetTagList } from "./asset-tags";
 import { useGalleryPreview } from "./gallery-preview";
 import { LibraryFilters } from "./library-filters";
+import { LibraryDetailTabs } from "./library-record";
 import { SavedCandidateDetail } from "./saved-candidate-detail";
 
 type LibraryItem =
@@ -327,7 +328,13 @@ function LibraryInspector({
               tags={selected.tags}
             />
           )}
-          <LibrarySelection {...props} selected={selected} />
+          <LibraryDetailTabs
+            catalog={props.catalog}
+            projectId={props.projectId}
+            resultId={selected.candidate.resultId}
+          >
+            <LibrarySelection {...props} selected={selected} />
+          </LibraryDetailTabs>
         </div>
       ) : (
         <p className="text-workbench-muted-text text-label">

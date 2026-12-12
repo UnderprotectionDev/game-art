@@ -57,6 +57,7 @@ describe("Library tags", () => {
           vi.fn<Client["assets"]["importedSourcePreview"]>(),
       },
       library: {
+        record: vi.fn<Client["library"]["record"]>(),
         list: vi
           .fn<Client["library"]["list"]>()
           .mockResolvedValueOnce(saved)

@@ -40,6 +40,7 @@ import {
   saveAssetTagsResultSchema,
   galleryPreviewMetadataResultSchema,
   galleryPreviewResultSchema,
+  libraryRecordResultSchema,
   importResultSchema,
   importMetadataResultSchema,
   exportDimensionsResultSchema,
@@ -143,6 +144,7 @@ export const loadCore = (directory: string, appData: string) => {
       "listGallery",
       "saveAssetTags",
       "galleryPreview",
+      "inspectLibraryRecord",
       "coreVersion",
       "diagnoseCodex",
       "startCodexLogin",
@@ -282,6 +284,7 @@ export const loadCore = (directory: string, appData: string) => {
     listGallery,
     saveAssetTags,
     galleryPreview,
+    inspectLibraryRecord,
     importedSourcePreview,
     createProject,
     inspectProjectFolder,
@@ -305,6 +308,11 @@ export const loadCore = (directory: string, appData: string) => {
     async saveAssetTags(input: SaveAssetTagsInput) {
       return saveAssetTagsResultSchema.parse(
         decode(await saveAssetTags(JSON.stringify(input)))
+      );
+    },
+    async inspectLibraryRecord(input: GalleryPreviewInput) {
+      return libraryRecordResultSchema.parse(
+        decode(await inspectLibraryRecord(JSON.stringify(input)))
       );
     },
     async galleryPreview(input: GalleryPreviewInput) {

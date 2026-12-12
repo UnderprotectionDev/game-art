@@ -73,14 +73,14 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       .click();
     await page.getByRole("textbox", { name: "Project name" }).fill("Cleanup");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    const create = page.getByRole("button", { name: "Create Project" });
-    await expect(create).toBeEnabled();
-    await create.press("Enter");
+    await page.getByRole("button", { name: "Create Project" }).click();
+    const importPng = page.getByRole("button", { name: "Import PNG" });
+    await expect(importPng).toBeVisible();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, external);
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await importPng.press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await page.getByRole("button", { name: "Review original" }).press("Enter");
     const original = page.getByRole("dialog", { name: "Approve new Asset" });
@@ -385,14 +385,14 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       .getByRole("textbox", { name: "Project name" })
       .fill("Large cleanup");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    const create = page.getByRole("button", { name: "Create Project" });
-    await expect(create).toBeEnabled();
-    await create.press("Enter");
+    await page.getByRole("button", { name: "Create Project" }).click();
+    const importPng = page.getByRole("button", { name: "Import PNG" });
+    await expect(importPng).toBeVisible();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, external);
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await importPng.press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
     const editor = page.getByRole("region", { name: "Manual cleanup" });

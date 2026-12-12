@@ -541,6 +541,8 @@ function CleanupEditor({
         },
         redraw
       );
+      // The canvas callback ref calls disconnect on detach.
+      // react-doctor-disable-next-line effect-needs-cleanup
       const subscription = draft.subscribe(redraw);
       return {
         draw: interaction.draw,

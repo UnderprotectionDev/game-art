@@ -1,11 +1,19 @@
+use gameartcraft_core::{assets, editing::CleanupInput, editing::SaveCleanupInput};
+
+// Project-backed tests require the Unix directory lock. The shared contract
+// test also runs on Windows because it doesn't open a Project.
+#[cfg(unix)]
 use gameartcraft_core::{
-    assets::{self, ApprovalInput, ProjectAssetsInput},
-    editing::{self, CleanupInput, CleanupPoint, SaveCleanupInput},
+    assets::{ApprovalInput, ProjectAssetsInput},
+    editing::{self, CleanupPoint},
     projects::Projects,
 };
+#[cfg(unix)]
 use image::{Rgba, RgbaImage};
+#[cfg(unix)]
 use std::fs;
 
+#[cfg(unix)]
 #[test]
 fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
     let root = tempfile::tempdir().unwrap();
@@ -249,6 +257,7 @@ fn shared_cleanup_contract_roundtrips_requests_metadata_and_errors() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn cleanup_after_background_keeps_the_prepared_candidate_and_preserved_alpha_immutable() {
     use editing::{AlphaProfile, ApplyBackgroundInput, BackgroundMethod};
@@ -340,6 +349,7 @@ fn cleanup_after_background_keeps_the_prepared_candidate_and_preserved_alpha_imm
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
     let root = tempfile::tempdir().unwrap();
@@ -402,6 +412,7 @@ fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn sized_eraser_removes_a_large_visible_residue_in_one_stroke_and_undo_restores_it() {
     let root = tempfile::tempdir().unwrap();
@@ -511,6 +522,7 @@ fn sized_eraser_removes_a_large_visible_residue_in_one_stroke_and_undo_restores_
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn viewport_limited_brush_cannot_erase_hidden_pixels_and_reopens_with_exact_undo() {
     let root = tempfile::tempdir().unwrap();
@@ -589,6 +601,7 @@ fn viewport_limited_brush_cannot_erase_hidden_pixels_and_reopens_with_exact_undo
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn saved_cleanup_can_be_cleaned_again_and_pixel_grid_keeps_both_erasures() {
     use editing::{ApplyPixelGridInput, GridFit};

@@ -93,7 +93,7 @@ describe("Create project", () => {
     });
     fireEvent.click(submit);
     await screen.findByText(example.project.name);
-    expect(screen.getByText(/· Writable/u)).toBeTruthy();
+    expect(screen.getByText("Writable", { exact: true })).toBeTruthy();
     expect(screen.getByTitle(/This app holds write ownership/u)).toBeTruthy();
   });
 
@@ -102,11 +102,11 @@ describe("Create project", () => {
     await screen.findByRole("button", { name: "Create project" });
     current.mockResolvedValue(example.reopenedProject);
     await queryClient.invalidateQueries();
-    await screen.findByText(/· Writable/u);
+    await screen.findByText("Writable", { exact: true });
     current.mockRejectedValue(new ORPCError("RECORD_INVALID"));
     await queryClient.invalidateQueries();
     await screen.findByRole("alert");
-    expect(screen.queryByText(/· Writable/u)).toBeNull();
+    expect(screen.queryByText("Writable", { exact: true })).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain(
       "A saved generation record or image is invalid."
     );
@@ -125,7 +125,7 @@ describe("Create project", () => {
     });
     expect(openButton.disabled).toBeFalsy();
     fireEvent.click(openButton);
-    await screen.findByText(/· Writable/u);
+    await screen.findByText("Writable", { exact: true });
     expect(chooseFolder).toHaveBeenCalledOnce();
     expect(open).toHaveBeenCalledOnce();
     expect(screen.getByTitle(/1 saved result recovered/u)).toBeTruthy();
@@ -142,7 +142,7 @@ describe("Create project", () => {
     close.mockRejectedValueOnce(new ORPCError("JOB_CLOSE_FAILED"));
     await screen.findByRole("button", { name: "Create project" });
     fireEvent.click(screen.getByRole("button", { name: "Open project…" }));
-    await screen.findByText(/· Writable/u);
+    await screen.findByText("Writable", { exact: true });
     fireEvent.click(screen.getByRole("button", { name: /Project switcher/u }));
     fireEvent.click(
       await screen.findByRole("menuitem", { name: "Close Project" })
@@ -151,7 +151,7 @@ describe("Create project", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "Could not persist generation jobs during close."
     );
-    expect(screen.queryByText(/· Writable/u)).toBeNull();
+    expect(screen.queryByText("Writable", { exact: true })).toBeNull();
   });
 
   it("does not open a project when the direct folder selection is cancelled", async () => {
@@ -184,7 +184,7 @@ describe("Create project", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Use Open Project");
     fireEvent.click(screen.getByRole("button", { name: "Open project…" }));
-    await screen.findByText(/· Writable/u);
+    await screen.findByText("Writable", { exact: true });
     expect(open).toHaveBeenCalledOnce();
   });
 
@@ -196,7 +196,7 @@ describe("Create project", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/manifest is invalid/iu);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await screen.findByText(/· Writable/u);
+    await screen.findByText("Writable", { exact: true });
   });
 
   it("explains why a readable folder cannot be opened for writing", async () => {
@@ -209,7 +209,7 @@ describe("Create project", () => {
     expect(alert.textContent).toContain("Check folder permissions");
     expect(create).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await screen.findByText(/· Writable/u);
+    await screen.findByText("Writable", { exact: true });
   });
 
   it("keeps the form when the folder chooser is cancelled", async () => {
@@ -253,7 +253,7 @@ describe("Create project", () => {
       screen.getByRole("button", { name: "Choose another folder…" })
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await screen.findByText(/· Writable/u);
+    await screen.findByText("Writable", { exact: true });
   });
 
   it("shows the actual selected manifest while opening and does not claim write ownership before the core returns", async () => {
@@ -271,8 +271,8 @@ describe("Create project", () => {
     await screen.findByText("Checking write ownership…");
     expect(screen.getByText(example.project.name)).toBeTruthy();
     expect(screen.getByText(example.project.folder)).toBeTruthy();
-    expect(screen.queryByText(/· Writable/u)).toBeNull();
+    expect(screen.queryByText("Writable", { exact: true })).toBeNull();
     result.resolve(example.reopenedProject);
-    await screen.findByText(/· Writable/u);
+    await screen.findByText("Writable", { exact: true });
   });
 });

@@ -1,259 +1,567 @@
+import type { Palette } from "@gameartcraft/contracts";
 import {
   paletteErrorSchema,
   paletteErrors,
   savePaletteInputSchema,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@gameartcraft/ui/components/card";
-import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
 import { Input } from "@gameartcraft/ui/components/input";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@gameartcraft/ui/components/native-select";
-import { Swatches } from "@gameartcraft/ui/components/swatches";
-import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
-import { useForm } from "@tanstack/react-form";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { z } from "zod";
+import { useForm, useSelector } from "@tanstack/react-form";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  ColorPicker,
+  ColorPickerArea,
+  ColorPickerAreaThumb,
+  ColorPickerChannelInput,
+  ColorPickerSlider,
+  ColorPickerSliderThumb,
+} from "@ui-sdk/react/color-picker";
+import { ChevronDown, Plus } from "lucide-react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { PaletteBand, SaveStatus } from "./art-direction-parts";
 
-function parseColors(text: string) {
-  return text.split(/[\s,]+/u).filter(Boolean);
+type Styles = Pick<CoreQueryUtils["styles"], "listPalettes" | "savePalette">;
+interface Colour {
+  id: string;
+  hex: string;
+}
+const makeColour = (hex: string): Colour => ({ id: crypto.randomUUID(), hex });
+const validHex = (hex: string) => /^#[0-9a-f]{6}$/iu.test(hex);
+const parseHex = (value: string) => `#${value.replace(/^#/u, "")}`;
+const initialValues = {
+  name: "",
+  colors: [] as Colour[],
+  selectedId: "",
+  editingId: undefined as string | undefined,
+};
+function unusedColour(colors: Colour[]) {
+  const used = new Set(colors.map(({ hex }) => hex.toUpperCase()));
+  for (let i = 0; i < 16_777_216; i += 1) {
+    const hex = `#${i.toString(16).padStart(6, "0").toUpperCase()}`;
+    if (!used.has(hex)) {
+      return hex;
+    }
+  }
+  return null;
 }
 
-const colorsTextSchema = z
-  .string()
-  .refine(
-    (text) =>
-      savePaletteInputSchema.shape.colors.safeParse(parseColors(text)).success,
-    paletteErrors.INVALID_COLORS.message
-  );
-const draftSchema = z.object({
-  name: savePaletteInputSchema.shape.name,
-  colorsText: colorsTextSchema,
-  selectedId: z.string(),
-});
-
-function errorMessage(error: unknown, fallback: string) {
-  const code = paletteErrorSchema.safeParse(
-    error instanceof ORPCError ? error.code : undefined
-  );
-  return code.success ? paletteErrors[code.data].message : fallback;
-}
-
-export function SavedPalettes({
-  styles,
-  projectId,
-}: {
-  styles: Pick<CoreQueryUtils["styles"], "listPalettes" | "savePalette">;
-  projectId: string;
-}) {
+export function usePaletteDraft(
+  styles: Styles,
+  projectId: string,
+  onSaved?: (palette: Palette) => void
+) {
   const queries = useQueryClient();
-  const list = styles.listPalettes.queryOptions({
-    input: { projectId },
-    retry: false,
-    networkMode: "always",
-  });
-  const palettes = useQuery(list);
   const save = useMutation(
     styles.savePalette.mutationOptions({
       networkMode: "always",
       onSuccess: async () => {
-        await queries.invalidateQueries({ queryKey: list.queryKey });
+        await queries.invalidateQueries({
+          queryKey: styles.listPalettes.queryOptions({ input: { projectId } })
+            .queryKey,
+        });
       },
     })
   );
+  const validate = ({ value }: { value: typeof initialValues }) =>
+    savePaletteInputSchema.safeParse({
+      projectId,
+      name: value.name,
+      colors: value.colors.map(({ hex }) => hex),
+    }).success
+      ? undefined
+      : "Enter a name and distinct RGB colours.";
   const form = useForm({
-    defaultValues: { name: "", colorsText: "", selectedId: "" },
-    validators: { onMount: draftSchema, onChange: draftSchema },
+    defaultValues: initialValues,
+    validators: { onMount: validate, onChange: validate },
     onSubmit: async ({ value, formApi }) => {
       try {
         const palette = await save.mutateAsync({
           projectId,
+          ...(value.editingId === undefined
+            ? {}
+            : { editingId: value.editingId }),
           name: value.name,
-          colors: parseColors(value.colorsText),
+          colors: value.colors.map(({ hex }) => hex),
         });
         formApi.reset();
-        formApi.setFieldValue("selectedId", palette.id);
+        onSaved?.(palette);
       } catch {
-        // Mutation error is rendered below; the unsaved draft remains intact.
+        // Retain the draft on a storage failure.
       }
     },
   });
+  const values = useSelector(form.store, (state) => state.values);
+  const canSubmit = useSelector(form.store, (state) => state.canSubmit);
+  const addColour = () => {
+    const hex = unusedColour(form.state.values.colors);
+    if (hex === null) {
+      return;
+    }
+    const color = makeColour(hex);
+    save.reset();
+    form.pushFieldValue("colors", color);
+    form.setFieldValue("selectedId", color.id);
+  };
+  const start = (palette?: Palette, colourIndex?: number, name?: string) => {
+    save.reset();
+    const colors = palette ? palette.colors.map(makeColour) : [];
+    const selected =
+      colourIndex === undefined ? undefined : colors.at(colourIndex);
+    form.reset(
+      {
+        name: name ?? palette?.name ?? "",
+        editingId: palette?.id,
+        colors,
+        selectedId: selected?.id ?? "",
+      },
+      { keepDefaultValues: true }
+    );
+    if (!selected && name === undefined) {
+      addColour();
+    }
+  };
+  const update = (id: string, hex: string) => {
+    save.reset();
+    form.setFieldValue("colors", (colors) =>
+      colors.map((color) => (color.id === id ? { ...color, hex } : color))
+    );
+  };
+  const changeHex = (id: string, text: string) => {
+    const parts = text
+      .trim()
+      .split(/[\s,]+/u)
+      .filter(Boolean);
+    if (parts.length > 1) {
+      const newColors = parts.map((part) => makeColour(parseHex(part)));
+      form.setFieldValue("colors", newColors);
+      form.setFieldValue("selectedId", newColors[0]?.id ?? "");
+      save.reset();
+    } else {
+      update(id, parseHex(text));
+    }
+  };
+  const remove = (id: string) => {
+    const index = values.colors.findIndex((color) => color.id === id);
+    const remaining = values.colors.filter((color) => color.id !== id);
+    form.setFieldValue("colors", remaining);
+    form.setFieldValue(
+      "selectedId",
+      remaining[Math.min(index, remaining.length - 1)]?.id ?? ""
+    );
+    save.reset();
+  };
+  const code = paletteErrorSchema.safeParse(
+    save.error instanceof ORPCError ? save.error.code : undefined
+  );
+  let error = null;
+  if (save.isError) {
+    error = code.success
+      ? paletteErrors[code.data].message
+      : "Could not save the palette. Retry.";
+  }
+  return {
+    form,
+    values,
+    canSubmit: canSubmit && validate({ value: values }) === undefined,
+    start,
+    reset: () => {
+      form.reset();
+      save.reset();
+    },
+    addColour,
+    update,
+    changeHex,
+    remove,
+    save,
+    error,
+  };
+}
+export type PaletteDraft = ReturnType<typeof usePaletteDraft>;
 
+function ColourGrid({
+  colors,
+  selectedId,
+  onSelect,
+  saved = false,
+}: {
+  colors: Colour[];
+  selectedId?: string;
+  onSelect?: (id: string) => void;
+  saved?: boolean;
+}) {
   return (
-    <Card className="min-w-0">
-      <CardHeader>
-        <CardTitle>
-          <h2>Palettes</h2>
-        </CardTitle>
-        <CardDescription>
-          Save named color sets in this project for reuse. Choosing a palette
-          does not apply Palette Lock.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {!palettes.isFetchedAfterMount && (
-          <output>Reading saved palettes…</output>
-        )}
-        {palettes.isFetchedAfterMount && palettes.isError && (
-          <div className="flex flex-wrap items-center gap-2">
-            <p role="alert">
-              {errorMessage(palettes.error, "Could not read saved palettes.")}
-            </p>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                void palettes.refetch();
-              }}
-            >
-              Retry saved palettes
-            </Button>
-          </div>
-        )}
-        {palettes.isFetchedAfterMount &&
-          palettes.isSuccess &&
-          (palettes.data.length === 0 ? (
-            <p className="text-caption text-workbench-muted-text">
-              No saved palettes yet.
-            </p>
-          ) : (
-            <form.Field name="selectedId">
-              {(field) => {
-                const selected = palettes.data.find(
-                  (palette) => palette.id === field.state.value
-                );
-                return (
-                  <Field>
-                    <FieldLabel htmlFor="saved-palette">
-                      Saved palette
-                    </FieldLabel>
-                    <NativeSelect
-                      id="saved-palette"
-                      className="w-full"
-                      value={selected?.id ?? ""}
-                      onChange={(event) => {
-                        field.handleChange(event.target.value);
-                      }}
-                    >
-                      <NativeSelectOption value="">
-                        Choose a palette
-                      </NativeSelectOption>
-                      {palettes.data.map((palette) => (
-                        <NativeSelectOption key={palette.id} value={palette.id}>
-                          {palette.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    {selected && (
-                      <Swatches
-                        colors={selected.colors}
-                        label="Selected palette colors"
-                      />
-                    )}
-                  </Field>
-                );
-              }}
-            </form.Field>
-          ))}
-        <form
-          className="border-workbench-divider flex flex-col gap-3 border-t pt-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!save.isPending) {
-              void form.handleSubmit();
+    <ul
+      className="ad-colour-grid"
+      aria-label={saved ? "Selected palette colors" : "Draft palette colors"}
+    >
+      {colors.map(({ id, hex }, index) => (
+        <li key={id}>
+          <button
+            type="button"
+            className="ad-colour-card"
+            aria-pressed={saved ? undefined : id === selectedId}
+            onClick={
+              onSelect
+                ? () => {
+                    onSelect(id);
+                  }
+                : undefined
+            }
+            disabled={!onSelect}
+          >
+            <span
+              className="ad-colour-fill"
+              style={{ backgroundColor: validHex(hex) ? hex : "transparent" }}
+            />
+            <span className="ad-colour-caption">
+              <span>{hex.slice(1).toUpperCase()}</span>
+              <span>{String(index + 1).padStart(2, "0")}</span>
+            </span>
+            <span className="sr-only">
+              Colour {index + 1}: {hex.toUpperCase()}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DraftPaletteActions({
+  draft,
+  onCancel,
+  canSave,
+}: {
+  draft: PaletteDraft;
+  onCancel: () => void;
+  canSave: boolean;
+}) {
+  return (
+    <div className="ad-actions">
+      <SaveStatus>Not saved yet</SaveStatus>
+      <Button
+        variant="secondary"
+        type="button"
+        disabled={draft.save.isPending}
+        onClick={onCancel}
+      >
+        Cancel
+      </Button>
+      <Button type="submit" disabled={!canSave || draft.save.isPending}>
+        {draft.save.isPending ? "Saving…" : "Save palette"}
+      </Button>
+    </div>
+  );
+}
+
+function ColourEditor({
+  draft,
+  colour,
+  onCancel,
+  canSave,
+}: {
+  draft: PaletteDraft;
+  colour: Colour;
+  onCancel: () => void;
+  canSave: boolean;
+}) {
+  const { values, form, save } = draft;
+  const hex = validHex(colour.hex) ? colour.hex : "#000000";
+  return (
+    <ColorPicker
+      className="ad-colour-editor"
+      aria-label="Colour editor"
+      value={hex}
+      space="hsv"
+      format="hex"
+      disabled={save.isPending}
+      onValueChange={(value, details) => {
+        if (!validHex(value)) {
+          details.cancel();
+          return;
+        }
+        draft.update(colour.id, value.toUpperCase());
+      }}
+    >
+      <div className="ad-colour-selected">
+        <h3>
+          Colour {values.colors.findIndex(({ id }) => id === colour.id) + 1}{" "}
+          <span>of {values.colors.length}</span>
+        </h3>
+        <div className="ad-current-colour" style={{ backgroundColor: hex }}>
+          <span>{colour.hex.slice(1)}</span>
+        </div>
+        <button
+          className="ad-remove"
+          type="button"
+          disabled={save.isPending}
+          onClick={() => {
+            draft.remove(colour.id);
+          }}
+        >
+          Remove colour
+        </button>
+      </div>
+      <div className="ad-picker">
+        <ColorPickerArea className="ad-picker-area">
+          <ColorPickerAreaThumb
+            className="ad-picker-thumb"
+            aria-label="Saturation and brightness"
+          />
+        </ColorPickerArea>
+        <ColorPickerSlider channel="hue" className="ad-hue">
+          <ColorPickerSliderThumb className="ad-hue-thumb" aria-label="Hue" />
+        </ColorPickerSlider>
+      </div>
+      <div className="ad-colour-values">
+        <label htmlFor="ad-hex">Hex</label>
+        <div className="ad-hex-well">
+          <span>#</span>
+          <Input
+            id="ad-hex"
+            aria-label="Hex"
+            title="Paste one hex colour or a space/comma-separated list to replace the draft colours."
+            className="ad-hex-input"
+            value={colour.hex.slice(1)}
+            aria-invalid={!validHex(colour.hex)}
+            disabled={save.isPending}
+            onChange={(event) => {
+              draft.changeHex(colour.id, event.target.value);
+            }}
+            onPaste={(event) => {
+              const text = event.clipboardData.getData("text");
+              if (text.trim().split(/[\s,]+/u).length > 1) {
+                event.preventDefault();
+                draft.changeHex(colour.id, text);
+              }
+            }}
+          />
+        </div>
+        <span className="ad-rgb-label">RGB</span>
+        <ColorPicker
+          className="ad-rgb"
+          aria-label="RGB channels"
+          value={hex}
+          space="srgb"
+          format="hex"
+          disabled={save.isPending}
+          onValueChange={(value, details) => {
+            if (validHex(value)) {
+              draft.update(colour.id, value.toUpperCase());
+            } else {
+              details.cancel();
             }
           }}
         >
-          <h3 className="text-subhead font-semibold">Create a palette</h3>
-          <form.Field name="name">
-            {(field) => (
-              <Field>
-                <FieldLabel htmlFor="palette-name">Palette name</FieldLabel>
-                <Input
-                  id="palette-name"
-                  placeholder="e.g. Ember 16"
-                  value={field.state.value}
-                  disabled={save.isPending}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => {
-                    save.reset();
-                    field.handleChange(event.target.value);
-                  }}
-                />
-              </Field>
-            )}
-          </form.Field>
-          <form.Field name="colorsText">
-            {(field) => {
-              const colors = parseColors(field.state.value);
-              const valid = colorsTextSchema.safeParse(
-                field.state.value
-              ).success;
-              return (
-                <Field>
-                  <FieldLabel htmlFor="palette-colors">
-                    Palette colors
-                  </FieldLabel>
-                  <Textarea
-                    id="palette-colors"
-                    placeholder="#130B19 #71302E #FFC05B"
-                    className="font-mono"
-                    value={field.state.value}
-                    disabled={save.isPending}
-                    aria-describedby="palette-color-help"
-                    aria-invalid={field.state.value.length > 0 && !valid}
-                    onBlur={field.handleBlur}
-                    onChange={(event) => {
-                      save.reset();
-                      field.handleChange(event.target.value);
-                    }}
-                  />
-                  <p
-                    id="palette-color-help"
-                    className="text-caption text-workbench-muted-text"
-                  >
-                    Enter distinct #RRGGBB hex colors separated by spaces,
-                    commas or new lines.
-                  </p>
-                  {valid && (
-                    <Swatches colors={colors} label="Draft palette colors" />
-                  )}
-                  {field.state.value.length > 0 && !valid && (
-                    <p className="text-caption">
-                      {paletteErrors.INVALID_COLORS.message}
-                    </p>
-                  )}
-                </Field>
-              );
+          {(["red", "green", "blue"] as const).map((channel) => (
+            <label key={channel}>
+              <span>{channel[0]?.toUpperCase()}</span>
+              <ColorPickerChannelInput channel={channel} aria-label={channel} />
+            </label>
+          ))}
+        </ColorPicker>
+      </div>
+      <div className="ad-colour-actions">
+        <Button
+          size="compact"
+          variant="ghost"
+          type="button"
+          onClick={() => {
+            form.setFieldValue("selectedId", "");
+          }}
+        >
+          Hide editor <ChevronDown size={14} />
+        </Button>
+        <DraftPaletteActions
+          draft={draft}
+          onCancel={onCancel}
+          canSave={canSave}
+        />
+      </div>
+    </ColorPicker>
+  );
+}
+
+function paletteChanged(
+  palette: Palette | undefined,
+  name: string,
+  colors: string[]
+) {
+  return (
+    !palette ||
+    name !== palette.name ||
+    palette.colors.length !== colors.length ||
+    palette.colors.some(
+      (hex, index) => hex.toUpperCase() !== colors[index]?.toUpperCase()
+    )
+  );
+}
+
+function PaletteDraftErrors({
+  colors,
+  error,
+}: {
+  colors: string[];
+  error: string | null;
+}) {
+  return (
+    <>
+      {colors.some((hex) => !validHex(hex)) && (
+        <p className="ad-error" role="alert">
+          {paletteErrors.INVALID_COLORS.message}
+        </p>
+      )}
+      {new Set(colors.map((hex) => hex.toUpperCase())).size !==
+        colors.length && (
+        <p className="ad-error" role="alert">
+          Enter distinct colours.
+        </p>
+      )}
+      {error !== null && (
+        <p role="alert" className="ad-error">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function PaletteEditor({
+  draft,
+  palette,
+  editing,
+  canEdit,
+  onEdit,
+  onCancel,
+}: {
+  draft: PaletteDraft;
+  palette?: Palette;
+  editing: boolean;
+  canEdit: boolean;
+  onEdit: (colourIndex?: number, name?: string) => void;
+  onCancel: () => void;
+}) {
+  const { form, save } = draft;
+  const values = editing
+    ? draft.values
+    : {
+        name: palette?.name ?? "",
+        colors: palette?.colors.map((hex) => ({ id: hex, hex })) ?? [],
+        selectedId: "",
+      };
+  const selected = values.colors.find(({ id }) => id === values.selectedId);
+  const colors = values.colors.map(({ hex }) => hex);
+  const changed = paletteChanged(palette, values.name, colors);
+  const canSave = editing && changed && draft.canSubmit && !save.isPending;
+  const disabled = !canEdit || save.isPending;
+  return (
+    <form
+      className="ad-record"
+      aria-label={editing ? "Palette draft" : "Saved palette"}
+      data-saved={editing ? undefined : "true"}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canSave) {
+          void form.handleSubmit();
+        }
+      }}
+    >
+      <header className="ad-record-header">
+        <label className="ad-name">
+          Palette name
+          <Input
+            id="palette-name"
+            value={values.name}
+            placeholder="Palette name"
+            disabled={disabled}
+            onChange={(event) => {
+              if (editing) {
+                save.reset();
+                form.setFieldValue("name", event.target.value);
+              } else {
+                onEdit(undefined, event.target.value);
+              }
             }}
-          </form.Field>
-          {save.isError && (
-            <p role="alert">
-              {errorMessage(save.error, "Could not save the palette. Retry.")}
-            </p>
-          )}
-          {save.isSuccess && <output>Palette saved.</output>}
-          <form.Subscribe selector={(state) => state.canSubmit}>
-            {(canSubmit) => (
-              <div>
-                <Button type="submit" disabled={!canSubmit || save.isPending}>
-                  {save.isPending ? "Saving palette…" : "Save palette"}
-                </Button>
+          />
+        </label>
+        <span className="ad-colour-count">{colors.length} colours</span>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={disabled}
+          onClick={() => {
+            if (editing) {
+              draft.addColour();
+            } else {
+              onEdit();
+            }
+          }}
+        >
+          <Plus />
+          Add colour
+        </Button>
+      </header>
+      <div
+        className="ad-work ad-palette-work"
+        data-editor-open={selected ? "true" : "false"}
+      >
+        <ColourGrid
+          colors={values.colors}
+          selectedId={values.selectedId}
+          saved={!editing}
+          onSelect={
+            disabled
+              ? undefined
+              : (id) => {
+                  if (editing) {
+                    form.setFieldValue("selectedId", id);
+                  } else {
+                    onEdit(values.colors.findIndex((color) => color.id === id));
+                  }
+                }
+          }
+        />
+        {editing && <PaletteDraftErrors colors={colors} error={draft.error} />}
+        {!canEdit && (
+          <p className="ad-muted">
+            Save or cancel the open palette draft to edit this palette.
+          </p>
+        )}
+      </div>
+      {selected ? (
+        <div className="ad-dock ad-editor-dock">
+          <ColourEditor
+            draft={draft}
+            colour={selected}
+            onCancel={onCancel}
+            canSave={canSave}
+          />
+        </div>
+      ) : (
+        <div className="ad-dock">
+          <PaletteBand colors={colors} />
+          {editing ? (
+            <DraftPaletteActions
+              draft={draft}
+              onCancel={onCancel}
+              canSave={canSave}
+            />
+          ) : (
+            <>
+              <p className="ad-dock-copy">
+                Choose {values.name} in Generate, the Image Editor or a Style
+                Profile.
+              </p>
+              <div className="ad-actions">
+                <SaveStatus saved />
+                <Button disabled>Save palette</Button>
               </div>
-            )}
-          </form.Subscribe>
-        </form>
-      </CardContent>
-    </Card>
+            </>
+          )}
+        </div>
+      )}
+    </form>
   );
 }

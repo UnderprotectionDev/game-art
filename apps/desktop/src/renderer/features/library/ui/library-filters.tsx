@@ -52,7 +52,7 @@ export function LibraryFilters({
     <>
       <InputGroup className="library-filter" size="compact">
         <InputGroupInput
-          aria-label={assetScope ? "Search assets" : "Filter library"}
+          aria-label="Filter library"
           aria-keyshortcuts={formatAriaShortcut("Mod+K")}
           ref={input}
           disabled={!enabled}

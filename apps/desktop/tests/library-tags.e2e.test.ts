@@ -151,7 +151,7 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     await editor.getByRole("button", { name: "Save tags" }).click();
     await expect(inspector.getByText(knightTag)).toBeVisible();
 
-    const search = page.getByRole("textbox", { name: "Search assets" });
+    const search = page.getByRole("textbox", { name: "Filter library" });
     await page.keyboard.press("ControlOrMeta+k");
     await expect(search).toBeFocused();
     await search.fill("kNiGh");
@@ -170,6 +170,24 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     ).toHaveCount(0);
     await page.getByRole("button", { name: "Clear filters" }).press("Enter");
     await expect(approvedTiles(page)).toHaveCount(2);
+
+    await tagFilter.selectOption(knightTag);
+    await expect(approvedTiles(page)).toHaveCount(1);
+    await page.getByRole("tab", { name: "Art Direction" }).click();
+    const workspaceSearch = page.getByRole("textbox", {
+      name: "Search assets",
+    });
+    await workspaceSearch.fill("kNiGh");
+    await workspaceSearch.press("Enter");
+    await expect(page.getByRole("tab", { name: "Library" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    await expect(search).toHaveValue("kNiGh");
+    await expect(tagFilter).toHaveValue("");
+    await expect(approvedTiles(page)).toHaveCount(1);
+    await expect(approvedTiles(page)).toHaveAttribute("title", knightId ?? "");
+
     await page.getByRole("button", { name: "Project switcher" }).press("Enter");
     await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
     await expect(

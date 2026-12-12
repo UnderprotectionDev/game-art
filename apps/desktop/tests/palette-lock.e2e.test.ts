@@ -12,6 +12,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
 
 import examples from "../../../packages/contracts/tests/fixtures/palette-lock.json" with { type: "json" };
+import { createPalette } from "./art-direction-helpers";
 
 const fixture = resolve(
   import.meta.dirname,
@@ -75,15 +76,12 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
     await expect(create).toBeEnabled();
     await create.press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
-    await expect(page.getByText("No saved palettes yet.")).toBeVisible();
-    await page
-      .getByRole("textbox", { name: "Palette name" })
-      .fill(examples.result.palette.name);
-    await page
-      .getByRole("textbox", { name: "Palette colors" })
-      .fill(examples.result.palette.colors.join("\n"));
-    await page.getByRole("button", { name: "Save palette" }).press("Enter");
-    await expect(page.getByText("Palette saved.")).toBeVisible();
+    await expect(page.getByText("No palettes yet")).toBeVisible();
+    await createPalette(
+      page,
+      examples.result.palette.name,
+      examples.result.palette.colors
+    );
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

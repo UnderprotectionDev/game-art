@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import approval from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
 import examples from "../../../packages/contracts/tests/fixtures/library.json";
 import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
+import { createLibraryStore } from "../src/renderer/features/library/ui/library-state";
 
 type Client = ContractRouterClient<typeof contract>;
 const { assetId, revisionId, revision } = approval.approval;
@@ -78,6 +79,7 @@ describe("Library tags", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <PngImport
+          library={createLibraryStore()}
           assets={client.assets}
           catalog={client.library}
           projectId={examples.input.projectId}

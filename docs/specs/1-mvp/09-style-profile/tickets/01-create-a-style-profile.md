@@ -27,4 +27,6 @@ Rust entegrasyon testleri (3/3) isimli kilitli 16 renkli Palette, pixel art, kur
 
 **Tech Stack denetimi (Codex + bağımsız Sonnet, 9 Aralık 2026):** Tekil profil oluşturma artık profil ve seçilen Palette snapshot'ını ortak Generation Record bütçesiyle kontrol eder. En uzun prompt için ayrılmış giriş payı dahil aşım `INPUT_TOO_LARGE` ile dosya yayınlanmadan reddedilir; eski v1 profillerin okunması değişmez. Rust entegrasyonu JSON escape nedeniyle büyüyen kuralları reddettikten sonra geçerli profilin kaydedilebildiğini, RTL boş/beyaz boşluklu adların TanStack Form/Zod doğrulamasıyla gönderilemediğini ve geçerli adla kaydın etkinleştiğini doğruladı. Ortak hata fixture'ı Rust/TS arasında güncellendi.
 
+**Paper 03 güncellemesi (12 Aralık 2026).** Kayıtlı Style Profile Art Direction’da aynı UUID ile düzenlenir. Cancel kalıcı değerleri geri getirir. Başlatılmış işler kayıt anındaki kuralları, referansı ve Palette snapshot’ını kullanır.
+
 [Phase Specification](../spec.md)

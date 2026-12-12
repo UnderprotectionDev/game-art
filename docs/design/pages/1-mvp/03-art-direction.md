@@ -1,5 +1,7 @@
 # 03 · Art Direction
 
+Paper: [Game Art Craft · 03 Art Direction](https://app.paper.design/file/01M8Y5TW85Q6EN74NFVMFDD353/p-1-0) — 1440 × 900, altı ürün durumu ve bir kabuk yerleşim şablonu.
+
 Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10-shared-dialogs-and-states.md).
 
 **Yüzey sınırı:** Palette ve Style Profile aynı proje sanat yönü alanında ilişkili düzenleme gruplarıdır. Kayıtlı palet tek kimlikle 04.1 ve 06.5’te seçilir; kilitleme ve renk eşleme için ikinci bir palet yönetim ekranı oluşturulmaz.
@@ -46,3 +48,16 @@ Palet seçilmemiş, referans seçilmemiş, görüntü erişilemez, uzun kural me
 **İlgili ticket’lar:** [09.01](../../../specs/1-mvp/09-style-profile/tickets/01-create-a-style-profile.md)
 
 **Spec:** [08-palette-lock](../../../specs/1-mvp/08-palette-lock/spec.md) · [09-style-profile](../../../specs/1-mvp/09-style-profile/spec.md) · [20-hd-art](../../../specs/1-mvp/20-hd-art/spec.md).
+
+
+## Paper uygulaması (12 Aralık 2026)
+
+Base artboard kullanıcıya açılacak ayrı bir boş ekran değil, altı ürün durumunun ortak ölçü sözleşmesidir: 52 px üst bar, 220 px sidebar, 30 px status bar, 32 px yatay içerik boşluğu, 110/112 px record header, 72/213 px ayrılmış dock. Renk ızgarası genişte sekiz sütun; profil stage 760 px ve kurallar kolonu 376 px. Dar pencerede içerik/dock ayrı kayar, kayıt eylemleri korunur.
+
+Kayıtlı Palette ve Style Profile alanları düzenlenebilir. Save, mevcut UUID ile proje kaydını günceller; Cancel, kayıtlı değerleri geri getirir. Palette swatch seçimi renk düzenleyicisini, Replace ve Remove onaylı Revision seçimini açar. Stil kurallarının 22 px satır yüksekliği ve 8 px paragraf aralığı düzenleme sırasında da korunur. Pixel art referansı Paper'daki 352 px karede, thumbnail'ler 66 px karede çizilir. HD önizlemesi görüntü oranını korur.
+
+Görsel karşılaştırmada gerçek PNG ölçüsü, Project yolu, UUID, kural karakter sayısı, bağlantı durumu ve mevcut Job journal kullanılır. Paper örneği 32 × 32 gösterir; orijinal PNG fill'i 360 × 384 boyutundadır. Profil ile üretilmiş onaylı sonuçlar mevcutsa şerit Made with başlığını gösterir. Çevrimdışı içe aktarma senaryosunda Approved assets başlığı kullanılır.
+
+[Görsel senaryo testi](../../../../apps/desktop/tests/art-direction-visual.e2e.test.ts) orijinal Paper PNG fill'lerinden geçici Project fixture'ları oluşturur; gerçek Electron, worker, oRPC ve Rust üzerinden kaydedip tüm altı durumu 1440 × 900'de yakalar. Yerel ekran görüntüsü ve karşılaştırma çıktısı için `GAC_PAPER_EVIDENCE_DIR` kullanılabilir. Ayrıntılı sorumluluk sınırı: [Tech Stack](../../../tech-stack.md#editör-durum-ve-görüntü-işleme).
+
+Referans kartlarında ad görünür. Rename, seçili onaylı Revision için Style Profile ile kaydedilecek adı düzenler. Ad boşsa anlamlı dosya adı veya kısa Asset ve Revision kimlikleri kullanılır. Palet değişiminde önceki ve seçilen Palette, kaydın yeni işlere etkisi ve Palette Lock durumu profil özetinde görünür.

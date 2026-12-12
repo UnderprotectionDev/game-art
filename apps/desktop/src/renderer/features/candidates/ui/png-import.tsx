@@ -3,10 +3,8 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useCallback } from "react";
 
 import { CandidateEditor, RevisionEditor } from "../../editor/ui/import-editor";
-import {
-  LibraryBrowser,
-  useLibraryStore,
-} from "../../library/ui/library-browser";
+import { LibraryBrowser } from "../../library/ui/library-browser";
+import type { LibraryStore } from "../../library/ui/library-state";
 import { fileName, ImportConfirmation } from "./import-confirmation";
 import type { ImportDraft, ImportEditorSettings } from "./import-confirmation";
 import type {
@@ -29,7 +27,8 @@ export function PngImport({
   renderRevision,
   showFolder,
   exportInspection,
-}: PngImportProps) {
+  library,
+}: PngImportProps & { library: LibraryStore }) {
   const queries = useQueryClient();
   const reveal = useMutation({
     networkMode: "always",
@@ -45,17 +44,25 @@ export function PngImport({
   const view = useCreateStore<{
     draft?: ImportDraft;
     editor?: EditorSelection;
+    editorOpenedAt?: number;
     settings?: ImportEditorSettings;
     sessionImports: ReadonlyMap<string, SessionImport>;
   }>({ sessionImports: new Map() });
   const draft = useSelector(view, (state) => state.draft);
-  const editor = useSelector(view, (state) => state.editor);
+  // A search submitted after the editor opened shows the results instead.
+  const searches = useSelector(library, (state) => state.searchSubmissions);
+  const editor = useSelector(view, (state) =>
+    state.editorOpenedAt === searches ? state.editor : undefined
+  );
   const settings = useSelector(view, (state) => state.settings);
   const sessionImports = useSelector(view, (state) => state.sessionImports);
   const setEditor = (next?: EditorSelection) => {
-    view.setState((state) => ({ ...state, editor: next }));
+    view.setState((state) => ({
+      ...state,
+      editor: next,
+      editorOpenedAt: library.state.searchSubmissions,
+    }));
   };
-  const library = useLibraryStore();
   const importPng = useMutation(
     assets.importPng.mutationOptions({
       networkMode: "always",
@@ -122,6 +129,7 @@ export function PngImport({
         draft: undefined,
         settings: undefined,
         editor: { candidate, settings, name },
+        editorOpenedAt: library.state.searchSubmissions,
         sessionImports: new Map(state.sessionImports).set(candidate.resultId, {
           name,
           file: draft.file,

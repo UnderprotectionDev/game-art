@@ -225,6 +225,7 @@ fn grid_preparation_optionally_applies_saved_palette_and_alpha_threshold() {
     let palette = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Red".into(),
             colors: vec!["#FF0000".into(), "#0000FF".into()],

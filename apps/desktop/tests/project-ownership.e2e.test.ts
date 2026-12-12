@@ -61,13 +61,13 @@ async function prepareCreation(app: ElectronApplication, folder: string) {
 
 async function hasProject(page: Page) {
   await expect(
-    page.getByText(/· Writable/u).or(
+    page.getByText("Writable", { exact: true }).or(
       page.getByRole("alert").filter({
         hasText: "Another process owns this project folder",
       })
     )
   ).toBeVisible();
-  return await page.getByText(/· Writable/u).isVisible();
+  return await page.getByText("Writable", { exact: true }).isVisible();
 }
 
 for (const release of ["application close", "worker crash"] as const) {

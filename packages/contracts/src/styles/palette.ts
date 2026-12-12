@@ -21,6 +21,7 @@ const paletteColorsSchema = z
 
 export const listPalettesInputSchema = z.strictObject({ projectId: z.uuid() });
 export const savePaletteInputSchema = listPalettesInputSchema.extend({
+  editingId: z.uuid().optional(),
   name: paletteNameSchema,
   colors: paletteColorsSchema,
 });
@@ -33,6 +34,8 @@ export const paletteErrorSchema = z.enum([
   "PROJECT_REQUIRED",
   "INVALID_NAME",
   "INVALID_COLORS",
+  "RECORD_NOT_FOUND",
+  "INPUT_TOO_LARGE",
   "WRITE_FAILED",
   "READ_FAILED",
 ]);
@@ -41,6 +44,11 @@ export const paletteErrors = {
   INVALID_NAME: { message: "Enter a palette name." },
   INVALID_COLORS: {
     message: "Enter distinct RGB hex colors, such as #123ABC.",
+  },
+  RECORD_NOT_FOUND: { message: "The selected Palette no longer exists." },
+  INPUT_TOO_LARGE: {
+    message:
+      "This palette would make the Style Profile too large for generation. Use fewer colors or shorten the profile.",
   },
   WRITE_FAILED: {
     message:

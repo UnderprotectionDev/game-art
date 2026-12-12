@@ -65,7 +65,7 @@ test("close and reopen a populated project from a moved folder", async () => {
     await expect(open).toBeEnabled();
     await open.focus();
     await open.press("Enter");
-    await expect(page.getByText(/· Writable/u)).toBeVisible();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
     await expect(
       page.getByText("Ormancı Platformer", { exact: true })

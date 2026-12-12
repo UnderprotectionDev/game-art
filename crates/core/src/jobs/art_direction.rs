@@ -118,7 +118,11 @@ impl ArtDirection {
         }
         // Legacy and ordinary Off jobs remain identical to existing snapshots.
         let direction = (profile.is_some() || palette.is_some()).then_some(Self {
-            profile,
+            // Reference names belong to the picker, not the job inputs.
+            profile: profile.map(|mut profile| {
+                profile.reference_names.clear();
+                profile
+            }),
             palette,
             palette_lock,
         });

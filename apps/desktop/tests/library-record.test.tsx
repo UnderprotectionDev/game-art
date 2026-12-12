@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/library-record.json";
 import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
+import { createLibraryStore } from "../src/renderer/features/library/ui/library-state";
 
 type Client = ContractRouterClient<typeof contract>;
 const parsed = libraryRecordResultSchema.parse({ Ok: examples.detail });
@@ -59,6 +60,7 @@ function openLibrary(
   render(
     <QueryClientProvider client={new QueryClient()}>
       <PngImport
+        library={createLibraryStore()}
         assets={client.assets}
         catalog={client.library}
         projectId={examples.input.projectId}

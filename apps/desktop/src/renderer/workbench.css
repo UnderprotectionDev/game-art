@@ -1046,3 +1046,203 @@ body,
 [data-tone="neutral"] {
   --connection-tone: var(--color-workbench-label-text);
 }
+
+/* Project shell · Paper 03: the job and library controls use their existing owners. */
+.workbench-shell {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-synthesis: none;
+}
+.workbench-titlebar[data-open-project="true"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 80px;
+}
+.workbench-titlebar[data-open-project="true"] .project-switcher {
+  flex: 0 1 216px;
+  max-width: 216px;
+}
+.project-switcher-chevron {
+  flex: none;
+  color: var(--color-workbench-label-text);
+}
+.project-folder-icon .project-pixel-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.project-switcher-text > span {
+  font-size: 11px;
+  line-height: 14px;
+}
+.workbench-titlebar[data-open-project="true"] .workbench-navigation {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+}
+.workbench-titlebar[data-open-project="true"]
+  .workbench-navigation
+  [data-slot="tabs-list"] {
+  padding: 3px;
+  gap: 2px;
+}
+.workbench-titlebar[data-open-project="true"]
+  .workbench-navigation
+  [data-slot="tabs-trigger"] {
+  height: 28px;
+  padding: 0 14px;
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 16px;
+}
+.workbench-titlebar[data-open-project="true"]
+  .workbench-navigation
+  [data-active] {
+  font-weight: 700;
+}
+.workbench-titlebar-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  -webkit-app-region: no-drag;
+}
+.workbench-activity,
+.workbench-search {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--color-pixel-edge);
+  background: var(--color-workbench-preview);
+  box-shadow:
+    inset 0 1px 2px var(--color-workbench-well-shade),
+    inset 0 -1px 0 var(--color-workbench-well-light);
+}
+.workbench-activity {
+  width: 246px;
+  border-radius: 18px;
+  padding: 3px 10px 3px 4px;
+  font-size: 13px;
+  line-height: 16px;
+}
+.workbench-activity-icon {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: var(--color-workbench-panel);
+  border-radius: 50%;
+  flex: none;
+}
+.workbench-activity-title {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  text-align: left;
+}
+.workbench-activity-count {
+  color: var(--color-workbench-data);
+  white-space: nowrap;
+  font: 12px/14px var(--font-mono);
+}
+.workbench-activity-bars {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+.workbench-activity-bars i {
+  width: 5px;
+  height: 10px;
+  border: 1px solid var(--color-workbench-data);
+  border-radius: 1px;
+}
+.workbench-activity-bars i[data-ready="true"] {
+  background: var(--color-workbench-data);
+}
+.workbench-job-badge {
+  border-radius: 4px;
+  background: var(--color-workbench-control);
+  color: var(--color-workbench-text);
+  font: 11px/16px var(--font-mono);
+  min-width: 18px;
+  text-align: center;
+}
+.workbench-search {
+  width: 200px;
+  border-radius: 6px;
+  padding: 0 10px;
+  color: var(--color-workbench-label-text);
+}
+.workbench-search svg {
+  flex: none;
+}
+.workbench-search input[data-slot="input"] {
+  border: 0;
+  height: 28px;
+  box-shadow: none;
+  padding: 0;
+  font-size: 13px;
+  background: transparent;
+}
+.workbench-search:focus-within,
+.workbench-activity:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 1180px) {
+  .workbench-titlebar-tools {
+    gap: 6px;
+  }
+  .workbench-activity {
+    width: 130px;
+  }
+  .workbench-activity-bars,
+  .workbench-activity-count {
+    display: none;
+  }
+  .workbench-search {
+    width: 150px;
+  }
+  .workbench-titlebar[data-open-project="true"] .project-switcher {
+    flex-basis: 180px;
+  }
+}
+@media (max-width: 900px) {
+  .workbench-titlebar[data-open-project="true"] {
+    gap: 6px;
+    padding-right: 8px;
+  }
+  .workbench-titlebar[data-open-project="true"] .project-switcher {
+    flex-basis: 125px;
+  }
+  .workbench-titlebar[data-open-project="true"]
+    .workbench-navigation
+    [data-slot="tabs-trigger"] {
+    padding: 0 7px;
+  }
+  .workbench-activity {
+    width: 32px;
+    padding: 3px;
+  }
+  .workbench-activity-title {
+    display: none;
+  }
+  .workbench-search {
+    width: 100px;
+  }
+}
+
+.project-pixel-icon {
+  background: url("./assets/project-pixel-icon.png") center / contain no-repeat;
+}
+.workbench-activity-icon img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}

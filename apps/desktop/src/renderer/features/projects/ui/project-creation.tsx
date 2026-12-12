@@ -1,4 +1,5 @@
-import type { Project } from "@gameartcraft/contracts";
+import { MAX_LIBRARY_SEARCH_LENGTH } from "@gameartcraft/contracts";
+import type { GenerationJob, Project } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   DropdownMenu,
@@ -6,10 +7,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@gameartcraft/ui/components/dropdown-menu";
+import { Input } from "@gameartcraft/ui/components/input";
 import { Tabs, TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { useSelector } from "@tanstack/react-store";
 import {
+  ChevronsUpDown,
   FolderIcon,
+  Search,
   FolderOpenIcon,
   FolderPlusIcon,
   LogOutIcon,
@@ -17,8 +22,11 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import type { CoreQueryUtils } from "../../../ipc/client";
 import type { ConnectionStatus } from "../../ai-connection/ui/connection-status";
 import { useOnline } from "../../ai-connection/ui/use-online";
+import { useProjectLibraryStore } from "../../library/ui/library-state";
+import type { LibraryStore } from "../../library/ui/library-state";
 import {
   projectError,
   ProjectLauncher,
@@ -46,7 +54,12 @@ interface Props {
     close: () => void
   ) => ReactNode;
   version?: { appVersion: string; coreVersion: string };
-  renderWorkspace?: (project: Project, view: WorkspaceView) => ReactNode;
+  jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
+  renderWorkspace?: (
+    project: Project,
+    view: WorkspaceView,
+    library: LibraryStore
+  ) => ReactNode;
 }
 
 function localStatus(
@@ -83,6 +96,145 @@ function showWorkspaceNavigation(
   return renderWorkspace !== undefined && !connectionOpen && !closing;
 }
 
+/** A stopped Job the user still has to act on. */
+function needsAttention(job: GenerationJob) {
+  return (
+    !job.canCancel &&
+    (job.persistenceFailure !== null ||
+      job.slots.some(
+        (slot) => slot.retryEligible && slot.status !== "cancelled"
+      ))
+  );
+}
+
+/** Running jobs first: they feed the pill, the badge only counts them. */
+function titlebarJobs(jobs: GenerationJob[]) {
+  const activeJobs = jobs.filter((job) => job.canCancel);
+  return {
+    activeJobs,
+    pillJobs: [...activeJobs, ...jobs.filter(needsAttention)],
+  };
+}
+
+function JobActivity({
+  jobs,
+  jobQueries,
+  onClick,
+}: {
+  jobs: GenerationJob[];
+  jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
+  onClick: () => void;
+}) {
+  const job = jobs.at(0);
+  const attention = job !== undefined && !job.canCancel;
+  const summary = job
+    ? `${job.verifiedCount}/${job.slots.length} ready${attention ? " · Needs attention" : ""}`
+    : "";
+  let tone = "";
+  if (job) {
+    tone = attention ? "warning" : "success";
+  }
+  const candidate = job?.slots
+    .flatMap((slot) => slot.attempts)
+    .find(
+      (attempt) => attempt.candidate !== null && !attempt.artifactInvalid
+    )?.candidate;
+  const preview = useQuery(
+    jobQueries && job && candidate
+      ? jobQueries.preview.queryOptions({
+          input: {
+            projectId: job.request.projectId,
+            jobId: job.id,
+            resultId: candidate.resultId,
+          },
+          networkMode: "always",
+          retry: false,
+        })
+      : { queryKey: ["project-titlebar", "no-candidate"], queryFn: skipToken }
+  );
+  return (
+    <button
+      type="button"
+      className="workbench-activity"
+      onClick={onClick}
+      aria-label={
+        job
+          ? `${job.request.prompt} ${summary} · Open Jobs`
+          : "No active jobs · Open Jobs"
+      }
+    >
+      <span className="workbench-activity-icon" aria-hidden="true">
+        {preview.isSuccess ? (
+          <img src={preview.data} alt="" />
+        ) : (
+          <span className={`status-dot ${tone}`} />
+        )}
+      </span>
+      {job ? (
+        <>
+          <span className="workbench-activity-title" title={job.request.prompt}>
+            {job.request.prompt}
+          </span>
+          <span className="workbench-activity-bars" aria-hidden="true">
+            {job.slots.map((slot, index) => (
+              <i key={slot.id} data-ready={index < job.verifiedCount} />
+            ))}
+          </span>
+          <span className="workbench-activity-count">{summary}</span>
+        </>
+      ) : (
+        <span className="workbench-activity-title">No active jobs</span>
+      )}
+    </button>
+  );
+}
+
+function TitlebarTools({
+  jobs,
+  jobQueries,
+  library,
+  onNavigate,
+}: {
+  jobs: GenerationJob[];
+  jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
+  library: LibraryStore;
+  onNavigate: (view: WorkspaceView) => void;
+}) {
+  const search = useSelector(library, (state) => state.search);
+  return (
+    <div className="workbench-titlebar-tools">
+      <JobActivity
+        jobs={jobs}
+        jobQueries={jobQueries}
+        onClick={() => {
+          onNavigate("jobs");
+        }}
+      />
+      <search>
+        <form
+          className="workbench-search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            library.actions.submitSearch();
+            onNavigate("library");
+          }}
+        >
+          <Search size={14} aria-hidden="true" />
+          <Input
+            aria-label="Search assets"
+            placeholder="Search assets…"
+            maxLength={MAX_LIBRARY_SEARCH_LENGTH}
+            value={search}
+            onChange={(event) => {
+              library.actions.searchAll(event.target.value);
+            }}
+          />
+        </form>
+      </search>
+    </div>
+  );
+}
+
 function ProjectTitlebar({
   project,
   busy,
@@ -92,6 +244,8 @@ function ProjectTitlebar({
   launcher,
   onClose,
   onNavigate,
+  jobs,
+  library,
 }: {
   project: Project | null;
   busy: boolean;
@@ -101,13 +255,34 @@ function ProjectTitlebar({
   launcher: ReturnType<typeof useProjectLauncher>;
   onClose: () => void;
   onNavigate: (view: WorkspaceView) => void;
+  jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
+  library: LibraryStore;
 }) {
+  const listing = useQuery(
+    jobs && project
+      ? jobs.list.queryOptions({
+          input: { projectId: project.id },
+          networkMode: "always",
+          retry: false,
+          refetchInterval: 500,
+        })
+      : { queryKey: ["project-titlebar", "no-jobs"], queryFn: skipToken }
+  );
+  const { activeJobs, pillJobs } = titlebarJobs(listing.data ?? []);
+  const workspaceOpen = project !== null && hasWorkspace;
   return (
-    <header className="workbench-titlebar">
+    <header
+      className="workbench-titlebar"
+      data-open-project={workspaceOpen ? "true" : undefined}
+    >
       <DropdownMenu>
         <DropdownMenuTrigger className="project-switcher" disabled={busy}>
           <span className="project-folder-icon">
-            <FolderIcon size={15} aria-hidden="true" />
+            {project ? (
+              <span className="project-pixel-icon" aria-hidden="true" />
+            ) : (
+              <FolderIcon size={15} aria-hidden="true" />
+            )}
           </span>
           <span className="project-switcher-text">
             <strong>{project?.name ?? "No project"}</strong>
@@ -116,6 +291,13 @@ function ProjectTitlebar({
             </span>
             <span className="sr-only">Project switcher</span>
           </span>
+          {project && (
+            <ChevronsUpDown
+              size={14}
+              aria-hidden="true"
+              className="project-switcher-chevron"
+            />
+          )}
         </DropdownMenuTrigger>
         <DropdownMenuContent className="min-w-[220px]">
           {!project && !unavailable && (
@@ -142,7 +324,7 @@ function ProjectTitlebar({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {project && hasWorkspace && (
+      {workspaceOpen && (
         <Tabs
           className="workbench-navigation"
           value={view}
@@ -160,10 +342,25 @@ function ProjectTitlebar({
           <TabsList aria-label="Project workspace">
             <TabsTrigger value="library">Library</TabsTrigger>
             <TabsTrigger value="generate">Generate</TabsTrigger>
-            <TabsTrigger value="jobs">Jobs</TabsTrigger>
+            <TabsTrigger value="jobs">
+              Jobs
+              {activeJobs.length > 0 && (
+                <span className="workbench-job-badge" aria-hidden="true">
+                  {activeJobs.length}
+                </span>
+              )}
+            </TabsTrigger>
             <TabsTrigger value="art-direction">Art Direction</TabsTrigger>
           </TabsList>
         </Tabs>
+      )}
+      {workspaceOpen && (
+        <TitlebarTools
+          jobs={pillJobs}
+          jobQueries={jobs}
+          library={library}
+          onNavigate={onNavigate}
+        />
       )}
     </header>
   );
@@ -202,7 +399,10 @@ function StatusBar({
         }
       >
         <span className={`status-dot ${projectTone}`} />
-        <span>Project</span> <strong>{status}</strong>
+        <span>Project</span>{" "}
+        <strong>
+          {project && status.endsWith(" · Writable") ? "Writable" : status}
+        </strong>
       </output>
       <div className="workbench-status-item">
         <span
@@ -271,6 +471,14 @@ function useConnectionNavigation() {
   return { connectionOpen, connectionRoot, exitConnection, toggleConnection };
 }
 
+function projectOpening(launcher: ReturnType<typeof useProjectLauncher>) {
+  return (
+    launcher.open.isPending ||
+    launcher.create.isPending ||
+    (!launcher.creating && launcher.inspect.isPending)
+  );
+}
+
 export function ProjectCreation({
   projects,
   chooseFolder,
@@ -278,6 +486,7 @@ export function ProjectCreation({
   renderConnection,
   version,
   renderWorkspace,
+  jobs,
 }: Props) {
   const current = useQuery(
     projects.current.queryOptions({ retry: false, networkMode: "always" })
@@ -285,6 +494,9 @@ export function ProjectCreation({
   const setCurrent = useSetCurrentProject(projects);
   const launcher = useProjectLauncher(projects, chooseFolder);
   const [view, setView] = useState<WorkspaceView>("library");
+  // Keep the open Project available if a refresh reports damaged saved media.
+  const project = current.data ?? null;
+  const library = useProjectLibraryStore(project?.id);
   const { connectionOpen, connectionRoot, exitConnection, toggleConnection } =
     useConnectionNavigation();
   const online = useOnline();
@@ -305,13 +517,7 @@ export function ProjectCreation({
       },
     })
   );
-  // A failed refresh can report damaged saved media in an already open
-  // Project. Retain the session so its Library can show unaffected results.
-  const project = current.data ?? null;
-  const opening =
-    launcher.open.isPending ||
-    launcher.create.isPending ||
-    (!launcher.creating && launcher.inspect.isPending);
+  const opening = projectOpening(launcher);
   const busy = close.isPending || launcher.pending || current.isPending;
   const status = localStatus(
     project,
@@ -342,6 +548,8 @@ export function ProjectCreation({
           close.mutate();
         }}
         onNavigate={setView}
+        jobs={jobs}
+        library={library}
       />
       <div className="workbench-content" hidden={connectionOpen}>
         {current.isPending && (
@@ -392,7 +600,7 @@ export function ProjectCreation({
               className="workbench-project"
               inert={close.isPending}
             >
-              {renderWorkspace?.(project, view) ?? (
+              {renderWorkspace?.(project, view, library) ?? (
                 <p className="p-4">
                   Project open · {project.generationRecords.length} saved
                   results recovered

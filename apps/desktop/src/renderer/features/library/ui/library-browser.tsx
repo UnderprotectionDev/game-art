@@ -13,7 +13,7 @@ import {
 import { ORPCError } from "@orpc/client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useSelector } from "@tanstack/react-store";
 import {
   FolderIcon,
   FileSearchIcon,
@@ -41,23 +41,8 @@ import { AssetTagEditor, AssetTagList } from "./asset-tags";
 import { useGalleryPreview } from "./gallery-preview";
 import { LibraryFilters } from "./library-filters";
 import { LibraryDetailTabs } from "./library-record";
+import type { LibraryItem, LibraryState, LibraryStore } from "./library-state";
 import { SavedCandidateDetail } from "./saved-candidate-detail";
-
-type LibraryItem =
-  | { kind: "import"; candidate: Candidate; name: string }
-  | {
-      kind: "saved";
-      saved: Gallery["candidates"][number];
-      candidate: Candidate;
-      name: string;
-    }
-  | {
-      kind: "revision";
-      entry: RevisionEntry;
-      candidate: Candidate;
-      name: string;
-      tags?: string[] | null;
-    };
 
 function isSprite(candidate: Candidate) {
   return candidate.width <= 128 && candidate.height <= 128;
@@ -153,23 +138,6 @@ function LibraryTile({
   );
 }
 
-interface LibraryState {
-  selectedId?: string;
-  pinned?: LibraryItem;
-  filter?: string;
-  search: string;
-  tag?: string;
-  zoom: number | "fit";
-  layout: "shelves" | "crates" | "list";
-}
-
-export function useLibraryStore() {
-  return useCreateStore<LibraryState>({
-    search: "",
-    zoom: 3,
-    layout: "shelves",
-  });
-}
 function revisionItem(
   entry: RevisionEntry,
   assetTags: Gallery["assetTags"]
@@ -194,7 +162,7 @@ type LibraryBrowserProps = Pick<
   | "exportInspection"
   | "showFolder"
 > & {
-  library: ReturnType<typeof useLibraryStore>;
+  library: LibraryStore;
   sessionImports: ReadonlyMap<string, SessionImport>;
   pending: boolean;
   chooser: { isPending: boolean; isError: boolean; mutate: () => void };
@@ -423,7 +391,7 @@ function LibrarySidebar({
 function viewActiveRevision(
   selected: LibraryItem | undefined,
   records: Project["generationRecords"],
-  library: ReturnType<typeof useLibraryStore>
+  library: LibraryStore
 ): (() => void) | undefined {
   const active =
     selected?.kind === "revision"

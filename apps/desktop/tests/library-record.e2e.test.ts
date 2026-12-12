@@ -219,7 +219,7 @@ test("reopens an approved variant's saved AI Record and verified reference offli
     const inspector = page.getByRole("complementary", {
       name: "Selected result",
     });
-    const search = page.getByRole("textbox", { name: "Search assets" });
+    const search = page.getByRole("textbox", { name: "Filter library" });
     await search.fill("tiny knight icon");
     const gallery = page.getByRole("region", { name: /^Approved assets/u });
     await expect(gallery.getByRole("button", { name: /^Asset /u })).toHaveCount(

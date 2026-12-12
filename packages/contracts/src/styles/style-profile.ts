@@ -4,6 +4,13 @@ import { z } from "zod";
 import { artTypeSchema } from "../jobs/art-type";
 import { approvedRevisionSchema } from "../projects/project";
 
+export const styleProfileRulesLimit = 2000;
+export const referenceNameLimit = 80;
+const referenceNamesSchema = z.record(
+  z.uuid(),
+  z.string().trim().min(1).max(referenceNameLimit)
+);
+
 const profileFields = z.strictObject({
   name: z
     .string()
@@ -12,6 +19,7 @@ const profileFields = z.strictObject({
   artType: artTypeSchema,
   paletteId: z.uuid().nullable(),
   paletteLock: z.boolean(),
+  referenceNames: referenceNamesSchema.optional(),
 });
 
 const validLock = (profile: {
@@ -26,6 +34,7 @@ export const saveStyleProfileInputSchema = profileFields
   .extend({
     projectId: z.uuid(),
     referenceRevisionId: z.uuid().nullable(),
+    editingId: z.uuid().optional(),
   })
   .refine(validLock, "Choose a saved palette before enabling Palette Lock.");
 export const styleProfileSchema = profileFields
@@ -39,8 +48,11 @@ export const styleProfileErrorSchema = z.enum([
   "INVALID_NAME",
   "INVALID_PALETTE",
   "INVALID_REFERENCE",
+  "INVALID_REFERENCE_NAME",
+  "RULES_TOO_LONG",
   "INPUT_TOO_LARGE",
   "ALREADY_EXISTS",
+  "RECORD_NOT_FOUND",
   "WRITE_FAILED",
   "READ_FAILED",
 ]);
@@ -53,11 +65,18 @@ export const styleProfileErrors = {
   INVALID_REFERENCE: {
     message: "The selected approved Revision is unavailable.",
   },
+  INVALID_REFERENCE_NAME: {
+    message: "Choose an approved Revision and enter a valid reference name.",
+  },
+  RULES_TOO_LONG: {
+    message: `Use at most ${styleProfileRulesLimit} characters for the style rules.`,
+  },
   INPUT_TOO_LARGE: {
     message:
       "The Style Profile is too large for generation. Shorten the profile name or rules, or choose a smaller palette.",
   },
   ALREADY_EXISTS: { message: "This project already has a Style Profile." },
+  RECORD_NOT_FOUND: { message: "The selected Style Profile no longer exists." },
   WRITE_FAILED: {
     message:
       "Could not save the Style Profile. Check storage and permissions, then retry.",

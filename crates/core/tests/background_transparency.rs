@@ -1197,6 +1197,7 @@ fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval(
     let palette = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Knight".into(),
             colors: vec!["#112233".into()],

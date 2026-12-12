@@ -25,7 +25,10 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { isProfileReferenceApproved } from "../../../styles/ui/profile-reference";
+import {
+  isProfileReferenceApproved,
+  referenceDisplayName,
+} from "../../../styles/ui/profile-reference";
 import {
   GenerationSettingsFields,
   pixelArtTargetSize,
@@ -84,15 +87,22 @@ function validateDraft({ value }: { value: Draft }) {
 function ReferencePreview({
   unavailable,
   data,
+  name,
+  detail,
+  fromProfile,
 }: {
   unavailable: boolean;
   data: string | undefined;
+  name: string;
+  detail?: string;
+  fromProfile: boolean;
 }) {
   if (unavailable) {
     return (
       <p role="alert">
-        The approved Revision is unavailable. Select another reference or remove
-        it.
+        {fromProfile
+          ? "The profile reference is unavailable. Choose a valid reference in Art Direction or set Style Profile to Off."
+          : "The approved Revision is unavailable. Select another reference or remove it."}
       </p>
     );
   }
@@ -105,10 +115,78 @@ function ReferencePreview({
         src={data}
         alt="Selected approved Revision"
       />
-      <p className="text-caption text-workbench-muted-text">
-        Approved Revision · unchanged by generation
-      </p>
+      <div className="min-w-0">
+        <p className="text-data font-semibold wrap-break-word">{name}</p>
+        <p className="text-caption text-workbench-muted-text">
+          {fromProfile ? "From the Style Profile" : "Selected for this job"}
+        </p>
+        {detail !== undefined && (
+          <p className="text-caption text-workbench-muted-text">{detail}</p>
+        )}
+      </div>
     </div>
+  );
+}
+
+function JobReferencePicker({
+  records,
+  names,
+  profileReference,
+  disabled,
+  value,
+  onSelect,
+  onBlur,
+}: {
+  records: Project["generationRecords"];
+  names?: StyleProfile["referenceNames"];
+  profileReference: boolean;
+  disabled: boolean;
+  value?: string;
+  onSelect: (id: string | undefined) => void;
+  onBlur: () => void;
+}) {
+  if (
+    value === undefined &&
+    (profileReference ||
+      !records.some((record) => record.approvedRevision !== undefined))
+  ) {
+    return null;
+  }
+  return (
+    <Field>
+      <FieldLabel htmlFor="generation-reference">
+        Approved Revision Reference (optional)
+      </FieldLabel>
+      <NativeSelect
+        id="generation-reference"
+        value={value ?? ""}
+        onChange={(event) => {
+          onSelect(event.target.value || undefined);
+        }}
+        onBlur={onBlur}
+        disabled={disabled}
+      >
+        <NativeSelectOption value="">
+          {profileReference ? "Use profile reference" : "No reference"}
+        </NativeSelectOption>
+        {records.map(
+          (record) =>
+            record.approvedRevision && (
+              <NativeSelectOption
+                key={record.resultId}
+                value={record.approvedRevision.revisionId}
+              >
+                {referenceDisplayName(record, names)}
+              </NativeSelectOption>
+            )
+        )}
+      </NativeSelect>
+      {value !== undefined && !profileReference && (
+        <p className="text-caption text-workbench-muted-text">
+          Generate an independent Variant for separate approval.
+        </p>
+      )}
+    </Field>
   );
 }
 
@@ -199,11 +277,6 @@ function ProfileSummary({
           ? "Profile Palette Lock on"
           : "Profile Palette Lock off"}
       </p>
-      {profile.reference && (
-        <p className="break-all">
-          Profile Reference · Revision {profile.reference.revisionId}
-        </p>
-      )}
     </div>
   );
 }
@@ -212,24 +285,47 @@ function EffectiveReference({
   selection,
   data,
   failed,
+  records,
+  names,
 }: {
   selection: Selection;
   data: string | undefined;
   failed: boolean;
+  records: Project["generationRecords"];
+  names?: StyleProfile["referenceNames"];
 }) {
   if (selection.referenceConflict) {
     return (
       <p role="alert">
-        Choose one Reference: remove the independent Reference to use the
-        profile Reference, or turn the Style Profile Off.
+        Choose one Reference. Select Use profile reference, or turn Style
+        Profile Off to use the independent reference.
       </p>
     );
   }
-  return selection.revisionId === undefined ? null : (
-    <ReferencePreview
-      unavailable={failed || !selection.referenceMatches}
-      data={data}
-    />
+  if (selection.revisionId === undefined) {
+    return null;
+  }
+  const reference = records.find(
+    (record) => record.approvedRevision?.revisionId === selection.revisionId
+  );
+  return (
+    <section className="space-y-1" aria-label="Reference for this job">
+      <h4 className="text-data font-semibold">Reference for this job</h4>
+      <ReferencePreview
+        unavailable={failed || !selection.referenceMatches}
+        data={data}
+        name={
+          reference
+            ? referenceDisplayName(reference, names)
+            : "Approved Revision"
+        }
+        detail={
+          reference?.revisionResult &&
+          `R ${selection.revisionId.slice(0, 4)} · ${reference.revisionResult.width} × ${reference.revisionResult.height}`
+        }
+        fromProfile={Boolean(selection.profile?.reference)}
+      />
+    </section>
   );
 }
 
@@ -392,6 +488,7 @@ export function GenerateForm({
     generationRecords
   );
   const { profile, revisionId } = selection;
+  const profilePalette = profile?.paletteId ?? null;
   const preview = useQuery(
     jobs.referencePreview.queryOptions({
       input: { projectId, revisionId: revisionId ?? "" },
@@ -478,82 +575,60 @@ export function GenerateForm({
           </Field>
         )}
       </form.Field>
-      {(draft.referenceRevisionId !== undefined ||
-        generationRecords.some(
-          (record) => record.approvedRevision !== undefined
-        )) && (
-        <form.Field name="referenceRevisionId">
-          {(field) => (
-            <Field>
-              <FieldLabel htmlFor="generation-reference">
-                Approved Revision Reference (optional)
-              </FieldLabel>
-              <NativeSelect
-                id="generation-reference"
-                value={field.state.value ?? ""}
-                onChange={(event) => {
-                  field.handleChange(event.target.value || undefined);
-                }}
-                onBlur={field.handleBlur}
-                disabled={!canGenerate || start.isPending}
-              >
-                <NativeSelectOption value="">No reference</NativeSelectOption>
-                {generationRecords.map(
-                  (record) =>
-                    record.approvedRevision && (
-                      <NativeSelectOption
-                        key={record.resultId}
-                        value={record.approvedRevision.revisionId}
-                      >
-                        {record.imagePath} · Revision{" "}
-                        {record.approvedRevision.revisionId}
-                      </NativeSelectOption>
-                    )
-                )}
-              </NativeSelect>
-              {field.state.value !== undefined && (
-                <p className="text-caption text-workbench-muted-text">
-                  Generate an independent Variant for separate approval. The
-                  reference Asset and its Revision will remain unchanged.
-                </p>
-              )}
-            </Field>
-          )}
-        </form.Field>
-      )}
+      <form.Field name="referenceRevisionId">
+        {(field) => (
+          <JobReferencePicker
+            records={generationRecords}
+            names={savedProfile?.referenceNames}
+            profileReference={Boolean(profile?.reference)}
+            disabled={disabled}
+            value={field.state.value}
+            onSelect={field.handleChange}
+            onBlur={field.handleBlur}
+          />
+        )}
+      </form.Field>
       <EffectiveReference
         selection={selection}
         failed={preview.isError}
         data={referenceReady ? preview.data : undefined}
+        records={generationRecords}
+        names={savedProfile?.referenceNames}
       />
-      <form.Field name="paletteId">
-        {(field) => (
-          <Field>
-            <FieldLabel htmlFor="generation-palette">
-              Independent Palette (optional)
-            </FieldLabel>
-            <NativeSelect
-              id="generation-palette"
-              value={field.state.value ?? ""}
-              disabled={disabled}
-              onChange={(event) => {
-                const id = event.target.value || undefined;
-                if (id === undefined) {
-                  form.setFieldValue("paletteLock", undefined);
-                }
-                field.handleChange(id);
-              }}
-            >
-              <NativeSelectOption value="">No palette</NativeSelectOption>
-              {palettes.map((palette) => (
-                <NativeSelectOption key={palette.id} value={palette.id}>
-                  {palette.name}
+      {(profilePalette === null || selection.paletteConflict) && (
+        <form.Field name="paletteId">
+          {(field) => (
+            <Field>
+              <FieldLabel htmlFor="generation-palette">
+                Independent Palette (optional)
+              </FieldLabel>
+              <NativeSelect
+                id="generation-palette"
+                value={field.state.value ?? ""}
+                disabled={disabled}
+                onChange={(event) => {
+                  const id = event.target.value || undefined;
+                  if (id === undefined) {
+                    form.setFieldValue("paletteLock", undefined);
+                  }
+                  field.handleChange(id);
+                }}
+              >
+                <NativeSelectOption value="">
+                  {profilePalette === null
+                    ? "No palette"
+                    : "Use profile palette"}
                 </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </Field>
-        )}
-      </form.Field>
+                {palettes.map((palette) => (
+                  <NativeSelectOption key={palette.id} value={palette.id}>
+                    {palette.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+          )}
+        </form.Field>
+      )}
       {draft.paletteId !== undefined && (
         <form.Field name="paletteLock">
           {(field) => (

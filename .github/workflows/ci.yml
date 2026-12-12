@@ -142,7 +142,10 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
       - run: rustup show
+      # v1: the v0 entry held only release artifacts, so every run rebuilt debug deps.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-rust
       - run: test "$(uname -m)" = arm64
       - run: bun run test
       - run: cargo test --workspace --locked

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { exportInspectionErrorSchema } from "../src/exports/inspect-png";
 import {
   exportHistoryResultSchema,
   exportReceiptInputSchema,
@@ -69,6 +70,19 @@ describe("PNG export contract", () => {
         Err: code,
       });
       expect(writePngContract.list["~orpc"].errorMap).toHaveProperty(code);
+    }
+  });
+
+  it("reports decoded dimensions and whether the current file matches the receipt", () => {
+    const procedure = writePngContract.openWrittenPng["~orpc"];
+    const output = {
+      ...fixture.reopened,
+      preview: "data:image/png;base64,cG5n",
+    };
+    expect(procedure.outputSchema?.parse(output)).toStrictEqual(output);
+    for (const error of fixture.reopenErrors) {
+      expect(exportInspectionErrorSchema.parse(error)).toBe(error);
+      expect(procedure.errorMap).toHaveProperty(error);
     }
   });
 });

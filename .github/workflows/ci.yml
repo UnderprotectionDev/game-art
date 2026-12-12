@@ -54,6 +54,7 @@ jobs:
               - 'apps/desktop/tests/png-export*.test.*'
               - 'apps/desktop/src/main/ipc/export-destination.ts'
               - 'apps/desktop/src/renderer/features/exports/**'
+              - 'apps/desktop/src/worker/export-selection.ts'
               - 'packages/contracts/**'
               - 'rust-toolchain.toml'
               - '.github/workflows/**'

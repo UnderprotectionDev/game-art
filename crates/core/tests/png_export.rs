@@ -10,6 +10,13 @@ use gameartcraft_core::{
 };
 use std::fs;
 
+fn export_contract_fixture() -> serde_json::Value {
+    serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/png-export.json"
+    ))
+    .unwrap()
+}
+
 #[test]
 fn exports_approved_32_and_64_pngs_with_the_recorded_palette_and_exact_rgba() {
     let root = tempfile::tempdir().unwrap();
@@ -135,13 +142,10 @@ fn exports_approved_32_and_64_pngs_with_the_recorded_palette_and_exact_rgba() {
 #[test]
 fn export_wire_contract_matches_the_shared_examples() {
     use gameartcraft_core::exports::{
-        ExportHistoryEntry, ExportHistoryError, ExportReceiptInput, ListExportsInput,
-        PngExportError, WrittenPng,
+        ExportHistoryEntry, ExportHistoryError, ExportInspectionError, ExportReceiptInput,
+        ListExportsInput, PngExportError, WrittenPng,
     };
-    let fixture: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../packages/contracts/tests/fixtures/png-export.json"
-    ))
-    .unwrap();
+    let fixture = export_contract_fixture();
     let input: WritePngInput = serde_json::from_value(fixture["input"].clone()).unwrap();
     assert_eq!(serde_json::to_value(input).unwrap(), fixture["input"]);
     let mut unsafe_input = fixture["input"].clone();
@@ -183,6 +187,10 @@ fn export_wire_contract_matches_the_shared_examples() {
             serde_json::to_value(Err::<Vec<ExportHistoryEntry>, _>(error)).unwrap(),
             serde_json::json!({"Err": example})
         );
+    }
+    for example in fixture["reopenErrors"].as_array().unwrap() {
+        let error: ExportInspectionError = serde_json::from_value(example.clone()).unwrap();
+        assert_eq!(serde_json::to_value(error).unwrap(), *example);
     }
 
     for example in fixture["errors"].as_array().unwrap() {
@@ -426,7 +434,16 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
         i128::from(metadata.mtime()) * 1_000_000_000 + i128::from(metadata.mtime_nsec()),
         i128::from(metadata.ctime()) * 1_000_000_000 + i128::from(metadata.ctime_nsec()),
     );
-    let second = export(&projects, r2.revision_id, &path, Some(&version)).unwrap();
+    // Save dialogs can return another spelling of the same entry on
+    // case-insensitive volumes. Such a replacement keeps one path history.
+    let alternate_spelling = path.with_file_name("Knight.png");
+    let replacement = if alternate_spelling.is_file() {
+        &alternate_spelling
+    } else {
+        &path
+    };
+    let second = export(&projects, r2.revision_id, replacement, Some(&version)).unwrap();
+    assert_eq!(second.path, first.path);
     assert_ne!(fs::read(&path).unwrap(), previous_bytes);
     assert_eq!(second.revision.revision_id, r2.revision_id);
     assert_eq!(
@@ -458,7 +475,14 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
         },
     )
     .unwrap();
-    assert!(!matches);
+    assert_eq!(
+        serde_json::json!({
+            "width": current.dimensions.width,
+            "height": current.dimensions.height,
+            "matchesWrittenPng": matches,
+        }),
+        export_contract_fixture()["reopened"]
+    );
     let latest = image::load_from_memory(&current.png).unwrap().into_rgba8();
     let previous = image::load_from_memory(&previous_bytes)
         .unwrap()

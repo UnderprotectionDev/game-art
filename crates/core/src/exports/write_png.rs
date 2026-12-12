@@ -255,8 +255,17 @@ pub(super) fn external_destination(path: &Path, project: &Path) -> Result<PathBu
         .and_then(|parent| parent.canonicalize().ok())
         .filter(|parent| parent.is_dir() && !parent.starts_with(project))
         .ok_or(PngExportError::InvalidDestination)?;
-    let destination = parent.join(path.file_name().ok_or(PngExportError::InvalidDestination)?);
-    if destination.to_str().is_none() {
+    let chosen = parent.join(path.file_name().ok_or(PngExportError::InvalidDestination)?);
+    // Resolve existing filename aliases so receipt identity follows the
+    // directory entry on case-insensitive volumes. Never resolve a symlink.
+    let destination = match fs::symlink_metadata(&chosen) {
+        Ok(metadata) if metadata.is_file() => chosen
+            .canonicalize()
+            .map_err(|_| PngExportError::InvalidDestination)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => chosen,
+        _ => return Err(PngExportError::InvalidDestination),
+    };
+    if destination.parent() != Some(parent.as_path()) || destination.to_str().is_none() {
         return Err(PngExportError::InvalidDestination);
     }
     Ok(destination)

@@ -43,5 +43,12 @@
     "RECEIPT_UNAVAILABLE",
     "RECEIPT_UNCERTAIN"
   ],
-  "historyErrors": ["PROJECT_REQUIRED", "HISTORY_UNAVAILABLE"]
+  "historyErrors": ["PROJECT_REQUIRED", "HISTORY_UNAVAILABLE"],
+  "reopened": { "width": 64, "height": 64, "matchesWrittenPng": false },
+  "reopenErrors": [
+    "PROJECT_REQUIRED",
+    "FILE_REQUIRED",
+    "FILE_UNREADABLE",
+    "INVALID_PNG"
+  ]
 }

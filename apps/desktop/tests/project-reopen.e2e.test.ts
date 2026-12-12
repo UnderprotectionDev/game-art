@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -123,6 +124,56 @@ test("close and reopen a populated project from a moved folder", async () => {
         readFileSync(resolve(fixture, path))
       );
     }
+    const source = "assets/knight/source.png";
+    const candidate = "assets/knight/candidate.png";
+    const hash = (path: string) =>
+      createHash("sha256")
+        .update(readFileSync(resolve(moved, path)))
+        .digest("hex");
+    const sourceHash = hash(source);
+    expect(hash(candidate)).not.toBe(sourceHash);
+    expect(
+      JSON.parse(
+        readFileSync(
+          resolve(moved, "assets/knight/source.generation.json"),
+          "utf-8"
+        )
+      )
+    ).toMatchObject({
+      schemaVersion: 1,
+      kind: "ai",
+      imagePath: source,
+      sha256: sourceHash,
+      sourceSha256: sourceHash,
+      width: 2,
+      height: 2,
+      hasAlpha: true,
+      targetSize: { width: 32, height: 32 },
+      generation: {
+        actualSettings: { quality: null, seed: null },
+        usedReferences: null,
+        pngStatus: "verified",
+        turnStatus: "completed",
+        approval: "pending",
+      },
+    });
+    expect(
+      JSON.parse(
+        readFileSync(
+          resolve(moved, "assets/knight/candidate.generation.json"),
+          "utf-8"
+        )
+      )
+    ).toMatchObject({
+      schemaVersion: 1,
+      kind: "local",
+      imagePath: candidate,
+      sha256: hash(candidate),
+      sourcePath: source,
+      sourceSha256: sourceHash,
+      lineage: ["33333333-3333-4333-8333-333333333333"],
+      local: { operation: "palette-map", algorithmVersion: "1" },
+    });
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .analyze();

@@ -614,6 +614,140 @@ pub fn imported_source_preview(input: String) -> Result<AsyncTask<ImportedSource
     Ok(AsyncTask::new(ImportedSourcePreview(input)))
 }
 
+use gameartcraft_core::library::{
+    Gallery, GalleryArtifactInput, GalleryError, GalleryListInput, GalleryPreviewInput, Library,
+    LibraryRecord, SaveAssetTagsInput,
+};
+
+static LIBRARY: OnceLock<Library> = OnceLock::new();
+
+#[napi]
+pub fn initialize_library(app_data: String) -> Result<()> {
+    LIBRARY
+        .set(Library::new(std::path::Path::new(&app_data)))
+        .map_err(|_| Error::from_reason("Library already configured"))
+}
+
+fn library() -> Result<&'static Library> {
+    LIBRARY
+        .get()
+        .ok_or_else(|| Error::from_reason("Library configuration unavailable"))
+}
+
+pub struct ListGallery(GalleryListInput);
+
+impl Task for ListGallery {
+    type Output = std::result::Result<Gallery, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.browse(library, self.0.filter.take())),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Library result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn list_gallery(input: String) -> Result<AsyncTask<ListGallery>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Library list input"))?;
+    Ok(AsyncTask::new(ListGallery(input)))
+}
+
+pub struct SaveAssetTags(SaveAssetTagsInput);
+
+impl Task for SaveAssetTags {
+    type Output = std::result::Result<Vec<String>, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?.and_then(
+                |gallery| gallery.save_asset_tags(library, self.0.asset_id, &self.0.tags),
+            ),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Asset tags result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn save_asset_tags(input: String) -> Result<AsyncTask<SaveAssetTags>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid Asset tags input"))?;
+    Ok(AsyncTask::new(SaveAssetTags(input)))
+}
+
+pub struct GalleryPreview(GalleryArtifactInput);
+
+impl Task for GalleryPreview {
+    type Output = std::result::Result<Vec<u8>, GalleryError>;
+    type JsValue = NativeInspectedPng;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?.and_then(
+                |gallery| gallery.preview_artifact(library, self.0.result_id, self.0.artifact),
+            ),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let result = serde_json::to_string(&output.as_ref().map(|_| ()))
+            .map_err(|_| Error::from_reason("Library preview encoding failed"))?;
+        Ok(NativeInspectedPng {
+            result,
+            png: output.ok().map(Into::into),
+        })
+    }
+}
+
+#[napi]
+pub fn gallery_preview(input: String) -> Result<AsyncTask<GalleryPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Library preview input"))?;
+    Ok(AsyncTask::new(GalleryPreview(input)))
+}
+
+pub struct InspectLibraryRecord(GalleryPreviewInput);
+
+impl Task for InspectLibraryRecord {
+    type Output = std::result::Result<LibraryRecord, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.record(self.0.result_id)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Library Record encoding failed"))
+    }
+}
+
+#[napi]
+pub fn inspect_library_record(input: String) -> Result<AsyncTask<InspectLibraryRecord>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Library Record input"))?;
+    Ok(AsyncTask::new(InspectLibraryRecord(input)))
+}
+
 use gameartcraft_core::styles::{self, ListPalettesInput, Palette, PaletteError, SavePaletteInput};
 
 pub struct SavePalette(SavePaletteInput);

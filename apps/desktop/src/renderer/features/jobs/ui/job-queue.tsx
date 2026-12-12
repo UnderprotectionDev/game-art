@@ -15,7 +15,7 @@ import {
   CardTitle,
 } from "@gameartcraft/ui/components/card";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
@@ -424,6 +424,7 @@ function focusJob(id: string) {
 
 export function JobQueue({
   jobs,
+  catalog,
   styles,
   projectId,
   diagnosis,
@@ -437,6 +438,7 @@ export function JobQueue({
   editing,
 }: {
   jobs: JobsQueryUtils;
+  catalog?: Pick<CoreQueryUtils["library"], "list">;
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
@@ -475,6 +477,26 @@ export function JobQueue({
   }, [view, reviewJobId]);
   const jobList = listing.data ?? [];
   const reviewJob = openJob ?? focusJob;
+  const queries = useQueryClient();
+  // The journal signals a refresh when a result is published. Gallery content
+  // still comes from portable records, even when this journal has no jobs.
+  const published = listing.data
+    ?.flatMap((job) =>
+      job.slots.flatMap((slot) =>
+        slot.attempts.flatMap((attempt) =>
+          attempt.candidate ? [attempt.candidate.resultId] : []
+        )
+      )
+    )
+    .toSorted()
+    .join(",");
+  useEffect(() => {
+    if (catalog && published !== undefined && published !== "") {
+      void queries.invalidateQueries({
+        queryKey: catalog.list.queryKey({ input: { projectId } }),
+      });
+    }
+  }, [catalog, projectId, published, queries]);
   return (
     <div className="composer-workspace" data-view={view}>
       <UsageLimitNotice

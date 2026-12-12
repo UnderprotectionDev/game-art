@@ -25,7 +25,7 @@ export interface ImportEditorSettings {
   targetSize: { width: number; height: number };
 }
 
-export function errorMessage(error: unknown, fallback: string) {
+function errorMessage(error: unknown, fallback: string) {
   const code = importErrorSchema.safeParse(
     error instanceof ORPCError ? error.code : undefined
   );

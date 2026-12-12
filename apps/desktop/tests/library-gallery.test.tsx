@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+import type { Gallery, contract } from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
+import type { ContractRouterClient } from "@orpc/contract";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import approval from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import examples from "../../../packages/contracts/tests/fixtures/library.json";
+import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
+import { createLibraryStore } from "../src/renderer/features/library/ui/library-state";
+
+const png = "data:image/png;base64,aW1hZ2U=";
+type Client = ContractRouterClient<typeof contract>;
+const [example] = examples.gallery.candidates;
+if (example === undefined) {
+  throw new Error("Missing Candidate fixture");
+}
+const { result: candidate } = example;
+const {
+  approval: { revision },
+} = approval;
+const gallery: Gallery = {
+  ...examples.gallery,
+  candidates: [
+    {
+      result: candidate,
+      origin: "ai",
+      targetSize: { width: 32, height: 32 },
+      artType: "pixelArt",
+    },
+  ],
+  approved: [
+    {
+      resultId: revision.resultId,
+      sourceId: revision.sourceId,
+      imagePath: revision.imagePath,
+      recordPath: revision.recordPath,
+      approvedRevision: {
+        assetId: approval.approval.assetId,
+        revisionId: approval.approval.revisionId,
+        sourceId: revision.sourceId,
+        sha256: revision.sha256,
+      },
+      activeRevision: true,
+      revisionResult: revision,
+    },
+  ],
+};
+
+describe("Library gallery", () => {
+  afterEach(() => {
+    cleanup();
+    onlineManager.setOnline(true);
+  });
+
+  it("opens the approved and pending shelves offline and isolates a missing Candidate preview", async () => {
+    onlineManager.setOnline(false);
+    const user = userEvent.setup();
+    const client = createTanstackQueryUtils({
+      assets: {
+        importPng: vi.fn<Client["assets"]["importPng"]>(),
+        inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
+        discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+        importedSourcePreview:
+          vi.fn<Client["assets"]["importedSourcePreview"]>(),
+      },
+      library: {
+        saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
+        record: vi.fn<Client["library"]["record"]>(),
+        list: vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
+        preview: vi
+          .fn<Client["library"]["preview"]>()
+          .mockImplementation(async ({ resultId }) => {
+            if (resultId === candidate.resultId) {
+              throw new ORPCError("ARTIFACT_UNAVAILABLE");
+            }
+            return await Promise.resolve(png);
+          }),
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PngImport
+          library={createLibraryStore()}
+          assets={client.assets}
+          catalog={client.library}
+          projectId={examples.input.projectId}
+          choosePng={async () => await Promise.resolve(null)}
+        />
+      </QueryClientProvider>
+    );
+
+    const assetTile = await screen.findByRole("button", {
+      name: /^Asset baaaaaaa/u,
+    });
+    await waitFor(() => {
+      expect(assetTile.querySelector("img")?.getAttribute("src")).toBe(png);
+    });
+    expect(screen.queryByRole("button", { name: /AI Candidate/u })).toBeNull();
+    const pendingNav = screen.getByRole("button", { name: /^Candidates 1/u });
+    pendingNav.focus();
+    await user.keyboard("{Enter}");
+    const shelf = screen.getByRole("region", { name: /^Candidates/u });
+    const candidateTile = await within(shelf).findByRole("button", {
+      name: /AI Candidate 33333333.*Preview unavailable/u,
+    });
+    expect(candidateTile.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      screen.queryByRole("button", { name: /^Asset baaaaaaa/u })
+    ).toBeNull();
+    const inspector = screen.getByRole("complementary", {
+      name: "Selected result",
+    });
+    expect(
+      within(inspector).getByText(/Saved Candidate preview unavailable/u)
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /^All assets 1/u }));
+    await expect(
+      screen.findByRole("button", { name: /^Asset baaaaaaa/u })
+    ).resolves.toBeTruthy();
+  });
+
+  it("approves a saved Candidate from Library and keeps it mounted after it leaves its shelf", async () => {
+    const user = userEvent.setup();
+    const list = vi.fn<Client["library"]["list"]>().mockResolvedValue({
+      ...gallery,
+      approved: [],
+      imports: [],
+      candidates: gallery.candidates.map((item) => ({
+        ...item,
+        targetSize: null,
+      })),
+    });
+    const client = createTanstackQueryUtils({
+      assets: {
+        importPng: vi.fn<Client["assets"]["importPng"]>(),
+        inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
+        discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+        importedSourcePreview: vi
+          .fn<Client["assets"]["importedSourcePreview"]>()
+          .mockResolvedValue(png),
+      },
+      library: {
+        saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
+        record: vi.fn<Client["library"]["record"]>(),
+        list,
+        preview: vi.fn<Client["library"]["preview"]>().mockResolvedValue(png),
+      },
+    });
+    const queries = new QueryClient();
+    const library = createLibraryStore();
+    const view = (approved: ReadonlySet<string>) => (
+      <QueryClientProvider client={queries}>
+        <PngImport
+          library={library}
+          assets={client.assets}
+          catalog={client.library}
+          projectId={examples.input.projectId}
+          choosePng={async () => await Promise.resolve(null)}
+          approvedCandidateIds={approved}
+          renderCandidateApproval={(saved) => <p>Approve {saved.resultId}</p>}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view(new Set()));
+
+    await user.click(
+      await screen.findByRole("button", { name: /AI Candidate 33333333/u })
+    );
+    const inspector = screen.getByRole("complementary", {
+      name: "Selected result",
+    });
+    await user.click(
+      await within(inspector).findByText(`Approve ${candidate.resultId}`)
+    );
+    list.mockResolvedValue({ ...gallery, approved: [], candidates: [] });
+    rerender(view(new Set([candidate.resultId])));
+    await queries.invalidateQueries();
+    await waitFor(() => {
+      expect(screen.queryByRole("region", { name: /^Candidates/u })).toBeNull();
+    });
+    expect(within(inspector).getByText("Approved as Revision")).toBeTruthy();
+  });
+});

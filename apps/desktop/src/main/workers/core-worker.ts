@@ -25,7 +25,7 @@ export const createCoreWorker = () => {
         );
     const child = utilityProcess.fork(
       path.join(app.getAppPath(), "out/main/worker.mjs"),
-      [app.getVersion(), binary, path.join(app.getPath("userData"), "logs")],
+      [app.getVersion(), binary, app.getPath("userData")],
       { serviceName: "GameArtCraft Core" }
     );
     installCodexLoginBrowser(child);

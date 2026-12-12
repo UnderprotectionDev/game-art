@@ -16,7 +16,6 @@
       "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "*.ts"],
       "ignoreDependencies": [
         "@orpc/tanstack-query",
-        "@tanstack/react-hotkeys",
         "@tanstack/react-store",
         "@tanstack/react-table",
         "@tanstack/react-virtual",

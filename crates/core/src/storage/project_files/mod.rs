@@ -1,3 +1,6 @@
+mod asset_tags;
+pub(crate) use asset_tags::{read_asset_tags, save_asset_tags};
+
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile};
 

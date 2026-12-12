@@ -121,6 +121,8 @@ function routerWith(
     { inspectPng: vi.fn<Parameters<typeof createRouter>[9]["inspectPng"]>() },
     {
       list: vi.fn<Parameters<typeof createRouter>[10]["list"]>(),
+      saveAssetTags:
+        vi.fn<Parameters<typeof createRouter>[10]["saveAssetTags"]>(),
       preview: vi.fn<Parameters<typeof createRouter>[10]["preview"]>(),
     }
   );

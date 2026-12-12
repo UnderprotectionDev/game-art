@@ -37,6 +37,7 @@ import {
   codexLoginStatusSchema,
   jobResultSchema,
   galleryListResultSchema,
+  saveAssetTagsResultSchema,
   galleryPreviewMetadataResultSchema,
   galleryPreviewResultSchema,
   importResultSchema,
@@ -69,7 +70,9 @@ import type {
   GetStyleProfileInput,
   ListPalettesInput,
   ProjectAssetsInput,
+  GalleryListInput,
   GalleryPreviewInput,
+  SaveAssetTagsInput,
   ImportedSourceInput,
   InspectPngResult,
   ImportInspectionResult,
@@ -138,6 +141,7 @@ export const loadCore = (directory: string, appData: string) => {
       "initializeLogging",
       "initializeLibrary",
       "listGallery",
+      "saveAssetTags",
       "galleryPreview",
       "coreVersion",
       "diagnoseCodex",
@@ -276,6 +280,7 @@ export const loadCore = (directory: string, appData: string) => {
     listPalettes,
     listImports,
     listGallery,
+    saveAssetTags,
     galleryPreview,
     importedSourcePreview,
     createProject,
@@ -292,9 +297,14 @@ export const loadCore = (directory: string, appData: string) => {
     return result;
   };
   return {
-    async listGallery(input: ProjectAssetsInput) {
+    async listGallery(input: GalleryListInput) {
       return galleryListResultSchema.parse(
         decode(await listGallery(JSON.stringify(input)))
+      );
+    },
+    async saveAssetTags(input: SaveAssetTagsInput) {
+      return saveAssetTagsResultSchema.parse(
+        decode(await saveAssetTags(JSON.stringify(input)))
       );
     },
     async galleryPreview(input: GalleryPreviewInput) {

@@ -5,6 +5,7 @@ import { resultMetadataSchema } from "../assets/candidate";
 import { projectAssetsInputSchema } from "../assets/import-png";
 import { artTypeSchema } from "../jobs/art-type";
 import { generationRecordEntrySchema } from "../projects/project";
+import { galleryListInputSchema, galleryTagFields } from "./tags";
 
 export const galleryPreviewInputSchema = projectAssetsInputSchema.extend({
   resultId: z.uuid(),
@@ -36,6 +37,7 @@ export const gallerySchema = z.strictObject({
     galleryRevisionSchema.extend({ activeRevision: z.literal(false) })
   ),
   imports: z.array(resultMetadataSchema),
+  ...galleryTagFields,
 });
 export type Gallery = z.infer<typeof gallerySchema>;
 
@@ -50,6 +52,7 @@ export const galleryErrors = {
     message:
       "Could not read the Library catalog. Check local storage and retry.",
   },
+  FILTER_INVALID: { message: "Enter a valid Library filter." },
   ARTIFACT_UNAVAILABLE: {
     message: "Preview unavailable. Check the saved project files.",
   },
@@ -59,6 +62,7 @@ const galleryErrorSchema = z.enum([
   "RECORD_INVALID",
   "CATALOG_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
+  "FILTER_INVALID",
 ]);
 const pngSchema = z.string().startsWith("data:image/png;base64,");
 const galleryErrorResultSchema = z.strictObject({ Err: galleryErrorSchema });
@@ -81,7 +85,7 @@ export type GalleryPreviewResult = z.infer<typeof galleryPreviewResultSchema>;
 export const libraryContract = {
   list: oc
     .errors(galleryErrors)
-    .input(projectAssetsInputSchema)
+    .input(galleryListInputSchema)
     .output(gallerySchema),
   preview: oc
     .errors(galleryErrors)

@@ -62,7 +62,10 @@ import type {
   ImportInspectionResult,
   InspectPngResult,
   ImportedCandidatesResult,
+  GalleryListInput,
   GalleryListResult,
+  SaveAssetTagsInput,
+  SaveAssetTagsResult,
   GalleryPreviewInput,
   GalleryPreviewResult,
 } from "@gameartcraft/contracts";
@@ -204,7 +207,8 @@ export function createRouter(
     inspectPng: (input: ProjectAssetsInput) => Promise<InspectPngResult>;
   },
   library: {
-    list: (input: ProjectAssetsInput) => Promise<GalleryListResult>;
+    list: (input: GalleryListInput) => Promise<GalleryListResult>;
+    saveAssetTags: (input: SaveAssetTagsInput) => Promise<SaveAssetTagsResult>;
     preview: (input: GalleryPreviewInput) => Promise<GalleryPreviewResult>;
   }
 ) {
@@ -533,6 +537,15 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      saveAssetTags: os.library.saveAssetTags.handler(
+        async ({ input, errors }) => {
+          const result = await library.saveAssetTags(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       preview: os.library.preview.handler(async ({ input, errors }) => {
         const result = await library.preview(input);
         if ("Err" in result) {

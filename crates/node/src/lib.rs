@@ -603,7 +603,9 @@ pub fn imported_source_preview(input: String) -> Result<AsyncTask<ImportedSource
     Ok(AsyncTask::new(ImportedSourcePreview(input)))
 }
 
-use gameartcraft_core::library::{Gallery, GalleryError, GalleryPreviewInput, Library};
+use gameartcraft_core::library::{
+    Gallery, GalleryError, GalleryListInput, GalleryPreviewInput, Library, SaveAssetTagsInput,
+};
 
 static LIBRARY: OnceLock<Library> = OnceLock::new();
 
@@ -620,7 +622,7 @@ fn library() -> Result<&'static Library> {
         .ok_or_else(|| Error::from_reason("Library configuration unavailable"))
 }
 
-pub struct ListGallery(ProjectAssetsInput);
+pub struct ListGallery(GalleryListInput);
 
 impl Task for ListGallery {
     type Output = std::result::Result<Gallery, GalleryError>;
@@ -630,7 +632,7 @@ impl Task for ListGallery {
         let library = library()?;
         Ok(
             with_projects(|projects| library.prepare(projects, self.0.project_id))?
-                .and_then(|gallery| gallery.list(library)),
+                .and_then(|gallery| gallery.browse(library, self.0.filter.take())),
         )
     }
 
@@ -645,6 +647,34 @@ pub fn list_gallery(input: String) -> Result<AsyncTask<ListGallery>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid Library list input"))?;
     Ok(AsyncTask::new(ListGallery(input)))
+}
+
+pub struct SaveAssetTags(SaveAssetTagsInput);
+
+impl Task for SaveAssetTags {
+    type Output = std::result::Result<Vec<String>, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?.and_then(
+                |gallery| gallery.save_asset_tags(library, self.0.asset_id, &self.0.tags),
+            ),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Asset tags result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn save_asset_tags(input: String) -> Result<AsyncTask<SaveAssetTags>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid Asset tags input"))?;
+    Ok(AsyncTask::new(SaveAssetTags(input)))
 }
 
 pub struct GalleryPreview(GalleryPreviewInput);

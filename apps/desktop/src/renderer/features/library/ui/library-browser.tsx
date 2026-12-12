@@ -1,13 +1,17 @@
 import { galleryErrors } from "@gameartcraft/contracts";
-import type { Candidate, Gallery, Project } from "@gameartcraft/contracts";
+import type {
+  Candidate,
+  Gallery,
+  GalleryListInput,
+  Project,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { Input } from "@gameartcraft/ui/components/input";
 import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
 import { ORPCError } from "@orpc/client";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import {
@@ -18,6 +22,7 @@ import {
   ListIcon,
   UploadIcon,
 } from "lucide-react";
+import { useDeferredValue } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -32,7 +37,9 @@ import type {
   SessionImport,
 } from "../../candidates/ui/import-session";
 import { CandidateDetail } from "../../candidates/ui/imported-candidate-detail";
+import { AssetTagEditor, AssetTagList } from "./asset-tags";
 import { useGalleryPreview } from "./gallery-preview";
+import { LibraryFilters } from "./library-filters";
 import { SavedCandidateDetail } from "./saved-candidate-detail";
 
 type LibraryItem =
@@ -48,6 +55,7 @@ type LibraryItem =
       entry: RevisionEntry;
       candidate: Candidate;
       name: string;
+      tags?: string[] | null;
     };
 
 function isSprite(candidate: Candidate) {
@@ -103,6 +111,19 @@ function LibraryTile({
       className={list ? "library-tile library-tile-list" : "library-tile"}
       aria-pressed={selected}
       onClick={onSelect}
+      onKeyDown={(event) => {
+        if (!list || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) {
+          return;
+        }
+        const neighbor =
+          event.key === "ArrowUp"
+            ? event.currentTarget.previousElementSibling
+            : event.currentTarget.nextElementSibling;
+        if (neighbor instanceof HTMLButtonElement) {
+          neighbor.focus();
+          event.preventDefault();
+        }
+      }}
       title={item.candidate.resultId}
     >
       <span
@@ -115,7 +136,10 @@ function LibraryTile({
           <ImageIcon size={28} aria-hidden="true" />
         )}
       </span>
-      <span className="library-tile-label">{label}</span>
+      <span className="library-tile-label">
+        {label}
+        {item.kind === "revision" && <AssetTagList tags={item.tags} />}
+      </span>
       {preview.isFetchedAfterMount && preview.isError && (
         <span className="text-caption">Preview unavailable</span>
       )}
@@ -132,6 +156,7 @@ interface LibraryState {
   selectedId?: string;
   filter?: string;
   search: string;
+  tag?: string;
   zoom: number | "fit";
   layout: "shelves" | "crates" | "list";
 }
@@ -143,12 +168,16 @@ export function useLibraryStore() {
     layout: "shelves",
   });
 }
-function revisionItem(entry: RevisionEntry): LibraryItem {
+function revisionItem(
+  entry: RevisionEntry,
+  assetTags: Gallery["assetTags"]
+): LibraryItem {
   return {
     kind: "revision",
     entry,
     candidate: entry.revisionResult,
     name: `Asset ${entry.approvedRevision.assetId.slice(0, 8)}`,
+    tags: assetTags?.[entry.approvedRevision.assetId],
   };
 }
 type LibraryBrowserProps = Pick<
@@ -290,6 +319,14 @@ function LibraryInspector({
           <h2 className="text-heading-compact font-semibold break-all">
             {selected.name}
           </h2>
+          {selected.kind === "revision" && (
+            <AssetTagEditor
+              catalog={props.catalog}
+              projectId={props.projectId}
+              assetId={selected.entry.approvedRevision.assetId}
+              tags={selected.tags}
+            />
+          )}
           <LibrarySelection {...props} selected={selected} />
         </div>
       ) : (
@@ -387,6 +424,7 @@ function viewActiveRevision(
       ...state,
       selectedId: active.revisionResult.resultId,
       search: "",
+      tag: undefined,
       filter: "all",
     }));
   };
@@ -410,9 +448,9 @@ function LibraryNotices({
       {chooser.isError && (
         <p role="alert">Could not select a PNG. Try again.</p>
       )}
-      {active === true && !gallery.isFetchedAfterMount && (
-        <output>Reading project catalog…</output>
-      )}
+      {active === true &&
+        !gallery.isFetchedAfterMount &&
+        !gallery.isPlaceholderData && <output>Reading project catalog…</output>}
       {gallery.isFetchedAfterMount && gallery.isError && (
         <div role="alert">
           {message ?? "Could not read the Library catalog."}{" "}
@@ -451,19 +489,18 @@ function LibraryToolbar({
   heading,
   approvedCount,
   candidateCount,
-  loading,
-  search,
+  searchFilters,
   layout,
   zoom,
   update,
   pending,
   chooser,
-}: Pick<LibraryState, "search" | "layout" | "zoom"> &
+}: Pick<LibraryState, "layout" | "zoom"> &
   Pick<LibraryBrowserProps, "pending" | "chooser"> & {
     heading?: string;
     approvedCount: number;
     candidateCount: number;
-    loading: boolean;
+    searchFilters: ReactNode;
     update: (state: Partial<LibraryState>) => void;
   }) {
   return (
@@ -474,16 +511,7 @@ function LibraryToolbar({
           {approvedCount} approved · {candidateCount} pending
         </p>
       </div>
-      <Input
-        aria-label="Filter library"
-        disabled={loading}
-        placeholder="Filter"
-        value={search}
-        onChange={(event) => {
-          update({ search: event.target.value, selectedId: undefined });
-        }}
-        className="library-filter"
-      />
+      {searchFilters}
       <ToggleGroup
         aria-label="Library zoom"
         value={[String(zoom)]}
@@ -572,8 +600,10 @@ interface GalleryGroup {
 function filterGalleryGroups(
   groups: GalleryGroup[],
   filter: string,
-  needle: string
+  needle: string,
+  matchedRevisions?: string[]
 ) {
+  const matches = matchedRevisions && new Set(matchedRevisions);
   return groups
     .filter((group) =>
       filter === "all" ? group.id === "approved" : filter === group.id
@@ -581,9 +611,11 @@ function filterGalleryGroups(
     .map((group) => ({
       ...group,
       items: group.items.filter((item) =>
-        `${item.name} ${item.candidate.resultId} ${item.candidate.imagePath}`
-          .toLowerCase()
-          .includes(needle)
+        item.kind === "revision"
+          ? (matches?.has(item.candidate.resultId) ?? true)
+          : `${item.name} ${item.candidate.resultId} ${item.candidate.imagePath}`
+              .toLowerCase()
+              .includes(needle)
       ),
     }))
     .filter((group) => group.items.length > 0);
@@ -655,21 +687,26 @@ function galleryView(
     {
       id: "approved",
       name: "Approved assets",
-      items: active.map(revisionItem),
+      items: active.map((entry) => revisionItem(entry, saved?.assetTags)),
     },
     { id: "candidates", name: "Candidates", items: candidates },
     { id: "imported", name: "Imported PNGs", items: importsItems },
     {
       id: "previous",
       name: "Previous revisions",
-      items: previous.map(revisionItem),
+      items: previous.map((entry) => revisionItem(entry, saved?.assetTags)),
     },
   ];
   const filter =
     chosenFilter ??
     (active.length === 0 && candidates.length > 0 ? "candidates" : "all");
   const needle = search.trim().toLowerCase();
-  const visibleGroups = filterGalleryGroups(groups, filter, needle);
+  const visibleGroups = filterGalleryGroups(
+    groups,
+    filter,
+    needle,
+    saved?.matchedRevisions
+  );
   const visible = visibleGroups.flatMap((group) => group.items);
   const justApproved = importsItems.find(
     (item) =>
@@ -698,11 +735,61 @@ function galleryView(
     candidates,
     records,
     filter,
-    needle,
     visibleGroups,
     selected,
     filters,
   };
+}
+
+function usesAssetFilter(filter: string) {
+  return filter === "all" || filter === "previous";
+}
+
+function useLibraryGallery(
+  catalog: LibraryBrowserProps["catalog"],
+  projectId: string,
+  browsing: boolean,
+  { filter, search, tag }: Pick<LibraryState, "filter" | "search" | "tag">
+) {
+  const text = useDeferredValue(search.trim());
+  const input: GalleryListInput = { projectId };
+  if (
+    (filter === undefined || usesAssetFilter(filter)) &&
+    (text.length > 0 || tag !== undefined)
+  ) {
+    input.filter = { text, tag };
+  }
+  const gallery = useQuery(
+    catalog.list.queryOptions({
+      input,
+      enabled: browsing,
+      retry: false,
+      networkMode: "always",
+      placeholderData: keepPreviousData,
+    })
+  );
+  const ready = gallery.isFetchedAfterMount || gallery.isPlaceholderData;
+  return {
+    gallery,
+    ready,
+    saved: ready && gallery.isSuccess ? gallery.data : undefined,
+  };
+}
+
+function LibraryEmpty({ filtered }: { filtered: boolean }) {
+  return (
+    <div className="library-empty">
+      <ImageIcon size={42} />
+      {filtered ? (
+        <h2>No matching results</h2>
+      ) : (
+        <>
+          <h2>No results to show.</h2>
+          <p>Import a PNG for local editing or generate a new Candidate.</p>
+        </>
+      )}
+    </div>
+  );
 }
 
 export function LibraryBrowser({
@@ -726,28 +813,28 @@ export function LibraryBrowser({
     selectedId,
     filter: chosenFilter,
     search,
+    tag,
     zoom,
     layout,
   } = useSelector(library, (state) => state);
   const update = (next: Partial<LibraryState>) => {
     library.setState((state) => ({ ...state, ...next }));
   };
-  const gallery = useQuery(
-    catalog.list.queryOptions({
-      input: { projectId },
-      enabled: browsing,
-      retry: false,
-      networkMode: "always",
-    })
+  const { gallery, ready, saved } = useLibraryGallery(
+    catalog,
+    projectId,
+    browsing,
+    {
+      filter: chosenFilter,
+      search,
+      tag,
+    }
   );
-  const saved =
-    gallery.isFetchedAfterMount && gallery.isSuccess ? gallery.data : undefined;
   const {
     active,
     candidates,
     records,
     filter,
-    needle,
     visibleGroups,
     selected,
     filters,
@@ -758,6 +845,7 @@ export function LibraryBrowser({
     approvedCandidateIds
   );
   const inspecting = filter === "inspect" && exportInspection !== undefined;
+  const assetScope = usesAssetFilter(filter);
   return (
     <section className="library-workbench" aria-label="Library">
       <LibrarySidebar
@@ -765,7 +853,7 @@ export function LibraryBrowser({
         filter={filter}
         inspecting={inspecting}
         canInspect={exportInspection !== undefined}
-        loading={browsing && !gallery.isFetchedAfterMount}
+        loading={browsing && !ready}
         onSelect={(next) => {
           update({ filter: next, selectedId: undefined });
         }}
@@ -787,8 +875,24 @@ export function LibraryBrowser({
           }
           approvedCount={active.length}
           candidateCount={candidates.length}
-          loading={saved === undefined}
-          search={search}
+          searchFilters={
+            <LibraryFilters
+              assetScope={assetScope}
+              enabled={browsing && !inspecting && ready}
+              search={search}
+              tag={tag}
+              options={saved?.tagOptions ?? []}
+              onSearch={(next) => {
+                update({ search: next });
+              }}
+              onTag={(next) => {
+                update({ tag: next });
+              }}
+              onClear={() => {
+                update({ search: "", tag: undefined });
+              }}
+            />
+          }
           layout={layout}
           zoom={zoom}
           update={update}
@@ -798,11 +902,11 @@ export function LibraryBrowser({
         <LibraryNotices chooser={chooser} gallery={gallery} active={browsing} />
         {inspecting && exportInspection}
         {!inspecting && saved && visibleGroups.length === 0 && (
-          <div className="library-empty">
-            <ImageIcon size={42} />
-            <h2>{needle ? "No matching results" : "No results to show."}</h2>
-            <p>Import a PNG for local editing or generate a new Candidate.</p>
-          </div>
+          <LibraryEmpty
+            filtered={
+              search.trim().length > 0 || (assetScope && tag !== undefined)
+            }
+          />
         )}
         {visibleGroups.map((group) => (
           <GalleryShelf

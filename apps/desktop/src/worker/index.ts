@@ -329,6 +329,7 @@ const handler = new RPCHandler(
     },
     {
       list: async (input) => await core.listGallery(input),
+      saveAssetTags: async (input) => await core.saveAssetTags(input),
       preview: async (input) => await core.galleryPreview(input),
     }
   )

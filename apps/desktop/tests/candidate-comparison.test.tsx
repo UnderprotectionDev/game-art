@@ -174,6 +174,7 @@ describe("Candidate comparison", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <JobQueue
+          view="jobs"
           jobs={utils.jobs}
           styles={utils.styles}
           editing={utils.editing}

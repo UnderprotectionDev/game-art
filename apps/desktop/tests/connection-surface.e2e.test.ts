@@ -252,7 +252,7 @@ test("AI Connection Paper variants use real IPC data and preserve the project wo
     await expect(page.getByRole("region", { name: "Library" })).toBeVisible();
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Generate candidates" })
+      page.getByRole("button", { name: /^Generate [1-4] candidates?$/u })
     ).toBeDisabled();
     await entry.click();
     mode("quota");
@@ -280,13 +280,15 @@ test("AI Connection Paper variants use real IPC data and preserve the project wo
     await page
       .getByLabel("Prompt", { exact: true })
       .fill("Connection confirmation fixture");
-    await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Generate candidates" })
+      page.getByRole("heading", { name: "Stage", exact: true })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Generate [1-4] candidates?$/u })
     ).toBeEnabled();
     await page.context().setOffline(true);
     await expect(
-      page.getByRole("button", { name: "Generate candidates" })
+      page.getByRole("button", { name: /^Generate [1-4] candidates?$/u })
     ).toBeDisabled();
     await entry.click();
     await expect(hero.getByText("Offline", { exact: true })).toBeVisible();

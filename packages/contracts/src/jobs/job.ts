@@ -182,6 +182,7 @@ const candidatePreviewInputSchema = z.strictObject({
   projectId: z.uuid(),
   jobId: z.uuid(),
   resultId: z.uuid(),
+  original: z.boolean().optional(),
 });
 export type CandidatePreviewInput = z.infer<typeof candidatePreviewInputSchema>;
 const referencePreviewInputSchema = z.strictObject({

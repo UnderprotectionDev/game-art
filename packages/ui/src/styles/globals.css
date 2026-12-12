@@ -268,6 +268,8 @@
   --color-canvas-safe-area: var(--color-workbench-warning);
   --color-canvas-diff-added: var(--color-workbench-success);
   --color-canvas-diff-removed: var(--color-workbench-danger);
+  --color-canvas-matte-light: #e9e4d8;
+  --color-canvas-matte-green: #5e8c31;
   --color-canvas-diff-changed: var(--color-workbench-warning);
 
   /* Paper · typography */

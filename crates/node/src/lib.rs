@@ -340,6 +340,7 @@ pub struct CandidatePreview {
     project_id: String,
     job_id: String,
     result_id: String,
+    original: bool,
 }
 impl Task for CandidatePreview {
     type Output = Option<Vec<u8>>;
@@ -350,7 +351,15 @@ impl Task for CandidatePreview {
                 jobs.prepare_preview(projects, &self.project_id, &self.job_id, &self.result_id)
             })
         })?;
-        Ok(operation.and_then(|operation| operation.run()).ok())
+        Ok(operation
+            .and_then(|operation| {
+                if self.original {
+                    operation.original()
+                } else {
+                    operation.run()
+                }
+            })
+            .ok())
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         // napi-rs Buffer uses its V8 memory-cage copy fallback in Electron.
@@ -362,11 +371,13 @@ pub fn candidate_preview(
     project_id: String,
     job_id: String,
     result_id: String,
+    original: Option<bool>,
 ) -> AsyncTask<CandidatePreview> {
     AsyncTask::new(CandidatePreview {
         project_id,
         job_id,
         result_id,
+        original: original.unwrap_or(false),
     })
 }
 

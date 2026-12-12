@@ -1,16 +1,24 @@
+import type { GenerationSettings } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@gameartcraft/ui/components/collapsible";
-import { ChevronDownIcon } from "lucide-react";
+  NativeSelect,
+  NativeSelectOption,
+} from "@gameartcraft/ui/components/native-select";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@gameartcraft/ui/components/popover";
+import { ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { generationAvailability } from "../generation-availability";
+import { dimensions } from "./generation-settings-fields";
 
 type Availability = ReturnType<typeof generationAvailability>;
 
-const sessionMessages: Record<Availability, string> = {
+export const sessionMessages: Record<Availability, string> = {
   notVerified: "Session capability not verified. Check AI Connection.",
   unavailable: "Image generation unavailable in this session.",
   firstGeneration: "First generation will verify the image tool.",
@@ -18,90 +26,157 @@ const sessionMessages: Record<Availability, string> = {
     "Image tool verified in this session. Individual turns may still fail.",
 };
 
+function CapabilityRow({
+  children,
+  detail,
+  active = true,
+}: {
+  children: ReactNode;
+  detail: string;
+  active?: boolean;
+}) {
+  return (
+    <li data-active={active}>
+      <span>{children}</span>
+      <span>{detail}</span>
+    </li>
+  );
+}
+
 export function GenerationCapabilities({
   availability,
+  settings,
+  promptLength,
+  count,
+  profile,
+  reference,
+  edit,
+  palette,
+  paletteLock,
+  onGridChange,
+  disabled,
 }: {
   availability: Availability;
+  settings: GenerationSettings;
+  promptLength: number;
+  count: number;
+  profile?: string;
+  reference?: string;
+  edit: boolean;
+  palette?: string;
+  paletteLock: boolean;
+  onGridChange: (grid: GenerationSettings["grid"]) => void;
+  disabled: boolean;
 }) {
-  const sessionCanGenerate =
-    availability === "verified" || availability === "firstGeneration";
+  const requestCount = count === 1 ? "1 request" : `${count} separate requests`;
   return (
-    <section
-      aria-labelledby="generation-controls-heading"
-      className="rounded-card bg-workbench-strip border-workbench-divider space-y-2 border p-3"
-    >
-      <h3 id="generation-controls-heading" className="text-label font-semibold">
-        Generation controls
-      </h3>
-      <output className="text-label block">
-        {sessionMessages[availability]}
-      </output>
-      <Collapsible defaultOpen>
-        <CollapsibleTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="compact"
-              className="group w-full justify-between px-0"
-            />
-          }
-        >
-          Capability details
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="text-workbench-muted-text group-aria-expanded:rotate-180"
-          />
-        </CollapsibleTrigger>
-        <CollapsibleContent className="space-y-3 pt-2">
-          <div className="space-y-1">
-            <h4 className="text-label">App-server supported requests</h4>
-            <ul className="text-caption text-workbench-muted-text list-disc pl-4">
-              <li>Text generation</li>
-              <li>Single reference</li>
-              <li>Full-image prompt edit</li>
-              <li>
-                Transparent background request (verify actual alpha on output)
+    <Popover>
+      <PopoverTrigger
+        aria-label="Capability details"
+        render={
+          <Button type="button" variant="ghost" className="composer-link" />
+        }
+      >
+        What&apos;s sent <ChevronRight size={12} />
+      </PopoverTrigger>
+      <PopoverContent
+        side="right"
+        align="end"
+        sideOffset={28}
+        alignOffset={12}
+        className="composer-capabilities"
+      >
+        <div className="composer-capabilities-heading">
+          <PopoverTitle>Before you spend</PopoverTitle>
+          <span>{requestCount}</span>
+        </div>
+        <section>
+          <h3>Sent with each request</h3>
+          <ul>
+            <CapabilityRow
+              detail={`${promptLength} characters`}
+              active={promptLength > 0}
+            >
+              Prompt
+            </CapabilityRow>
+            <CapabilityRow
+              detail={
+                settings.transparentBackground
+                  ? "checked on return"
+                  : "no preference"
+              }
+              active={settings.transparentBackground}
+            >
+              Transparent background request
+            </CapabilityRow>
+            <CapabilityRow
+              detail={profile === undefined ? "off" : "as text"}
+              active={Boolean(profile)}
+            >
+              Style Profile rules{profile === undefined ? "" : ` · ${profile}`}
+            </CapabilityRow>
+            <CapabilityRow
+              detail={edit ? "AI Edit unavailable" : (reference ?? "none")}
+              active={Boolean(reference) && !edit}
+            >
+              Reference image
+            </CapabilityRow>
+          </ul>
+        </section>
+        <section>
+          <h3>Done on this Mac after it comes back</h3>
+          <ul>
+            <CapabilityRow detail="local target">
+              Target Size · {dimensions(settings.targetSize)}
+            </CapabilityRow>
+            {settings.artType === "pixelArt" && (
+              <li data-active="true">
+                <label htmlFor="generation-grid">Pixel grid</label>
+                <NativeSelect
+                  id="generation-grid"
+                  value={settings.grid}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    onGridChange(
+                      event.target.value === "auto" ? "auto" : "none"
+                    );
+                  }}
+                >
+                  <NativeSelectOption value="auto">
+                    Automatic
+                  </NativeSelectOption>
+                  <NativeSelectOption value="none">Off</NativeSelectOption>
+                </NativeSelect>
               </li>
-              <li>
-                Multiple candidates via separate turns, not a native batch
-              </li>
-            </ul>
-            <p className="text-caption">
-              Documented provider capabilities; individual modes are not
-              verified by the general image tool check. Reference generation
-              from an approved Revision is{" "}
-              {sessionCanGenerate
-                ? "available in this composer"
-                : "unavailable in this session"}
-              . AI Edit is not yet available.
-            </p>
+            )}
+            <CapabilityRow
+              detail={paletteLock ? "applied locally" : "off"}
+              active={paletteLock}
+            >
+              Palette Lock{palette === undefined ? "" : ` · ${palette}`}
+            </CapabilityRow>
+            <CapabilityRow detail="in editor">Alpha cleanup</CapabilityRow>
+          </ul>
+        </section>
+        <section>
+          <h3>Native controls unavailable</h3>
+          <div className="composer-capability-tags">
+            {[
+              "Quality",
+              "Seed",
+              "Mask",
+              "Exact source size",
+              "Partial images",
+            ].map((label) => (
+              <span key={label}>{label}</span>
+            ))}
           </div>
-          <div className="space-y-1">
-            <h4 className="text-label">
-              Local preparation (not AI parameters)
-            </h4>
-            <ul className="text-caption text-workbench-muted-text list-disc pl-4">
-              <li>
-                Target Size: 16 × 16, 32 × 32, 64 × 64, 128 × 128 px. Prepared
-                locally from the Candidate; not the provider’s output
-                resolution.
-              </li>
-              <li>Grid and scaling</li>
-              <li>Palette Lock</li>
-              <li>Alpha cleanup and threshold</li>
-            </ul>
-          </div>
-          <div className="space-y-1">
-            <h4 className="text-label">Native controls unavailable</h4>
-            <p className="text-caption text-workbench-muted-text">
-              Quality and Exact source size are provider-managed (auto). Mask
-              and Partial images are unsupported. AI seed and a separate
-              negative prompt are unverified. None are selectable or sent as
-              native parameters.
-            </p>
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
-    </section>
+          <p>Usage comes from your plan. Exact cost isn’t reported.</p>
+          <p className="composer-session-message">
+            {sessionMessages[availability]}
+          </p>
+        </section>
+      </PopoverContent>
+    </Popover>
   );
 }

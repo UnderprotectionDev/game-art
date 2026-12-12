@@ -1,711 +1,736 @@
 import type {
-  GenerationSettings,
+  GenerationJob,
   Palette,
   Project,
-  StartJob,
   StyleProfile,
 } from "@gameartcraft/contracts";
-import {
-  jobErrorSchema,
-  jobErrors,
-  startJobInputSchema,
-} from "@gameartcraft/contracts";
+import { jobErrorSchema, jobErrors } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { Checkbox } from "@gameartcraft/ui/components/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@gameartcraft/ui/components/dropdown-menu";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
-import { Input } from "@gameartcraft/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
-import { Swatches } from "@gameartcraft/ui/components/swatches";
+import { Switch } from "@gameartcraft/ui/components/switch";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
-import { useForm, useSelector } from "@tanstack/react-form";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
+import type { ReactNode } from "react";
 
-import type { CoreQueryUtils } from "../../../../ipc/client";
 import {
-  isProfileReferenceApproved,
-  referenceDisplayName,
-} from "../../../styles/ui/profile-reference";
+  GenerationCapabilities,
+  sessionMessages,
+} from "../components/generation-capabilities";
+import { ReferenceField } from "../components/generation-reference";
+import type { ComposerReference } from "../components/generation-reference";
 import {
+  CandidateCount,
+  ComposerRow,
+  ComposerSegments,
   GenerationSettingsFields,
-  pixelArtTargetSize,
 } from "../components/generation-settings-fields";
+import type { generationAvailability } from "../generation-availability";
+import {
+  acceptedJob,
+  matchesSubmittedDraft,
+  promptLimit,
+  settingsForProfile,
+  useComposerReference,
+  useGenerationForm,
+} from "./use-generation-form";
+import type {
+  ComposerDraftState,
+  ComposerSelection,
+  Draft,
+  DraftProps,
+  Form,
+  Mode,
+} from "./use-generation-form";
 
-type JobsQueryUtils = CoreQueryUtils["jobs"];
-
-const inputSchema = startJobInputSchema.omit({
-  requestId: true,
-  projectId: true,
-});
-
-type Draft = Omit<StartJob, "requestId" | "projectId"> & {
-  // The independent settings survive switching a profile on and off.
-  profileSettings: GenerationSettings;
-};
-const defaultSettings: GenerationSettings = {
-  artType: "pixelArt",
-  targetSize: { ...pixelArtTargetSize },
-  grid: "auto",
-  transparentBackground: true,
-};
-const defaultValues: Draft = {
-  prompt: "",
-  candidateCount: 4,
-  settings: defaultSettings,
-  profileSettings: defaultSettings,
-};
-
-function jobInput(draft: Draft) {
-  const {
-    profileSettings,
-    settings,
-    styleProfileId,
-    paletteId,
-    paletteLock,
-    referenceRevisionId,
-    ...fields
-  } = draft;
-  return {
-    ...fields,
-    settings: styleProfileId === undefined ? settings : profileSettings,
-    ...(styleProfileId === undefined ? {} : { styleProfileId }),
-    ...(paletteId === undefined ? {} : { paletteId }),
-    ...(paletteLock === true ? { paletteLock } : {}),
-    ...(referenceRevisionId === undefined ? {} : { referenceRevisionId }),
-  };
+const modes = [
+  { value: "text", label: "Text only" },
+  { value: "reference", label: "From reference" },
+  { value: "edit", label: "AI edit" },
+] as const satisfies readonly { value: Mode; label: string }[];
+interface ComposerProps extends DraftProps {
+  canGenerate: boolean;
+  availability: ReturnType<typeof generationAvailability>;
+  listing: readonly GenerationJob[];
+  openJob: (jobId: string) => void;
+  openConnection?: () => void;
+  renderStage: (
+    state: ComposerDraftState,
+    accepted?: GenerationJob
+  ) => ReactNode;
+  usageError: boolean;
 }
 
-function validateDraft({ value }: { value: Draft }) {
-  return inputSchema.safeParse(jobInput(value)).success
-    ? undefined
-    : "Enter valid generation settings.";
+function submitLabel(
+  disabled: boolean,
+  accepted: boolean,
+  count: number,
+  edit: boolean
+) {
+  if (disabled) {
+    return "Starting generation…";
+  }
+  if (accepted) {
+    return "Generate again";
+  }
+  const action = count === 1 ? "candidate" : "candidates";
+  return `Generate ${count > 0 ? `${count} ` : ""}${edit ? "edits" : action}`;
 }
 
-function ReferencePreview({
-  unavailable,
-  data,
-  name,
-  detail,
-  fromProfile,
-}: {
-  unavailable: boolean;
-  data: string | undefined;
-  name: string;
-  detail?: string;
-  fromProfile: boolean;
-}) {
-  if (unavailable) {
+function submitHint(
+  availability: ComposerProps["availability"],
+  edit: boolean,
+  usageError: boolean,
+  canGenerate: boolean,
+  openConnection?: () => void
+) {
+  if (edit) {
+    return "Draft kept. AI Edit is unavailable.";
+  }
+  if (usageError) {
+    return "Could not check submission status.";
+  }
+  if (availability === "notVerified" || availability === "unavailable") {
+    if (openConnection === undefined) {
+      return sessionMessages[availability];
+    }
     return (
-      <p role="alert">
-        {fromProfile
-          ? "The profile reference is unavailable. Choose a valid reference in Art Direction or set Style Profile to Off."
-          : "The approved Revision is unavailable. Select another reference or remove it."}
-      </p>
+      <>
+        Draft kept.{" "}
+        <Button
+          type="button"
+          variant="ghost"
+          className="composer-link"
+          onClick={openConnection}
+        >
+          Check AI Connection
+        </Button>
+      </>
     );
   }
-  return data === undefined ? (
-    <output>Loading Reference…</output>
-  ) : (
-    <div className="rounded-card bg-workbench-preview shadow-recessed flex items-center gap-3 p-2">
-      <img
-        className="size-20 shrink-0 object-contain [image-rendering:pixelated]"
-        src={data}
-        alt="Selected approved Revision"
-      />
-      <div className="min-w-0">
-        <p className="text-data font-semibold wrap-break-word">{name}</p>
-        <p className="text-caption text-workbench-muted-text">
-          {fromProfile ? "From the Style Profile" : "Selected for this job"}
-        </p>
-        {detail !== undefined && (
-          <p className="text-caption text-workbench-muted-text">{detail}</p>
-        )}
-      </div>
-    </div>
+  if (!canGenerate) {
+    return "Submission paused. Check the usage status.";
+  }
+  if (availability === "firstGeneration") {
+    return sessionMessages.firstGeneration;
+  }
+  return "Runs in the background. Results wait in Jobs › Review.";
+}
+
+function SubmitError({ error }: { error: unknown }) {
+  if (error === null) {
+    return null;
+  }
+  const code = jobErrorSchema.safeParse(
+    error instanceof ORPCError ? error.code : undefined
+  );
+  return (
+    <p role="alert">
+      {code.success
+        ? jobErrors[code.data].message
+        : "Could not confirm the generation request. Check Jobs or retry the same draft."}
+    </p>
   );
 }
 
-function JobReferencePicker({
-  records,
-  names,
-  profileReference,
-  disabled,
-  value,
-  onSelect,
-  onBlur,
+function SubmitSummary({
+  job,
+  count,
+  openJob,
+  children,
 }: {
-  records: Project["generationRecords"];
-  names?: StyleProfile["referenceNames"];
-  profileReference: boolean;
-  disabled: boolean;
-  value?: string;
-  onSelect: (id: string | undefined) => void;
-  onBlur: () => void;
+  job?: GenerationJob;
+  count: number;
+  openJob: (jobId: string) => void;
+  children: ReactNode;
 }) {
-  if (
-    value === undefined &&
-    (profileReference ||
-      !records.some((record) => record.approvedRevision !== undefined))
-  ) {
-    return null;
+  if (job) {
+    return (
+      <>
+        <output className="composer-accepted">
+          Job accepted · {job.slots.length}{" "}
+          {job.slots.length === 1 ? "request" : "requests"}
+        </output>
+        <Button
+          type="button"
+          variant="ghost"
+          className="composer-link"
+          onClick={() => {
+            openJob(job.id);
+          }}
+        >
+          View job
+        </Button>
+      </>
+    );
   }
+  const requests = count === 1 ? "1 request" : `${count} separate requests`;
   return (
-    <Field>
-      <FieldLabel htmlFor="generation-reference">
-        Approved Revision Reference (optional)
-      </FieldLabel>
-      <NativeSelect
-        id="generation-reference"
-        value={value ?? ""}
-        onChange={(event) => {
-          onSelect(event.target.value || undefined);
-        }}
-        onBlur={onBlur}
-        disabled={disabled}
-      >
-        <NativeSelectOption value="">
-          {profileReference ? "Use profile reference" : "No reference"}
-        </NativeSelectOption>
-        {records.map(
-          (record) =>
-            record.approvedRevision && (
-              <NativeSelectOption
-                key={record.resultId}
-                value={record.approvedRevision.revisionId}
+    <>
+      <strong>{count === 0 ? "Enter 1–4 candidates" : requests}</strong>
+      {children}
+    </>
+  );
+}
+
+function intentCopy(mode: Mode) {
+  if (mode === "edit") {
+    return "Inspect an approved Revision and draft a change. AI Edit is unavailable.";
+  }
+  if (mode === "reference") {
+    return "Generate an independent Variant for separate approval. The reference stays unchanged.";
+  }
+  return "Makes a new Asset candidate. Nothing in the Library changes until you approve.";
+}
+
+function ComposerIntent({
+  form,
+  draft,
+  listing,
+  selection,
+  savedProfile,
+  records,
+  reference,
+  disabled,
+}: {
+  form: Form;
+  draft: Draft;
+  listing: readonly GenerationJob[];
+  selection: ComposerSelection;
+  savedProfile: StyleProfile | null;
+  records: Project["generationRecords"];
+  reference?: ComposerReference;
+  disabled: boolean;
+}) {
+  const edit = draft.mode === "edit";
+  const heading = edit && reference ? `Edit ${reference.name}` : "Generate";
+  const prompts = [...new Set(listing.map((job) => job.request.prompt))].slice(
+    0,
+    8
+  );
+  return (
+    <section className="composer-section composer-intent">
+      <div className="composer-section-heading">
+        <h2>{heading}</h2>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                className="composer-link"
+                disabled={disabled || prompts.length === 0}
+              />
+            }
+          >
+            Recent prompts <ChevronDown size={12} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="composer-recent-prompts">
+            {prompts.map((recent) => (
+              <DropdownMenuItem
+                key={recent}
+                onClick={() => {
+                  form.setFieldValue("prompt", recent);
+                }}
               >
-                {referenceDisplayName(record, names)}
-              </NativeSelectOption>
-            )
-        )}
-      </NativeSelect>
-      {value !== undefined && !profileReference && (
-        <p className="text-caption text-workbench-muted-text">
-          Generate an independent Variant for separate approval.
+                {recent}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <h3>Start from</h3>
+      <ComposerSegments
+        label="Start from"
+        className="composer-modes"
+        options={modes}
+        value={draft.mode}
+        disabled={disabled}
+        onChange={(value) => {
+          const mode = modes.find((option) => option.value === value);
+          if (mode) {
+            form.setFieldValue("mode", mode.value);
+          }
+        }}
+      />
+      <p className="composer-intent-copy">{intentCopy(draft.mode)}</p>
+      {(draft.mode !== "text" || Boolean(selection.profile?.reference)) && (
+        <form.Field
+          key={edit ? "editRevisionId" : "referenceRevisionId"}
+          name={edit ? "editRevisionId" : "referenceRevisionId"}
+        >
+          {(field) => (
+            <ReferenceField
+              records={records}
+              names={savedProfile?.referenceNames}
+              profileReference={!edit && Boolean(selection.profile?.reference)}
+              disabled={disabled}
+              value={
+                !edit && draft.mode === "text" ? undefined : field.state.value
+              }
+              onSelect={(id) => {
+                if (id !== undefined && draft.mode === "text") {
+                  form.setFieldValue("mode", "reference");
+                }
+                field.handleChange(id);
+              }}
+              onBlur={field.handleBlur}
+              reference={reference}
+              edit={edit}
+            />
+          )}
+        </form.Field>
+      )}
+      {!edit && selection.referenceConflict && (
+        <p role="alert">
+          Choose one Reference. Select Use profile reference, or turn Style
+          Profile Off.
         </p>
       )}
-    </Field>
-  );
-}
-
-function resolveSelection(
-  input: Omit<StartJob, "requestId" | "projectId">,
-  savedProfile: StyleProfile | null,
-  palettes: Palette[],
-  records: Project["generationRecords"]
-) {
-  const profile =
-    input.styleProfileId === savedProfile?.id ? savedProfile : null;
-  const referenceConflict =
-    Boolean(profile?.reference) && input.referenceRevisionId !== undefined;
-  const paletteConflict =
-    Boolean(profile?.paletteId) && input.paletteId !== undefined;
-  const paletteId = profile?.paletteId ?? input.paletteId;
-  const palette = palettes.find((item) => item.id === paletteId);
-  const revisionId =
-    profile?.reference?.revisionId ?? input.referenceRevisionId;
-  const referenceMatches =
-    !profile?.reference ||
-    isProfileReferenceApproved(profile.reference, records);
-  const profileUnavailable =
-    input.styleProfileId !== undefined && profile === null;
-  const paletteUnavailable = paletteId !== undefined && palette === undefined;
-  const lockWithoutPalette =
-    input.paletteLock === true && input.paletteId === undefined;
-  const valid = ![
-    referenceConflict,
-    paletteConflict,
-    !referenceMatches,
-    profileUnavailable,
-    paletteUnavailable,
-    lockWithoutPalette,
-  ].some(Boolean);
-  return {
-    profile,
-    referenceConflict,
-    paletteConflict,
-    palette,
-    revisionId,
-    referenceMatches,
-    profileUnavailable,
-    paletteUnavailable,
-    valid,
-    paletteLock:
-      profile && profile.paletteId !== null
-        ? profile.paletteLock
-        : input.paletteLock === true,
-  };
-}
-
-type Selection = ReturnType<typeof resolveSelection>;
-
-function ProfileSummary({
-  selection,
-  readFailed,
-}: {
-  selection: Selection;
-  readFailed: boolean;
-}) {
-  const { profile, profileUnavailable } = selection;
-  if (profileUnavailable) {
-    return (
-      <p role="alert">
-        Selected Style Profile unavailable. Choose Off or a saved profile.
-      </p>
-    );
-  }
-  if (readFailed) {
-    return (
-      <p role="alert">
-        Saved Style Profile unavailable. Off is still available.
-      </p>
-    );
-  }
-  if (profile === null) {
-    return null;
-  }
-  return (
-    <div className="space-y-1">
-      <p className="wrap-break-word whitespace-pre-wrap">
-        {profile.rules || "No written profile rules."}
-      </p>
-      <p>
-        {profile.artType === "pixelArt" ? "Pixel art" : "HD"} ·{" "}
-        {profile.paletteLock
-          ? "Profile Palette Lock on"
-          : "Profile Palette Lock off"}
-      </p>
-    </div>
-  );
-}
-
-function EffectiveReference({
-  selection,
-  data,
-  failed,
-  records,
-  names,
-}: {
-  selection: Selection;
-  data: string | undefined;
-  failed: boolean;
-  records: Project["generationRecords"];
-  names?: StyleProfile["referenceNames"];
-}) {
-  if (selection.referenceConflict) {
-    return (
-      <p role="alert">
-        Choose one Reference. Select Use profile reference, or turn Style
-        Profile Off to use the independent reference.
-      </p>
-    );
-  }
-  if (selection.revisionId === undefined) {
-    return null;
-  }
-  const reference = records.find(
-    (record) => record.approvedRevision?.revisionId === selection.revisionId
-  );
-  return (
-    <section className="space-y-1" aria-label="Reference for this job">
-      <h4 className="text-data font-semibold">Reference for this job</h4>
-      <ReferencePreview
-        unavailable={failed || !selection.referenceMatches}
-        data={data}
-        name={
-          reference
-            ? referenceDisplayName(reference, names)
-            : "Approved Revision"
-        }
-        detail={
-          reference?.revisionResult &&
-          `R ${selection.revisionId.slice(0, 4)} · ${reference.revisionResult.width} × ${reference.revisionResult.height}`
-        }
-        fromProfile={Boolean(selection.profile?.reference)}
-      />
     </section>
   );
 }
 
-function EffectivePalette({ selection }: { selection: Selection }) {
-  if (selection.paletteConflict) {
-    return (
-      <p role="alert">
-        Choose one Palette: remove the independent Palette to use the profile
-        Palette, or turn the Style Profile Off.
-      </p>
-    );
-  }
-  if (selection.paletteUnavailable) {
-    return <p role="alert">Selected Palette unavailable.</p>;
-  }
-  if (selection.palette === undefined) {
-    return null;
-  }
-  return (
-    <div className="space-y-1">
-      <p>
-        {(selection.profile?.paletteId ?? null) === null
-          ? "Palette"
-          : "Profile Palette"}
-        : {selection.palette.name} ·{" "}
-        {selection.paletteLock ? "Locked locally" : "Color guidance only"}
-      </p>
-      <Swatches
-        colors={selection.palette.colors}
-        label="Generation palette colors"
-      />
-    </div>
-  );
-}
-
-function settingsForProfile(
-  settings: GenerationSettings,
-  artType: GenerationSettings["artType"]
-): GenerationSettings {
-  if (settings.artType === artType) {
-    return settings;
-  }
-  return {
-    ...settings,
-    artType,
-    targetSize: artType === "pixelArt" ? { ...pixelArtTargetSize } : null,
-    grid: artType === "pixelArt" ? "auto" : "none",
-  };
-}
-
-function useSavedArtDirection(
-  styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">,
-  projectId: string
-) {
-  const profileQuery = useQuery(
-    styles.getStyleProfile.queryOptions({
-      input: { projectId },
-      networkMode: "always",
-      retry: false,
-    })
-  );
-  const palettesQuery = useQuery(
-    styles.listPalettes.queryOptions({
-      input: { projectId },
-      networkMode: "always",
-      retry: false,
-    })
-  );
-  return {
-    savedProfile:
-      profileQuery.isFetchedAfterMount && profileQuery.isSuccess
-        ? profileQuery.data
-        : null,
-    readFailed: profileQuery.isError,
-    palettes:
-      palettesQuery.isFetchedAfterMount && palettesQuery.isSuccess
-        ? palettesQuery.data
-        : [],
-  };
-}
-
-export function GenerateForm({
-  jobs,
-  styles,
-  projectId,
-  canGenerate,
-  generationRecords,
+function ComposerPrompt({
+  form,
+  changePrompt,
+  disabled,
 }: {
-  jobs: JobsQueryUtils;
-  styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
-  projectId: string;
-  canGenerate: boolean;
-  generationRecords: Project["generationRecords"];
+  form: Form;
+  changePrompt: boolean;
+  disabled: boolean;
 }) {
-  const queries = useQueryClient();
-  const { savedProfile, readFailed, palettes } = useSavedArtDirection(
-    styles,
-    projectId
-  );
-
-  const start = useMutation(
-    jobs.start.mutationOptions({
-      networkMode: "always",
-      onSuccess: async () => {
-        await queries.invalidateQueries({
-          queryKey: jobs.list.queryOptions({ input: { projectId } }).queryKey,
-        });
-      },
-    })
-  );
-  const form = useForm({
-    defaultValues,
-    validators: { onMount: validateDraft, onChange: validateDraft },
-    onSubmit: ({ value }) => {
-      const input = inputSchema.parse(jobInput(value));
-      const selection = resolveSelection(
-        input,
-        savedProfile,
-        palettes,
-        generationRecords
-      );
-      if (!selection.valid) {
-        return;
-      }
-      const referenceRevisionId = selection.revisionId;
-      // Validate the exact selection again after form validation, which may yield.
-      if (referenceRevisionId !== undefined) {
-        const state = queries.getQueryState(
-          jobs.referencePreview.queryOptions({
-            input: { projectId, revisionId: referenceRevisionId },
-          }).queryKey
-        );
-        if (state?.status !== "success" || state.fetchStatus !== "idle") {
-          return;
-        }
-      }
-      // A retry of an unacknowledged transport request keeps its request ID.
-      const previous = start.variables;
-      const requestId =
-        start.isError &&
-        previous &&
-        JSON.stringify(startJobInputSchema.parse(previous)) ===
-          JSON.stringify(
-            startJobInputSchema.parse({
-              ...input,
-              projectId,
-              requestId: previous.requestId,
-            })
-          )
-          ? previous.requestId
-          : crypto.randomUUID();
-      start.mutate({ ...input, projectId, requestId });
-    },
-  });
-  const draft = useSelector(form.store, (state) => state.values);
-  const selection = resolveSelection(
-    jobInput(draft),
-    savedProfile,
-    palettes,
-    generationRecords
-  );
-  const { profile, revisionId } = selection;
-  const profilePalette = profile?.paletteId ?? null;
-  const preview = useQuery(
-    jobs.referencePreview.queryOptions({
-      input: { projectId, revisionId: revisionId ?? "" },
-      enabled:
-        revisionId !== undefined &&
-        !selection.referenceConflict &&
-        selection.referenceMatches,
-      networkMode: "always",
-      retry: false,
-    })
-  );
-  const referenceReady =
-    revisionId === undefined ||
-    (preview.isSuccess && preview.fetchStatus === "idle");
-  const directionReady = selection.valid && referenceReady;
-  const disabled = !canGenerate || start.isPending;
-  const code = jobErrorSchema.safeParse(
-    start.error instanceof ORPCError ? start.error.code : undefined
-  );
   return (
-    <form
-      className="@container flex min-w-0 flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canGenerate && !start.isPending && directionReady) {
-          void form.handleSubmit();
-        }
-      }}
-    >
+    <section className="composer-section">
       <form.Field name="prompt">
-        {(field) => (
-          <Field>
-            <FieldLabel htmlFor="generation-prompt">Prompt</FieldLabel>
-            <Textarea
-              id="generation-prompt"
-              placeholder="Describe the subject, pose, style or details…"
-              value={field.state.value}
-              onBlur={field.handleBlur}
-              onChange={(event) => {
-                field.handleChange(event.target.value);
-              }}
-              maxLength={8192}
-              disabled={!canGenerate || start.isPending}
-            />
-          </Field>
-        )}
-      </form.Field>
-      <form.Field name="styleProfileId">
-        {(field) => (
-          <Field>
-            <FieldLabel htmlFor="generation-style-profile">
-              Style Profile for this job
-            </FieldLabel>
-            <NativeSelect
-              id="generation-style-profile"
-              value={field.state.value ?? ""}
-              onChange={(event) => {
-                const id = event.target.value || undefined;
-                if (id !== undefined && savedProfile?.id === id) {
-                  const { settings } = form.state.values;
-                  form.setFieldValue(
-                    "profileSettings",
-                    settingsForProfile(settings, savedProfile.artType)
-                  );
-                }
-                field.handleChange(id);
-              }}
-              disabled={disabled}
-            >
-              <NativeSelectOption value="">Off</NativeSelectOption>
-              {savedProfile && (
-                <NativeSelectOption value={savedProfile.id}>
-                  {savedProfile.name}
-                </NativeSelectOption>
-              )}
-            </NativeSelect>
-            <ProfileSummary selection={selection} readFailed={readFailed} />
-            {!savedProfile && !readFailed && (
-              <p className="text-caption text-workbench-muted-text">
-                Create a reusable profile in Art Direction. Off uses only this
-                job&apos;s settings.
-              </p>
-            )}
-          </Field>
-        )}
-      </form.Field>
-      <form.Field name="referenceRevisionId">
-        {(field) => (
-          <JobReferencePicker
-            records={generationRecords}
-            names={savedProfile?.referenceNames}
-            profileReference={Boolean(profile?.reference)}
-            disabled={disabled}
-            value={field.state.value}
-            onSelect={field.handleChange}
-            onBlur={field.handleBlur}
-          />
-        )}
-      </form.Field>
-      <EffectiveReference
-        selection={selection}
-        failed={preview.isError}
-        data={referenceReady ? preview.data : undefined}
-        records={generationRecords}
-        names={savedProfile?.referenceNames}
-      />
-      {(profilePalette === null || selection.paletteConflict) && (
-        <form.Field name="paletteId">
-          {(field) => (
-            <Field>
-              <FieldLabel htmlFor="generation-palette">
-                Independent Palette (optional)
+        {(field) => {
+          const invalid =
+            field.state.meta.isTouched && field.state.value.trim() === "";
+          return (
+            <Field className="composer-prompt-field">
+              <FieldLabel htmlFor="generation-prompt">
+                {changePrompt ? "What should change?" : "Describe it"}
               </FieldLabel>
-              <NativeSelect
-                id="generation-palette"
-                value={field.state.value ?? ""}
-                disabled={disabled}
-                onChange={(event) => {
-                  const id = event.target.value || undefined;
-                  if (id === undefined) {
-                    form.setFieldValue("paletteLock", undefined);
+              <div className="composer-prompt" data-invalid={invalid}>
+                <Textarea
+                  id="generation-prompt"
+                  aria-label="Prompt"
+                  aria-invalid={invalid}
+                  aria-describedby={
+                    invalid ? "generation-prompt-error" : undefined
                   }
-                  field.handleChange(id);
-                }}
-              >
-                <NativeSelectOption value="">
-                  {profilePalette === null
-                    ? "No palette"
-                    : "Use profile palette"}
-                </NativeSelectOption>
-                {palettes.map((palette) => (
-                  <NativeSelectOption key={palette.id} value={palette.id}>
-                    {palette.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                  placeholder={
+                    changePrompt
+                      ? "Describe the change you want…"
+                      : "Describe the asset you want…"
+                  }
+                  value={field.state.value}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => {
+                    field.handleChange(event.target.value);
+                  }}
+                  maxLength={promptLimit}
+                  disabled={disabled}
+                />
+                <span>
+                  {field.state.value.length} / {promptLimit}
+                </span>
+              </div>
+              {invalid && (
+                <p id="generation-prompt-error" role="alert">
+                  Describe what to make. A few words is enough.
+                </p>
+              )}
             </Field>
-          )}
-        </form.Field>
-      )}
-      {draft.paletteId !== undefined && (
-        <form.Field name="paletteLock">
-          {(field) => (
-            <Field orientation="horizontal">
-              <Checkbox
-                id="generation-palette-lock"
-                checked={field.state.value ?? false}
-                disabled={disabled}
-                onCheckedChange={(checked) => {
-                  field.handleChange(checked);
-                }}
-              />
-              <FieldLabel htmlFor="generation-palette-lock">
-                Independent Palette Lock
-              </FieldLabel>
-            </Field>
-          )}
-        </form.Field>
-      )}
-      <EffectivePalette selection={selection} />
-      <form.Field
-        key={profile ? "profileSettings" : "settings"}
-        name={profile ? "profileSettings" : "settings"}
-      >
-        {(field) => (
-          <GenerationSettingsFields
-            settings={field.state.value}
-            onChange={field.handleChange}
-            disabled={disabled}
-            fixedArtType={Boolean(profile)}
-          />
-        )}
+          );
+        }}
       </form.Field>
+    </section>
+  );
+}
+
+function ComposerOutput({
+  form,
+  draft,
+  profile,
+  disabled,
+}: {
+  form: Form;
+  draft: Draft;
+  profile: StyleProfile | null;
+  disabled: boolean;
+}) {
+  const settingsField = profile ? "profileSettings" : "settings";
+  const customField = profile ? "customProfileTarget" : "customTarget";
+  const settings = draft[settingsField];
+  const count = draft.candidateCount;
+  return (
+    <section className="composer-section">
+      <h3>Output</h3>
+      <GenerationSettingsFields
+        settings={settings}
+        onChange={(value) => {
+          form.setFieldValue(settingsField, value);
+        }}
+        disabled={disabled}
+        fixedArtType={Boolean(profile)}
+        custom={draft[customField]}
+        onCustomChange={(value) => {
+          form.setFieldValue(customField, value);
+        }}
+      />
       <form.Field name="candidateCount">
         {(field) => (
-          <Field>
-            <FieldLabel htmlFor="candidate-count">
-              Candidate count (1–4)
-            </FieldLabel>
-            <Input
-              id="candidate-count"
-              type="number"
-              min={1}
-              max={4}
-              step={1}
-              value={field.state.value}
-              onBlur={field.handleBlur}
-              onChange={(event) => {
-                field.handleChange(event.target.valueAsNumber);
-              }}
-              disabled={!canGenerate || start.isPending}
-            />
-            <p className="text-caption text-workbench-muted-text">
-              Each candidate uses a separate generation turn.
-            </p>
-          </Field>
+          <CandidateCount
+            count={count}
+            onChange={field.handleChange}
+            onBlur={field.handleBlur}
+            disabled={disabled}
+          />
         )}
       </form.Field>
-      {start.isError && (
-        <p role="alert">
-          {code.success
-            ? jobErrors[code.data].message
-            : "Could not confirm the generation request. Retry."}
+    </section>
+  );
+}
+
+function ComposerPalette({
+  form,
+  draft,
+  selection,
+  palettes,
+  disabled,
+}: {
+  form: Form;
+  draft: Draft;
+  selection: ComposerSelection;
+  palettes: Palette[];
+  disabled: boolean;
+}) {
+  const profilePalette = selection.profile?.paletteId ?? null;
+  const settings = selection.profile ? draft.profileSettings : draft.settings;
+  return (
+    <>
+      {palettes.length > 0 &&
+        (profilePalette === null || selection.paletteConflict) && (
+          <ComposerRow
+            label={<label htmlFor="generation-palette">Palette</label>}
+          >
+            <NativeSelect
+              id="generation-palette"
+              aria-label="Independent Palette (optional)"
+              value={draft.paletteId ?? ""}
+              disabled={disabled}
+              onChange={(event) => {
+                const id = event.target.value || undefined;
+                if (id === undefined) {
+                  form.setFieldValue("paletteLock", undefined);
+                }
+                form.setFieldValue("paletteId", id);
+              }}
+            >
+              <NativeSelectOption value="">
+                {profilePalette === null ? "No palette" : "Use profile palette"}
+              </NativeSelectOption>
+              {palettes.map((palette) => (
+                <NativeSelectOption key={palette.id} value={palette.id}>
+                  {palette.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </ComposerRow>
+        )}
+      <ComposerRow
+        label={<label htmlFor="generation-palette-lock">Palette Lock</label>}
+      >
+        <div className="composer-palette">
+          {selection.palette && (
+            <span aria-hidden="true" className="composer-swatches">
+              {selection.palette.colors.map((color) => (
+                <i key={color} style={{ backgroundColor: color }} />
+              ))}
+            </span>
+          )}
+          <span>
+            {selection.palette?.name ??
+              (settings.artType === "hd" ? "Off for HD" : "Off")}
+          </span>
+          <Switch
+            id="generation-palette-lock"
+            aria-label={
+              profilePalette === null
+                ? "Independent Palette Lock"
+                : "Profile Palette Lock"
+            }
+            checked={selection.paletteLock}
+            disabled={
+              disabled ||
+              profilePalette !== null ||
+              selection.palette === undefined
+            }
+            onCheckedChange={(checked) => {
+              form.setFieldValue("paletteLock", checked);
+            }}
+          />
+        </div>
+      </ComposerRow>
+    </>
+  );
+}
+
+function ComposerDirection({
+  form,
+  draft,
+  selection,
+  savedProfile,
+  palettes,
+  readFailed,
+  disabled,
+}: {
+  form: Form;
+  draft: Draft;
+  selection: ComposerSelection;
+  savedProfile: StyleProfile | null;
+  palettes: Palette[];
+  readFailed: boolean;
+  disabled: boolean;
+}) {
+  const { profile } = selection;
+  const settings = profile ? draft.profileSettings : draft.settings;
+  return (
+    <section className="composer-section composer-direction">
+      <h3>Art direction</h3>
+      <ComposerRow
+        label={<label htmlFor="generation-style-profile">Style Profile</label>}
+      >
+        <NativeSelect
+          id="generation-style-profile"
+          aria-label="Style Profile for this job"
+          value={draft.styleProfileId ?? ""}
+          onChange={(event) => {
+            const id = event.target.value || undefined;
+            if (id === savedProfile?.id && savedProfile) {
+              form.setFieldValue(
+                "profileSettings",
+                settingsForProfile(draft.settings, savedProfile.artType)
+              );
+              form.setFieldValue(
+                "customProfileTarget",
+                draft.settings.artType === savedProfile.artType &&
+                  draft.customTarget
+              );
+            }
+            form.setFieldValue("styleProfileId", id);
+          }}
+          disabled={disabled}
+        >
+          <NativeSelectOption value="">
+            {savedProfile && savedProfile.artType !== settings.artType
+              ? `Off · ${savedProfile.name} uses ${savedProfile.artType === "pixelArt" ? "pixel art" : "HD"}`
+              : "Off"}
+          </NativeSelectOption>
+          {savedProfile && (
+            <NativeSelectOption value={savedProfile.id}>
+              {savedProfile.name}
+            </NativeSelectOption>
+          )}
+        </NativeSelect>
+      </ComposerRow>
+      {profile && profile.rules !== "" && (
+        <p className="composer-profile-rules" title={profile?.rules}>
+          {profile.rules}
         </p>
       )}
-      <form.Subscribe selector={(state) => state.canSubmit}>
-        {(canSubmit) => (
-          <Button
-            type="submit"
-            disabled={
-              !canSubmit || !canGenerate || start.isPending || !directionReady
-            }
-          >
-            {start.isPending ? "Starting generation…" : "Generate candidates"}
-          </Button>
-        )}
-      </form.Subscribe>
-    </form>
+      {selection.profileUnavailable && (
+        <p role="alert">
+          Selected Style Profile unavailable. Choose Off or a saved profile.
+        </p>
+      )}
+      {readFailed && (
+        <p role="alert">
+          Saved Style Profile unavailable. Off is still available.
+        </p>
+      )}
+      <ComposerPalette
+        form={form}
+        draft={draft}
+        selection={selection}
+        palettes={palettes}
+        disabled={disabled}
+      />
+      {selection.paletteConflict && (
+        <p role="alert">
+          Choose one Palette: remove the independent Palette to use the profile
+          Palette, or turn the Style Profile Off.
+        </p>
+      )}
+      {selection.paletteUnavailable && (
+        <p role="alert">Selected Palette unavailable.</p>
+      )}
+    </section>
+  );
+}
+
+function requestedCount(count: number) {
+  return Number.isInteger(count) && count >= 1 && count <= 4 ? count : 0;
+}
+
+export function GenerateForm(props: ComposerProps) {
+  const {
+    canGenerate,
+    generationRecords,
+    availability,
+    listing,
+    openJob,
+    openConnection,
+    renderStage,
+    usageError,
+  } = props;
+  const { form, draft, selection, start, savedProfile, readFailed, palettes } =
+    useGenerationForm(props);
+  const { reference, ready } = useComposerReference(
+    props,
+    draft,
+    selection,
+    savedProfile
+  );
+  const settingsField = selection.profile ? "profileSettings" : "settings";
+  const settings = draft[settingsField];
+  const edit = draft.mode === "edit";
+  const prompt = draft.prompt.trim();
+  const count = requestedCount(draft.candidateCount);
+  const accepted = acceptedJob(listing, start.data, start.variables?.requestId);
+  const awaitingFirst =
+    accepted?.verifiedCount === 0 && accepted.canCancel && canGenerate;
+  const verifying = awaitingFirst && availability === "firstGeneration";
+  const waiting =
+    awaitingFirst &&
+    !verifying &&
+    !edit &&
+    !start.isPending &&
+    matchesSubmittedDraft(draft, accepted);
+  const submitError =
+    start.isError && accepted === undefined ? start.error : null;
+  return (
+    <div className="generation-composer">
+      <form
+        className="composer-panel"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canGenerate && !edit && !start.isPending && !verifying && ready) {
+            void form.handleSubmit();
+          }
+        }}
+      >
+        <div className="composer-scroll">
+          <ComposerIntent
+            form={form}
+            draft={draft}
+            listing={listing}
+            reference={reference}
+            selection={selection}
+            savedProfile={savedProfile}
+            records={generationRecords}
+            disabled={start.isPending}
+          />
+          <ComposerPrompt
+            form={form}
+            changePrompt={draft.mode !== "text"}
+            disabled={start.isPending}
+          />
+          <ComposerOutput
+            form={form}
+            draft={draft}
+            profile={selection.profile}
+            disabled={start.isPending}
+          />
+          <ComposerDirection
+            form={form}
+            draft={draft}
+            selection={selection}
+            savedProfile={savedProfile}
+            palettes={palettes}
+            readFailed={readFailed}
+            disabled={start.isPending}
+          />
+        </div>
+        <div className="composer-submit">
+          <SubmitError error={submitError} />
+          <div className="composer-section-heading">
+            <SubmitSummary
+              job={waiting ? accepted : undefined}
+              count={count}
+              openJob={openJob}
+            >
+              <GenerationCapabilities
+                availability={availability}
+                settings={settings}
+                count={count}
+                promptLength={prompt.length}
+                profile={selection.profile?.name}
+                reference={reference?.name}
+                edit={edit}
+                palette={selection.palette?.name}
+                paletteLock={selection.paletteLock}
+                disabled={start.isPending}
+                onGridChange={(grid) => {
+                  form.setFieldValue(settingsField, { ...settings, grid });
+                }}
+              />
+            </SubmitSummary>
+          </div>
+          <form.Subscribe selector={(state) => state.canSubmit}>
+            {(canSubmit) => (
+              <Button
+                type="submit"
+                className="composer-generate"
+                disabled={
+                  !canSubmit ||
+                  !canGenerate ||
+                  start.isPending ||
+                  verifying ||
+                  !ready ||
+                  edit
+                }
+              >
+                {verifying && !edit
+                  ? "Checking image tool…"
+                  : submitLabel(start.isPending, waiting, count, edit)}
+              </Button>
+            )}
+          </form.Subscribe>
+          <p>
+            {submitHint(
+              availability,
+              edit,
+              usageError,
+              canGenerate,
+              openConnection
+            )}
+          </p>
+        </div>
+      </form>
+      {renderStage(
+        {
+          mode: draft.mode,
+          prompt: draft.prompt,
+          settings,
+          count,
+          source: edit ? reference : undefined,
+          pending: start.isPending,
+        },
+        accepted
+      )}
+    </div>
   );
 }

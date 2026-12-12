@@ -296,7 +296,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await expect(
       page.getByText("Active Revision", { exact: true })
     ).toBeVisible();
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(page.getByText("No generation jobs yet.")).toBeVisible();
     expect(existsSync(providerMarker)).toBeFalsy();
     expect(

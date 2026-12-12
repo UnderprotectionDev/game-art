@@ -630,7 +630,8 @@ export const loadCore = (directory: string, appData: string) => {
       const bytes = await candidatePreview(
         input.projectId,
         input.jobId,
-        input.resultId
+        input.resultId,
+        input.original
       );
       return pngDataUrl(bytes);
     },

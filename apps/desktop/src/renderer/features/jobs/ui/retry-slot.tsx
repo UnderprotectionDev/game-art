@@ -11,11 +11,13 @@ export function RetrySlotAction({
   input,
   slot,
   canGenerate,
+  compact = false,
 }: {
   jobs: CoreQueryUtils["jobs"];
   input: RetrySlot;
   slot: GenerationJob["slots"][number];
   canGenerate: boolean;
+  compact?: boolean;
 }) {
   const queries = useQueryClient();
   const retry = useMutation(
@@ -34,24 +36,30 @@ export function RetrySlotAction({
   const code = jobErrorSchema.safeParse(
     retry.error instanceof ORPCError ? retry.error.code : undefined
   );
+  const label = compact ? "Retry" : `Retry slot ${slot.ordinal}`;
+  const pendingLabel = compact ? "Retrying…" : "Requesting retry…";
   return (
-    <div className="space-y-1">
-      <p className="text-caption">
-        {slot.status === "unknown"
-          ? "The earlier request may have reached the provider. Retry sends a new AI request."
-          : "Retry sends a new AI request for this slot only."}
-      </p>
+    <div className={compact ? "composer-retry" : "space-y-1"}>
+      {(!compact || slot.status === "unknown") && (
+        <p className="text-caption">
+          {slot.status === "unknown"
+            ? "The earlier request may have reached the provider. Retry sends a new AI request."
+            : "Retry sends a new AI request for this slot only."}
+        </p>
+      )}
       <Button
         type="button"
         variant="secondary"
+        size={compact ? "compact" : "default"}
+        aria-label={compact ? `Retry slot ${slot.ordinal}` : undefined}
         disabled={!canGenerate || retry.isPending}
         onClick={() => {
           retry.mutate(input);
         }}
       >
-        {retry.isPending ? "Requesting retry…" : `Retry slot ${slot.ordinal}`}
+        {retry.isPending ? pendingLabel : label}
       </Button>
-      {retry.isSuccess && (
+      {retry.isSuccess && !compact && (
         <output className="text-caption">
           Retry requested. Waiting for the job queue.
         </output>

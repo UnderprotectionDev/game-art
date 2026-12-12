@@ -86,6 +86,7 @@ function generationQueue(
   const view = (diagnosis: CodexDiagnosis | undefined) => (
     <QueryClientProvider client={queryClient}>
       <JobQueue
+        view="generate"
         jobs={utils.jobs}
         styles={styles}
         editing={emptyEditing}
@@ -104,28 +105,24 @@ describe("Job Queue", () => {
   it("lists native limits and local preparation separately without selectable native parameters", async () => {
     const { view } = generationQueue();
     render(view(verifiedDiagnosis));
-    await screen.findByText("No generation jobs yet.");
-    const capabilities = screen.getByRole("region", {
-      name: "Generation controls",
+    await screen.findByRole("heading", { name: "Stage" });
+    const details = screen.getByRole("button", { name: "Capability details" });
+    expect(details).toHaveProperty("ariaExpanded", "false");
+    fireEvent.click(details);
+    const capabilities = await screen.findByRole("dialog", {
+      name: "Before you spend",
     });
-    const details = within(capabilities).getByRole("button", {
-      name: "Capability details",
-    });
-    expect(details).toHaveProperty("ariaExpanded", "true");
-    await within(capabilities).findByText("Native controls unavailable");
     const descriptions = [
       "Native controls unavailable",
       "Quality",
       "Exact source size",
       "Mask",
       "Partial images",
-      "AI seed",
+      "Seed",
       "Target Size",
       "32 × 32",
-      "Alpha",
-      "Single reference",
-      "Reference generation from an approved Revision is available",
-      "AI Edit is not yet available",
+      "Alpha cleanup",
+      "Reference image",
     ];
     expect({
       missing: descriptions.filter(
@@ -142,16 +139,16 @@ describe("Job Queue", () => {
     const { rerender } = render(
       view({ ...verifiedDiagnosis, imageToolStatus: "unknown" })
     );
-    await screen.findByText("No generation jobs yet.");
+    await screen.findByRole("heading", { name: "Stage" });
     const prompt = screen.getByRole("textbox", { name: "Prompt" });
     fireEvent.change(prompt, { target: { value: "Knight" } });
     const button = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Generate candidates",
+      name: /^Generate 4 candidates$/u,
     });
-    const controls = screen.getByRole("region", {
-      name: "Generation controls",
+    fireEvent.click(screen.getByRole("button", { name: "Capability details" }));
+    const controls = await screen.findByRole("dialog", {
+      name: "Before you spend",
     });
-    const status = within(controls).getByRole("status");
     await waitFor(() => {
       expect(button).toHaveProperty("disabled", false);
     });
@@ -198,13 +195,8 @@ describe("Job Queue", () => {
     ];
     for (const [diagnosis, message, disabled] of scenarios) {
       rerender(view(diagnosis));
-      expect({
-        message: status.textContent,
-        disabled: button.disabled,
-        referenceGeneration: controls.textContent.includes(
-          "Reference generation from an approved Revision is available in this composer"
-        ),
-      }).toStrictEqual({ message, disabled, referenceGeneration: !disabled });
+      expect(within(controls).getByText(message)).toBeTruthy();
+      expect(button.disabled).toBe(disabled);
     }
     expect(prompt).toHaveProperty("value", "Knight");
     expect(start).not.toHaveBeenCalled();
@@ -256,9 +248,8 @@ describe("Job Queue", () => {
     fireEvent.change(screen.getByLabelText("Prompt"), {
       target: { value: "Knight" },
     });
-    fireEvent.change(screen.getByLabelText("Art type"), {
-      target: { value: "hd" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "HD" }));
+    fireEvent.click(screen.getByRole("button", { name: "From reference" }));
     const reference = screen.getByLabelText(
       "Approved Revision Reference (optional)"
     );
@@ -273,32 +264,35 @@ describe("Job Queue", () => {
     await screen.findByText(/Choose one Reference/u);
     await screen.findByText(/Choose one Palette:/u);
     const generate = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Generate candidates",
+      name: /^Generate 4 candidates$/u,
     });
     const blocked = generate.disabled;
     fireEvent.change(reference, { target: { value: "" } });
     fireEvent.change(paletteChoice, { target: { value: "" } });
     expect(
-      screen.queryByLabelText("Approved Revision Reference (optional)")
-    ).toBeNull();
+      screen.getByLabelText("Approved Revision Reference (optional)")
+    ).toHaveProperty("value", "");
     expect(
       screen.queryByLabelText("Independent Palette (optional)")
     ).toBeNull();
-    await screen.findByText("From the Style Profile");
+    await screen.findByText(/From the Style Profile/u);
     await screen.findByRole("img", { name: "Selected approved Revision" });
-    const activeArt = screen.getByLabelText<HTMLSelectElement>("Art type");
+    const activeArt = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Pixel art",
+    });
     expect({
       initialChoice,
       blocked,
-      artType: activeArt.value,
+      artType: activeArt.getAttribute("aria-pressed"),
       artTypeDisabled: activeArt.disabled,
-      locked: Boolean(
-        screen.queryByText(/Profile Palette: Ember 16 · Locked locally/u)
-      ),
+      locked:
+        screen
+          .getByRole("switch", { name: "Profile Palette Lock" })
+          .getAttribute("aria-checked") === "true",
     }).toStrictEqual({
       initialChoice: "",
       blocked: true,
-      artType: "pixelArt",
+      artType: "true",
       artTypeDisabled: true,
       locked: true,
     });
@@ -312,14 +306,16 @@ describe("Job Queue", () => {
     });
     fireEvent.change(choice, { target: { value: "" } });
     expect({
-      artType: screen.getByLabelText<HTMLSelectElement>("Art type").value,
+      artType: screen
+        .getByRole("button", { name: "HD" })
+        .getAttribute("aria-pressed"),
       rules: screen.queryByText(/Warm outlines/u),
       palette: screen.queryByText(/Profile Palette: Ember/u),
       preview: screen.queryByRole("img", {
         name: "Selected approved Revision",
       }),
     }).toStrictEqual({
-      artType: "hd",
+      artType: "true",
       rules: null,
       palette: null,
       preview: null,
@@ -335,7 +331,7 @@ describe("Job Queue", () => {
     });
     await screen.findByRole("img", { name: "Selected approved Revision" });
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Independent Palette Lock" })
+      screen.getByRole("switch", { name: "Independent Palette Lock" })
     );
     fireEvent.click(generate);
     await waitFor(() => {
@@ -406,7 +402,8 @@ describe("Job Queue", () => {
     ]);
     start.mockRejectedValue(new Error("No acknowledgement"));
     render(view(verifiedDiagnosis));
-    await screen.findByText("No generation jobs yet.");
+    await screen.findByRole("heading", { name: "Stage" });
+    fireEvent.click(screen.getByRole("button", { name: "From reference" }));
     const select = screen.getByLabelText(
       "Approved Revision Reference (optional)"
     );
@@ -417,14 +414,14 @@ describe("Job Queue", () => {
       target: { value: "New pose" },
     });
     const generate = screen.getByRole("button", {
-      name: "Generate candidates",
+      name: /^Generate 4 candidates$/u,
     });
     fireEvent.click(generate);
     await screen.findByRole("alert");
     expect(start.mock.calls[0]?.[0]).toMatchObject({
       referenceRevisionId: revisionId,
     });
-    fireEvent.change(select, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Text only" }));
     expect(
       screen.queryByRole("img", { name: "Selected approved Revision" })
     ).toBeNull();
@@ -461,33 +458,41 @@ describe("Job Queue", () => {
     );
     start.mockRejectedValue(new Error("No acknowledgement"));
     render(view(verifiedDiagnosis));
-    await screen.findByText("No generation jobs yet.");
+    await screen.findByRole("heading", { name: "Stage" });
     const prompt = screen.getByLabelText("Prompt");
     fireEvent.change(prompt, { target: { value: "Open the chest" } });
+    fireEvent.click(screen.getByRole("button", { name: "From reference" }));
     const select = screen.getByLabelText(
       "Approved Revision Reference (optional)"
     );
     const generate = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Generate candidates",
+      name: /^Generate 4 candidates$/u,
     });
-    await waitFor(() => {
-      expect(generate.disabled).toBeFalsy();
-    });
+    const initiallyDisabled = generate.disabled;
     fireEvent.change(select, { target: { value: revisionId } });
     await screen.findByText("Loading Reference…");
     const form = prompt.closest("form");
     if (!form) {
       throw new Error("Expected generation form");
     }
-    expect(generate.disabled).toBeTruthy();
+    const blockedWhileLoading = generate.disabled;
     fireEvent.submit(form);
-    expect(start).not.toHaveBeenCalled();
     pending.reject(new Error("Revision unavailable"));
     await screen.findByRole("alert");
-    expect(generate.disabled).toBeTruthy();
+    const blockedWhenUnavailable = generate.disabled;
     fireEvent.submit(form);
-    expect(start).not.toHaveBeenCalled();
-    fireEvent.change(select, { target: { value: "" } });
+    expect({
+      initiallyDisabled,
+      blockedWhileLoading,
+      blockedWhenUnavailable,
+      submissions: start.mock.calls.length,
+    }).toStrictEqual({
+      initiallyDisabled: true,
+      blockedWhileLoading: true,
+      blockedWhenUnavailable: true,
+      submissions: 0,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Text only" }));
     await waitFor(() => {
       expect(generate.disabled).toBeFalsy();
     });
@@ -502,15 +507,21 @@ describe("Job Queue", () => {
     const { start, view } = generationQueue();
     start.mockRejectedValue(new Error("No acknowledgement"));
     render(view(verifiedDiagnosis));
-    await screen.findByText("No generation jobs yet.");
+    await screen.findByRole("heading", { name: "Stage" });
     fireEvent.change(screen.getByLabelText("Prompt"), {
       target: { value: "A creature" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "W×H" }));
     fireEvent.change(screen.getByLabelText("Target width"), {
       target: { value: "64" },
     });
-    const generate = screen.getByRole("button", {
-      name: "Generate candidates",
+    const generate = screen.getByRole<HTMLButtonElement>("button", {
+      name: /^Generate 4 candidates$/u,
+    });
+    await waitFor(() => {
+      if (generate.disabled) {
+        throw new Error("Generation is not ready for submission");
+      }
     });
     fireEvent.click(generate);
     await screen.findByRole("alert");
@@ -526,17 +537,25 @@ describe("Job Queue", () => {
     });
     fireEvent.click(generate);
     await waitFor(() => {
-      expect(start).toHaveBeenCalledTimes(2);
-      expect(start.mock.calls[1]?.[0]).toStrictEqual(start.mock.calls[0]?.[0]);
+      const first = start.mock.calls[0]?.[0];
+      expect(start.mock.calls.map(([input]) => input)).toStrictEqual([
+        first,
+        first,
+      ]);
     });
     await screen.findByRole("alert");
-    fireEvent.change(screen.getByLabelText("Art type"), {
-      target: { value: "hd" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "HD" }));
     fireEvent.click(generate);
     await waitFor(() => {
-      expect(start).toHaveBeenCalledTimes(3);
-      expect(start.mock.calls[2]?.[0]).toMatchObject({
+      expect({
+        calls: start.mock.calls.length,
+        usesNewRequestId:
+          start.mock.calls[2]?.[0].requestId !==
+          start.mock.calls[0]?.[0].requestId,
+        settings: start.mock.calls[2]?.[0].settings,
+      }).toStrictEqual({
+        calls: 3,
+        usesNewRequestId: true,
         settings: {
           artType: "hd",
           targetSize: null,
@@ -544,9 +563,6 @@ describe("Job Queue", () => {
           transparentBackground: true,
         },
       });
-      expect(start.mock.calls[2]?.[0].requestId).not.toBe(
-        start.mock.calls[0]?.[0].requestId
-      );
     });
   });
 
@@ -593,6 +609,7 @@ describe("Job Queue", () => {
       render(
         <QueryClientProvider client={new QueryClient()}>
           <JobQueue
+            view="jobs"
             jobs={createTanstackQueryUtils(client).jobs}
             styles={emptyStyles}
             editing={emptyEditing}
@@ -626,9 +643,6 @@ describe("Job Queue", () => {
         canCancel: true,
         canRetry: false,
       });
-      expect(
-        screen.getByRole("button", { name: "Generate candidates" })
-      ).toHaveProperty("disabled", true);
     }
   );
 
@@ -702,6 +716,7 @@ describe("Job Queue", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <JobQueue
+          view="jobs"
           jobs={createTanstackQueryUtils(client).jobs}
           styles={emptyStyles}
           editing={emptyEditing}
@@ -767,6 +782,7 @@ describe("Job Queue", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <JobQueue
+          view="jobs"
           jobs={createTanstackQueryUtils(client).jobs}
           styles={emptyStyles}
           editing={emptyEditing}
@@ -867,6 +883,7 @@ describe("Job Queue", () => {
       render(
         <QueryClientProvider client={new QueryClient()}>
           <JobQueue
+            view="jobs"
             jobs={createTanstackQueryUtils(client).jobs}
             styles={emptyStyles}
             editing={emptyEditing}

@@ -8,12 +8,18 @@
 - [06.03 Generate a Candidate from a Reference](../../06-generation/tickets/03-generate-a-candidate-from-a-reference.md) — görsel referansla yeni aday üretimi.
 - [18.02 Keep Each Export Bound to Its Source Revision](../../18-png-export/tickets/02-keep-each-export-bound-to-its-source-revision.md) — kaynak revizyonuna bağlı bağımsız teslim.
 
-**Status:** ready-for-agent
+**Status:** implemented — local acceptance verified, real-provider acceptance pending (12 Dec 2026)
 
-- [ ] Onaylı şövalyede kılıcı mavi yap tarifi uygulanır, ayrı Candidate elde edilir.
-- [ ] Kullanıcı onay vermedikçe önceki Revision ve teslim PNG'si değişmez.
-- [ ] Düzeltme onaylandığında aynı Asset kimliği altında yeni Revision etkinleşir.
+- [x] Onaylı şövalyede kılıcı mavi yap tarifi uygulanır, ayrı Candidate elde edilir.
+- [x] Kullanıcı onay vermedikçe önceki Revision ve teslim PNG'si değişmez.
+- [x] Düzeltme onaylandığında aynı Asset kimliği altında yeni Revision etkinleşir.
 - [ ] Gerçek sağlayıcıyla düzenlemenin kanıtı 21.03’ün şövalye senaryosundaki prompt, ayrı aday ve kaynak Revision üzerinden doğrulanır.
 - [ ] Gerçek araç çıktı hash’i ve gönderilen referans kayda uyar; tam AI edit seçilmeyen pikselleri koruyor gibi gösterilmez.
+
+## Yerel kabul kanıtı — 12 Aralık 2026
+
+- [Rust entegrasyonu](../../../../../crates/core/tests/prompt_edit.rs) ve [paketli Electron senaryosu](../../../../../apps/desktop/tests/generation-jobs.e2e.test.ts) kontrollü sağlayıcıyla mavi kılıç Candidate'ını üretti. Tek gönderimde kullanılan onaylı PNG, prompt, ayrı Source ve çıktı hash'i Generation Record ile eşleşti.
+- Önceki Revision ve teslim PNG'si onaydan önce ve sonra bayt düzeyinde korundu. Yeni Revision aynı Asset altında etkinleşti. Proje yeniden açıldığında düzeltme ilişkisi korundu. Önceki Revision karşılaştırılabiliyor ve yeni AI gönderimi aktif Revision gerektiriyor.
+- `9a022d83` üzerinde macOS arm64'te `bun run verify`, `bun run package:smoke`, arka planda `bun run test:packaged --workers=2` ve `bun run knip` geçti. Paketli koşuda 31 test geçti ve yalnız geliştirme ortamına özgü test atlandı. Gerçek sağlayıcı görsel kabulü ile gerçek çıktı ve referans kanıtı [21.03](../../21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md) kapsamında açık.
 
 [Phase Specification](../spec.md)

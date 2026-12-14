@@ -224,22 +224,24 @@ function RunningNow({
   );
 }
 
-function usageText(usage: UsageLimit | undefined) {
+function usageText(usage: UsageLimit | undefined, connected: boolean) {
   if (usage?.state === "blocked") {
     return "Usage limit reached. New requests and retries are paused.";
   }
   if (usage?.state === "awaitingContinuation") {
     return "Usage limit cleared. Waiting slots need your confirmation.";
   }
-  return "AI is available. No usage limit reported.";
+  return connected ? "AI is available. No usage limit reported." : null;
 }
 
 function AiRequests({
   jobs,
   usage,
+  connected,
 }: {
   jobs: GenerationJob[];
   usage: UsageLimit | undefined;
+  connected: boolean;
 }) {
   const slots = jobs.flatMap((job) => job.slots);
   const sent = slots.reduce((total, slot) => total + slot.attempts.length, 0);
@@ -247,6 +249,7 @@ function AiRequests({
     (total, slot) => total + Math.max(0, slot.attempts.length - 1),
     0
   );
+  const message = usageText(usage, connected);
   return (
     <section className="jobs-panel" aria-label="AI requests">
       <header>
@@ -259,7 +262,7 @@ function AiRequests({
           sent from this Mac · {retries} {retries === 1 ? "retry" : "retries"}
         </span>
       </p>
-      <p className="jobs-panel-text">{usageText(usage)}</p>
+      {message !== null && <p className="jobs-panel-text">{message}</p>}
     </section>
   );
 }
@@ -473,7 +476,11 @@ export function JobsOverview({
               )}
             </section>
             <RunningNow entry={running} openJob={openJob} />
-            <AiRequests jobs={entries.map(({ job }) => job)} usage={usage} />
+            <AiRequests
+              jobs={entries.map(({ job }) => job)}
+              usage={usage}
+              connected={ctx.connected}
+            />
           </div>
         </div>
       )}

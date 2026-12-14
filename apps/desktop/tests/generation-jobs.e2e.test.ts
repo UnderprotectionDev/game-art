@@ -1556,6 +1556,22 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     await expect(
       journal.getByRole("button", { name: "All 1", exact: true })
     ).toBeVisible();
+    await page.getByRole("button", { name: "Jobs overview" }).click();
+    const aiRequests = page.getByRole("region", { name: "AI requests" });
+    const available = aiRequests.getByText(
+      "AI is available. No usage limit reported.",
+      { exact: true }
+    );
+    await expect(available).toBeVisible();
+    await page.context().setOffline(true);
+    await expect(available).toBeHidden();
+    const jobsOffline = page.getByText(
+      "Offline. AI requests require a connection.",
+      { exact: true }
+    );
+    await expect(jobsOffline).toBeVisible();
+    await openJob(page, editPrompt);
+    await expect(jobsOffline).toBeVisible();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
   } finally {
     await app.close();

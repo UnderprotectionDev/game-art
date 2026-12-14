@@ -21,6 +21,7 @@
 
 - Gizli paketli Electron koşusunda ağ çevrimdışı olarak simüle edildi. Generate ve açık AI Edit taslağının gönderim düğmeleri ile Library'deki AI Edit eylemi devre dışı kaldı. Her iki yüzey bağlantı gereksinimini gösterdi.
 - Generate ve AI Edit gönderim denemelerinden sonra Jobs günlüğü ve sahte sağlayıcı gönderim sayısı sıfırdı. Library onaylı Revision'ı gösterdi ve yerel grid düzeltmesi kaydedildi. Yeniden bağlanınca AI Edit taslağı korundu. Açık gönderimden sonra günlükte bir iş ve sağlayıcıda bir istek görüldü. [Paketli test](../../../../../apps/desktop/tests/generation-jobs.e2e.test.ts)
+- İş içeren bir Project çevrimdışı olduğunda Jobs özeti ve iş detayı bağlantı gereksinimini gösterir. Jobs özeti bu durumda AI kullanılabilir bilgisi vermez. [Renderer testi](../../../../../apps/desktop/tests/job-queue.test.tsx) · [Paketli test](../../../../../apps/desktop/tests/generation-jobs.e2e.test.ts)
 - 19.01'in gerçek sağlayıcı kabulü [21.03](03-verify-the-packaged-mvp-in-a-game.md) kapsamında açık.
 
 [Phase Specification](../spec.md)

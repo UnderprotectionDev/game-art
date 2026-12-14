@@ -599,8 +599,8 @@ fn local_background_candidate_survives_reopen_and_preserves_source() {
 #[test]
 fn background_shared_contract_matches_rust() {
     use gameartcraft_core::editing::{
-        AlphaInspection, AlphaThresholdInput, AlphaThresholdPreviewMetadata, ApplyBackgroundInput,
-        BackgroundCandidateError, BackgroundResult,
+        AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundCandidateError,
+        BackgroundImagePreviewMetadata, BackgroundResult,
     };
     use serde_json::{Value, json};
     let fixture: Value = serde_json::from_str(include_str!(
@@ -620,7 +620,7 @@ fn background_shared_contract_matches_rust() {
         serde_json::to_value(threshold_input).unwrap(),
         fixture["thresholdInput"]
     );
-    let metadata: AlphaThresholdPreviewMetadata =
+    let metadata: BackgroundImagePreviewMetadata =
         serde_json::from_value(fixture["thresholdMetadata"].clone()).unwrap();
     assert_eq!(
         serde_json::to_value(metadata).unwrap(),
@@ -648,6 +648,7 @@ fn background_shared_contract_matches_rust() {
         alpha: inspection,
         background_prepared: true,
         threshold: Some(32),
+        sample_color: None,
     };
     assert_eq!(
         serde_json::to_value(revision).unwrap(),

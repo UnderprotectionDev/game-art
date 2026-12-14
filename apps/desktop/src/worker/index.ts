@@ -251,6 +251,10 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.applyBackground(input),
+      previewBackgroundCutout: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewBackgroundCutout(input),
       previewAlphaThreshold: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

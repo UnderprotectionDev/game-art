@@ -102,10 +102,15 @@ function setup(initial: Candidate[] = []) {
   const discardImport = vi
     .fn<Assets["discardImport"]>()
     .mockResolvedValue(null);
-  const tools =
-    vi.fn<
-      NonNullable<Parameters<typeof PngImport>[0]["renderCandidateTools"]>
-    >();
+  const tools = vi
+    .fn<NonNullable<Parameters<typeof PngImport>[0]["renderCandidateTools"]>>()
+    .mockImplementation((_candidate, _settings, { onBack }) => (
+      <section aria-label="Editor">
+        <button type="button" onClick={onBack}>
+          Library
+        </button>
+      </section>
+    ));
   const queryClient = new QueryClient();
   const renderFeature = () =>
     render(
@@ -171,13 +176,6 @@ describe("Import PNG", () => {
       selectionId: "b26c4617-d157-4654-9754-f74fbb82062c",
     });
     await screen.findByRole("region", { name: "Editor" }, { timeout: 2500 });
-    await screen.findByText("Pending approval");
-    expect(screen.getByText(examples.candidate.sourceId)).toBeTruthy();
-    await screen.findByText(examples.candidate.resultId);
-    const image = await screen.findByRole("img", {
-      name: "Imported source preview",
-    });
-    expect(image.getAttribute("src")).toBe(preview);
   });
 
   it("cancels the automatic Editor transition if the confirmation unmounts", () => {
@@ -299,8 +297,7 @@ describe("Import PNG", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Import and edit" }));
     await screen.findByRole("region", { name: "Editor" }, { timeout: 2500 });
-    await screen.findByText("Target Size 64 × 32 px");
-    expect(tools.mock.lastCall).toStrictEqual([
+    expect(tools.mock.lastCall?.slice(0, 2)).toStrictEqual([
       examples.candidate,
       { artType: "pixelArt", targetSize: { width: 64, height: 32 } },
     ]);
@@ -353,12 +350,8 @@ describe("Import PNG", () => {
       screen.getByLabelText<HTMLInputElement>("Target width").disabled
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Import and edit" }));
-    await screen.findByText(
-      "Original dimensions preserved. Pixel grid and Palette Lock are not applied in HD mode.",
-      {},
-      { timeout: 2500 }
-    );
-    expect(tools.mock.lastCall).toStrictEqual([
+    await screen.findByRole("region", { name: "Editor" }, { timeout: 2500 });
+    expect(tools.mock.lastCall?.slice(0, 2)).toStrictEqual([
       examples.candidate,
       { artType: "hd", targetSize: { width: 2, height: 2 } },
     ]);

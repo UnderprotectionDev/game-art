@@ -11,8 +11,8 @@ import {
   colorVariantResultSchema,
   colorVariantListResultSchema,
   backgroundInspectionResultSchema,
-  alphaThresholdPreviewMetadataResultSchema,
-  alphaThresholdPreviewResultSchema,
+  backgroundImagePreviewMetadataResultSchema,
+  backgroundImagePreviewResultSchema,
   backgroundResultSchema,
   backgroundListResultSchema,
   codexDiagnosisSchema,
@@ -133,6 +133,21 @@ const cleanupPreview = (result: unknown) => {
   });
 };
 
+function decodeBackgroundPreview(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid native background preview");
+  }
+  const metadata = backgroundImagePreviewMetadataResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in metadata) {
+    return metadata;
+  }
+  return backgroundImagePreviewResultSchema.parse({
+    Ok: { ...metadata.Ok, png: pngDataUrl(Reflect.get(result, "png")) },
+  });
+}
+
 function decodeInspectedPng(output: unknown): ReopenWrittenPngResult {
   if (typeof output !== "object" || output === null || !("result" in output)) {
     throw new TypeError("Invalid export inspection result");
@@ -210,6 +225,7 @@ export const loadCore = (directory: string, appData: string) => {
       "colorVariantPreview",
       "inspectBackground",
       "applyBackground",
+      "previewBackgroundCutout",
       "previewAlphaThreshold",
       "applyAlphaThreshold",
       "listBackgroundResults",
@@ -292,6 +308,7 @@ export const loadCore = (directory: string, appData: string) => {
     colorVariantPreview,
     inspectBackground,
     applyBackground,
+    previewBackgroundCutout,
     previewAlphaThreshold,
     applyAlphaThreshold,
     listBackgroundResults,
@@ -391,6 +408,11 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await applyBackground(JSON.stringify(input)))
       );
     },
+    async previewBackgroundCutout(input: ApplyBackgroundInput) {
+      return decodeBackgroundPreview(
+        await previewBackgroundCutout(JSON.stringify(input))
+      );
+    },
     async previewColorVariant(input: ColorVariantInput) {
       const result: unknown = await previewColorVariant(JSON.stringify(input));
       if (typeof result !== "object" || result === null) {
@@ -424,21 +446,9 @@ export const loadCore = (directory: string, appData: string) => {
       return pngDataUrl(await colorVariantPreview(JSON.stringify(input)));
     },
     async previewAlphaThreshold(input: AlphaThresholdInput) {
-      const result: unknown = await previewAlphaThreshold(
-        JSON.stringify(input)
+      return decodeBackgroundPreview(
+        await previewAlphaThreshold(JSON.stringify(input))
       );
-      if (typeof result !== "object" || result === null) {
-        throw new TypeError("Invalid native alpha threshold preview");
-      }
-      const metadata = alphaThresholdPreviewMetadataResultSchema.parse(
-        decode(Reflect.get(result, "metadata"))
-      );
-      if ("Err" in metadata) {
-        return metadata;
-      }
-      return alphaThresholdPreviewResultSchema.parse({
-        Ok: { ...metadata.Ok, png: pngDataUrl(Reflect.get(result, "png")) },
-      });
     },
     async applyAlphaThreshold(input: AlphaThresholdInput) {
       return backgroundResultSchema.parse(

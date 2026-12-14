@@ -3,6 +3,7 @@ import type { CleanupBrushStroke, CleanupPoint } from "@gameartcraft/contracts";
 import type { CanvasInteraction } from "../../image-viewer/canvas/grid-canvas";
 import {
   clipCleanupSegment,
+  clippingViewport,
   containsPoint,
   imagePoint,
   sameCleanupSurface,
@@ -46,6 +47,7 @@ export function connectCleanupStroke(
   cursor.setAttribute("aria-hidden", "true");
   cursor.hidden = true;
   canvas.parentElement?.append(cursor);
+  const scroller = clippingViewport(canvas);
   const position = (event: PointerEvent) => {
     const surface = visibleCleanupSurface(canvas, width, height);
     return surface
@@ -182,7 +184,7 @@ export function connectCleanupStroke(
   canvas.addEventListener("pointercancel", cancel);
   canvas.addEventListener("lostpointercapture", lostCapture);
   canvas.addEventListener("pointerleave", hideCursor);
-  canvas.parentElement?.addEventListener("scroll", hideCursor);
+  scroller?.addEventListener("scroll", hideCursor);
   return {
     // Gesture feedback only: the display canvas is not project data. Rust
     // rasterizes the exact stroke and supplies the verified PNG at completion.
@@ -243,7 +245,7 @@ export function connectCleanupStroke(
       canvas.removeEventListener("pointercancel", cancel);
       canvas.removeEventListener("lostpointercapture", lostCapture);
       canvas.removeEventListener("pointerleave", hideCursor);
-      canvas.parentElement?.removeEventListener("scroll", hideCursor);
+      scroller?.removeEventListener("scroll", hideCursor);
       cursor.remove();
       if (drag !== undefined) {
         if (canvas.hasPointerCapture(drag.pointer)) {

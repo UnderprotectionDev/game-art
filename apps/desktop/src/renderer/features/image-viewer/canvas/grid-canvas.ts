@@ -38,19 +38,19 @@ export type AttachCanvasInteraction = (
   redraw: () => void
 ) => CanvasInteraction;
 
-interface GridOverlay {
+export interface GridOverlay {
   store: Store<GridSettings>;
   detectedGrid: PixelGrid | null;
 }
 
-function wrap(value: number, pitch: number) {
+export function wrapPhase(value: number, pitch: number) {
   return ((value % pitch) + pitch) % pitch;
 }
 
-function drawGrid(
+export function drawGrid(
   ctx: CanvasRenderingContext2D,
   overlay: GridOverlay | undefined,
-  zoom: Zoom,
+  zoom: Zoom | "stage",
   source: CanvasSource,
   width: number,
   height: number
@@ -298,13 +298,13 @@ export function connectImageCanvas(
     if (rect.width === 0 || rect.height === 0) {
       return;
     }
-    const phaseX = wrap(
+    const phaseX = wrapPhase(
       drag.phaseX +
         Math.round(((event.clientX - drag.x) * source.width * 4) / rect.width) /
           4,
       grid.pitchX
     );
-    const phaseY = wrap(
+    const phaseY = wrapPhase(
       drag.phaseY +
         Math.round(
           ((event.clientY - drag.y) * source.height * 4) / rect.height

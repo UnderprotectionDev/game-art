@@ -103,7 +103,11 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     await selection
       .getByRole("button", { name: "Edit locally" })
       .press("Enter");
-    await page.getByRole("button", { name: "Review original" }).press("Enter");
+    // The imported original is the editor's input; approve it unedited.
+    await page
+      .getByRole("region", { name: "Image editor" })
+      .getByRole("button", { name: /^Approve C-/u })
+      .press("Enter");
     const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
     await dialog
       .getByRole("button", { name: "Approve new Asset" })

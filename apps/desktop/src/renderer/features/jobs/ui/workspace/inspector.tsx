@@ -1,13 +1,5 @@
 import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@gameartcraft/ui/components/dialog";
 import type { ReactNode } from "react";
 
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
@@ -207,55 +199,28 @@ export function OpenInEditor({
 }) {
   const attempt = latestAttempt(slot);
   const ready = attempt?.terminal !== null && attempt?.terminal !== undefined;
-  const hd = job.request.settings?.artType === "hd";
   return (
-    <Dialog>
-      <DialogTrigger
-        render={
-          <Button
-            type="button"
-            variant="secondary"
-            className="jobs-action"
-            disabled={
-              !ready ||
-              (requirePreview && !selection) ||
-              ctx.renderCandidateTools === undefined
-            }
-          />
-        }
-      >
-        Open in Editor
-      </DialogTrigger>
-      <DialogContent className="jobs-editor-dialog">
-        <DialogHeader>
-          <DialogTitle>
-            Edit {slotName(slot)} · {shortCandidateId(candidate)}
-          </DialogTitle>
-          <DialogDescription>
-            Corrections are saved as new results. The Source stays unchanged.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="jobs-editor-body">
-          {attempt &&
-            ctx.renderCandidateTools?.(
-              ctx.revisions.get(candidate.resultId) ??
-                selection?.preview.inputCandidate ??
-                candidate,
-              selection?.request.targetSize ??
-                job.request.settings?.targetSize ??
-                undefined,
-              selection && {
-                ...selection,
-                jobId: job.id,
-                slotId: slot.id,
-                attemptId: attempt.id,
-              },
-              job.request.referenceRevisionId,
-              hd
-            )}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <Button
+      type="button"
+      variant="secondary"
+      className="jobs-action"
+      disabled={
+        !ready ||
+        (requirePreview && !selection) ||
+        ctx.renderCandidateTools === undefined ||
+        ctx.openEditor === undefined
+      }
+      onClick={() => {
+        ctx.openEditor?.({
+          jobId: job.id,
+          slotId: slot.id,
+          candidate,
+          selection,
+        });
+      }}
+    >
+      Open in Editor
+    </Button>
   );
 }
 

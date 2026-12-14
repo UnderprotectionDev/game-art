@@ -1,0 +1,1002 @@
+import {
+  applyPixelGridInputSchema,
+  pixelGridErrorSchema,
+  pixelGridErrors,
+} from "@gameartcraft/contracts";
+import type {
+  ApplyPixelGridInput,
+  PixelGridInspection,
+} from "@gameartcraft/contracts";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@gameartcraft/ui/components/native-select";
+import { Toggle } from "@gameartcraft/ui/components/toggle";
+import { ToggleGroup } from "@gameartcraft/ui/components/toggle-group";
+import { ORPCError } from "@orpc/client";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
+import type { Store } from "@tanstack/react-store";
+import { useId, useMemo } from "react";
+
+import {
+  gridIsValid,
+  initialGridSettings,
+  manualGrid,
+  numericValue,
+} from "../../../image-viewer/store/grid-settings";
+import type { GridSettings } from "../../../image-viewer/store/grid-settings";
+import { useAddStep, useEditorCurrent } from "./editor-current";
+import { dims, shortId, useEditorEnv } from "./editor-env";
+import type { GridStart } from "./editor-env";
+import { EditorFrame } from "./editor-frame";
+import type { StagePane, StageStatus } from "./editor-frame";
+import {
+  ActionButton,
+  Hint,
+  InspectorActions,
+  InspectorPanel,
+  InspectorSection,
+  Notice,
+  Segmented,
+  WellField,
+} from "./inspector-kit";
+import type { Tone } from "./inspector-kit";
+import { PitchIcon } from "./tool-icons";
+
+type Fit = ApplyPixelGridInput["fit"];
+type TargetPreset = "16" | "32" | "64" | "128" | "custom";
+
+interface TargetDraft {
+  preset: TargetPreset;
+  width: string;
+  height: string;
+  fit: Fit;
+  /** Saved palette locked in the same step; "" keeps colors. */
+  paletteId: string;
+}
+
+const presets: readonly (readonly [TargetPreset, string])[] = [
+  ["16", "16"],
+  ["32", "32"],
+  ["64", "64"],
+  ["128", "128"],
+  ["custom", "W×H"],
+];
+
+function initialTarget(
+  target: { width: number; height: number } | undefined,
+  start: GridStart | undefined
+): TargetDraft {
+  const width = start?.targetSize.width ?? target?.width ?? 32;
+  const height = start?.targetSize.height ?? target?.height ?? 32;
+  const preset = presets.find(
+    ([id]) => id !== "custom" && Number(id) === width && width === height
+  );
+  return {
+    preset: preset?.[0] ?? "custom",
+    width: String(width),
+    height: String(height),
+    fit: start?.fit ?? "pad",
+    paletteId: start?.paletteId ?? "",
+  };
+}
+
+function gridMessage(error: unknown, fallback: string) {
+  const code = pixelGridErrorSchema.safeParse(
+    error instanceof ORPCError ? error.code : undefined
+  );
+  return code.success ? pixelGridErrors[code.data].message : fallback;
+}
+
+function format(value: number) {
+  return Number.isInteger(value) ? value.toFixed(1) : String(value);
+}
+
+function signed(value: string) {
+  const number = numericValue(value);
+  if (Number.isNaN(number) || number <= 0) {
+    return value;
+  }
+  return `+${value}`;
+}
+
+/** Grid steps re-prepare the result they started from: a saved grid result
+ * is not a grid input itself. */
+function useGridBase() {
+  const { input } = useEditorEnv();
+  const { result, steps } = useEditorCurrent();
+  if (steps.at(-1)?.tool !== "grid") {
+    return result;
+  }
+  return steps.findLast((step) => step.tool !== "grid")?.result ?? input;
+}
+
+/** The reviewed Jobs selection, else the recipe the input was prepared
+ * with, e.g. a Revision's previous grid correction. */
+function gridStart(
+  inspection: PixelGridInspection,
+  start: GridStart | undefined
+): GridStart | undefined {
+  const recipe = inspection.startingSettings;
+  return (
+    start ??
+    (recipe === undefined
+      ? undefined
+      : {
+          targetSize: recipe.targetSize,
+          manualGrid: recipe.manualGrid,
+          fit: recipe.fit,
+          // No new palette: the input keeps its inherited lock.
+          paletteId: null,
+        })
+  );
+}
+
+function useGridRequest(
+  inspection: PixelGridInspection,
+  grid: Store<GridSettings>,
+  target: Store<TargetDraft>
+) {
+  const { projectId } = useEditorEnv();
+  const result = useGridBase();
+  const settings = useSelector(grid);
+  const draft = useSelector(target);
+  const input = inspection.preparationInput ?? inspection.source;
+  const manual = manualGrid(settings);
+  const parsed = applyPixelGridInputSchema.safeParse({
+    projectId,
+    resultId: result.resultId,
+    targetSize: {
+      width: numericValue(draft.width),
+      height: numericValue(draft.height),
+    },
+    manualGrid: manual,
+    fit: draft.fit,
+    paletteId: draft.paletteId === "" ? null : draft.paletteId,
+    alphaThreshold: null,
+  });
+  const valid =
+    parsed.success &&
+    (manual === null || gridIsValid(manual, input.width, input.height));
+  return valid ? parsed.data : undefined;
+}
+
+function useGridPreview(request: ApplyPixelGridInput | undefined) {
+  const { editing } = useEditorEnv();
+  return useQuery({
+    ...editing.previewPixelGrid.queryOptions({
+      input: request ?? skipInput,
+      retry: false,
+      networkMode: "always",
+    }),
+    enabled: request !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+const skipInput: ApplyPixelGridInput = {
+  projectId: "",
+  resultId: "",
+  targetSize: { width: 1, height: 1 },
+  manualGrid: null,
+  fit: "pad",
+  paletteId: null,
+  alphaThreshold: null,
+};
+
+function FramingCard({
+  fit,
+  title,
+  detail,
+  request,
+}: {
+  fit: Fit;
+  title: string;
+  detail: string;
+  request: ApplyPixelGridInput | undefined;
+}) {
+  const preview = useGridPreview(
+    request === undefined ? undefined : { ...request, fit }
+  );
+  return (
+    <Toggle value={fit} className="editor-framing-card" aria-label={title}>
+      <span className="editor-framing-thumb transparency-checker">
+        {preview.data !== undefined && (
+          <img src={preview.data.targetPng} alt="" />
+        )}
+      </span>
+      <b>{title}</b>
+      <small>{detail}</small>
+    </Toggle>
+  );
+}
+
+function pitchText(value: number) {
+  return Number.isInteger(value) ? value.toFixed(1) : String(value);
+}
+
+function estimate(size: number, cells: number | undefined) {
+  return Math.max(1, Math.round((size / (cells ?? 32)) * 4) / 4);
+}
+
+function pitchInvalid(value: string) {
+  return !(numericValue(value) >= 1);
+}
+
+/** Detected settings, or an even split of the input into the target as the
+ * starting estimate when detection is uncertain. */
+function startingGrid(
+  inspection: PixelGridInspection,
+  target: { width: number; height: number } | undefined,
+  start: GridStart | undefined
+): GridSettings {
+  const settings = initialGridSettings(
+    inspection.detectedGrid,
+    start?.manualGrid
+  );
+  const input = inspection.preparationInput ?? inspection.source;
+  return inspection.detectedGrid === null && !settings.manual
+    ? {
+        ...settings,
+        pitchX: pitchText(estimate(input.width, target?.width)),
+        pitchY: pitchText(estimate(input.height, target?.height)),
+      }
+    : {
+        ...settings,
+        pitchX: pitchText(Number(settings.pitchX)),
+        pitchY: pitchText(Number(settings.pitchY)),
+      };
+}
+
+function aspectDiffers(
+  input: { width: number; height: number },
+  target: { width: number; height: number }
+) {
+  return (
+    Math.abs(input.width / input.height - target.width / target.height) > 0.01
+  );
+}
+
+type GridPreview = ReturnType<typeof useGridPreview>;
+type GridSource = PixelGridInspection["source"];
+type DetectedGrid = PixelGridInspection["detectedGrid"];
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+function gridBadge(
+  manual: boolean,
+  detected: DetectedGrid
+): {
+  badge: string;
+  tone: Tone;
+} {
+  if (manual) {
+    return { badge: "manual", tone: "data" };
+  }
+  if (detected === null) {
+    return { badge: "uncertain", tone: "warning" };
+  }
+  return { badge: "detected", tone: "success" };
+}
+
+function previewMessage(
+  request: ApplyPixelGridInput | undefined,
+  preview: GridPreview
+) {
+  if (request === undefined) {
+    return "Enter a valid target, pitch and phase.";
+  }
+  if (preview.isError) {
+    return gridMessage(preview.error, "Grid preview unavailable.");
+  }
+  return "Preparing preview…";
+}
+
+function gridAfterPane({
+  preview,
+  request,
+  targetSize,
+  targetValid,
+}: {
+  preview: GridPreview;
+  request: ApplyPixelGridInput | undefined;
+  targetSize: Size;
+  targetValid: boolean;
+}): StagePane {
+  const { data } = preview;
+  if (data === undefined) {
+    return {
+      role: "After",
+      caption: ["Preview", targetValid ? dims(targetSize) : "—"],
+      message: previewMessage(request, preview),
+      alert: request === undefined || preview.isError,
+    };
+  }
+  return {
+    role: "After",
+    caption: ["Preview", dims(data.settings.targetSize)],
+    tail: ["not applied"],
+    canvasLabel: "Grid correction preview",
+    src: data.targetPng,
+    width: data.settings.targetSize.width,
+    height: data.settings.targetSize.height,
+    identity: data.targetSha256,
+    pixelGrid: true,
+  };
+}
+
+function gridTail(manual: boolean, detected: DetectedGrid) {
+  if (manual) {
+    return "manual grid";
+  }
+  return detected === null ? "grid uncertain" : "grid detected";
+}
+
+function gridBeforePane({
+  inspection,
+  sourceId,
+  input,
+  png,
+  overlay,
+  manual,
+}: {
+  inspection: PixelGridInspection;
+  sourceId: string;
+  input: GridSource;
+  png: string;
+  overlay: { store: Store<GridSettings>; detectedGrid: DetectedGrid };
+  manual: boolean;
+}): StagePane {
+  const { detectedGrid: detected, preparationInput } = inspection;
+  return {
+    role: "Before",
+    caption: [
+      preparationInput === undefined
+        ? shortId("SRC", sourceId)
+        : shortId("C", preparationInput.resultId),
+      dims(input),
+    ],
+    tail: [gridTail(manual, detected)],
+    canvasLabel: "Source grid overlay",
+    src: png,
+    width: input.width,
+    height: input.height,
+    identity: `${input.sha256}-grid`,
+    smooth: Math.max(input.width, input.height) > 256,
+    overlay,
+  };
+}
+
+function gridStatus({
+  request,
+  uncertain,
+  crop,
+  hasPreview,
+  pitchX,
+  targetSize,
+  targetValid,
+}: {
+  request: ApplyPixelGridInput | undefined;
+  uncertain: boolean;
+  crop: boolean;
+  hasPreview: boolean;
+  pitchX: string;
+  targetSize: Size;
+  targetValid: boolean;
+}): StageStatus {
+  if (request === undefined) {
+    return {
+      tone: "danger",
+      title: "Grid settings invalid",
+      detail: "Last valid preview retained",
+    };
+  }
+  if (uncertain) {
+    return {
+      tone: "warning",
+      title: "Grid uncertain · review pitch",
+      detail: "Estimate the pitch or drag the overlay",
+    };
+  }
+  if (crop) {
+    return {
+      tone: "warning",
+      title: "Crop cuts visible pixels",
+      detail: "Pad keeps the full silhouette",
+    };
+  }
+  return {
+    tone: "success",
+    title: `Grid ${format(numericValue(pitchX))} px · ${targetValid ? dims(targetSize) : "—"}`,
+    detail: hasPreview ? "Preview · not applied" : "Preview pending",
+  };
+}
+
+function TargetSection({
+  draft,
+  targetValid,
+  disabled,
+  onTarget,
+}: {
+  draft: TargetDraft;
+  targetValid: boolean;
+  disabled: boolean;
+  onTarget: (patch: Partial<TargetDraft>) => void;
+}) {
+  return (
+    <InspectorSection label="TARGET" rule="none">
+      <Segmented
+        label="Target size"
+        value={draft.preset}
+        options={presets}
+        disabled={disabled}
+        onChange={(preset) => {
+          onTarget(
+            preset === "custom"
+              ? { preset }
+              : { preset, width: preset, height: preset }
+          );
+        }}
+      />
+      {draft.preset === "custom" && (
+        <div className="editor-well-row">
+          <WellField
+            label="Target width"
+            prefix="W"
+            inputMode="numeric"
+            value={draft.width}
+            invalid={!targetValid}
+            onChange={(width) => {
+              onTarget({ width });
+            }}
+          />
+          <WellField
+            label="Target height"
+            prefix="H"
+            inputMode="numeric"
+            value={draft.height}
+            invalid={!targetValid}
+            onChange={(height) => {
+              onTarget({ height });
+            }}
+          />
+        </div>
+      )}
+    </InspectorSection>
+  );
+}
+
+function FramingSection({
+  fit,
+  request,
+  onTarget,
+}: {
+  fit: Fit;
+  request: ApplyPixelGridInput | undefined;
+  onTarget: (patch: Partial<TargetDraft>) => void;
+}) {
+  return (
+    <InspectorSection label="FRAMING">
+      <ToggleGroup
+        aria-label="Framing"
+        className="editor-framing"
+        value={[fit]}
+        onValueChange={(next: unknown[]) => {
+          const [chosen] = next;
+          if (chosen === "pad" || chosen === "crop") {
+            onTarget({ fit: chosen });
+          }
+        }}
+      >
+        <FramingCard
+          fit="pad"
+          title="Pad"
+          detail="Keep full silhouette"
+          request={request}
+        />
+        <FramingCard
+          fit="crop"
+          title="Crop"
+          detail="Center crop to the target"
+          request={request}
+        />
+      </ToggleGroup>
+    </InspectorSection>
+  );
+}
+
+function PitchHint({
+  uncertain,
+  manual,
+}: {
+  uncertain: boolean;
+  manual: boolean;
+}) {
+  if (uncertain) {
+    return (
+      <Hint tone="warning">
+        Estimated from the target size. Enter the pitch to use a manual grid.
+      </Hint>
+    );
+  }
+  if (manual) {
+    return <Hint>Manual grid · drag the overlay on Before to move phase.</Hint>;
+  }
+  return (
+    <Hint>
+      Grid aligns with source edges. Review the result before approval.
+    </Hint>
+  );
+}
+
+function PitchSection({
+  settings,
+  uncertain,
+  onEdit,
+}: {
+  settings: GridSettings;
+  uncertain: boolean;
+  onEdit: (patch: Partial<GridSettings>) => void;
+}) {
+  const { manual } = settings;
+  return (
+    <InspectorSection
+      label="PITCH · SOURCE PX"
+      aside={manual ? "manual" : undefined}
+      asideTone="data"
+    >
+      <div className="editor-well-row">
+        <WellField
+          label="Grid pitch X"
+          prefix={
+            <>
+              <PitchIcon /> X
+            </>
+          }
+          value={settings.pitchX}
+          invalid={uncertain || pitchInvalid(settings.pitchX)}
+          onChange={(pitchX) => {
+            onEdit({ pitchX });
+          }}
+        />
+        <WellField
+          label="Grid pitch Y"
+          prefix={
+            <>
+              <PitchIcon /> Y
+            </>
+          }
+          value={settings.pitchY}
+          invalid={pitchInvalid(settings.pitchY)}
+          onChange={(pitchY) => {
+            onEdit({ pitchY });
+          }}
+        />
+      </div>
+      <PitchHint uncertain={uncertain} manual={manual} />
+      <div className="editor-section-head">
+        <h3>PHASE</h3>
+      </div>
+      <div className="editor-well-row">
+        <WellField
+          label="Grid phase X"
+          prefix="X"
+          value={manual ? settings.phaseX : signed(settings.phaseX)}
+          onChange={(phaseX) => {
+            onEdit({ phaseX: phaseX.replace("+", "") });
+          }}
+        />
+        <WellField
+          label="Grid phase Y"
+          prefix="Y"
+          value={manual ? settings.phaseY : signed(settings.phaseY)}
+          onChange={(phaseY) => {
+            onEdit({ phaseY: phaseY.replace("+", "") });
+          }}
+        />
+      </div>
+    </InspectorSection>
+  );
+}
+
+function PaletteSection({
+  value,
+  inherited,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  inherited: string | undefined;
+  disabled: boolean;
+  onChange: (paletteId: string) => void;
+}) {
+  const { styles, projectId } = useEditorEnv();
+  const id = useId();
+  const palettes = useQuery(
+    styles.listPalettes.queryOptions({
+      input: { projectId },
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  return (
+    <InspectorSection label="PALETTE">
+      <label htmlFor={id} className="sr-only">
+        Grid palette
+      </label>
+      <NativeSelect
+        id={id}
+        className="editor-palette-select"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      >
+        <NativeSelectOption value="">
+          {inherited === undefined
+            ? "No palette constraint"
+            : `Keep ${inherited} lock`}
+        </NativeSelectOption>
+        {(palettes.data ?? []).map((palette) => (
+          <NativeSelectOption key={palette.id} value={palette.id}>
+            {palette.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      {palettes.isError && (
+        <Notice tone="danger" title="Palettes unavailable" role="alert">
+          Could not read saved palettes.
+        </Notice>
+      )}
+    </InspectorSection>
+  );
+}
+
+function ValidationNotice({
+  request,
+  preview,
+  crop,
+  framing,
+}: {
+  request: ApplyPixelGridInput | undefined;
+  preview: GridPreview;
+  crop: boolean;
+  framing: boolean;
+}) {
+  const { data } = preview;
+  if (request === undefined) {
+    return (
+      <Notice tone="danger" title="Settings invalid" role="alert">
+        {gridMessage(
+          undefined,
+          "Enter valid target dimensions, grid pitch and phase."
+        )}
+      </Notice>
+    );
+  }
+  if (preview.isError) {
+    return (
+      <Notice tone="danger" title="Preview unavailable" role="alert">
+        {gridMessage(preview.error, "Could not preview the grid.")}
+      </Notice>
+    );
+  }
+  if (data === undefined) {
+    return <Notice tone="muted" title="Preparing preview" />;
+  }
+  if (crop) {
+    return (
+      <Notice tone="warning" title="Crop boundary shown">
+        Crop cuts visible pixels. Pad keeps the full silhouette.
+      </Notice>
+    );
+  }
+  return (
+    <Notice
+      tone="success"
+      title={`${dims(data.settings.targetSize)} · matches target`}
+    >
+      {data.settings.fit === "pad" && framing
+        ? "Transparent padding keeps the aspect ratio."
+        : "Every target pixel samples one grid cell."}
+    </Notice>
+  );
+}
+
+function applyLabel({
+  pending,
+  framing,
+  manual,
+  fit,
+  pitchX,
+}: {
+  pending: boolean;
+  framing: boolean;
+  manual: boolean;
+  fit: Fit;
+  pitchX: string;
+}) {
+  if (pending) {
+    return "Applying…";
+  }
+  if (framing) {
+    return `Apply ${fit}`;
+  }
+  return manual ? `Apply ${format(numericValue(pitchX))}` : "Apply grid";
+}
+
+function inspectorHeader(
+  framing: boolean,
+  targetValid: boolean,
+  targetSize: Size,
+  detection: { badge: string; tone: Tone }
+): { title: string; badge: string | undefined; tone: Tone } {
+  if (!framing) {
+    return {
+      title: "Pixel grid",
+      badge: detection.badge,
+      tone: detection.tone,
+    };
+  }
+  return {
+    title: "Grid framing",
+    badge: targetValid ? dims(targetSize) : undefined,
+    tone: "muted",
+  };
+}
+
+function GridEditor({
+  inspection,
+  png,
+}: {
+  inspection: PixelGridInspection;
+  png: string;
+}) {
+  const env = useEditorEnv();
+  const result = useGridBase();
+  const addStep = useAddStep();
+  const start = gridStart(inspection, env.gridStart);
+  const grid = useCreateStore(startingGrid(inspection, env.target, start));
+  const target = useCreateStore(initialTarget(env.target, start));
+  const settings = useSelector(grid);
+  const draft = useSelector(target);
+  const request = useGridRequest(inspection, grid, target);
+  const preview = useGridPreview(request);
+  const apply = useMutation(
+    env.editing.applyPixelGrid.mutationOptions({
+      networkMode: "always",
+      onSuccess: (saved) => {
+        addStep({
+          tool: "grid",
+          label: `grid ${dims(saved.candidate)}`,
+          result: saved.candidate,
+        });
+      },
+    })
+  );
+  const input = inspection.preparationInput ?? inspection.source;
+  const { detectedGrid: detected } = inspection;
+  // A new overlay object would reconnect the canvas controller each render.
+  const overlay = useMemo(
+    () => ({ store: grid, detectedGrid: detected }),
+    [grid, detected]
+  );
+  const targetSize = {
+    width: numericValue(draft.width),
+    height: numericValue(draft.height),
+  };
+  const targetValid =
+    Number.isInteger(targetSize.width) && Number.isInteger(targetSize.height);
+  const framing = targetValid && aspectDiffers(input, targetSize);
+  const edit = (patch: Partial<GridSettings>) => {
+    apply.reset();
+    grid.setState((state) => ({ ...state, ...patch, manual: true }));
+  };
+  const setTarget = (patch: Partial<TargetDraft>) => {
+    apply.reset();
+    target.setState((state) => ({ ...state, ...patch }));
+  };
+  const { manual } = settings;
+  const uncertain = detected === null && !manual;
+  const header = inspectorHeader(
+    framing,
+    targetValid,
+    targetSize,
+    gridBadge(manual, detected)
+  );
+  const { data } = preview;
+  const crop = data?.settings.silhouetteCropped === true;
+  const pending = request !== undefined && preview.isFetching;
+  const canApply =
+    request !== undefined && data !== undefined && !pending && !apply.isPending;
+  return (
+    <EditorFrame
+      tool="grid"
+      status={gridStatus({
+        request,
+        uncertain,
+        crop,
+        hasPreview: data !== undefined,
+        pitchX: settings.pitchX,
+        targetSize,
+        targetValid,
+      })}
+      before={gridBeforePane({
+        inspection,
+        sourceId: result.sourceId,
+        input,
+        png,
+        overlay,
+        manual,
+      })}
+      after={gridAfterPane({ preview, request, targetSize, targetValid })}
+      dockHint={
+        pitchInvalid(settings.pitchX)
+          ? undefined
+          : format(numericValue(settings.pitchX))
+      }
+      inspector={
+        <InspectorPanel
+          title={header.title}
+          badge={header.badge}
+          badgeTone={header.tone}
+        >
+          <TargetSection
+            draft={draft}
+            targetValid={targetValid}
+            disabled={apply.isPending}
+            onTarget={setTarget}
+          />
+          {framing && (
+            <FramingSection
+              fit={draft.fit}
+              request={request}
+              onTarget={setTarget}
+            />
+          )}
+          <PitchSection
+            settings={settings}
+            uncertain={uncertain}
+            onEdit={edit}
+          />
+          <PaletteSection
+            value={draft.paletteId}
+            inherited={inspection.inheritedPalette?.name}
+            disabled={apply.isPending}
+            onChange={(paletteId) => {
+              setTarget({ paletteId });
+            }}
+          />
+          <InspectorSection label={framing ? "RESULT" : "VALIDATION"}>
+            <ValidationNotice
+              request={request}
+              preview={preview}
+              crop={crop}
+              framing={framing}
+            />
+            {apply.isError && (
+              <Notice tone="danger" title="Not applied" role="alert">
+                {gridMessage(apply.error, "Could not prepare the grid.")}
+              </Notice>
+            )}
+          </InspectorSection>
+          <InspectorActions>
+            <ActionButton
+              variant="secondary"
+              disabled={apply.isPending}
+              onClick={() => {
+                apply.reset();
+                grid.setState(() =>
+                  startingGrid(inspection, env.target, start)
+                );
+                target.setState(() => initialTarget(env.target, start));
+              }}
+            >
+              Reset
+            </ActionButton>
+            <ActionButton
+              disabled={!canApply}
+              onClick={() => {
+                if (request !== undefined && canApply) {
+                  apply.mutate(request);
+                }
+              }}
+            >
+              {applyLabel({
+                pending: apply.isPending,
+                framing,
+                manual,
+                fit: draft.fit,
+                pitchX: settings.pitchX,
+              })}
+            </ActionButton>
+          </InspectorActions>
+        </InspectorPanel>
+      }
+    />
+  );
+}
+
+function inspectingMessage(
+  inspection: { isError: boolean; error: unknown },
+  png: { isError: boolean }
+) {
+  if (inspection.isError) {
+    return gridMessage(inspection.error, "Could not inspect the Source grid.");
+  }
+  return png.isError
+    ? "Source preview unavailable."
+    : "Inspecting Source grid…";
+}
+
+export function GridTool() {
+  const env = useEditorEnv();
+  const result = useGridBase();
+  const input = { projectId: env.projectId, resultId: result.resultId };
+  const inspection = useQuery(
+    env.editing.inspectPixelGrid.queryOptions({
+      input,
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  const png = useQuery(
+    env.editing.gridInputPreview.queryOptions({
+      input,
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  if (inspection.isSuccess && png.isSuccess) {
+    return <GridEditor inspection={inspection.data} png={png.data} />;
+  }
+  const failed = inspection.isError || png.isError;
+  const message = inspectingMessage(inspection, png);
+  return (
+    <EditorFrame
+      tool="grid"
+      status={{
+        tone: failed ? "danger" : "muted",
+        title: failed ? "Grid unavailable" : "Inspecting grid",
+        detail: failed ? message : "Reading the Source",
+      }}
+      after={{
+        role: "After",
+        caption: [dims(result)],
+        message,
+        alert: failed,
+      }}
+      inspector={
+        <InspectorPanel title="Pixel grid">
+          <InspectorSection rule="none">
+            {failed ? (
+              <>
+                <Notice tone="danger" title="Grid unavailable" role="alert">
+                  {message}
+                </Notice>
+                <InspectorActions>
+                  <ActionButton
+                    variant="secondary"
+                    onClick={() => {
+                      void inspection.refetch();
+                      void png.refetch();
+                    }}
+                  >
+                    Retry grid detection
+                  </ActionButton>
+                </InspectorActions>
+              </>
+            ) : (
+              <Hint>Inspecting Source grid…</Hint>
+            )}
+          </InspectorSection>
+        </InspectorPanel>
+      }
+    />
+  );
+}

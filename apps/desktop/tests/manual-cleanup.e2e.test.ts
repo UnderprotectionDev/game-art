@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, _electron as electron } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel.
@@ -17,6 +18,24 @@ const potion = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAHElEQVR4nGNoYGD4z8nB/h9IMzCAOAeA1H8gDQBbRgfUh2QZIwAAAABJRU5ErkJggg==",
   "base64"
 );
+
+const editor = (page: Page) =>
+  page.getByRole("region", { name: "Image editor" });
+const tool = async (page: Page, name: string) => {
+  await editor(page)
+    .getByRole("toolbar", { name: "Editor tools" })
+    .getByRole("button", { name, exact: true })
+    .click();
+};
+/** The visible tool; tools stay mounted (hidden) after a switch. */
+const active = (page: Page) => page.locator(".editor-tool-mount:not([hidden])");
+const inspector = (page: Page) => active(page).locator(".editor-inspector");
+const back = async (page: Page) => {
+  await editor(page)
+    .getByRole("navigation", { name: "Editor location" })
+    .getByRole("button", { name: "Library" })
+    .click();
+};
 
 test("offline eraser groups a drag into one undo and saves a correction without changing the input", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -82,7 +101,10 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     }, external);
     await importPng.press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    await page.getByRole("button", { name: "Review original" }).press("Enter");
+    await expect(editor(page)).toBeVisible();
+    await editor(page)
+      .getByRole("button", { name: /^Approve C-/u })
+      .click();
     const original = page.getByRole("dialog", { name: "Approve new Asset" });
     await original
       .getByRole("button", { name: "Approve new Asset" })
@@ -106,15 +128,16 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       resolve(assetDir, redDir, "result.generation.json")
     );
     expect(redPng).toEqual(potion);
-    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await back(page);
     await page.getByRole("button", { name: /^All assets/u }).click();
     await page.getByRole("button", { name: "Edit locally" }).click();
-    await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
-    const editor = page.getByRole("region", { name: "Manual cleanup" });
-    await editor
-      .getByRole("button", { name: "Manual cleanup", exact: true })
-      .press("Enter");
-    const canvas = editor.getByRole("img", { name: "Cleanup draft canvas" });
+    await expect(editor(page)).toBeVisible();
+    // The approved Revision opens read-only until local editing starts.
+    await editor(page).getByRole("button", { name: "Edit locally" }).click();
+    await tool(page, "Eraser");
+    const canvas = active(page).getByRole("img", {
+      name: "Eraser draft canvas",
+    });
     await expect(canvas).toBeVisible();
     const pixels = async () =>
       await canvas.evaluate((element: HTMLCanvasElement) => {
@@ -131,12 +154,17 @@ test("offline eraser groups a drag into one undo and saves a correction without 
           ).data,
         ]);
       });
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
     const originalPixels = await pixels();
     expect(originalPixels[0]?.[3]).toBe(255);
     expect(originalPixels[1]?.[3]).toBe(255);
-    await editor.getByRole("button", { name: "Eraser (1 px)" }).press("Enter");
+    await inspector(page).getByRole("button", { name: "1 px" }).click();
+    await expect(
+      inspector(page).getByRole("button", { name: "1 px" })
+    ).toHaveAttribute("aria-pressed", "true");
+    const strokes = (count: string) =>
+      inspector(page).getByText(count, { exact: true });
     const drag = async () => {
-      await canvas.scrollIntoViewIfNeeded();
       const rect = await canvas.boundingBox();
       if (!rect) {
         throw new Error("Cleanup canvas hidden");
@@ -145,31 +173,24 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       await page.mouse.down();
       await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 4);
       await page.mouse.up();
-      await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+      await expect(strokes("1 stroke")).toBeVisible();
       await expect
         .poll(pixels)
         .toEqual([[0, 0, 0, 0], [0, 0, 0, 0], ...originalPixels.slice(2)]);
     };
     await drag();
-    await page.getByRole("tab", { name: "Pixel grid", exact: true }).click();
+    // Another tool hides the draft without discarding it.
+    await tool(page, "Grid");
     await expect(canvas).toBeHidden();
-    await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
-    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
-    const disclosure = editor.getByRole("button", {
-      name: "Manual cleanup",
-      exact: true,
-    });
-    await disclosure.click();
-    await expect(canvas).toBeHidden();
-    await disclosure.click();
-    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await tool(page, "Eraser");
+    await expect(strokes("1 stroke")).toBeVisible();
     await expect
       .poll(pixels)
       .toEqual([[0, 0, 0, 0], [0, 0, 0, 0], ...originalPixels.slice(2)]);
-    const undo = editor.getByRole("button", { name: "Undo stroke" });
+    const undo = active(page).getByRole("button", { name: "Undo stroke" });
     await expect(undo).toBeEnabled();
-    await undo.press("Enter");
-    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
+    await undo.click();
+    await expect(strokes("0 strokes")).toBeVisible();
     await expect.poll(pixels).toEqual(originalPixels);
     await expect(undo).toBeDisabled();
     expect(readdirSync(assetDir)).toEqual(previous);
@@ -183,7 +204,6 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     // Pointer capture sees the entire excursion above the canvas. Do not
     // erase the middle pixel on the top edge merely because the pointer
     // travelled outside it.
-    await canvas.scrollIntoViewIfNeeded();
     const bounds = await canvas.boundingBox();
     if (!bounds) {
       throw new Error("Cleanup canvas hidden");
@@ -198,7 +218,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await page.mouse.move(right, outside);
     await page.mouse.move(right, topPixel);
     await page.mouse.up();
-    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await expect(strokes("1 stroke")).toBeVisible();
     await expect
       .poll(pixels)
       .toEqual([
@@ -208,24 +228,28 @@ test("offline eraser groups a drag into one undo and saves a correction without 
         ...originalPixels.slice(3),
       ]);
     await expect(undo).toBeEnabled();
-    await undo.press("Enter");
-    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
+    await undo.click();
+    await expect(strokes("0 strokes")).toBeVisible();
     await expect.poll(pixels).toEqual(originalPixels);
 
     await drag();
-    const apply = editor.getByRole("button", { name: "Apply cleanup" });
+    const apply = editor(page).getByRole("button", {
+      name: "Save as new Candidate",
+    });
     await expect(apply).toBeEnabled();
-    await apply.press("Enter");
-    await expect(editor.getByText("Cleanup candidate saved.")).toBeVisible();
-    await expect(
-      editor.getByRole("img", { name: "Saved cleanup preview" })
-    ).toBeVisible();
+    await apply.click();
+    await expect(active(page).locator(".editor-lineage")).toContainText(
+      "1 stroke erased · saved"
+    );
     const candidateDir = readdirSync(assetDir).find(
       (dir) => !previous.includes(dir)
     );
     if (candidateDir === undefined) {
       throw new Error("Missing saved cleanup");
     }
+    // The editor continues from the saved Candidate.
+    await expect(editor(page)).toHaveAttribute("data-result-id", candidateDir);
+    await expect(canvas).toBeVisible();
     const candidatePng = readFileSync(
       resolve(assetDir, candidateDir, "result.png")
     );
@@ -259,16 +283,17 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       .setLegacyMode()
       .analyze();
     expect(accessibility.violations).toEqual([]);
-    await editor
-      .getByRole("button", { name: "Review approval" })
-      .press("Enter");
+    await editor(page)
+      .getByRole("button", { name: /^Approve C-/u })
+      .click();
     const approve = page.getByRole("dialog", { name: "Approve new Revision" });
     await approve
       .getByRole("button", { name: "Approve new Revision" })
       .press("Enter");
-    await expect(
-      page.getByText("Previous Revision", { exact: true })
-    ).toBeVisible();
+    await expect(approve.getByText("Approved", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    // The opened Revision is now the previous one.
+    await expect(active(page).getByText(/^Previous Revision/u)).toBeVisible();
     const newRevision = readdirSync(assetDir).find(
       (dir) => dir.startsWith("revision-") && dir !== redDir
     );
@@ -292,7 +317,8 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       potion
     );
     expect(readFileSync(external)).toEqual(potion);
-    await page.getByRole("button", { name: "View active Revision" }).click();
+    await back(page);
+    await page.getByRole("button", { name: /^All assets/u }).click();
     await expect(
       page.getByText("Active Revision", { exact: true })
     ).toBeVisible();
@@ -352,6 +378,8 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
   try {
     const page = await app.firstWindow();
     await page.context().setOffline(true);
+    // The editor stage has no scrolling viewport, so the shapes sit where
+    // the 1:1 stage shows them (the old test scrolled by 180 × 300 instead).
     const png = await page.evaluate(() => {
       const canvas = document.createElement("canvas");
       canvas.width = 1254;
@@ -363,13 +391,13 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       ctx.fillStyle = "#172033";
       ctx.fillRect(0, 0, 1254, 1254);
       ctx.fillStyle = "#00ffff";
-      ctx.fillRect(600, 700, 30, 30);
+      ctx.fillRect(600, 400, 30, 30);
       ctx.fillStyle = "#f80";
-      ctx.fillRect(660, 700, 20, 30);
+      ctx.fillRect(660, 400, 20, 30);
       ctx.fillStyle = "#f0f";
-      ctx.fillRect(545, 640, 20, 20);
+      ctx.fillRect(545, 340, 20, 20);
       ctx.fillStyle = "#1f5";
-      ctx.fillRect(610, 600, 20, 20);
+      ctx.fillRect(610, 300, 20, 20);
       return canvas.toDataURL("image/png").split(",")[1];
     });
     if (png === undefined) {
@@ -396,37 +424,34 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
     }, external);
     await importPng.press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
-    const editor = page.getByRole("region", { name: "Manual cleanup" });
-    await editor
-      .getByRole("button", { name: "Manual cleanup", exact: true })
-      .click();
-    const canvas = editor.getByRole("img", { name: "Cleanup draft canvas" });
+    await expect(editor(page)).toBeVisible();
+    await tool(page, "Eraser");
+    const canvas = active(page).getByRole("img", {
+      name: "Eraser draft canvas",
+    });
     await expect(canvas).toBeVisible();
-    const size = editor.getByRole("spinbutton", { name: "Eraser size (px)" });
-    await expect(size).toHaveValue("39");
-    await size.fill("40");
-    await editor.getByRole("button", { name: "Eraser (40 px)" }).click();
-    await editor.getByRole("button", { name: "1:1", exact: true }).click();
+    // A proportional brush: 1254 / 32 ≈ 39 image pixels.
+    await expect(
+      inspector(page).getByRole("button", { name: "39 px" })
+    ).toHaveAttribute("aria-pressed", "true");
+    await editor(page)
+      .getByRole("button", { name: "1:1", exact: true })
+      .click();
     await expect
       .poll(
         async () =>
           await canvas.evaluate((element: HTMLCanvasElement) => element.width)
       )
       .toBe(1254);
-    const viewport = editor.getByRole("region", {
-      name: /Cleanup draft viewport/u,
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
+    const strokes = (count: string) =>
+      inspector(page).getByText(count, { exact: true });
+    const undo = active(page).getByRole("button", { name: "Undo stroke" });
+    const save = editor(page).getByRole("button", {
+      name: "Save as new Candidate",
     });
-    await viewport.scrollIntoViewIfNeeded();
-    await viewport.evaluate((element) => {
-      element.scrollLeft = 180;
-      element.scrollTop = 300;
-    });
-    const scrollBefore = await viewport.evaluate((element) => [
-      element.scrollLeft,
-      element.scrollTop,
-    ]);
-    expect(scrollBefore[1]).toBeGreaterThan(0);
+    const placement = async () => await canvas.boundingBox();
+    const placed = await placement();
     const pixels = async () =>
       await canvas.evaluate((element: HTMLCanvasElement) => {
         const ctx = element.getContext("2d");
@@ -435,59 +460,12 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         }
         return [
           ...ctx
-            .getImageData(600, 700, 30, 30)
+            .getImageData(600, 400, 30, 30)
             .data.filter((_, index) => index % 4 === 3),
-          ctx.getImageData(665, 715, 1, 1).data[3],
+          ctx.getImageData(665, 415, 1, 1).data[3],
         ];
       });
     await expect.poll(pixels).toEqual(Array.from({ length: 901 }, () => 255));
-    const rect = await canvas.boundingBox();
-    if (rect === null) {
-      throw new Error("Canvas unavailable");
-    }
-    await page.mouse.move(
-      rect.x + (615.5 * rect.width) / 1254,
-      rect.y + (715.5 * rect.height) / 1254
-    );
-    await page.mouse.down();
-    // Visible erasure during the gesture, before any command can be committed.
-    await expect
-      .poll(pixels)
-      .toEqual([...Array.from({ length: 900 }, () => 0), 255]);
-    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
-    await page.mouse.up();
-    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
-    await expect(
-      editor.getByRole("button", { name: "Apply cleanup" })
-    ).toBeEnabled();
-    await expect(canvas).toBeVisible();
-    await expect
-      .poll(pixels)
-      .toEqual([...Array.from({ length: 900 }, () => 0), 255]);
-    await expect
-      .poll(
-        async () =>
-          await viewport.evaluate((element) => [
-            element.scrollLeft,
-            element.scrollTop,
-          ])
-      )
-      .toEqual(scrollBefore);
-    await editor.getByRole("button", { name: "Undo stroke" }).press("Enter");
-    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
-    await expect.poll(pixels).toEqual(Array.from({ length: 901 }, () => 255));
-    await expect
-      .poll(
-        async () =>
-          await viewport.evaluate((element) => [
-            element.scrollLeft,
-            element.scrollTop,
-          ])
-      )
-      .toEqual(scrollBefore);
-    // Burst of three real gestures in different directions. Do not wait for
-    // a Rust preview or decode between pointer ups.
-    await viewport.scrollIntoViewIfNeeded();
     const moveTo = async (x: number, y: number) => {
       const hit = await canvas.evaluate(
         (element: HTMLCanvasElement, point) => {
@@ -508,6 +486,28 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       ).toBeTruthy();
       await page.mouse.move(hit.clientX, hit.clientY);
     };
+    await moveTo(615, 415);
+    await page.mouse.down();
+    // Visible erasure during the gesture, before any command can be committed.
+    await expect
+      .poll(pixels)
+      .toEqual([...Array.from({ length: 900 }, () => 0), 255]);
+    await expect(strokes("0 strokes")).toBeVisible();
+    await page.mouse.up();
+    await expect(strokes("1 stroke")).toBeVisible();
+    await expect(save).toBeEnabled();
+    await expect(canvas).toBeVisible();
+    await expect
+      .poll(pixels)
+      .toEqual([...Array.from({ length: 900 }, () => 0), 255]);
+    // The stage keeps its zoom and placement across the stroke and undo.
+    await expect.poll(placement).toEqual(placed);
+    await undo.click();
+    await expect(strokes("0 strokes")).toBeVisible();
+    await expect.poll(pixels).toEqual(Array.from({ length: 901 }, () => 255));
+    await expect.poll(placement).toEqual(placed);
+    // Burst of three real gestures in different directions. Do not wait for
+    // a Rust preview or decode between pointer ups.
     const rapidDrag = async (from: [number, number], to: [number, number]) => {
       await moveTo(...from);
       await page.mouse.down();
@@ -515,11 +515,10 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       await page.mouse.up();
     };
     // Diagonal down-right, diagonal up-left, and vertical upwards.
-    await rapidDrag([600, 700], [629, 729]);
-    await rapidDrag([564, 659], [545, 640]);
-    await rapidDrag([620, 619], [620, 600]);
-    await expect(editor.getByText("3 strokes", { exact: true })).toBeVisible();
-    const save = editor.getByRole("button", { name: "Apply cleanup" });
+    await rapidDrag([600, 400], [629, 429]);
+    await rapidDrag([564, 359], [545, 340]);
+    await rapidDrag([620, 319], [620, 300]);
+    await expect(strokes("3 strokes")).toBeVisible();
     await expect(save).toBeEnabled();
     const alphas = async () =>
       await canvas.evaluate((element: HTMLCanvasElement) => {
@@ -528,10 +527,10 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
           throw new Error("No drawing surface");
         }
         return [
-          [600, 700, 30, 30],
-          [545, 640, 20, 20],
-          [610, 600, 20, 20],
-          [660, 700, 20, 30],
+          [600, 400, 30, 30],
+          [545, 340, 20, 20],
+          [610, 300, 20, 20],
+          [660, 400, 20, 30],
         ].map(([x, y, w, h]) => {
           if (
             x === undefined ||
@@ -548,84 +547,73 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         });
       });
     await expect.poll(alphas).toEqual([true, true, true, false]);
-    await editor.getByRole("button", { name: "Undo stroke" }).press("Enter");
-    await expect(editor.getByText("2 strokes", { exact: true })).toBeVisible();
+    await undo.click();
+    await expect(strokes("2 strokes")).toBeVisible();
     await expect(save).toBeEnabled();
     await expect.poll(alphas).toEqual([true, true, false, false]);
     // Roll back the two remaining strokes before the viewport-edge test.
-    const undo = editor.getByRole("button", { name: "Undo stroke" });
     await expect(undo).toBeEnabled();
-    await undo.press("Enter");
-    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await undo.click();
+    await expect(strokes("1 stroke")).toBeVisible();
     await expect(undo).toBeEnabled();
-    await undo.press("Enter");
-    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
+    await undo.click();
+    await expect(strokes("0 strokes")).toBeVisible();
     await expect.poll(pixels).toEqual(Array.from({ length: 901 }, () => 255));
 
-    // Drag beyond the left edge of the *visible* viewport, while the full
-    // image extends underneath adjacent UI. The captured path and wide
-    // brush footprint must both leave the hidden image pixels intact.
-    await viewport.scrollIntoViewIfNeeded();
-    await viewport.evaluate((element) => {
-      element.scrollLeft = 180;
-      element.scrollTop = 300;
-    });
+    // Drag beyond the bottom edge of the *visible* stage pane, while the
+    // full image extends underneath the tool dock. The captured path and
+    // wide brush footprint must both leave the hidden image pixels intact.
     const edge = await canvas.evaluate((element: HTMLCanvasElement) => {
-      const parent = element.parentElement;
-      if (parent === null) {
-        throw new Error("No viewport");
+      const pane = element.closest(".editor-pane");
+      if (pane === null) {
+        throw new Error("No stage pane");
       }
-      const box = parent.getBoundingClientRect();
+      const box = pane.getBoundingClientRect();
       const image = element.getBoundingClientRect();
-      const left = box.left + parent.clientLeft;
-      const top = Math.max(0, box.top + parent.clientTop);
-      const bottom = Math.min(
-        window.innerHeight,
-        box.top + parent.clientTop + parent.clientHeight
-      );
-      const y = top + (bottom - top) / 4;
+      const bottom = Math.min(window.innerHeight, box.bottom);
+      const x = image.left + (image.right - image.left) / 2;
       return {
-        left,
-        y,
-        reentryY: y + (bottom - top) / 3,
-        hiddenX: Math.floor(((left - image.left) * 1254) / image.width) - 1,
-        startY: Math.floor(((y - image.top) * 1254) / image.height),
+        bottom,
+        x,
+        reentryX: x + 60,
+        hiddenY: Math.floor(((bottom - image.top) * 1254) / image.height),
+        startX: Math.floor(((x - image.left) * 1254) / image.width),
       };
     });
-    expect(edge.hiddenX).toBeGreaterThan(0);
-    await page.mouse.move(edge.left + 3, edge.y);
+    expect(edge.hiddenY).toBeLessThan(1254);
+    await page.mouse.move(edge.x, edge.bottom - 3);
     await page.mouse.down();
-    await page.mouse.move(edge.left - 30, edge.y);
-    await page.mouse.move(edge.left - 30, edge.reentryY);
-    await page.mouse.move(edge.left + 3, edge.reentryY);
+    await page.mouse.move(edge.x, edge.bottom + 30);
+    await page.mouse.move(edge.reentryX, edge.bottom + 30);
+    await page.mouse.move(edge.reentryX, edge.bottom - 3);
     await page.mouse.up();
-    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await expect(strokes("1 stroke")).toBeVisible();
     await expect(save).toBeEnabled();
     const edgeAlphas = async () =>
       await canvas.evaluate(
-        (element: HTMLCanvasElement, { hiddenX, startY }) => {
+        (element: HTMLCanvasElement, { hiddenY, startX }) => {
           const ctx = element.getContext("2d");
           if (ctx === null) {
             throw new Error("No drawing surface");
           }
-          const hidden = ctx.getImageData(hiddenX, 0, 1, element.height).data;
+          const hidden = ctx.getImageData(0, hiddenY, element.width, 1).data;
           return [
             hidden
               .filter((_, index) => index % 4 === 3)
               .every((alpha) => alpha === 255),
-            ctx.getImageData(hiddenX + 1, startY, 1, 1).data[3],
+            ctx.getImageData(startX, hiddenY - 1, 1, 1).data[3],
           ];
         },
         edge
       );
     await expect.poll(edgeAlphas).toEqual([true, 0]);
     await expect(undo).toBeEnabled();
-    await undo.press("Enter");
-    await expect(editor.getByText("0 strokes", { exact: true })).toBeVisible();
+    await undo.click();
+    await expect(strokes("0 strokes")).toBeVisible();
     await expect.poll(edgeAlphas).toEqual([true, 255]);
 
     // Simulate a browser decode failure of the next (off-DOM) Image, not
-    // a Rust failure. The old displayed PNG must survive, with Apply locked.
+    // a Rust failure. Saving stays locked until a verified frame is shown.
     await page.evaluate(() => {
       const { prototype } = HTMLImageElement;
       const descriptor = Object.getOwnPropertyDescriptor(prototype, "src");
@@ -651,17 +639,21 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         },
       });
     });
-    await viewport.scrollIntoViewIfNeeded();
-    await moveTo(615, 715);
+    await moveTo(615, 415);
     await page.mouse.down();
     await page.mouse.up();
-    await expect(editor.getByRole("alert")).toHaveText(
-      "New image preview unavailable. The last verified preview is shown."
+    await expect(strokes("1 stroke")).toBeVisible();
+    await expect(active(page).getByRole("alert")).toHaveText(
+      "Image preview unavailable or dimensions do not match the saved image."
     );
     await expect(canvas).toBeVisible();
     await expect(save).toBeDisabled();
+    // The editor has no decode retry; undo and redo reload the verified frame.
+    await undo.click();
+    await expect(strokes("0 strokes")).toBeVisible();
     await expect.poll(pixels).toEqual(Array.from({ length: 901 }, () => 255));
-    await editor.getByRole("button", { name: "Retry image preview" }).click();
+    await active(page).getByRole("button", { name: "Redo stroke" }).click();
+    await expect(strokes("1 stroke")).toBeVisible();
     await expect(save).toBeEnabled();
     await expect
       .poll(pixels)

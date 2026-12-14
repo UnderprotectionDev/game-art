@@ -159,16 +159,28 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     );
     unlinkSync(resolve(folder, "assets"));
     await page.getByRole("button", { name: "Retry import" }).press("Enter");
-    await expect(page.getByRole("region", { name: "Editor" })).toBeVisible();
-    // Cleanup cannot bypass the selected target-size preparation.
-    await expect(page.getByRole("tab", { name: "Cleanup" })).toHaveCount(0);
-    const grid = page.getByRole("region", { name: "Pixel grid" });
+    const editor = page.getByRole("region", { name: "Image editor" });
+    const inspector = page.locator(
+      ".editor-tool-mount:not([hidden]) .editor-inspector"
+    );
+    const dock = editor.getByRole("toolbar", { name: "Editor tools" });
+    await expect(editor).toBeVisible();
+    // Cleanup cannot bypass the selected target-size preparation: the editor
+    // opens on the grid tool with that target and approval stays blocked.
     await expect(
-      grid.getByRole("spinbutton", { name: "Target width" })
-    ).toHaveValue("32");
+      dock.getByRole("button", { name: "Grid", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(inspector.getByLabel("Target width")).toHaveValue("32");
+    await expect(inspector.getByLabel("Target height")).toHaveValue("16");
     await expect(
-      grid.getByRole("spinbutton", { name: "Target height" })
-    ).toHaveValue("16");
+      editor.getByRole("button", { name: /^Approve C-/u })
+    ).toBeDisabled();
+    // The Library inspector keeps the pending Candidate's Source details.
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    await expect(editor).toHaveCount(0);
     await expect(page.getByText("Pending approval")).toBeVisible();
     const sourceDetails = page.getByText("Source details", { exact: true });
     await sourceDetails.click();
@@ -332,26 +344,30 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     await importButton.press("Enter");
     await page.getByRole("button", { name: "HD", exact: true }).click();
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    await expect(page.getByRole("region", { name: "Editor" })).toBeVisible();
+    await expect(editor).toBeVisible();
     await expect(
-      page.getByRole("img", { name: "Imported source preview" })
-    ).toHaveCount(1);
+      dock.getByRole("button", { name: "Inspect", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(
-      page.getByRole("tab", { name: "Background & alpha" })
-    ).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("tab", { name: "Pixel grid" })).toHaveCount(0);
-    await expect(
-      page.getByRole("tab", { name: "Palette & color" })
-    ).toHaveCount(0);
-    await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
-    await page
-      .getByRole("button", { name: "Manual cleanup", exact: true })
-      .click();
-    await expect(
-      page.getByRole("img", { name: "Cleanup draft canvas" })
+      dock.getByRole("button", { name: "HD size", exact: true })
     ).toBeVisible();
-    await expect(page.getByText("32 × 32 px", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await expect(
+      dock.getByRole("button", { name: "Grid", exact: true })
+    ).toHaveCount(0);
+    await expect(
+      dock.getByRole("button", { name: "Palette", exact: true })
+    ).toHaveCount(0);
+    await dock.getByRole("button", { name: "Eraser", exact: true }).click();
+    await expect(
+      editor.getByRole("img", { name: "Eraser draft canvas" })
+    ).toBeVisible();
+    await expect(
+      editor.locator(".editor-tool-mount:not([hidden])").getByLabel("Lineage")
+    ).toContainText("32×32");
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
     await expect(page.locator(".library-tile")).toHaveCount(2);
   } finally {
     await desktopApp.close();

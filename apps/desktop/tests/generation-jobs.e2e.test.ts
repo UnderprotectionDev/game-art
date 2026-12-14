@@ -694,24 +694,48 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     });
     await expect(editorTrigger).toBeEnabled();
     await editorTrigger.press("Enter");
-    const editorDialog = page.getByRole("dialog", { name: /^Edit S3 · C-/u });
-    const editor = editorDialog.getByRole("region", { name: "Pixel grid" });
-    await expect(editor.getByLabel("Grid pitch X")).toHaveValue("19");
-    await expect(editor.getByLabel("Grid pitch Y")).toHaveValue("20");
-    await expect(editor.getByLabel("Grid phase X")).toHaveValue("0.5");
-    await expect(editor.getByLabel("Grid phase Y")).toHaveValue("9.5");
-    await expect(editor.getByLabel("Target width")).toHaveValue("32");
-    await expect(editor.getByLabel("Target height")).toHaveValue("32");
+    // The editor opens in place of the review, on the reviewed Candidate,
+    // and starts on Grid with the reviewed settings because the 32 × 32
+    // target is not applied yet.
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await expect(editor).toBeVisible();
+    await expect(
+      editor.getByRole("heading", { name: /^Edit C-/u })
+    ).toBeVisible();
+    await expect(
+      editor
+        .getByRole("toolbar", { name: "Editor tools" })
+        .getByRole("button", { name: "Grid", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    const editorInspector = page.locator(
+      ".editor-tool-mount:not([hidden]) .editor-inspector"
+    );
+    await expect(
+      editorInspector
+        .getByRole("group", { name: "Target size" })
+        .getByRole("button", { name: "32", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    // The Grid tool starts from the reviewed manual grid, not detection.
+    await expect(editorInspector.getByLabel("Grid pitch X")).toHaveValue(
+      "19.0"
+    );
+    await expect(editorInspector.getByLabel("Grid pitch Y")).toHaveValue(
+      "20.0"
+    );
+    await expect(editorInspector.getByLabel("Grid phase X")).toHaveValue("0.5");
+    await expect(editorInspector.getByLabel("Grid phase Y")).toHaveValue("9.5");
     const editorImage = editor.getByRole("img", {
-      name: "Editor starting prepared preview",
+      name: "Grid correction preview",
     });
     await expect(editorImage).toBeVisible();
+    await editor.getByRole("button", { name: "1:1" }).click();
+    await expect(editorImage).toHaveAttribute("width", "32");
     await expect
       .poll(
         async () =>
           await editorImage.evaluate((canvas) => {
             if (!(canvas instanceof HTMLCanvasElement)) {
-              throw new TypeError("Missing editor starting preview");
+              throw new TypeError("Missing editor grid preview");
             }
             return [
               ...(canvas.getContext("2d")?.getImageData(0, 0, 32, 32).data ??
@@ -720,8 +744,16 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
           })
       )
       .toEqual(afterAdjustment);
-    await page.keyboard.press("Escape");
-    await expect(editorDialog).toHaveCount(0);
+    // Leaving the editor returns to the unchanged manual review.
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Jobs", exact: true })
+      .click();
+    await expect(editor).toHaveCount(0);
+    await expect(pitchX).toHaveValue("19");
+    await expect(
+      grid.getByRole("button", { name: "Crop", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("region", { name: "Candidate review" }).screenshot({
       path: test.info().outputPath("manual-grid-comparison.png"),
     });
@@ -1502,7 +1534,10 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await chooseInput(fixture);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    await page.getByRole("button", { name: "Review original" }).press("Enter");
+    // The imported Source opens in the editor; approving its unedited input
+    // replaces the old "Review original" action.
+    const importEditor = page.getByRole("region", { name: "Image editor" });
+    await importEditor.getByRole("button", { name: /^Approve C-/u }).click();
     const firstApproval = page.getByRole("dialog", {
       name: "Approve new Asset",
     });

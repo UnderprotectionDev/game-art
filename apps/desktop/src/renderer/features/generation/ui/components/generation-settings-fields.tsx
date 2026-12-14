@@ -1,3 +1,4 @@
+import { hdTargetSizeSchema } from "@gameartcraft/contracts";
 import type { GenerationSettings } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Input } from "@gameartcraft/ui/components/input";
@@ -7,6 +8,8 @@ import {
 } from "@gameartcraft/ui/components/toggle-group";
 import type { ReactNode } from "react";
 
+import { hdTargetPresets } from "../../../image-viewer/ui/hd-delivery-summary";
+
 export const pixelArtTargetSize = { width: 32, height: 32 } as const;
 const pixelSizes = [16, 32, 64, 128].map((size) => ({
   label: String(size),
@@ -14,8 +17,8 @@ const pixelSizes = [16, 32, 64, 128].map((size) => ({
 }));
 const hdSizes = [
   { label: "Source", size: null },
-  { label: "2K", size: { width: 2048, height: 2048 } },
-  { label: "4K", size: { width: 3840, height: 2160 } },
+  { label: "2K", size: hdTargetPresets["2k"] },
+  { label: "4K", size: hdTargetPresets["4k"] },
 ];
 
 export function ComposerSegments({
@@ -152,7 +155,7 @@ export function GenerationSettingsFields({
             if (value === "custom") {
               onChange({
                 ...settings,
-                targetSize: targetSize ?? { width: 2048, height: 2048 },
+                targetSize: targetSize ?? hdTargetPresets["2k"],
               });
               return;
             }
@@ -172,7 +175,7 @@ export function GenerationSettingsFields({
                   aria-label={`Target ${dimension}`}
                   type="number"
                   min={1}
-                  max={4_294_967_295}
+                  max={isPixelArt ? 4_294_967_295 : 16_384}
                   step={1}
                   disabled={disabled}
                   value={
@@ -201,7 +204,9 @@ export function GenerationSettingsFields({
       )}
       {!isPixelArt && targetSize !== null && (
         <p className="composer-hd-target-note">
-          Target framing only. HD resize is unavailable.
+          {hdTargetSizeSchema.safeParse(targetSize).success
+            ? "Prepare this delivery size from the saved Candidate in Jobs."
+            : "Enter a Target Size within the local PNG limit."}
         </p>
       )}
       <ComposerRow label="Background">

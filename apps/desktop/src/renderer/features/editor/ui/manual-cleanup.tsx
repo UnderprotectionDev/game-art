@@ -40,6 +40,7 @@ interface Props {
   editing: Editing;
   projectId: string;
   candidate: Candidate;
+  smooth?: boolean;
   renderApproval?: (candidate: Candidate, png: string) => ReactNode;
 }
 
@@ -64,6 +65,7 @@ function SavedCleanup({
   editing,
   projectId,
   candidate,
+  smooth,
   renderApproval,
   renderContinuation,
 }: Props & Continuation) {
@@ -91,6 +93,7 @@ function SavedCleanup({
               height={candidate.height}
               src={preview.data.png}
               label="Saved cleanup result"
+              smooth={smooth}
               canvasLabel="Saved cleanup preview"
               identity={candidate.resultId}
             />
@@ -243,6 +246,7 @@ function DraftControls({
   savedSha256,
   resultId,
   attach,
+  smooth,
   onUndo,
   onApply,
 }: {
@@ -254,6 +258,7 @@ function DraftControls({
   savedSha256: string | undefined;
   resultId: string;
   attach: AttachCanvasInteraction;
+  smooth?: boolean;
   onUndo: () => void;
   onApply: () => void;
 }) {
@@ -289,6 +294,7 @@ function DraftControls({
         src={current.png}
         label="Cleanup draft"
         canvasLabel="Cleanup draft canvas"
+        smooth={smooth}
         identity={resultId}
         attachInteraction={attach}
         interactive={eraser && !locked && !failed && size.success}
@@ -441,6 +447,7 @@ function CleanupEditor({
   editing,
   projectId,
   candidate,
+  smooth,
   renderApproval,
   renderContinuation,
 }: Props & Continuation) {
@@ -593,6 +600,7 @@ function CleanupEditor({
           savedSha256={apply.data?.sha256}
           resultId={candidate.resultId}
           attach={attach}
+          smooth={smooth}
           onUndo={() => {
             resetErase();
             resetApply();
@@ -623,6 +631,7 @@ function CleanupEditor({
             editing={editing}
             projectId={projectId}
             candidate={saved}
+            smooth={smooth}
             renderApproval={renderApproval}
             renderContinuation={renderContinuation}
           />

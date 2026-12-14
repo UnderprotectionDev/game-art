@@ -1,6 +1,7 @@
 use super::{CandidateOrigin, GalleryError, GalleryPreviewInput, Library, OpenGallery};
 use crate::{
     assets::ResultMetadata,
+    editing::HdResizeRecipe,
     generation::{RevisionReference, TargetSize},
     jobs::Preparation,
     projects::Projects,
@@ -21,6 +22,18 @@ pub struct LibraryRecord {
     pub generation: Option<RecordGeneration>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_source: Option<RevisionReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hd_delivery: Option<RecordHdDelivery>,
+}
+
+/// Present only while the selected result follows HD delivery rules.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordHdDelivery {
+    pub source_size: TargetSize,
+    pub target_size: TargetSize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resize: Option<HdResizeRecipe>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]

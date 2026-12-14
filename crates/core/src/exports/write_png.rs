@@ -1,6 +1,6 @@
 use super::ExportDimensions;
 use crate::{
-    editing::{inspect_background, verify_membership},
+    editing::{HdResizeRecipe, inspect_background, verify_membership},
     generation::RevisionReference,
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -59,6 +59,8 @@ pub struct ExportValidation {
     pub alpha: ExportAlpha,
     pub block_factor: Option<u32>,
     pub palette_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hd_resize: Option<HdResizeRecipe>,
 }
 
 /// The verified write result for one action. The path may be changed later.
@@ -402,6 +404,13 @@ fn validate_png(
             _ => return Err(PngExportError::ValidationFailed),
         }
     }
+    if content.hd_resize.is_some_and(|resize| {
+        (resize.target_size.width, resize.target_size.height) != (actual.width, actual.height)
+            || (resize.source_size.width, resize.source_size.height)
+                != (content.source_size.width, content.source_size.height)
+    }) {
+        return Err(PngExportError::ValidationFailed);
+    }
     let alpha = inspect_background(&image);
     Ok((
         actual,
@@ -412,6 +421,7 @@ fn validate_png(
             },
             block_factor: content.scale.as_ref().map(|(factor, _)| *factor),
             palette_id: content.palette.as_ref().map(|palette| palette.id),
+            hd_resize: content.hd_resize,
         },
     ))
 }

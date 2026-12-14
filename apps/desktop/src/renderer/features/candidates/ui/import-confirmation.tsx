@@ -150,7 +150,7 @@ function settingsNote(
     return "Choose the source size or a 1–128 px grid target.";
   }
   return settings.artType === "hd"
-    ? "HD uses the original size. Grid and Palette Lock are off."
+    ? "Review Source Size and prepare the HD delivery in the Editor."
     : "Review the Candidate in the Editor.";
 }
 

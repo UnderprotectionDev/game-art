@@ -220,8 +220,12 @@ fn confirms_only_the_exact_previewed_png_without_publishing_from_inspection() {
     image::RgbaImage::from_pixel(4, 3, image::Rgba([22, 33, 44, 255]))
         .save(&external)
         .unwrap();
+    let confirmed = assets::ConfirmImportInput {
+        project_id: input.project_id,
+        art_type: None,
+    };
     assert_eq!(
-        assets::import_confirmed_png(&projects, input, &external, &inspection.metadata.sha256),
+        assets::import_confirmed_png(&projects, confirmed, &external, &inspection.metadata.sha256),
         Err(ImportError::FileChanged)
     );
     assert!(assets::list_imports(&projects, input).unwrap().is_empty());
@@ -229,7 +233,7 @@ fn confirms_only_the_exact_previewed_png_without_publishing_from_inspection() {
     let inspection = assets::inspect_import_png(&projects, input, &external).unwrap();
     let bytes = fs::read(&external).unwrap();
     let candidate =
-        assets::import_confirmed_png(&projects, input, &external, &inspection.metadata.sha256)
+        assets::import_confirmed_png(&projects, confirmed, &external, &inspection.metadata.sha256)
             .unwrap();
     assert_eq!((candidate.width, candidate.height), (4, 3));
     assert_eq!(candidate.sha256, inspection.metadata.sha256);

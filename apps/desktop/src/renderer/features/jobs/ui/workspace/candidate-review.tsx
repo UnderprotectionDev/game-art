@@ -1077,6 +1077,10 @@ function HdReviewContent({
   const image = useCandidateImage(ctx.jobs, ctx.projectId, job.id, candidate);
   const target = job.request.settings?.targetSize ?? null;
   const ratio = aspectRatio(candidate.width, candidate.height);
+  // A different Target Size is prepared in the Editor before approval.
+  const needsResize =
+    target !== null &&
+    (target.width !== candidate.width || target.height !== candidate.height);
   return (
     <>
       <ReviewFocus
@@ -1103,7 +1107,7 @@ function HdReviewContent({
             )}
           </figure>
           <footer>
-            <span>Source unchanged · Target resize unavailable</span>
+            <span>Source unchanged</span>
             <span>Fit view</span>
           </footer>
         </div>
@@ -1119,7 +1123,7 @@ function HdReviewContent({
               slot={slot}
               candidate={candidate}
               label={`Approve ${shortCandidateId(candidate)}`}
-              png={image.data}
+              png={needsResize ? undefined : image.data}
             />
             <OpenInEditor
               ctx={ctx}
@@ -1129,7 +1133,11 @@ function HdReviewContent({
             />
           </>
         }
-        footnote="Approving saves the checked Source as it is."
+        footnote={
+          needsResize
+            ? "The Source stays unchanged."
+            : "Approving saves the checked Source as it is."
+        }
       >
         <section className="jobs-inspector-section" aria-label="Selected slot">
           <SlotFacts ctx={ctx} slot={slot} />
@@ -1143,8 +1151,9 @@ function HdReviewContent({
             </b>
           </p>
           <p className="jobs-inspector-text">
-            HD resize to the Target Size is not available yet. The Source is
-            approved at {candidate.width} × {candidate.height}.
+            {needsResize
+              ? "Open in Editor and prepare the HD delivery to approve it at this size."
+              : `The Source is approved at ${candidate.width} × ${candidate.height}.`}
           </p>
         </section>
       </InspectorShell>

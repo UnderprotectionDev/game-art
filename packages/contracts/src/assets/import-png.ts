@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { artTypeSchema } from "../jobs/art-type";
 import { resultMetadataSchema } from "./candidate";
 
 export const projectAssetsInputSchema = z.strictObject({ projectId: z.uuid() });
@@ -76,6 +77,7 @@ export const importMetadataResultSchema = z.union([
 ]);
 export const confirmImportInputSchema = projectAssetsInputSchema.extend({
   selectionId: z.uuid(),
+  artType: artTypeSchema.optional(),
 });
 export type ConfirmImportInput = z.infer<typeof confirmImportInputSchema>;
 export type ImportInspection = z.infer<typeof importInspectionSchema>;

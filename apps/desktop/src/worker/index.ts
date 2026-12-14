@@ -227,7 +227,11 @@ const handler = new RPCHandler(
           : await importSelection.publish(
               input,
               async (file, hash) =>
-                await core.importPng({ projectId: input.projectId }, file, hash)
+                await core.importPng(
+                  { projectId: input.projectId, artType: input.artType },
+                  file,
+                  hash
+                )
             ),
       listImports: async (input) => await core.listImports(input),
       importedSourcePreview: async (input) =>
@@ -301,6 +305,11 @@ const handler = new RPCHandler(
           : await core.applyPixelGrid(input),
       listPixelGridResults: async (input) =>
         await core.listPixelGridResults(input),
+      applyHdResize: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyHdResize(input),
+      hdResizePreview: async (input) => await core.hdResizePreview(input),
       applyIntegerScale: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

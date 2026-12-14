@@ -26,6 +26,7 @@ import {
   gridPreviewMetadataResultSchema,
   gridPreviewResultSchema,
   pixelGridResultSchema,
+  hdResizeResultSchema,
   integerScaleResultSchema,
   integerScaleListResultSchema,
   pixelGridListResultSchema,
@@ -68,12 +69,14 @@ import type {
   PaletteRemapInput,
   ApplyPaletteRemapInput,
   ApplyPixelGridInput,
+  ApplyHdResizeInput,
   ApplyIntegerScaleInput,
   SavePaletteInput,
   SaveStyleProfileInput,
   GetStyleProfileInput,
   ListPalettesInput,
   ProjectAssetsInput,
+  ConfirmImportInput,
   GalleryListInput,
   GalleryPreviewInput,
   LibraryRecordInput,
@@ -220,6 +223,8 @@ export const loadCore = (directory: string, appData: string) => {
       "previewPixelGrid",
       "listPixelGridResults",
       "pixelGridPreview",
+      "applyHdResize",
+      "hdResizePreview",
       "applyIntegerScale",
       "listIntegerScaleResults",
       "integerScalePreview",
@@ -302,6 +307,8 @@ export const loadCore = (directory: string, appData: string) => {
     previewPixelGrid,
     listPixelGridResults,
     pixelGridPreview,
+    applyHdResize,
+    hdResizePreview,
     applyIntegerScale,
     listIntegerScaleResults,
     integerScalePreview,
@@ -490,6 +497,14 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await listPixelGridResults(JSON.stringify(input)))
       );
     },
+    async applyHdResize(input: ApplyHdResizeInput) {
+      return hdResizeResultSchema.parse(
+        decode(await applyHdResize(JSON.stringify(input)))
+      );
+    },
+    async hdResizePreview(input: ImportedSourceInput) {
+      return pngDataUrl(await hdResizePreview(JSON.stringify(input)));
+    },
     async applyIntegerScale(input: ApplyIntegerScaleInput) {
       return integerScaleResultSchema.parse(
         decode(await applyIntegerScale(JSON.stringify(input)))
@@ -644,7 +659,7 @@ export const loadCore = (directory: string, appData: string) => {
       );
     },
     async importPng(
-      input: ProjectAssetsInput,
+      input: Omit<ConfirmImportInput, "selectionId">,
       file: string,
       expectedHash: string
     ) {

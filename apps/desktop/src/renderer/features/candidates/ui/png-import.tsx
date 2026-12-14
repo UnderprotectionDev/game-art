@@ -160,6 +160,7 @@ export function PngImport({
             importPng.mutate({
               projectId,
               selectionId: draft.inspection.selectionId,
+              ...(next.artType === "hd" && { artType: next.artType }),
             });
           }
         }}

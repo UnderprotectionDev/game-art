@@ -532,7 +532,7 @@ pub fn inspect_project_folder(folder: String) -> AsyncTask<InspectProjectFolder>
 }
 
 pub struct ImportPng {
-    input: ProjectAssetsInput,
+    input: assets::ConfirmImportInput,
     path: PathBuf,
     expected_hash: String,
 }
@@ -1061,6 +1061,51 @@ pub fn pixel_grid_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> 
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid grid result preview input"))?;
     Ok(AsyncTask::new(PixelGridPreview(input, false)))
+}
+
+use gameartcraft_core::editing::{ApplyHdResizeInput, HdResizeError, HdResizeResult};
+
+pub struct ApplyHdResize(ApplyHdResizeInput);
+impl Task for ApplyHdResize {
+    type Output = std::result::Result<HdResizeResult, HdResizeError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_hd_resize(projects, self.0))?
+                .and_then(editing::HdResizeOperation::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("HD resize encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_hd_resize(input: String) -> Result<AsyncTask<ApplyHdResize>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid HD resize input"))?;
+    Ok(AsyncTask::new(ApplyHdResize(input)))
+}
+
+pub struct NativeHdResizePreview(ImportedSourceInput);
+impl Task for NativeHdResizePreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_hd_resize_preview(projects, self.0))?
+                .and_then(editing::HdResizePreview::run)
+                .ok(),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn hd_resize_preview(input: String) -> Result<AsyncTask<NativeHdResizePreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid HD resize preview input"))?;
+    Ok(AsyncTask::new(NativeHdResizePreview(input)))
 }
 
 use gameartcraft_core::editing::{ApplyIntegerScaleInput, IntegerScaleError, IntegerScaleResult};

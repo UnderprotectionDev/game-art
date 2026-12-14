@@ -14,15 +14,173 @@ import {
   EditorToolPanel,
   EditorToolTabs,
 } from "../../editor/ui/editor-tool-tabs";
+import { HdCandidateTools } from "../../editor/ui/hd-candidate-tools";
 import {
   ApprovalWithCleanup,
   ManualCleanup,
 } from "../../editor/ui/manual-cleanup";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
+import { hdDeliveryOf } from "../../image-viewer/ui/hd-delivery-summary";
+import type { HdDelivery } from "../../image-viewer/ui/hd-delivery-summary";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
 
 type Entry = Project["generationRecords"][number];
+
+function RevisionEditingTools({
+  orpc,
+  project,
+  entry,
+  parentPng,
+  approvedCandidateIds,
+  renderVariantApproval,
+  hdDelivery,
+  recordStatus,
+}: {
+  orpc: CoreQueryUtils;
+  project: Project;
+  entry: Entry & Required<Pick<Entry, "approvedRevision" | "revisionResult">>;
+  parentPng: string;
+  approvedCandidateIds: ReadonlySet<string>;
+  renderVariantApproval: (candidate: Candidate, png: string) => ReactNode;
+  hdDelivery?: HdDelivery;
+  recordStatus: "pending" | "error" | "success";
+}) {
+  if (recordStatus === "error") {
+    return <p role="alert">Could not verify Revision lineage for editing.</p>;
+  }
+  if (recordStatus === "pending") {
+    return <output>Checking Revision lineage…</output>;
+  }
+  const revision = entry.revisionResult;
+  const identity = entry.approvedRevision;
+  const approveCorrection = (candidate: Candidate, png: string) => (
+    <CandidateApproval
+      assets={orpc.assets}
+      projects={orpc.projects}
+      catalog={orpc.library}
+      projectId={project.id}
+      candidate={candidate}
+      png={png}
+      correctionParent={{ identity, png: parentPng }}
+      approvedRevision={findApprovedRevision(project, candidate.resultId)}
+    />
+  );
+  const editableCorrection = (candidate: Candidate, png: string) => (
+    <ApprovalWithCleanup
+      editing={orpc.editing}
+      projectId={project.id}
+      candidate={candidate}
+      png={png}
+      renderApproval={(saved, resultPng) => approveCorrection(saved, resultPng)}
+    />
+  );
+
+  const colorVariant = (
+    <ColorVariant
+      editing={orpc.editing}
+      projectId={project.id}
+      candidate={revision}
+      approvedCandidateIds={approvedCandidateIds}
+      renderApproval={renderVariantApproval}
+    />
+  );
+  const pixelGrid = (
+    <PixelGridEditor
+      editing={orpc.editing}
+      styles={orpc.styles}
+      projectId={project.id}
+      input={revision}
+      startingRevisionPng={parentPng}
+      initialTarget={{
+        width: revision.width,
+        height: revision.height,
+      }}
+      initiallyOpen
+      approvedCandidateIds={approvedCandidateIds}
+      renderApproval={(correction, png) => editableCorrection(correction, png)}
+    />
+  );
+
+  if (hdDelivery) {
+    return (
+      <HdCandidateTools
+        editing={orpc.editing}
+        records={orpc.library}
+        projectId={project.id}
+        candidate={revision}
+        target={hdDelivery.targetSize}
+        renderApproval={approveCorrection}
+        revision
+        optionalTools={[
+          { value: "grid", label: "Pixel grid", panel: pixelGrid },
+          {
+            value: "color-variant",
+            label: "Color variant",
+            panel: colorVariant,
+          },
+        ]}
+      />
+    );
+  }
+  return (
+    <EditorToolTabs defaultValue="grid">
+      <h2 className="text-subhead font-semibold">Revision editor</h2>
+      <TabsList
+        aria-label="Revision editor tools"
+        className="max-w-full flex-wrap"
+      >
+        <TabsTrigger value="background">Background & alpha</TabsTrigger>
+        <TabsTrigger value="grid">Pixel grid</TabsTrigger>
+        <TabsTrigger value="color-variant">Color variant</TabsTrigger>
+        <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
+      </TabsList>
+      <EditorToolPanel value="background">
+        <BackgroundRemoval
+          editing={orpc.editing}
+          projectId={project.id}
+          candidate={revision}
+          revision
+          focused
+          renderResult={(correction, png, result) => (
+            <>
+              {result.requiresGridPreparation !== true &&
+                editableCorrection(correction, png)}
+              {result.settings.profile === "singleObject" && (
+                <PixelGridEditor
+                  editing={orpc.editing}
+                  styles={orpc.styles}
+                  projectId={project.id}
+                  input={correction}
+                  initialTarget={
+                    targetSizeSchema.safeParse({
+                      width: revision.width,
+                      height: revision.height,
+                    }).data
+                  }
+                  approvedCandidateIds={approvedCandidateIds}
+                  renderApproval={(saved, resultPng) =>
+                    editableCorrection(saved, resultPng)
+                  }
+                />
+              )}
+            </>
+          )}
+        />
+      </EditorToolPanel>
+      <EditorToolPanel value="color-variant">{colorVariant}</EditorToolPanel>
+      <EditorToolPanel value="cleanup">
+        <ManualCleanup
+          editing={orpc.editing}
+          projectId={project.id}
+          candidate={revision}
+          renderApproval={approveCorrection}
+        />
+      </EditorToolPanel>
+      <EditorToolPanel value="grid">{pixelGrid}</EditorToolPanel>
+    </EditorToolTabs>
+  );
+}
 
 export function RevisionCorrection({
   orpc,
@@ -33,7 +191,7 @@ export function RevisionCorrection({
   onEdit,
   onViewActive,
   onAiEdit,
-  exportAction,
+  renderExport,
 }: {
   orpc: CoreQueryUtils;
   project: Project;
@@ -43,7 +201,7 @@ export function RevisionCorrection({
   onEdit?: () => void;
   onViewActive?: () => void;
   onAiEdit?: () => void;
-  exportAction?: ReactNode;
+  renderExport?: (hdDelivery?: HdDelivery) => ReactNode;
 }) {
   const identity = entry.approvedRevision;
   const revision = entry.revisionResult;
@@ -61,37 +219,16 @@ export function RevisionCorrection({
           networkMode: "always",
         })
   );
-  const approveCorrection = (
-    candidate: Candidate,
-    png: string,
-    parentPng: string
-  ) => (
-    <CandidateApproval
-      assets={orpc.assets}
-      projects={orpc.projects}
-      catalog={orpc.library}
-      projectId={project.id}
-      candidate={candidate}
-      png={png}
-      correctionParent={{ identity, png: parentPng }}
-      approvedRevision={findApprovedRevision(project, candidate.resultId)}
-    />
+  const record = useQuery(
+    orpc.library.record.queryOptions({
+      input: { projectId: project.id, resultId: revision.resultId },
+      enabled: editing || renderExport !== undefined,
+      networkMode: "always",
+      retry: false,
+    })
   );
-  const editableCorrection = (
-    candidate: Candidate,
-    png: string,
-    parentPng: string
-  ) => (
-    <ApprovalWithCleanup
-      editing={orpc.editing}
-      projectId={project.id}
-      candidate={candidate}
-      png={png}
-      renderApproval={(saved, resultPng) =>
-        approveCorrection(saved, resultPng, parentPng)
-      }
-    />
-  );
+  const hdDelivery = hdDeliveryOf(record.data);
+  const viewingActive = entry.activeRevision === true && !editing;
   const approveVariant = (saved: Candidate, png: string) => (
     <CandidateApproval
       assets={orpc.assets}
@@ -129,19 +266,22 @@ export function RevisionCorrection({
           <PreviewWell
             src={preview.data}
             alt="Approved Revision preview"
-            pixelated={revision.width <= 128 && revision.height <= 128}
+            pixelated={
+              hdDelivery === undefined &&
+              Math.max(revision.width, revision.height) <= 128
+            }
             showTransparency
           />
           <p>
             {revision.width} × {revision.height} px
           </p>
-          {exportAction}
-          {onAiEdit && entry.activeRevision === true && !editing && (
+          {renderExport?.(hdDelivery)}
+          {onAiEdit && viewingActive && (
             <Button className="w-full" variant="secondary" onClick={onAiEdit}>
               AI Edit
             </Button>
           )}
-          {entry.activeRevision === true && !editing && (
+          {viewingActive && (
             <Button className="w-full" variant="secondary" onClick={onEdit}>
               Edit locally
             </Button>
@@ -162,88 +302,16 @@ export function RevisionCorrection({
             </>
           )}
           {entry.activeRevision === true && editing && (
-            <EditorToolTabs defaultValue="grid">
-              <h2 className="text-subhead font-semibold">Revision editor</h2>
-              <TabsList
-                aria-label="Revision editor tools"
-                className="max-w-full flex-wrap"
-              >
-                <TabsTrigger value="background">Background & alpha</TabsTrigger>
-                <TabsTrigger value="grid">Pixel grid</TabsTrigger>
-                <TabsTrigger value="color-variant">Color variant</TabsTrigger>
-                <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
-              </TabsList>
-              <EditorToolPanel value="background">
-                <BackgroundRemoval
-                  editing={orpc.editing}
-                  projectId={project.id}
-                  candidate={revision}
-                  revision
-                  focused
-                  renderResult={(correction, png, result) => (
-                    <>
-                      {result.requiresGridPreparation !== true &&
-                        editableCorrection(correction, png, preview.data)}
-                      {result.settings.profile === "singleObject" && (
-                        <PixelGridEditor
-                          editing={orpc.editing}
-                          styles={orpc.styles}
-                          projectId={project.id}
-                          input={correction}
-                          initialTarget={
-                            targetSizeSchema.safeParse({
-                              width: revision.width,
-                              height: revision.height,
-                            }).data
-                          }
-                          approvedCandidateIds={approvedCandidateIds}
-                          renderApproval={(saved, resultPng) =>
-                            editableCorrection(saved, resultPng, preview.data)
-                          }
-                        />
-                      )}
-                    </>
-                  )}
-                />
-              </EditorToolPanel>
-              <EditorToolPanel value="color-variant">
-                <ColorVariant
-                  editing={orpc.editing}
-                  projectId={project.id}
-                  candidate={revision}
-                  approvedCandidateIds={approvedCandidateIds}
-                  renderApproval={approveVariant}
-                />
-              </EditorToolPanel>
-              <EditorToolPanel value="cleanup">
-                <ManualCleanup
-                  editing={orpc.editing}
-                  projectId={project.id}
-                  candidate={revision}
-                  renderApproval={(saved, png) =>
-                    approveCorrection(saved, png, preview.data)
-                  }
-                />
-              </EditorToolPanel>
-              <EditorToolPanel value="grid">
-                <PixelGridEditor
-                  editing={orpc.editing}
-                  styles={orpc.styles}
-                  projectId={project.id}
-                  input={revision}
-                  startingRevisionPng={preview.data}
-                  initialTarget={{
-                    width: revision.width,
-                    height: revision.height,
-                  }}
-                  initiallyOpen
-                  approvedCandidateIds={approvedCandidateIds}
-                  renderApproval={(correction, png) =>
-                    editableCorrection(correction, png, preview.data)
-                  }
-                />
-              </EditorToolPanel>
-            </EditorToolTabs>
+            <RevisionEditingTools
+              orpc={orpc}
+              project={project}
+              entry={entry}
+              parentPng={preview.data}
+              approvedCandidateIds={approvedCandidateIds}
+              renderVariantApproval={approveVariant}
+              hdDelivery={hdDelivery}
+              recordStatus={record.status}
+            />
           )}
         </>
       )}

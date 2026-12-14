@@ -38,7 +38,7 @@ export function JobQueue({
   openJob,
   openConnection,
   openComposer,
-  reviewJobId,
+  reviewRequest,
   editLaunch,
   renderCandidateTools,
   renderCandidateApproval,
@@ -54,7 +54,7 @@ export function JobQueue({
   openJob?: (jobId: string) => void;
   openConnection?: () => void;
   openComposer?: () => void;
-  reviewJobId?: string;
+  reviewRequest?: { jobId: string };
   editLaunch?: { revisionId: string };
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
@@ -184,7 +184,7 @@ export function JobQueue({
           listingError={listing.isError}
           usage={usage.data}
           projectName={projectName}
-          reviewJobId={reviewJobId}
+          reviewRequest={reviewRequest}
           openComposer={openComposer}
         />
       </div>

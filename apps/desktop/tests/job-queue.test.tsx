@@ -438,6 +438,58 @@ describe("Job Queue", () => {
     });
   });
 
+  it("clears a Pixel art profile's independent Palette Lock when returning to HD", async () => {
+    const profile: StyleProfile = {
+      ...profileExamples.styleProfile,
+      artType: "pixelArt",
+      paletteId: null,
+      paletteLock: false,
+      reference: null,
+    };
+    const { palette } = paletteExamples;
+    const styles = createTanstackQueryUtils<
+      Pick<
+        ContractRouterClient<typeof contract>["styles"],
+        "getStyleProfile" | "listPalettes"
+      >
+    >({
+      getStyleProfile: async () => await Promise.resolve(profile),
+      listPalettes: async () => await Promise.resolve([palette]),
+    });
+    const { start, view } = generationQueue([], undefined, styles);
+    start.mockResolvedValue(jobSchema.parse(examples.job));
+    render(view(verifiedDiagnosis));
+    await screen.findByRole("option", { name: profile.name });
+    fireEvent.click(screen.getByRole("button", { name: "HD" }));
+    const choice = screen.getByLabelText("Style Profile for this job");
+    fireEvent.change(choice, { target: { value: profile.id } });
+    const paletteChoice = screen.getByLabelText(
+      "Independent Palette (optional)"
+    );
+    fireEvent.change(paletteChoice, { target: { value: palette.id } });
+    const lock = screen.getByRole("switch", {
+      name: "Independent Palette Lock",
+    });
+    fireEvent.click(lock);
+    expect(lock.getAttribute("aria-checked")).toBe("true");
+    fireEvent.change(choice, { target: { value: "" } });
+    expect(paletteChoice).toHaveProperty("value", "");
+    expect(lock.getAttribute("aria-checked")).toBe("false");
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "HD knight" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Generate 4 candidates" })
+    );
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledOnce();
+    });
+    expect(start.mock.calls[0]?.[0]).toMatchObject({
+      settings: { artType: "hd" },
+    });
+    expect(start.mock.calls[0]?.[0]).not.toHaveProperty("paletteLock");
+  });
+
   it("selects only an approved Revision and removes the reference from the next request", async () => {
     const revisionId = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
     const approved = {

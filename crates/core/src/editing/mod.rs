@@ -6,6 +6,9 @@ pub use background_candidate::*;
 
 pub(crate) mod threshold_lineage;
 
+pub(crate) mod hd_resize;
+pub use hd_resize::*;
+
 mod integer_scale;
 pub use integer_scale::*;
 
@@ -244,18 +247,27 @@ pub(crate) fn lock_png(
         };
     let (width, height) = decoder.dimensions();
     let pixels = u64::from(width) * u64::from(height);
-    const MAX_COLOR_COMPARISONS: u64 = 256 * 1024 * 1024;
-    if pixels.saturating_mul(palette.colors.len() as u64) > MAX_COLOR_COMPARISONS
-        || pixels * rgba_bytes > project_files::MAX_PNG_OUTPUT_BYTES
-    {
-        return Err(PaletteLockError::ProcessingLimit);
-    }
+    check_palette_budget(pixels, rgba_bytes, palette)?;
     ensure_open(cancellation)?;
     let image =
         DynamicImage::from_decoder(decoder).map_err(|_| PaletteLockError::ArtifactUnavailable)?;
     let constrained = constrain_colors(image, palette, cancellation)?;
     ensure_open(cancellation)?;
     encode_verified_png(&constrained)
+}
+
+fn check_palette_budget(
+    pixels: u64,
+    rgba_bytes: u64,
+    palette: &Palette,
+) -> Result<(), PaletteLockError> {
+    const MAX_COLOR_COMPARISONS: u64 = 256 * 1024 * 1024;
+    if pixels.saturating_mul(palette.colors.len() as u64) > MAX_COLOR_COMPARISONS
+        || pixels * rgba_bytes > project_files::MAX_PNG_OUTPUT_BYTES
+    {
+        return Err(PaletteLockError::ProcessingLimit);
+    }
+    Ok(())
 }
 
 fn encode_verified_png(image: &DynamicImage) -> Result<Vec<u8>, PaletteLockError> {

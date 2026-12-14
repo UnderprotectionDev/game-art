@@ -4,6 +4,7 @@ import { useCreateStore } from "@tanstack/react-store";
 import { useEffect } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { useOnline } from "../../ai-connection/ui/use-online";
 import { GenerationStage } from "../../generation/ui/components/generation-stage";
 import { GenerateForm } from "../../generation/ui/forms/generate-form";
 import {
@@ -61,8 +62,9 @@ export function JobQueue({
   renderCandidateTools?: RenderCandidateTools;
   renderCandidateApproval?: RenderCandidateApproval;
 }) {
-  const availability = generationAvailability(diagnosis);
-  const canGenerate = allowsGeneration(diagnosis);
+  const online = useOnline();
+  const availability = generationAvailability(diagnosis, online);
+  const canGenerate = allowsGeneration(diagnosis, online);
   const usage = useQuery(
     jobs.usageLimit.queryOptions({
       networkMode: "always",

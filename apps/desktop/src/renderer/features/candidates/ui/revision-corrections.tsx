@@ -6,6 +6,7 @@ import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { BackgroundRemoval } from "../../editor/ui/background";
@@ -182,6 +183,35 @@ function RevisionEditingTools({
   );
 }
 
+function AiEditAction({
+  onClick,
+  unavailableReason,
+}: {
+  onClick: () => void;
+  unavailableReason?: string;
+}) {
+  const reasonId = useId();
+  const unavailable = unavailableReason !== undefined;
+  return (
+    <>
+      <Button
+        aria-describedby={unavailable ? reasonId : undefined}
+        className="w-full"
+        variant="secondary"
+        disabled={unavailable}
+        onClick={onClick}
+      >
+        AI Edit
+      </Button>
+      {unavailable && (
+        <p id={reasonId} className="text-caption text-workbench-muted-text">
+          {unavailableReason}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function RevisionCorrection({
   orpc,
   project,
@@ -191,6 +221,7 @@ export function RevisionCorrection({
   onEdit,
   onViewActive,
   onAiEdit,
+  aiEditUnavailableReason,
   renderExport,
 }: {
   orpc: CoreQueryUtils;
@@ -201,6 +232,7 @@ export function RevisionCorrection({
   onEdit?: () => void;
   onViewActive?: () => void;
   onAiEdit?: () => void;
+  aiEditUnavailableReason?: string;
   renderExport?: (hdDelivery?: HdDelivery) => ReactNode;
 }) {
   const identity = entry.approvedRevision;
@@ -277,9 +309,10 @@ export function RevisionCorrection({
           </p>
           {renderExport?.(hdDelivery)}
           {onAiEdit && viewingActive && (
-            <Button className="w-full" variant="secondary" onClick={onAiEdit}>
-              AI Edit
-            </Button>
+            <AiEditAction
+              onClick={onAiEdit}
+              unavailableReason={aiEditUnavailableReason}
+            />
           )}
           {viewingActive && (
             <Button className="w-full" variant="secondary" onClick={onEdit}>

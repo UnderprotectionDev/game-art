@@ -1394,6 +1394,167 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
   }
 });
 
+test("blocks Generate and AI Edit while offline without adding a job", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const folder = test.info().outputPath("project");
+  const home = test.info().outputPath("provider");
+  const bin = test.info().outputPath("bin");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(bin, { recursive: true });
+  cpSync(
+    resolve(
+      import.meta.dirname,
+      "../../../crates/core/tests/fixtures/approved-knight"
+    ),
+    folder,
+    { recursive: true }
+  );
+  writeFileSync(
+    resolve(bin, "codex"),
+    providerFixture(home, resolve(folder, "assets/knight/revision.png")),
+    {
+      mode: 0o755,
+    }
+  );
+  writeFileSync(resolve(home, "release"), "");
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.CODEX_HOME = home;
+  const dataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [dataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, dataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [selected] });
+    }, folder);
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    const generateTab = page.getByRole("tab", {
+      name: "Generate",
+      exact: true,
+    });
+    const libraryTab = page.getByRole("tab", { name: "Library", exact: true });
+    const jobsTab = page.getByRole("tab", { name: "Jobs", exact: true });
+    const journal = page.getByRole("navigation", { name: "Generation jobs" });
+    const offlineReason = page.getByText(
+      "Offline. Generation and AI Edit require a connection.",
+      { exact: true }
+    );
+    const generate = page.getByRole("button", {
+      name: /^Generate [1-4] candidates?$/u,
+    });
+    const prompt = page.getByRole("textbox", { name: "Prompt" });
+    await jobsTab.click();
+    await expect(
+      page.getByRole("heading", { name: "Your next asset starts here" })
+    ).toBeVisible();
+    await expect(
+      journal.getByRole("button", { name: "All 0", exact: true })
+    ).toBeVisible();
+    await generateTab.click();
+    await prompt.fill("Draw a shield");
+    await expect(generate).toBeEnabled();
+
+    await page.context().setOffline(true);
+    await expect(generate).toBeDisabled();
+    await expect(offlineReason).toBeVisible();
+    // Exercise the form's own submit guard as well as the disabled button.
+    await generate.evaluate((button: HTMLButtonElement) => {
+      button.form?.requestSubmit(button);
+    });
+    await jobsTab.click();
+    await expect(
+      journal.getByRole("button", { name: "All 0", exact: true })
+    ).toBeVisible();
+    expect(existsSync(resolve(home, "count"))).toBe(false);
+
+    await page.context().setOffline(false);
+    await libraryTab.click();
+    await page.getByRole("button", { name: "All assets 1" }).click();
+    await page
+      .getByRole("button", { name: "Asset 81ca6336", exact: true })
+      .click();
+    const aiEdit = page.getByRole("button", { name: "AI Edit", exact: true });
+    await aiEdit.press("Enter");
+    await expect(
+      page.getByRole("region", { name: "Source Revision" })
+    ).toBeVisible();
+    const editPrompt = "Make the sword blue";
+    await prompt.fill(editPrompt);
+    const submitEdit = page.getByRole("button", { name: "Generate 1 edit" });
+    await expect(submitEdit).toBeEnabled();
+
+    await page.context().setOffline(true);
+    await expect(submitEdit).toBeDisabled();
+    await expect(offlineReason).toBeVisible();
+    await submitEdit.evaluate((button: HTMLButtonElement) => {
+      button.form?.requestSubmit(button);
+    });
+    await libraryTab.click();
+    await expect(aiEdit).toBeDisabled();
+    await expect(
+      page.getByText("Offline. AI Edit requires a connection.", { exact: true })
+    ).toBeVisible();
+    await aiEdit.press("Enter");
+    await expect(
+      page.getByRole("img", { name: "Approved Revision preview" })
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Edit locally", exact: true })
+      .click();
+    const grid = page.getByRole("region", { name: "Pixel grid", exact: true });
+    await grid.getByRole("checkbox", { name: "Manual grid" }).check();
+    await grid.getByLabel("Target width").fill("16");
+    await grid.getByLabel("Target height").fill("16");
+    await grid.getByLabel("Grid pitch X").fill("2");
+    await grid.getByLabel("Grid pitch Y").fill("2");
+    await grid.getByRole("button", { name: "Apply grid correction" }).click();
+    await expect(grid.getByText("Grid correction saved.")).toBeVisible();
+    await jobsTab.click();
+    await expect(
+      journal.getByRole("button", { name: "All 0", exact: true })
+    ).toBeVisible();
+    expect(existsSync(resolve(home, "count"))).toBe(false);
+
+    await page.context().setOffline(false);
+    await generateTab.click();
+    await expect(prompt).toHaveValue(editPrompt);
+    await expect(submitEdit).toBeEnabled();
+    expect(existsSync(resolve(home, "count"))).toBe(false);
+    await submitEdit.press("Enter");
+    await openJob(page, editPrompt);
+    await expect(jobStatus(page, editPrompt)).toHaveText("1/1 done");
+    await expect(
+      journal.getByRole("button", { name: "All 1", exact: true })
+    ).toBeVisible();
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
+  } finally {
+    await app.close();
+  }
+});
+
 test("AI Edit sends the exact approved Revision and preserves the existing PNG delivery through approval", async () => {
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");

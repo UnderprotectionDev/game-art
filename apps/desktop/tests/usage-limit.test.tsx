@@ -15,6 +15,10 @@ import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
 const emptyEditing = createTanstackQueryUtils({
+  inspectPixelGrid:
+    vi.fn<
+      ContractRouterClient<typeof contract>["editing"]["inspectPixelGrid"]
+    >(),
   previewPixelGrid: vi
     .fn<ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]>()
     .mockRejectedValue(new Error("Preview unavailable in usage-limit fixture")),

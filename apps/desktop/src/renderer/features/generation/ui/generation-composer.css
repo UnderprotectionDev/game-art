@@ -1,6 +1,6 @@
 html:has(
   .generation-workspace:not([hidden])
-    > .composer-workspace[data-view="generate"]
+    > .composer-workspace:is([data-view="generate"], [data-view="jobs"])
 ) {
   overflow: clip;
 }
@@ -21,10 +21,8 @@ html:has(
   flex: none;
   margin: 8px 12px;
 }
-.composer-jobs {
-  flex-shrink: 0;
-  width: min(calc(100% - 48px), 1100px);
-  margin: 24px auto;
+.composer-workspace[data-view="jobs"] {
+  overflow: hidden;
 }
 .generation-composer {
   display: grid;

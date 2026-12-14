@@ -91,6 +91,7 @@ export function connectImageCanvas(
   sourceStore: Store<CanvasSource>,
   overlay?: GridOverlay,
   attachInteraction?: AttachCanvasInteraction,
+  fitMaxWidth = fitMaxCssWidth,
   smooth = false
 ) {
   const ctx = canvas.getContext("2d");
@@ -123,7 +124,7 @@ export function connectImageCanvas(
     | undefined;
 
   const editable = attachInteraction !== undefined;
-  const fitLimit = editable ? editableMaxCssSize : fitMaxCssWidth;
+  const fitLimit = editable ? editableMaxCssSize : fitMaxWidth;
   const draw = () => {
     frame = undefined;
     if (disposed || image === undefined) {

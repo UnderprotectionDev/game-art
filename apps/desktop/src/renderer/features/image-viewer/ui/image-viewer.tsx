@@ -3,6 +3,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/store";
 import { useCallback, useLayoutEffect } from "react";
+import type { RefCallback } from "react";
 
 import { connectImageCanvas, editableMaxCssSize } from "../canvas/grid-canvas";
 import type {
@@ -34,6 +35,8 @@ interface ImageViewerProps {
   fixedZoom?: boolean;
   smooth?: boolean;
   showTransparency?: boolean;
+  canvasOnly?: boolean;
+  fitMaxWidth?: number;
   viewStore?: Store<ViewSettings>;
   attachInteraction?: AttachCanvasInteraction;
   interactive?: boolean;
@@ -114,6 +117,41 @@ function ImageDecodeError({
   );
 }
 
+function ViewerCanvas({
+  attach,
+  label,
+  shown,
+  interactive,
+  transparency,
+  smooth,
+  centered,
+}: {
+  attach: RefCallback<HTMLCanvasElement>;
+  label: string;
+  shown: boolean;
+  interactive: boolean;
+  transparency: boolean;
+  smooth: boolean;
+  centered: boolean;
+}) {
+  return (
+    <canvas
+      ref={attach}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
+      role="img"
+      aria-label={label}
+      hidden={!shown}
+      data-interactive={interactive}
+      data-transparency={transparency}
+      className={
+        shown
+          ? `data-[transparency=true]:transparency-checker block max-w-none touch-none data-[interactive=true]:cursor-crosshair ${smooth ? "" : "[image-rendering:pixelated]"} ${centered ? "mx-auto" : ""}`
+          : "hidden"
+      }
+    />
+  );
+}
+
 function ImageViewerCanvas({
   width,
   height,
@@ -126,6 +164,8 @@ function ImageViewerCanvas({
   fixedZoom = false,
   smooth = false,
   showTransparency,
+  canvasOnly = false,
+  fitMaxWidth,
   attachInteraction,
   interactive = false,
   frameVersion,
@@ -159,10 +199,19 @@ function ImageViewerCanvas({
           ? undefined
           : { store: gridStore, detectedGrid },
         attachInteraction,
+        fitMaxWidth,
         smooth
       );
     },
-    [view, source, gridStore, detectedGrid, attachInteraction, smooth]
+    [
+      view,
+      source,
+      gridStore,
+      detectedGrid,
+      attachInteraction,
+      fitMaxWidth,
+      smooth,
+    ]
   );
   const editable = attachInteraction !== undefined;
   const { showCanvas, canInteract } = framePresentation(
@@ -173,6 +222,27 @@ function ImageViewerCanvas({
     displayedVersion,
     frameVersion
   );
+  const canvas = (
+    <ViewerCanvas
+      attach={attach}
+      label={canvasLabel}
+      shown={showCanvas}
+      interactive={canInteract}
+      transparency={showTransparency ?? editable}
+      smooth={smooth}
+      centered={editable}
+    />
+  );
+  if (canvasOnly) {
+    return (
+      <>
+        {canvas}
+        {status === "error" && (
+          <span role="alert">Image preview unavailable.</span>
+        )}
+      </>
+    );
+  }
   return (
     <fieldset className="min-w-0 space-y-2">
       <legend className="text-caption">{label}</legend>
@@ -218,20 +288,7 @@ function ImageViewerCanvas({
         className={`bg-workbench-preview border-workbench-divider rounded-card relative min-w-0 overflow-auto border ${editable ? "" : "max-h-80"}`}
         style={editable ? { maxHeight: editableMaxCssSize } : undefined}
       >
-        <canvas
-          ref={attach}
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
-          role="img"
-          aria-label={canvasLabel}
-          hidden={!showCanvas}
-          data-interactive={canInteract}
-          data-transparency={showTransparency ?? editable}
-          className={
-            showCanvas
-              ? `data-[transparency=true]:transparency-checker block max-w-none touch-none data-[interactive=true]:cursor-crosshair ${smooth ? "" : "[image-rendering:pixelated]"} ${editable ? "mx-auto" : ""}`
-              : "hidden"
-          }
-        />
+        {canvas}
       </section>
       {gridStore !== undefined && zoom === 1 && (
         <p className="text-caption">

@@ -190,7 +190,9 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       });
     await expect.poll(previewPixels).toEqual(importExamples.preview.rgba);
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
-    await expect(page.getByText("No generation jobs yet.")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Your next asset starts here" })
+    ).toBeVisible();
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     expect(readFileSync(external)).toEqual(original);
     const entries = readdirSync(resolve(folder, "assets"));
@@ -299,7 +301,9 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     await expect.poll(thumbnailWidth).toBe(40);
     await page.getByRole("button", { name: "Shelves", exact: true }).click();
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
-    await expect(page.getByText("No generation jobs yet.")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Your next asset starts here" })
+    ).toBeVisible();
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     expect(readFileSync(sourcePath)).toEqual(original);
     expect(readFileSync(recordPath)).toEqual(bytes);

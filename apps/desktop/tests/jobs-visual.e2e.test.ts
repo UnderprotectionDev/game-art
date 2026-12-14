@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -410,6 +410,10 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     await shot(page, "05.2-awaiting-turn");
     release(18);
     await expect(tray(page, 4)).toContainText("Drawing…");
+    // The slot can show Drawing before turn/start reaches the fake provider.
+    await expect
+      .poll(() => readFileSync(resolve(home, "count"), "utf-8"))
+      .toBe("19");
     writeFileSync(resolve(home, "slow-interrupt"), "");
     await page.getByRole("button", { name: "Cancel job" }).click();
     await expect(status(page, "Elixir bottles")).toHaveText("Stopping");

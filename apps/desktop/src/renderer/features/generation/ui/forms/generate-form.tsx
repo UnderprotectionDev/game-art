@@ -97,15 +97,21 @@ function submitHint(
   canGenerate: boolean,
   openConnection?: () => void
 ) {
-  if (usageError) {
-    return "Could not check submission status.";
-  }
-  if (availability === "notVerified" || availability === "unavailable") {
+  if (
+    availability === "offline" ||
+    availability === "notVerified" ||
+    availability === "unavailable"
+  ) {
     if (openConnection === undefined) {
       return sessionMessages[availability];
     }
     return (
       <>
+        {availability === "notVerified" ? (
+          "Session capability not verified."
+        ) : (
+          <span>{sessionMessages[availability]}</span>
+        )}{" "}
         Draft kept.{" "}
         <Button
           type="button"
@@ -117,6 +123,9 @@ function submitHint(
         </Button>
       </>
     );
+  }
+  if (usageError) {
+    return "Could not check submission status.";
   }
   if (!canGenerate) {
     return "Submission paused. Check the usage status.";

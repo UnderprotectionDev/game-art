@@ -20,6 +20,8 @@ type Editing = ContractRouterClient<typeof contract>["editing"];
 describe("HD delivery controls", () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     onlineManager.setOnline(true);
   });
 
@@ -37,6 +39,28 @@ describe("HD delivery controls", () => {
       sha256: "a".repeat(64),
     };
     const { targetSize } = fixture.cover4K;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- jsdom has no Canvas 2D; stub the drawing boundary.
+      {
+        clearRect: vi.fn<() => void>(),
+        drawImage: vi.fn<() => void>(),
+      } as unknown as CanvasRenderingContext2D
+    );
+    vi.stubGlobal(
+      "Image",
+      class extends EventTarget {
+        readonly naturalWidth = targetSize.width;
+        readonly naturalHeight = targetSize.height;
+        private value = "";
+        get src() {
+          return this.value;
+        }
+        set src(value: string) {
+          this.value = value;
+          this.dispatchEvent(new Event("load"));
+        }
+      }
+    );
     const applyHdResize = vi
       .fn<Editing["applyHdResize"]>()
       .mockRejectedValueOnce(new ORPCError("PROCESSING_LIMIT"))
@@ -57,6 +81,7 @@ describe("HD delivery controls", () => {
       });
     const hdResizePreview = vi
       .fn<Editing["hdResizePreview"]>()
+      .mockRejectedValueOnce(new ORPCError("ARTIFACT_UNAVAILABLE"))
       .mockResolvedValue("data:image/png;base64,ZmFrZQ==");
     const user = userEvent.setup();
     render(
@@ -83,20 +108,28 @@ describe("HD delivery controls", () => {
     prepare.focus();
     await user.keyboard("{Enter}");
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(
-      "This fit exceeds the local processing budget."
-    );
+    expect({
+      error: alert.textContent,
+      approval: screen.queryByRole("button", { name: "Review HD delivery" }),
+    }).toStrictEqual({
+      error:
+        "This fit exceeds the local processing budget. Try a smaller target or use Contain.",
+      approval: null,
+    });
+    prepare.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByText("Could not read the saved HD preview.");
     expect(
       screen.queryByRole("button", { name: "Review HD delivery" })
     ).toBeNull();
-    prepare.focus();
-    await user.keyboard("{Enter}");
+    await user.click(screen.getByRole("button", { name: "Retry preview" }));
     await screen.findByRole("button", { name: "Review HD delivery" });
     expect(applyHdResize).toHaveBeenLastCalledWith(
       fixture.cover4K,
       expect.anything()
     );
     screen.getByText("Actual Size 3840 × 2160 px");
+    screen.getByRole("button", { name: "Fit", pressed: true });
     screen.getByText(/Local upscale/u);
     screen.getByText(/Center crop: 3840 × 2160 px/u);
     await user.selectOptions(screen.getByLabelText("HD Target Size"), "2k");

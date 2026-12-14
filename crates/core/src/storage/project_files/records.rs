@@ -14,6 +14,7 @@ use crate::{
         GridSource, HdResizeRecipe, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
         PaletteLockRecipe, PaletteLockResult, PaletteRemapRecipe, PaletteRemapResult,
         PixelGridRecipe, PixelGridResult,
+        hd_resize::HdResizeLineage,
         threshold_lineage::{
             LineageStep, PreparationLineage, grid_recipe_with_version, threshold_ancestor,
             threshold_input_eligible,
@@ -1336,9 +1337,9 @@ pub(crate) fn origin_art_type(
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<ArtType>, ProjectError> {
-    let record = record_by_id(folder, id)?;
-    let (origin, _) = grid_origin(folder, &record, cancellation)?;
-    Ok(origin.art_type())
+    Ok(lineage_walk(folder, id, cancellation)?
+        .last()
+        .and_then(GenerationRecord::art_type))
 }
 
 pub(crate) fn lineage(
@@ -2181,18 +2182,25 @@ pub(crate) struct HdResizeSource {
     pub(crate) candidate: Candidate,
     pub(crate) source: GridSource,
     pub(crate) bytes: Vec<u8>,
+    pub(crate) lineage: HdResizeLineage,
+    pub(crate) approved: bool,
+    pub(crate) preparation: Option<Preparation>,
+    pub(crate) palette: Option<Palette>,
 }
 
-fn hd_resize_eligible(lineage: &[GenerationRecord]) -> bool {
-    lineage
-        .last()
-        .is_some_and(|origin| origin.art_type() != Some(ArtType::PixelArt))
-        && lineage.iter().all(|step| {
-            !matches!(
+fn hd_resize_lineage_facts(
+    lineage: &[GenerationRecord],
+    origin: &GenerationRecord,
+) -> HdResizeLineage {
+    HdResizeLineage {
+        origin_art_type: origin.art_type(),
+        has_grid_or_scale: lineage.iter().any(|step| {
+            matches!(
                 local_operation(step),
                 LocalOperation::Grid | LocalOperation::Scale
             )
-        })
+        }),
+    }
 }
 
 pub(crate) fn hd_resize_input(
@@ -2203,12 +2211,7 @@ pub(crate) fn hd_resize_input(
     let cancellation = &project.cancellation;
     let selected = load_approval_candidate(folder, result_id, cancellation)?;
     let lineage = lineage_walk(folder, result_id, cancellation)?;
-    if selected.approved()
-        || selected.preparation().is_some_and(Preparation::incomplete)
-        || !hd_resize_eligible(&lineage)
-    {
-        return Err(ProjectError::RecordInvalid);
-    }
+    let origin = lineage.last().ok_or(ProjectError::RecordInvalid)?;
     let (source, _) = grid_source_for_record(folder, &selected.record)?;
     let candidate = selected.identity();
     let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
@@ -2218,6 +2221,10 @@ pub(crate) fn hd_resize_input(
         candidate,
         source,
         bytes,
+        lineage: hd_resize_lineage_facts(&lineage, origin),
+        approved: selected.approved(),
+        preparation: selected.preparation(),
+        palette: effective_palette_lock(lineage.iter()),
     })
 }
 
@@ -2250,7 +2257,7 @@ pub(crate) fn hd_resize_preview(
         &project.cancellation,
         RecordMedia::SavedMetadata,
     )?;
-    candidate_preview(folder, &result_metadata(&record))
+    read_verified_candidate_png(folder, &result_metadata(&record))
 }
 
 fn validate_hd_resize_lineage(
@@ -2270,7 +2277,7 @@ fn validate_hd_resize_lineage(
     let lineage = lineage_walk(folder, record.result_id, cancellation)?;
     let input = lineage.get(1).ok_or(ProjectError::RecordInvalid)?;
     let origin = lineage.last().ok_or(ProjectError::RecordInvalid)?;
-    if !hd_resize_eligible(&lineage)
+    if !hd_resize_lineage_facts(&lineage, origin).supports_hd_resize()
         || input.asset_id.is_some()
         || input.result_id != recipe.input_result_id
         || (input.width, input.height) != (recipe.input_size.width, recipe.input_size.height)
@@ -2334,12 +2341,8 @@ pub(crate) fn scale_result_preview(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Vec<u8>, ProjectError> {
     let record = local_record_by_id(folder, id, IntegerScaleRecipe::is_operation)?;
-    let candidate = result_metadata(&record);
     validate_scale_lineage(folder, &record, cancellation, RecordMedia::Required)?;
-    let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
-        .map_err(record_error)?;
-    read_png_pixels(verified_candidate_decoder(&candidate, &bytes)?)?;
-    Ok(bytes)
+    read_verified_candidate_png(folder, &result_metadata(&record))
 }
 
 fn palette_lock_result(record: GenerationRecord) -> Option<PaletteLockResult> {
@@ -3072,6 +3075,16 @@ pub(crate) fn candidate_preview(
     encode_preview(image)
 }
 
+fn read_verified_candidate_png(
+    folder: &Path,
+    candidate: &Candidate,
+) -> Result<Vec<u8>, ProjectError> {
+    let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    read_png_pixels(verified_candidate_decoder(candidate, &bytes)?)?;
+    Ok(bytes)
+}
+
 pub(crate) fn generation_source_preview(
     folder: &Path,
     candidate: &Candidate,
@@ -3402,19 +3415,8 @@ impl ApprovalCandidate {
             .as_ref()
             .and_then(|ai| ai.preparation)
     }
-    pub(crate) fn hd_target(
-        &self,
-        folder: &Path,
-        cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<Option<TargetSize>, ProjectError> {
-        let Some(target) = self.record.target_size else {
-            return Ok(None);
-        };
-        if (target.width, target.height) == (self.record.width, self.record.height) {
-            return Ok(None);
-        }
-        let (origin, _) = grid_origin(folder, &self.record, cancellation)?;
-        Ok((origin.art_type() == Some(ArtType::Hd)).then_some(target))
+    pub(crate) fn target_size(&self) -> Option<TargetSize> {
+        self.record.target_size
     }
     pub(crate) fn preparation_lineage(
         &self,
@@ -4071,27 +4073,7 @@ pub(crate) fn export_revision(
         || lineage
             .last()
             .is_some_and(|origin| origin.art_type() == Some(ArtType::Hd));
-    let palette = steps
-        .find(|step| {
-            !step.local.as_ref().is_some_and(|local| {
-                IntegerScaleRecipe::is_operation(local)
-                    || HdResizeRecipe::is_operation(local)
-                    || CleanupRecipe::is_operation(local)
-                    || BackgroundRecipe::is_operation(local)
-                    || local.operation == "approveCandidate"
-            })
-        })
-        .and_then(|step| {
-            if let Some(local) = &step.local {
-                if let Some(grid) = PixelGridRecipe::from_record(local) {
-                    return grid.palette;
-                }
-                return PaletteLockRecipe::from_record(local).and_then(|lock| lock.palette);
-            }
-            step.generation
-                .as_ref()
-                .and_then(AiGeneration::locked_palette)
-        });
+    let palette = effective_palette_lock(steps);
 
     Ok(ExportRevision {
         revision,
@@ -4120,4 +4102,32 @@ pub(crate) fn export_revision(
         scale,
         hd_resize,
     })
+}
+
+/// Walk through operations that retain a lock. The first other operation
+/// determines the constraint, including an explicitly unlocked recipe.
+fn effective_palette_lock<'a>(
+    mut steps: impl Iterator<Item = &'a GenerationRecord>,
+) -> Option<Palette> {
+    steps
+        .find(|step| {
+            !step.local.as_ref().is_some_and(|local| {
+                IntegerScaleRecipe::is_operation(local)
+                    || HdResizeRecipe::is_operation(local)
+                    || CleanupRecipe::is_operation(local)
+                    || BackgroundRecipe::is_operation(local)
+                    || local.operation == "approveCandidate"
+            })
+        })
+        .and_then(|step| {
+            if let Some(local) = &step.local {
+                if let Some(grid) = PixelGridRecipe::from_record(local) {
+                    return grid.palette;
+                }
+                return PaletteLockRecipe::from_record(local).and_then(|lock| lock.palette);
+            }
+            step.generation
+                .as_ref()
+                .and_then(AiGeneration::locked_palette)
+        })
 }

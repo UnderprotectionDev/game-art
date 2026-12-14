@@ -1,7 +1,7 @@
 use super::ResultMetadata;
 use crate::{
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
-    generation::RevisionReference,
+    generation::{ArtType, RevisionReference},
     jobs::Preparation,
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -262,12 +262,15 @@ impl ApprovalOperation {
             return Err(ApprovalError::PreparationRequired);
         }
         let candidate = selected.identity();
-        if selected
-            .hd_target(folder, &self.project.cancellation)
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?
-            .is_some_and(|target| {
-                (target.width, target.height) != (candidate.width, candidate.height)
-            })
+        if selected.target_size().is_some_and(|target| {
+            (target.width, target.height) != (candidate.width, candidate.height)
+        }) && project_files::origin_art_type(
+            folder,
+            candidate.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| ApprovalError::ArtifactUnavailable)?
+            == Some(ArtType::Hd)
         {
             return Err(ApprovalError::PreparationRequired);
         }

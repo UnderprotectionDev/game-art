@@ -33,6 +33,7 @@ interface ImageViewerProps {
   initialZoom?: Zoom;
   fixedZoom?: boolean;
   smooth?: boolean;
+  showTransparency?: boolean;
   viewStore?: Store<ViewSettings>;
   attachInteraction?: AttachCanvasInteraction;
   interactive?: boolean;
@@ -124,6 +125,7 @@ function ImageViewerCanvas({
   detectedGrid = null,
   fixedZoom = false,
   smooth = false,
+  showTransparency,
   attachInteraction,
   interactive = false,
   frameVersion,
@@ -223,9 +225,10 @@ function ImageViewerCanvas({
           aria-label={canvasLabel}
           hidden={!showCanvas}
           data-interactive={canInteract}
+          data-transparency={showTransparency ?? editable}
           className={
             showCanvas
-              ? `block max-w-none touch-none ${smooth ? "" : "[image-rendering:pixelated]"} ${editable ? "transparency-checker mx-auto" : ""} ${canInteract ? "cursor-crosshair" : ""}`
+              ? `data-[transparency=true]:transparency-checker block max-w-none touch-none data-[interactive=true]:cursor-crosshair ${smooth ? "" : "[image-rendering:pixelated]"} ${editable ? "mx-auto" : ""}`
               : "hidden"
           }
         />

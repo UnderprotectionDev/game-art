@@ -12,22 +12,23 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
-import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useSelector } from "@tanstack/react-store";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useId } from "react";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import type { ViewSettings } from "../../image-viewer/canvas/grid-canvas";
 import {
   HdDeliverySummary,
   hdTargetPresets,
   sameSize,
   sizeLabel,
 } from "../../image-viewer/ui/hd-delivery-summary";
+import { ImageViewer } from "../../image-viewer/ui/image-viewer";
 
 type Editing = Pick<
   CoreQueryUtils["editing"],
@@ -83,13 +84,16 @@ function PreparedDelivery({
       input: { projectId, resultId: candidate.resultId },
       networkMode: "always",
       retry: false,
+      staleTime: Number.POSITIVE_INFINITY,
+      gcTime: 0,
     })
   );
+  const view = useCreateStore<ViewSettings>({ zoom: "fit", status: "loading" });
+  const status = useSelector(view, (state) => state.status);
   return (
     <figure aria-label="Prepared HD delivery" className="space-y-2">
       <figcaption className="space-y-1">
         <p>Target Size {sizeLabel(settings.targetSize)}</p>
-        <p>Actual Size {sizeLabel(candidate)}</p>
         <HdDeliverySummary recipe={settings} />
       </figcaption>
       {preview.isFetching && <output>Reading prepared HD preview…</output>}
@@ -109,12 +113,18 @@ function PreparedDelivery({
       )}
       {preview.isSuccess && (
         <>
-          <PreviewWell
+          <ImageViewer
             src={preview.data}
-            alt="Prepared HD preview"
+            width={candidate.width}
+            height={candidate.height}
+            identity={candidate.resultId}
+            label="Prepared Candidate"
+            canvasLabel="Prepared HD preview"
+            viewStore={view}
+            smooth
             showTransparency
           />
-          {renderApproval(candidate, preview.data)}
+          {status === "ready" && renderApproval(candidate, preview.data)}
         </>
       )}
     </figure>
@@ -281,6 +291,7 @@ export function HdResizeControls({
       )}
       {prepared && matchesDraft && (
         <PreparedDelivery
+          key={prepared.candidate.resultId}
           editing={editing}
           projectId={projectId}
           {...prepared}

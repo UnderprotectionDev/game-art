@@ -1,8 +1,9 @@
 //! Aspect-preserving local delivery from the selected Candidate's pixels.
-use super::encode_verified_png;
+use super::{check_palette_budget, constrain_colors, encode_verified_png};
 use crate::{
     assets::{Candidate, ImportedSourceInput},
-    generation::TargetSize,
+    generation::{ArtType, TargetSize},
+    jobs::Preparation,
     projects::{OwnedProject, Projects},
     storage::project_files,
 };
@@ -11,6 +12,17 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+
+pub(crate) struct HdResizeLineage {
+    pub(crate) origin_art_type: Option<ArtType>,
+    pub(crate) has_grid_or_scale: bool,
+}
+
+impl HdResizeLineage {
+    pub(crate) fn supports_hd_resize(&self) -> bool {
+        self.origin_art_type != Some(ArtType::PixelArt) && !self.has_grid_or_scale
+    }
+}
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -202,6 +214,12 @@ impl HdResizeOperation {
         ensure_open(token)?;
         let input = project_files::hd_resize_input(&self.project, self.input.result_id)
             .map_err(|_| on_open_failure(token, HdResizeError::ArtifactUnavailable))?;
+        if input.approved
+            || input.preparation.is_some_and(Preparation::incomplete)
+            || !input.lineage.supports_hd_resize()
+        {
+            return Err(on_open_failure(token, HdResizeError::ArtifactUnavailable));
+        }
         let source_size = TargetSize {
             width: input.source.width,
             height: input.source.height,
@@ -230,11 +248,23 @@ impl HdResizeOperation {
         let bytes = if input_size == target_size {
             input.bytes
         } else {
+            // Padding and cropping alone preserve the original RGB values.
+            let palette = input.palette.as_ref().filter(|_| input_size != fitted_size);
+            if let Some(palette) = palette {
+                check_palette_budget(pixels(target_size), 8, palette)
+                    .map_err(|_| HdResizeError::ProcessingLimit)?;
+            }
             let decoder = project_files::verified_candidate_decoder(&input.candidate, &input.bytes)
                 .map_err(|_| HdResizeError::ArtifactUnavailable)?;
             let image = DynamicImage::from_decoder(decoder)
                 .map_err(|_| HdResizeError::ArtifactUnavailable)?;
             let output = resize(image, settings, token)?;
+            let output = if let Some(palette) = palette {
+                constrain_colors(output, palette, token)
+                    .map_err(|_| on_open_failure(token, HdResizeError::WriteFailed))?
+            } else {
+                output
+            };
             encode_verified_png(&output).map_err(|_| HdResizeError::WriteFailed)?
         };
         ensure_open(token)?;

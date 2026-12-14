@@ -1955,6 +1955,28 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await expect(
       delivery.getByText(/Center crop: 3840 × 2160 px within 4320 × 2160 px/u)
     ).toBeVisible();
+    await expect(delivery.getByRole("button", { name: "Fit" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await delivery.getByRole("button", { name: "1:1" }).press("Enter");
+    const prepared = delivery.getByRole("img", { name: "Prepared HD preview" });
+    await expect
+      .poll(
+        async () =>
+          await prepared.evaluate((element: HTMLCanvasElement) => {
+            const ctx = element.getContext("2d");
+            const width =
+              element.getBoundingClientRect().width * window.devicePixelRatio;
+            return [
+              element.width,
+              element.height,
+              width,
+              ctx?.getImageData(1920, 100, 1, 1).data[3],
+            ];
+          })
+      )
+      .toEqual([3840, 2160, 3840, 128]);
     const review = delivery.getByRole("button", { name: "Review approval" });
     await expect(review).toBeEnabled();
     await review.press("Enter");

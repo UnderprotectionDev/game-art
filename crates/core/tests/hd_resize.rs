@@ -379,6 +379,144 @@ fn generated_hd_cleanup_exports_source_size_2k_contain_and_4k_cover() {
 
 #[cfg(unix)]
 #[test]
+fn hd_png_export_preserves_the_recorded_palette_lock_after_resampling() {
+    use gameartcraft_core::{
+        assets::ProjectAssetsInput,
+        editing::ApplyPaletteLockInput,
+        styles::{self, SavePaletteInput},
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let path = root.path().join("two-colors.png");
+    let red = [255, 0, 0, 255];
+    let blue = [0, 0, 255, 128];
+    RgbaImage::from_fn(2, 1, |x, _| Rgba(if x == 0 { red } else { blue }))
+        .save(&path)
+        .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "HD palette").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &path,
+    )
+    .unwrap();
+    let palette_input = SavePaletteInput {
+        editing_id: None,
+        project_id: project.id,
+        name: "Red and blue".into(),
+        colors: vec!["#FF0000".into(), "#0000FF".into()],
+    };
+    let palette = styles::save_palette(&projects, palette_input.clone()).unwrap();
+    let lock_input = ApplyPaletteLockInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        palette_id: Some(palette.id),
+    };
+    let locked = editing::apply_palette_lock(&projects, lock_input)
+        .unwrap()
+        .candidate;
+    let unlocked = editing::apply_palette_lock(
+        &projects,
+        ApplyPaletteLockInput {
+            palette_id: None,
+            ..lock_input
+        },
+    )
+    .unwrap()
+    .candidate;
+    styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            editing_id: Some(palette.id),
+            colors: vec!["#000000".into(), "#FFFFFF".into()],
+            ..palette_input
+        },
+    )
+    .unwrap();
+    projects.close();
+    projects.open(&folder).unwrap();
+
+    let resize = |candidate: &assets::Candidate, target_size| {
+        editing::apply_hd_resize(
+            &projects,
+            ApplyHdResizeInput {
+                project_id: project.id,
+                result_id: candidate.result_id,
+                target_size,
+                fit: HdFit::Contain,
+            },
+        )
+        .unwrap()
+        .candidate
+    };
+    let locked_original_size = resize(&locked, None);
+    assert_eq!(locked_original_size.sha256, locked.sha256);
+
+    let target = Some(TargetSize {
+        width: 8,
+        height: 8,
+    });
+    let prepared = resize(&locked, target);
+    let unconstrained = image::open(folder.join(resize(&unlocked, target).image_path))
+        .unwrap()
+        .into_rgba8();
+    assert!(![&red[..3], &blue[..3]].contains(&&unconstrained.get_pixel(3, 3).0[..3]));
+
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: prepared.result_id,
+            expected_sha256: prepared.sha256.clone(),
+            prepared: None,
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    projects.close();
+    projects.open(&folder).unwrap();
+    let delivered_path = root.path().join("locked.png");
+    let receipt = exports::prepare_png_export(
+        &projects,
+        WritePngInput {
+            project_id: project.id,
+            revision_id: approved.revision_id,
+        },
+    )
+    .unwrap()
+    .run(&delivered_path, None)
+    .unwrap();
+    assert_eq!(receipt.validation.palette_id, Some(palette.id));
+    assert!(receipt.validation.alpha.has_transparent_pixels);
+    assert!(receipt.validation.alpha.has_partial_alpha);
+    assert_eq!(receipt.validation.block_factor, None);
+    let delivered = image::open(&delivered_path).unwrap().into_rgba8();
+    assert_eq!(delivered.dimensions(), (8, 8));
+    assert_eq!(delivered.get_pixel(0, 3).0, red);
+    assert_eq!(delivered.get_pixel(7, 3).0, blue);
+    for (actual, control) in delivered.pixels().zip(unconstrained.pixels()) {
+        assert_eq!(actual[3], control[3]);
+        if actual[3] > 0 {
+            assert!([&red[..3], &blue[..3]].contains(&&actual.0[..3]));
+        }
+    }
+    assert_eq!(
+        fs::read(&delivered_path).unwrap(),
+        fs::read(folder.join(approved.revision.image_path)).unwrap()
+    );
+    assert_eq!(
+        fs::read(folder.join(source.image_path)).unwrap(),
+        fs::read(path).unwrap()
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn a_16_bit_portrait_covers_4k_without_allocating_the_off_canvas_artwork() {
     use gameartcraft_core::assets::{ImportedSourceInput, ProjectAssetsInput};
     use image::{ColorType, ImageBuffer};
@@ -430,7 +568,8 @@ fn a_16_bit_portrait_covers_4k_without_allocating_the_off_canvas_artwork() {
             height: 5760
         }
     );
-    let saved = image::open(folder.join(&result.candidate.image_path)).unwrap();
+    let saved_path = folder.join(&result.candidate.image_path);
+    let saved = image::open(&saved_path).unwrap();
     assert_eq!(saved.color(), ColorType::Rgba16);
     let rgba = saved.into_rgba16();
     assert_eq!(rgba.dimensions(), (3840, 2160));
@@ -447,6 +586,17 @@ fn a_16_bit_portrait_covers_4k_without_allocating_the_off_canvas_artwork() {
     .unwrap()
     .run()
     .unwrap();
-    let preview = image::load_from_memory(&png).unwrap();
-    assert_eq!((preview.width(), preview.height()), (256, 144));
+    assert_eq!(png, fs::read(saved_path).unwrap());
+    assert!(matches!(
+        editing::prepare_hd_resize_preview(
+            &projects,
+            ImportedSourceInput {
+                project_id: project.id,
+                result_id: source.result_id,
+            }
+        )
+        .unwrap()
+        .run(),
+        Err(HdResizeError::ArtifactUnavailable)
+    ));
 }

@@ -314,7 +314,9 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     await page.getByRole("button", { name: /^All assets/u }).click();
     await expect(page.locator(".library-tile")).toHaveCount(2);
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
-    await expect(page.getByText("No generation jobs yet.")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Your next asset starts here" })
+    ).toBeVisible();
     expect(existsSync(providerMarker)).toBeFalsy();
   } finally {
     await app.close();

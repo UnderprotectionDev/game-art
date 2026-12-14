@@ -65,6 +65,7 @@ import "./workbench.css";
 import "./features/ai-connection/ui/connection.css";
 import "./features/styles/ui/art-direction.css";
 import "./features/generation/ui/generation-composer.css";
+import "./features/jobs/ui/workspace/jobs.css";
 
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
@@ -331,6 +332,10 @@ function OpenWorkspace({
             onNavigate("jobs");
           }}
           openConnection={openConnection}
+          openComposer={() => {
+            onNavigate("generate");
+          }}
+          projectName={openProject.name}
           jobs={orpc.jobs}
           editing={orpc.editing}
           styles={orpc.styles}
@@ -341,7 +346,8 @@ function OpenWorkspace({
             selection,
             incompleteTurn,
             png,
-            variantReferenceRevisionId
+            variantReferenceRevisionId,
+            trigger
           ) => (
             <RecordedCandidateApproval
               jobs={orpc.jobs}
@@ -359,6 +365,9 @@ function OpenWorkspace({
                 openProject,
                 candidate.resultId
               )}
+              triggerLabel={trigger?.label}
+              triggerVariant={trigger?.variant}
+              triggerClassName={trigger?.className}
             />
           )}
           renderCandidateTools={(
@@ -387,6 +396,7 @@ function OpenWorkspace({
                   input={candidate}
                   initialTarget={target}
                   reviewed={selection}
+                  initiallyOpen
                   renderApproval={(saved, png) =>
                     renderEditableApproval(
                       saved,

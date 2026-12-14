@@ -4,6 +4,14 @@ import { resolve } from "node:path";
 
 import { test, expect, _electron as electron } from "@playwright/test";
 
+import {
+  inSequence,
+  jobStatus,
+  openJob,
+  slotCard,
+  slotFacts,
+} from "./jobs-ui-helpers";
+
 function provider(home: string, png: string) {
   return `#!/usr/bin/env node
 import fs from "node:fs";
@@ -121,17 +129,19 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     await page
       .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
       .click();
-    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
-    await expect(
-      page.getByText("Verified candidate / waiting for turn", { exact: true })
-    ).toBeVisible();
+    await openJob(page, "Knight");
+    await slotCard(page, 1).click();
+    await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
     const cancel = page.getByRole("button", { name: "Cancel job" });
     await cancel.focus();
     await cancel.press("Enter");
-    await expect(
-      page.getByText("Candidate available / turn incomplete", { exact: true })
-    ).toBeVisible();
-    await expect(page.getByText("Cancelled", { exact: true })).toHaveCount(3);
+    await expect(jobStatus(page, "Knight")).toHaveText("cancelled");
+    await expect(slotFacts(page)).toContainText(/Checked · /u);
+    await expect(slotFacts(page)).not.toContainText("Still open");
+    await inSequence([2, 3, 4], async (ordinal) => {
+      await slotCard(page, ordinal).click();
+      await expect(slotFacts(page)).toContainText("Not sent");
+    });
     expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("1");
     expect(readFileSync(resolve(home, "interrupts"), "utf-8")).toBe(
       "interrupt\n"
@@ -139,13 +149,11 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     await page.getByRole("button", { name: "Project switcher" }).press("Enter");
     await page.getByRole("menuitem", { name: "Close Project" }).click();
     await page.getByRole("button", { name: "Open Project" }).click();
-    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
-    await expect(
-      page.getByText("Candidate available / turn incomplete", { exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByRole("img", { name: "Verified candidate" })
-    ).toBeVisible();
+    await openJob(page, "Knight");
+    await expect(jobStatus(page, "Knight")).toHaveText("cancelled");
+    await slotCard(page, 1).click();
+    await expect(slotFacts(page)).toContainText(/Checked · /u);
+    await expect(slotCard(page, 1).locator("img")).toBeVisible();
     expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("1");
     // A separate explicit one-slot job receives a PNG but no terminal,
     // even after interrupt. Its owned fixture ignores EOF, exercising the
@@ -159,13 +167,11 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     await page
       .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
       .click();
-    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
-    await expect(
-      page.getByText("Verified candidate / waiting for turn", { exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByText("Candidate available / turn incomplete", { exact: true })
-    ).toHaveCount(2, { timeout: 20_000 });
+    await openJob(page, "Hanging turn fixture");
+    await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
+    await expect(slotFacts(page)).toContainText("Timed out", {
+      timeout: 20_000,
+    });
     expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("2");
     expect(readFileSync(resolve(home, "interrupts"), "utf-8")).toBe(
       "interrupt\ninterrupt\n"
@@ -181,9 +187,7 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
         }
       })
       .toBe(false);
-    await expect(
-      page.getByText("Turn timed out", { exact: true })
-    ).toBeVisible();
+    await expect(slotFacts(page)).toContainText(/Checked · .*Timed out/u);
     rmSync(resolve(home, "stall"));
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page
@@ -192,10 +196,8 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     await page
       .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
       .click();
-    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
-    await expect(
-      page.getByText("Verified candidate / waiting for turn", { exact: true })
-    ).toBeVisible();
+    await openJob(page, "Quit with live turn");
+    await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
   } finally {
     await desktopApp.close();
   }
@@ -211,10 +213,15 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
         await Promise.resolve({ canceled: false, filePaths: [selected] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).click();
-    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
-    await expect(
-      page.getByText("Candidate available / turn incomplete", { exact: true })
-    ).toHaveCount(3);
+    await inSequence(
+      ["Knight", "Hanging turn fixture", "Quit with live turn"],
+      async (title) => {
+        await openJob(page, title);
+        await slotCard(page, 1).click();
+        await expect(slotFacts(page)).toContainText(/Checked · /u);
+        await expect(slotFacts(page)).not.toContainText("Still open");
+      }
+    );
     expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("3");
   } finally {
     await reopened.close();

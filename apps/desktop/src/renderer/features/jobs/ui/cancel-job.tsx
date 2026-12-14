@@ -3,6 +3,20 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 
+export function useCancelJob(jobs: CoreQueryUtils["jobs"], projectId: string) {
+  const queries = useQueryClient();
+  return useMutation(
+    jobs.cancel.mutationOptions({
+      networkMode: "always",
+      onSuccess: async () => {
+        await queries.invalidateQueries({
+          queryKey: jobs.list.queryOptions({ input: { projectId } }).queryKey,
+        });
+      },
+    })
+  );
+}
+
 export function CancelJob({
   jobs,
   projectId,
@@ -16,17 +30,7 @@ export function CancelJob({
   requested: boolean;
   compact?: boolean;
 }) {
-  const queries = useQueryClient();
-  const cancel = useMutation(
-    jobs.cancel.mutationOptions({
-      networkMode: "always",
-      onSuccess: async () => {
-        await queries.invalidateQueries({
-          queryKey: jobs.list.queryOptions({ input: { projectId } }).queryKey,
-        });
-      },
-    })
-  );
+  const cancel = useCancelJob(jobs, projectId);
   return (
     <>
       <Button

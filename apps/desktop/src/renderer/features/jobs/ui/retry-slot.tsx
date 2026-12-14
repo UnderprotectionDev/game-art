@@ -6,6 +6,30 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 
+/** One retry mutation per slot action; the journal stays the only source of
+ * the new Attempt, so success only refreshes the job listing. */
+export function useRetrySlot(jobs: CoreQueryUtils["jobs"], projectId: string) {
+  const queries = useQueryClient();
+  const retry = useMutation(
+    jobs.retry.mutationOptions({
+      networkMode: "always",
+      retry: false,
+      onSettled: async () => {
+        await queries.invalidateQueries({
+          queryKey: jobs.list.queryOptions({ input: { projectId } }).queryKey,
+        });
+      },
+    })
+  );
+  const code = jobErrorSchema.safeParse(
+    retry.error instanceof ORPCError ? retry.error.code : undefined
+  );
+  const error = code.success
+    ? jobErrors[code.data].message
+    : "Could not confirm retry. Check the attempt history before retrying.";
+  return { retry, error };
+}
+
 export function RetrySlotAction({
   jobs,
   input,
@@ -19,23 +43,7 @@ export function RetrySlotAction({
   canGenerate: boolean;
   compact?: boolean;
 }) {
-  const queries = useQueryClient();
-  const retry = useMutation(
-    jobs.retry.mutationOptions({
-      networkMode: "always",
-      retry: false,
-      onSettled: async () => {
-        await queries.invalidateQueries({
-          queryKey: jobs.list.queryOptions({
-            input: { projectId: input.projectId },
-          }).queryKey,
-        });
-      },
-    })
-  );
-  const code = jobErrorSchema.safeParse(
-    retry.error instanceof ORPCError ? retry.error.code : undefined
-  );
+  const { retry, error } = useRetrySlot(jobs, input.projectId);
   const label = compact ? "Retry" : `Retry slot ${slot.ordinal}`;
   const pendingLabel = compact ? "Retrying…" : "Requesting retry…";
   return (
@@ -64,13 +72,7 @@ export function RetrySlotAction({
           Retry requested. Waiting for the job queue.
         </output>
       )}
-      {retry.isError && (
-        <p role="alert">
-          {code.success
-            ? jobErrors[code.data].message
-            : "Could not confirm retry. Check the attempt history before retrying."}
-        </p>
-      )}
+      {retry.isError && <p role="alert">{error}</p>}
     </div>
   );
 }

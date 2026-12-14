@@ -1,4 +1,11 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -45,11 +52,21 @@ lines.on("line", line => {
         setInterval(()=>{},1000); // intentionally ignore EOF until killed
       }
       response({turn:{id:turnId,status:"inProgress"}});
+      if (fs.existsSync(path.join(home,"lost-turn"))) {
+        lines.close();
+        process.stdin.destroy();
+        return;
+      }
       const artifact = path.join(home,"generated_images",threadId,"image.png");
       fs.mkdirSync(path.dirname(artifact),{recursive:true});
-      fs.copyFileSync(png,artifact);
+      const corrupt = fs.existsSync(path.join(home,"corrupt"));
+      if (corrupt) fs.writeFileSync(artifact,"not a PNG");
+      else fs.copyFileSync(png,artifact);
       send({method:"item/started",params:{threadId,turnId,item:{type:"imageGeneration",id:"image",status:"in_progress"}}});
-      send({method:"item/completed",params:{threadId,turnId,item:{type:"imageGeneration",id:"image",status:"completed",savedPath:artifact}}});
+      const completed = {method:"item/completed",params:{threadId,turnId,item:{type:"imageGeneration",id:"image",status:"completed",savedPath:artifact}}};
+      send(completed);
+      send(completed);
+      if (corrupt) send({method:"turn/completed",params:{threadId,turn:{id:turnId,status:"completed",error:null}}});
       break;
     }
     case "turn/interrupt":
@@ -62,7 +79,7 @@ lines.on("line", line => {
 `;
 }
 
-test("keyboard cancellation, timeout and application shutdown preserve PNGs without replaying requests", async () => {
+test("cancellation, timeout and shutdown preserve only checked PNGs without replaying requests", async () => {
   test.setTimeout(45_000);
 
   const desktop = resolve(import.meta.dirname, "..");
@@ -155,19 +172,20 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
     await expect(slotFacts(page)).toContainText(/Checked · /u);
     await expect(slotCard(page, 1).locator("img")).toBeVisible();
     expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("1");
+    const startSingleSlot = async (prompt: string) => {
+      await page.getByRole("tab", { name: "Generate", exact: true }).click();
+      await page.getByLabel("Prompt", { exact: true }).fill(prompt);
+      await page.getByLabel("Candidate count (1–4)").fill("1");
+      await page
+        .getByRole("button", { name: "Generate 1 candidate", exact: true })
+        .click();
+      await openJob(page, prompt);
+    };
     // A separate explicit one-slot job receives a PNG but no terminal,
     // even after interrupt. Its owned fixture ignores EOF, exercising the
     // forced process boundary and the default post-PNG 5+5+5 budget.
     writeFileSync(resolve(home, "stall"), "yes");
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
-    await page
-      .getByLabel("Prompt", { exact: true })
-      .fill("Hanging turn fixture");
-    await page.getByLabel("Candidate count (1–4)").fill("1");
-    await page
-      .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
-      .click();
-    await openJob(page, "Hanging turn fixture");
+    await startSingleSlot("Hanging turn fixture");
     await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
     await expect(slotFacts(page)).toContainText("Timed out", {
       timeout: 20_000,
@@ -189,22 +207,55 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
       .toBe(false);
     await expect(slotFacts(page)).toContainText(/Checked · .*Timed out/u);
     rmSync(resolve(home, "stall"));
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
-    await page
-      .getByLabel("Prompt", { exact: true })
-      .fill("Quit with live turn");
-    await page
-      .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
-      .click();
-    await openJob(page, "Quit with live turn");
+    writeFileSync(resolve(home, "corrupt"), "yes");
+    await startSingleSlot("Corrupt PNG fixture");
+    await expect(jobStatus(page, "Corrupt PNG fixture")).toHaveText(
+      "PNG error"
+    );
+    await expect(
+      page.getByText("PNG unavailable", { exact: true })
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Review C-/u })).toHaveCount(
+      0
+    );
+    rmSync(resolve(home, "corrupt"));
+
+    writeFileSync(resolve(home, "lost-turn"), "yes");
+    await startSingleSlot("Lost turn fixture");
+    await expect(jobStatus(page, "Lost turn fixture")).toHaveText("S1 unknown");
+    rmSync(resolve(home, "lost-turn"));
+
+    await startSingleSlot("Quit with live turn");
     await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
   } finally {
     await desktopApp.close();
   }
-  expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("3");
+  expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("5");
   expect(readFileSync(resolve(home, "interrupts"), "utf-8")).toBe(
     "interrupt\ninterrupt\ninterrupt\n"
   );
+  const assets = resolve(folder, "assets");
+  const sourceHashes = () =>
+    readdirSync(assets)
+      .toSorted()
+      .map(
+        (attempt) =>
+          [
+            attempt,
+            createHash("sha256")
+              .update(readFileSync(resolve(assets, attempt, "source.png")))
+              .digest("hex"),
+          ] as const
+      );
+  const expectedHash = createHash("sha256")
+    .update(readFileSync(png))
+    .digest("hex");
+  const savedSources = sourceHashes();
+  expect(savedSources.map(([, hash]) => hash)).toEqual([
+    expectedHash,
+    expectedHash,
+    expectedHash,
+  ]);
   const reopened = await launch();
   try {
     const page = await reopened.firstWindow();
@@ -222,7 +273,14 @@ test("keyboard cancellation, timeout and application shutdown preserve PNGs with
         await expect(slotFacts(page)).not.toContainText("Still open");
       }
     );
-    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("3");
+    await openJob(page, "Corrupt PNG fixture");
+    await expect(jobStatus(page, "Corrupt PNG fixture")).toHaveText(
+      "PNG error"
+    );
+    await openJob(page, "Lost turn fixture");
+    await expect(jobStatus(page, "Lost turn fixture")).toHaveText("S1 unknown");
+    expect(sourceHashes()).toEqual(savedSources);
+    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("5");
   } finally {
     await reopened.close();
   }

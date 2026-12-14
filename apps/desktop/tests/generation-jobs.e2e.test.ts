@@ -350,10 +350,17 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await page
       .getByRole("button", { name: "Create project", exact: true })
       .click();
-    await page.getByLabel("Project name").fill("Queue fixture");
-    await page.getByRole("button", { name: "Choose folder" }).click();
-    await page.getByRole("button", { name: "Create Project" }).click();
+    await page.getByLabel("Project name").fill("Ormancı Platformer");
+    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    expect(
+      JSON.parse(readFileSync(resolve(folder, "gameartcraft.json"), "utf-8"))
+    ).toMatchObject({
+      name: "Ormancı Platformer",
+    });
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     const composerHeading = page.getByRole("heading", {
       name: "Generate",

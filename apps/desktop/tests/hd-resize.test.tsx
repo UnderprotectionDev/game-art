@@ -76,8 +76,10 @@ describe("HD delivery controls", () => {
     await user.selectOptions(screen.getByLabelText("HD Target Size"), "4k");
     await user.selectOptions(screen.getByLabelText("HD fit"), "cover");
     const prepare = screen.getByRole("button", { name: "Prepare HD delivery" });
-    expect(applyHdResize).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Actual Size/u)).toBeNull();
+    expect({
+      requests: applyHdResize.mock.calls.length,
+      reportedSize: screen.queryByText(/Actual Size/u),
+    }).toStrictEqual({ requests: 0, reportedSize: null });
     prepare.focus();
     await user.keyboard("{Enter}");
     const alert = await screen.findByRole("alert");
@@ -97,5 +99,10 @@ describe("HD delivery controls", () => {
     screen.getByText("Actual Size 3840 × 2160 px");
     screen.getByText(/Local upscale/u);
     screen.getByText(/Center crop: 3840 × 2160 px/u);
+    await user.selectOptions(screen.getByLabelText("HD Target Size"), "2k");
+    expect(
+      screen.queryByRole("button", { name: "Review HD delivery" })
+    ).toBeNull();
+    screen.getByText("Prepare again to review the selected HD delivery.");
   });
 });

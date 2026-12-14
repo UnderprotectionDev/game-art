@@ -171,6 +171,11 @@ export function HdResizeControls({
   const draft = useSelector(form.store, (state) => state.values);
   const target = targetFor(draft) ?? sourceSize;
   const valid = parse(draft).success;
+  const prepared = apply.data;
+  const matchesDraft =
+    prepared !== undefined &&
+    sameSize(prepared.settings.targetSize, target) &&
+    prepared.settings.fit === draft.fit;
   const error = hdResizeErrorSchema.safeParse(
     apply.error instanceof ORPCError ? apply.error.code : undefined
   );
@@ -271,11 +276,14 @@ export function HdResizeControls({
             : "Could not prepare HD delivery. Try again."}
         </p>
       )}
-      {apply.data && (
+      {prepared && !matchesDraft && (
+        <output>Prepare again to review the selected HD delivery.</output>
+      )}
+      {prepared && matchesDraft && (
         <PreparedDelivery
           editing={editing}
           projectId={projectId}
-          {...apply.data}
+          {...prepared}
           renderApproval={renderApproval}
         />
       )}

@@ -222,12 +222,16 @@ fn round_trips_the_shared_record_inspection_contract() {
     let mut invalid_input = fixture["input"].clone();
     invalid_input["recordPath"] = json!("/tmp/record");
     assert!(serde_json::from_value::<GalleryPreviewInput>(invalid_input).is_err());
-    let record: gameartcraft_core::library::LibraryRecord =
-        serde_json::from_value(fixture["detail"].clone()).unwrap();
-    assert_eq!(
-        serde_json::to_value(Ok::<_, GalleryError>(record)).unwrap(),
-        json!({ "Ok": fixture["detail"] })
-    );
+    let mut edit = fixture["detail"].clone();
+    edit["editSource"] = fixture["editSource"].clone();
+    for detail in [fixture["detail"].clone(), edit] {
+        let record: gameartcraft_core::library::LibraryRecord =
+            serde_json::from_value(detail.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(Ok::<_, GalleryError>(record)).unwrap(),
+            json!({ "Ok": detail })
+        );
+    }
     for value in fixture["errors"].as_array().unwrap() {
         let error: GalleryError = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(

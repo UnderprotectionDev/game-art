@@ -41,6 +41,9 @@ pub struct StartJob {
     pub settings: Option<GenerationSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_revision_id: Option<Uuid>,
+    /// An explicit full-image correction of an approved Revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_revision_id: Option<Uuid>,
     /// None is Off; existing requests that predate Style Profiles stay Off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style_profile_id: Option<Uuid>,
@@ -68,7 +71,7 @@ pub enum JobError {
     InputTooLarge,
     #[error("The generation job journal is unavailable")]
     JournalUnavailable,
-    #[error("Could not persist a generation artifact")]
+    #[error("Could not read or save a generation artifact")]
     ArtifactUnavailable,
     #[error("The generation provider is not available")]
     ProviderUnavailable,
@@ -244,6 +247,34 @@ impl GenerationJob {
         )
     }
 
+    fn reference_evidence(&self) -> Option<(&RevisionReference, bool)> {
+        self.reference
+            .as_ref()
+            .map(|identity| (identity, self.request.edit_revision_id.is_some()))
+    }
+
+    fn edit_source_is_active(&self, project: &OwnedProject) -> Result<bool, JobError> {
+        if self.request.edit_revision_id.is_none() {
+            return Ok(true);
+        }
+        let Some(reference) = &self.reference else {
+            return Ok(false);
+        };
+        project
+            .known_approvals
+            .is_active(&project.project.folder, &project.cancellation, reference)
+            .map_err(|error| {
+                tracing::warn!(
+                    project_id = %project.project.id,
+                    job_id = %self.id,
+                    request_id = %self.request.request_id,
+                    ?error,
+                    "Could not verify AI Edit approval records"
+                );
+                JobError::ArtifactUnavailable
+            })
+    }
+
     pub fn view(&self) -> GenerationJobView {
         GenerationJobView {
             id: self.id,
@@ -297,6 +328,7 @@ pub struct AttemptRequest {
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
     pub art_direction: Option<ArtDirection>,
+    pub edit: bool,
     pub cancellation: CancellationToken,
 }
 
@@ -354,7 +386,11 @@ impl AttemptRequest {
             .art_direction
             .as_ref()
             .and_then(|direction| direction.profile.as_ref());
-        let prefix = if profile.is_some_and(|profile| profile.reference.is_some()) {
+        let prefix = if self.edit {
+            format!(
+                "{prefix} Edit the attached approved Revision according to the requested change. Return the complete edited image of the same asset."
+            )
+        } else if profile.is_some_and(|profile| profile.reference.is_some()) {
             format!(
                 "{prefix} Use the attached Reference for visual style; create a new independent image following the requested subject."
             )
@@ -367,7 +403,7 @@ impl AttemptRequest {
         };
         let mut prompt = prefix;
         if let Some(settings) = self.settings {
-            prompt.push_str(&format!("\n\n{}", settings.prompt_direction()));
+            prompt.push_str(&format!("\n\n{}", settings.prompt_direction(self.edit)));
         }
         if let Some(profile) = profile {
             prompt.push_str(&format!(
@@ -567,7 +603,7 @@ impl CandidatePreview {
             job.id,
             slot.id,
             attempt,
-            job.reference.as_ref(),
+            job.reference_evidence(),
             job.art_direction.as_ref(),
             &self.project.cancellation,
         )
@@ -978,8 +1014,6 @@ impl Jobs {
         }
         let (art_direction, reference) = ArtDirection::resolve(&project.project, &input)?;
         project_files::validate_effective_input(&input, art_direction.as_ref())?;
-        self.ensure_submission_allowed()?;
-        let provider = provider()?;
         let job = GenerationJob {
             id: Uuid::new_v4(),
             slots: (1..=input.candidate_count)
@@ -994,6 +1028,11 @@ impl Jobs {
             reference,
             art_direction,
         };
+        if !job.edit_source_is_active(&project)? {
+            return Err(JobError::InvalidRequest);
+        }
+        self.ensure_submission_allowed()?;
+        let provider = provider()?;
         let (job, inserted) = self.journal.insert(&project.project, job)?;
         if inserted {
             self.enqueue(project, job.clone(), provider, None)?;
@@ -1079,7 +1118,7 @@ impl Jobs {
             Self::run_slot(
                 journal,
                 gate,
-                &project.project,
+                &project,
                 &mut job,
                 index,
                 provider,
@@ -1092,12 +1131,13 @@ impl Jobs {
     fn run_slot(
         journal: &JobJournal,
         gate: &UsageLimitGate,
-        project: &Project,
+        owned: &OwnedProject,
         job: &mut GenerationJob,
         index: usize,
         provider: &dyn GenerationProvider,
         cancellation: &CancellationToken,
     ) -> Result<(), PersistenceFailure> {
+        let project = &owned.project;
         if cancellation.is_cancelled() {
             recovery::cancel_waiting(job);
             return Ok(journal.save(project, job)?);
@@ -1121,11 +1161,22 @@ impl Jobs {
             if !job.art_direction_matches_request() {
                 return Err(JobError::ArtifactUnavailable);
             }
+            let source_is_active = match job.edit_source_is_active(owned) {
+                Ok(active) => active,
+                Err(error) => {
+                    // Nothing was submitted, so the Slot keeps no Attempt.
+                    job.slots[index].attempts.pop();
+                    journal.save(project, job)?;
+                    return Err(error);
+                }
+            };
             let reference = match &job.reference {
                 None => None,
                 Some(expected) => {
                     match project_files::resolve_reference(project, expected.revision_id) {
-                        Ok(reference) if &reference.identity == expected => Some(reference),
+                        Ok(reference) if &reference.identity == expected && source_is_active => {
+                            Some(reference)
+                        }
                         _ => {
                             let attempt = job.slots[index].attempts.last_mut().unwrap();
                             attempt.artifact_invalid = true;
@@ -1144,6 +1195,7 @@ impl Jobs {
                 settings: job.request.settings,
                 reference,
                 art_direction: job.art_direction.clone(),
+                edit: job.request.edit_revision_id.is_some(),
                 cancellation: cancellation.clone(),
             };
             let mut artifact_root = None;

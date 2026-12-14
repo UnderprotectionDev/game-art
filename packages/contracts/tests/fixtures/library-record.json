@@ -139,5 +139,11 @@
       "paletteLockAlgorithmVersion": null
     }
   },
+  "editSource": {
+    "assetId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "revisionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "sourceId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03"
+  },
   "errors": ["PROJECT_REQUIRED", "RECORD_INVALID"]
 }

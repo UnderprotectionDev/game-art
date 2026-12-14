@@ -21,6 +21,7 @@ import { Switch } from "@gameartcraft/ui/components/switch";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
 import { ChevronDown } from "lucide-react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -83,20 +84,19 @@ function submitLabel(
   if (accepted) {
     return "Generate again";
   }
+  if (edit) {
+    return "Generate 1 edit";
+  }
   const action = count === 1 ? "candidate" : "candidates";
-  return `Generate ${count > 0 ? `${count} ` : ""}${edit ? "edits" : action}`;
+  return `Generate ${count > 0 ? `${count} ` : ""}${action}`;
 }
 
 function submitHint(
   availability: ComposerProps["availability"],
-  edit: boolean,
   usageError: boolean,
   canGenerate: boolean,
   openConnection?: () => void
 ) {
-  if (edit) {
-    return "Draft kept. AI Edit is unavailable.";
-  }
   if (usageError) {
     return "Could not check submission status.";
   }
@@ -185,7 +185,7 @@ function SubmitSummary({
 
 function intentCopy(mode: Mode) {
   if (mode === "edit") {
-    return "Inspect an approved Revision and draft a change. AI Edit is unavailable.";
+    return "AI can change the entire image. Review the Candidate before approving it as a new Revision of the same Asset.";
   }
   if (mode === "reference") {
     return "Generate an independent Variant for separate approval. The reference stays unchanged.";
@@ -202,6 +202,8 @@ function ComposerIntent({
   records,
   reference,
   disabled,
+  pinnedEditRevisionId,
+  onModeChange,
 }: {
   form: Form;
   draft: Draft;
@@ -211,9 +213,14 @@ function ComposerIntent({
   records: Project["generationRecords"];
   reference?: ComposerReference;
   disabled: boolean;
+  pinnedEditRevisionId?: string;
+  onModeChange: () => void;
 }) {
   const edit = draft.mode === "edit";
-  const heading = edit && reference ? `Edit ${reference.name}` : "Generate";
+  const heading =
+    edit && reference
+      ? `Edit ${reference.name} · ${reference.revisionId.slice(0, 8)}`
+      : "Generate";
   const prompts = [...new Set(listing.map((job) => job.request.prompt))].slice(
     0,
     8
@@ -260,6 +267,7 @@ function ComposerIntent({
           const mode = modes.find((option) => option.value === value);
           if (mode) {
             form.setFieldValue("mode", mode.value);
+            onModeChange();
           }
         }}
       />
@@ -287,14 +295,16 @@ function ComposerIntent({
               onBlur={field.handleBlur}
               reference={reference}
               edit={edit}
+              pinned={edit && pinnedEditRevisionId !== undefined}
             />
           )}
         </form.Field>
       )}
-      {!edit && selection.referenceConflict && (
+      {selection.referenceConflict && (
         <p role="alert">
-          Choose one Reference. Select Use profile reference, or turn Style
-          Profile Off.
+          {edit
+            ? "Turn the Style Profile Off to send only the approved Source Revision."
+            : "Choose one Reference. Select Use profile reference, or turn Style Profile Off."}
         </p>
       )}
     </section>
@@ -389,16 +399,18 @@ function ComposerOutput({
           form.setFieldValue(customField, value);
         }}
       />
-      <form.Field name="candidateCount">
-        {(field) => (
-          <CandidateCount
-            count={count}
-            onChange={field.handleChange}
-            onBlur={field.handleBlur}
-            disabled={disabled}
-          />
-        )}
-      </form.Field>
+      {draft.mode !== "edit" && (
+        <form.Field name="candidateCount">
+          {(field) => (
+            <CandidateCount
+              count={count}
+              onChange={field.handleChange}
+              onBlur={field.handleBlur}
+              disabled={disabled}
+            />
+          )}
+        </form.Field>
+      )}
     </section>
   );
 }
@@ -584,6 +596,17 @@ function requestedCount(count: number) {
   return Number.isInteger(count) && count >= 1 && count <= 4 ? count : 0;
 }
 
+// A Library launch pins its source until the user picks another mode.
+function useLaunchPin(launch: ComposerProps["editLaunch"]) {
+  const [released, setReleased] = useState<typeof launch>();
+  return {
+    revisionId: launch === released ? undefined : launch?.revisionId,
+    handleRelease: () => {
+      setReleased(launch);
+    },
+  };
+}
+
 export function GenerateForm(props: ComposerProps) {
   const {
     canGenerate,
@@ -594,6 +617,7 @@ export function GenerateForm(props: ComposerProps) {
     openConnection,
     renderStage,
     usageError,
+    editLaunch,
   } = props;
   const { form, draft, selection, start, savedProfile, readFailed, palettes } =
     useGenerationForm(props);
@@ -603,19 +627,24 @@ export function GenerateForm(props: ComposerProps) {
     selection,
     savedProfile
   );
+  const launchPin = useLaunchPin(editLaunch);
   const settingsField = selection.profile ? "profileSettings" : "settings";
   const settings = draft[settingsField];
   const edit = draft.mode === "edit";
   const prompt = draft.prompt.trim();
-  const count = requestedCount(draft.candidateCount);
-  const accepted = acceptedJob(listing, start.data, start.variables?.requestId);
+  const count = edit ? 1 : requestedCount(draft.candidateCount);
+  const accepted = acceptedJob(
+    draft,
+    listing,
+    start.data,
+    start.variables?.requestId
+  );
   const awaitingFirst =
     accepted?.verifiedCount === 0 && accepted.canCancel && canGenerate;
   const verifying = awaitingFirst && availability === "firstGeneration";
   const waiting =
     awaitingFirst &&
     !verifying &&
-    !edit &&
     !start.isPending &&
     matchesSubmittedDraft(draft, accepted);
   const submitError =
@@ -627,7 +656,7 @@ export function GenerateForm(props: ComposerProps) {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (canGenerate && !edit && !start.isPending && !verifying && ready) {
+          if (canGenerate && !start.isPending && !verifying && ready) {
             void form.handleSubmit();
           }
         }}
@@ -642,6 +671,8 @@ export function GenerateForm(props: ComposerProps) {
             savedProfile={savedProfile}
             records={generationRecords}
             disabled={start.isPending}
+            pinnedEditRevisionId={launchPin.revisionId}
+            onModeChange={launchPin.handleRelease}
           />
           <ComposerPrompt
             form={form}
@@ -668,7 +699,7 @@ export function GenerateForm(props: ComposerProps) {
           <SubmitError error={submitError} />
           <div className="composer-section-heading">
             <SubmitSummary
-              job={waiting ? accepted : undefined}
+              job={edit || waiting ? accepted : undefined}
               count={count}
               openJob={openJob}
             >
@@ -699,24 +730,17 @@ export function GenerateForm(props: ComposerProps) {
                   !canGenerate ||
                   start.isPending ||
                   verifying ||
-                  !ready ||
-                  edit
+                  !ready
                 }
               >
-                {verifying && !edit
+                {verifying
                   ? "Checking image tool…"
                   : submitLabel(start.isPending, waiting, count, edit)}
               </Button>
             )}
           </form.Subscribe>
           <p>
-            {submitHint(
-              availability,
-              edit,
-              usageError,
-              canGenerate,
-              openConnection
-            )}
+            {submitHint(availability, usageError, canGenerate, openConnection)}
           </p>
         </div>
       </form>

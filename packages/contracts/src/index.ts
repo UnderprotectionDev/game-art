@@ -57,6 +57,7 @@ export {
   jobSchema,
   jobResultSchema,
   jobListResultSchema,
+  startJobDraftSchema,
   startJobInputSchema,
   generationSettingsSchema,
   cancelJobInputSchema,

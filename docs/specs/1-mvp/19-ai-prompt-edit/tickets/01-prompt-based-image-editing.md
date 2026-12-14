@@ -26,5 +26,6 @@
 
 - `a1118fb1`, Library'den AI Edit açılırken TanStack Form'un mevcut taslağını korur. Zod, taslağı geçici iş kimliği kullanmadan doğrular. Rust, onay kaydı okunamadığında `ARTIFACT_UNAVAILABLE` döndürür ve sağlayıcıya istek göndermez. [Tech Stack kararı](../../../../tech-stack.md#yerel-veri-ve-arka-plan-işleri)
 - macOS arm64'te `bun run verify`, `bun run package:smoke` ve arka planda `bun run test:packaged --workers=2` geçti. Paketli koşuda 31 test geçti ve geliştirme ortamına özgü bir test atlandı.
+- Composer'da önceki Revision seçiliyse **Use active Revision** aynı Asset'in aktif Revision'ına geçer ve prompt'u korur. Kaynak seçici aktif ve önceki Revision'ları etiketler. RTL ve arka plandaki paketli şövalye testi, açık gönderime kadar yeni sağlayıcı çağrısı oluşmadığını doğruladı.
 
 [Phase Specification](../spec.md)

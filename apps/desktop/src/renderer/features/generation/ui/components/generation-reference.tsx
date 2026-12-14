@@ -1,9 +1,14 @@
 import type { Project, StyleProfile } from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
 
+import {
+  activeRevisionOf,
+  isRevisionEntry,
+} from "../../../candidates/ui/import-session";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 
 export interface ComposerReference {
@@ -18,11 +23,48 @@ export interface ComposerReference {
 
 function ReferenceStatus({
   reference,
+  records,
   pinned,
+  disabled,
+  onSelect,
 }: {
   reference: ComposerReference;
+  records: Project["generationRecords"];
   pinned: boolean;
+  disabled: boolean;
+  onSelect: (id: string) => void;
 }) {
+  if (reference.inactive) {
+    const previous = records.find(
+      (entry) => entry.approvedRevision?.revisionId === reference.revisionId
+    );
+    const active =
+      previous && isRevisionEntry(previous)
+        ? activeRevisionOf(records, previous)
+        : undefined;
+    return (
+      <>
+        <output>
+          The Source Revision is no longer active.
+          {active === undefined && " Open an active Revision from the Library."}
+        </output>
+        {active && (
+          <Button
+            type="button"
+            size="compact"
+            variant="secondary"
+            className="justify-self-start"
+            disabled={disabled}
+            onClick={() => {
+              onSelect(active.approvedRevision.revisionId);
+            }}
+          >
+            Use active Revision
+          </Button>
+        )}
+      </>
+    );
+  }
   if (reference.unavailable) {
     return (
       <p role="alert">
@@ -30,14 +72,6 @@ function ReferenceStatus({
           ? "The approved Revision is unavailable. Open an available Revision from the Library."
           : "The approved Revision is unavailable. Select another Revision."}
       </p>
-    );
-  }
-  if (reference.inactive) {
-    return (
-      <output>
-        The Source Revision is no longer active. Open the active Revision to
-        start an AI Edit.
-      </output>
     );
   }
   return reference.data === undefined ? (
@@ -129,18 +163,29 @@ export function ReferenceField({
             </NativeSelectOption>
             {records.flatMap((record) => {
               const id = record.approvedRevision?.revisionId;
+              const status =
+                record.activeRevision === true ? "Active" : "Previous";
               return id === undefined
                 ? []
                 : [
                     <NativeSelectOption key={id} value={id}>
                       {referenceDisplayName(record, names)}
+                      {edit ? ` · ${status}` : ""}
                     </NativeSelectOption>,
                   ];
             })}
           </NativeSelect>
         )}
       </div>
-      {reference && <ReferenceStatus reference={reference} pinned={pinned} />}
+      {reference && (
+        <ReferenceStatus
+          reference={reference}
+          records={records}
+          pinned={pinned}
+          disabled={disabled}
+          onSelect={onSelect}
+        />
+      )}
     </section>
   );
 }

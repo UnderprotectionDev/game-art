@@ -1777,6 +1777,16 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await expect(
       page.getByRole("button", { name: "Generate 1 edit" })
     ).toBeDisabled();
+    await page
+      .getByRole("button", { name: "Use active Revision" })
+      .press("Enter");
+    await expect(source.getByText(currentId, { exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveValue(
+      prompt
+    );
+    await expect(
+      page.getByRole("button", { name: "Generate 1 edit" })
+    ).toBeEnabled();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
   } finally {
     await app.close();

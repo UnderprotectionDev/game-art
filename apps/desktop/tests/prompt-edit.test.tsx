@@ -32,7 +32,7 @@ const generationRecords: Project["generationRecords"] = [
   },
 ];
 
-function setup(start: Client["jobs"]["start"]) {
+function setup(start: Client["jobs"]["start"], records = generationRecords) {
   const client = createTanstackQueryUtils({
     jobs: {
       start,
@@ -57,7 +57,7 @@ function setup(start: Client["jobs"]["start"]) {
         jobs={client.jobs}
         styles={client.styles}
         projectId={projectId}
-        generationRecords={generationRecords}
+        generationRecords={records}
         canGenerate
         availability="verified"
         listing={[]}
@@ -94,6 +94,64 @@ async function draftEdit(user: ReturnType<typeof userEvent.setup>) {
 
 describe("AI prompt edit", () => {
   afterEach(cleanup);
+
+  it("switches a previous source to the active Revision of the same Asset without losing the draft", async () => {
+    const start = vi
+      .fn<Client["jobs"]["start"]>()
+      .mockImplementation(
+        async (request) => await Promise.resolve({ ...job, request })
+      );
+    const active = correction.approval;
+    setup(start, [
+      ...generationRecords.map((entry) => ({
+        ...entry,
+        activeRevision: false,
+      })),
+      {
+        ...active.revision,
+        approvedRevision: {
+          assetId: active.assetId,
+          revisionId: active.revisionId,
+          sourceId: active.revision.sourceId,
+          sha256: active.revision.sha256,
+        },
+        revisionResult: active.revision,
+        activeRevision: true,
+      },
+    ]);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "AI edit" }));
+    const picker = screen.getByRole<HTMLSelectElement>("combobox", {
+      name: "Choose Source Revision",
+    });
+    await user.selectOptions(picker, correctionParent.revisionId);
+    const prompt = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Prompt",
+    });
+    await user.type(prompt, "Kılıcı mavi yap");
+    const submit = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Generate 1 edit",
+    });
+    expect(submit.disabled).toBeTruthy();
+
+    const switchSource = screen.getByRole("button", {
+      name: "Use active Revision",
+    });
+    switchSource.focus();
+    await user.keyboard("{Enter}");
+    expect(picker.value).toBe(active.revisionId);
+    expect(start).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(submit.disabled).toBeFalsy();
+    });
+    submit.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(start.mock.calls.map(([request]) => request)).toMatchObject([
+        { editRevisionId: active.revisionId, prompt: "Kılıcı mavi yap" },
+      ]);
+    });
+  });
 
   it("waits for a verified source and explicit keyboard submission", async () => {
     const start = vi

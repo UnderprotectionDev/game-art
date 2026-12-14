@@ -133,7 +133,12 @@ export function CandidateEditor({
       </header>
       <div className="import-editor-layout">
         <div className="min-w-0 space-y-3">
-          <h2 className="text-subhead font-semibold">Source</h2>
+          <h2 className="text-subhead font-semibold">
+            {editor.settings?.artType === "hd" &&
+            editor.savedCandidate?.origin === "local"
+              ? "Candidate"
+              : "Source"}
+          </h2>
           {editor.savedCandidate ? (
             <SavedCandidateDetail
               catalog={catalog}
@@ -159,12 +164,6 @@ export function CandidateEditor({
             <p className="text-label font-mono">
               Target Size {editor.settings.targetSize.width} ×{" "}
               {editor.settings.targetSize.height} px
-            </p>
-          )}
-          {editor.settings?.artType === "hd" && (
-            <p>
-              Original dimensions preserved. Pixel grid and Palette Lock are not
-              applied in HD mode.
             </p>
           )}
           {renderCandidateTools?.(editor.candidate, editor.settings)}

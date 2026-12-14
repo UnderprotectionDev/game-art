@@ -6,6 +6,9 @@ pub use background_candidate::*;
 
 pub(crate) mod threshold_lineage;
 
+pub(crate) mod hd_resize;
+pub use hd_resize::*;
+
 mod integer_scale;
 pub use integer_scale::*;
 

@@ -9,6 +9,7 @@ import { approvalContract } from "./assets/approval";
 import { assetsContract } from "./assets/import-png";
 import { backgroundContract } from "./editing/background";
 import { colorVariantContract } from "./editing/color-variant";
+import { hdResizeContract } from "./editing/hd-resize";
 import { integerScaleContract } from "./editing/integer-scale";
 import { cleanupContract } from "./editing/manual-cleanup";
 import { editingContract } from "./editing/palette-lock";
@@ -175,6 +176,22 @@ export type {
 } from "./editing/pixel-grid";
 
 export {
+  applyHdResizeInputSchema,
+  hdFitSchema,
+  hdResizeErrors,
+  hdResizeErrorSchema,
+  hdResizeRecipeSchema,
+  hdResizeResultSchema,
+  hdTargetSizeSchema,
+} from "./editing/hd-resize";
+export type {
+  ApplyHdResizeInput,
+  ApplyHdResizeResult,
+  HdFit,
+  HdResizeRecipe,
+} from "./editing/hd-resize";
+
+export {
   applyIntegerScaleInputSchema,
   integerScaleErrorSchema,
   integerScaleErrors,
@@ -247,6 +264,7 @@ export const contract = {
     ...paletteRemapContract,
     ...pixelGridContract,
     ...integerScaleContract,
+    ...hdResizeContract,
     ...backgroundContract,
     ...colorVariantContract,
     ...cleanupContract,

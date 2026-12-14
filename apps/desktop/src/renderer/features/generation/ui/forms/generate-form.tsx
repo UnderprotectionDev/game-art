@@ -390,6 +390,10 @@ function ComposerOutput({
       <GenerationSettingsFields
         settings={settings}
         onChange={(value) => {
+          if (value.artType === "hd" && settings.artType !== "hd") {
+            form.setFieldValue("paletteId", undefined);
+            form.setFieldValue("paletteLock", undefined);
+          }
           form.setFieldValue(settingsField, value);
         }}
         disabled={disabled}
@@ -531,6 +535,10 @@ function ComposerDirection({
           onChange={(event) => {
             const id = event.target.value || undefined;
             if (id === savedProfile?.id && savedProfile) {
+              if (savedProfile.artType === "hd" && settings.artType !== "hd") {
+                form.setFieldValue("paletteId", undefined);
+                form.setFieldValue("paletteLock", undefined);
+              }
               form.setFieldValue(
                 "profileSettings",
                 settingsForProfile(draft.settings, savedProfile.artType)

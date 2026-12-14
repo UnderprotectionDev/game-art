@@ -11,11 +11,13 @@ export function ExportFileViewer({
   file,
   sourceSize = null,
   targetSize = null,
+  smooth = false,
 }: {
   path: string;
   file: InspectedPng;
   sourceSize?: WrittenPng["targetSize"];
   targetSize?: WrittenPng["targetSize"];
+  smooth?: boolean;
 }) {
   return (
     <div className="min-w-0 space-y-2">
@@ -30,6 +32,7 @@ export function ExportFileViewer({
         height={file.height}
         src={file.preview}
         initialZoom={1}
+        smooth={smooth}
       />
     </div>
   );

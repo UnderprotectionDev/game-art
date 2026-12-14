@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { resultMetadataSchema } from "../assets/candidate";
+import { hdTargetSizeSchema } from "../editing/hd-resize";
 import { paletteSchema } from "../styles/palette";
 import { styleProfileSchema } from "../styles/style-profile";
 import { artTypeSchema } from "./art-type";
@@ -27,12 +28,20 @@ export const generationSettingsSchema = z
   );
 export type GenerationSettings = z.infer<typeof generationSettingsSchema>;
 
+const newGenerationSettingsSchema = generationSettingsSchema.refine(
+  ({ artType, targetSize }) =>
+    artType !== "hd" ||
+    targetSize === null ||
+    hdTargetSizeSchema.safeParse(targetSize).success,
+  { message: "Enter an HD Target Size within the local PNG limit." }
+);
+
 const startJobFields = z.strictObject({
   projectId: z.uuid(),
   requestId: z.uuid(),
   prompt: z.string().trim().min(1).max(8192),
   candidateCount: z.number().int().min(1).max(4),
-  settings: generationSettingsSchema,
+  settings: newGenerationSettingsSchema,
   referenceRevisionId: z.uuid().optional(),
   editRevisionId: z.uuid().optional(),
   styleProfileId: z.uuid().optional(),

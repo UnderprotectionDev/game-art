@@ -79,6 +79,7 @@ pub(crate) enum LocalOperation {
     Grid,
     Background,
     Scale,
+    HdResize,
     Cleanup,
     Palette,
     Other,
@@ -99,7 +100,7 @@ impl LocalInput {
     fn correction_parent(&self) -> Option<&RevisionReference> {
         for (result, input) in self.0.iter().zip(self.0.iter().skip(1)) {
             match result.operation {
-                LocalOperation::Scale => continue,
+                LocalOperation::Scale | LocalOperation::HdResize => continue,
                 LocalOperation::Cleanup | LocalOperation::Background => {
                     if let Some(revision) = &input.revision {
                         return Some(revision);
@@ -257,6 +258,16 @@ impl ApprovalOperation {
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?
                 .facts()
                 .requires_grid(selected.identity().width, selected.identity().height)
+        {
+            return Err(ApprovalError::PreparationRequired);
+        }
+        let candidate = selected.identity();
+        if selected
+            .hd_target(folder, &self.project.cancellation)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
+            .is_some_and(|target| {
+                (target.width, target.height) != (candidate.width, candidate.height)
+            })
         {
             return Err(ApprovalError::PreparationRequired);
         }

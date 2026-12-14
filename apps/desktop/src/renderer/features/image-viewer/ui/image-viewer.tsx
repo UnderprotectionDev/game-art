@@ -32,6 +32,7 @@ interface ImageViewerProps {
   detectedGrid?: PixelGrid | null;
   initialZoom?: Zoom;
   fixedZoom?: boolean;
+  smooth?: boolean;
   viewStore?: Store<ViewSettings>;
   attachInteraction?: AttachCanvasInteraction;
   interactive?: boolean;
@@ -122,6 +123,7 @@ function ImageViewerCanvas({
   gridStore,
   detectedGrid = null,
   fixedZoom = false,
+  smooth = false,
   attachInteraction,
   interactive = false,
   frameVersion,
@@ -154,10 +156,11 @@ function ImageViewerCanvas({
         gridStore === undefined
           ? undefined
           : { store: gridStore, detectedGrid },
-        attachInteraction
+        attachInteraction,
+        smooth
       );
     },
-    [view, source, gridStore, detectedGrid, attachInteraction]
+    [view, source, gridStore, detectedGrid, attachInteraction, smooth]
   );
   const editable = attachInteraction !== undefined;
   const { showCanvas, canInteract } = framePresentation(
@@ -222,7 +225,7 @@ function ImageViewerCanvas({
           data-interactive={canInteract}
           className={
             showCanvas
-              ? `block max-w-none touch-none [image-rendering:pixelated] ${editable ? "transparency-checker mx-auto" : ""} ${canInteract ? "cursor-crosshair" : ""}`
+              ? `block max-w-none touch-none ${smooth ? "" : "[image-rendering:pixelated]"} ${editable ? "transparency-checker mx-auto" : ""} ${canInteract ? "cursor-crosshair" : ""}`
               : "hidden"
           }
         />

@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { projectAssetsInputSchema } from "../assets/import-png";
+import { hdResizeRecipeSchema } from "../editing/hd-resize";
 import { approvedRevisionSchema } from "../projects/project";
 import {
   exportDimensionsSchema,
@@ -44,6 +45,7 @@ export const writtenPngSchema = z.strictObject({
     }),
     blockFactor: z.number().int().min(2).max(16_384).nullable(),
     paletteId: z.uuid().nullable(),
+    hdResize: hdResizeRecipeSchema.optional(),
   }),
   path: z.string().min(1),
 });

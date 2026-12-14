@@ -1792,3 +1792,253 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await app.close();
   }
 });
+
+test("prepares and reopens 4K HD delivery from the same generated and cleaned Source", async () => {
+  test.setTimeout(90_000);
+
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const home = test.info().outputPath("provider");
+  const bin = test.info().outputPath("bin");
+  const folder = test.info().outputPath("project");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(bin);
+  mkdirSync(folder);
+  const sourcePng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFUlEQVR4nGNgYPjP8ExDpAGGGdAFAMO7C8t0G7T+AAAAAElFTkSuQmCC",
+    "base64"
+  );
+  const providerPng = resolve(home, "fixture.png");
+  writeFileSync(providerPng, sourcePng);
+  writeFileSync(resolve(home, "release"), "yes");
+  writeFileSync(resolve(bin, "codex"), providerFixture(home, providerPng), {
+    mode: 0o755,
+  });
+  const env = {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+  };
+  Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
+
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await expect(
+      page.getByText(/verified with your first generation/u)
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [selected] });
+    }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page.getByLabel("Project name").fill("HD fixture");
+    await page.getByRole("button", { name: "Choose folder" }).click();
+    await page.getByRole("button", { name: "Create Project" }).click();
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    await createPalette(page, "Pixel palette", ["#000000", "#FFFFFF"]);
+    const paletteId = onlyPaletteId(folder);
+
+    const generateTab = page.getByRole("tab", {
+      name: "Generate",
+      exact: true,
+    });
+    const jobsTab = page.getByRole("tab", { name: "Jobs", exact: true });
+    await generateTab.click();
+    const prompt = page.getByLabel("Prompt", { exact: true });
+    const generate = page.getByRole("button", {
+      name: "Generate 1 candidate",
+      exact: true,
+    });
+    await page.getByLabel("Candidate count (1–4)").fill("1");
+    await page
+      .getByLabel("Independent Palette (optional)")
+      .selectOption(paletteId);
+    const lock = page.getByRole("switch", { name: "Independent Palette Lock" });
+    await lock.click();
+    await expect(lock).toHaveAttribute("aria-checked", "true");
+    await prompt.fill("Pixel cape");
+    await generate.click();
+    await jobsTab.click();
+    const pixelJob = page.getByRole("article").filter({
+      has: page.getByRole("heading", { name: "Pixel cape", exact: true }),
+    });
+    await expect(
+      pixelJob.getByText("Palette Lock applied", { exact: true })
+    ).toBeVisible();
+
+    await generateTab.click();
+    await page.getByRole("button", { name: "HD", exact: true }).click();
+    await expect(page.getByLabel("Style Profile for this job")).toHaveValue("");
+    await expect(lock).toHaveAttribute("aria-checked", "false");
+    await page.getByRole("button", { name: "4K", exact: true }).click();
+    await prompt.fill("HD character with a red cape");
+    await generate.click();
+    await jobsTab.click();
+    const job = page.getByRole("article").filter({
+      has: page.getByRole("heading", {
+        name: "HD character with a red cape",
+        exact: true,
+      }),
+    });
+    await expect(
+      job.getByText("1/1 candidates ready · 1/1 successful")
+    ).toBeVisible();
+    await expect(job.getByText(/Palette Lock/u)).toHaveCount(0);
+    await expect(job.getByRole("tab", { name: "Pixel grid" })).toHaveCount(0);
+    await expect(
+      job.getByRole("button", { name: /integer scale/iu })
+    ).toHaveCount(0);
+    await page.context().setOffline(true);
+
+    const background = job.getByRole("region", {
+      name: "Background and alpha",
+    });
+    await expect(background.getByLabel("Alpha profile")).toHaveValue(
+      "preserveGradients"
+    );
+    await background.getByRole("button", { name: "Remove Background" }).click();
+    const result = background.getByRole("figure", {
+      name: "Background result · Candidate",
+    });
+    await expect(result.getByText("Gradated alpha preserved")).toBeVisible();
+    await expect(result.getByText(/Alpha threshold/u)).toHaveCount(0);
+    await result
+      .getByRole("button", { name: "Manual cleanup", exact: true })
+      .click();
+    const cleanup = result.getByRole("region", { name: /^Manual cleanup —/u });
+    const canvas = cleanup.getByRole("img", { name: "Cleanup draft canvas" });
+    await expect(canvas).toBeVisible();
+    await cleanup
+      .getByRole("button", { name: "Eraser (1 px)", exact: true })
+      .click();
+    const bounds = await canvas.boundingBox();
+    if (bounds === null) {
+      throw new Error("Cleanup canvas unavailable");
+    }
+    await canvas.click({
+      position: { x: (bounds.width * 7) / 8, y: bounds.height / 4 },
+    });
+    await cleanup
+      .getByRole("button", { name: "Apply cleanup", exact: true })
+      .click();
+    const erased = cleanup
+      .locator("figure")
+      .filter({ hasText: "Saved cleanup Candidate" });
+    const delivery = erased.getByRole("region", { name: "HD delivery size" });
+    await expect(delivery.getByText("Source Size 4 × 2 px")).toBeVisible();
+    await expect(delivery.getByLabel("HD Target Size")).toHaveValue("4k");
+    await delivery.getByLabel("HD fit").selectOption("cover");
+    await delivery.getByRole("button", { name: "Prepare HD delivery" }).click();
+    await expect(
+      delivery.getByText("Actual Size 3840 × 2160 px")
+    ).toBeVisible();
+    await expect(delivery.getByText(/Local upscale/u)).toBeVisible();
+    await expect(
+      delivery.getByText(/Center crop: 3840 × 2160 px within 4320 × 2160 px/u)
+    ).toBeVisible();
+    const review = delivery.getByRole("button", { name: "Review approval" });
+    await expect(review).toBeEnabled();
+    await review.press("Enter");
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByRole("button", { name: "Approve new Asset" }).click();
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    const assetLabel = await approval.getByText(/^Asset /u).textContent();
+    if (assetLabel === null) {
+      throw new Error("HD Asset identity unavailable");
+    }
+    await approval
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page
+      .getByRole("button", {
+        name: assetLabel.slice(0, "Asset ".length + 8),
+        exact: true,
+      })
+      .click();
+
+    const path = test.info().outputPath("delivered.png");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () =>
+        await Promise.resolve({ canceled: false, filePath });
+    }, path);
+    const exportPanel = page.getByRole("region", {
+      name: "PNG export",
+      exact: true,
+    });
+    await expect(exportPanel.getByText("Source Size 4 × 2 px")).toBeVisible();
+    await exportPanel.getByRole("button", { name: "Export PNG" }).click();
+    await expect(exportPanel.getByText("3840 × 2160 px decoded")).toBeVisible();
+    await expect(exportPanel.getByText("Partial alpha verified")).toBeVisible();
+    await expect(
+      exportPanel.getByText(/Palette Lock|Integer scaling/u)
+    ).toHaveCount(0);
+    await exportPanel.getByRole("button", { name: "Open written PNG" }).click();
+    const opened = exportPanel.getByRole("img", {
+      name: "Export file preview",
+    });
+    await expect(opened).toBeVisible();
+    const alpha = await opened.evaluate((element: HTMLCanvasElement) => {
+      const ctx = element.getContext("2d");
+      const at = (x: number, y: number) =>
+        ctx?.getImageData(x, y, 1, 1).data[3];
+      return [
+        element.width,
+        element.height,
+        at(0, 200),
+        at(1920, 100),
+        at(3839, 100),
+        at(3839, 2050),
+      ];
+    });
+    expect(alpha).toEqual([3840, 2160, 0, 128, 0, 128]);
+    const generated = resolve(
+      home,
+      "generated_images",
+      "thread-2",
+      "image.png"
+    );
+    const sha = createHash("sha256")
+      .update(readFileSync(generated))
+      .digest("hex");
+    const sourceDir = readdirSync(resolve(folder, "assets")).find((dir) => {
+      const metadata = resolve(folder, "assets", dir, "source.generation.json");
+      return (
+        existsSync(metadata) &&
+        readFileSync(metadata, "utf-8").includes("HD character with a red cape")
+      );
+    });
+    if (sourceDir === undefined) {
+      throw new Error("Missing immutable HD Source");
+    }
+    const savedSource = resolve(folder, "assets", sourceDir, "source.png");
+    expect(
+      createHash("sha256").update(readFileSync(savedSource)).digest("hex")
+    ).toBe(sha);
+    expect(readFileSync(savedSource)).toEqual(sourcePng);
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("2");
+  } finally {
+    await app.close();
+  }
+});

@@ -26,6 +26,8 @@ import type {
   PaletteRemapListResult,
   PaletteRemapPreviewResult,
   ApplyPixelGridInput,
+  ApplyHdResizeInput,
+  ApplyHdResizeResult,
   ApplyIntegerScaleInput,
   ApplyIntegerScaleResult,
   IntegerScaleListResult,
@@ -189,6 +191,8 @@ export function createRouter(
     listPixelGridResults: (
       input: ProjectAssetsInput
     ) => Promise<PixelGridListResult>;
+    applyHdResize: (input: ApplyHdResizeInput) => Promise<ApplyHdResizeResult>;
+    hdResizePreview: (input: ImportedSourceInput) => Promise<string | null>;
     applyIntegerScale: (
       input: ApplyIntegerScaleInput
     ) => Promise<ApplyIntegerScaleResult>;
@@ -362,6 +366,24 @@ export function createRouter(
             throw errors[result.Err]();
           }
           return result.Ok;
+        }
+      ),
+      applyHdResize: os.editing.applyHdResize.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyHdResize(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      hdResizePreview: os.editing.hdResizePreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.hdResizePreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
         }
       ),
       applyIntegerScale: os.editing.applyIntegerScale.handler(

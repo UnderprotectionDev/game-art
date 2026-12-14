@@ -33,6 +33,7 @@ import {
   EditorToolPanel,
   EditorToolTabs,
 } from "./features/editor/ui/editor-tool-tabs";
+import { HdCandidateTools } from "./features/editor/ui/hd-candidate-tools";
 import {
   ApprovalWithCleanup,
   ManualCleanup,
@@ -170,7 +171,7 @@ function OpenWorkspace({
                 });
                 onNavigate("generate");
               }}
-              exportAction={
+              renderExport={(hdDelivery) => (
                 <RevisionExport
                   key={entry.approvedRevision.revisionId}
                   exports={orpc.exports}
@@ -180,10 +181,11 @@ function OpenWorkspace({
                   }}
                   assetId={entry.approvedRevision.assetId}
                   size={entry.revisionResult}
+                  hdDelivery={hdDelivery}
                   chooseDestination={chooseExportDestination}
                   showInFolder={showExportInFolder}
                 />
-              }
+              )}
               approvedCandidateIds={approvedCandidateIds}
             />
           )}
@@ -195,7 +197,19 @@ function OpenWorkspace({
             />
           }
           renderCandidateTools={(candidate, settings) => {
-            const hd = settings?.artType === "hd";
+            if (settings?.artType === "hd") {
+              return (
+                <HdCandidateTools
+                  key={candidate.resultId}
+                  editing={orpc.editing}
+                  records={catalog}
+                  projectId={openProject.id}
+                  candidate={candidate}
+                  target={settings.targetSize}
+                  renderApproval={renderSavedApproval}
+                />
+              );
+            }
             const target = targetSizeSchema.safeParse(
               settings?.targetSize
             ).data;
@@ -217,10 +231,8 @@ function OpenWorkspace({
                   <TabsTrigger value="background">
                     Background & alpha
                   </TabsTrigger>
-                  {!hd && <TabsTrigger value="grid">Pixel grid</TabsTrigger>}
-                  {!hd && (
-                    <TabsTrigger value="palette">Palette & color</TabsTrigger>
-                  )}
+                  <TabsTrigger value="grid">Pixel grid</TabsTrigger>
+                  <TabsTrigger value="palette">Palette & color</TabsTrigger>
                   {!resize && (
                     <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
                   )}
@@ -230,7 +242,6 @@ function OpenWorkspace({
                     editing={orpc.editing}
                     projectId={openProject.id}
                     candidate={candidate}
-                    preserveGradients={hd}
                     focused
                     renderResult={(saved, png, result) => (
                       <>
@@ -241,35 +252,31 @@ function OpenWorkspace({
                         ) : (
                           renderEditableApproval(saved, png)
                         )}
-                        {!hd && (
-                          <PixelGridEditor
-                            editing={orpc.editing}
-                            styles={orpc.styles}
-                            projectId={openProject.id}
-                            input={saved}
-                            initialTarget={target}
-                            renderApproval={renderEditableApproval}
-                            approvedCandidateIds={approvedCandidateIds}
-                          />
-                        )}
+                        <PixelGridEditor
+                          editing={orpc.editing}
+                          styles={orpc.styles}
+                          projectId={openProject.id}
+                          input={saved}
+                          initialTarget={target}
+                          renderApproval={renderEditableApproval}
+                          approvedCandidateIds={approvedCandidateIds}
+                        />
                       </>
                     )}
                   />
                 </EditorToolPanel>
-                {!hd && (
-                  <EditorToolPanel value="grid">
-                    <PixelGridEditor
-                      editing={orpc.editing}
-                      styles={orpc.styles}
-                      projectId={openProject.id}
-                      input={candidate}
-                      initialTarget={target}
-                      initiallyOpen={resize}
-                      renderApproval={renderEditableApproval}
-                      approvedCandidateIds={approvedCandidateIds}
-                    />
-                  </EditorToolPanel>
-                )}
+                <EditorToolPanel value="grid">
+                  <PixelGridEditor
+                    editing={orpc.editing}
+                    styles={orpc.styles}
+                    projectId={openProject.id}
+                    input={candidate}
+                    initialTarget={target}
+                    initiallyOpen={resize}
+                    renderApproval={renderEditableApproval}
+                    approvedCandidateIds={approvedCandidateIds}
+                  />
+                </EditorToolPanel>
                 {!resize && (
                   <EditorToolPanel value="cleanup">
                     <ManualCleanup
@@ -280,31 +287,29 @@ function OpenWorkspace({
                     />
                   </EditorToolPanel>
                 )}
-                {!hd && (
-                  <EditorToolPanel value="palette">
-                    <PaletteRemap
-                      editing={orpc.editing}
-                      styles={orpc.styles}
-                      projectId={openProject.id}
-                      candidate={candidate}
-                      renderApproval={approveColorResult}
-                    />
-                    <ColorVariant
-                      editing={orpc.editing}
-                      projectId={openProject.id}
-                      candidate={candidate}
-                      renderApproval={approveColorResult}
-                      approvedCandidateIds={approvedCandidateIds}
-                    />
-                    <PaletteLock
-                      editing={orpc.editing}
-                      styles={orpc.styles}
-                      projectId={openProject.id}
-                      candidate={candidate}
-                      renderApproval={approveColorResult}
-                    />
-                  </EditorToolPanel>
-                )}
+                <EditorToolPanel value="palette">
+                  <PaletteRemap
+                    editing={orpc.editing}
+                    styles={orpc.styles}
+                    projectId={openProject.id}
+                    candidate={candidate}
+                    renderApproval={approveColorResult}
+                  />
+                  <ColorVariant
+                    editing={orpc.editing}
+                    projectId={openProject.id}
+                    candidate={candidate}
+                    renderApproval={approveColorResult}
+                    approvedCandidateIds={approvedCandidateIds}
+                  />
+                  <PaletteLock
+                    editing={orpc.editing}
+                    styles={orpc.styles}
+                    projectId={openProject.id}
+                    candidate={candidate}
+                    renderApproval={approveColorResult}
+                  />
+                </EditorToolPanel>
               </EditorToolTabs>
             );
           }}
@@ -367,19 +372,21 @@ function OpenWorkspace({
             selection,
             variantReferenceRevisionId,
             hd
-          ) => (
-            <>
-              {hd === true && (
-                <ManualCleanup
-                  editing={orpc.editing}
-                  projectId={openProject.id}
-                  candidate={candidate}
-                  renderApproval={(saved, png) =>
-                    renderSavedApproval(saved, png, variantReferenceRevisionId)
-                  }
-                />
-              )}
-              {hd !== true && (
+          ) =>
+            hd === true ? (
+              <HdCandidateTools
+                key={candidate.resultId}
+                editing={orpc.editing}
+                records={catalog}
+                projectId={openProject.id}
+                candidate={candidate}
+                target={target}
+                renderApproval={(saved, png) =>
+                  renderSavedApproval(saved, png, variantReferenceRevisionId)
+                }
+              />
+            ) : (
+              <>
                 <PixelGridEditor
                   editing={orpc.editing}
                   styles={orpc.styles}
@@ -396,40 +403,39 @@ function OpenWorkspace({
                   }
                   approvedCandidateIds={approvedCandidateIds}
                 />
-              )}
-              <BackgroundRemoval
-                editing={orpc.editing}
-                projectId={openProject.id}
-                candidate={candidate}
-                preserveGradients={hd}
-                renderResult={(saved, png, result) =>
-                  result.requiresGridPreparation === true ? (
-                    <PixelGridEditor
-                      editing={orpc.editing}
-                      styles={orpc.styles}
-                      projectId={openProject.id}
-                      input={saved}
-                      initialTarget={target}
-                      renderApproval={(corrected, preview) =>
-                        renderEditableApproval(
-                          corrected,
-                          preview,
-                          variantReferenceRevisionId
-                        )
-                      }
-                      approvedCandidateIds={approvedCandidateIds}
-                    />
-                  ) : (
-                    renderEditableApproval(
-                      saved,
-                      png,
-                      variantReferenceRevisionId
+                <BackgroundRemoval
+                  editing={orpc.editing}
+                  projectId={openProject.id}
+                  candidate={candidate}
+                  renderResult={(saved, png, result) =>
+                    result.requiresGridPreparation === true ? (
+                      <PixelGridEditor
+                        editing={orpc.editing}
+                        styles={orpc.styles}
+                        projectId={openProject.id}
+                        input={saved}
+                        initialTarget={target}
+                        renderApproval={(corrected, preview) =>
+                          renderEditableApproval(
+                            corrected,
+                            preview,
+                            variantReferenceRevisionId
+                          )
+                        }
+                        approvedCandidateIds={approvedCandidateIds}
+                      />
+                    ) : (
+                      renderEditableApproval(
+                        saved,
+                        png,
+                        variantReferenceRevisionId
+                      )
                     )
-                  )
-                }
-              />
-            </>
-          )}
+                  }
+                />
+              </>
+            )
+          }
           diagnosis={diagnosis}
         />
       </div>

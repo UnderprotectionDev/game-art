@@ -353,11 +353,7 @@ describe("Import PNG", () => {
       screen.getByLabelText<HTMLInputElement>("Target width").disabled
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Import and edit" }));
-    await screen.findByText(
-      "Original dimensions preserved. Pixel grid and Palette Lock are not applied in HD mode.",
-      {},
-      { timeout: 2500 }
-    );
+    await screen.findByRole("region", { name: "Editor" }, { timeout: 2500 });
     expect(tools.mock.lastCall).toStrictEqual([
       examples.candidate,
       { artType: "hd", targetSize: { width: 2, height: 2 } },

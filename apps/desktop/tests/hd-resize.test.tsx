@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import type { Candidate, contract } from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
+import type { ContractRouterClient } from "@orpc/contract";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import fixture from "../../../packages/contracts/tests/fixtures/hd-resize.json";
+import { HdResizeControls } from "../src/renderer/features/editor/ui/hd-resize";
+
+type Editing = ContractRouterClient<typeof contract>["editing"];
+
+describe("HD delivery controls", () => {
+  afterEach(() => {
+    cleanup();
+    onlineManager.setOnline(true);
+  });
+
+  it("prepares explicit 4K cover by keyboard offline and shows the actual delivery only after success", async () => {
+    onlineManager.setOnline(false);
+    const { projectId, resultId } = fixture.sourceSize;
+    const sourceSize = { width: 1536, height: 1024 };
+    const candidate: Candidate = {
+      ...sourceSize,
+      resultId,
+      sourceId: resultId,
+      hasAlpha: true,
+      imagePath: "assets/source.png",
+      recordPath: "assets/source.generation.json",
+      sha256: "a".repeat(64),
+    };
+    const { targetSize } = fixture.cover4K;
+    const applyHdResize = vi
+      .fn<Editing["applyHdResize"]>()
+      .mockRejectedValueOnce(new ORPCError("PROCESSING_LIMIT"))
+      .mockResolvedValueOnce({
+        candidate: {
+          ...candidate,
+          ...targetSize,
+          resultId: "00000000-0000-4000-8000-000000000003",
+        },
+        settings: {
+          inputResultId: resultId,
+          inputSize: sourceSize,
+          sourceSize,
+          targetSize,
+          fittedSize: { width: 3840, height: 2560 },
+          fit: "cover",
+        },
+      });
+    const hdResizePreview = vi
+      .fn<Editing["hdResizePreview"]>()
+      .mockResolvedValue("data:image/png;base64,ZmFrZQ==");
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <HdResizeControls
+          projectId={projectId}
+          candidate={candidate}
+          sourceSize={sourceSize}
+          editing={createTanstackQueryUtils({ applyHdResize, hdResizePreview })}
+          renderApproval={() => (
+            <button type="button">Review HD delivery</button>
+          )}
+        />
+      </QueryClientProvider>
+    );
+    screen.getByText("Source Size 1536 × 1024 px");
+    await user.selectOptions(screen.getByLabelText("HD Target Size"), "4k");
+    await user.selectOptions(screen.getByLabelText("HD fit"), "cover");
+    const prepare = screen.getByRole("button", { name: "Prepare HD delivery" });
+    expect(applyHdResize).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Actual Size/u)).toBeNull();
+    prepare.focus();
+    await user.keyboard("{Enter}");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "This fit exceeds the local processing budget."
+    );
+    expect(
+      screen.queryByRole("button", { name: "Review HD delivery" })
+    ).toBeNull();
+    prepare.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("button", { name: "Review HD delivery" });
+    expect(applyHdResize).toHaveBeenLastCalledWith(
+      fixture.cover4K,
+      expect.anything()
+    );
+    screen.getByText("Actual Size 3840 × 2160 px");
+    screen.getByText(/Local upscale/u);
+    screen.getByText(/Center crop: 3840 × 2160 px/u);
+  });
+});

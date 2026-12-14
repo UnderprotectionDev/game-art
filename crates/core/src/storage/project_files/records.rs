@@ -11,7 +11,7 @@ use crate::{
     editing::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
         CleanupInputFacts, CleanupRecipe, ColorVariantInputFacts, ColorVariantRecipe, GridPreview,
-        GridSource, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
+        GridSource, HdResizeRecipe, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
         PaletteLockRecipe, PaletteLockResult, PaletteRemapRecipe, PaletteRemapResult,
         PixelGridRecipe, PixelGridResult,
         threshold_lineage::{
@@ -501,6 +501,18 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
                 && record.has_alpha
         })
     });
+    let hd_resize_valid = record.local.as_ref().is_none_or(|local| {
+        !HdResizeRecipe::is_operation(local)
+            || HdResizeRecipe::from_record(local).is_some_and(|recipe| {
+                record.lineage == [recipe.input_result_id]
+                    && recipe.input_result_id != record.result_id
+                    && record.asset_id.is_none()
+                    && record.source_path != record.image_path
+                    && record.target_size == Some(recipe.target_size)
+                    && (record.width, record.height)
+                        == (recipe.target_size.width, recipe.target_size.height)
+            })
+    });
     let color_variant_valid = record.local.as_ref().is_none_or(|local| {
         if !ColorVariantRecipe::is_operation(local) {
             return true;
@@ -546,6 +558,7 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
     if !approval_valid
         || !background_valid
         || !scale_valid
+        || !hd_resize_valid
         || !valid_kind
         || !grid_valid
         || !palette_lock_valid
@@ -731,6 +744,7 @@ fn validate_record_lineage(
     validate_palette_remap_lineage(folder, record)?;
     validate_grid_lineage(folder, record, cancellation, media)?;
     validate_scale_lineage(folder, record, cancellation, media)?;
+    validate_hd_resize_lineage(folder, record, cancellation, media)?;
     validate_color_variant_lineage(folder, record, cancellation, media)?;
     validate_cleanup_lineage(folder, record, cancellation, media)?;
     validate_approval_lineage(folder, record)?;
@@ -909,6 +923,7 @@ pub(crate) fn gallery_records(
     let mut results = Vec::new();
     let mut unreadable = 0;
     let mut ids = HashSet::new();
+    let mut hd_origins = HashSet::new();
     for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
@@ -937,13 +952,23 @@ pub(crate) fn gallery_records(
             (RecordKind::Local, [id]) => Some(*id),
             _ => None,
         };
+        let mut art_type = record.art_type();
+        if art_type == Some(ArtType::Hd) {
+            hd_origins.insert(record.source_id);
+        } else if record
+            .local
+            .as_ref()
+            .is_some_and(HdResizeRecipe::is_operation)
+        {
+            art_type = Some(ArtType::Hd);
+        }
         let preparation = record.generation.as_ref().and_then(|ai| ai.preparation);
         results.push(GalleryRecord {
             candidate: GalleryCandidate {
                 result: result_metadata(&record),
                 origin,
                 target_size: record.target_size,
-                art_type: record.art_type(),
+                art_type,
                 source_only: preparation.is_some_and(Preparation::incomplete),
             },
             approval: approved_revision(&record).map(|_| record_entry(&record)),
@@ -960,6 +985,11 @@ pub(crate) fn gallery_records(
             generation_prompt: record.generation.map(|ai| ai.prompt),
             published: record.created_at,
         });
+    }
+    for entry in &mut results {
+        if entry.candidate.art_type.is_none() && hd_origins.contains(&entry.lineage.source_id) {
+            entry.candidate.art_type = Some(ArtType::Hd);
+        }
     }
     Ok((results, unreadable))
 }
@@ -2147,6 +2177,124 @@ fn validate_scale_lineage(
     Ok(())
 }
 
+pub(crate) struct HdResizeSource {
+    pub(crate) candidate: Candidate,
+    pub(crate) source: GridSource,
+    pub(crate) bytes: Vec<u8>,
+}
+
+fn hd_resize_eligible(lineage: &[GenerationRecord]) -> bool {
+    lineage
+        .last()
+        .is_some_and(|origin| origin.art_type() != Some(ArtType::PixelArt))
+        && lineage.iter().all(|step| {
+            !matches!(
+                local_operation(step),
+                LocalOperation::Grid | LocalOperation::Scale
+            )
+        })
+}
+
+pub(crate) fn hd_resize_input(
+    project: &OwnedProject,
+    result_id: Uuid,
+) -> Result<HdResizeSource, ProjectError> {
+    let folder = &project.project.folder;
+    let cancellation = &project.cancellation;
+    let selected = load_approval_candidate(folder, result_id, cancellation)?;
+    let lineage = lineage_walk(folder, result_id, cancellation)?;
+    if selected.approved()
+        || selected.preparation().is_some_and(Preparation::incomplete)
+        || !hd_resize_eligible(&lineage)
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let (source, _) = grid_source_for_record(folder, &selected.record)?;
+    let candidate = selected.identity();
+    let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    verified_candidate_decoder(&candidate, &bytes)?;
+    Ok(HdResizeSource {
+        candidate,
+        source,
+        bytes,
+    })
+}
+
+pub(crate) fn publish_hd_resize(
+    project: &OwnedProject,
+    source: &GridSource,
+    bytes: &[u8],
+    recipe: HdResizeRecipe,
+) -> Result<Candidate, ProjectError> {
+    publish_derived_result(
+        &project.project.folder,
+        source,
+        recipe.input_result_id,
+        bytes,
+        recipe.to_record(),
+        Some(recipe.target_size),
+        Publication::WhileOpen(project),
+    )
+}
+
+pub(crate) fn hd_resize_preview(
+    project: &OwnedProject,
+    result_id: Uuid,
+) -> Result<Vec<u8>, ProjectError> {
+    let folder = &project.project.folder;
+    let record = local_record_by_id(folder, result_id, HdResizeRecipe::is_operation)?;
+    validate_hd_resize_lineage(
+        folder,
+        &record,
+        &project.cancellation,
+        RecordMedia::SavedMetadata,
+    )?;
+    candidate_preview(folder, &result_metadata(&record))
+}
+
+fn validate_hd_resize_lineage(
+    folder: &Path,
+    record: &GenerationRecord,
+    cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
+) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| HdResizeRecipe::is_operation(local))
+    else {
+        return Ok(());
+    };
+    let recipe = HdResizeRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let input = lineage.get(1).ok_or(ProjectError::RecordInvalid)?;
+    let origin = lineage.last().ok_or(ProjectError::RecordInvalid)?;
+    if !hd_resize_eligible(&lineage)
+        || input.asset_id.is_some()
+        || input.result_id != recipe.input_result_id
+        || (input.width, input.height) != (recipe.input_size.width, recipe.input_size.height)
+        || (origin.width, origin.height) != (recipe.source_size.width, recipe.source_size.height)
+            && origin.image_path == origin.source_path
+        || recipe.input_size == recipe.target_size && input.sha256 != record.sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    if matches!(media, RecordMedia::Required) {
+        let (source, _) = grid_source_for_record(folder, record)?;
+        if (source.width, source.height) != (recipe.source_size.width, recipe.source_size.height) {
+            return Err(ProjectError::RecordInvalid);
+        }
+    }
+    media.verify_png(
+        folder,
+        &input.image_path,
+        &input.sha256,
+        Some((input.width, input.height, input.has_alpha)),
+        cancellation,
+    )
+}
+
 pub(crate) fn list_scale_results(
     folder: &Path,
     id: Uuid,
@@ -3171,6 +3319,7 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
 
 fn local_operation(record: &GenerationRecord) -> LocalOperation {
     match record.local.as_ref() {
+        Some(local) if HdResizeRecipe::is_operation(local) => LocalOperation::HdResize,
         Some(local) if CleanupRecipe::is_operation(local) => LocalOperation::Cleanup,
         Some(local) if IntegerScaleRecipe::is_operation(local) => LocalOperation::Scale,
         Some(local) if PixelGridRecipe::is_operation(local) => LocalOperation::Grid,
@@ -3252,6 +3401,20 @@ impl ApprovalCandidate {
             .generation
             .as_ref()
             .and_then(|ai| ai.preparation)
+    }
+    pub(crate) fn hd_target(
+        &self,
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<Option<TargetSize>, ProjectError> {
+        let Some(target) = self.record.target_size else {
+            return Ok(None);
+        };
+        if (target.width, target.height) == (self.record.width, self.record.height) {
+            return Ok(None);
+        }
+        let (origin, _) = grid_origin(folder, &self.record, cancellation)?;
+        Ok((origin.art_type() == Some(ArtType::Hd)).then_some(target))
     }
     pub(crate) fn preparation_lineage(
         &self,
@@ -3851,6 +4014,7 @@ pub(crate) struct ExportRevision {
     pub(crate) bytes: Vec<u8>,
     pub(crate) palette: Option<Palette>,
     pub(crate) scale: Option<(u32, DynamicImage)>,
+    pub(crate) hd_resize: Option<HdResizeRecipe>,
 }
 
 /// Supply verified immutable Revision data and the effective recipes used to
@@ -3888,10 +4052,30 @@ pub(crate) fn export_revision(
             Ok((scale.factor, input))
         })
         .transpose()?;
+    let hd_resize = lineage
+        .iter()
+        .find(|step| {
+            step.local
+                .as_ref()
+                .is_some_and(HdResizeRecipe::is_operation)
+        })
+        .map(|step| {
+            validate_hd_resize_lineage(folder, step, cancellation, RecordMedia::Required)?;
+            step.local
+                .as_ref()
+                .and_then(HdResizeRecipe::from_record)
+                .ok_or(ProjectError::RecordInvalid)
+        })
+        .transpose()?;
+    let hd = hd_resize.is_some()
+        || lineage
+            .last()
+            .is_some_and(|origin| origin.art_type() == Some(ArtType::Hd));
     let palette = steps
         .find(|step| {
             !step.local.as_ref().is_some_and(|local| {
                 IntegerScaleRecipe::is_operation(local)
+                    || HdResizeRecipe::is_operation(local)
                     || CleanupRecipe::is_operation(local)
                     || BackgroundRecipe::is_operation(local)
                     || local.operation == "approveCandidate"
@@ -3915,10 +4099,18 @@ pub(crate) fn export_revision(
             width: source.width,
             height: source.height,
         },
-        target_size: record.target_size.map(|target| ExportDimensions {
-            width: target.width,
-            height: target.height,
-        }),
+        target_size: record
+            .target_size
+            .map(|target| ExportDimensions {
+                width: target.width,
+                height: target.height,
+            })
+            .or_else(|| {
+                hd.then_some(ExportDimensions {
+                    width: source.width,
+                    height: source.height,
+                })
+            }),
         approved_size: ExportDimensions {
             width: record.width,
             height: record.height,
@@ -3926,5 +4118,6 @@ pub(crate) fn export_revision(
         bytes,
         palette,
         scale,
+        hd_resize,
     })
 }

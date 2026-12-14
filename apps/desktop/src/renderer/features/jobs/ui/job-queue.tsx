@@ -196,6 +196,8 @@ function JobDetail({
   // Explicit Revision reference generation creates a Variant. A Style
   // Profile's reference alone is art direction, not independent Variant intent.
   const variantReferenceRevisionId = job.request.referenceRevisionId;
+  const hd = job.request.settings?.artType === "hd";
+  const hdTarget = hd ? job.request.settings?.targetSize : null;
   const target =
     job.request.settings?.artType === "pixelArt"
       ? job.request.settings.targetSize
@@ -370,7 +372,7 @@ function JobDetail({
                         preparation={recorded.preparation}
                         renderApproval={directApproval(
                           recorded,
-                          target,
+                          hdTarget ?? target,
                           renderCandidateApproval,
                           variantReferenceRevisionId
                         )}
@@ -386,7 +388,7 @@ function JobDetail({
                       job.request.settings?.targetSize ?? undefined,
                       undefined,
                       variantReferenceRevisionId,
-                      job.request.settings?.artType === "hd"
+                      hd
                     )}
                 </div>
               ))}

@@ -29,7 +29,10 @@ pub(crate) use records::{
     read_provider_artifact, recover, recover_candidate, reference_preview, resolve_reference,
     scale_result_preview, validate_effective_input, verified_candidate_decoder,
 };
-pub(crate) use records::{ExportRevision, export_revision, library_record, library_source_preview};
+pub(crate) use records::{
+    ExportRevision, export_revision, hd_resize_input, hd_resize_preview, library_record,
+    library_source_preview, publish_hd_resize,
+};
 pub(crate) use records::{
     cleanup_input, color_variant_input, color_variant_saved_png, list_cleanup_results,
     list_color_variants, publish_cleanup, publish_color_variant,

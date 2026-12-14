@@ -91,7 +91,8 @@ export function connectImageCanvas(
   sourceStore: Store<CanvasSource>,
   overlay?: GridOverlay,
   attachInteraction?: AttachCanvasInteraction,
-  fitMaxWidth = fitMaxCssWidth
+  fitMaxWidth = fitMaxCssWidth,
+  smooth = false
 ) {
   const ctx = canvas.getContext("2d");
   const setStatus = (
@@ -158,7 +159,7 @@ export function connectImageCanvas(
     canvas.style.width = `${(source.width * shownScale) / dpr}px`;
     canvas.style.height = `${(source.height * shownScale) / dpr}px`;
     ctx.clearRect(0, 0, width, height);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = smooth;
     ctx.drawImage(image, 0, 0, width, height);
     // A decode failure must show the intact last decoded result, not a
     // transient overlay that suggests the failed frame was displayed.

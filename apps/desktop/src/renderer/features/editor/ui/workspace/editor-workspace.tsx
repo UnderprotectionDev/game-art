@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 
+import { hdDeliveryOf } from "../../../image-viewer/ui/hd-delivery-summary";
 import { initialEditorState } from "../../store/editor-store";
 import type { EditorTool } from "../../store/editor-store";
 import { AlphaTool } from "./alpha-tool";
@@ -31,7 +33,10 @@ const tools: Record<EditorTool, () => ReactNode> = {
   variant: () => <VariantTool />,
 };
 
-export type EditorWorkspaceProps = Omit<EditorEnv, "store"> & {
+export type EditorWorkspaceProps = Omit<
+  EditorEnv,
+  "store" | "hdDelivery" | "hdResizeResultId" | "hdSource"
+> & {
   initialTool?: EditorTool;
 };
 
@@ -46,11 +51,41 @@ export function EditorWorkspace({
   );
   const tool = useSelector(store, (state) => state.tool);
   const visited = useSelector(store, (state) => state.visited);
-  const current = useSelector(
-    store,
-    (state) => state.steps.at(-1)?.result.resultId ?? props.input.resultId
+  const last = useSelector(store, (state) => state.steps.at(-1));
+  const current = last?.result.resultId ?? props.input.resultId;
+  const pixelGridApplied = useSelector(store, (state) =>
+    state.steps.some((step) => step.tool === "grid")
   );
-  const env = useMemo<EditorEnv>(() => ({ ...props, store }), [props, store]);
+  const record = useQuery(
+    props.catalog.record.queryOptions({
+      input: { projectId: props.projectId, resultId: current },
+      networkMode: "always",
+      retry: false,
+      staleTime: Number.POSITIVE_INFINITY,
+    })
+  );
+  const hdDelivery = hdDeliveryOf(record.data);
+  const hdSource =
+    hdDelivery === undefined ? undefined : record.data?.steps.at(-1)?.result;
+  const hdResizeResultId =
+    last?.tool === "hd" || record.data?.steps[0].local?.operation === "hdResize"
+      ? current
+      : undefined;
+  const hd = !pixelGridApplied && (props.hd || hdDelivery !== undefined);
+  const hdTarget =
+    last?.tool === "hd" ? last.result : hdDelivery?.resize?.targetSize;
+  const env = useMemo<EditorEnv>(
+    () => ({
+      ...props,
+      store,
+      hd,
+      hdDelivery,
+      hdSource,
+      hdResizeResultId,
+      target: hdTarget ?? props.target ?? hdDelivery?.targetSize,
+    }),
+    [props, store, hd, hdDelivery, hdResizeResultId, hdSource, hdTarget]
+  );
   return (
     <EditorEnvProvider value={env}>
       <section

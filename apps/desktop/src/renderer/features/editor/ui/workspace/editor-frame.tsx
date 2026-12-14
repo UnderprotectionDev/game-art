@@ -145,7 +145,7 @@ function IdentityApproval({
   last: EditorStep | undefined;
   readOnly: boolean;
 }) {
-  const { identity, store, renderApproval } = useEditorEnv();
+  const { identity, store, renderApproval, hd, target } = useEditorEnv();
   if (readOnly) {
     return (
       <Button
@@ -162,6 +162,21 @@ function IdentityApproval({
     return (
       <Button size="compact" disabled>
         Approve
+      </Button>
+    );
+  }
+  if (
+    hd &&
+    target !== undefined &&
+    (result.width !== target.width || result.height !== target.height)
+  ) {
+    return (
+      <Button
+        size="compact"
+        disabled
+        title="Prepare the selected HD Target Size before approval."
+      >
+        Approve {shortId("C", result.resultId)}
       </Button>
     );
   }
@@ -604,12 +619,15 @@ function AiEditTile({
 }
 
 function ToolDock({ hint }: { hint?: string }) {
-  const { store, hd, identity, onAiEdit, online } = useEditorEnv();
+  const { store, hd, hdDelivery, identity, onAiEdit, online } = useEditorEnv();
   const tool = useSelector(store, (state) => state.tool);
   const steps = useSelector(store, (state) => state.steps);
   const readOnly = useSelector(store, (state) => state.readOnly);
-  const tools = hd ? hdTools : pixelTools;
   const revision = identity.kind === "revision";
+  const hdRevision = revision && hdDelivery !== undefined;
+  const tools = hd ? hdTools : pixelTools;
+  const localTools = hdRevision ? [...tools, ["grid", "Grid"] as const] : tools;
+  const canVariant = revision && (!hd || hdRevision);
   const aiReason = aiEditReason(revision, online, identity.inputLabel);
   const count = (id: EditorTool) =>
     steps.filter((step) => step.tool === id).length;
@@ -624,7 +642,7 @@ function ToolDock({ hint }: { hint?: string }) {
         deselectable={false}
         onValueChange={(next) => {
           const [chosen] = next;
-          const all = [...tools, ["variant", "Variant"] as const];
+          const all = [...localTools, ["variant", "Variant"] as const];
           const match = all.find(([id]) => id === chosen);
           if (match !== undefined) {
             store.setState((state) =>
@@ -636,7 +654,7 @@ function ToolDock({ hint }: { hint?: string }) {
           }
         }}
       >
-        {tools.map(([id, label]) => (
+        {localTools.map(([id, label]) => (
           <DockTile
             key={id}
             tool={id}
@@ -655,9 +673,9 @@ function ToolDock({ hint }: { hint?: string }) {
           hint={hint}
           active={tool === "variant"}
           count={count("variant")}
-          disabled={!revision || hd}
+          disabled={!canVariant}
           reason={
-            revision && !hd
+            canVariant
               ? undefined
               : "Color variants start from an approved Revision."
           }

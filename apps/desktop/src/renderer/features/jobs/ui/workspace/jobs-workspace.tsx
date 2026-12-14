@@ -167,7 +167,7 @@ export function JobsWorkspace({
   listing,
   usage,
   projectName,
-  reviewJobId,
+  reviewRequest,
   openComposer,
   listingError,
 }: {
@@ -175,7 +175,7 @@ export function JobsWorkspace({
   listing: GenerationJob[] | undefined;
   usage: UsageLimit | undefined;
   projectName: string;
-  reviewJobId?: string;
+  reviewRequest?: { jobId: string };
   openComposer?: () => void;
   listingError: boolean;
 }) {
@@ -191,18 +191,19 @@ export function JobsWorkspace({
     image: "prepared",
     zoom: null,
   });
+  // Each Review candidates request targets its job once, even a repeated one.
   useEffect(() => {
-    if (reviewJobId !== undefined) {
+    if (reviewRequest !== undefined) {
       store.setState((current) => ({
         ...current,
-        jobId: reviewJobId,
+        jobId: reviewRequest.jobId,
         attemptId: undefined,
         slotId: null,
         mode: "detail",
         editor: undefined,
       }));
     }
-  }, [reviewJobId, store]);
+  }, [reviewRequest, store]);
   const entries: RailEntry[] = (listing ?? []).map((job) => ({
     job,
     counts: jobCounts(job, ctx.approved),

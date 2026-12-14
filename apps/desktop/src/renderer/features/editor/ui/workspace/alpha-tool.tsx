@@ -157,7 +157,15 @@ function nativeStatus(alpha: Alpha, error: unknown): StageStatus {
 
 /** Not yet background-prepared: inspect native alpha, adopt it as the
  * preserved threshold input, or send an opaque image to Cutout. */
-function NativeAlpha({ input, alpha }: { input: Candidate; alpha: Alpha }) {
+function NativeAlpha({
+  input,
+  alpha,
+  prepared = false,
+}: {
+  input: Candidate;
+  alpha: Alpha;
+  prepared?: boolean;
+}) {
   const { editing, projectId, hd, store } = useEditorEnv();
   const addStep = useAddStep();
   const queries = useQueryClient();
@@ -183,6 +191,7 @@ function NativeAlpha({ input, alpha }: { input: Candidate; alpha: Alpha }) {
     })
   );
   const native = alpha.hasTransparency;
+  const adoptLabel = hd ? "Preserve native alpha" : "Set threshold";
   return (
     <EditorFrame
       tool="alpha"
@@ -213,9 +222,17 @@ function NativeAlpha({ input, alpha }: { input: Candidate; alpha: Alpha }) {
           </InspectorSection>
           <InspectorSection label="PRESERVED INPUT">
             {native && (
-              <Notice tone="data" title="Native alpha detected">
-                Partial alpha is retained until you explicitly calculate a
-                threshold.
+              <Notice
+                tone="data"
+                title={
+                  prepared
+                    ? "Gradated alpha preserved"
+                    : "Native alpha detected"
+                }
+              >
+                {hd
+                  ? "Local edits retain the native alpha channel."
+                  : "Partial alpha is retained until you explicitly calculate a threshold."}
               </Notice>
             )}
             {!native && (
@@ -248,19 +265,19 @@ function NativeAlpha({ input, alpha }: { input: Candidate; alpha: Alpha }) {
             >
               Inspect alpha
             </ActionButton>
-            {native && (
+            {native && !prepared && (
               <ActionButton
-                disabled={adopt.isPending || hd}
+                disabled={adopt.isPending || !alpha.hasVisiblePixels}
                 onClick={() => {
                   adopt.mutate({
                     projectId,
                     resultId: input.resultId,
                     method: "nativeAlpha",
-                    profile: "singleObject",
+                    profile: hd ? "preserveGradients" : "singleObject",
                   });
                 }}
               >
-                {adopt.isPending ? "Preparing…" : "Set threshold"}
+                {adopt.isPending ? "Preparing…" : adoptLabel}
               </ActionButton>
             )}
             {!native && (
@@ -805,10 +822,16 @@ export function AlphaTool() {
   if (data === undefined) {
     return <Inspecting error={inspection.error} />;
   }
-  if (data.backgroundPrepared === true) {
+  if (data.backgroundPrepared === true && !env.hd) {
     return (
       <Threshold input={result} initial={data.threshold ?? DEFAULT_THRESHOLD} />
     );
   }
-  return <NativeAlpha input={result} alpha={data} />;
+  return (
+    <NativeAlpha
+      input={result}
+      alpha={data}
+      prepared={data.backgroundPrepared}
+    />
+  );
 }

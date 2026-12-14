@@ -369,6 +369,17 @@ function ComposerPrompt({
   );
 }
 
+function clearPixelPaletteOnHdTransition(
+  form: Form,
+  from: Draft["settings"]["artType"],
+  to: Draft["settings"]["artType"]
+) {
+  if (from === "pixelArt" && to === "hd") {
+    form.setFieldValue("paletteId", undefined);
+    form.setFieldValue("paletteLock", undefined);
+  }
+}
+
 function ComposerOutput({
   form,
   draft,
@@ -390,6 +401,11 @@ function ComposerOutput({
       <GenerationSettingsFields
         settings={settings}
         onChange={(value) => {
+          clearPixelPaletteOnHdTransition(
+            form,
+            settings.artType,
+            value.artType
+          );
           form.setFieldValue(settingsField, value);
         }}
         disabled={disabled}
@@ -530,14 +546,20 @@ function ComposerDirection({
           value={draft.styleProfileId ?? ""}
           onChange={(event) => {
             const id = event.target.value || undefined;
-            if (id === savedProfile?.id && savedProfile) {
+            const nextProfile = id === savedProfile?.id ? savedProfile : null;
+            clearPixelPaletteOnHdTransition(
+              form,
+              settings.artType,
+              nextProfile?.artType ?? draft.settings.artType
+            );
+            if (nextProfile) {
               form.setFieldValue(
                 "profileSettings",
-                settingsForProfile(draft.settings, savedProfile.artType)
+                settingsForProfile(draft.settings, nextProfile.artType)
               );
               form.setFieldValue(
                 "customProfileTarget",
-                draft.settings.artType === savedProfile.artType &&
+                draft.settings.artType === nextProfile.artType &&
                   draft.customTarget
               );
             }

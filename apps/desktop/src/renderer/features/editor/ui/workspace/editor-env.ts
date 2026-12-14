@@ -4,6 +4,7 @@ import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import type { HdDelivery } from "../../../image-viewer/ui/hd-delivery-summary";
 import type { EditorState } from "../../store/editor-store";
 
 type EditorApprovalOrigin = "edit" | "variant";
@@ -35,12 +36,15 @@ export interface EditorEnv {
   /** Imported PNG results; the core remaps palettes only for these. */
   assets: Pick<CoreQueryUtils["assets"], "listImports">;
   /** Result previews; listing rebuilds the catalog for results saved since. */
-  catalog: Pick<CoreQueryUtils["library"], "preview" | "list">;
+  catalog: Pick<CoreQueryUtils["library"], "preview" | "list" | "record">;
   projectId: string;
   store: Store<EditorState>;
   input: Candidate;
   identity: EditorIdentity;
   hd: boolean;
+  hdDelivery?: HdDelivery;
+  hdResizeResultId?: string;
+  hdSource?: Candidate;
   target?: { width: number; height: number };
   gridStart?: GridStart;
   online: boolean;

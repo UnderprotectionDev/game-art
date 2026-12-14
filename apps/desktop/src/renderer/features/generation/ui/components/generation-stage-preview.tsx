@@ -272,6 +272,7 @@ function PreviewMetadata({
   return (
     <div className="composer-stage-meta">
       <span>
+        {hd && "Source "}
         {dimensions(candidate)}
         {result && ` → ${dimensions(result.settings.targetSize)}`}
         {" · "}Alpha{" "}
@@ -294,7 +295,7 @@ function PreviewMetadata({
         </span>
       )}
       <FailedSlotNotice job={job} />
-      {hd && target && <span>Source preview · Target resize unavailable</span>}
+      {hd && target && <span>Prepare the delivery size in Jobs</span>}
     </div>
   );
 }

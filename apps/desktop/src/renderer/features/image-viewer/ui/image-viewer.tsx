@@ -3,6 +3,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/store";
 import { useCallback, useLayoutEffect } from "react";
+import type { RefCallback } from "react";
 
 import { connectImageCanvas, editableMaxCssSize } from "../canvas/grid-canvas";
 import type {
@@ -32,6 +33,8 @@ interface ImageViewerProps {
   detectedGrid?: PixelGrid | null;
   initialZoom?: Zoom;
   fixedZoom?: boolean;
+  smooth?: boolean;
+  showTransparency?: boolean;
   canvasOnly?: boolean;
   fitMaxWidth?: number;
   viewStore?: Store<ViewSettings>;
@@ -114,6 +117,41 @@ function ImageDecodeError({
   );
 }
 
+function ViewerCanvas({
+  attach,
+  label,
+  shown,
+  interactive,
+  transparency,
+  smooth,
+  centered,
+}: {
+  attach: RefCallback<HTMLCanvasElement>;
+  label: string;
+  shown: boolean;
+  interactive: boolean;
+  transparency: boolean;
+  smooth: boolean;
+  centered: boolean;
+}) {
+  return (
+    <canvas
+      ref={attach}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
+      role="img"
+      aria-label={label}
+      hidden={!shown}
+      data-interactive={interactive}
+      data-transparency={transparency}
+      className={
+        shown
+          ? `data-[transparency=true]:transparency-checker block max-w-none touch-none data-[interactive=true]:cursor-crosshair ${smooth ? "" : "[image-rendering:pixelated]"} ${centered ? "mx-auto" : ""}`
+          : "hidden"
+      }
+    />
+  );
+}
+
 function ImageViewerCanvas({
   width,
   height,
@@ -124,6 +162,8 @@ function ImageViewerCanvas({
   gridStore,
   detectedGrid = null,
   fixedZoom = false,
+  smooth = false,
+  showTransparency,
   canvasOnly = false,
   fitMaxWidth,
   attachInteraction,
@@ -159,10 +199,19 @@ function ImageViewerCanvas({
           ? undefined
           : { store: gridStore, detectedGrid },
         attachInteraction,
-        fitMaxWidth
+        fitMaxWidth,
+        smooth
       );
     },
-    [view, source, gridStore, detectedGrid, attachInteraction, fitMaxWidth]
+    [
+      view,
+      source,
+      gridStore,
+      detectedGrid,
+      attachInteraction,
+      fitMaxWidth,
+      smooth,
+    ]
   );
   const editable = attachInteraction !== undefined;
   const { showCanvas, canInteract } = framePresentation(
@@ -174,18 +223,14 @@ function ImageViewerCanvas({
     frameVersion
   );
   const canvas = (
-    <canvas
-      ref={attach}
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
-      role="img"
-      aria-label={canvasLabel}
-      hidden={!showCanvas}
-      data-interactive={canInteract}
-      className={
-        showCanvas
-          ? `block max-w-none touch-none [image-rendering:pixelated] ${editable ? "transparency-checker mx-auto" : ""} ${canInteract ? "cursor-crosshair" : ""}`
-          : "hidden"
-      }
+    <ViewerCanvas
+      attach={attach}
+      label={canvasLabel}
+      shown={showCanvas}
+      interactive={canInteract}
+      transparency={showTransparency ?? editable}
+      smooth={smooth}
+      centered={editable}
     />
   );
   if (canvasOnly) {

@@ -336,7 +336,7 @@ describe("Import PNG", () => {
   });
 
   it("opens HD at the original dimensions and forwards the mode for background editing", async () => {
-    const { tools } = setup();
+    const { tools, importPng } = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Import PNG" }));
     await screen.findByRole("img", { name: "Selected PNG preview" });
     fireEvent.change(screen.getByLabelText("Target width"), {
@@ -355,6 +355,7 @@ describe("Import PNG", () => {
       examples.candidate,
       { artType: "hd", targetSize: { width: 2, height: 2 } },
     ]);
+    expect(importPng.mock.lastCall?.[0]).toMatchObject({ artType: "hd" });
   });
 
   it("keeps the inspected Candidate mounted when keyboard approval moves it off its shelf", async () => {

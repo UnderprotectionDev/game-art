@@ -40,7 +40,7 @@ function pngSize(dataUrl: string) {
 }
 
 export function useResultImage(result: Candidate) {
-  const { catalog, editing, projectId } = useEditorEnv();
+  const { catalog, editing, projectId, hdResizeResultId } = useEditorEnv();
   const client = useQueryClient();
   const input = { projectId, resultId: result.resultId };
   const native = editing.previewCleanup.queryOptions({
@@ -70,46 +70,62 @@ export function useResultImage(result: Candidate) {
     }
     return png;
   };
-  return useQuery({
-    queryKey: [...native.queryKey, "editor-image"],
+  const exact = editing.hdResizePreview.queryOptions({
+    input,
     retry: false,
     networkMode: "always",
-    queryFn: async () => {
-      try {
-        const preview = await client.query({
-          ...native,
-          staleTime: 0,
-          gcTime: 0,
-        });
-        return preview.png;
-      } catch {
-        try {
-          return await fetchGridInput();
-        } catch {
-          // Fall through to the bounded catalog preview.
-        }
-        try {
-          return await fetchBounded();
-        } catch {
-          await client.query({
-            ...catalog.list.queryOptions({
-              input: { projectId },
-              retry: false,
-              networkMode: "always",
-            }),
-            staleTime: 0,
-          });
-          return await fetchBounded();
-        }
-      }
-    },
   });
+  return useQuery(
+    hdResizeResultId === result.resultId
+      ? exact
+      : {
+          queryKey: [...native.queryKey, "editor-image"],
+          retry: false,
+          networkMode: "always",
+          queryFn: async () => {
+            try {
+              const preview = await client.query({
+                ...native,
+                staleTime: 0,
+                gcTime: 0,
+              });
+              return preview.png;
+            } catch {
+              try {
+                return await fetchGridInput();
+              } catch {
+                // Fall through to the bounded catalog preview.
+              }
+              try {
+                return await fetchBounded();
+              } catch {
+                await client.query({
+                  ...catalog.list.queryOptions({
+                    input: { projectId },
+                    retry: false,
+                    networkMode: "always",
+                  }),
+                  staleTime: 0,
+                });
+                return await fetchBounded();
+              }
+            }
+          },
+        }
+  );
 }
 
 /** The Source (or the preparation input a prepared result was made from)
  * with its decoded dimensions. */
 export function useSourceImage(result: Candidate) {
-  const { editing, projectId, input: opened, hd } = useEditorEnv();
+  const {
+    editing,
+    projectId,
+    input: opened,
+    hd,
+    hdDelivery,
+    hdSource,
+  } = useEditorEnv();
   // Every step shares the opened input's Source; saved tool results are
   // not grid inputs themselves.
   const input = {
@@ -133,21 +149,19 @@ export function useSourceImage(result: Candidate) {
     }),
     enabled: !hd,
   });
-  // HD artwork is never grid-prepared: the opened input keeps the Source's
-  // pixels and size.
-  const hdPng = useResultImage(opened);
+  const hdPng = useResultImage(hdSource ?? opened);
+  const hdSize = hdDelivery?.sourceSize ?? {
+    width: opened.width,
+    height: opened.height,
+  };
   const { data } = inspection;
   return {
     inspection,
     png: hd ? hdPng : gridPng,
-    size: hd
-      ? { width: opened.width, height: opened.height }
-      : (data?.preparationInput ?? data?.source),
+    size: hd ? hdSize : (data?.preparationInput ?? data?.source),
     prepared: data?.preparationInput !== undefined,
     /** The immutable Source's own size, which a preparation input may not share. */
-    sourceSize: hd
-      ? { width: opened.width, height: opened.height }
-      : data?.source,
+    sourceSize: hd ? hdSize : data?.source,
   };
 }
 

@@ -1,4 +1,5 @@
 use crate::{
+    generation::ArtType,
     projects::{Project, Projects},
     storage::project_files,
 };
@@ -78,7 +79,7 @@ pub fn import_png(
     input: ProjectAssetsInput,
     path: &Path,
 ) -> Result<Candidate, ImportError> {
-    import_png_with_hash(projects, input, path, None)
+    import_png_with_hash(projects, input, path, None, None)
 }
 
 #[derive(Debug, Serialize)]
@@ -106,13 +107,24 @@ pub fn inspect_import_png(
         .inspect_err(|&error| log_failure(input.project_id, None, "inspect", error))
 }
 
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfirmImportInput {
+    pub project_id: Uuid,
+    #[serde(default)]
+    pub art_type: Option<ArtType>,
+}
+
 pub fn import_confirmed_png(
     projects: &Projects,
-    input: ProjectAssetsInput,
+    input: ConfirmImportInput,
     path: &Path,
     expected_hash: &str,
 ) -> Result<Candidate, ImportError> {
-    import_png_with_hash(projects, input, path, Some(expected_hash))
+    let project = ProjectAssetsInput {
+        project_id: input.project_id,
+    };
+    import_png_with_hash(projects, project, path, Some(expected_hash), input.art_type)
 }
 
 fn import_png_with_hash(
@@ -120,10 +132,11 @@ fn import_png_with_hash(
     input: ProjectAssetsInput,
     path: &Path,
     expected_hash: Option<&str>,
+    art_type: Option<ArtType>,
 ) -> Result<Candidate, ImportError> {
     let project = active(projects, input.project_id)
         .inspect_err(|&error| log_failure(input.project_id, None, "import", error))?;
-    let candidate = project_files::import_png(&project.folder, path, expected_hash)
+    let candidate = project_files::import_png(&project.folder, path, expected_hash, art_type)
         .inspect_err(|&error| log_failure(project.id, None, "import", error))?;
     tracing::info!(project_id = %project.id, result_id = %candidate.result_id, source_id = %candidate.source_id, "PNG imported");
     Ok(candidate)

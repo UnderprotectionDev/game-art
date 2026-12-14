@@ -1,7 +1,7 @@
 use super::ResultMetadata;
 use crate::{
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
-    generation::RevisionReference,
+    generation::{ArtType, RevisionReference},
     jobs::Preparation,
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -79,6 +79,7 @@ pub(crate) enum LocalOperation {
     Grid,
     Background,
     Scale,
+    HdResize,
     Cleanup,
     Palette,
     Other,
@@ -99,7 +100,7 @@ impl LocalInput {
     fn correction_parent(&self) -> Option<&RevisionReference> {
         for (result, input) in self.0.iter().zip(self.0.iter().skip(1)) {
             match result.operation {
-                LocalOperation::Scale => continue,
+                LocalOperation::Scale | LocalOperation::HdResize => continue,
                 LocalOperation::Cleanup | LocalOperation::Background => {
                     if let Some(revision) = &input.revision {
                         return Some(revision);
@@ -257,6 +258,25 @@ impl ApprovalOperation {
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?
                 .facts()
                 .requires_grid(selected.identity().width, selected.identity().height)
+        {
+            return Err(ApprovalError::PreparationRequired);
+        }
+        let candidate = selected.identity();
+        if selected.target_size().is_some_and(|target| {
+            (target.width, target.height) != (candidate.width, candidate.height)
+        }) && project_files::origin_art_type(
+            folder,
+            candidate.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| ApprovalError::ArtifactUnavailable)?
+            == Some(ArtType::Hd)
+            && !project_files::approved_at_current_size(
+                folder,
+                candidate.result_id,
+                &self.project.cancellation,
+            )
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
         {
             return Err(ApprovalError::PreparationRequired);
         }

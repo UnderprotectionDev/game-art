@@ -127,7 +127,6 @@ function RevisionEditorSurface({
       input={revision}
       {...originProps(origin, "revision")}
       hd={revision.width > 128 || revision.height > 128}
-      target={{ width: revision.width, height: revision.height }}
       onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
       renderApproval={(result, png, kind) =>
         kind === "variant" || parent.isSuccess ? (
@@ -189,7 +188,7 @@ function OpenWorkspace({
 }) {
   const queries = useQueryClient();
   const catalog = useMemo(() => orpc.library, [orpc]);
-  const [reviewJobId, setReviewJobId] = useState<string>();
+  const [reviewRequest, setReviewRequest] = useState<{ jobId: string }>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
   }>();
@@ -286,7 +285,7 @@ function OpenWorkspace({
                 });
                 onNavigate("generate");
               }}
-              exportAction={
+              renderExport={(hdDelivery) => (
                 <RevisionExport
                   key={entry.approvedRevision.revisionId}
                   exports={orpc.exports}
@@ -296,10 +295,11 @@ function OpenWorkspace({
                   }}
                   assetId={entry.approvedRevision.assetId}
                   size={entry.revisionResult}
+                  hdDelivery={hdDelivery}
                   chooseDestination={chooseExportDestination}
                   showInFolder={showExportInFolder}
                 />
-              }
+              )}
               approvedCandidateIds={approvedCandidateIds}
             />
           )}
@@ -319,9 +319,15 @@ function OpenWorkspace({
                 input={candidate}
                 {...originProps(origin, "candidate")}
                 hd={hd}
-                target={targetSizeSchema.safeParse(settings?.targetSize).data}
+                target={
+                  hd
+                    ? settings?.targetSize
+                    : targetSizeSchema.safeParse(settings?.targetSize).data
+                }
                 initialTool={
-                  awaitsTargetSize(candidate, settings) ? "grid" : "inspect"
+                  !hd && awaitsTargetSize(candidate, settings)
+                    ? "grid"
+                    : "inspect"
                 }
                 renderApproval={(result, png) => {
                   if (sourceOnly && result.resultId === candidate.resultId) {
@@ -330,7 +336,8 @@ function OpenWorkspace({
                       "A Source without its Palette Lock result cannot be approved."
                     );
                   }
-                  return awaitsTargetSize(result, settings) &&
+                  return !hd &&
+                    awaitsTargetSize(result, settings) &&
                     sameSize(result, candidate)
                     ? blockedApproval(
                         approveLabel(result),
@@ -362,10 +369,10 @@ function OpenWorkspace({
         <JobQueue
           catalog={catalog}
           view={view === "jobs" ? "jobs" : "generate"}
-          reviewJobId={reviewJobId}
+          reviewRequest={reviewRequest}
           editLaunch={editLaunch}
           openJob={(jobId) => {
-            setReviewJobId(jobId);
+            setReviewRequest({ jobId });
             onNavigate("jobs");
           }}
           openConnection={openConnection}

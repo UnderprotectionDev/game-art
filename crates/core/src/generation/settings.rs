@@ -53,7 +53,12 @@ impl GenerationSettings {
             .is_none_or(|size| size.width > 0 && size.height > 0)
             && match self.art_type {
                 ArtType::PixelArt => self.target_size.is_some(),
-                ArtType::Hd => self.grid == Grid::None,
+                ArtType::Hd => {
+                    self.grid == Grid::None
+                        && self
+                            .target_size
+                            .is_none_or(crate::editing::hd_resize::valid_target)
+                }
             }
     }
 

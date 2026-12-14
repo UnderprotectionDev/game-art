@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { SavedVariants } from "../../editor/ui/color-variant";
+import { hdDeliveryOf } from "../../image-viewer/ui/hd-delivery-summary";
+import type { HdDelivery } from "../../image-viewer/ui/hd-delivery-summary";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
 
@@ -20,7 +22,7 @@ export function RevisionCorrection({
   onEdit,
   onViewActive,
   onAiEdit,
-  exportAction,
+  renderExport,
 }: {
   orpc: CoreQueryUtils;
   project: Project;
@@ -29,7 +31,7 @@ export function RevisionCorrection({
   onEdit?: () => void;
   onViewActive?: () => void;
   onAiEdit?: () => void;
-  exportAction?: ReactNode;
+  renderExport?: (hdDelivery?: HdDelivery) => ReactNode;
 }) {
   const identity = entry.approvedRevision;
   const revision = entry.revisionResult;
@@ -40,6 +42,15 @@ export function RevisionCorrection({
       networkMode: "always",
     })
   );
+  const record = useQuery(
+    orpc.library.record.queryOptions({
+      input: { projectId: project.id, resultId: revision.resultId },
+      enabled: renderExport !== undefined,
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const hdDelivery = hdDeliveryOf(record.data);
   const approveVariant = (saved: Candidate, png: string) => (
     <CandidateApproval
       assets={orpc.assets}
@@ -77,13 +88,17 @@ export function RevisionCorrection({
           <PreviewWell
             src={preview.data}
             alt="Approved Revision preview"
-            pixelated={revision.width <= 128 && revision.height <= 128}
+            pixelated={
+              hdDelivery === undefined &&
+              revision.width <= 128 &&
+              revision.height <= 128
+            }
             showTransparency
           />
           <p>
             {revision.width} × {revision.height} px
           </p>
-          {exportAction}
+          {renderExport?.(hdDelivery)}
           {onAiEdit && entry.activeRevision === true && (
             <Button className="w-full" variant="secondary" onClick={onAiEdit}>
               AI Edit

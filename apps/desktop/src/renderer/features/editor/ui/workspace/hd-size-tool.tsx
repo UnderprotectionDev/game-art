@@ -1,44 +1,41 @@
-import { Toggle } from "@gameartcraft/ui/components/toggle";
-import { ToggleGroup } from "@gameartcraft/ui/components/toggle-group";
+import type { Candidate } from "@gameartcraft/contracts";
+import { useSelector } from "@tanstack/react-store";
 
 import {
-  useEditorCurrent,
-  useResultImage,
-  useSourceImage,
-} from "./editor-current";
-import { dims, shortId } from "./editor-env";
+  HdDeliverySummary,
+  sameSize,
+  sizeLabel,
+} from "../../../image-viewer/ui/hd-delivery-summary";
+import { HdResizeControls, useHdResizeForm } from "../hd-resize";
+import { useAddStep, useEditorCurrent, useResultImage } from "./editor-current";
+import { dims, shortId, useEditorEnv } from "./editor-env";
 import { EditorFrame } from "./editor-frame";
 import type { StagePane } from "./editor-frame";
 import {
+  ActionButton,
   Facts,
+  InspectorActions,
   InspectorPanel,
   InspectorSection,
   Notice,
-  WellField,
 } from "./inspector-kit";
 
 import "./eraser-scale.css";
 
-/** Size presets shown for an HD image. The core has no smooth resample
- * operation yet, so only the Source size can be selected. */
-const PRESETS = [
-  ["1024", "1024²"],
-  ["2048", "2048²"],
-  ["1080p", "1920×1080"],
-  ["source", "Source"],
-] as const;
-
-export function HdSizeTool() {
-  const { result } = useEditorCurrent();
-  const image = useResultImage(result);
-  const { size } = useSourceImage(result);
+function hdPane(
+  result: Candidate,
+  image: ReturnType<typeof useResultImage>,
+  prepared: boolean
+): StagePane {
   const resultLabel = shortId("C", result.resultId);
-  const after: StagePane = image.isSuccess
+  return image.isSuccess
     ? {
         role: "After",
         caption: [resultLabel, dims(result)],
-        tail: ["Source size"],
-        canvasLabel: `${resultLabel} at source size`,
+        tail: [prepared ? "HD delivery" : "Current"],
+        canvasLabel: prepared
+          ? "Prepared HD preview"
+          : `${resultLabel} at current size`,
         src: image.data,
         width: result.width,
         height: result.height,
@@ -49,96 +46,95 @@ export function HdSizeTool() {
         role: "After",
         caption: [resultLabel, dims(result)],
         message: image.isError
-          ? "Result preview unavailable."
+          ? "Could not read the saved HD preview."
           : "Reading image…",
         alert: image.isError,
       };
-  const inspector = (
-    <InspectorPanel title="HD size" badge="smooth resample">
-      <InspectorSection label="OUTPUT · EXACT W×H" rule="none">
-        <div className="editor-hd-wells">
-          <WellField
-            label="Width"
-            prefix="W"
-            value={String(result.width)}
-            inputMode="numeric"
-            disabled
-            onChange={() => {
-              /* Read-only until the core supports resampling. */
-            }}
-          />
-          <span className="editor-hd-times" aria-hidden="true">
-            ×
-          </span>
-          <WellField
-            label="Height"
-            prefix="H"
-            value={String(result.height)}
-            inputMode="numeric"
-            disabled
-            onChange={() => {
-              /* Read-only until the core supports resampling. */
-            }}
-          />
-        </div>
-        <ToggleGroup
-          aria-label="Size preset"
-          className="editor-segmented"
-          value={["source"]}
-        >
-          {PRESETS.map(([value, name]) => (
-            <Toggle
-              key={value}
-              value={value}
-              className="editor-segment"
-              disabled={value !== "source"}
-              title={
-                value === "source"
-                  ? undefined
-                  : "Local HD resampling is not available yet."
-              }
-            >
-              {name}
-            </Toggle>
-          ))}
-        </ToggleGroup>
-      </InspectorSection>
-      <InspectorSection label="RESULT">
-        <Facts
-          label="Result"
-          rows={[
-            ["Source", size ? dims(size) : "—"],
-            ["Target", dims(result)],
-            ["Actual", dims(result)],
-          ]}
-        />
-        <Notice tone="success" title="No resampling">
-          Original aspect ratio and native alpha are retained.
-        </Notice>
-      </InspectorSection>
-    </InspectorPanel>
-  );
+}
+
+export function HdSizeTool() {
+  const { editing, projectId, hdDelivery, target, store, identity } =
+    useEditorEnv();
+  const { result, edited } = useEditorCurrent();
+  const readOnly = useSelector(store, (state) => state.readOnly);
+  const addStep = useAddStep();
+  const image = useResultImage(result);
+  const recipe = hdDelivery?.resize;
+  const sourceSize = hdDelivery?.sourceSize ?? result;
+  const initialTarget = target ?? sourceSize;
+  const initialFit = recipe?.fit ?? "contain";
+  const resize = useHdResizeForm({
+    editing,
+    projectId,
+    candidate: result,
+    sourceSize,
+    initialTarget,
+    initialFit,
+    onPrepared: (saved) => {
+      addStep({ tool: "hd", label: "HD delivery", result: saved });
+    },
+  });
+  const locked =
+    hdDelivery === undefined ||
+    readOnly ||
+    (identity.kind === "revision" && !edited);
+  const draftChanged =
+    !sameSize(resize.target, initialTarget) || resize.draft.fit !== initialFit;
+  const resultLabel = shortId("C", result.resultId);
   return (
     <EditorFrame
       tool="hd"
       status={{
-        tone: "success",
-        title: "Viewing source size · no resizing",
-        detail: "No draft · current Candidate is saved",
+        tone: image.isError ? "danger" : "data",
+        title: resize.pending
+          ? "Preparing HD delivery · local"
+          : "HD size · local",
+        detail: `Target ${dims(resize.target)} · current ${dims(result)}`,
       }}
-      after={after}
-      dockHint="Source"
-      inspector={inspector}
-      trueSize={
-        image.isSuccess
-          ? {
-              label: `Source size · ${dims(result)}`,
-              src: image.data,
-              width: result.width,
-              height: result.height,
-              smooth: true,
-            }
-          : undefined
+      after={hdPane(result, image, recipe !== undefined)}
+      dockHint={dims(resize.target)}
+      actions={
+        !locked && (draftChanged || resize.pending) ? (
+          <ActionButton
+            disabled
+            title="Prepare the selected HD delivery before approval."
+          >
+            Approve {resultLabel}
+          </ActionButton>
+        ) : undefined
+      }
+      inspector={
+        <InspectorPanel title="HD size" badge="smooth resample">
+          <HdResizeControls resize={resize} locked={locked} />
+          <InspectorSection label="RESULT">
+            <Facts
+              label="HD delivery size"
+              rows={[
+                ["Source Size", sizeLabel(sourceSize)],
+                ["Target Size", sizeLabel(resize.target)],
+                ["Actual Size", image.isSuccess ? sizeLabel(result) : "—"],
+              ]}
+            />
+            {recipe !== undefined && <HdDeliverySummary recipe={recipe} />}
+            {readOnly && (
+              <Notice title="Approved Revision" tone="data">
+                Open local editing to make a correction.
+              </Notice>
+            )}
+          </InspectorSection>
+          {image.isError && (
+            <InspectorActions>
+              <ActionButton
+                variant="secondary"
+                onClick={() => {
+                  void image.refetch();
+                }}
+              >
+                Retry preview
+              </ActionButton>
+            </InspectorActions>
+          )}
+        </InspectorPanel>
       }
     />
   );

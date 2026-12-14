@@ -133,6 +133,10 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["applyPixelGrid"]>(),
       listPixelGridResults:
         vi.fn<Parameters<typeof createRouter>[8]["listPixelGridResults"]>(),
+      applyHdResize:
+        vi.fn<Parameters<typeof createRouter>[8]["applyHdResize"]>(),
+      hdResizePreview:
+        vi.fn<Parameters<typeof createRouter>[8]["hdResizePreview"]>(),
       applyIntegerScale:
         vi.fn<Parameters<typeof createRouter>[8]["applyIntegerScale"]>(),
       listIntegerScaleResults:

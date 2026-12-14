@@ -74,6 +74,25 @@ impl GenerationProvider for EditProvider {
     }
 }
 
+/// Breaks the approval records after admission, before the queued submission.
+struct UnreadableBeforeSlot(PathBuf);
+
+impl GenerationProvider for UnreadableBeforeSlot {
+    fn generate(
+        &self,
+        _: &AttemptRequest,
+        _: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        panic!("unreadable approval records must stop the queued submission")
+    }
+
+    fn accepts_submissions(&self) -> bool {
+        fs::create_dir(&self.0).unwrap();
+        fs::write(self.0.join("result.generation.json"), b"{").unwrap();
+        true
+    }
+}
+
 #[test]
 fn edits_an_exact_approved_revision_and_activates_a_correction_only_on_approval() {
     let root = tempfile::tempdir().unwrap();
@@ -322,10 +341,39 @@ fn edits_an_exact_approved_revision_and_activates_a_correction_only_on_approval(
             StartJob {
                 request_id: Uuid::new_v4(),
                 edit_revision_id: Some(corrected.revision_id),
-                ..input
+                ..input.clone()
             },
             || panic!("unreadable approval records must stop provider admission")
         ),
         Err(JobError::ArtifactUnavailable)
     );
+    fs::remove_dir_all(&unreadable_revision).unwrap();
+    let queued = jobs
+        .start(
+            &projects,
+            StartJob {
+                request_id: Uuid::new_v4(),
+                edit_revision_id: Some(corrected.revision_id),
+                ..input
+            },
+            Arc::new(UnreadableBeforeSlot(unreadable_revision)),
+        )
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (failed, failure) = loop {
+        let job = jobs
+            .list(&projects)
+            .unwrap()
+            .into_iter()
+            .find(|job| job.id == queued.id)
+            .unwrap();
+        let view = jobs.view(&job);
+        if let Some(failure) = view.persistence_failure {
+            break (view, failure);
+        }
+        assert!(Instant::now() < deadline, "{job:?}");
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(failure.error, JobError::ArtifactUnavailable);
+    assert!(failed.slots[0].attempts.is_empty());
 }

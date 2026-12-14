@@ -32,7 +32,11 @@ const generationRecords: Project["generationRecords"] = [
   },
 ];
 
-function setup(start: Client["jobs"]["start"], records = generationRecords) {
+function setup(
+  start: Client["jobs"]["start"],
+  records = generationRecords,
+  editLaunch?: { revisionId: string }
+) {
   const client = createTanstackQueryUtils({
     jobs: {
       start,
@@ -64,6 +68,7 @@ function setup(start: Client["jobs"]["start"], records = generationRecords) {
         openJob={openJob}
         renderStage={() => null}
         usageError={false}
+        editLaunch={editLaunch}
       />
     </QueryClientProvider>
   );
@@ -151,6 +156,19 @@ describe("AI prompt edit", () => {
         { editRevisionId: active.revisionId, prompt: "Kılıcı mavi yap" },
       ]);
     });
+  });
+
+  it("releases the Library source once the user changes mode", async () => {
+    setup(vi.fn<Client["jobs"]["start"]>(), generationRecords, {
+      revisionId: correctionParent.revisionId,
+    });
+    const user = userEvent.setup();
+    const picker = { name: "Choose Source Revision" };
+    await screen.findByRole("region", { name: "Source Revision" });
+    expect(screen.queryByRole("combobox", picker)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Text only" }));
+    await user.click(screen.getByRole("button", { name: "AI edit" }));
+    expect(screen.getByRole("combobox", picker)).toBeTruthy();
   });
 
   it("waits for a verified source and explicit keyboard submission", async () => {

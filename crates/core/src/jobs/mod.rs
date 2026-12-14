@@ -1161,14 +1161,20 @@ impl Jobs {
             if !job.art_direction_matches_request() {
                 return Err(JobError::ArtifactUnavailable);
             }
+            let source_is_active = match job.edit_source_is_active(owned) {
+                Ok(active) => active,
+                Err(error) => {
+                    // Nothing was submitted, so the Slot keeps no Attempt.
+                    job.slots[index].attempts.pop();
+                    journal.save(project, job)?;
+                    return Err(error);
+                }
+            };
             let reference = match &job.reference {
                 None => None,
                 Some(expected) => {
                     match project_files::resolve_reference(project, expected.revision_id) {
-                        Ok(reference)
-                            if &reference.identity == expected
-                                && matches!(job.edit_source_is_active(owned), Ok(true)) =>
-                        {
+                        Ok(reference) if &reference.identity == expected && source_is_active => {
                             Some(reference)
                         }
                         _ => {

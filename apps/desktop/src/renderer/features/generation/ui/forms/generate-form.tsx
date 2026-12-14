@@ -21,6 +21,7 @@ import { Switch } from "@gameartcraft/ui/components/switch";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
 import { ChevronDown } from "lucide-react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -202,6 +203,7 @@ function ComposerIntent({
   reference,
   disabled,
   pinnedEditRevisionId,
+  onModeChange,
 }: {
   form: Form;
   draft: Draft;
@@ -212,6 +214,7 @@ function ComposerIntent({
   reference?: ComposerReference;
   disabled: boolean;
   pinnedEditRevisionId?: string;
+  onModeChange: () => void;
 }) {
   const edit = draft.mode === "edit";
   const heading =
@@ -264,6 +267,7 @@ function ComposerIntent({
           const mode = modes.find((option) => option.value === value);
           if (mode) {
             form.setFieldValue("mode", mode.value);
+            onModeChange();
           }
         }}
       />
@@ -592,6 +596,17 @@ function requestedCount(count: number) {
   return Number.isInteger(count) && count >= 1 && count <= 4 ? count : 0;
 }
 
+// A Library launch pins its source until the user picks another mode.
+function useLaunchPin(launch: ComposerProps["editLaunch"]) {
+  const [released, setReleased] = useState<typeof launch>();
+  return {
+    revisionId: launch === released ? undefined : launch?.revisionId,
+    handleRelease: () => {
+      setReleased(launch);
+    },
+  };
+}
+
 export function GenerateForm(props: ComposerProps) {
   const {
     canGenerate,
@@ -612,6 +627,7 @@ export function GenerateForm(props: ComposerProps) {
     selection,
     savedProfile
   );
+  const launchPin = useLaunchPin(editLaunch);
   const settingsField = selection.profile ? "profileSettings" : "settings";
   const settings = draft[settingsField];
   const edit = draft.mode === "edit";
@@ -655,7 +671,8 @@ export function GenerateForm(props: ComposerProps) {
             savedProfile={savedProfile}
             records={generationRecords}
             disabled={start.isPending}
-            pinnedEditRevisionId={editLaunch?.revisionId}
+            pinnedEditRevisionId={launchPin.revisionId}
+            onModeChange={launchPin.handleRelease}
           />
           <ComposerPrompt
             form={form}

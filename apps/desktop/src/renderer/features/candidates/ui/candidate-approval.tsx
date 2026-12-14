@@ -364,6 +364,21 @@ export function RecordedCandidateApproval({
     })
   );
   const editSource = record.data?.editSource;
+  const project = useQuery(
+    props.projects.current.queryOptions({ networkMode: "always", retry: false })
+  );
+  const generationRecords = project.data?.generationRecords ?? [];
+  // A later Revision replaced the source of this still unapproved AI Edit.
+  const superseded =
+    editSource !== undefined &&
+    generationRecords.some(
+      (entry) =>
+        entry.approvedRevision?.revisionId === editSource.revisionId &&
+        entry.activeRevision === false
+    ) &&
+    !generationRecords.some(
+      (entry) => entry.approvedCandidateResultId === candidate.resultId
+    );
   const previous = useQuery(
     jobs.referencePreview.queryOptions({
       input: editSource
@@ -380,6 +395,14 @@ export function RecordedCandidateApproval({
   }
   if (previous.isError) {
     return <p role="alert">The Source Revision is unavailable for approval.</p>;
+  }
+  if (superseded) {
+    return (
+      <p role="alert">
+        The Source Revision has been superseded, so this Candidate cannot be
+        approved. Run a new AI Edit from the active Revision.
+      </p>
+    );
   }
   if (!record.isSuccess || (editSource !== undefined && !previous.isSuccess)) {
     return <output>Checking approval inputs…</output>;

@@ -269,6 +269,9 @@ async function approveReferencedPose({
 }
 
 test("tracks real fake-provider PNG events separately from terminal outcomes and first-turn availability", async () => {
+  // The full workflow spans 11 provider turns, offline review, and a reload.
+  test.setTimeout(60_000);
+
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {

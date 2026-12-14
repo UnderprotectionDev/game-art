@@ -62,19 +62,13 @@ function UsageMessage({
   );
 }
 
-export function UsageLimitNotice({
-  jobs,
-  projectId,
-  status,
-  canGenerate,
-  refreshConnection,
-}: {
-  jobs: CoreQueryUtils["jobs"];
-  projectId?: string;
-  status: UsageLimit | undefined;
-  canGenerate: boolean;
-  refreshConnection?: () => Promise<unknown>;
-}) {
+/** Recheck and confirmed continuation share one refresh: the reported limit
+ * and the journal's waiting slots are re-read after either settles. */
+export function useUsageLimitActions(
+  jobs: CoreQueryUtils["jobs"],
+  projectId?: string,
+  refreshConnection?: () => Promise<unknown>
+) {
   const queries = useQueryClient();
   const refresh = async () => {
     await refreshConnection?.();
@@ -103,6 +97,27 @@ export function UsageLimitNotice({
       networkMode: "always",
       onSettled: refresh,
     })
+  );
+  return { recheck, resume };
+}
+
+export function UsageLimitNotice({
+  jobs,
+  projectId,
+  status,
+  canGenerate,
+  refreshConnection,
+}: {
+  jobs: CoreQueryUtils["jobs"];
+  projectId?: string;
+  status: UsageLimit | undefined;
+  canGenerate: boolean;
+  refreshConnection?: () => Promise<unknown>;
+}) {
+  const { recheck, resume } = useUsageLimitActions(
+    jobs,
+    projectId,
+    refreshConnection
   );
   if (!status || status.state === "available") {
     return null;

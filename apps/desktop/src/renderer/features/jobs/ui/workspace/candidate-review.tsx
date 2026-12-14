@@ -1,0 +1,1164 @@
+import { applyPixelGridInputSchema } from "@gameartcraft/contracts";
+import type {
+  ApplyPixelGridInput,
+  GenerationJob,
+  GridPreview,
+  PixelGrid,
+} from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
+import { Input } from "@gameartcraft/ui/components/input";
+import { Toggle } from "@gameartcraft/ui/components/toggle";
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@gameartcraft/ui/components/toggle-group";
+import { useForm } from "@tanstack/react-form";
+import { hashKey, useQuery } from "@tanstack/react-query";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useEffect, useEffectEvent, useId } from "react";
+import type { ReactNode } from "react";
+
+import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
+import { aspectRatio } from "../../../generation/ui/components/generation-settings-fields";
+import { useCandidateImage } from "../../../generation/ui/components/generation-stage-preview";
+import {
+  gridIsValid,
+  initialGridSettings,
+  manualGrid,
+} from "../../../image-viewer/store/grid-settings";
+import { ImageViewer } from "../../../image-viewer/ui/image-viewer";
+import {
+  jobTitle,
+  pixelTarget,
+  shortCandidateId,
+  slotCandidate,
+  slotErrorLabel,
+  slotName,
+  turnFact,
+  turnSummary,
+} from "../job-view-model";
+import type { Candidate, JobCounts, Slot } from "../job-view-model";
+import {
+  InspectorShell,
+  OpenInEditor,
+  SlotFacts,
+  canApprove,
+  renderApproval,
+} from "./inspector";
+import { FocusHeader, JobBanners, PersistenceAlert } from "./job-detail";
+import type { DetailProps } from "./job-detail";
+import { ActualPreview, CandidateChip, SlotTray } from "./job-stage";
+import {
+  defaultRequest,
+  fittingZoom,
+  preparedOptions,
+  usePreparedPreview,
+} from "./prepared-preview";
+import type { JobsContext } from "./types";
+
+type Target = ApplyPixelGridInput["targetSize"];
+type ReviewMode = "single" | "compare";
+
+export interface ReviewProps extends DetailProps {
+  review: ReviewMode;
+  page: number;
+  setPage: (page: number) => void;
+  showDetail: (slotId: string) => void;
+}
+
+const previewZooms = [1, 2, 3, 4, 5, 6, 8];
+
+function ReviewModes({
+  review,
+  openReview,
+  canCompare,
+}: {
+  review: ReviewMode;
+  openReview: (review: ReviewMode) => void;
+  canCompare: boolean;
+}) {
+  return (
+    <ToggleGroup
+      aria-label="Review mode"
+      className="jobs-review-modes"
+      value={[review]}
+      onValueChange={(value) => {
+        if (value[0] === "single" || value[0] === "compare") {
+          openReview(value[0]);
+        }
+      }}
+    >
+      <ToggleGroupItem value="single">Single</ToggleGroupItem>
+      <ToggleGroupItem value="compare" disabled={!canCompare}>
+        Compare
+      </ToggleGroupItem>
+    </ToggleGroup>
+  );
+}
+
+function reviewMeta(job: GenerationJob, counts: JobCounts) {
+  return `${jobTitle(job)} · ${counts.candidates.length} of ${job.slots.length} slots reviewable`;
+}
+
+function ReviewTray(props: ReviewProps) {
+  const { ctx, job, counts, slot, selectSlot } = props;
+  return (
+    <SlotTray
+      ctx={ctx}
+      job={job}
+      counts={counts}
+      selectedSlotId={slot.id}
+      review
+      onSelect={selectSlot}
+    />
+  );
+}
+
+function ReviewFocus({
+  props,
+  title,
+  tools,
+  children,
+}: {
+  props: ReviewProps;
+  title: ReactNode;
+  tools?: ReactNode;
+  children: ReactNode;
+}) {
+  const { job, counts, review, openReview, back, slot } = props;
+  return (
+    <section
+      className="jobs-focus"
+      aria-label="Candidate review"
+      data-result-id={
+        review === "single" ? slotCandidate(slot)?.resultId : undefined
+      }
+    >
+      <JobBanners {...props} />
+      <FocusHeader
+        job={job}
+        meta={reviewMeta(job, counts)}
+        title={title}
+        back={back}
+      >
+        {tools}
+        <ReviewModes
+          review={review}
+          canCompare={pixelTarget(job) !== undefined}
+          openReview={(mode) => {
+            openReview(mode);
+          }}
+        />
+      </FocusHeader>
+      <PersistenceAlert job={job} />
+      {children}
+      <ReviewTray {...props} />
+    </section>
+  );
+}
+
+function PreparedResult({
+  preview,
+  target,
+  text,
+  tone,
+}: {
+  preview: GridPreview | undefined;
+  target: Target;
+  text: string;
+  tone?: string;
+}) {
+  return (
+    <section className="jobs-inspector-section" aria-label="Prepared result">
+      <h4>Prepared result</h4>
+      <p className="jobs-prepared-size">
+        {target.width} × {target.height} · nearest
+      </p>
+      {preview && (
+        <div className="jobs-actual jobs-actual-inline">
+          {[1, 3].map((scale) => (
+            <figure key={scale}>
+              <ActualPreview
+                src={preview.targetPng}
+                {...target}
+                scale={scale}
+              />
+              <figcaption>{scale === 1 ? "1:1" : `${scale}×`}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+      <p className="jobs-inspector-text" data-tone={tone}>
+        {text}
+      </p>
+    </section>
+  );
+}
+
+function uncertain(preview: GridPreview | undefined) {
+  return (
+    preview !== undefined &&
+    preview.settings.detectedGrid === null &&
+    preview.settings.manualGrid === null &&
+    !preview.gridDetectionSkipped
+  );
+}
+
+function proseFor(approved: boolean, unsure: boolean) {
+  if (approved) {
+    return "This result is already saved as an approved Revision.";
+  }
+  return unsure
+    ? "The grid is uncertain. Inspect and adjust the Source before approval."
+    : "The prepared PNG is ready. Approving saves this exact result.";
+}
+
+function compareStatus(slot: Slot, preview: GridPreview | undefined) {
+  const turn = turnFact(slot);
+  const label = turnSummary(slot) ?? turn.value.toLowerCase();
+  const base =
+    slot.attempts.length > 1
+      ? `Attempt ${slot.attempts.length} · ${label}`
+      : `Turn ${label}`;
+  if (preview?.settings.silhouetteCropped === true) {
+    return { label: `${base} · edge clipped`, tone: "warning" };
+  }
+  if (uncertain(preview)) {
+    return {
+      label: label === "done" ? "Grid uncertain" : `${base} · grid uncertain`,
+      tone: "warning",
+    };
+  }
+  return { label: base, tone: turn.tone === "data" ? "data" : undefined };
+}
+
+function CompareCard({
+  ctx,
+  slot,
+  candidate,
+  target,
+  zoom,
+  selected,
+  select,
+}: {
+  ctx: JobsContext;
+  slot: Slot;
+  candidate: Candidate;
+  target: Target;
+  zoom: number;
+  selected: boolean;
+  select: () => void;
+}) {
+  const { preview, query } = usePreparedPreview(ctx, candidate, target);
+  const status = compareStatus(slot, preview);
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="jobs-compare-card"
+      aria-pressed={selected}
+      aria-label={`${slotName(slot)} · ${shortCandidateId(candidate)}`}
+      onClick={select}
+    >
+      <span className="jobs-compare-head">
+        <span>
+          {slotName(slot)} · {shortCandidateId(candidate)}
+        </span>
+        {selected ? (
+          <span className="jobs-badge" data-tone="selection">
+            Selected
+          </span>
+        ) : (
+          slot.status === "succeeded" && (
+            <span className="jobs-badge" data-tone="success" aria-hidden>
+              ✓
+            </span>
+          )
+        )}
+      </span>
+      <span className="jobs-compare-label">
+        Source · {candidate.width} × {candidate.height}
+      </span>
+      <span className="jobs-compare-source">
+        {preview && <img src={preview.inputPng} alt="Source" />}
+      </span>
+      <span className="jobs-compare-label">
+        Prepared · {target.width} × {target.height}
+      </span>
+      <span className="jobs-compare-prepared">
+        {preview && (
+          <img
+            src={preview.targetPng}
+            alt="Prepared preview"
+            width={target.width * zoom}
+            height={target.height * zoom}
+          />
+        )}
+        {query.isError && <span role="alert">Target preview unavailable.</span>}
+        {!preview && !query.isError && <output>Preparing…</output>}
+      </span>
+      <span className="jobs-compare-actual">
+        {preview && <ActualPreview src={preview.targetPng} {...target} />}
+        <span>1:1</span>
+      </span>
+      <span className="jobs-compare-status" data-tone={status.tone}>
+        {status.label}
+      </span>
+    </Button>
+  );
+}
+
+function MissingCard({
+  slot,
+  viewError,
+}: {
+  slot: Slot;
+  viewError: () => void;
+}) {
+  const failed =
+    slot.status === "failed" || slot.status === "preparationFailed";
+  return (
+    <div className="jobs-compare-card jobs-compare-missing">
+      <span className="jobs-compare-head">
+        <span>{slotName(slot)}</span>
+        {failed && (
+          <span className="jobs-badge" data-tone="danger">
+            Failed
+          </span>
+        )}
+      </span>
+      <span className="jobs-compare-empty">
+        {failed && <i aria-hidden="true">×</i>}
+        <strong>No PNG</strong>
+        <span>
+          {failed ? `Image ${slotErrorLabel(slot)}` : "No verified PNG yet"}
+        </span>
+        <Button
+          type="button"
+          variant="secondary"
+          size="compact"
+          onClick={viewError}
+        >
+          {failed ? "View error" : "View slot"}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+function ApprovalButton({
+  ctx,
+  job,
+  slot,
+  candidate,
+  label,
+  selection,
+  png,
+  variant = "default",
+}: {
+  ctx: JobsContext;
+  job: GenerationJob;
+  slot: Slot;
+  candidate: Candidate;
+  label: string;
+  selection?: PreparedSelection;
+  png?: string;
+  variant?: "default" | "secondary";
+}): ReactNode {
+  if (!canApprove(slot) || (selection === undefined && png === undefined)) {
+    return (
+      <Button type="button" variant={variant} className="jobs-action" disabled>
+        {label}
+      </Button>
+    );
+  }
+  return renderApproval(
+    ctx,
+    job,
+    slot,
+    candidate,
+    { label, variant, className: "jobs-action" },
+    selection,
+    png
+  );
+}
+
+function useRememberPreview(
+  ctx: JobsContext,
+  resultId: string,
+  committed: ApplyPixelGridInput | undefined,
+  hash: string | undefined
+) {
+  const { reviewed, approved } = ctx;
+
+  useEffect(() => {
+    if (committed && hash !== undefined && !approved.has(resultId)) {
+      reviewed.setState((current) =>
+        current[resultId]?.request === committed
+          ? current
+          : { ...current, [resultId]: { request: committed, hash } }
+      );
+    }
+  }, [committed, hash, resultId, reviewed, approved]);
+}
+
+function CompareInspector({
+  props,
+  slot,
+  candidate,
+  target,
+}: {
+  props: ReviewProps;
+  slot: Slot;
+  candidate: Candidate;
+  target: Target;
+}) {
+  const { ctx, job, openReview } = props;
+  const { preview, request, query } = usePreparedPreview(
+    ctx,
+    candidate,
+    target
+  );
+  const selection: PreparedSelection | undefined =
+    preview && request ? { request, preview } : undefined;
+  useRememberPreview(ctx, candidate.resultId, request, preview?.targetSha256);
+  const approved = ctx.approved.has(candidate.resultId);
+  const unsure = !approved && uncertain(preview);
+  const action = unsure ? (
+    <Button
+      type="button"
+      className="jobs-action"
+      onClick={() => {
+        openReview("single", slot.id);
+      }}
+    >
+      Adjust grid
+    </Button>
+  ) : (
+    <ApprovalButton
+      ctx={ctx}
+      job={job}
+      slot={slot}
+      candidate={candidate}
+      label={`Approve ${shortCandidateId(candidate)}`}
+      selection={selection}
+    />
+  );
+  return (
+    <InspectorShell
+      title={`${slotName(slot)} · ${shortCandidateId(candidate)}`}
+      note={`Attempt ${slot.attempts.length}`}
+      actions={
+        <>
+          {action}
+          <OpenInEditor
+            requirePreview
+            ctx={ctx}
+            job={job}
+            slot={slot}
+            candidate={candidate}
+            selection={selection}
+          />
+        </>
+      }
+      footnote="Source stays unchanged."
+    >
+      <section className="jobs-inspector-section" aria-label="Selected slot">
+        <SlotFacts ctx={ctx} slot={slot} />
+      </section>
+      {query.isError && (
+        <Button
+          onClick={() => {
+            void query.refetch();
+          }}
+        >
+          Retry preview
+        </Button>
+      )}
+      <PreparedResult
+        preview={preview}
+        target={target}
+        tone={unsure ? "warning" : undefined}
+        text={
+          preview
+            ? proseFor(approved, unsure)
+            : "Waiting for a verified preview."
+        }
+      />
+    </InspectorShell>
+  );
+}
+
+export function CompareReview(props: ReviewProps) {
+  const { ctx, job, slot, selectSlot, showDetail, page, setPage } = props;
+  const target = pixelTarget(job);
+  if (target === undefined) {
+    return null;
+  }
+  const zoom = fittingZoom(target, 128, previewZooms);
+  const candidate = slotCandidate(slot);
+  const pages = Math.ceil(job.slots.length / 2);
+  return (
+    <>
+      <ReviewFocus props={props} title="Compare candidates">
+        <section className="jobs-compare" aria-label="Source / Prepared">
+          <header>
+            <h3>Source / Prepared</h3>
+            <span>
+              All targets {target.width} × {target.height} · nearest {zoom}×
+            </span>
+          </header>
+          <ol data-count={job.slots.length} data-page={page}>
+            {job.slots.map((entry, index) => {
+              const entryCandidate = slotCandidate(entry);
+              return (
+                <li key={entry.id} data-page={Math.floor(index / 2)}>
+                  {entryCandidate ? (
+                    <CompareCard
+                      ctx={ctx}
+                      slot={entry}
+                      candidate={entryCandidate}
+                      target={target}
+                      zoom={zoom}
+                      selected={entry.id === slot.id}
+                      select={() => {
+                        selectSlot(entry.id);
+                      }}
+                    />
+                  ) : (
+                    <MissingCard
+                      slot={entry}
+                      viewError={() => {
+                        showDetail(entry.id);
+                      }}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          <footer>
+            <span className="jobs-compare-wide">
+              Original images fit to frame; Prepared images share one scale.
+            </span>
+            <span className="jobs-compare-wide">1:1 in each card</span>
+            <span className="jobs-compare-narrow">
+              Showing {page * 2 + 1}–{Math.min(job.slots.length, page * 2 + 2)}{" "}
+              of {job.slots.length} · same scale
+            </span>
+            {pages > 1 && (
+              <ToggleGroup
+                aria-label="Compare page"
+                className="jobs-compare-narrow"
+                value={[String(page)]}
+                onValueChange={(value) => {
+                  if (value[0] !== undefined) {
+                    setPage(Number(value[0]));
+                  }
+                }}
+              >
+                {Array.from({ length: pages }, (_, index) => (
+                  <ToggleGroupItem key={index} value={String(index)}>
+                    {index * 2 + 1}–{Math.min(job.slots.length, index * 2 + 2)}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            )}
+          </footer>
+        </section>
+      </ReviewFocus>
+      {candidate ? (
+        <CompareInspector
+          key={candidate.resultId}
+          props={props}
+          slot={slot}
+          candidate={candidate}
+          target={target}
+        />
+      ) : (
+        <InspectorShell title={slotName(slot)}>
+          <SlotFacts ctx={ctx} slot={slot} />
+        </InspectorShell>
+      )}
+    </>
+  );
+}
+
+interface GridDraft {
+  pitchX: string;
+  pitchY: string;
+  phaseX: string;
+  phaseY: string;
+  fit: ApplyPixelGridInput["fit"];
+}
+
+const quarter = (value: number) => Math.round(value * 4) / 4;
+
+function baseGrid(preview: GridPreview, target: Target): PixelGrid {
+  return (
+    preview.settings.detectedGrid ?? {
+      pitchX: Math.max(1, quarter(preview.source.width / target.width)),
+      pitchY: Math.max(1, quarter(preview.source.height / target.height)),
+      phaseX: 0,
+      phaseY: 0,
+    }
+  );
+}
+
+function GridValue({
+  label,
+  value,
+  step,
+  stepper,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  step: number;
+  stepper: boolean;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const nudge = (delta: number) => {
+    const current = Number(value);
+    if (Number.isFinite(current)) {
+      onChange(String(Math.max(0, quarter(current + delta))));
+    }
+  };
+  return (
+    <div className="jobs-grid-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="jobs-grid-well">
+        <Input
+          id={id}
+          type="text"
+          inputMode="decimal"
+          size="compact"
+          value={value}
+          disabled={disabled}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+        />
+        {stepper && (
+          <span className="jobs-grid-steps">
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon-sm"
+              aria-label={`Decrease ${label}`}
+              disabled={disabled}
+              onClick={() => {
+                nudge(-step);
+              }}
+            >
+              −
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon-sm"
+              aria-label={`Increase ${label}`}
+              disabled={disabled}
+              onClick={() => {
+                nudge(step);
+              }}
+            >
+              +
+            </Button>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function GridFieldsSection({
+  draft,
+  valid,
+  changed,
+  update,
+  onReset,
+}: {
+  draft: GridDraft;
+  valid: boolean;
+  changed: number;
+  update: (value: Partial<GridDraft>) => void;
+  onReset: () => void;
+}) {
+  return (
+    <section
+      className="jobs-inspector-section jobs-grid-fields"
+      aria-label="Pixel grid"
+    >
+      <GridValue
+        label="Pitch X"
+        value={draft.pitchX}
+        step={0.25}
+        stepper={false}
+        disabled={false}
+        onChange={(value) => {
+          update({ pitchX: value });
+        }}
+      />
+      <GridValue
+        label="Pitch Y"
+        value={draft.pitchY}
+        step={0.25}
+        stepper={false}
+        disabled={false}
+        onChange={(value) => {
+          update({ pitchY: value });
+        }}
+      />
+      <GridValue
+        label="Phase X"
+        value={draft.phaseX}
+        step={1}
+        stepper
+        disabled={false}
+        onChange={(value) => {
+          update({ phaseX: value });
+        }}
+      />
+      <GridValue
+        label="Phase Y"
+        value={draft.phaseY}
+        step={1}
+        stepper
+        disabled={false}
+        onChange={(value) => {
+          update({ phaseY: value });
+        }}
+      />
+      <div className="jobs-grid-edge">
+        <span id="jobs-edge-cells">Edge cells</span>
+        <ToggleGroup
+          aria-labelledby="jobs-edge-cells"
+          className="jobs-edge-toggle"
+          value={[draft.fit]}
+          onValueChange={(value) => {
+            if (value[0] === "pad" || value[0] === "crop") {
+              update({ fit: value[0] });
+            }
+          }}
+        >
+          <ToggleGroupItem value="pad">Pad</ToggleGroupItem>
+          <ToggleGroupItem value="crop">Crop</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      {!valid && (
+        <p role="alert" className="jobs-inspector-text">
+          Enter valid grid pitch and phase.
+        </p>
+      )}
+      <p className="jobs-grid-reset">
+        <Button
+          type="button"
+          variant="secondary"
+          size="compact"
+          disabled={changed === 0}
+          onClick={onReset}
+        >
+          Reset to detected
+        </Button>
+        <span>
+          {changed} {changed === 1 ? "value" : "values"} changed
+        </span>
+      </p>
+    </section>
+  );
+}
+
+function GridPreparedSection({
+  target,
+  ready,
+  status,
+  data,
+}: {
+  target: Target;
+  ready: boolean;
+  status: string;
+  data: GridPreview | undefined;
+}) {
+  return (
+    <section className="jobs-inspector-section" aria-label="Prepared">
+      <h4>
+        Prepared · {target.width} × {target.height}
+        <output data-tone={ready ? "success" : "selection"}>{status}</output>
+      </h4>
+      {data !== undefined && (
+        <div className="jobs-actual jobs-actual-inline" data-stale={!ready}>
+          {[1, 3].map((scale) => (
+            <figure key={scale}>
+              <ActualPreview src={data.targetPng} {...target} scale={scale} />
+              <figcaption>{scale === 1 ? "1:1" : `${scale}×`}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+      {data?.settings.silhouetteCropped === true && (
+        <p role="alert" className="jobs-inspector-text" data-tone="warning">
+          Visible silhouette cropped — review required.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function GridEditor({
+  props,
+  slot,
+  candidate,
+  target,
+  initial,
+}: {
+  props: ReviewProps;
+  slot: Slot;
+  candidate: Candidate;
+  target: Target;
+  initial: GridPreview;
+}) {
+  const { ctx, job } = props;
+  const base = baseGrid(initial, target);
+  const store = useCreateStore(
+    initialGridSettings(null, initial.settings.manualGrid ?? base)
+  );
+  const overlay = useCreateStore({ visible: true });
+  const visible = useSelector(overlay, (state) => state.visible);
+  const form = useForm({ defaultValues: { fit: initial.settings.fit } });
+  const fit = useSelector(form.store, (state) => state.values.fit);
+  const measurements = useSelector(store);
+  const draft = { ...measurements, fit };
+  const { source } = initial;
+  const grid = manualGrid(measurements) ?? base;
+  const valid = gridIsValid(grid, source.width, source.height);
+  const fields = ["pitchX", "pitchY", "phaseX", "phaseY"] as const;
+  const changed =
+    fields.filter((field) => Number(draft[field]) !== base[field]).length +
+    (draft.fit === "pad" ? 0 : 1);
+  const gridChanged = fields.some(
+    (field) => Number(draft[field]) !== base[field]
+  );
+  const initialRequest = {
+    ...defaultRequest(ctx.projectId, initial.inputCandidate, target),
+    fit: initial.settings.fit,
+    manualGrid: initial.settings.manualGrid,
+    alphaThreshold: initial.settings.alphaThreshold,
+  };
+  const parsed = applyPixelGridInputSchema.safeParse({
+    ...initialRequest,
+    manualGrid: gridChanged ? grid : null,
+    fit: draft.fit,
+  });
+  const request = valid && parsed.success ? parsed.data : undefined;
+  const requestKey = request === undefined ? "invalid" : hashKey([request]);
+  // Edits commit to a local preview after a short pause; nothing is saved.
+  const committedStore = useCreateStore({ request: initialRequest });
+  // The serialized key is the request's identity; the event reads the latest.
+  const commitRequest = useEffectEvent((key: string) => {
+    if (request !== undefined && key === requestKey) {
+      committedStore.setState(() => ({ request }));
+    }
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      commitRequest(requestKey);
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [requestKey]);
+  const committed = useSelector(committedStore, (state) => state.request);
+  const query = useQuery(
+    preparedOptions(ctx, committed, initial.inputCandidate)
+  );
+  const ready =
+    query.isSuccess && !query.isFetching && hashKey([committed]) === requestKey;
+  useRememberPreview(
+    ctx,
+    candidate.resultId,
+    committed,
+    ready ? query.data.targetSha256 : undefined
+  );
+  const selection: PreparedSelection | undefined = ready
+    ? { request: committed, preview: query.data }
+    : undefined;
+  const display = 384;
+  const sourceWidth = Math.min(
+    display,
+    (display * source.width) / Math.max(source.width, source.height)
+  );
+  const unsure = initial.settings.detectedGrid === null;
+  const update = (value: Partial<GridDraft>) => {
+    if (value.fit) {
+      form.setFieldValue("fit", value.fit);
+      return;
+    }
+    store.setState((state) => ({ ...state, ...value }));
+  };
+  let status = "Updating…";
+  if (ready) {
+    status = "up to date";
+  } else if (query.isError) {
+    status = "Preview failed";
+  }
+  const label = `Approve ${shortCandidateId(candidate)} with this grid`;
+  return (
+    <>
+      <ReviewFocus
+        props={props}
+        title={`Review ${shortCandidateId(candidate)}`}
+      >
+        <div className="jobs-stage" data-matte="checker">
+          <div className="jobs-grid-frame" style={{ width: sourceWidth }}>
+            <ImageViewer
+              canvasOnly
+              fixedZoom
+              fitMaxWidth={display}
+              width={source.width}
+              height={source.height}
+              src={initial.inputPng}
+              identity={source.sha256}
+              label="Source"
+              canvasLabel="Source"
+              gridStore={visible ? store : undefined}
+            />
+          </div>
+          <CandidateChip slot={slot} candidate={candidate} suffix="Source" />
+          <div className="jobs-stage-zoom">
+            <Toggle
+              className="jobs-grid-switch"
+              pressed={visible}
+              onPressedChange={(next) => {
+                overlay.setState(() => ({ visible: next }));
+              }}
+            >
+              <span aria-hidden="true" /> Grid · px/cell
+            </Toggle>
+          </div>
+        </div>
+      </ReviewFocus>
+      <InspectorShell
+        title={`${slotName(slot)} · ${shortCandidateId(candidate)} · Grid`}
+        note={`Source ${source.width} × ${source.height}`}
+        actions={
+          <>
+            <ApprovalButton
+              ctx={ctx}
+              job={job}
+              slot={slot}
+              candidate={candidate}
+              label={label}
+              selection={selection}
+            />
+            <OpenInEditor
+              requirePreview
+              ctx={ctx}
+              job={job}
+              slot={slot}
+              candidate={candidate}
+              selection={selection}
+            />
+          </>
+        }
+        footnote={`Saves exactly the ${target.width} × ${target.height} prepared PNG above. The source PNG stays untouched.`}
+      >
+        <section className="jobs-inspector-section jobs-grid-detected">
+          <p>
+            <b>{base.pitchX} px</b>
+            <span
+              className="jobs-badge"
+              data-tone={unsure ? "warning" : "success"}
+            >
+              {unsure ? "Unsure" : "Detected"}
+            </span>
+          </p>
+          <p className="jobs-inspector-text">
+            {unsure
+              ? "No reliable grid was detected. Nudge pitch or phase until the overlay sits on pixel edges."
+              : "Detected pitch shown. Adjust only if the overlay drifts off pixel edges."}
+          </p>
+        </section>
+        <GridFieldsSection
+          draft={draft}
+          valid={valid}
+          changed={changed}
+          update={update}
+          onReset={() => {
+            form.setFieldValue("fit", "pad");
+            store.setState(() => initialGridSettings(null, base));
+          }}
+        />
+        <GridPreparedSection
+          target={target}
+          ready={ready}
+          status={status}
+          data={query.isSuccess ? query.data : undefined}
+        />
+        {query.isError && (
+          <Button
+            onClick={() => {
+              void query.refetch();
+            }}
+          >
+            Retry preview
+          </Button>
+        )}
+      </InspectorShell>
+    </>
+  );
+}
+
+export function GridReview(props: ReviewProps) {
+  const { ctx, job, slot } = props;
+  const target = pixelTarget(job);
+  const candidate = slotCandidate(slot);
+  const { preview, query } = usePreparedPreview(ctx, candidate, target);
+  if (!candidate || !target) {
+    return null;
+  }
+  if (!preview) {
+    return (
+      <>
+        <ReviewFocus
+          props={props}
+          title={`Review ${shortCandidateId(candidate)}`}
+        >
+          <div className="jobs-stage" data-matte="checker">
+            {query.isError ? (
+              <p role="alert" className="jobs-stage-status">
+                Target preview unavailable or Candidate identity changed.
+                <Button
+                  onClick={() => {
+                    void query.refetch();
+                  }}
+                >
+                  Retry preview
+                </Button>
+              </p>
+            ) : (
+              <output className="jobs-stage-status">
+                Preparing target preview…
+              </output>
+            )}
+          </div>
+        </ReviewFocus>
+        <InspectorShell
+          title={`${slotName(slot)} · ${shortCandidateId(candidate)} · Grid`}
+        >
+          <SlotFacts ctx={ctx} slot={slot} />
+        </InspectorShell>
+      </>
+    );
+  }
+  return (
+    <GridEditor
+      key={hashKey([candidate, preview.source, preview.settings.detectedGrid])}
+      props={props}
+      slot={slot}
+      candidate={candidate}
+      target={target}
+      initial={preview}
+    />
+  );
+}
+
+function HdReviewContent({
+  props,
+  candidate,
+}: {
+  props: ReviewProps;
+  candidate: Candidate;
+}) {
+  const { ctx, job, slot } = props;
+  const image = useCandidateImage(ctx.jobs, ctx.projectId, job.id, candidate);
+  const target = job.request.settings?.targetSize ?? null;
+  const ratio = aspectRatio(candidate.width, candidate.height);
+  return (
+    <>
+      <ReviewFocus
+        props={props}
+        title={`Review ${shortCandidateId(candidate)}`}
+      >
+        <div className="jobs-stage jobs-hd-stage">
+          <header>
+            <h3>HD preparation</h3>
+            <span className="jobs-badge" data-tone="review">
+              PNG checked
+            </span>
+          </header>
+          <figure>
+            <figcaption>
+              <b>Source</b>
+              <span>
+                {candidate.width} × {candidate.height}
+                {ratio !== undefined && ratio !== "" && ` · ${ratio}`}
+              </span>
+            </figcaption>
+            {image.data !== undefined && image.data !== "" && (
+              <img src={image.data} alt="Verified candidate" />
+            )}
+          </figure>
+          <footer>
+            <span>Source unchanged · Target resize unavailable</span>
+            <span>Fit view</span>
+          </footer>
+        </div>
+      </ReviewFocus>
+      <InspectorShell
+        title={`${slotName(slot)} · ${shortCandidateId(candidate)} · HD`}
+        note={`Attempt ${slot.attempts.length}`}
+        actions={
+          <>
+            <ApprovalButton
+              ctx={ctx}
+              job={job}
+              slot={slot}
+              candidate={candidate}
+              label={`Approve ${shortCandidateId(candidate)}`}
+              png={image.data}
+            />
+            <OpenInEditor
+              ctx={ctx}
+              job={job}
+              slot={slot}
+              candidate={candidate}
+            />
+          </>
+        }
+        footnote="Approving saves the checked Source as it is."
+      >
+        <section className="jobs-inspector-section" aria-label="Selected slot">
+          <SlotFacts ctx={ctx} slot={slot} />
+        </section>
+        <section className="jobs-inspector-section" aria-label="Target size">
+          <h4>Target size</h4>
+          <p className="jobs-inspector-pair">
+            <span>Width × height</span>
+            <b>
+              {target ? `${target.width} × ${target.height}` : "Source size"}
+            </b>
+          </p>
+          <p className="jobs-inspector-text">
+            HD resize to the Target Size is not available yet. The Source is
+            approved at {candidate.width} × {candidate.height}.
+          </p>
+        </section>
+      </InspectorShell>
+    </>
+  );
+}
+
+export function HdReview(props: ReviewProps) {
+  const candidate = slotCandidate(props.slot);
+  return candidate ? (
+    <HdReviewContent
+      key={candidate.resultId}
+      props={props}
+      candidate={candidate}
+    />
+  ) : null;
+}

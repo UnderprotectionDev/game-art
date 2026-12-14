@@ -5,7 +5,7 @@ import type {
   StyleProfile,
   contract,
 } from "@gameartcraft/contracts";
-import { jobSchema } from "@gameartcraft/contracts";
+import { gridPreviewResultSchema, jobSchema } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -21,10 +21,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import paletteExamples from "../../../packages/contracts/tests/fixtures/palettes.json";
+import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import profileExamples from "../../../packages/contracts/tests/fixtures/style-profile.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
 const emptyEditing = createTanstackQueryUtils({
+  inspectPixelGrid:
+    vi.fn<
+      ContractRouterClient<typeof contract>["editing"]["inspectPixelGrid"]
+    >(),
   previewPixelGrid:
     vi.fn<
       ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]
@@ -97,6 +102,64 @@ function generationQueue(
     </QueryClientProvider>
   );
   return { start, view };
+}
+
+type JobsClient = ContractRouterClient<typeof contract>["jobs"];
+
+function renderJobs(
+  overrides: Partial<JobsClient>,
+  projectId = "77777777-7777-4777-8777-777777777777",
+  diagnosis?: CodexDiagnosis,
+  editing = emptyEditing
+) {
+  const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
+    jobs: {
+      cancel: vi.fn<JobsClient["cancel"]>(),
+      usageLimit: async () => await Promise.resolve({ state: "available" }),
+      recheckUsageLimit: vi.fn<JobsClient["recheckUsageLimit"]>(),
+      continueAfterLimit: vi.fn<JobsClient["continueAfterLimit"]>(),
+      start: vi.fn<JobsClient["start"]>(),
+      retry: vi.fn<JobsClient["retry"]>(),
+      referencePreview: async () =>
+        await Promise.resolve("data:image/png;base64,fixture"),
+      preview: vi
+        .fn<JobsClient["preview"]>()
+        .mockResolvedValue("data:image/png;base64,AAAA"),
+      list: async () => await Promise.resolve([]),
+      ...overrides,
+    },
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <JobQueue
+        view="jobs"
+        jobs={createTanstackQueryUtils(client).jobs}
+        styles={emptyStyles}
+        editing={editing}
+        projectId={projectId}
+        diagnosis={diagnosis}
+      />
+    </QueryClientProvider>
+  );
+}
+
+async function openJob() {
+  const rail = await screen.findByRole("navigation", {
+    name: "Generation jobs",
+  });
+  const [row] = await within(rail).findAllByRole("button", {
+    name: /J-2222/u,
+  });
+  if (row === undefined) {
+    throw new Error("Expected a job row");
+  }
+  fireEvent.click(row);
+}
+
+function factValues(list: HTMLElement) {
+  return within(list)
+    .getAllByRole("listitem")
+    .map((item) => item.querySelector("strong")?.textContent ?? "");
 }
 
 describe("Job Queue", () => {
@@ -579,65 +642,25 @@ describe("Job Queue", () => {
             }
           : null,
       });
-      const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
-        jobs: {
-          cancel:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
-          usageLimit: async () => await Promise.resolve({ state: "available" }),
-          recheckUsageLimit:
-            vi.fn<
-              ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
-            >(),
-          continueAfterLimit:
-            vi.fn<
-              ContractRouterClient<
-                typeof contract
-              >["jobs"]["continueAfterLimit"]
-            >(),
-          start:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
-          retry:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
-          referencePreview: async () =>
-            await Promise.resolve("data:image/png;base64,fixture"),
-          preview: vi
-            .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
-            .mockResolvedValue("data:image/png;base64,AAAA"),
-          list: async () => await Promise.resolve([job]),
-        },
-      };
-      render(
-        <QueryClientProvider client={new QueryClient()}>
-          <JobQueue
-            view="jobs"
-            jobs={createTanstackQueryUtils(client).jobs}
-            styles={emptyStyles}
-            editing={emptyEditing}
-            projectId="77777777-7777-4777-8777-777777777777"
-            diagnosis={undefined}
-          />
-        </QueryClientProvider>
-      );
-      await expect(
-        screen.findByText("Verified candidate / waiting for turn")
-      ).resolves.toBeTruthy();
-
-      await expect(
-        screen.findByText("1/1 candidates ready · 0/1 successful")
-      ).resolves.toBeTruthy();
-      const alert = screen.queryByRole("alert");
+      renderJobs({ list: async () => await Promise.resolve([job]) });
+      await openJob();
+      expect(screen.queryByText("1/1 done")).toBeNull();
+      expect(screen.getByText("S1 turn open")).toBeDefined();
+      const facts = await screen.findByRole("list", { name: "Slot facts" });
+      const alert = screen
+        .queryAllByRole("alert")
+        .find((node) => node.textContent.includes(job.id));
       expect({
-        jobVisible: screen.queryByText(job.id) !== null,
+        facts: factValues(facts),
         slotCorrelated:
           alert?.textContent.includes(examples.retryInput.slotId) ?? false,
         attemptCorrelated:
           alert?.textContent.includes(examples.retryInput.attemptId) ?? false,
         canCancel:
           screen.queryByRole("button", { name: "Cancel job" }) !== null,
-        canRetry:
-          screen.queryByRole("button", { name: /Retry slot/u }) !== null,
+        canRetry: screen.queryByRole("button", { name: /^Retry S/u }) !== null,
       }).toStrictEqual({
-        jobVisible: true,
+        facts: ["Checked · 2 × 2", "Still open", "Not yet · ready to approve"],
         slotCorrelated: failed,
         attemptCorrelated: failed,
         canCancel: true,
@@ -645,6 +668,50 @@ describe("Job Queue", () => {
       });
     }
   );
+
+  it("rejects a different Candidate and retries only the local preview", async () => {
+    const result = gridPreviewResultSchema.parse({
+      Ok: {
+        ...gridExamples.previewMetadata,
+        inputPng: "data:image/png;base64,AAAA",
+        targetPng: "data:image/png;base64,BBBB",
+      },
+    });
+    if (!("Ok" in result)) {
+      throw new Error("Expected a grid preview");
+    }
+    const previewPixelGrid = vi
+      .fn<
+        ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]
+      >()
+      .mockResolvedValue(result.Ok);
+    const retry = vi.fn<JobsClient["retry"]>();
+    const job = jobSchema.parse(examples.job);
+    renderJobs(
+      { list: async () => await Promise.resolve([job]), retry },
+      examples.retryInput.projectId,
+      verifiedDiagnosis,
+      createTanstackQueryUtils({
+        inspectPixelGrid:
+          vi.fn<
+            ContractRouterClient<typeof contract>["editing"]["inspectPixelGrid"]
+          >(),
+        previewPixelGrid,
+      })
+    );
+    await openJob();
+    fireEvent.click(await screen.findByRole("button", { name: /^Review C-/u }));
+    const retryPreview = await screen.findByRole("button", {
+      name: "Retry preview",
+    });
+    expect(screen.queryByRole("region", { name: "Prepared" })).toBeNull();
+    const calls = previewPixelGrid.mock.calls.length;
+    fireEvent.click(retryPreview);
+    await waitFor(() => {
+      expect(previewPixelGrid).toHaveBeenCalledTimes(calls + 1);
+    });
+    expect(retry).not.toHaveBeenCalled();
+  });
 
   it("requests a new attempt only for the eligible slot and keeps the earlier candidate visible", async () => {
     const original = jobSchema.parse(examples.job);
@@ -690,43 +757,14 @@ describe("Job Queue", () => {
       .fn<ContractRouterClient<typeof contract>["jobs"]["list"]>()
       .mockResolvedValueOnce([failed])
       .mockResolvedValue([pending]);
-    const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
-      jobs: {
-        cancel:
-          vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
-        usageLimit: async () => await Promise.resolve({ state: "available" }),
-        recheckUsageLimit:
-          vi.fn<
-            ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
-          >(),
-        continueAfterLimit:
-          vi.fn<
-            ContractRouterClient<typeof contract>["jobs"]["continueAfterLimit"]
-          >(),
-        start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
-        retry,
-        referencePreview: async () =>
-          await Promise.resolve("data:image/png;base64,fixture"),
-        preview: vi
-          .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
-          .mockResolvedValue("data:image/png;base64,AAAA"),
-        list,
-      },
-    };
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <JobQueue
-          view="jobs"
-          jobs={createTanstackQueryUtils(client).jobs}
-          styles={emptyStyles}
-          editing={emptyEditing}
-          projectId={examples.retryInput.projectId}
-          diagnosis={verifiedDiagnosis}
-        />
-      </QueryClientProvider>
+    renderJobs(
+      { retry, list },
+      examples.retryInput.projectId,
+      verifiedDiagnosis
     );
+    await openJob();
     const retryButton = await screen.findByRole("button", {
-      name: "Retry slot 1",
+      name: /^Retry S1/u,
     });
     await waitFor(() => {
       expect(retryButton).toHaveProperty("disabled", false);
@@ -738,14 +776,21 @@ describe("Job Queue", () => {
         expect.anything()
       );
     });
-    await expect(
-      screen.findByText("Running", { exact: true })
-    ).resolves.toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Retry slot 1" })).toBeNull();
-    expect(
-      screen.getByText(/Attempt 44444444-4444-4444-8444-444444444444/u)
-    ).toBeTruthy();
-    expect(screen.getByText(/Candidate available for review/u)).toBeTruthy();
+    const tray = await screen.findByRole("button", { name: "Slot 1" });
+    await waitFor(() => {
+      expect(tray.textContent).toContain("turn open");
+    });
+    expect({
+      retryHidden: screen.queryByRole("button", { name: /^Retry S1/u }),
+      earlierCandidate: screen.queryAllByText(/C-5555/u).length > 0,
+    }).toStrictEqual({ retryHidden: null, earlierCandidate: true });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Review attempt 1 · C-5555/u })
+    );
+    const review = await screen.findByRole("region", {
+      name: "Candidate review",
+    });
+    expect(review.dataset.resultId).toBe(oldAttempt.candidate?.resultId);
   });
 
   it("requests cancellation for the current job without hiding its verified result", async () => {
@@ -754,77 +799,53 @@ describe("Job Queue", () => {
     const cancel = vi
       .fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>()
       .mockResolvedValue(requested);
-    const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
-      jobs: {
+    renderJobs(
+      {
         cancel,
-        usageLimit: async () => await Promise.resolve({ state: "available" }),
-        recheckUsageLimit:
-          vi.fn<
-            ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
-          >(),
-        continueAfterLimit:
-          vi.fn<
-            ContractRouterClient<typeof contract>["jobs"]["continueAfterLimit"]
-          >(),
-        retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
-        start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
-        referencePreview: async () =>
-          await Promise.resolve("data:image/png;base64,fixture"),
-        preview: vi
-          .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
-          .mockResolvedValue("data:image/png;base64,AAAA"),
         list: vi
           .fn<ContractRouterClient<typeof contract>["jobs"]["list"]>()
           .mockResolvedValueOnce([job])
           .mockResolvedValue([requested]),
       },
-    };
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <JobQueue
-          view="jobs"
-          jobs={createTanstackQueryUtils(client).jobs}
-          styles={emptyStyles}
-          editing={emptyEditing}
-          projectId={examples.cancel.projectId}
-          diagnosis={undefined}
-        />
-      </QueryClientProvider>
+      examples.cancel.projectId
     );
+    await openJob();
     const button = await screen.findByRole("button", { name: "Cancel job" });
     button.focus();
     expect(document.activeElement).toBe(button);
     fireEvent.click(button);
-    await screen.findByRole("button", { name: "Cancellation requested…" });
+    await screen.findByRole("button", { name: "Cancelling…" });
     expect(cancel).toHaveBeenCalledWith(examples.cancel, expect.anything());
-    expect(
-      screen.getByText("Verified candidate / waiting for turn")
-    ).toBeTruthy();
+    expect(screen.getAllByText(/C-5555/u).length).toBeGreaterThan(0);
   });
 
   it.each([
-    ["succeeded", "completed", true, false, "Succeeded"],
+    ["succeeded", "completed", true, false, ["Checked · 2 × 2", "Done"]],
     [
       "candidateTurnIncomplete",
       "failed",
       true,
       false,
-      "Candidate available / turn incomplete",
+      ["Checked · 2 × 2", "Failed"],
     ],
-    ["failed", "completed", false, false, "Turn completed / PNG unavailable"],
-    ["failed", "completed", false, true, "Turn completed / invalid PNG"],
-    ["failed", "failed", false, false, "Failed"],
-    ["unknown", "unknown", false, false, "Unknown outcome"],
+    ["failed", "completed", false, false, ["Missing or invalid", "Done"]],
+    ["failed", "completed", false, true, ["Missing or invalid", "Done"]],
+    ["failed", "failed", false, false, ["Not available", "Failed"]],
+    ["unknown", "unknown", false, false, ["Not available", "Outcome unknown"]],
     [
       "preparationFailed",
       "completed",
       true,
       false,
-      "Source saved / preparation incomplete",
+      [
+        "Checked · 2 × 2",
+        "Done",
+        "Processing budget exceeded · Source retained",
+      ],
     ],
   ] as const)(
     "shows %s independently of the artifact (%s)",
-    async (status, terminal, hasCandidate, artifactInvalid, label) => {
+    async (status, terminal, hasCandidate, artifactInvalid, expected) => {
       const sourceOnly = status === "preparationFailed";
       const original = jobSchema.parse(
         sourceOnly ? examples.styledJob : examples.job
@@ -853,77 +874,19 @@ describe("Job Queue", () => {
         verifiedCount: hasCandidate && !sourceOnly ? 1 : 0,
         succeededCount: status === "succeeded" ? 1 : 0,
       });
-      const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
-        jobs: {
-          cancel:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
-          usageLimit: async () => await Promise.resolve({ state: "available" }),
-          recheckUsageLimit:
-            vi.fn<
-              ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
-            >(),
-          continueAfterLimit:
-            vi.fn<
-              ContractRouterClient<
-                typeof contract
-              >["jobs"]["continueAfterLimit"]
-            >(),
-          start:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
-          retry:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
-          referencePreview: async () =>
-            await Promise.resolve("data:image/png;base64,fixture"),
-          preview: vi
-            .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
-            .mockResolvedValue("data:image/png;base64,AAAA"),
-          list: async () => await Promise.resolve([job]),
-        },
-      };
-      render(
-        <QueryClientProvider client={new QueryClient()}>
-          <JobQueue
-            view="jobs"
-            jobs={createTanstackQueryUtils(client).jobs}
-            styles={emptyStyles}
-            editing={emptyEditing}
-            projectId="77777777-7777-4777-8777-777777777777"
-            diagnosis={undefined}
-          />
-        </QueryClientProvider>
-      );
-      await expect(
-        screen.findByText(label, { exact: true })
-      ).resolves.toBeTruthy();
-      await expect(
-        screen.findByText(
-          `${job.verifiedCount}/1 candidates ready · ${job.succeededCount}/1 successful`
-        )
-      ).resolves.toBeTruthy();
-      await waitFor(() => {
-        expect({
-          candidatePreview: screen.queryAllByText(
-            /Candidate available for review/u
-          ).length,
-          lockIntent: screen.queryAllByText("Ember 16 · Palette Lock requested")
-            .length,
-          processingLimit: screen.queryAllByText(
-            "Palette Lock processing budget exceeded; Source retained"
-          ).length,
-          verifiedLock: screen.queryByText("Palette Lock verified"),
-          sourcePreview: screen.queryAllByRole("img", {
-            name: "Verified Source",
-          }).length,
-          retryHidden:
-            screen.queryByRole("button", { name: /Retry slot/u }) === null,
-        }).toStrictEqual({
-          candidatePreview: hasCandidate && !sourceOnly ? 1 : 0,
-          lockIntent: sourceOnly ? 1 : 0,
-          processingLimit: sourceOnly ? 1 : 0,
-          verifiedLock: null,
-          sourcePreview: sourceOnly ? 1 : 0,
-          retryHidden: !job.slots[0]?.retryEligible,
-        });
+      renderJobs({ list: async () => await Promise.resolve([job]) });
+      await openJob();
+      const facts = await screen.findByRole("list", { name: "Slot facts" });
+      expect({
+        facts: factValues(facts).slice(0, expected.length),
+        lockIntent:
+          screen.queryAllByText(/Ember 16 · Palette Lock/u).length > 0,
+        retryShown:
+          screen.queryByRole("button", { name: /^Retry S1/u }) !== null,
+      }).toStrictEqual({
+        facts: [...expected],
+        lockIntent: sourceOnly,
+        retryShown: job.slots[0]?.retryEligible ?? false,
       });
     }
   );

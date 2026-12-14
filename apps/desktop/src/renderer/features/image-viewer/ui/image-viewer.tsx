@@ -32,6 +32,8 @@ interface ImageViewerProps {
   detectedGrid?: PixelGrid | null;
   initialZoom?: Zoom;
   fixedZoom?: boolean;
+  canvasOnly?: boolean;
+  fitMaxWidth?: number;
   viewStore?: Store<ViewSettings>;
   attachInteraction?: AttachCanvasInteraction;
   interactive?: boolean;
@@ -122,6 +124,8 @@ function ImageViewerCanvas({
   gridStore,
   detectedGrid = null,
   fixedZoom = false,
+  canvasOnly = false,
+  fitMaxWidth,
   attachInteraction,
   interactive = false,
   frameVersion,
@@ -154,10 +158,11 @@ function ImageViewerCanvas({
         gridStore === undefined
           ? undefined
           : { store: gridStore, detectedGrid },
-        attachInteraction
+        attachInteraction,
+        fitMaxWidth
       );
     },
-    [view, source, gridStore, detectedGrid, attachInteraction]
+    [view, source, gridStore, detectedGrid, attachInteraction, fitMaxWidth]
   );
   const editable = attachInteraction !== undefined;
   const { showCanvas, canInteract } = framePresentation(
@@ -168,6 +173,31 @@ function ImageViewerCanvas({
     displayedVersion,
     frameVersion
   );
+  const canvas = (
+    <canvas
+      ref={attach}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
+      role="img"
+      aria-label={canvasLabel}
+      hidden={!showCanvas}
+      data-interactive={canInteract}
+      className={
+        showCanvas
+          ? `block max-w-none touch-none [image-rendering:pixelated] ${editable ? "transparency-checker mx-auto" : ""} ${canInteract ? "cursor-crosshair" : ""}`
+          : "hidden"
+      }
+    />
+  );
+  if (canvasOnly) {
+    return (
+      <>
+        {canvas}
+        {status === "error" && (
+          <span role="alert">Image preview unavailable.</span>
+        )}
+      </>
+    );
+  }
   return (
     <fieldset className="min-w-0 space-y-2">
       <legend className="text-caption">{label}</legend>
@@ -213,19 +243,7 @@ function ImageViewerCanvas({
         className={`bg-workbench-preview border-workbench-divider rounded-card relative min-w-0 overflow-auto border ${editable ? "" : "max-h-80"}`}
         style={editable ? { maxHeight: editableMaxCssSize } : undefined}
       >
-        <canvas
-          ref={attach}
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
-          role="img"
-          aria-label={canvasLabel}
-          hidden={!showCanvas}
-          data-interactive={canInteract}
-          className={
-            showCanvas
-              ? `block max-w-none touch-none [image-rendering:pixelated] ${editable ? "transparency-checker mx-auto" : ""} ${canInteract ? "cursor-crosshair" : ""}`
-              : "hidden"
-          }
-        />
+        {canvas}
       </section>
       {gridStore !== undefined && zoom === 1 && (
         <p className="text-caption">

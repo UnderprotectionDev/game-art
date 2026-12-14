@@ -20,7 +20,7 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import type { PreparedSelection } from "./candidate-comparison";
+import type { PreparedSelection } from "./prepared-selection";
 
 function ApprovalStatus({
   pending,
@@ -191,6 +191,35 @@ function ApprovalActions({
   );
 }
 
+function ApprovalTriggerButton({
+  saved,
+  label,
+  variant,
+  className,
+  disabled,
+}: {
+  saved: boolean;
+  label: string;
+  variant: "default" | "secondary";
+  className?: string;
+  disabled: boolean;
+}) {
+  return (
+    <DialogTrigger
+      render={
+        <Button
+          type="button"
+          variant={saved ? "secondary" : variant}
+          className={className}
+          disabled={disabled}
+        />
+      }
+    >
+      {saved ? "Approved" : label}
+    </DialogTrigger>
+  );
+}
+
 export function CandidateApproval({
   assets,
   projects,
@@ -204,6 +233,8 @@ export function CandidateApproval({
   correctionParent,
   variantReferenceRevisionId,
   triggerLabel = "Review approval",
+  triggerVariant = "secondary",
+  triggerClassName,
 }: {
   assets: Pick<CoreQueryUtils["assets"], "approve">;
   projects: Pick<CoreQueryUtils["projects"], "current">;
@@ -216,6 +247,8 @@ export function CandidateApproval({
   correctionParent?: CorrectionParent;
   variantReferenceRevisionId?: string;
   triggerLabel?: string;
+  triggerVariant?: "default" | "secondary";
+  triggerClassName?: string;
   approvedRevision?: Project["generationRecords"][number]["approvedRevision"];
 }) {
   const queries = useQueryClient();
@@ -263,17 +296,13 @@ export function CandidateApproval({
         }
       }}
     >
-      <DialogTrigger
-        render={
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={image === undefined}
-          />
-        }
-      >
-        {saved ? "Approved" : triggerLabel}
-      </DialogTrigger>
+      <ApprovalTriggerButton
+        saved={Boolean(saved)}
+        label={triggerLabel}
+        variant={triggerVariant}
+        className={triggerClassName}
+        disabled={image === undefined}
+      />
       <DialogContent showCloseButton={!approve.isPending}>
         <DialogHeader>
           <DialogTitle>{action}</DialogTitle>

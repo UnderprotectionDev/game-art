@@ -76,6 +76,7 @@ import type {
   GetStyleProfileInput,
   ListPalettesInput,
   ProjectAssetsInput,
+  ConfirmImportInput,
   GalleryListInput,
   GalleryPreviewInput,
   LibraryRecordInput,
@@ -658,7 +659,7 @@ export const loadCore = (directory: string, appData: string) => {
       );
     },
     async importPng(
-      input: ProjectAssetsInput,
+      input: Omit<ConfirmImportInput, "selectionId">,
       file: string,
       expectedHash: string
     ) {

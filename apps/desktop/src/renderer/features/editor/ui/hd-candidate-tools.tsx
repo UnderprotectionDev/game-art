@@ -18,6 +18,7 @@ export function HdCandidateTools({
   target,
   renderApproval,
   revision = false,
+  optionalTools,
 }: {
   editing: CoreQueryUtils["editing"];
   records: Pick<CoreQueryUtils["library"], "record">;
@@ -26,6 +27,8 @@ export function HdCandidateTools({
   target?: HdResizeRecipe["targetSize"];
   renderApproval: (candidate: Candidate, png: string) => ReactNode;
   revision?: boolean;
+  /** Pixel art tools that apply only when the user picks them. */
+  optionalTools?: { value: string; label: string; panel: ReactNode }[];
 }) {
   const record = useQuery(
     records.record.queryOptions({
@@ -34,9 +37,9 @@ export function HdCandidateTools({
       retry: false,
     })
   );
-  const sourceSize = record.data?.steps.at(-1)?.result;
+  const sourceSize = record.data?.hdDelivery?.sourceSize;
   const prepare = (input: Candidate) => {
-    if (record.isError) {
+    if (record.isError || (record.isSuccess && sourceSize === undefined)) {
       return <p role="alert">Could not verify Source Size for HD delivery.</p>;
     }
     if (sourceSize === undefined) {
@@ -78,6 +81,11 @@ export function HdCandidateTools({
         <TabsTrigger value="background">Background & alpha</TabsTrigger>
         <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
         {!revision && <TabsTrigger value="delivery">Target Size</TabsTrigger>}
+        {optionalTools?.map(({ value, label }) => (
+          <TabsTrigger key={value} value={value}>
+            {label}
+          </TabsTrigger>
+        ))}
       </TabsList>
       <EditorToolPanel value="background">
         <BackgroundRemoval
@@ -100,6 +108,11 @@ export function HdCandidateTools({
       {!revision && (
         <EditorToolPanel value="delivery">{prepare(candidate)}</EditorToolPanel>
       )}
+      {optionalTools?.map(({ value, panel }) => (
+        <EditorToolPanel key={value} value={value}>
+          {panel}
+        </EditorToolPanel>
+      ))}
     </EditorToolTabs>
   );
 }

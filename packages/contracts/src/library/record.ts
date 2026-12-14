@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { resultMetadataSchema } from "../assets/candidate";
+import { hdResizeRecipeSchema } from "../editing/hd-resize";
 import { approvedRevisionSchema } from "../projects/project";
 import { galleryErrors, galleryResultInputSchema } from "./gallery";
 
@@ -91,6 +92,13 @@ const libraryRecordSchema = z.strictObject({
   steps: z.tuple([recordStepSchema], recordStepSchema),
   generation: recordGenerationSchema.nullable(),
   editSource: approvedRevisionSchema.optional(),
+  hdDelivery: z
+    .strictObject({
+      sourceSize: hdResizeRecipeSchema.shape.sourceSize,
+      targetSize: hdResizeRecipeSchema.shape.sourceSize,
+      resize: hdResizeRecipeSchema.optional(),
+    })
+    .optional(),
 });
 export type LibraryRecord = z.infer<typeof libraryRecordSchema>;
 

@@ -30,8 +30,8 @@ pub(crate) use records::{
     scale_result_preview, validate_effective_input, verified_candidate_decoder,
 };
 pub(crate) use records::{
-    ExportRevision, export_revision, hd_resize_input, hd_resize_preview, library_record,
-    library_source_preview, publish_hd_resize,
+    ExportRevision, approved_at_current_size, export_revision, hd_resize_input, hd_resize_preview,
+    library_record, library_source_preview, publish_hd_resize,
 };
 pub(crate) use records::{
     cleanup_input, color_variant_input, color_variant_saved_png, list_cleanup_results,

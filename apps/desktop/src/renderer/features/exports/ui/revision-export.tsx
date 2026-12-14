@@ -218,6 +218,9 @@ export function RevisionExport({
   });
   const busy = chooser.isPending || write.isPending;
   const writeError = pngExportErrorSchema.safeParse(errorCode(write.error));
+  const isHdReceipt = ({ receipt }: ExportHistoryEntry) =>
+    hdDelivery !== undefined &&
+    receipt.revision.revisionId === revision.revisionId;
   return (
     <section aria-label="PNG export" className="space-y-3">
       {hdDelivery && (
@@ -287,10 +290,7 @@ export function RevisionExport({
           <Receipt
             key={latest.receipt.exportId}
             entry={latest}
-            hd={
-              hdDelivery !== undefined &&
-              latest.receipt.revision.revisionId === revision.revisionId
-            }
+            hd={isHdReceipt(latest)}
             projectId={revision.projectId}
             exports={exports}
             showInFolder={showInFolder}
@@ -306,10 +306,7 @@ export function RevisionExport({
             <Receipt
               key={entry.receipt.exportId}
               entry={entry}
-              hd={
-                hdDelivery !== undefined &&
-                entry.receipt.revision.revisionId === revision.revisionId
-              }
+              hd={isHdReceipt(entry)}
               projectId={revision.projectId}
               exports={exports}
               showInFolder={showInFolder}

@@ -532,7 +532,7 @@ pub fn inspect_project_folder(folder: String) -> AsyncTask<InspectProjectFolder>
 }
 
 pub struct ImportPng {
-    input: ProjectAssetsInput,
+    input: assets::ConfirmImportInput,
     path: PathBuf,
     expected_hash: String,
 }

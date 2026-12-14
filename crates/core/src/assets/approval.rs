@@ -271,6 +271,12 @@ impl ApprovalOperation {
         )
         .map_err(|_| ApprovalError::ArtifactUnavailable)?
             == Some(ArtType::Hd)
+            && !project_files::approved_at_current_size(
+                folder,
+                candidate.result_id,
+                &self.project.cancellation,
+            )
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
         {
             return Err(ApprovalError::PreparationRequired);
         }

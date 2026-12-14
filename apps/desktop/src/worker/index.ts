@@ -227,7 +227,11 @@ const handler = new RPCHandler(
           : await importSelection.publish(
               input,
               async (file, hash) =>
-                await core.importPng({ projectId: input.projectId }, file, hash)
+                await core.importPng(
+                  { projectId: input.projectId, artType: input.artType },
+                  file,
+                  hash
+                )
             ),
       listImports: async (input) => await core.listImports(input),
       importedSourcePreview: async (input) =>

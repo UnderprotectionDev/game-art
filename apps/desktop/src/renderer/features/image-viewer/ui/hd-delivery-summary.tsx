@@ -1,4 +1,3 @@
-import { hdResizeRecipeSchema } from "@gameartcraft/contracts";
 import type { HdResizeRecipe, LibraryRecord } from "@gameartcraft/contracts";
 
 export const hdTargetPresets = {
@@ -7,38 +6,10 @@ export const hdTargetPresets = {
 } as const;
 
 type Size = HdResizeRecipe["targetSize"];
+export type HdDelivery = NonNullable<LibraryRecord["hdDelivery"]>;
 
-export interface HdDelivery {
-  sourceSize: Size;
-  targetSize: Size;
-  resize?: HdResizeRecipe;
-}
-
-export function hdDeliveryFromRecord(
-  record?: LibraryRecord
-): HdDelivery | undefined {
-  if (record === undefined) {
-    return undefined;
-  }
-  const step = record.steps.find(
-    ({ local }) => local?.operation === "hdResize"
-  );
-  const resize = hdResizeRecipeSchema.safeParse(step?.local?.parameters).data;
-  const hd =
-    resize !== undefined ||
-    record.generation?.requestedSettings.artType === "hd";
-  if (!hd) {
-    return undefined;
-  }
-  const [selected] = record.steps;
-  const source = resize?.sourceSize ?? record.steps.at(-1)?.result;
-  return source
-    ? {
-        sourceSize: source,
-        targetSize: selected.targetSize ?? source,
-        resize,
-      }
-    : undefined;
+export function hdDeliveryOf(record?: LibraryRecord) {
+  return record?.hdDelivery;
 }
 
 export function sizeLabel({ width, height }: Size) {

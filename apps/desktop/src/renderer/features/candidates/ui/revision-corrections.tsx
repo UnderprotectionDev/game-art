@@ -20,7 +20,7 @@ import {
   ManualCleanup,
 } from "../../editor/ui/manual-cleanup";
 import { PixelGridEditor } from "../../editor/ui/pixel-grid";
-import { hdDeliveryFromRecord } from "../../image-viewer/ui/hd-delivery-summary";
+import { hdDeliveryOf } from "../../image-viewer/ui/hd-delivery-summary";
 import type { HdDelivery } from "../../image-viewer/ui/hd-delivery-summary";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
@@ -76,6 +76,32 @@ function RevisionEditingTools({
     />
   );
 
+  const colorVariant = (
+    <ColorVariant
+      editing={orpc.editing}
+      projectId={project.id}
+      candidate={revision}
+      approvedCandidateIds={approvedCandidateIds}
+      renderApproval={renderVariantApproval}
+    />
+  );
+  const pixelGrid = (
+    <PixelGridEditor
+      editing={orpc.editing}
+      styles={orpc.styles}
+      projectId={project.id}
+      input={revision}
+      startingRevisionPng={parentPng}
+      initialTarget={{
+        width: revision.width,
+        height: revision.height,
+      }}
+      initiallyOpen
+      approvedCandidateIds={approvedCandidateIds}
+      renderApproval={(correction, png) => editableCorrection(correction, png)}
+    />
+  );
+
   if (hdDelivery) {
     return (
       <HdCandidateTools
@@ -86,6 +112,14 @@ function RevisionEditingTools({
         target={hdDelivery.targetSize}
         renderApproval={approveCorrection}
         revision
+        optionalTools={[
+          { value: "grid", label: "Pixel grid", panel: pixelGrid },
+          {
+            value: "color-variant",
+            label: "Color variant",
+            panel: colorVariant,
+          },
+        ]}
       />
     );
   }
@@ -134,15 +168,7 @@ function RevisionEditingTools({
           )}
         />
       </EditorToolPanel>
-      <EditorToolPanel value="color-variant">
-        <ColorVariant
-          editing={orpc.editing}
-          projectId={project.id}
-          candidate={revision}
-          approvedCandidateIds={approvedCandidateIds}
-          renderApproval={renderVariantApproval}
-        />
-      </EditorToolPanel>
+      <EditorToolPanel value="color-variant">{colorVariant}</EditorToolPanel>
       <EditorToolPanel value="cleanup">
         <ManualCleanup
           editing={orpc.editing}
@@ -151,24 +177,7 @@ function RevisionEditingTools({
           renderApproval={approveCorrection}
         />
       </EditorToolPanel>
-      <EditorToolPanel value="grid">
-        <PixelGridEditor
-          editing={orpc.editing}
-          styles={orpc.styles}
-          projectId={project.id}
-          input={revision}
-          startingRevisionPng={parentPng}
-          initialTarget={{
-            width: revision.width,
-            height: revision.height,
-          }}
-          initiallyOpen
-          approvedCandidateIds={approvedCandidateIds}
-          renderApproval={(correction, png) =>
-            editableCorrection(correction, png)
-          }
-        />
-      </EditorToolPanel>
+      <EditorToolPanel value="grid">{pixelGrid}</EditorToolPanel>
     </EditorToolTabs>
   );
 }
@@ -218,7 +227,7 @@ export function RevisionCorrection({
       retry: false,
     })
   );
-  const hdDelivery = hdDeliveryFromRecord(record.data);
+  const hdDelivery = hdDeliveryOf(record.data);
   const viewingActive = entry.activeRevision === true && !editing;
   const approveVariant = (saved: Candidate, png: string) => (
     <CandidateApproval

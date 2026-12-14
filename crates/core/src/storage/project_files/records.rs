@@ -25,6 +25,7 @@ use crate::{
         ArtDirection, AttemptRequest, GenerationAttempt, JobError, ObservedInputImage, Preparation,
         StartJob, TerminalOutcome,
     },
+    library::record::RecordHdDelivery,
     projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
     styles::Palette,
 };
@@ -287,6 +288,9 @@ struct GenerationRecord {
         with = "time::serde::rfc3339::option"
     )]
     created_at: Option<OffsetDateTime>,
+    /// Saved only for HD imports. Generated records keep it in their settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    art_type: Option<ArtType>,
 }
 
 impl AiGeneration {
@@ -299,7 +303,8 @@ impl AiGeneration {
 
 impl GenerationRecord {
     fn art_type(&self) -> Option<ArtType> {
-        self.generation.as_ref().and_then(AiGeneration::art_type)
+        self.art_type
+            .or_else(|| self.generation.as_ref().and_then(AiGeneration::art_type))
     }
 }
 
@@ -925,6 +930,7 @@ pub(crate) fn gallery_records(
     let mut unreadable = 0;
     let mut ids = HashSet::new();
     let mut hd_origins = HashSet::new();
+    let mut pixel_results = HashSet::new();
     for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
@@ -953,6 +959,9 @@ pub(crate) fn gallery_records(
             (RecordKind::Local, [id]) => Some(*id),
             _ => None,
         };
+        if leaves_hd(&record) {
+            pixel_results.insert(record.result_id);
+        }
         let mut art_type = record.art_type();
         if art_type == Some(ArtType::Hd) {
             hd_origins.insert(record.source_id);
@@ -987,8 +996,28 @@ pub(crate) fn gallery_records(
             published: record.created_at,
         });
     }
+    // Descendants of a pixel grid have left HD too.
+    loop {
+        let before = pixel_results.len();
+        for entry in &results {
+            if entry
+                .lineage
+                .parent_result_id
+                .is_some_and(|parent| pixel_results.contains(&parent))
+            {
+                pixel_results.insert(entry.candidate.result.result_id);
+            }
+        }
+        if pixel_results.len() == before {
+            break;
+        }
+    }
     for entry in &mut results {
-        if entry.candidate.art_type.is_none() && hd_origins.contains(&entry.lineage.source_id) {
+        if pixel_results.contains(&entry.candidate.result.result_id) {
+            entry.candidate.art_type = None;
+        } else if entry.candidate.art_type.is_none()
+            && hd_origins.contains(&entry.lineage.source_id)
+        {
             entry.candidate.art_type = Some(ArtType::Hd);
         }
     }
@@ -1147,6 +1176,7 @@ pub(crate) fn import_png(
     folder: &Path,
     path: &Path,
     expected_hash: Option<&str>,
+    art_type: Option<ArtType>,
 ) -> Result<Candidate, ImportError> {
     let bytes = read_import_png(path)?;
     // Validate the exact bytes that will be published, not a separate read.
@@ -1184,6 +1214,7 @@ pub(crate) fn import_png(
                 generation: None,
                 local: None,
                 created_at: None,
+                art_type: art_type.filter(|art| *art == ArtType::Hd),
             })
         },
     )
@@ -1282,6 +1313,7 @@ fn publish_derived_result(
                 generation: None,
                 local: Some(local),
                 created_at: None,
+                art_type: None,
             })
         },
     )
@@ -1477,6 +1509,7 @@ fn publish_background(
                 generation: None,
                 local: Some(settings.to_record()),
                 created_at: None,
+                art_type: None,
             })
         },
     )?;
@@ -2774,6 +2807,7 @@ pub(crate) fn publish_candidate(
                 }),
                 local: None,
                 created_at: None,
+                art_type: None,
             })
         },
     )
@@ -3612,6 +3646,7 @@ pub(crate) fn publish_approved_revision(
                 generation: None,
                 local: Some(local),
                 created_at: None,
+                art_type: None,
             })
         },
     )?;
@@ -3985,6 +4020,7 @@ mod publication_tests {
                     generation: None,
                     local: None,
                     created_at: None,
+                    art_type: None,
                 })
             },
         );
@@ -4054,25 +4090,19 @@ pub(crate) fn export_revision(
             Ok((scale.factor, input))
         })
         .transpose()?;
-    let hd_resize = lineage
-        .iter()
-        .find(|step| {
-            step.local
-                .as_ref()
-                .is_some_and(HdResizeRecipe::is_operation)
-        })
-        .map(|step| {
-            validate_hd_resize_lineage(folder, step, cancellation, RecordMedia::Required)?;
-            step.local
-                .as_ref()
-                .and_then(HdResizeRecipe::from_record)
-                .ok_or(ProjectError::RecordInvalid)
-        })
-        .transpose()?;
-    let hd = hd_resize.is_some()
-        || lineage
-            .last()
-            .is_some_and(|origin| origin.art_type() == Some(ArtType::Hd));
+    let delivery = hd_delivery(&lineage)?;
+    let hd_resize = delivery.and_then(|delivery| delivery.resize);
+    if hd_resize.is_some() {
+        let step = lineage
+            .iter()
+            .find(|step| {
+                step.local
+                    .as_ref()
+                    .is_some_and(HdResizeRecipe::is_operation)
+            })
+            .ok_or(ProjectError::RecordInvalid)?;
+        validate_hd_resize_lineage(folder, step, cancellation, RecordMedia::Required)?;
+    }
     let palette = effective_palette_lock(steps);
 
     Ok(ExportRevision {
@@ -4081,17 +4111,12 @@ pub(crate) fn export_revision(
             width: source.width,
             height: source.height,
         },
-        target_size: record
-            .target_size
+        target_size: delivery
+            .map(|delivery| delivery.target_size)
+            .or(record.target_size)
             .map(|target| ExportDimensions {
                 width: target.width,
                 height: target.height,
-            })
-            .or_else(|| {
-                hd.then_some(ExportDimensions {
-                    width: source.width,
-                    height: source.height,
-                })
             }),
         approved_size: ExportDimensions {
             width: record.width,
@@ -4102,6 +4127,70 @@ pub(crate) fn export_revision(
         scale,
         hd_resize,
     })
+}
+
+fn leaves_hd(record: &GenerationRecord) -> bool {
+    matches!(
+        local_operation(record),
+        LocalOperation::Grid | LocalOperation::Scale
+    )
+}
+
+/// HD rules cover an HD origin or a prepared HD delivery, until the user opts
+/// into a pixel grid. The lineage starts with the selected result.
+fn hd_delivery(lineage: &[GenerationRecord]) -> Result<Option<RecordHdDelivery>, ProjectError> {
+    let (Some(selected), Some(origin)) = (lineage.first(), lineage.last()) else {
+        return Err(ProjectError::RecordInvalid);
+    };
+    if lineage.iter().any(leaves_hd) {
+        return Ok(None);
+    }
+    let resize = lineage
+        .iter()
+        .filter_map(|step| step.local.as_ref())
+        .find(|local| HdResizeRecipe::is_operation(local))
+        .map(|local| HdResizeRecipe::from_record(local).ok_or(ProjectError::RecordInvalid))
+        .transpose()?;
+    if resize.is_none() && origin.art_type() != Some(ArtType::Hd) {
+        return Ok(None);
+    }
+    let source_size = resize.map_or(
+        TargetSize {
+            width: origin.width,
+            height: origin.height,
+        },
+        |recipe| recipe.source_size,
+    );
+    let selected_size = TargetSize {
+        width: selected.width,
+        height: selected.height,
+    };
+    // An approved Revision is delivered at its own size. Older ones can still
+    // record a framing-only Target Size that was never applied.
+    let target_size = if selected.asset_id.is_some() {
+        selected_size
+    } else {
+        selected.target_size.unwrap_or(source_size)
+    };
+    Ok(Some(RecordHdDelivery {
+        source_size,
+        target_size,
+        resize,
+    }))
+}
+
+/// Whether an approved Revision behind this result already has its size, which
+/// makes an inherited Target Size historical rather than pending.
+pub(crate) fn approved_at_current_size(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<bool, ProjectError> {
+    let lineage = lineage_walk(folder, id, cancellation)?;
+    let selected = lineage.first().ok_or(ProjectError::RecordInvalid)?;
+    Ok(lineage.iter().skip(1).any(|step| {
+        step.asset_id.is_some() && (step.width, step.height) == (selected.width, selected.height)
+    }))
 }
 
 /// Walk through operations that retain a lock. The first other operation

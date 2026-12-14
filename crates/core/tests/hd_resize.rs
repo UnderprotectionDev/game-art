@@ -600,3 +600,129 @@ fn a_16_bit_portrait_covers_4k_without_allocating_the_off_canvas_artwork() {
         Err(HdResizeError::ArtifactUnavailable)
     ));
 }
+
+#[cfg(unix)]
+#[test]
+fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("portrait.png");
+    RgbaImage::from_pixel(4, 2, Rgba([230, 40, 20, 128]))
+        .save(&external)
+        .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "HD import").unwrap();
+    let inspected = assets::inspect_import_png(
+        &projects,
+        assets::ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let source = assets::import_confirmed_png(
+        &projects,
+        assets::ConfirmImportInput {
+            project_id: project.id,
+            art_type: Some(ArtType::Hd),
+        },
+        &external,
+        &inspected.metadata.sha256,
+    )
+    .unwrap();
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            expected_sha256: source.sha256.clone(),
+            prepared: None,
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    let size = TargetSize {
+        width: 4,
+        height: 2,
+    };
+    let library = gameartcraft_core::library::Library::new(root.path());
+    let hd_delivery = |result_id| {
+        library
+            .record(
+                &projects,
+                gameartcraft_core::library::GalleryPreviewInput {
+                    project_id: project.id,
+                    result_id,
+                },
+            )
+            .unwrap()
+            .hd_delivery
+    };
+    let delivery = hd_delivery(approved.revision.result_id).unwrap();
+    assert_eq!((delivery.source_size, delivery.target_size), (size, size));
+
+    // Revisions approved before the Target Size was applied to pixels keep a
+    // framing-only value in their records.
+    for result in [&source, &approved.revision] {
+        let path = folder.join(&result.record_path);
+        let mut record: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        record["targetSize"] = serde_json::json!({ "width": 2048, "height": 2048 });
+        fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
+    }
+    assert_eq!(
+        hd_delivery(approved.revision.result_id)
+            .unwrap()
+            .target_size,
+        size
+    );
+    let input = CleanupInput {
+        project_id: project.id,
+        result_id: approved.revision.result_id,
+        strokes: vec![vec![vec![CleanupPoint { x: 0, y: 0 }]].into()],
+    };
+    let preview = editing::preview_cleanup(&projects, input.clone()).unwrap();
+    let cleaned = editing::apply_cleanup(
+        &projects,
+        SaveCleanupInput {
+            input,
+            expected_sha256: preview.metadata.sha256,
+        },
+    )
+    .unwrap();
+    assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: cleaned.result_id,
+            expected_sha256: cleaned.sha256.clone(),
+            prepared: None,
+            correction_parent: Some(gameartcraft_core::generation::RevisionReference {
+                asset_id: approved.asset_id,
+                revision_id: approved.revision_id,
+                source_id: approved.revision.source_id,
+                sha256: approved.revision.sha256.clone(),
+            }),
+        },
+    )
+    .unwrap();
+
+    let grid = editing::apply_pixel_grid(
+        &projects,
+        editing::ApplyPixelGridInput {
+            project_id: project.id,
+            result_id: approved.revision.result_id,
+            target_size: TargetSize {
+                width: 16,
+                height: 16,
+            },
+            manual_grid: None,
+            fit: editing::GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    assert!(hd_delivery(grid.candidate.result_id).is_none());
+}

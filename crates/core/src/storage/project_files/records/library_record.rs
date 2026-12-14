@@ -1,8 +1,8 @@
 use super::{
     AiGeneration, CandidateOrigin, GenerationRecord, LocalGeneration, MAX_PNG_BYTES, RecordKind,
-    RecordMedia, Reference, approved_revision, bounded_png_decoder, encode_preview, lineage_walk,
-    local_input_step, png_hash, project_file, read_bounded, record_error, reference_record,
-    result_metadata, validate_record_lineage, verified_candidate_decoder,
+    RecordMedia, Reference, approved_revision, bounded_png_decoder, encode_preview, hd_delivery,
+    lineage_walk, local_input_step, png_hash, project_file, read_bounded, record_error,
+    reference_record, result_metadata, validate_record_lineage, verified_candidate_decoder,
 };
 use crate::{
     assets::LocalInput,
@@ -27,6 +27,7 @@ pub(crate) fn library_record(
     };
     let approval_lineage = LocalInput(lineage.iter().map(local_input_step).collect());
     let edit_source = approval_lineage.edit_source().cloned();
+    let hd_delivery = hd_delivery(&lineage)?;
     let mut steps = Vec::with_capacity(lineage.len());
     let mut generation = None;
     for record in lineage {
@@ -54,6 +55,7 @@ pub(crate) fn library_record(
         steps,
         generation,
         edit_source,
+        hd_delivery,
     })
 }
 

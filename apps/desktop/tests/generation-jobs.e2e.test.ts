@@ -1838,6 +1838,9 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
 
   try {
     const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1155, 797);
+    });
     await page.getByRole("button", { name: "AI Connection →" }).click();
     await expect(
       page.getByText(/verified with your first generation/u)
@@ -1927,9 +1930,25 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     });
     await expect(result.getByText("Gradated alpha preserved")).toBeVisible();
     await expect(result.getByText(/Alpha threshold/u)).toHaveCount(0);
-    await result
-      .getByRole("button", { name: "Manual cleanup", exact: true })
-      .click();
+    await job
+      .getByRole("heading", { name: "HD character with a red cape" })
+      .hover();
+    const workspace = page.locator(".workbench-content");
+    const scrollTop = async () =>
+      await workspace.evaluate((element) => element.scrollTop);
+    const beforeWheel = await scrollTop();
+    await page.mouse.wheel(0, 650);
+    await expect.poll(scrollTop).toBeGreaterThan(beforeWheel);
+    const startCleanup = result.getByRole("button", {
+      name: "Manual cleanup",
+      exact: true,
+    });
+    await expect(startCleanup).toBeInViewport();
+    await job.focus();
+    const beforePageDown = await scrollTop();
+    await page.keyboard.press("PageDown");
+    await expect.poll(scrollTop).toBeGreaterThan(beforePageDown);
+    await startCleanup.click();
     const cleanup = result.getByRole("region", { name: /^Manual cleanup —/u });
     const canvas = cleanup.getByRole("img", { name: "Cleanup draft canvas" });
     await expect(canvas).toBeVisible();

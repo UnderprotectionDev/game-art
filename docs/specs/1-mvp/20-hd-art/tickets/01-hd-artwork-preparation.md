@@ -29,4 +29,6 @@
 
 Daha önce **Review candidates** ile açılan iş, doğrudan **Jobs** sekmesine dönüldüğünde tekrar odağa alınıyor ve yeni HD işi görünür alanın dışında kalıyordu. İnceleme isteği bir kez tüketilir. Sekmeden girişte kuyruk en yeni işten başlar. Paketli regresyon, önce eski pixel art işini inceleyip sonra yeni HD işini açtığında yeni iş başlığının görünür alanda olduğunu ve mevcut Candidate ile 4K teslimin tamamlandığını doğrular.
 
+Jobs kartı içerik yüksekliğini korur ve çalışma alanı kaydırmayı üstlenir. 1155 × 797 pencereyle yapılan paketli regresyonda, arka plan sonucu geldikten sonra fare tekerleği **Manual cleanup** düğmesini görünür alana getirdi ve **Page Down** çalışma alanını kaydırdı.
+
 [Phase Specification](../spec.md)

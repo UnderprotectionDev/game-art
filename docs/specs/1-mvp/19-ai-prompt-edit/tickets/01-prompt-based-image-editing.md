@@ -22,4 +22,9 @@
 - Önceki Revision ve teslim PNG'si onaydan önce ve sonra bayt düzeyinde korundu. Yeni Revision aynı Asset altında etkinleşti. Proje yeniden açıldığında düzeltme ilişkisi korundu. Önceki Revision karşılaştırılabiliyor ve yeni AI gönderimi aktif Revision gerektiriyor.
 - `9a022d83` üzerinde macOS arm64'te `bun run verify`, `bun run package:smoke`, arka planda `bun run test:packaged --workers=2` ve `bun run knip` geçti. Paketli koşuda 31 test geçti ve yalnız geliştirme ortamına özgü test atlandı. Gerçek sağlayıcı görsel kabulü ile gerçek çıktı ve referans kanıtı [21.03](../../21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md) kapsamında açık.
 
+## Tech Stack doğrulaması — 14 Aralık 2026
+
+- `a1118fb1`, Library'den AI Edit açılırken TanStack Form'un mevcut taslağını korur. Zod, taslağı geçici iş kimliği kullanmadan doğrular. Rust, onay kaydı okunamadığında `ARTIFACT_UNAVAILABLE` döndürür ve sağlayıcıya istek göndermez. [Tech Stack kararı](../../../../tech-stack.md#yerel-veri-ve-arka-plan-işleri)
+- macOS arm64'te `bun run verify`, `bun run package:smoke` ve arka planda `bun run test:packaged --workers=2` geçti. Paketli koşuda 31 test geçti ve geliştirme ortamına özgü bir test atlandı.
+
 [Phase Specification](../spec.md)

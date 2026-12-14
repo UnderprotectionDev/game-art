@@ -90,7 +90,7 @@ function OpenWorkspace({
 }) {
   const queries = useQueryClient();
   const catalog = useMemo(() => orpc.library, [orpc]);
-  const [reviewJobId, setReviewJobId] = useState<string>();
+  const [reviewRequest, setReviewRequest] = useState<{ jobId: string }>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
   }>();
@@ -329,10 +329,10 @@ function OpenWorkspace({
         <JobQueue
           catalog={catalog}
           view={view === "jobs" ? "jobs" : "generate"}
-          reviewJobId={reviewJobId}
+          reviewRequest={reviewRequest}
           editLaunch={editLaunch}
           openJob={(jobId) => {
-            setReviewJobId(jobId);
+            setReviewRequest({ jobId });
             onNavigate("jobs");
           }}
           openConnection={openConnection}

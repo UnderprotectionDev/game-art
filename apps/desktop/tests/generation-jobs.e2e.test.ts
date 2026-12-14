@@ -1886,6 +1886,9 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     ).toBeVisible();
 
     await generateTab.click();
+    await page.getByRole("button", { name: "Review candidates" }).click();
+    await expect(pixelJob).toBeFocused();
+    await generateTab.click();
     await page.getByRole("button", { name: "HD", exact: true }).click();
     await expect(page.getByLabel("Style Profile for this job")).toHaveValue("");
     await expect(lock).toHaveAttribute("aria-checked", "false");
@@ -1902,6 +1905,9 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await expect(
       job.getByText("1/1 candidates ready · 1/1 successful")
     ).toBeVisible();
+    await expect(
+      job.getByRole("heading", { name: "HD character with a red cape" })
+    ).toBeInViewport();
     await expect(job.getByText(/Palette Lock/u)).toHaveCount(0);
     await expect(job.getByRole("tab", { name: "Pixel grid" })).toHaveCount(0);
     await expect(

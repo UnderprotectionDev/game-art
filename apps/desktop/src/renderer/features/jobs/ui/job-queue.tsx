@@ -17,7 +17,7 @@ import {
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -434,7 +434,7 @@ export function JobQueue({
   view,
   openJob,
   openConnection,
-  reviewJobId,
+  reviewRequest,
   editLaunch,
   renderCandidateTools,
   renderCandidateApproval,
@@ -448,7 +448,7 @@ export function JobQueue({
   view: "generate" | "jobs";
   openJob?: (jobId: string) => void;
   openConnection?: () => void;
-  reviewJobId?: string;
+  reviewRequest?: { jobId: string };
   editLaunch?: { revisionId: string };
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
@@ -474,11 +474,23 @@ export function JobQueue({
       refetchInterval: 500,
     })
   );
+  const queue = useRef<HTMLDivElement>(null);
+  const openedReview = useRef<typeof reviewRequest>(undefined);
+  const reviewJobId = listing.data?.find(
+    (job) => job.id === reviewRequest?.jobId
+  )?.id;
   useEffect(() => {
-    if (view === "jobs" && reviewJobId !== undefined) {
-      focusJob(reviewJobId);
+    if (view !== "jobs") {
+      return;
     }
-  }, [view, reviewJobId]);
+    // Review candidates targets a job once. Tab navigation opens the queue.
+    if (reviewRequest === undefined || openedReview.current === reviewRequest) {
+      queue.current?.scrollIntoView?.({ block: "start" });
+    } else if (reviewJobId !== undefined) {
+      focusJob(reviewJobId);
+      openedReview.current = reviewRequest;
+    }
+  }, [view, reviewRequest, reviewJobId]);
   const jobList = listing.data ?? [];
   const reviewJob = openJob ?? focusJob;
   const queries = useQueryClient();
@@ -546,7 +558,11 @@ export function JobQueue({
           )}
         />
       </div>
-      <Card className="composer-jobs min-w-0" hidden={view === "generate"}>
+      <Card
+        ref={queue}
+        className="composer-jobs min-w-0"
+        hidden={view === "generate"}
+      >
         <CardHeader>
           <CardTitle>
             <h2>Generation Jobs</h2>

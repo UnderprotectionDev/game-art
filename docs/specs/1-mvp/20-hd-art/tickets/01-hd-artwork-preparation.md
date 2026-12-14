@@ -25,4 +25,8 @@
 - Arka planda çalışan paketli Playwright koşusunda sahte sağlayıcıyla Style Profile Off → saydamlık → silgi → 1:1 hazırlık → onay → 4K PNG yazma ve yeniden açma geçti. Source baytları, PNG’nin kademeli alfası ve önceki pixel art tercihlerinin ayrıldığı doğrulandı. Gerçek sağlayıcı ve imzalı dağıtım çalıştırılmadı.
 - 14.02’nin doğrulanmış yerel alfa yolu kullanıldı. 14.01 ve 14.03’ün açık arka plan ayırma kalite kriterleri kendi ticket’larında izlenir.
 
+### Jobs gezinme düzeltmesi — 14 Aralık 2026
+
+Daha önce **Review candidates** ile açılan iş, doğrudan **Jobs** sekmesine dönüldüğünde tekrar odağa alınıyor ve yeni HD işi görünür alanın dışında kalıyordu. İnceleme isteği bir kez tüketilir. Sekmeden girişte kuyruk en yeni işten başlar. Paketli regresyon, önce eski pixel art işini inceleyip sonra yeni HD işini açtığında yeni iş başlığının görünür alanda olduğunu ve mevcut Candidate ile 4K teslimin tamamlandığını doğrular.
+
 [Phase Specification](../spec.md)

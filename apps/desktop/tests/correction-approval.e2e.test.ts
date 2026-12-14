@@ -407,7 +407,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       compare.getByRole("img", { name: "Approved Source Revision" })
     ).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Generate 4 edits" })
+      page.getByRole("button", { name: "Generate 1 edit" })
     ).toBeDisabled();
   } finally {
     await app.close();

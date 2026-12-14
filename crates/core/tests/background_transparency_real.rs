@@ -289,6 +289,7 @@ fn real_background_pairs() {
             }.into(),
             candidate_count: 1, settings: Some(Default::default()),
             reference_revision_id: Some(approved.revision_id),
+            edit_revision_id: None,
             style_profile_id: None, palette_id: None, palette_lock: false,
         }, connection.provider().unwrap()).unwrap();
         eprintln!("{name}: one job submitted");

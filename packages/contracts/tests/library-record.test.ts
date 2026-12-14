@@ -9,14 +9,15 @@ describe("Library Record contract", () => {
     expect(procedure.inputSchema?.parse(examples.input)).toStrictEqual(
       examples.input
     );
-    expect(procedure.outputSchema?.parse(examples.detail)).toStrictEqual(
-      examples.detail
-    );
-    expect(
-      libraryRecordResultSchema.parse({ Ok: examples.detail })
-    ).toStrictEqual({
-      Ok: examples.detail,
-    });
+    for (const detail of [
+      examples.detail,
+      { ...examples.detail, editSource: examples.editSource },
+    ]) {
+      expect(procedure.outputSchema?.parse(detail)).toStrictEqual(detail);
+      expect(libraryRecordResultSchema.parse({ Ok: detail })).toStrictEqual({
+        Ok: detail,
+      });
+    }
     for (const error of examples.errors) {
       expect(libraryRecordResultSchema.parse({ Err: error })).toStrictEqual({
         Err: error,

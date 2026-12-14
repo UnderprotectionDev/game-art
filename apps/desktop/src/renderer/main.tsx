@@ -23,7 +23,7 @@ import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-di
 import { connectionStatus } from "./features/ai-connection/ui/connection-status";
 import { useConnection } from "./features/ai-connection/ui/use-connection";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
-import { CandidateApproval } from "./features/candidates/ui/candidate-approval";
+import { RecordedCandidateApproval } from "./features/candidates/ui/candidate-approval";
 import { awaitsTargetSize } from "./features/candidates/ui/import-session";
 import { PngImport } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
@@ -90,6 +90,9 @@ function OpenWorkspace({
   const queries = useQueryClient();
   const catalog = useMemo(() => orpc.library, [orpc]);
   const [reviewJobId, setReviewJobId] = useState<string>();
+  const [editLaunch, setEditLaunch] = useState<{
+    revisionId: string;
+  }>();
   const approvedCandidateIds = new Set(
     openProject.generationRecords.flatMap((entry) =>
       entry.approvedCandidateResultId === undefined
@@ -103,7 +106,9 @@ function OpenWorkspace({
     variantReferenceRevisionId?: string,
     triggerLabel?: string
   ) => (
-    <CandidateApproval
+    <RecordedCandidateApproval
+      jobs={orpc.jobs}
+      records={orpc.library}
       assets={orpc.assets}
       projects={orpc.projects}
       catalog={catalog}
@@ -159,6 +164,12 @@ function OpenWorkspace({
               editing={editing}
               onEdit={onEdit}
               onViewActive={onViewActive}
+              onAiEdit={() => {
+                setEditLaunch({
+                  revisionId: entry.approvedRevision.revisionId,
+                });
+                onNavigate("generate");
+              }}
               exportAction={
                 <RevisionExport
                   key={entry.approvedRevision.revisionId}
@@ -314,6 +325,7 @@ function OpenWorkspace({
           catalog={catalog}
           view={view === "jobs" ? "jobs" : "generate"}
           reviewJobId={reviewJobId}
+          editLaunch={editLaunch}
           openJob={(jobId) => {
             setReviewJobId(jobId);
             onNavigate("jobs");
@@ -331,7 +343,9 @@ function OpenWorkspace({
             png,
             variantReferenceRevisionId
           ) => (
-            <CandidateApproval
+            <RecordedCandidateApproval
+              jobs={orpc.jobs}
+              records={orpc.library}
               assets={orpc.assets}
               projects={orpc.projects}
               catalog={catalog}

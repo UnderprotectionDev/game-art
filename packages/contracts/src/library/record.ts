@@ -90,6 +90,7 @@ const libraryRecordSchema = z.strictObject({
   source: recordSourceSchema,
   steps: z.tuple([recordStepSchema], recordStepSchema),
   generation: recordGenerationSchema.nullable(),
+  editSource: approvedRevisionSchema.optional(),
 });
 export type LibraryRecord = z.infer<typeof libraryRecordSchema>;
 

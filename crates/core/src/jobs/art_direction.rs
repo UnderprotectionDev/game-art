@@ -31,13 +31,21 @@ struct Selection<'a> {
 
 impl<'a> Selection<'a> {
     fn from_request(input: &StartJob, profile: Option<&'a StyleProfile>) -> Option<Self> {
+        let explicit_reference = input.edit_revision_id.or(input.reference_revision_id);
+        if input.edit_revision_id.is_some()
+            && (input.reference_revision_id.is_some()
+                || input.candidate_count != 1
+                || input.settings.is_none())
+        {
+            return None;
+        }
         if input.style_profile_id != profile.map(|profile| profile.id)
             || profile.is_some_and(|profile| {
                 !profile.valid()
                     || input
                         .settings
                         .is_none_or(|settings| settings.art_type != profile.art_type)
-                    || (profile.reference.is_some() && input.reference_revision_id.is_some())
+                    || (profile.reference.is_some() && explicit_reference.is_some())
                     || (profile.palette_id.is_some()
                         && (input.palette_id.is_some() || input.palette_lock))
             })
@@ -50,7 +58,7 @@ impl<'a> Selection<'a> {
             profile_reference,
             reference_id: profile_reference
                 .map(|reference| reference.revision_id)
-                .or(input.reference_revision_id),
+                .or(explicit_reference),
             palette_id: profile
                 .and_then(|profile| profile.palette_id)
                 .or(input.palette_id),

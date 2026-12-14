@@ -6,7 +6,7 @@ use crate::library::{CandidateOrigin, GalleryCandidate, GalleryRecord};
 use crate::{
     assets::{
         Approval, Candidate, ImportError, LocalInput, LocalInputStep, LocalOperation,
-        ResultMetadata, RevisionContent, correction_parent_matches,
+        ResultMetadata, RevisionContent,
     },
     editing::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
@@ -41,6 +41,7 @@ use uuid::Uuid;
 
 const CODEX_PROVIDER: &str = "codex-app-server";
 const CODEX_PROTOCOL_VERSION: &str = "v2";
+const EDIT_SOURCE_ROLE: &str = "editSource";
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -175,6 +176,41 @@ impl AiGeneration {
     fn locked_palette(&self) -> Option<crate::styles::Palette> {
         self.palette_lock_algorithm_version.as_ref()?;
         self.requested_palette()
+    }
+
+    fn edit_source(&self) -> Option<RevisionReference> {
+        let [reference] = self.references.as_slice() else {
+            return None;
+        };
+        if reference.role != EDIT_SOURCE_ROLE {
+            return None;
+        }
+        let asset_id = reference.asset_id.filter(|id| !id.is_nil())?;
+        let revision_id = reference.revision_id.filter(|id| !id.is_nil())?;
+        if reference.source_id.is_nil()
+            || reference.source_version != revision_id.to_string()
+            || !valid_png_hash(&reference.sha256)
+        {
+            return None;
+        }
+        Some(RevisionReference {
+            asset_id,
+            revision_id,
+            source_id: reference.source_id,
+            sha256: reference.sha256.clone(),
+        })
+    }
+
+    fn edit_evidence_valid(&self, record: &GenerationRecord) -> bool {
+        !self
+            .references
+            .iter()
+            .any(|reference| reference.role == EDIT_SOURCE_ROLE)
+            || self.edit_source().is_some_and(|source| {
+                record.source_id != source.source_id
+                    && record.lineage == [source.revision_id]
+                    && record.linked_sources == [source.source_id]
+            })
     }
 
     fn reference_evidence_valid(&self) -> bool {
@@ -389,6 +425,7 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
                 && ai.terminal_outcome().is_ok()
                 && ai.actual_settings_evidence_valid()
                 && ai.reference_evidence_valid()
+                && ai.edit_evidence_valid(&record)
                 && ai.palette_lock_evidence_valid(&record)
         }
         (RecordKind::Local, None, Some(local)) => local.local_seed.as_ref().is_none_or(|seed| {
@@ -697,7 +734,8 @@ fn validate_record_lineage(
     validate_color_variant_lineage(folder, record, cancellation, media)?;
     validate_cleanup_lineage(folder, record, cancellation, media)?;
     validate_approval_lineage(folder, record)?;
-    if let Some(parent) = &record.correction_parent {
+    let parent = record.correction_parent.as_ref();
+    let approval_input = if let Some(parent) = parent {
         if record.asset_id != Some(parent.asset_id)
             || record.revision_id == Some(parent.revision_id)
         {
@@ -706,13 +744,21 @@ fn validate_record_lineage(
         let [input_id] = record.lineage.as_slice() else {
             return Err(ProjectError::RecordInvalid);
         };
-        let input = record_by_id(folder, *input_id)?;
-        let local_parent = local_input(folder, &input, cancellation)?.correction_parent();
-        let referenced = input
-            .generation
-            .as_ref()
-            .is_some_and(|ai| ai.references.contains(&Reference::from(parent)));
-        if !correction_parent_matches(parent, local_parent.as_ref(), referenced) {
+        Some(*input_id)
+    } else {
+        approved_candidate_result_id(record)
+    };
+    if let Some(input_id) = approval_input {
+        let input = ApprovalCandidate {
+            record: record_by_id(folder, input_id)?,
+        };
+        if !input
+            .local_input(folder, cancellation)?
+            .matches_approval_parent(
+                parent,
+                parent.is_some_and(|parent| input.references_revision(parent)),
+            )
+        {
             return Err(ProjectError::RecordInvalid);
         }
     }
@@ -2406,10 +2452,10 @@ fn reference_record(
     Ok((record, identity))
 }
 
-impl From<&RevisionReference> for Reference {
-    fn from(reference: &RevisionReference) -> Self {
+impl Reference {
+    fn sent(reference: &RevisionReference, edit: bool) -> Self {
         Self {
-            role: "reference".into(),
+            role: if edit { EDIT_SOURCE_ROLE } else { "reference" }.into(),
             asset_id: Some(reference.asset_id),
             revision_id: Some(reference.revision_id),
             source_id: reference.source_id,
@@ -2511,7 +2557,7 @@ pub(crate) fn publish_candidate(
             let references: Vec<Reference> = request
                 .reference
                 .iter()
-                .map(|reference| Reference::from(&reference.identity))
+                .map(|reference| Reference::sent(&reference.identity, request.edit))
                 .collect();
             let used_references =
                 verified_used_references(&references, observed_input_images.as_deref());
@@ -2941,7 +2987,7 @@ pub(crate) fn recover_candidate(
     job_id: Uuid,
     slot_id: Uuid,
     attempt: &GenerationAttempt,
-    reference: Option<&RevisionReference>,
+    reference: Option<(&RevisionReference, bool)>,
     direction: Option<&ArtDirection>,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<RecoveredCandidate>, ProjectError> {
@@ -2966,13 +3012,14 @@ pub(crate) fn recover_candidate(
     let path = project_file(folder, &record_path)?;
     let record = read_record_cancellable(folder, &path, cancellation)?;
     let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
-    if let Some(reference) = reference {
-        let mut expected = Reference::from(reference);
+    if let Some((reference, edit)) = reference {
+        let mut expected = Reference::sent(reference, edit);
         // Earlier records used the character role for the same Revision identity.
-        if ai
-            .references
-            .first()
-            .is_some_and(|reference| reference.role == "character")
+        if !edit
+            && ai
+                .references
+                .first()
+                .is_some_and(|reference| reference.role == "character")
         {
             expected.role = "character".into();
         }
@@ -3128,6 +3175,12 @@ fn local_operation(record: &GenerationRecord) -> LocalOperation {
         Some(local) if IntegerScaleRecipe::is_operation(local) => LocalOperation::Scale,
         Some(local) if PixelGridRecipe::is_operation(local) => LocalOperation::Grid,
         Some(local) if BackgroundRecipe::is_operation(local) => LocalOperation::Background,
+        Some(local)
+            if PaletteLockRecipe::is_operation(local)
+                || PaletteRemapRecipe::is_operation(local) =>
+        {
+            LocalOperation::Palette
+        }
         _ => LocalOperation::Other,
     }
 }
@@ -3138,7 +3191,7 @@ fn local_input(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<LocalInput, ProjectError> {
     if matches!(local_operation(record), LocalOperation::Other) {
-        return Ok(LocalInput(Vec::new()));
+        return Ok(LocalInput(vec![local_input_step(record)]));
     }
     // The shared lineage reader rejects cycles, duplicate IDs and mismatched
     // Sources. A scale edge is valid only when it consumes an unapproved grid.
@@ -3151,15 +3204,18 @@ fn local_input(
             return Err(ProjectError::RecordInvalid);
         }
     }
-    Ok(LocalInput(
-        lineage
-            .iter()
-            .map(|record| LocalInputStep {
-                operation: local_operation(record),
-                revision: approved_revision(record),
-            })
-            .collect(),
-    ))
+    Ok(LocalInput(lineage.iter().map(local_input_step).collect()))
+}
+
+fn local_input_step(record: &GenerationRecord) -> LocalInputStep {
+    LocalInputStep {
+        operation: local_operation(record),
+        revision: approved_revision(record),
+        edit_source: record
+            .generation
+            .as_ref()
+            .and_then(AiGeneration::edit_source),
+    }
 }
 
 /// A verified portable Candidate record. Approval policy is owned by assets;
@@ -3180,7 +3236,7 @@ impl ApprovalCandidate {
         self.record
             .generation
             .as_ref()
-            .is_some_and(|ai| ai.references.contains(&Reference::from(parent)))
+            .is_some_and(|ai| ai.references.contains(&Reference::sent(parent, false)))
     }
     pub(crate) fn identity(&self) -> Candidate {
         result_metadata(&self.record)

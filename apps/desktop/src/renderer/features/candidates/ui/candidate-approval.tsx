@@ -17,7 +17,12 @@ import {
 } from "@gameartcraft/ui/components/dialog";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { PreparedSelection } from "./candidate-comparison";
@@ -122,24 +127,29 @@ function approvalRequest(
 }
 
 function approvalCopy(
-  correctionParent?: CorrectionParent,
-  variantReferenceRevisionId?: string
+  correctionParent: CorrectionParent | undefined,
+  variantReferenceRevisionId: string | undefined,
+  allowSeparate: boolean
 ) {
   if (correctionParent) {
     return {
       action: "Approve new Revision",
-      description:
-        "Save this correction as the active Revision of the same Asset, or keep it as a separate Asset such as a color variant. The previous Revision and Source remain unchanged.",
+      separateAllowed: allowSeparate,
+      description: allowSeparate
+        ? "Save this correction as the active Revision of the same Asset, or keep it as a separate Asset such as a color variant. The previous Revision and Source remain unchanged."
+        : "Make this AI Edit the active Revision of the same Asset. Existing exports stay bound to their original Revision.",
     };
   }
   return variantReferenceRevisionId === undefined
     ? {
         action: "Approve new Asset",
+        separateAllowed: false,
         description:
           "Save this Candidate as a new Asset and its first Revision. The original Source and other Candidates remain unchanged.",
       }
     : {
         action: "Approve separate Asset",
+        separateAllowed: false,
         description:
           "Save this independent Variant as its own Asset and first Revision, not a new Revision of the reference Asset. The reference remains unchanged.",
       };
@@ -202,6 +212,7 @@ export function CandidateApproval({
   incompleteTurn = false,
   approvedRevision,
   correctionParent,
+  allowSeparate = true,
   variantReferenceRevisionId,
   triggerLabel = "Review approval",
 }: {
@@ -214,6 +225,7 @@ export function CandidateApproval({
   png?: string;
   incompleteTurn?: boolean;
   correctionParent?: CorrectionParent;
+  allowSeparate?: boolean;
   variantReferenceRevisionId?: string;
   triggerLabel?: string;
   approvedRevision?: Project["generationRecords"][number]["approvedRevision"];
@@ -251,9 +263,10 @@ export function CandidateApproval({
     : approvedRevision;
   const target = preview?.settings.targetSize ?? candidate;
   const image = preview?.targetPng ?? png;
-  const { action, description } = approvalCopy(
+  const { action, description, separateAllowed } = approvalCopy(
     correctionParent,
-    variantReferenceRevisionId
+    variantReferenceRevisionId,
+    allowSeparate
   );
   return (
     <Dialog
@@ -317,8 +330,9 @@ export function CandidateApproval({
               action={action}
               input={input}
               separate={
-                correctionParent &&
-                approvalRequest(projectId, candidate, selection)
+                separateAllowed
+                  ? approvalRequest(projectId, candidate, selection)
+                  : undefined
               }
               failed={approve.isError ? approve.variables : undefined}
               disabled={approve.isPending || image === undefined}
@@ -330,5 +344,78 @@ export function CandidateApproval({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function RecordedCandidateApproval({
+  jobs,
+  records,
+  ...props
+}: Parameters<typeof CandidateApproval>[0] & {
+  jobs: Pick<CoreQueryUtils["jobs"], "referencePreview">;
+  records: Pick<CoreQueryUtils["library"], "record">;
+}) {
+  const { projectId, candidate } = props;
+  const record = useQuery(
+    records.record.queryOptions({
+      input: { projectId, resultId: candidate.resultId },
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const editSource = record.data?.editSource;
+  const project = useQuery(
+    props.projects.current.queryOptions({ networkMode: "always", retry: false })
+  );
+  const generationRecords = project.data?.generationRecords ?? [];
+  // A later Revision replaced the source of this still unapproved AI Edit.
+  const superseded =
+    editSource !== undefined &&
+    generationRecords.some(
+      (entry) =>
+        entry.approvedRevision?.revisionId === editSource.revisionId &&
+        entry.activeRevision === false
+    ) &&
+    !generationRecords.some(
+      (entry) => entry.approvedCandidateResultId === candidate.resultId
+    );
+  const previous = useQuery(
+    jobs.referencePreview.queryOptions({
+      input: editSource
+        ? { projectId, revisionId: editSource.revisionId }
+        : skipToken,
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  if (record.isError) {
+    return (
+      <p role="alert">Could not verify the Candidate record for approval.</p>
+    );
+  }
+  if (previous.isError) {
+    return <p role="alert">The Source Revision is unavailable for approval.</p>;
+  }
+  if (superseded) {
+    return (
+      <p role="alert">
+        The Source Revision has been superseded, so this Candidate cannot be
+        approved. Run a new AI Edit from the active Revision.
+      </p>
+    );
+  }
+  if (!record.isSuccess || (editSource !== undefined && !previous.isSuccess)) {
+    return <output>Checking approval inputs…</output>;
+  }
+  return (
+    <CandidateApproval
+      {...props}
+      correctionParent={
+        editSource && previous.isSuccess
+          ? { identity: editSource, png: previous.data }
+          : undefined
+      }
+      allowSeparate={editSource === undefined}
+    />
   );
 }

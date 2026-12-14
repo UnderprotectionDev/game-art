@@ -6,9 +6,13 @@ import type {
   StartJob,
   StyleProfile,
 } from "@gameartcraft/contracts";
-import { startJobInputSchema } from "@gameartcraft/contracts";
+import {
+  startJobDraftSchema,
+  startJobInputSchema,
+} from "@gameartcraft/contracts";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import {
@@ -24,21 +28,16 @@ import {
 export type Mode = "text" | "reference" | "edit";
 
 export interface DraftProps {
-  jobs: CoreQueryUtils["jobs"];
+  jobs: Pick<CoreQueryUtils["jobs"], "start" | "list" | "referencePreview">;
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   generationRecords: Project["generationRecords"];
+  editLaunch?: { revisionId: string };
 }
-
-const inputSchema = startJobInputSchema.omit({
-  requestId: true,
-  projectId: true,
-});
 
 export const promptLimit = 8192;
 export type Draft = Omit<StartJob, "requestId" | "projectId"> & {
   mode: Mode;
-  editRevisionId?: string;
   customTarget: boolean;
   customProfileTarget: boolean;
   // The independent settings survive switching a profile on and off.
@@ -63,7 +62,7 @@ const defaultValues: Draft = {
 function jobInput(draft: Draft) {
   const {
     mode,
-    editRevisionId: _editRevisionId,
+    editRevisionId,
     customTarget: _customTarget,
     customProfileTarget: _customProfileTarget,
     profileSettings,
@@ -76,6 +75,7 @@ function jobInput(draft: Draft) {
   } = draft;
   return {
     ...fields,
+    ...(mode === "edit" ? { candidateCount: 1, editRevisionId } : {}),
     settings: styleProfileId === undefined ? settings : profileSettings,
     ...(styleProfileId === undefined ? {} : { styleProfileId }),
     ...(paletteId === undefined ? {} : { paletteId }),
@@ -86,12 +86,6 @@ function jobInput(draft: Draft) {
   };
 }
 
-function validateDraft({ value }: { value: Draft }) {
-  return inputSchema.safeParse(jobInput(value)).success
-    ? undefined
-    : "Enter valid generation settings.";
-}
-
 function resolveSelection(
   input: Omit<StartJob, "requestId" | "projectId">,
   savedProfile: StyleProfile | null,
@@ -100,14 +94,14 @@ function resolveSelection(
 ) {
   const profile =
     input.styleProfileId === savedProfile?.id ? savedProfile : null;
+  const explicitRevisionId = input.editRevisionId ?? input.referenceRevisionId;
   const referenceConflict =
-    Boolean(profile?.reference) && input.referenceRevisionId !== undefined;
+    Boolean(profile?.reference) && explicitRevisionId !== undefined;
   const paletteConflict =
     Boolean(profile?.paletteId) && input.paletteId !== undefined;
   const paletteId = profile?.paletteId ?? input.paletteId;
   const palette = palettes.find((item) => item.id === paletteId);
-  const revisionId =
-    profile?.reference?.revisionId ?? input.referenceRevisionId;
+  const revisionId = profile?.reference?.revisionId ?? explicitRevisionId;
   const referenceMatches =
     !profile?.reference ||
     isProfileReferenceApproved(profile.reference, records);
@@ -201,6 +195,7 @@ export function useGenerationForm({
   styles,
   projectId,
   generationRecords,
+  editLaunch,
 }: DraftProps) {
   const queries = useQueryClient();
   const { savedProfile, readFailed, palettes } = useSavedArtDirection(
@@ -217,11 +212,15 @@ export function useGenerationForm({
       },
     })
   );
+  const validateDraft = ({ value }: { value: Draft }) =>
+    startJobDraftSchema.safeParse(jobInput(value)).success
+      ? undefined
+      : "Enter valid generation settings.";
   const form = useForm({
     defaultValues,
     validators: { onMount: validateDraft, onChange: validateDraft },
     onSubmit: async ({ value }) => {
-      const input = inputSchema.parse(jobInput(value));
+      const input = jobInput(value);
       const selection = resolveSelection(
         input,
         savedProfile,
@@ -230,8 +229,13 @@ export function useGenerationForm({
       );
       if (
         !selection.valid ||
-        value.mode === "edit" ||
-        (value.mode === "reference" && selection.revisionId === undefined)
+        (value.mode !== "text" && selection.revisionId === undefined) ||
+        (value.mode === "edit" &&
+          !generationRecords.some(
+            (entry) =>
+              entry.activeRevision === true &&
+              entry.approvedRevision?.revisionId === value.editRevisionId
+          ))
       ) {
         return;
       }
@@ -261,10 +265,18 @@ export function useGenerationForm({
           ? previous.requestId
           : crypto.randomUUID();
       await start
-        .mutateAsync({ ...input, projectId, requestId })
+        .mutateAsync(
+          startJobInputSchema.parse({ ...input, projectId, requestId })
+        )
         .catch(() => null);
     },
   });
+  useEffect(() => {
+    if (editLaunch) {
+      form.setFieldValue("editRevisionId", editLaunch.revisionId);
+      form.setFieldValue("mode", "edit");
+    }
+  }, [editLaunch, form]);
   const draft = useSelector(form.store, (state) => state.values);
   const selection = resolveSelection(
     jobInput(draft),
@@ -277,6 +289,20 @@ export function useGenerationForm({
 
 export type Form = ReturnType<typeof useGenerationForm>["form"];
 export type ComposerSelection = ReturnType<typeof resolveSelection>;
+
+function referenceDetails(
+  revision: Project["generationRecords"][number] | undefined,
+  names: StyleProfile["referenceNames"] | undefined
+) {
+  const size = revision?.revisionResult;
+  return {
+    size,
+    name: revision
+      ? referenceDisplayName(revision, names)
+      : "Approved Revision",
+    detail: size && dimensions(size),
+  };
+}
 
 export function useComposerReference(
   { jobs, projectId, generationRecords }: DraftProps,
@@ -304,19 +330,20 @@ export function useComposerReference(
   const referenceReady = preview.isSuccess && preview.fetchStatus === "idle";
   const ready =
     selection.valid &&
-    (revisionId === undefined ? draft.mode === "text" : referenceReady);
+    (revisionId === undefined
+      ? draft.mode === "text"
+      : referenceReady && (!edit || revision?.activeRevision === true));
   if (revisionId === undefined) {
     return { ready };
   }
   const reference: ComposerReference = {
     revisionId,
-    size: revision?.revisionResult,
-    name: revision
-      ? referenceDisplayName(revision, savedProfile?.referenceNames)
-      : "Approved Revision",
-    detail: revision?.revisionResult && dimensions(revision.revisionResult),
+    ...referenceDetails(revision, savedProfile?.referenceNames),
     data: referenceReady ? preview.data : undefined,
-    unavailable: preview.isError || (!edit && !selection.referenceMatches),
+    inactive: edit && revision?.activeRevision === false,
+    unavailable:
+      preview.isError ||
+      (edit ? revision === undefined : !selection.referenceMatches),
   };
   return { reference, ready };
 }
@@ -335,9 +362,17 @@ export function matchesSubmittedDraft(draft: Draft, job: GenerationJob) {
 }
 
 export function acceptedJob(
+  draft: Draft,
   listing: readonly GenerationJob[],
   response?: GenerationJob,
   requestId?: string
 ) {
-  return listing.find((job) => job.request.requestId === requestId) ?? response;
+  const job =
+    listing.find((entry) => entry.request.requestId === requestId) ?? response;
+  const matches =
+    job !== undefined &&
+    (draft.mode === "edit"
+      ? matchesSubmittedDraft(draft, job)
+      : job.request.editRevisionId === undefined);
+  return matches ? job : undefined;
 }

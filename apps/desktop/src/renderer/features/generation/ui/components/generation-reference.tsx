@@ -1,9 +1,14 @@
 import type { Project, StyleProfile } from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@gameartcraft/ui/components/native-select";
 
+import {
+  activeRevisionOf,
+  isRevisionEntry,
+} from "../../../candidates/ui/import-session";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 
 export interface ComposerReference {
@@ -12,7 +17,66 @@ export interface ComposerReference {
   size?: { width: number; height: number };
   detail?: string;
   data?: string;
+  inactive: boolean;
   unavailable: boolean;
+}
+
+function ReferenceStatus({
+  reference,
+  records,
+  pinned,
+  disabled,
+  onSelect,
+}: {
+  reference: ComposerReference;
+  records: Project["generationRecords"];
+  pinned: boolean;
+  disabled: boolean;
+  onSelect: (id: string) => void;
+}) {
+  if (reference.inactive) {
+    const previous = records.find(
+      (entry) => entry.approvedRevision?.revisionId === reference.revisionId
+    );
+    const active =
+      previous && isRevisionEntry(previous)
+        ? activeRevisionOf(records, previous)
+        : undefined;
+    return (
+      <>
+        <output>
+          The Source Revision is no longer active.
+          {active === undefined && " Open an active Revision from the Library."}
+        </output>
+        {active && (
+          <Button
+            type="button"
+            size="compact"
+            variant="secondary"
+            className="justify-self-start"
+            disabled={disabled}
+            onClick={() => {
+              onSelect(active.approvedRevision.revisionId);
+            }}
+          >
+            Use active Revision
+          </Button>
+        )}
+      </>
+    );
+  }
+  if (reference.unavailable) {
+    return (
+      <p role="alert">
+        {pinned
+          ? "The approved Revision is unavailable. Open an available Revision from the Library."
+          : "The approved Revision is unavailable. Select another Revision."}
+      </p>
+    );
+  }
+  return reference.data === undefined ? (
+    <output>Loading Reference…</output>
+  ) : null;
 }
 
 export function ReferenceField({
@@ -25,6 +89,7 @@ export function ReferenceField({
   onBlur,
   reference,
   edit,
+  pinned,
 }: {
   records: Project["generationRecords"];
   names?: StyleProfile["referenceNames"];
@@ -35,6 +100,7 @@ export function ReferenceField({
   onBlur: () => void;
   reference?: ComposerReference;
   edit: boolean;
+  pinned: boolean;
 }) {
   let sourceLabel = "Approved Revision";
   if (edit) {
@@ -70,46 +136,55 @@ export function ReferenceField({
                 {sourceLabel}
                 {reference.detail === undefined ? "" : ` · ${reference.detail}`}
               </span>
+              {edit && (
+                <span className="break-all">{reference.revisionId}</span>
+              )}
             </div>
           </>
         )}
-        <NativeSelect
-          aria-label={
-            edit
-              ? "Choose Source Revision"
-              : "Approved Revision Reference (optional)"
-          }
-          value={value ?? ""}
-          onChange={(event) => {
-            onSelect(event.target.value || undefined);
-          }}
-          onBlur={onBlur}
-          disabled={disabled}
-        >
-          <NativeSelectOption value="">
-            {profileReference
-              ? "Use profile reference"
-              : "Choose an approved Revision"}
-          </NativeSelectOption>
-          {records.flatMap((record) => {
-            const id = record.approvedRevision?.revisionId;
-            return id === undefined
-              ? []
-              : [
-                  <NativeSelectOption key={id} value={id}>
-                    {referenceDisplayName(record, names)}
-                  </NativeSelectOption>,
-                ];
-          })}
-        </NativeSelect>
+        {!pinned && (
+          <NativeSelect
+            aria-label={
+              edit
+                ? "Choose Source Revision"
+                : "Approved Revision Reference (optional)"
+            }
+            value={value ?? ""}
+            onChange={(event) => {
+              onSelect(event.target.value || undefined);
+            }}
+            onBlur={onBlur}
+            disabled={disabled}
+          >
+            <NativeSelectOption value="">
+              {profileReference
+                ? "Use profile reference"
+                : "Choose an approved Revision"}
+            </NativeSelectOption>
+            {records.flatMap((record) => {
+              const id = record.approvedRevision?.revisionId;
+              const status =
+                record.activeRevision === true ? "Active" : "Previous";
+              return id === undefined
+                ? []
+                : [
+                    <NativeSelectOption key={id} value={id}>
+                      {referenceDisplayName(record, names)}
+                      {edit ? ` · ${status}` : ""}
+                    </NativeSelectOption>,
+                  ];
+            })}
+          </NativeSelect>
+        )}
       </div>
-      {reference?.unavailable === true && (
-        <p role="alert">
-          The approved Revision is unavailable. Select another Revision.
-        </p>
-      )}
-      {reference && reference.data === undefined && !reference.unavailable && (
-        <output>Loading Reference…</output>
+      {reference && (
+        <ReferenceStatus
+          reference={reference}
+          records={records}
+          pinned={pinned}
+          disabled={disabled}
+          onSelect={onSelect}
+        />
       )}
     </section>
   );

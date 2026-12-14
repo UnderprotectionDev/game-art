@@ -11,10 +11,17 @@
 - [04.03 Close and Reopen a Project](../../04-projects/tickets/03-close-and-reopen-a-project.md) — tekrar açılabilen proje kayıtları.
 - [14.02 Adjust the Alpha Threshold from the Preserved Source](../../14-background-transparency/tickets/02-adjust-the-alpha-threshold-from-the-preserved-source.md) — yerel chroma-key ile temizlenmiş görsel ve çevrimdışı eşik ayarı.
 
-**Status:** ready-for-agent
+**Status:** partially verified — yerel kabul ölçütleri doğrulandı, 14.02 bağımlılığı açık (14 Aralık 2026)
 
-- [ ] İçe aktarılan PNG yerel araçlarla düzeltilip onaylanır ve dışa aktarılır; yeniden açılışta erişilebilir kalır.
-- [ ] Bağlantı kesikken proje açılır, galeri kullanılır, harici PNG içe alınır; grid, chroma-key, eşik, renk, silgi/geri alma, tam sayı ölçek, onay ve dışa aktarım tamamlanır. Yeniden açıldığında kaynak ve sonuç erişilir, AI iş günlüğünde yeni gönderim yoktur.
-- [ ] Önceden kaydedilmiş kaynak, seçim, açık renk eşlemesi ve algoritma sürümüyle önceki renk tarifini seed’siz ve bağlantısız uygula; ayrı malzeme varyasyonu seçilmişse kayıtlı seed de kullanılır. Aynı RGBA, kaynak hash’i, seçim dışı ve alfa korunur, AI işi oluşmaz.
+- [x] İçe aktarılan PNG yerel araçlarla düzeltilip onaylanır ve dışa aktarılır; yeniden açılışta erişilebilir kalır.
+- [x] Bağlantı kesikken proje açılır, galeri kullanılır, harici PNG içe alınır; grid, chroma-key, eşik, renk, silgi/geri alma, tam sayı ölçek, onay ve dışa aktarım tamamlanır. Yeniden açıldığında kaynak ve sonuç erişilir, AI iş günlüğünde yeni gönderim yoktur.
+- [x] Önceden kaydedilmiş kaynak, seçim, açık renk eşlemesi ve algoritma sürümüyle önceki renk tarifini seed’siz ve bağlantısız uygula; ayrı malzeme varyasyonu seçilmişse kayıtlı seed de kullanılır. Aynı RGBA, kaynak hash’i, seçim dışı ve alfa korunur, AI işi oluşmaz.
+
+## Yerel kabul
+
+- Gizli macOS arm64 Electron test paketinde Chromium çevrimdışıyken mevcut proje ve Library açıldı. Tek PNG içe alındı ve harici dosya silindi. Aynı Candidate zincirinde chroma-key, alfa eşiği, 32×32 grid düzeltmesi, 2× tam sayı ölçek, açık renk eşlemesi ve silgi/geri alma uygulandı. Onaylı Revision’dan yazılan 64×64 PNG, beklenen RGBA değerleriyle karşılaştırıldı. Proje yeniden açılınca teslim tekrar okunabildi, Generation Record üzerinden özgün Source görüntülendi ve Source SHA-256 doğrulandı. İş günlüğünde önce, sonra ve yeniden açılışta 0 iş vardı. Yalıtılmış sahte Codex yürütülebiliri çağrılmadı. [Paketli Electron testi](../../../../../apps/desktop/tests/offline-local-work.e2e.test.ts)
+- Rust entegrasyon testi, proje kapatılıp açıldıktan ve harici dosya silindikten sonra iki kayıtlı Generation Record’dan renk eşleme girişlerini yeniden kurdu. Seed’siz eşleme ve en büyük uint64 Local Seed ile malzeme varyasyonu önceki çıktılarını PNG baytları ve RGBA düzeyinde birebir yeniden üretti. Özgün Source baytları ve SHA-256, seçim kimliği ve hash’i, seçim dışı RGBA, alfa ve algoritma sürümü korundu. İş günlüğü boş kaldı. [Rust renk varyantı testi](../../../../../crates/core/tests/color_variant.rs)
+
+14.02’nin yerel kabulü doğrulanmış durumda. 14.01 ve 14.03’teki deneysel koşullar açık olduğu için 21.01’in bağımlılığı sürüyor. Bu koşuda fiziksel ağ kesintisi, gerçek hesap, Godot 4 kabulü ve imzalı/notarize dağıtım sınanmadı.
 
 [Phase Specification](../spec.md)

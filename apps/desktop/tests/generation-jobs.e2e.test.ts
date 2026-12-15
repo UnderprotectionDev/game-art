@@ -1465,10 +1465,11 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     const libraryTab = page.getByRole("tab", { name: "Library", exact: true });
     const jobsTab = page.getByRole("tab", { name: "Jobs", exact: true });
     const journal = page.getByRole("navigation", { name: "Generation jobs" });
-    const offlineReason = page.getByText(
-      "Offline. Generation and AI Edit require a connection.",
-      { exact: true }
-    );
+    const offlineReason = page
+      .getByText("Offline. Generation and AI Edit require a connection.", {
+        exact: true,
+      })
+      .filter({ visible: true });
     const generate = page.getByRole("button", {
       name: /^Generate [1-4] candidates?$/u,
     });
@@ -1522,7 +1523,11 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     await libraryTab.click();
     await expect(aiEdit).toBeDisabled();
     await expect(
-      page.getByText("Offline. AI Edit requires a connection.", { exact: true })
+      page
+        .getByText("Offline. Generation and AI Edit require a connection.", {
+          exact: true,
+        })
+        .filter({ visible: true })
     ).toBeVisible();
     await aiEdit.press("Enter");
     await expect(
@@ -1565,10 +1570,11 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     await expect(available).toBeVisible();
     await page.context().setOffline(true);
     await expect(available).toBeHidden();
-    const jobsOffline = page.getByText(
-      "Offline. AI requests require a connection.",
-      { exact: true }
-    );
+    const jobsOffline = page
+      .getByText("Offline. Generation and AI Edit require a connection.", {
+        exact: true,
+      })
+      .filter({ visible: true });
     await expect(jobsOffline).toBeVisible();
     await openJob(page, editPrompt);
     await expect(jobsOffline).toBeVisible();

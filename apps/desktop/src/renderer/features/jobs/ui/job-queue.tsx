@@ -170,9 +170,7 @@ export function JobQueue({
       <div className="jobs-surface flex-col" hidden={view !== "jobs"}>
         {!canGenerate && (
           <output className="text-caption border-pixel-edge text-workbench-muted-text border-b px-4 py-2">
-            {availability === "offline"
-              ? "Offline. AI requests require a connection."
-              : sessionMessages[availability]}
+            {sessionMessages[availability]}
           </output>
         )}
         <JobsWorkspace

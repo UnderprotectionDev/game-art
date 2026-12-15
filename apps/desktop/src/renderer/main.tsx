@@ -43,7 +43,11 @@ import { PaletteRemap } from "./features/editor/ui/palette-remap";
 import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { RevisionExport } from "./features/exports/ui/revision-export";
-import { allowsGeneration } from "./features/generation/ui/generation-availability";
+import { sessionMessages } from "./features/generation/ui/components/generation-capabilities";
+import {
+  allowsGeneration,
+  generationAvailability,
+} from "./features/generation/ui/generation-availability";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import type { LibraryStore } from "./features/library/ui/library-state";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
@@ -475,12 +479,10 @@ function ProjectWorkspace({
   const { checked } = connection;
   const usageStatus = usage.isError ? undefined : usage.data;
   const codexStatus = connectionStatus(connection, usageStatus);
-  let aiEditUnavailableReason: string | undefined;
-  if (!connection.online) {
-    aiEditUnavailableReason = "Offline. AI Edit requires a connection.";
-  } else if (!allowsGeneration(checked)) {
-    aiEditUnavailableReason = `${codexStatus.label}. AI Edit is unavailable.`;
-  }
+  const aiAvailability = generationAvailability(checked, connection.online);
+  const aiEditUnavailableReason = allowsGeneration(checked, connection.online)
+    ? undefined
+    : sessionMessages[aiAvailability];
   return (
     <ProjectCreation
       projects={orpc.projects}

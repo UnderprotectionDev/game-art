@@ -186,8 +186,10 @@ describe("Job Queue", () => {
     ).toBeNull();
     await openJob();
     expect(
-      screen.getByText("Offline. AI requests require a connection.")
-    ).toBeTruthy();
+      screen.getAllByText(
+        "Offline. Generation and AI Edit require a connection."
+      ).length
+    ).toBeGreaterThan(0);
   });
 
   it("lists native limits and local preparation separately without selectable native parameters", async () => {

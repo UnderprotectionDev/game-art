@@ -841,6 +841,8 @@ fn prepared_background_approval_and_grid_reopen_keep_original_source() {
     let accepted = assets::approve(
         &projects,
         ApprovalInput {
+            name: Some("Test Asset".into()),
+            operation_id: None,
             project_id: project.id,
             result_id: background.candidate.result_id,
             expected_sha256: background.candidate.sha256.clone(),
@@ -955,6 +957,8 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
             expected_sha256: high.candidate.sha256.clone(),
             prepared: None,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
         },
     )
     .unwrap();
@@ -1040,6 +1044,8 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
     let second = assets::approve(
         &projects,
         ApprovalInput {
+            name: Some("Test Asset".into()),
+            operation_id: None,
             project_id: project.id,
             result_id: low.candidate.result_id,
             expected_sha256: low.candidate.sha256.clone(),
@@ -1113,6 +1119,8 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
     let third = assets::approve(
         &projects,
         ApprovalInput {
+            name: Some("Test Asset".into()),
+            operation_id: None,
             project_id: project.id,
             result_id: scaled.candidate.result_id,
             expected_sha256: scaled.candidate.sha256,
@@ -1242,6 +1250,8 @@ fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval(
     let prior = assets::approve(
         &projects,
         ApprovalInput {
+            name: Some("Test Asset".into()),
+            operation_id: None,
             project_id: project.id,
             result_id: high.candidate.result_id,
             expected_sha256: high.candidate.sha256,
@@ -1297,6 +1307,8 @@ fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval(
                 expected_sha256: low.candidate.sha256.clone(),
                 prepared: None,
                 correction_parent: Some(parent.clone()),
+                name: Some("Test Asset".into()),
+                operation_id: None,
             }
         ),
         Err(assets::ApprovalError::PreparationRequired)
@@ -1328,6 +1340,8 @@ fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval(
     let approved = assets::approve(
         &projects,
         ApprovalInput {
+            name: Some("Test Asset".into()),
+            operation_id: None,
             project_id: project.id,
             result_id: low.candidate.result_id,
             expected_sha256: low.candidate.sha256,
@@ -1411,6 +1425,8 @@ fn larger_import_threshold_requires_target_preparation_before_approval() {
                 result_id: saved.candidate.result_id,
                 expected_sha256: saved.candidate.sha256.clone(),
                 correction_parent: None,
+                name: Some("Test Asset".into()),
+                operation_id: None,
                 prepared: None,
             }
         ),
@@ -1450,6 +1466,8 @@ fn larger_import_threshold_requires_target_preparation_before_approval() {
             result_id: saved.candidate.result_id,
             expected_sha256: saved.candidate.sha256.clone(),
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
             prepared: Some(PreparedApproval {
                 request: grid,
                 metadata: reviewed.metadata,
@@ -1517,6 +1535,8 @@ fn large_approved_revision_keeps_its_size_and_newest_results_list_first() {
             result_id: background.candidate.result_id,
             expected_sha256: background.candidate.sha256.clone(),
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
             prepared: None,
         },
     )
@@ -1629,6 +1649,8 @@ fn reopen_approved_revision_with_background_and_repeated_threshold_corrections()
             expected_sha256: source.sha256.clone(),
             prepared: None,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
         },
     )
     .unwrap();
@@ -1657,6 +1679,8 @@ fn reopen_approved_revision_with_background_and_repeated_threshold_corrections()
         let next = assets::approve(
             &projects,
             ApprovalInput {
+                name: Some("Test Asset".into()),
+                operation_id: None,
                 project_id: project.id,
                 result_id: threshold.candidate.result_id,
                 expected_sha256: threshold.candidate.sha256.clone(),

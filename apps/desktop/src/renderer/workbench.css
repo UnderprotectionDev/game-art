@@ -1189,14 +1189,28 @@ body,
     gap: 6px;
   }
   .workbench-activity {
-    width: 130px;
+    width: 190px;
   }
   .workbench-activity-bars,
   .workbench-activity-count {
     display: none;
   }
   .workbench-search {
+    width: 34px;
+    transition: width 120ms ease-out;
+  }
+  .workbench-search input[data-slot="input"] {
+    width: 0;
+    opacity: 0;
+  }
+  .workbench-search:hover,
+  .workbench-search:focus-within {
     width: 150px;
+  }
+  .workbench-search:hover input[data-slot="input"],
+  .workbench-search:focus-within input[data-slot="input"] {
+    width: auto;
+    opacity: 1;
   }
   .workbench-titlebar[data-open-project="true"] .project-switcher {
     flex-basis: 180px;

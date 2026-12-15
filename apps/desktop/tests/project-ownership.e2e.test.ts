@@ -12,6 +12,8 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { _electron as electron, expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
+import { captureApproval } from "./approval-evidence";
+
 async function launchOwner(label: string, fixtures: string) {
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
@@ -118,6 +120,9 @@ for (const release of ["application close", "worker crash"] as const) {
         hasText: "Another process owns this project folder",
       });
       await expect(blocked).toContainText("Close it safely");
+      if (release === "application close") {
+        await captureApproval(contender, "project-write-blocked");
+      }
       await expect(contender.getByText(folder, { exact: true })).toBeVisible();
       await expect(
         contender.getByRole("button", { name: "Choose another folder" })

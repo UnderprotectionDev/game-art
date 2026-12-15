@@ -29,7 +29,13 @@ export function PngImport({
   showFolder,
   exportInspection,
   library,
-}: PngImportProps & { library: LibraryStore }) {
+  revisionEditorRequest,
+  onCloseRequestedRevisionEditor,
+}: PngImportProps & {
+  library: LibraryStore;
+  revisionEditorRequest?: { editor: EditorSelection; browseVersion: number };
+  onCloseRequestedRevisionEditor?: () => void;
+}) {
   const queries = useQueryClient();
   const reveal = useMutation({
     networkMode: "always",
@@ -50,10 +56,10 @@ export function PngImport({
     sessionImports: ReadonlyMap<string, SessionImport>;
   }>({ sessionImports: new Map() });
   const draft = useSelector(view, (state) => state.draft);
-  // A search submitted after the editor opened shows the results instead.
-  const searches = useSelector(library, (state) => state.searchSubmissions);
+  // Navigation to a Library result dismisses the previous editor.
+  const browseVersion = useSelector(library, (state) => state.browseVersion);
   const editor = useSelector(view, (state) =>
-    state.editorOpenedAt === searches ? state.editor : undefined
+    state.editorOpenedAt === browseVersion ? state.editor : undefined
   );
   const settings = useSelector(view, (state) => state.settings);
   const sessionImports = useSelector(view, (state) => state.sessionImports);
@@ -61,7 +67,7 @@ export function PngImport({
     view.setState((state) => ({
       ...state,
       editor: next,
-      editorOpenedAt: library.state.searchSubmissions,
+      editorOpenedAt: library.state.browseVersion,
     }));
   };
   const importPng = useMutation(
@@ -130,7 +136,7 @@ export function PngImport({
         draft: undefined,
         settings: undefined,
         editor: { candidate, settings, name },
-        editorOpenedAt: library.state.searchSubmissions,
+        editorOpenedAt: library.state.browseVersion,
         sessionImports: new Map(state.sessionImports).set(candidate.resultId, {
           name,
           file: draft.file,
@@ -169,14 +175,19 @@ export function PngImport({
       />
     );
   }
-  if (editor?.revisionId !== undefined) {
+  const revisionEditor =
+    revisionEditorRequest?.browseVersion === browseVersion
+      ? revisionEditorRequest.editor
+      : editor;
+  if (revisionEditor?.revisionId !== undefined) {
     return (
       <RevisionEditor
-        editor={editor}
+        editor={revisionEditor}
         project={project}
         renderRevisionEditor={renderRevisionEditor}
         onBack={() => {
           setEditor(undefined);
+          onCloseRequestedRevisionEditor?.();
         }}
       />
     );

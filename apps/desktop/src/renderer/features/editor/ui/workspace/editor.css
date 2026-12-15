@@ -1102,6 +1102,14 @@
   width: 88px;
   height: 88px;
 }
+.editor-true-size-row[data-compare] figure:nth-child(2) .editor-true-well {
+  width: 56px;
+  height: 56px;
+}
+.editor-true-size-row[data-compare] figure:nth-child(3) .editor-true-well {
+  width: 120px;
+  height: 120px;
+}
 .editor-true-well img {
   image-rendering: pixelated;
 }

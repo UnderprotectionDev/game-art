@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { expect, test, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { captureApproval } from "./approval-evidence";
 import { createPalette } from "./art-direction-helpers";
 import { fakeCodexProvider } from "./fake-codex";
 import { openJob } from "./jobs-ui-helpers";
@@ -121,11 +122,19 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     )
   );
   env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  const app = await electron.launch({
-    env,
-    executablePath: electronPath,
-    args: [desktop, `--user-data-dir=${test.info().outputPath("user-data")}`],
-  });
+  const userData = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+          args: [userData],
+        }
+      : { env, executablePath: electronPath, args: [desktop, userData] }
+  );
   const plan = (n: number, png: string) => {
     writeFileSync(resolve(home, `plan-${n}`), "ok");
     writeFileSync(resolve(home, `png-${n}`), png);
@@ -272,6 +281,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
       .getByRole("button", { name: /^Approve C-/u })
       .click();
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Asset test");
     await approval.getByRole("button", { name: "Approve new Asset" }).click();
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible({
       timeout: 20_000,
@@ -380,6 +390,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     const potionApproval = page.getByRole("dialog", {
       name: "Approve new Asset",
     });
+    await potionApproval.getByLabel("Asset name").fill("Asset test");
     await potionApproval
       .getByRole("button", { name: "Approve new Asset" })
       .click();
@@ -440,6 +451,30 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     await mapTo(3, "14205E");
     await page.waitForTimeout(1500);
     await shot(page, "06.5-variant-mapping");
+    await page.context().setOffline(true);
+    await editor(page)
+      .getByRole("button", { name: "Save as variant Candidate" })
+      .click();
+    await editor(page)
+      .getByRole("button", { name: "After", exact: true })
+      .click();
+    await editor(page)
+      .getByRole("button", { name: /^Approve C-/u })
+      .click();
+    const variantApproval = page.getByRole("dialog", {
+      name: "Approve separate Asset",
+    });
+    await expect(
+      variantApproval.getByText("Separate Asset · Revision 1")
+    ).toBeVisible();
+    await captureApproval(page, "offline-variant");
+    await variantApproval.getByLabel("Asset name").fill("Asset test");
+    await variantApproval
+      .getByRole("button", { name: "Approve separate Asset" })
+      .click();
+    await expect(
+      variantApproval.getByText("Approved", { exact: true })
+    ).toBeVisible();
   } finally {
     await app.close();
   }

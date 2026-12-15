@@ -67,19 +67,16 @@ async function cancelReplacement(app: ElectronApplication, button: Locator) {
   await expect(button).toBeEnabled();
 }
 
-async function approve(page: Page, review: Locator) {
+async function approve(page: Page, review: Locator, name: string) {
   await activate(review);
   const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
+  await dialog.getByLabel("Asset name").fill(name);
   await activate(dialog.getByRole("button", { name: "Approve new Asset" }));
   await expect(dialog.getByText("Approved", { exact: true })).toBeVisible();
-  const asset = await dialog.getByText(/^Asset /u).textContent();
-  if (asset === null) {
-    throw new Error("Missing approved Asset identity");
-  }
   await activate(
     dialog.getByRole("button", { name: "Close", exact: true }).last()
   );
-  return asset.slice(0, "Asset ".length + 8);
+  return name;
 }
 
 async function readExport(article: Locator, size: number) {
@@ -206,7 +203,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         .selectOption(onlyPaletteId(folder));
       await activate(panel.getByRole("button", { name: "Apply grid" }));
       await expect(lineage).toContainText("grid 32×32 · saved");
-      const asset32 = await approve(page, approveCurrent);
+      const asset32 = await approve(page, approveCurrent, "Knight 32");
       await activate(tools.getByRole("button", { name: "Scale", exact: true }));
       await activate(panel.getByRole("button", { name: "Apply 2×" }));
       await expect(lineage).toContainText("2× scale · saved");
@@ -228,7 +225,8 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         page,
         page
           .getByRole("complementary", { name: "Selected result" })
-          .getByRole("button", { name: "Review original" })
+          .getByRole("button", { name: "Review original" }),
+        "Knight 64"
       );
       await page.getByRole("button", { name: /^All assets/u }).click();
 

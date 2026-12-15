@@ -27,6 +27,29 @@ describe("Candidate approval contract", () => {
     ).toBeFalsy();
   });
 
+  it("validates the Asset name and carries the operation ID", () => {
+    const operationId = "44444444-4444-4444-8444-444444444444";
+    expect(
+      approvalInputSchema.parse({
+        ...fixture.input,
+        name: "  Lantern keeper  ",
+        operationId,
+      })
+    ).toMatchObject({ name: "Lantern keeper", operationId });
+    for (const name of ["", "   ", "x".repeat(81), "a\nb"]) {
+      expect(
+        approvalInputSchema.safeParse({ ...fixture.input, name }).success
+      ).toBeFalsy();
+    }
+    expect(
+      approvalInputSchema.safeParse({ ...fixture.input, operationId: "log" })
+        .success
+    ).toBeFalsy();
+    expect(approvalResultSchema.parse({ Err: "NAME_REQUIRED" })).toStrictEqual({
+      Err: "NAME_REQUIRED",
+    });
+  });
+
   it("round-trips correction intent without accepting an arbitrary parent path", () => {
     expect(projectSchema.parse(correctionFixture.project)).toStrictEqual(
       correctionFixture.project

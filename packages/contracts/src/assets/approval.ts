@@ -19,7 +19,20 @@ export type ApprovedRevisionPreviewInput = z.infer<
   typeof approvedRevisionPreviewInputSchema
 >;
 
+export const ASSET_NAME_MAX_LENGTH = 80;
+/** Trimmed, 1 to 80 characters, no control characters. */
+export const assetNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(ASSET_NAME_MAX_LENGTH)
+  .refine((name) => !/\p{Cc}/u.test(name), "No control characters");
+
 export const approvalInputSchema = importedSourceInputSchema.extend({
+  /** Required for a new Asset or separate variant; corrections keep the name. */
+  name: assetNameSchema.optional(),
+  /** Correlates one approval attempt with core diagnostics (the Log ID). */
+  operationId: z.uuid().optional(),
   expectedSha256: resultMetadataSchema.shape.sha256,
   correctionParent: approvedRevisionSchema.optional(),
   prepared: z
@@ -45,6 +58,7 @@ export const approvalErrorSchema = z.enum([
   "ALREADY_APPROVED",
   "CORRECTION_PARENT_INVALID",
   "WRITE_FAILED",
+  "NAME_REQUIRED",
 ]);
 
 export const approvalErrors = {
@@ -71,6 +85,7 @@ export const approvalErrors = {
     message:
       "Could not save the approved Revision. Check storage and permissions, then retry.",
   },
+  NAME_REQUIRED: { message: "Enter an Asset name of 1 to 80 characters." },
 };
 
 export const approvalResultSchema = z.union([

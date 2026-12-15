@@ -109,6 +109,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       .getByRole("button", { name: /^Approve C-/u })
       .press("Enter");
     const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
+    await dialog.getByLabel("Asset name").fill("Asset test");
     await dialog
       .getByRole("button", { name: "Approve new Asset" })
       .press("Enter");

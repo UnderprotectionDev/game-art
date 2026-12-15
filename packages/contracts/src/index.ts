@@ -326,6 +326,8 @@ export {
   approvalResultSchema,
   approvalErrorSchema,
   approvalErrors,
+  assetNameSchema,
+  ASSET_NAME_MAX_LENGTH,
 } from "./assets/approval";
 export type {
   ApprovalInput,

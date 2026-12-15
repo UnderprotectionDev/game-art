@@ -56,6 +56,8 @@ fn a_potion_variant_previews_every_match_then_approves_a_masked_separate_asset()
                 expected_sha256: candidate.sha256.clone(),
                 prepared: None,
                 correction_parent: None,
+                name: Some("Test Asset".into()),
+                operation_id: None,
             },
         )
         .unwrap()

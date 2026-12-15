@@ -44,6 +44,28 @@ pub struct ApprovalInput {
     pub prepared: Option<PreparedApproval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub correction_parent: Option<RevisionReference>,
+    /// Required for a new Asset or independent variant; a correction keeps
+    /// the name of the Asset it revises and ignores this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Client-chosen correlation ID for one approval attempt. It is logged
+    /// with the outcome so a visible Log ID can be matched to diagnostics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_id: Option<Uuid>,
+}
+
+pub const ASSET_NAME_MAX_CHARS: usize = 80;
+
+/// Trimmed display name, 1 to 80 characters without control characters.
+fn valid_asset_name(name: Option<&str>) -> Result<String, ApprovalError> {
+    let name = name.map(str::trim).unwrap_or_default();
+    if name.is_empty()
+        || name.chars().count() > ASSET_NAME_MAX_CHARS
+        || name.chars().any(char::is_control)
+    {
+        return Err(ApprovalError::NameRequired);
+    }
+    Ok(name.to_owned())
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -72,6 +94,8 @@ pub enum ApprovalError {
     CorrectionParentInvalid,
     #[error("Could not save the approved Revision")]
     WriteFailed,
+    #[error("Enter an Asset name of 1 to 80 characters")]
+    NameRequired,
 }
 
 /// Operation and approval facts from a verified result lineage, newest first.
@@ -206,13 +230,14 @@ impl ApprovalOperation {
     pub fn run(self) -> Result<Approval, ApprovalError> {
         let project_id = self.input.project_id;
         let result_id = self.input.result_id;
+        let operation_id = self.input.operation_id;
         let result = self.save();
         match &result {
             Ok(approval) => {
-                tracing::info!(%project_id, %result_id, asset_id = %approval.asset_id, revision_id = %approval.revision_id, "Candidate approved")
+                tracing::info!(%project_id, %result_id, ?operation_id, asset_id = %approval.asset_id, revision_id = %approval.revision_id, "Candidate approved")
             }
             Err(error) => {
-                tracing::warn!(%project_id, %result_id, ?error, "Candidate approval failed")
+                tracing::warn!(%project_id, %result_id, ?operation_id, ?error, "Candidate approval failed")
             }
         }
         result
@@ -333,20 +358,27 @@ impl ApprovalOperation {
         if self.project.cancellation.is_cancelled() {
             return Err(ApprovalError::ProjectRequired);
         }
-        let asset_id = if let Some(parent) = parent {
-            if !entries.iter().any(|entry| {
+        let (asset_id, asset_name) = if let Some(parent) = parent {
+            let Some(entry) = entries.iter().find(|entry| {
                 entry.active_revision == Some(true)
                     && entry.approved_revision.as_ref() == Some(&parent)
-            }) {
+            }) else {
                 return Err(ApprovalError::CorrectionParentInvalid);
-            }
-            parent.asset_id
+            };
+            (parent.asset_id, entry.asset_name.clone())
         } else {
-            Uuid::new_v4()
+            (
+                Uuid::new_v4(),
+                Some(valid_asset_name(self.input.name.as_deref())?),
+            )
         };
-        let approval =
-            project_files::publish_approved_revision(folder, content, asset_id, Uuid::new_v4())
-                .map_err(|_| ApprovalError::WriteFailed)?;
+        let approval = project_files::publish_approved_revision(
+            folder,
+            content.with_asset_name(asset_name),
+            asset_id,
+            Uuid::new_v4(),
+        )
+        .map_err(|_| ApprovalError::WriteFailed)?;
         self.project
             .known_approvals
             .remember(&approval)

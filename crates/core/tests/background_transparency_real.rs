@@ -271,6 +271,8 @@ fn real_background_pairs() {
                 expected_sha256: imported.sha256.clone(),
                 prepared: None,
                 correction_parent: None,
+                name: Some("Test Asset".into()),
+                operation_id: None,
             },
         )
         .unwrap();

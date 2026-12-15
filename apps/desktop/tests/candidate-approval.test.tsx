@@ -27,6 +27,16 @@ import {
 
 type Client = ContractRouterClient<typeof contract>;
 
+/** An approve request: the exact input plus the attempt's generated ID. */
+const anyString: unknown = expect.any(String);
+
+function sent(input: object) {
+  return expect.objectContaining({
+    ...input,
+    operationId: anyString,
+  }) as unknown;
+}
+
 function setup(
   approve: Client["assets"]["approve"],
   options: { variantReferenceRevisionId?: string; correction?: boolean } = {}
@@ -88,7 +98,7 @@ describe("New Asset approval", () => {
     trigger.focus();
     await user.keyboard("{Enter}");
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText(/turn not completed/u)).toBeTruthy();
+    expect(dialog.getByText(/Generation interrupted/u)).toBeTruthy();
     expect(
       dialog
         .getByRole("img", { name: "Candidate to approve" })
@@ -113,18 +123,26 @@ describe("New Asset approval", () => {
     const dialog = within(
       await screen.findByRole("dialog", { name: "Approve separate Asset" })
     );
-    expect(dialog.getByText(`Reference Revision ${referenceId}`)).toBeTruthy();
     expect(
-      dialog.getByText(/not a new Revision of the reference Asset/u)
+      dialog.getByText(
+        `Reference Revision R-${referenceId.slice(0, 4).toUpperCase()}`
+      )
+    ).toBeTruthy();
+    expect(
+      dialog.getByText(/as its own Asset and first Revision/u)
     ).toBeTruthy();
     expect(
       dialog.queryByRole("button", { name: "Approve new Asset" })
     ).toBeNull();
+    await user.type(dialog.getByLabelText("Asset name"), "Walk cycle");
     await user.click(
       dialog.getByRole("button", { name: "Approve separate Asset" })
     );
     await dialog.findByText("Approved");
-    expect(approve).toHaveBeenCalledWith(input, expect.anything());
+    expect(approve).toHaveBeenCalledWith(
+      sent({ ...input, name: "Walk cycle" }),
+      expect.anything()
+    );
   });
 
   it("saves exact reviewed selection offline and preserves a typed failure until retry", async () => {
@@ -143,17 +161,28 @@ describe("New Asset approval", () => {
     await user.click(screen.getByRole("button", { name: "Review approval" }));
     const dialog = within(await screen.findByRole("dialog"));
     await user.click(dialog.getByRole("button", { name: "Approve new Asset" }));
+    await dialog.findByText("Enter an Asset name.");
+    await user.type(dialog.getByLabelText("Asset name"), "Keeper");
+    await user.click(dialog.getByRole("button", { name: "Approve new Asset" }));
     const alert = await dialog.findByRole("alert");
-    expect(alert.textContent).toMatch(/Could not save/u);
-    await user.click(dialog.getByRole("button", { name: "Retry approval" }));
+    expect(alert.textContent).toMatch(/Could not save.*Log ID · /u);
+    await user.click(dialog.getByRole("button", { name: "Retry save" }));
     await dialog.findByText("Saving approved Revision…");
     expect(
       dialog.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")
     ).toBeTruthy();
-    expect(approve).toHaveBeenNthCalledWith(1, input, expect.anything());
+    expect(approve).toHaveBeenNthCalledWith(
+      1,
+      sent({ ...input, name: "Keeper" }),
+      expect.anything()
+    );
     pending.resolve(approval.Ok);
-    await dialog.findByText(`Asset ${approval.Ok.assetId}`);
-    expect(dialog.getByText(`Revision ${approval.Ok.revisionId}`)).toBeTruthy();
+    await dialog.findByText("Keeper");
+    expect(
+      dialog.getByText(
+        `A-${approval.Ok.assetId.slice(0, 4).toUpperCase()}/R-${approval.Ok.revisionId.slice(0, 4).toUpperCase()} · active`
+      )
+    ).toBeTruthy();
     expect(approve).toHaveBeenCalledTimes(2);
   });
 
@@ -172,7 +201,7 @@ describe("New Asset approval", () => {
         .getByRole("img", { name: "Previous approved Revision" })
         .getAttribute("src")
     ).toBe("data:image/png;base64,previous");
-    expect(dialog.getByText(/turn not completed/u)).toBeTruthy();
+    expect(dialog.getByText(/Generation interrupted/u)).toBeTruthy();
     await user.click(
       dialog.getByRole("button", { name: "Approve new Revision" })
     );
@@ -180,7 +209,7 @@ describe("New Asset approval", () => {
     expect(
       dialog.getByRole("img", { name: "Previous approved Revision" })
     ).toBeTruthy();
-    expect(approve).toHaveBeenCalledWith(input, expect.anything());
+    expect(approve).toHaveBeenCalledWith(sent(input), expect.anything());
   });
 
   it("keeps a correction as a separate Asset on explicit choice, including retry", async () => {
@@ -193,14 +222,16 @@ describe("New Asset approval", () => {
     });
     await user.click(screen.getByRole("button", { name: "Review approval" }));
     const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Asset name"), "Split off");
     await user.click(
       dialog.getByRole("button", { name: "Approve separate Asset" })
     );
-    await user.click(
-      await dialog.findByRole("button", { name: "Retry approval" })
-    );
+    await user.click(await dialog.findByRole("button", { name: "Retry save" }));
     expect(approve).toHaveBeenCalledTimes(2);
-    expect(approve).toHaveBeenLastCalledWith(separate, expect.anything());
+    expect(approve).toHaveBeenLastCalledWith(
+      sent({ ...separate, name: "Split off" }),
+      expect.anything()
+    );
   });
 
   it("explains a superseded AI Edit source instead of offering approval", async () => {

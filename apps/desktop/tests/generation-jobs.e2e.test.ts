@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -15,6 +16,7 @@ import { test, expect, _electron as electron } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
 
+import { captureApproval } from "./approval-evidence";
 import {
   createPalette,
   onlyPaletteId,
@@ -210,16 +212,23 @@ async function approveReferencedPose({
   if (!poseSourceRecord) {
     throw new Error("Pose Candidate was not persisted");
   }
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Compare with reference" })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Reference Revision" })
+  ).toBeVisible();
   await select.press("Enter");
   const variant = page.getByRole("dialog", {
     name: "Approve separate Asset",
   });
   await expect(
-    variant.getByText(`Reference Revision ${revision}`)
+    variant.getByText(
+      `Reference Revision R-${revision.slice(0, 4).toUpperCase()}`
+    )
   ).toBeVisible();
-  await expect(
-    variant.getByText(/not a new Revision of the reference Asset/u)
-  ).toBeVisible();
+  await expect(variant.getByText("Separate Asset · Revision 1")).toBeVisible();
   const posePreview = await variant
     .getByRole("img", { name: "Candidate to approve" })
     .getAttribute("src");
@@ -229,6 +238,7 @@ async function approveReferencedPose({
   ) {
     throw new Error("Pose approval did not display the prepared PNG");
   }
+  await variant.getByLabel("Asset name").fill("Asset test");
   await variant
     .getByRole("button", { name: "Approve separate Asset" })
     .press("Enter");
@@ -791,6 +801,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     ) {
       throw new Error("The selected target PNG was not displayed");
     }
+    await approval.getByLabel("Asset name").fill("Asset test");
     await approval
       .getByRole("button", { name: "Approve new Asset" })
       .press("Enter");
@@ -1395,6 +1406,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     const approval = page.getByRole("dialog", {
       name: "Approve new Asset",
     });
+    await approval.getByLabel("Asset name").fill("Asset test");
     await approval.getByRole("button", { name: "Approve new Asset" }).click();
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
     await approval
@@ -1637,10 +1649,14 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
   for (const path of [folder, home, bin]) {
     mkdirSync(path, { recursive: true });
   }
-  const fixture = resolve(
-    import.meta.dirname,
-    "../../../crates/core/tests/fixtures/target-review/sword-tip-kept.png"
-  );
+  const approvalArt = process.env.GAC_APPROVAL_CORRECTION_ART;
+  const fixture =
+    approvalArt === undefined
+      ? resolve(
+          import.meta.dirname,
+          "../../../crates/core/tests/fixtures/target-review/sword-tip-kept.png"
+        )
+      : resolve(approvalArt, "keeper-32.png");
   const edited = resolve(home, "blue-sword.png");
   const delivery = test.info().outputPath("knight.png");
   writeFileSync(resolve(bin, "codex"), providerFixture(home, edited), {
@@ -1672,40 +1688,46 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(7000);
-    const blue = await page.evaluate(async (base64) => {
-      const input = new Image();
-      input.src = `data:image/png;base64,${base64}`;
-      await input.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = input.naturalWidth;
-      canvas.height = input.naturalHeight;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        throw new Error("Canvas is unavailable");
-      }
-      ctx.drawImage(input, 0, 0);
-      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      let changed = 0;
-      for (let pixel = 0; pixel < image.data.length; pixel += 4) {
-        const [red, green, blueChannel, alpha] = image.data.subarray(
-          pixel,
-          pixel + 4
-        );
-        if (
-          red === 255 &&
-          green === 240 &&
-          blueChannel === 0 &&
-          alpha === 255
-        ) {
-          image.data.set([0, 80, 255, 255], pixel);
-          changed += 1;
+    const makeBlueSword = async () => {
+      const blue = await page.evaluate(async (base64) => {
+        const input = new Image();
+        input.src = `data:image/png;base64,${base64}`;
+        await input.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = input.naturalWidth;
+        canvas.height = input.naturalHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          throw new Error("Canvas is unavailable");
         }
-      }
-      ctx.putImageData(image, 0, 0);
-      return { png: canvas.toDataURL("image/png").split(",")[1], changed };
-    }, readFileSync(fixture).toString("base64"));
-    expect(blue.changed).toBeGreaterThan(0);
-    const editedBytes = Buffer.from(blue.png, "base64");
+        ctx.drawImage(input, 0, 0);
+        const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        let changed = 0;
+        for (let pixel = 0; pixel < image.data.length; pixel += 4) {
+          const [red, green, blueChannel, alpha] = image.data.subarray(
+            pixel,
+            pixel + 4
+          );
+          if (
+            red === 255 &&
+            green === 240 &&
+            blueChannel === 0 &&
+            alpha === 255
+          ) {
+            image.data.set([0, 80, 255, 255], pixel);
+            changed += 1;
+          }
+        }
+        ctx.putImageData(image, 0, 0);
+        return { png: canvas.toDataURL("image/png").split(",")[1], changed };
+      }, readFileSync(fixture).toString("base64"));
+      expect(blue.changed).toBeGreaterThan(0);
+      return Buffer.from(blue.png, "base64");
+    };
+    const editedBytes =
+      approvalArt === undefined
+        ? await makeBlueSword()
+        : readFileSync(resolve(approvalArt, "correction-source.png"));
     writeFileSync(edited, editedBytes);
     const chooseInput = async (path: string) => {
       await app.evaluate(({ dialog }, filePath) => {
@@ -1743,19 +1765,20 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     const firstApproval = page.getByRole("dialog", {
       name: "Approve new Asset",
     });
+    await firstApproval.getByLabel("Asset name").fill("Asset test");
     await firstApproval
       .getByRole("button", { name: "Approve new Asset" })
       .press("Enter");
     await expect(
       firstApproval.getByText("Approved", { exact: true })
     ).toBeVisible();
-    const assetLabel = await firstApproval.getByText(/^Asset /u).textContent();
-    const revisionLabel = await firstApproval
-      .getByText(/^Revision /u)
-      .textContent();
-    const assetId = assetLabel?.slice(6);
-    const revisionId = revisionLabel?.slice(9);
-    if (assetId === undefined || revisionId === undefined) {
+    const assetId = await firstApproval
+      .locator(".approval-receipt-asset")
+      .getAttribute("title");
+    const revisionId = await firstApproval
+      .locator(".approval-receipt-revision")
+      .getAttribute("title");
+    if (assetId === null || revisionId === null) {
       throw new Error("Original approval identity is unavailable");
     }
     await firstApproval
@@ -1766,7 +1789,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await page.getByRole("button", { name: /^All assets/u }).click();
     await page
       .getByRole("button", {
-        name: `Asset ${assetId.slice(0, 8)}`,
+        name: "Asset test",
         exact: true,
       })
       .click();
@@ -1809,7 +1832,10 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     expect(original.revisionId).toBe(revisionId);
     expect(original.assetId).toBe(assetId);
 
-    const prompt = "Make the sword blue";
+    const prompt =
+      approvalArt === undefined
+        ? "Make the sword blue"
+        : "Keeper · lantern fix";
     await page
       .getByRole("tab", { name: "Generate", exact: true })
       .press("Enter");
@@ -1833,6 +1859,12 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveValue(
       prompt
     );
+    if (approvalArt !== undefined) {
+      await page
+        .getByRole("group", { name: "Target Size" })
+        .getByRole("button", { name: "64", exact: true })
+        .click();
+    }
     const submit = page.getByRole("button", { name: "Generate 1 edit" });
     await expect(submit).toBeEnabled();
     expect(existsSync(resolve(home, "count"))).toBe(false);
@@ -1900,6 +1932,10 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     expect(readFileSync(delivery)).toEqual(delivered);
     expect(readFileSync(originalPng)).toEqual(originalBytes);
     await reviewSelected(page);
+    await page.getByRole("button", { name: "Compare", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Compare with current" })
+    ).toBeVisible();
     const approve = approveButton(page);
     await expect(approve).toBeEnabled({ timeout: 20_000 });
     await approve.press("Enter");
@@ -1912,20 +1948,35 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await expect(
       correction.getByRole("button", { name: "Approve separate Asset" })
     ).toHaveCount(0);
-    await correction
-      .getByRole("button", { name: "Approve new Revision" })
-      .press("Enter");
+    await captureApproval(page, "correction");
+    chmodSync(folder, 0o555);
+    try {
+      await correction
+        .getByRole("button", { name: "Approve new Revision" })
+        .press("Enter");
+      await expect(correction.getByRole("alert")).toContainText(
+        "Could not save"
+      );
+      await captureApproval(page, "correction-failed", true);
+    } finally {
+      chmodSync(folder, 0o755);
+    }
+    await correction.getByRole("button", { name: "Retry save" }).press("Enter");
     await expect(
       correction.getByText("Approved", { exact: true })
     ).toBeVisible();
+    await captureApproval(page, "correction-saved");
     await expect(
-      correction.getByText(`Asset ${assetId}`, { exact: true }).last()
+      correction
+        .getByText("Asset test", {
+          exact: true,
+        })
+        .last()
     ).toBeVisible();
-    const currentLabel = await correction
-      .getByText(/^Revision /u)
-      .textContent();
-    const currentId = currentLabel?.slice(9);
-    if (currentId === undefined) {
+    const currentId = await correction
+      .locator(".approval-receipt-revision")
+      .getAttribute("title");
+    if (currentId === null) {
       throw new Error("Correction approval identity is unavailable");
     }
     expect(currentId).not.toBe(revisionId);
@@ -1940,7 +1991,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await page.getByRole("button", { name: /^All assets/u }).click();
     await page
       .getByRole("button", {
-        name: `Asset ${assetId.slice(0, 8)}`,
+        name: "Asset test",
         exact: true,
       })
       .press("Enter");
@@ -2191,12 +2242,9 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await expect(approve).toBeEnabled();
     await approve.press("Enter");
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Asset test");
     await approval.getByRole("button", { name: "Approve new Asset" }).click();
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
-    const assetLabel = await approval.getByText(/^Asset /u).textContent();
-    if (assetLabel === null) {
-      throw new Error("HD Asset identity unavailable");
-    }
     await approval
       .getByRole("button", { name: "Close", exact: true })
       .last()
@@ -2206,7 +2254,7 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await page.getByRole("button", { name: /^All assets/u }).click();
     await page
       .getByRole("button", {
-        name: assetLabel.slice(0, "Asset ".length + 8),
+        name: "Asset test",
         exact: true,
       })
       .click();

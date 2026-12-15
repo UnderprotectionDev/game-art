@@ -456,7 +456,7 @@ CI action pinleri (resmi Git tag/commit kayıtları):
 | [actions/upload-artifact](https://github.com/actions/upload-artifact/releases/tag/v7.0.2) | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 | [actions/download-artifact](https://github.com/actions/download-artifact/releases/tag/v8.0.2) | v8.0.2 | `9000827ccba6bdab643e8b6fd33ac0654aef8333` |
 | [dorny/paths-filter](https://github.com/dorny/paths-filter/releases/tag/v4.0.3) | v4.0.3 | `ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d` |
-| [taiki-e/install-action](https://github.com/taiki-e/install-action/releases/tag/v2.90.12) | v2.90.12 | `43dc658ea8a4fa76c68a84c0acd17c34169b6e2a` |
+| [taiki-e/install-action](https://github.com/taiki-e/install-action/releases/tag/v2.90.16) | v2.90.16 | `ba5e746c23a7afe3397118297613968c6e2d46e6` |
 | [actions/dependency-review-action](https://github.com/actions/dependency-review-action/releases/tag/v5.0.1) | v5.0.1 | `bbc44d14a204704ccc493733616cd1e93a0321ec` |
 | [github/codeql-action](https://github.com/github/codeql-action/releases/tag/v4.39.5) | v4.39.5 | `915412ff23e8b7659517e607487dbeae018f2934` |
 

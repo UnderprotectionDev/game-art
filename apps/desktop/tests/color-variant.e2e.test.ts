@@ -29,6 +29,19 @@ const tool = async (page: Page, name: string) => {
     .click();
 };
 
+async function closeApprovedDialog(page: Page, dialog: Locator) {
+  await expect(dialog.getByText("Approved", { exact: true })).toBeVisible();
+  const close = dialog
+    .getByRole("button", { name: "Close", exact: true })
+    .last();
+  // The refreshed Project can show approval while the mutation still disables closing.
+  await expect(close).toBeEnabled();
+  await close.press("Enter");
+  await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+    0
+  );
+}
+
 const previewPixels = async (image: Locator) =>
   await image.evaluate(async (element: HTMLImageElement) => {
     await element.decode();
@@ -117,14 +130,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     await original
       .getByRole("button", { name: "Approve new Asset" })
       .press("Enter");
-    await expect(original.getByText("Approved", { exact: true })).toBeVisible();
-    await original
-      .getByRole("button", { name: "Close", exact: true })
-      .last()
-      .press("Enter");
-    await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
-      0
-    );
+    await closeApprovedDialog(page, original);
     const assetDir = resolve(folder, "assets");
     const previous = readdirSync(assetDir);
     const redDir = previous.find((dir) => dir.startsWith("revision-"));
@@ -282,15 +288,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     await approve
       .getByRole("button", { name: "Approve separate Asset" })
       .press("Enter");
-    await expect(approve.getByText("Approved", { exact: true })).toBeVisible();
-    await approve
-      .getByRole("button", { name: "Close", exact: true })
-      .last()
-      .press("Enter");
-    // Axe must see the stable editor, not the fading-out approval dialog.
-    await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
-      0
-    );
+    await closeApprovedDialog(page, approve);
     const approved = readdirSync(assetDir).filter(
       (dir) => !previous.includes(dir)
     );

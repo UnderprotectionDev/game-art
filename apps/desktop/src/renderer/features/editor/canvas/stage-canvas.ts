@@ -50,12 +50,18 @@ export function connectStageCanvas(
   options: {
     overlay?: GridOverlay;
     attachInteraction?: AttachCanvasInteraction;
+    onFrame?: (frame: StageFrame) => void;
     onProbe?: (probe: PixelProbe | null) => void;
   }
 ) {
+  const { overlay, attachInteraction, onFrame, onProbe } = options;
+  const setFrame = (next: StageFrame) => {
+    frame.setState(() => next);
+    onFrame?.(next);
+  };
   const ctx = canvas.getContext("2d");
   if (ctx === null) {
-    frame.setState(() => ({ status: "error" }));
+    setFrame({ status: "error" });
     return () => {
       /* Canvas context unavailable. */
     };
@@ -67,7 +73,6 @@ export function connectStageCanvas(
   let scheduled: number | undefined;
   let disposed = false;
   let dpr = window.devicePixelRatio;
-  const { overlay, attachInteraction, onProbe } = options;
   const editable = attachInteraction !== undefined;
 
   const cssScale = () => {
@@ -167,10 +172,10 @@ export function connectStageCanvas(
       image = undefined;
       pixels = null;
     }
-    frame.setState(() => ({
+    setFrame({
       status: "loading",
       frameVersion: keep ? source.frameVersion : undefined,
-    }));
+    });
     const incoming = new Image();
     const cleanup = () => {
       incoming.removeEventListener("load", onLoad);
@@ -181,10 +186,10 @@ export function connectStageCanvas(
       if (disposed || next !== sourceStore.get()) {
         return;
       }
-      frame.setState(() => ({
+      setFrame({
         status: "error",
         frameVersion: keep ? source.frameVersion : undefined,
-      }));
+      });
     };
     const onLoad = () => {
       cleanup();
@@ -206,10 +211,10 @@ export function connectStageCanvas(
       }
       // Paint the exact new frame before it becomes available for edits.
       draw();
-      frame.setState(() => ({
+      setFrame({
         status: "ready",
         frameVersion: source.frameVersion,
-      }));
+      });
     };
     cancelLoad = cleanup;
     incoming.addEventListener("load", onLoad);

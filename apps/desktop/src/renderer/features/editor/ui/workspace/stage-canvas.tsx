@@ -100,29 +100,14 @@ export function StageCanvas({
           /* No canvas attached. */
         };
       }
-      const subscription =
-        onFrameChange === undefined
-          ? undefined
-          : frame.subscribe(() => {
-              onFrameChange(frame.get());
-            });
-      const disconnect = connectStageCanvas(
-        canvas,
-        source,
-        presentation,
-        frame,
-        {
-          overlay,
-          attachInteraction,
-          onProbe: (next) => {
-            probe.setState(() => next);
-          },
-        }
-      );
-      return () => {
-        subscription?.unsubscribe();
-        disconnect();
-      };
+      return connectStageCanvas(canvas, source, presentation, frame, {
+        overlay,
+        attachInteraction,
+        onFrame: onFrameChange,
+        onProbe: (next) => {
+          probe.setState(() => next);
+        },
+      });
     },
     [
       source,

@@ -14,6 +14,9 @@ async function pngBlob(src: string): Promise<Blob> {
     return new Blob([bytes], { type: "image/png" });
   }
   const response = await fetch(src);
+  if (!response.ok) {
+    throw new Error(`PNG request failed with status ${response.status}`);
+  }
   return await response.blob();
 }
 

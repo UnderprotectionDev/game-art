@@ -285,12 +285,13 @@ function ChartLegendContent({
   className,
   hideIcon = false,
   payload,
-  verticalAlign = "bottom",
+  position = "bottom",
   nameKey,
 }: React.ComponentProps<"div"> & {
   hideIcon?: boolean;
   nameKey?: string;
-} & RechartsPrimitive.DefaultLegendContentProps) {
+} & Pick<RechartsPrimitive.DefaultLegendContentProps, "payload"> &
+  Pick<React.ComponentProps<typeof ChartLegend>, "position">) {
   const { config } = useChart();
 
   if (!payload?.length) {
@@ -301,7 +302,7 @@ function ChartLegendContent({
     <div
       className={cn(
         "text-label text-workbench-muted-text flex items-center justify-center gap-5 leading-[18px]",
-        verticalAlign === "top" ? "pb-2" : "pt-2",
+        position === "top" ? "pb-2" : "pt-2",
         className
       )}
     >

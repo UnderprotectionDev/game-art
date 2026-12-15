@@ -435,7 +435,7 @@ npm registry tam manifestleri kontrol edildi; aşağıdaki yeni kararlı pinler 
 | [lint-staged](https://registry.npmjs.org/lint-staged/17.6.3) | **17.6.3** |
 | [lucide-react](https://registry.npmjs.org/lucide-react/1.87.0) | **1.87.0** |
 | [react-day-picker](https://registry.npmjs.org/react-day-picker/10.0.2) | **10.0.2** |
-| [recharts](https://registry.npmjs.org/recharts/3.8.0) | **3.8.0** (registry tam pini) |
+| [recharts](https://registry.npmjs.org/recharts/3.11.3) | **3.11.3** (registry tam pini). Ortak grafik bileşeni açıklama yerleşiminde `Legend.position` API'sini kullanır. |
 | [react-resizable-panels](https://registry.npmjs.org/react-resizable-panels/4.27.0) | **4.27.0** |
 | [shiki](https://registry.npmjs.org/shiki/4.6.0) | **4.6.0** |
 | [sonner](https://registry.npmjs.org/sonner/2.0.8) | **2.0.8** |

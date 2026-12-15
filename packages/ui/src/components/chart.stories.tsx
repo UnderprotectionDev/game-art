@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { expect, waitFor, within } from "storybook/test";
 
 import {
   ChartContainer,
@@ -135,7 +136,7 @@ function ExportsChart({ tooltipOpen = false }: { tooltipOpen?: boolean }) {
               />
             }
           />
-          <ChartLegend content={<ChartLegendContent />} />
+          <ChartLegend position="bottom" content={<ChartLegendContent />} />
         </BarChart>
       </ChartContainer>
     </div>
@@ -203,7 +204,7 @@ function ApprovalChart() {
             isAnimationActive={false}
             dot={renderLastDot}
           />
-          <ChartLegend content={<ChartLegendContent />} />
+          <ChartLegend position="bottom" content={<ChartLegendContent />} />
         </LineChart>
       </ChartContainer>
     </div>
@@ -212,6 +213,18 @@ function ApprovalChart() {
 
 export const Default: Story = {
   render: () => <ExportsChart />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const legend = await canvas.findByText("Exports", { exact: true });
+    const tick = await canvas.findByText("Sep 28", { exact: true });
+
+    await expect(legend).toBeVisible();
+    await waitFor(async () => {
+      await expect(legend.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        tick.getBoundingClientRect().bottom
+      );
+    });
+  },
 };
 
 /* Card preview: bar chart with the tooltip pinned open, and line chart. */

@@ -56,17 +56,21 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  inlineContainer,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
+  inlineContainer?: DialogPrimitive.Portal.Props["container"];
 }) {
   return (
-    <DialogPortal>
-      <DialogOverlay />
+    <DialogPortal container={inlineContainer}>
+      {inlineContainer === undefined && <DialogOverlay />}
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "group/dialog-content data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 rounded-overlay bg-workbench-background text-workbench-text fixed top-1/2 left-1/2 z-50 flex w-[420px] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 p-6 font-sans shadow-[inset_0_0_0_1px_var(--color-workbench-border),0_6px_0_var(--color-workbench-drop-shadow-strong)] duration-120 outline-none",
+          "group/dialog-content outline-none",
+          inlineContainer === undefined &&
+            "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 rounded-overlay bg-workbench-background text-workbench-text fixed top-1/2 left-1/2 z-50 flex w-[420px] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 p-6 font-sans shadow-[inset_0_0_0_1px_var(--color-workbench-border),0_6px_0_var(--color-workbench-drop-shadow-strong)] duration-120",
           className
         )}
         {...props}

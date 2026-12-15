@@ -79,6 +79,8 @@ fn exports_approved_32_and_64_pngs_with_the_recorded_palette_and_exact_rgba() {
                 result_id: candidate.result_id,
                 expected_sha256: candidate.sha256,
                 correction_parent: None,
+                name: Some("Test Asset".into()),
+                operation_id: None,
                 prepared: None,
             },
         )
@@ -247,6 +249,8 @@ fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() 
             result_id: candidate.result_id,
             expected_sha256: candidate.sha256,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
             prepared: None,
         },
     )
@@ -351,6 +355,8 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
             result_id: grid.result_id,
             expected_sha256: grid.sha256,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
             prepared: None,
         },
     )
@@ -409,6 +415,8 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
                 sha256: r1.revision.sha256,
             }),
             prepared: None,
+            name: None,
+            operation_id: None,
         },
     )
     .unwrap();
@@ -526,6 +534,8 @@ fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_i
             result_id: candidate.result_id,
             expected_sha256: candidate.sha256,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
             prepared: None,
         },
     )

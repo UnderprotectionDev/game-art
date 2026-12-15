@@ -187,13 +187,10 @@ test("opens an existing Project offline and delivers a locally edited PNG across
 
     await editor.getByRole("button", { name: /^Approve C-/u }).click();
     const first = page.getByRole("dialog", { name: "Approve new Asset" });
+    const name = "Asset first";
+    await first.getByLabel("Asset name").fill(name);
     await first.getByRole("button", { name: "Approve new Asset" }).click();
     await expect(first.getByText("Approved", { exact: true })).toBeVisible();
-    const asset = await first.getByText(/^Asset /u).textContent();
-    const name = asset?.match(/^Asset [\da-f]{8}/u)?.[0];
-    if (name === undefined) {
-      throw new Error("Missing approved Asset identity");
-    }
     await first
       .getByRole("button", { name: "Close", exact: true })
       .last()
@@ -270,18 +267,12 @@ test("opens an existing Project offline and delivers a locally edited PNG across
     await expect(lineage).toContainText("saved");
     await editor.getByRole("button", { name: /^Approve C-/u }).click();
     const final = page.getByRole("dialog", { name: "Approve new Revision" });
+    const finalName = "Asset second";
+    await final.getByLabel("Asset name").fill(finalName);
     await final
       .getByRole("button", { name: "Approve separate Asset", exact: true })
       .click();
     await expect(final.getByText("Approved", { exact: true })).toBeVisible();
-    const finalAsset = await final
-      .getByText(/^Asset /u)
-      .last()
-      .textContent();
-    const finalName = finalAsset?.match(/^Asset [\da-f]{8}/u)?.[0];
-    if (finalName === undefined || finalName === name) {
-      throw new Error("Missing approved separate Asset identity");
-    }
     await final
       .getByRole("button", { name: "Close", exact: true })
       .last()

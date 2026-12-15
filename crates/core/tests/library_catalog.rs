@@ -60,6 +60,8 @@ fn rebuilds_approved_and_pending_results_after_moving_the_project_without_a_jour
             result_id: knight.result_id,
             expected_sha256: knight.sha256,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
             prepared: None,
         },
     )
@@ -100,6 +102,7 @@ fn rebuilds_approved_and_pending_results_after_moving_the_project_without_a_jour
             .matched_results
             .unwrap()
     };
+    assert_eq!(matches("tEST asset"), [approval.revision.result_id]);
     assert_eq!(matches("LOCAl Candidate 7777"), [SAVED_LOCAL]);
     assert_eq!(matches("assets/knight/source.png"), [SAVED_AI]);
     assert_eq!(
@@ -276,6 +279,8 @@ fn approval_consumes_only_its_preparations_and_keeps_previous_revisions_browsabl
         assets::approve(
             projects,
             ApprovalInput {
+                name: Some("Test Asset".into()),
+                operation_id: None,
                 project_id: project.id,
                 result_id: result.result_id,
                 expected_sha256: result.sha256.clone(),
@@ -446,6 +451,8 @@ fn finds_tagged_approved_assets_after_reopen_and_rebuild() {
                 result_id,
                 expected_sha256: result.sha256.clone(),
                 correction_parent: None,
+                name: Some("Test Asset".into()),
+                operation_id: None,
                 prepared: None,
             },
         )

@@ -271,6 +271,9 @@ struct GenerationRecord {
     revision_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     correction_parent: Option<RevisionReference>,
+    /// Display name of the Asset, copied unchanged onto each new Revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    asset_name: Option<String>,
     linked_sources: Vec<Uuid>,
     lineage: Vec<Uuid>,
     image_path: PathBuf,
@@ -1202,6 +1205,7 @@ pub(crate) fn import_png(
                 asset_id: None,
                 revision_id: None,
                 correction_parent: None,
+                asset_name: None,
                 linked_sources: vec![],
                 lineage: vec![],
                 image_path: candidate.image_path.clone(),
@@ -1301,6 +1305,7 @@ fn publish_derived_result(
                 asset_id: None,
                 revision_id: None,
                 correction_parent: None,
+                asset_name: None,
                 linked_sources: vec![],
                 lineage: vec![input_result_id],
                 image_path: candidate.image_path.clone(),
@@ -1497,6 +1502,7 @@ fn publish_background(
                 asset_id: None,
                 revision_id: None,
                 correction_parent: None,
+                asset_name: None,
                 linked_sources: parent.linked_sources,
                 lineage: vec![input.result_id],
                 image_path: candidate.image_path.clone(),
@@ -2754,6 +2760,7 @@ pub(crate) fn publish_candidate(
                 asset_id: None,
                 revision_id: None,
                 correction_parent: None,
+                asset_name: None,
                 linked_sources: references
                     .iter()
                     .map(|reference| reference.source_id)
@@ -3355,6 +3362,7 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
         revision_result: revision.as_ref().map(|_| result_metadata(record)),
         active_revision: None,
         correction_parent: record.correction_parent.clone(),
+        asset_name: revision.as_ref().and(record.asset_name.clone()),
         approved_revision: revision,
         approved_candidate_result_id: approved_candidate_result_id(record),
         result_id: record.result_id,
@@ -3500,6 +3508,7 @@ pub(crate) struct ApprovalContent {
     target: Option<TargetSize>,
     local: LocalGeneration,
     correction_parent: Option<RevisionReference>,
+    asset_name: Option<String>,
 }
 
 pub(crate) fn prepare_approval_content(
@@ -3543,10 +3552,16 @@ pub(crate) fn prepare_approval_content(
         target,
         local,
         correction_parent,
+        asset_name: None,
     })
 }
 
 impl ApprovalContent {
+    pub(crate) fn with_asset_name(mut self, name: Option<String>) -> Self {
+        self.asset_name = name;
+        self
+    }
+
     pub(crate) fn revision_content(&self) -> RevisionContent {
         RevisionContent {
             sha256: png_hash(&self.bytes),
@@ -3610,6 +3625,7 @@ pub(crate) fn publish_approved_revision(
         target,
         local,
         correction_parent,
+        asset_name,
     } = content;
     let expected_hash = png_hash(&bytes);
     let candidate_result_id = record.result_id;
@@ -3634,6 +3650,7 @@ pub(crate) fn publish_approved_revision(
                 asset_id: Some(asset_id),
                 revision_id: Some(revision_id),
                 correction_parent,
+                asset_name,
                 linked_sources: record.linked_sources,
                 lineage: vec![candidate_result_id],
                 image_path: result.image_path.clone(),
@@ -4008,6 +4025,7 @@ mod publication_tests {
                     asset_id: None,
                     revision_id: None,
                     correction_parent: None,
+                    asset_name: None,
                     linked_sources: vec![],
                     lineage: vec![],
                     image_path: candidate.image_path.clone(),

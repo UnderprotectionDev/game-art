@@ -58,6 +58,7 @@ export async function approveReviewed(page: Page, timeout = 20_000) {
   await expect(approve).toBeEnabled({ timeout });
   await approve.click();
   const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
+  await dialog.getByLabel("Asset name").fill("Asset test");
   await dialog.getByRole("button", { name: "Approve new Asset" }).click();
   await expect(dialog.getByText("Approved", { exact: true })).toBeVisible();
   return dialog;

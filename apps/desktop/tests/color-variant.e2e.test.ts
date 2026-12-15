@@ -127,6 +127,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
       .getByRole("button", { name: /^Approve C-/u })
       .press("Enter");
     const original = page.getByRole("dialog", { name: "Approve new Asset" });
+    await original.getByLabel("Asset name").fill("Asset test");
     await original
       .getByRole("button", { name: "Approve new Asset" })
       .press("Enter");
@@ -285,6 +286,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     const approve = page.getByRole("dialog", {
       name: "Approve separate Asset",
     });
+    await approve.getByLabel("Asset name").fill("Asset test");
     await approve
       .getByRole("button", { name: "Approve separate Asset" })
       .press("Enter");

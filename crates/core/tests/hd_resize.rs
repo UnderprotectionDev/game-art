@@ -186,6 +186,8 @@ fn generated_hd_cleanup_exports_source_size_2k_contain_and_4k_cover() {
                 expected_sha256: candidate.sha256.clone(),
                 prepared: None,
                 correction_parent: None,
+                name: Some("Test Asset".into()),
+                operation_id: None,
             },
         )
     };
@@ -475,6 +477,8 @@ fn hd_png_export_preserves_the_recorded_palette_lock_after_resampling() {
             expected_sha256: prepared.sha256.clone(),
             prepared: None,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
         },
     )
     .unwrap();
@@ -639,6 +643,8 @@ fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
             expected_sha256: source.sha256.clone(),
             prepared: None,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
         },
     )
     .unwrap();
@@ -704,6 +710,8 @@ fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
                 source_id: approved.revision.source_id,
                 sha256: approved.revision.sha256.clone(),
             }),
+            name: None,
+            operation_id: None,
         },
     )
     .unwrap();

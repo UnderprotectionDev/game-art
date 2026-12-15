@@ -151,6 +151,7 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     await expect(approve).toBeEnabled({ timeout: 20_000 });
     await approve.click();
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Asset test");
     await approval.getByRole("button", { name: "Approve new Asset" }).click();
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");

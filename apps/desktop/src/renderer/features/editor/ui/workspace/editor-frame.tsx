@@ -17,9 +17,10 @@ import {
   ToolbarButton,
   ToolbarSeparator,
 } from "@ui-sdk/react/toolbar";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type { ReactNode } from "react";
 
+import { ApprovalPlacement } from "../../../candidates/ui/approval-placement";
 import {
   fitScale,
   selectTool,
@@ -75,6 +76,7 @@ export interface TrueSizeImage {
   width: number;
   height: number;
   smooth?: boolean;
+  previous?: Omit<TrueSizeImage, "previous">;
 }
 
 export interface EditorFrameProps {
@@ -723,7 +725,11 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
           ))}
         </ToggleGroup>
       </header>
-      <div className="editor-true-size-row" data-matte={matte}>
+      <div
+        className="editor-true-size-row"
+        data-matte={matte}
+        data-compare={image.previous !== undefined || undefined}
+      >
         {hd || longest > 128 ? (
           <>
             <figure data-kind="crop">
@@ -746,19 +752,34 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
             </figure>
           </>
         ) : (
-          ([1, 2] as const).map((scale) => (
-            <figure key={scale}>
-              <span className="editor-true-well">
-                <img
-                  src={image.src}
-                  alt={`${scale}× preview`}
-                  width={image.width * scale}
-                  height={image.height * scale}
-                />
-              </span>
-              <figcaption>{scale}×</figcaption>
-            </figure>
-          ))
+          <>
+            {image.previous && (
+              <figure>
+                <span className="editor-true-well">
+                  <img
+                    src={image.previous.src}
+                    alt="Previous result at 1:1"
+                    width={image.previous.width}
+                    height={image.previous.height}
+                  />
+                </span>
+                <figcaption>{image.previous.label} · 1×</figcaption>
+              </figure>
+            )}
+            {[1, image.previous && longest <= 40 ? 3 : 2].map((scale) => (
+              <figure key={scale}>
+                <span className="editor-true-well">
+                  <img
+                    src={image.src}
+                    alt={`${scale}× preview`}
+                    width={image.width * scale}
+                    height={image.height * scale}
+                  />
+                </span>
+                <figcaption>{scale}×</figcaption>
+              </figure>
+            ))}
+          </>
         )}
       </div>
     </section>
@@ -804,6 +825,7 @@ export function EditorFrame({
   trueSize,
   notice,
 }: EditorFrameProps) {
+  const outlet = useRef<HTMLDivElement>(null);
   const { store } = useEditorEnv();
   const compare = useSelector(store, (state) => state.compare);
   const zoom = useSelector(store, (state) => state.zoom);
@@ -829,35 +851,40 @@ export function EditorFrame({
         }
       : undefined);
   return (
-    <div className="editor-frame" data-tool={tool}>
-      <IdentityBar draft={draft} actions={actions} />
-      <div className="editor-viewbar">
-        <CompareToggle />
-        <StatusCapsule status={status} />
-        <ZoomControls readout={readout} />
-      </div>
-      <div className="editor-stage">
-        <fieldset
-          ref={measure}
-          className="editor-canvas"
-          data-split={split}
-          aria-label="Canvas"
-        >
-          <CanvasPanes
-            before={split || showBefore ? before : undefined}
-            after={after}
-            split={split}
-            beforeScale={beforeScale}
-            afterScale={afterScale}
-          />
-        </fieldset>
-        <ToolDock hint={dockHint} />
-        <div className="editor-side">
-          <div className="editor-inspector">{inspector}</div>
-          {notice}
-          {trueSizeImage !== undefined && <TrueSize image={trueSizeImage} />}
+    <ApprovalPlacement value={outlet}>
+      <div className="editor-frame" data-tool={tool}>
+        <IdentityBar draft={draft} actions={actions} />
+        <div className="editor-viewbar">
+          <CompareToggle />
+          <StatusCapsule status={status} />
+          <ZoomControls readout={readout} />
+        </div>
+        <div className="editor-stage">
+          <fieldset
+            ref={measure}
+            className="editor-canvas"
+            data-split={split}
+            aria-label="Canvas"
+          >
+            <CanvasPanes
+              before={split || showBefore ? before : undefined}
+              after={after}
+              split={split}
+              beforeScale={beforeScale}
+              afterScale={afterScale}
+            />
+          </fieldset>
+          <ToolDock hint={dockHint} />
+          <div className="editor-side">
+            <div className="editor-inspector approval-host">
+              {inspector}
+              <div className="approval-outlet" ref={outlet} />
+            </div>
+            {notice}
+            {trueSizeImage !== undefined && <TrueSize image={trueSizeImage} />}
+          </div>
         </div>
       </div>
-    </div>
+    </ApprovalPlacement>
   );
 }

@@ -489,7 +489,13 @@ function seedIsInvalid(state: VariantDraft) {
 function useVariantTool() {
   const env = useEditorEnv();
   const { editing, projectId } = env;
-  const { result, edited } = useEditorCurrent();
+  const { result, edited, steps } = useEditorCurrent();
+  const savedVariant = steps.at(-1)?.tool === "variant";
+  const previousResult = savedVariant
+    ? (steps.at(-2)?.result ?? env.input)
+    : result;
+  const previousPng = useResultImage(previousResult);
+
   const addStep = useAddStep();
   const cache = useQueryClient();
   const session = useId();
@@ -588,6 +594,16 @@ function useVariantTool() {
     env,
     result,
     edited,
+    savedVariant,
+    previous:
+      savedVariant && previousPng.isSuccess
+        ? {
+            label: "Previous",
+            src: previousPng.data,
+            width: previousResult.width,
+            height: previousResult.height,
+          }
+        : undefined,
     draft,
     state,
     current,
@@ -631,6 +647,19 @@ function recoloredText(c: VariantController) {
 function beforePane(c: VariantController): StagePane {
   const { current, result, resultLabel, env } = c;
   const caption = [resultLabel, dims(result)];
+  if (c.count === 0 && c.previous) {
+    return {
+      role: "Before",
+      caption: ["Previous", dims(c.previous)],
+      canvasLabel: "Previous image",
+      src: c.previous.src,
+      width: c.previous.width,
+      height: c.previous.height,
+      identity: c.previous.src,
+      smooth: env.hd,
+      pixelGrid: false,
+    };
+  }
   if (!current.isSuccess) {
     return {
       role: "Before",
@@ -676,14 +705,14 @@ function afterPane(c: VariantController): StagePane {
     return {
       role: "After",
       caption,
-      tail: ["no mappings"],
+      tail: [c.savedVariant ? "saved" : "no mappings"],
       canvasLabel: "Variant draft · pick colors to map",
       src: current.data,
       width: result.width,
       height: result.height,
       identity: `${result.resultId}-variant-empty`,
       smooth: env.hd,
-      pixelGrid: !env.hd,
+      pixelGrid: !env.hd && !c.savedVariant,
       attachInteraction: c.attach,
       interactive: !c.pending,
     };
@@ -721,6 +750,13 @@ function variantStatus(c: VariantController): StageStatus {
     };
   }
   if (c.count === 0) {
+    if (c.savedVariant) {
+      return {
+        tone: "success",
+        title: `${c.env.online ? "" : "Offline · "}${c.resultLabel} saved locally`,
+        detail: `Color variant · ${dims(c.result)}`,
+      };
+    }
     return {
       tone: "data",
       title: "Color variant · pick a color on canvas",
@@ -998,6 +1034,7 @@ function trueSize(c: VariantController): TrueSizeImage | undefined {
   return {
     label: `${inputName(c)} · ${dims(result)}`,
     src: current.data,
+    previous: c.previous,
     width: result.width,
     height: result.height,
     smooth: env.hd,

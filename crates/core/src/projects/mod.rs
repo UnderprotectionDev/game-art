@@ -34,6 +34,10 @@ pub struct GenerationRecordEntry {
     pub active_revision: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision_result: Option<crate::assets::ResultMetadata>,
+    /// The Asset's display name, repeated on every Revision of the Asset.
+    /// Absent on Assets approved before names existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]

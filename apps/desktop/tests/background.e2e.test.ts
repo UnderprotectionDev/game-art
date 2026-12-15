@@ -398,6 +398,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
       .getByRole("button", { name: /^Approve C-/u })
       .click();
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Asset test");
     await approval
       .getByRole("button", { name: "Approve new Asset" })
       .press("Enter");

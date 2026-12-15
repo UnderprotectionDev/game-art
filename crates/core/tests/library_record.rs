@@ -44,6 +44,8 @@ fn inspects_an_approved_local_result_and_its_ai_reference_after_moving_the_proje
         result_id,
         expected_sha256,
         correction_parent: None,
+        name: Some("Test Asset".into()),
+        operation_id: None,
         prepared: None,
     };
     let reference = assets::approve(&projects, approve(import.result_id, import.sha256)).unwrap();

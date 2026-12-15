@@ -1,8 +1,9 @@
-import type { ApplyPixelGridInput } from "@gameartcraft/contracts";
+import type { ApplyPixelGridInput, Project } from "@gameartcraft/contracts";
 import type { Store } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import type { ApprovalContext } from "../../../candidates/ui/candidate-approval";
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
 import type { EditorOrigin } from "../../../editor/ui/workspace/editor-env";
 import type { Candidate } from "../job-view-model";
@@ -32,6 +33,7 @@ export interface ApprovalTrigger {
   label: string;
   variant: "default" | "secondary";
   className?: string;
+  context?: ApprovalContext;
 }
 
 export type RenderCandidateApproval = (
@@ -50,6 +52,7 @@ export type ReviewedRequests = Record<
 >;
 export interface JobsContext {
   revisions: ReadonlyMap<string, Candidate>;
+  generationRecords?: Project["generationRecords"];
   reviewed: Store<ReviewedRequests>;
   jobs: JobsQueryUtils;
   editing: ReviewEditing;

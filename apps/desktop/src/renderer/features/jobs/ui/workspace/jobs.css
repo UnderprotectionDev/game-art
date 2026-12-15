@@ -105,11 +105,11 @@
 .jobs-filter:not([aria-pressed="true"]):hover {
   color: var(--color-workbench-text);
 }
-.jobs-rail-list {
+.jobs-workspace .jobs-rail-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
-  padding: 0 6px 16px;
+  padding: 0 8px 16px;
 }
 .jobs-rail-row[data-slot="button"] {
   display: grid;
@@ -156,17 +156,19 @@
 .jobs-rail-slots {
   display: flex;
   align-items: center;
+  gap: 2px;
+}
+.jobs-rail-thumbnails {
+  display: flex;
   gap: 6px;
 }
 .jobs-rail-status {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
   color: var(--color-workbench-muted-text);
   font: 400 11px/14px var(--font-mono);
   text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 /* Slot marks */
@@ -971,13 +973,11 @@
   color: var(--color-workbench-text);
   font: 400 12px/16px var(--font-mono);
 }
-.jobs-editor-dialog[data-slot="dialog-content"] {
-  width: min(1180px, calc(100% - 48px));
-  max-height: calc(100% - 48px);
-}
-.jobs-editor-body {
+.jobs-editor-surface {
+  display: flex;
+  flex: 1;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
 }
 
 /* Review */

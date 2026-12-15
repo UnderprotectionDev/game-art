@@ -10,9 +10,22 @@ import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import examples from "../../../packages/contracts/tests/fixtures/palette-remap.json" with { type: "json" };
 import { createPalette } from "./art-direction-helpers";
+
+const editor = (page: Page) =>
+  page.getByRole("region", { name: "Image editor" });
+const activeTool = (page: Page) =>
+  page.locator(".editor-tool-mount:not([hidden])");
+const inspector = (page: Page) => activeTool(page).locator(".editor-inspector");
+const tool = async (page: Page, name: string) => {
+  await editor(page)
+    .getByRole("toolbar", { name: "Editor tools" })
+    .getByRole("button", { name, exact: true })
+    .click();
+};
 
 const fixture = resolve(
   import.meta.dirname,
@@ -89,9 +102,7 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    await expect(
-      page.getByRole("img", { name: "Imported source preview" })
-    ).toBeVisible();
+    await expect(editor(page)).toBeVisible();
     const [sourceId] = readdirSync(resolve(folder, "assets"));
     if (sourceId === undefined) {
       throw new Error("Source directory is missing");
@@ -114,21 +125,27 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await page.getByRole("button", { name: "Edit locally" }).click();
-    await page
-      .getByRole("tab", { name: "Palette & color", exact: true })
+    await tool(page, "Palette");
+    await inspector(page)
+      .getByRole("combobox", { name: "Palette" })
+      .selectOption({
+        label: `${examples.result.palette.name} · ${examples.result.palette.colors.length} colors`,
+      });
+    await inspector(page)
+      .getByRole("button", { name: "Preview remap" })
       .click();
-
-    const select = page.getByRole("combobox", { name: "Remap palette" });
-    await select.selectOption({ label: examples.result.palette.name });
-    await expect(
-      page.getByRole("img", { name: "Before remap preview" })
-    ).toBeVisible();
-    const after = page.getByRole("img", { name: "After remap preview" });
+    const after = activeTool(page).getByRole("img", {
+      name: `Remapped to ${examples.result.palette.name}`,
+    });
     await expect(after).toBeVisible();
-    await page
-      .getByRole("group", { name: "After — remapped to palette" })
-      .getByRole("button", { name: "1:1" })
-      .press("Enter");
+    await activeTool(page)
+      .getByRole("button", { name: "Split", exact: true })
+      .click();
+    await expect(
+      activeTool(page).getByRole("img", { name: /before palette$/u })
+    ).toBeVisible();
+    await expect(after).toBeVisible();
+    await activeTool(page).getByRole("button", { name: "1:1" }).click();
     const expectedPreviewPixels = [
       0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 127, 0, 0, 0, 0,
     ];
@@ -148,12 +165,13 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
       )
       .toEqual(expectedPreviewPixels);
     expect(readdirSync(resolve(folder, "assets"))).toEqual([sourceId]);
-    await page
+    await inspector(page)
       .getByRole("button", { name: "Apply remap", exact: true })
-      .press("Enter");
-    await expect(page.getByText("Remap candidate saved.")).toBeVisible();
+      .click();
     await expect(
-      page.getByRole("img", { name: "Saved remap result preview" })
+      activeTool(page).getByText(
+        `Remap · ${examples.result.palette.name} · saved`
+      )
     ).toBeVisible();
     const resultId = readdirSync(resolve(folder, "assets")).find(
       (id) => id !== sourceId
@@ -161,6 +179,8 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
     if (resultId === undefined) {
       throw new Error("Remap result directory is missing");
     }
+    // Later tools continue from the saved remap Candidate.
+    await expect(editor(page)).toHaveAttribute("data-result-id", resultId);
     const result = readFileSync(
       resolve(folder, "assets", resultId, "result.png")
     );
@@ -211,13 +231,10 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
     await page.getByRole("button", { name: "Edit locally" }).click();
-    await page
-      .getByRole("tab", { name: "Palette & color", exact: true })
-      .click();
+    await tool(page, "Palette");
     await expect(
-      page.getByRole("img", { name: "Saved remap result preview" })
+      inspector(page).getByRole("combobox", { name: "Palette" })
     ).toBeVisible();
-    await expect(page.getByText("Palette colors verified")).toBeVisible();
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .analyze();

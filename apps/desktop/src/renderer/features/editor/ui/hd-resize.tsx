@@ -1,158 +1,90 @@
 import {
   applyHdResizeInputSchema,
-  hdFitSchema,
   hdResizeErrorSchema,
   hdResizeErrors,
 } from "@gameartcraft/contracts";
 import type { Candidate, HdFit, HdResizeRecipe } from "@gameartcraft/contracts";
-import { Button } from "@gameartcraft/ui/components/button";
-import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
-import { Input } from "@gameartcraft/ui/components/input";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@gameartcraft/ui/components/native-select";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useId } from "react";
-import type { ReactNode } from "react";
-import { z } from "zod";
+import { useMutation } from "@tanstack/react-query";
+import { useSelector } from "@tanstack/react-store";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import type { ViewSettings } from "../../image-viewer/canvas/grid-canvas";
 import {
-  HdDeliverySummary,
   hdTargetPresets,
   sameSize,
-  sizeLabel,
 } from "../../image-viewer/ui/hd-delivery-summary";
-import { ImageViewer } from "../../image-viewer/ui/image-viewer";
+import {
+  ActionButton,
+  InspectorActions,
+  InspectorSection,
+  Notice,
+  Segmented,
+  WellField,
+} from "./workspace/inspector-kit";
 
-type Editing = Pick<
-  CoreQueryUtils["editing"],
-  "applyHdResize" | "hdResizePreview"
->;
-type Approval = (candidate: Candidate, png: string) => ReactNode;
 type Size = HdResizeRecipe["targetSize"];
-
-const profileSchema = z.enum(["source", "2k", "4k", "custom"]);
-type Profile = z.infer<typeof profileSchema>;
+type Profile = "source" | "2k" | "4k" | "custom";
 
 interface Draft {
   profile: Profile;
-  size: Size;
+  size: { width: string; height: string };
   fit: HdFit;
 }
 
-function deliveryProfile(target?: Size): Profile {
-  if (target === undefined) {
+function deliveryProfile(target: Size, source: Size): Profile {
+  if (sameSize(target, source)) {
     return "source";
   }
   if (sameSize(target, hdTargetPresets["2k"])) {
     return "2k";
   }
-  if (sameSize(target, hdTargetPresets["4k"])) {
-    return "4k";
-  }
-  return "custom";
+  return sameSize(target, hdTargetPresets["4k"]) ? "4k" : "custom";
 }
 
 function targetFor({ profile, size }: Draft) {
   if (profile === "source") {
     return null;
   }
-  return profile === "custom" ? size : hdTargetPresets[profile];
+  return profile === "custom"
+    ? { width: Number(size.width), height: Number(size.height) }
+    : hdTargetPresets[profile];
 }
 
-function PreparedDelivery({
-  editing,
-  projectId,
-  candidate,
-  settings,
-  renderApproval,
-}: {
-  editing: Editing;
-  projectId: string;
-  candidate: Candidate;
-  settings: HdResizeRecipe;
-  renderApproval: Approval;
-}) {
-  const preview = useQuery(
-    editing.hdResizePreview.queryOptions({
-      input: { projectId, resultId: candidate.resultId },
-      networkMode: "always",
-      retry: false,
-      staleTime: Number.POSITIVE_INFINITY,
-      gcTime: 0,
-    })
-  );
-  const view = useCreateStore<ViewSettings>({ zoom: "fit", status: "loading" });
-  const status = useSelector(view, (state) => state.status);
-  return (
-    <figure aria-label="Prepared HD delivery" className="space-y-2">
-      <figcaption className="space-y-1">
-        <p>Target Size {sizeLabel(settings.targetSize)}</p>
-        <HdDeliverySummary recipe={settings} />
-      </figcaption>
-      {preview.isFetching && <output>Reading prepared HD preview…</output>}
-      {preview.isError && (
-        <div className="space-y-1">
-          <p role="alert">Could not read the saved HD preview.</p>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              void preview.refetch();
-            }}
-          >
-            Retry preview
-          </Button>
-        </div>
-      )}
-      {preview.isSuccess && (
-        <>
-          <ImageViewer
-            src={preview.data}
-            width={candidate.width}
-            height={candidate.height}
-            identity={candidate.resultId}
-            label="Prepared Candidate"
-            canvasLabel="Prepared HD preview"
-            viewStore={view}
-            smooth
-            showTransparency
-          />
-          {status === "ready" && renderApproval(candidate, preview.data)}
-        </>
-      )}
-    </figure>
-  );
-}
-
-export function HdResizeControls({
+export function useHdResizeForm({
   editing,
   projectId,
   candidate,
   sourceSize,
-  initialTarget,
-  renderApproval,
+  initialTarget = sourceSize,
+  initialFit = "contain",
+  onPrepared,
 }: {
-  editing: Editing;
+  editing: Pick<CoreQueryUtils["editing"], "applyHdResize">;
   projectId: string;
   candidate: Candidate;
   sourceSize: Size;
   initialTarget?: Size;
-  renderApproval: Approval;
+  initialFit?: HdFit;
+  onPrepared: (candidate: Candidate) => void;
 }) {
-  const id = useId();
   const apply = useMutation(
     editing.applyHdResize.mutationOptions({
       networkMode: "always",
       retry: false,
+      onSuccess: ({ candidate: result }) => {
+        onPrepared(result);
+      },
     })
   );
+  const defaults: Draft = {
+    profile: deliveryProfile(initialTarget, sourceSize),
+    size: {
+      width: String(initialTarget.width),
+      height: String(initialTarget.height),
+    },
+    fit: initialFit,
+  };
   const parse = (draft: Draft) =>
     applyHdResizeInputSchema.safeParse({
       projectId,
@@ -160,15 +92,6 @@ export function HdResizeControls({
       targetSize: targetFor(draft),
       fit: draft.fit,
     });
-  const defaults: Draft = {
-    profile: deliveryProfile(
-      initialTarget && sameSize(initialTarget, sourceSize)
-        ? undefined
-        : initialTarget
-    ),
-    size: initialTarget ?? hdTargetPresets["2k"],
-    fit: "contain",
-  };
   const form = useForm({
     defaultValues: defaults,
     onSubmit: ({ value }) => {
@@ -179,125 +102,111 @@ export function HdResizeControls({
     },
   });
   const draft = useSelector(form.store, (state) => state.values);
-  const target = targetFor(draft) ?? sourceSize;
-  const valid = parse(draft).success;
-  const prepared = apply.data;
-  const matchesDraft =
-    prepared !== undefined &&
-    sameSize(prepared.settings.targetSize, target) &&
-    prepared.settings.fit === draft.fit;
-  const error = hdResizeErrorSchema.safeParse(
+  const errorCode = hdResizeErrorSchema.safeParse(
     apply.error instanceof ORPCError ? apply.error.code : undefined
   );
+  const errorMessage =
+    errorCode.data === undefined
+      ? "Could not prepare HD delivery. Try again."
+      : hdResizeErrors[errorCode.data].message;
+  return {
+    form,
+    draft,
+    target: targetFor(draft) ?? sourceSize,
+    valid: parse(draft).success,
+    pending: apply.isPending,
+    error: apply.isError ? errorMessage : undefined,
+  };
+}
+
+const presets = [
+  ["source", "Source"],
+  ["2k", "2K"],
+  ["4k", "4K"],
+  ["custom", "Custom"],
+] as const;
+const fits = [
+  ["contain", "Contain"],
+  ["cover", "Cover"],
+] as const;
+
+export function HdResizeControls({
+  resize,
+  locked,
+}: {
+  resize: ReturnType<typeof useHdResizeForm>;
+  locked: boolean;
+}) {
+  const { form, draft, target, valid, pending, error } = resize;
+  const disabled = locked || pending;
   return (
-    <section
-      aria-label="HD delivery size"
-      className="border-workbench-divider space-y-2 border-t pt-3"
-    >
-      <p className="text-caption">Source Size {sizeLabel(sourceSize)}</p>
-      <form
-        className="space-y-2"
-        onSubmit={(event) => {
-          event.preventDefault();
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!disabled) {
           void form.handleSubmit();
-        }}
-      >
-        <Field>
-          <FieldLabel htmlFor={`${id}-profile`}>HD Target Size</FieldLabel>
-          <NativeSelect
-            id={`${id}-profile`}
-            value={draft.profile}
-            disabled={apply.isPending}
-            onChange={(event) => {
-              form.setFieldValue(
-                "profile",
-                profileSchema.parse(event.target.value)
-              );
-            }}
-          >
-            <NativeSelectOption value="source">Source size</NativeSelectOption>
-            <NativeSelectOption value="2k">
-              2K · {sizeLabel(hdTargetPresets["2k"])}
-            </NativeSelectOption>
-            <NativeSelectOption value="4k">
-              4K · {sizeLabel(hdTargetPresets["4k"])}
-            </NativeSelectOption>
-            <NativeSelectOption value="custom">Custom size</NativeSelectOption>
-          </NativeSelect>
-        </Field>
-        {draft.profile === "custom" && (
-          <div className="grid grid-cols-2 gap-2">
-            {(["width", "height"] as const).map((dimension) => (
-              <Field key={dimension}>
-                <FieldLabel htmlFor={`${id}-${dimension}`}>
-                  HD Target {dimension}
-                </FieldLabel>
-                <Input
-                  id={`${id}-${dimension}`}
-                  type="number"
-                  min={1}
-                  max={16_384}
-                  step={1}
-                  value={
-                    Number.isNaN(draft.size[dimension])
-                      ? ""
-                      : draft.size[dimension]
-                  }
-                  disabled={apply.isPending}
-                  onChange={(event) => {
-                    form.setFieldValue("size", {
-                      ...draft.size,
-                      [dimension]: event.target.valueAsNumber,
-                    });
-                  }}
-                />
-              </Field>
-            ))}
-          </div>
-        )}
-        <Field>
-          <FieldLabel htmlFor={`${id}-fit`}>HD fit</FieldLabel>
-          <NativeSelect
-            id={`${id}-fit`}
-            value={draft.fit}
-            disabled={apply.isPending || sameSize(target, candidate)}
-            onChange={(event) => {
-              form.setFieldValue("fit", hdFitSchema.parse(event.target.value));
-            }}
-          >
-            <NativeSelectOption value="contain">
-              Contain · transparent padding
-            </NativeSelectOption>
-            <NativeSelectOption value="cover">
-              Cover · center crop
-            </NativeSelectOption>
-          </NativeSelect>
-        </Field>
-        {!valid && <p role="alert">{hdResizeErrors.INVALID_TARGET.message}</p>}
-        <Button type="submit" disabled={apply.isPending || !valid}>
-          Prepare HD delivery
-        </Button>
-      </form>
-      {apply.isPending && <output>Preparing HD delivery locally…</output>}
-      {apply.isError && (
-        <p role="alert">
-          {error.success
-            ? hdResizeErrors[error.data].message
-            : "Could not prepare HD delivery. Try again."}
-        </p>
-      )}
-      {prepared && !matchesDraft && (
-        <output>Prepare again to review the selected HD delivery.</output>
-      )}
-      {prepared && matchesDraft && (
-        <PreparedDelivery
-          key={prepared.candidate.resultId}
-          editing={editing}
-          projectId={projectId}
-          {...prepared}
-          renderApproval={renderApproval}
+        }
+      }}
+    >
+      <InspectorSection label="OUTPUT · EXACT W×H" rule="none">
+        <div className="editor-hd-wells">
+          {(["width", "height"] as const).map((dimension) => (
+            <WellField
+              key={dimension}
+              label={`HD Target ${dimension}`}
+              prefix={dimension === "width" ? "W" : "H"}
+              value={
+                draft.profile === "custom"
+                  ? draft.size[dimension]
+                  : String(target[dimension])
+              }
+              inputMode="numeric"
+              disabled={disabled || draft.profile !== "custom"}
+              onChange={(value) => {
+                form.setFieldValue("size", {
+                  ...draft.size,
+                  [dimension]: value,
+                });
+              }}
+            />
+          ))}
+        </div>
+        <Segmented
+          label="HD Target Size"
+          value={draft.profile}
+          options={presets}
+          disabled={disabled}
+          onChange={(profile) => {
+            form.setFieldValue("profile", profile);
+          }}
         />
-      )}
-    </section>
+      </InspectorSection>
+      <InspectorSection label="FIT">
+        <Segmented
+          label="HD fit"
+          value={draft.fit}
+          options={fits}
+          disabled={disabled}
+          onChange={(fit) => {
+            form.setFieldValue("fit", fit);
+          }}
+        />
+        {!valid && (
+          <Notice title="Invalid Target Size" tone="danger" role="alert">
+            {hdResizeErrors.INVALID_TARGET.message}
+          </Notice>
+        )}
+        {error !== undefined && (
+          <Notice title="HD delivery unavailable" tone="danger" role="alert">
+            {error}
+          </Notice>
+        )}
+      </InspectorSection>
+      <InspectorActions>
+        <ActionButton type="submit" disabled={disabled || !valid}>
+          {pending ? "Preparing HD delivery…" : "Prepare HD delivery"}
+        </ActionButton>
+      </InspectorActions>
+    </form>
   );
 }

@@ -704,24 +704,48 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     });
     await expect(editorTrigger).toBeEnabled();
     await editorTrigger.press("Enter");
-    const editorDialog = page.getByRole("dialog", { name: /^Edit S3 · C-/u });
-    const editor = editorDialog.getByRole("region", { name: "Pixel grid" });
-    await expect(editor.getByLabel("Grid pitch X")).toHaveValue("19");
-    await expect(editor.getByLabel("Grid pitch Y")).toHaveValue("20");
-    await expect(editor.getByLabel("Grid phase X")).toHaveValue("0.5");
-    await expect(editor.getByLabel("Grid phase Y")).toHaveValue("9.5");
-    await expect(editor.getByLabel("Target width")).toHaveValue("32");
-    await expect(editor.getByLabel("Target height")).toHaveValue("32");
+    // The editor opens in place of the review, on the reviewed Candidate,
+    // and starts on Grid with the reviewed settings because the 32 × 32
+    // target is not applied yet.
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await expect(editor).toBeVisible();
+    await expect(
+      editor.getByRole("heading", { name: /^Edit C-/u })
+    ).toBeVisible();
+    await expect(
+      editor
+        .getByRole("toolbar", { name: "Editor tools" })
+        .getByRole("button", { name: "Grid", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    const editorInspector = page.locator(
+      ".editor-tool-mount:not([hidden]) .editor-inspector"
+    );
+    await expect(
+      editorInspector
+        .getByRole("group", { name: "Target size" })
+        .getByRole("button", { name: "32", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    // The Grid tool starts from the reviewed manual grid, not detection.
+    await expect(editorInspector.getByLabel("Grid pitch X")).toHaveValue(
+      "19.0"
+    );
+    await expect(editorInspector.getByLabel("Grid pitch Y")).toHaveValue(
+      "20.0"
+    );
+    await expect(editorInspector.getByLabel("Grid phase X")).toHaveValue("0.5");
+    await expect(editorInspector.getByLabel("Grid phase Y")).toHaveValue("9.5");
     const editorImage = editor.getByRole("img", {
-      name: "Editor starting prepared preview",
+      name: "Grid correction preview",
     });
     await expect(editorImage).toBeVisible();
+    await editor.getByRole("button", { name: "1:1" }).click();
+    await expect(editorImage).toHaveAttribute("width", "32");
     await expect
       .poll(
         async () =>
           await editorImage.evaluate((canvas) => {
             if (!(canvas instanceof HTMLCanvasElement)) {
-              throw new TypeError("Missing editor starting preview");
+              throw new TypeError("Missing editor grid preview");
             }
             return [
               ...(canvas.getContext("2d")?.getImageData(0, 0, 32, 32).data ??
@@ -730,8 +754,16 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
           })
       )
       .toEqual(afterAdjustment);
-    await page.keyboard.press("Escape");
-    await expect(editorDialog).toHaveCount(0);
+    // Leaving the editor returns to the unchanged manual review.
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Jobs", exact: true })
+      .click();
+    await expect(editor).toHaveCount(0);
+    await expect(pitchX).toHaveValue("19");
+    await expect(
+      grid.getByRole("button", { name: "Crop", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("region", { name: "Candidate review" }).screenshot({
       path: test.info().outputPath("manual-grid-comparison.png"),
     });
@@ -1695,7 +1727,10 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await chooseInput(fixture);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    await page.getByRole("button", { name: "Review original" }).press("Enter");
+    // The imported Source opens in the editor; approving its unedited input
+    // replaces the old "Review original" action.
+    const importEditor = page.getByRole("region", { name: "Image editor" });
+    await importEditor.getByRole("button", { name: /^Approve C-/u }).click();
     const firstApproval = page.getByRole("dialog", {
       name: "Approve new Asset",
     });
@@ -2073,34 +2108,28 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await reviewSelected(page);
     await expect(approveButton(page)).toBeDisabled();
     await page.getByRole("button", { name: "Open in Editor" }).click();
-    const job = page.getByRole("dialog", { name: /^Edit S1 /u });
-    await expect(job.getByRole("tab", { name: "Cleanup" })).toBeVisible();
-    await expect(job.getByRole("tab", { name: "Pixel grid" })).toHaveCount(0);
-    await expect(job.getByText(/Palette Lock/u)).toHaveCount(0);
+    const job = page.getByRole("region", { name: "Image editor" });
+    const tools = job.getByRole("toolbar", { name: "Editor tools" });
+    const active = job.locator(".editor-tool-mount:not([hidden])");
+    const approve = job.getByRole("button", { name: /^Approve C-/u });
+    await expect(approve).toBeDisabled();
+    await expect(
+      tools.getByRole("button", { name: "Grid", exact: true })
+    ).toHaveCount(0);
+    await expect(
+      tools.getByRole("button", { name: "Palette", exact: true })
+    ).toHaveCount(0);
 
-    const background = job.getByRole("region", {
-      name: "Background and alpha",
-    });
-    await expect(background.getByLabel("Alpha profile")).toHaveValue(
-      "preserveGradients"
-    );
-    await background.getByRole("button", { name: "Remove Background" }).click();
-    const result = background.getByRole("figure", {
-      name: "Background result · Candidate",
-    });
-    await expect(result.getByText("Gradated alpha preserved")).toBeVisible();
-    await expect(result.getByText(/Alpha threshold/u)).toHaveCount(0);
-    const startCleanup = result.getByRole("button", {
-      name: "Manual cleanup",
-      exact: true,
-    });
-    await startCleanup.click();
-    const cleanup = result.getByRole("region", { name: /^Manual cleanup —/u });
-    const canvas = cleanup.getByRole("img", { name: "Cleanup draft canvas" });
-    await expect(canvas).toBeVisible();
-    await cleanup
-      .getByRole("button", { name: "Eraser (1 px)", exact: true })
-      .click();
+    await tools.getByRole("button", { name: "Alpha", exact: true }).click();
+    await active.getByRole("button", { name: "Preserve native alpha" }).click();
+    await expect(active.getByText("Gradated alpha preserved")).toBeVisible();
+    await expect(
+      active.getByRole("button", { name: "Set threshold" })
+    ).toHaveCount(0);
+
+    await tools.getByRole("button", { name: "Eraser", exact: true }).click();
+    const canvas = active.getByRole("img", { name: "Eraser draft canvas" });
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
     const bounds = await canvas.boundingBox();
     if (bounds === null) {
       throw new Error("Cleanup canvas unavailable");
@@ -2108,30 +2137,32 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await canvas.click({
       position: { x: (bounds.width * 7) / 8, y: bounds.height / 4 },
     });
-    await cleanup
-      .getByRole("button", { name: "Apply cleanup", exact: true })
-      .click();
-    const erased = cleanup
-      .locator("figure")
-      .filter({ hasText: "Saved cleanup Candidate" });
-    const delivery = erased.getByRole("region", { name: "HD delivery size" });
-    await expect(delivery.getByText("Source Size 4 × 2 px")).toBeVisible();
-    await expect(delivery.getByLabel("HD Target Size")).toHaveValue("4k");
-    await delivery.getByLabel("HD fit").selectOption("cover");
-    await delivery.getByRole("button", { name: "Prepare HD delivery" }).click();
+    const beforeCleanup = await job.getAttribute("data-result-id");
+    await active.getByRole("button", { name: "Save as new Candidate" }).click();
+    await expect(job).not.toHaveAttribute(
+      "data-result-id",
+      beforeCleanup ?? ""
+    );
+    await tools.getByRole("button", { name: "HD size", exact: true }).click();
+    const delivery = active.getByRole("region", { name: "HD size" });
     await expect(
-      delivery.getByText("Actual Size 3840 × 2160 px")
+      delivery.getByText("4 × 2 px", { exact: true }).first()
     ).toBeVisible();
+    await expect(
+      delivery.getByRole("button", { name: "4K", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await delivery.getByRole("button", { name: "Cover", exact: true }).click();
+    await delivery.getByRole("button", { name: "Prepare HD delivery" }).click();
     await expect(delivery.getByText(/Local upscale/u)).toBeVisible();
     await expect(
       delivery.getByText(/Center crop: 3840 × 2160 px within 4320 × 2160 px/u)
     ).toBeVisible();
-    await expect(delivery.getByRole("button", { name: "Fit" })).toHaveAttribute(
+    await expect(active.getByRole("button", { name: "Fit" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    await delivery.getByRole("button", { name: "1:1" }).press("Enter");
-    const prepared = delivery.getByRole("img", { name: "Prepared HD preview" });
+    await active.getByRole("button", { name: "1:1" }).press("Enter");
+    const prepared = active.getByRole("img", { name: "Prepared HD preview" });
     await expect
       .poll(
         async () =>
@@ -2148,9 +2179,8 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
           })
       )
       .toEqual([3840, 2160, 3840, 128]);
-    const review = delivery.getByRole("button", { name: "Review approval" });
-    await expect(review).toBeEnabled();
-    await review.press("Enter");
+    await expect(approve).toBeEnabled();
+    await approve.press("Enter");
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByRole("button", { name: "Approve new Asset" }).click();
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible();

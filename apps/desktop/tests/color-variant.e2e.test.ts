@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, _electron as electron } from "@playwright/test";
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel (same fixture as the core seam).
@@ -19,12 +19,44 @@ const potion = Buffer.from(
   "base64"
 );
 
-const pixels = async (canvas: Locator) =>
-  await canvas.evaluate((element: HTMLCanvasElement) => {
-    const context = element.getContext("2d");
-    if (!context || element.width !== 3 || element.height !== 2) {
+const editor = (page: Page) =>
+  page.getByRole("region", { name: "Image editor" });
+const active = (page: Page) => page.locator(".editor-tool-mount:not([hidden])");
+const tool = async (page: Page, name: string) => {
+  await editor(page)
+    .getByRole("toolbar", { name: "Editor tools" })
+    .getByRole("button", { name, exact: true })
+    .click();
+};
+
+async function closeApprovedDialog(page: Page, dialog: Locator) {
+  await expect(dialog.getByText("Approved", { exact: true })).toBeVisible();
+  const close = dialog
+    .getByRole("button", { name: "Close", exact: true })
+    .last();
+  // The refreshed Project can show approval while the mutation still disables closing.
+  await expect(close).toBeEnabled();
+  await close.press("Enter");
+  await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+    0
+  );
+}
+
+const previewPixels = async (image: Locator) =>
+  await image.evaluate(async (element: HTMLImageElement) => {
+    await element.decode();
+    const bitmap = await createImageBitmap(element);
+    if (bitmap.width !== 3 || bitmap.height !== 2) {
+      bitmap.close();
       return null;
     }
+    const canvas = new OffscreenCanvas(3, 2);
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("Canvas unavailable");
+    }
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
     return [...context.getImageData(0, 0, 3, 2).data];
   });
 
@@ -90,19 +122,15 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     }, external);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    await page.getByRole("button", { name: "Review original" }).press("Enter");
+    await expect(editor(page)).toBeVisible();
+    await editor(page)
+      .getByRole("button", { name: /^Approve C-/u })
+      .press("Enter");
     const original = page.getByRole("dialog", { name: "Approve new Asset" });
     await original
       .getByRole("button", { name: "Approve new Asset" })
       .press("Enter");
-    await expect(original.getByText("Approved", { exact: true })).toBeVisible();
-    await original
-      .getByRole("button", { name: "Close", exact: true })
-      .last()
-      .press("Enter");
-    await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
-      0
-    );
+    await closeApprovedDialog(page, original);
     const assetDir = resolve(folder, "assets");
     const previous = readdirSync(assetDir);
     const redDir = previous.find((dir) => dir.startsWith("revision-"));
@@ -114,79 +142,106 @@ test("offline color mapping updates all matches and approves a separate Asset", 
       resolve(assetDir, redDir, "result.generation.json")
     );
     expect(redPng).toEqual(potion);
-    await page.getByRole("button", { name: "Library", exact: true }).click();
-    await page.getByRole("button", { name: /^All assets/u }).click();
-    await page.getByRole("button", { name: "Edit locally" }).click();
-    await page.getByRole("tab", { name: "Color variant", exact: true }).click();
-    const editor = page.getByRole("region", { name: "Color variant" });
-    await expect(editor.getByLabel("Local Seed")).toHaveCount(0);
-    const fillMapping = async (row: number, source: string, target: string) => {
-      if (row !== 1) {
-        await editor
-          .getByRole("button", { name: "Add color mapping" })
-          .press("Enter");
+    const openRevisionVariant = async () => {
+      await page.getByRole("button", { name: "Library", exact: true }).click();
+      await page.getByRole("button", { name: /^All assets/u }).click();
+      await page
+        .locator(`.library-tile[title="${redDir.slice("revision-".length)}"]`)
+        .click();
+      await page
+        .getByRole("complementary", { name: "Selected result" })
+        .getByRole("button", { name: "Edit locally" })
+        .click();
+      await expect(editor(page)).toBeVisible();
+      await tool(page, "Variant");
+    };
+    await openRevisionVariant();
+    const variant = active(page);
+    await expect(variant.getByLabel("Local seed")).toHaveCount(0);
+    // Each mapping starts from a color picked on the potion: the cork at
+    // (0, 0), the half-transparent liquid at (1, 1) and the bright liquid at
+    // (2, 1).
+    const pick = async (x: number, y: number) => {
+      const canvas = variant.getByRole("img", { name: /pick colors to map$/u });
+      await expect(canvas).toHaveAttribute("data-interactive", "true");
+      const box = await canvas.boundingBox();
+      if (box === null) {
+        throw new Error("Variant canvas is not laid out");
       }
-      await editor.getByLabel(`Source color ${row}`).fill(source);
-      await editor.getByLabel(`Target color ${row}`).fill(target);
+      await page.mouse.click(
+        box.x + (box.width * (x + 0.5)) / 3,
+        box.y + (box.height * (y + 0.5)) / 2
+      );
     };
-    await fillMapping(1, "#800000", "#000080");
-    await fillMapping(2, "#c00000", "#0000c0");
-    await fillMapping(3, "#ff0000", "#0000ff");
-    await expect(editor.getByText("4 matching pixels")).toBeVisible();
-    const overlay = editor.getByRole("img", { name: "Matching color overlay" });
-    const actualSize = async (label: string) => {
-      const button = editor
-        .getByRole("group", { name: label, exact: true })
-        .getByRole("button", { name: "1:1", exact: true });
-      await expect(button).toBeEnabled();
-      await button.press("Enter");
+    const target = async (row: number, color: string) => {
+      await variant
+        .getByRole("button", {
+          name: new RegExp(`^Target color ${row}, `, "u"),
+        })
+        .click();
+      const hex = page.getByRole("textbox", { name: "Hex" });
+      await hex.fill(color);
+      await hex.press("Enter");
+      await page.keyboard.press("Escape");
+      await expect(
+        variant.getByRole("button", {
+          name: `Target color ${row}, ${color.toUpperCase()}`,
+        })
+      ).toBeVisible();
     };
-    const cork = async () => {
-      const rgba = await pixels(overlay);
-      return rgba?.slice(0, 4);
-    };
+    const mappings = variant.getByRole("list", { name: "Color mappings" });
+    await pick(0, 0);
+    await expect(mappings.getByRole("listitem")).toHaveCount(1);
+    await pick(1, 1);
+    await expect(mappings.getByRole("listitem")).toHaveCount(2);
+    await pick(2, 1);
+    await expect(mappings.getByRole("listitem")).toHaveCount(3);
+    // Picking reads the exact straight RGBA, so the half-transparent liquid
+    // maps by its stored color.
+    await expect(mappings).toContainText("#800000");
+    await expect(mappings).toContainText("#C00000");
+    await expect(mappings).toContainText("#FF0000");
+    await target(1, "#000080");
+    await target(2, "#0000c0");
+    await target(3, "#0000ff");
+    await expect(
+      variant.getByText("4 matching pixels recolored")
+    ).toBeVisible();
     const checkAccessibility = async () => {
       const accessibility = await new AxeBuilder({ page })
         .setLegacyMode(true)
         .analyze();
       expect(accessibility.violations).toEqual([]);
     };
-    await actualSize("Matching pixels · magenta on grayscale");
-    await expect.poll(cork).toEqual([255, 0, 255, 255]);
     await checkAccessibility();
-    await editor
-      .getByRole("checkbox", { name: "Limit to rectangular selection" })
-      .press("Space");
-    await editor.getByLabel("Mask y").fill("1");
-    await editor.getByLabel("Mask height").fill("1");
-    await editor.getByLabel("Target color 3").fill("#0020ff");
-    await expect(editor.getByText("3 matching pixels")).toBeVisible();
-    await actualSize("Matching pixels · magenta on grayscale");
-    await expect.poll(cork).toEqual([42, 42, 42, 255]);
-    const preview = editor.getByRole("img", {
-      name: "Color variant preview",
-      exact: true,
-    });
-    await actualSize("Variant preview");
+    await variant.getByRole("button", { name: "Painted area" }).click();
+    await variant.getByLabel("Area y").fill("1");
+    await variant.getByLabel("Area height").fill("1");
+    await target(3, "#0020ff");
+    await expect(
+      variant.getByText("3 matching pixels recolored")
+    ).toBeVisible();
+    // The stage canvas draws the painted-area frame over the preview; the
+    // True size well shows the unframed preview PNG.
+    const preview = variant.getByRole("img", { name: "1× preview" });
     await expect
       .poll(async () => {
-        const rgba = await pixels(preview);
+        const rgba = await previewPixels(preview);
         return rgba?.slice(-4);
       })
       .toEqual([0, 32, 255, 255]);
-    const previewPixels = await pixels(preview);
-    await editor
-      .getByRole("button", { name: "Apply color variant" })
-      .press("Enter");
-    await expect(
-      editor.getByText("Color Variant · Pending approval")
-    ).toBeVisible();
+    const shownPixels = await previewPixels(preview);
+    await variant
+      .getByRole("button", { name: "Save as variant Candidate" })
+      .click();
+    await expect(variant.getByText("Color variant · saved")).toBeVisible();
     const variantDir = readdirSync(assetDir).find(
       (dir) => !previous.includes(dir)
     );
-    if (variantDir === undefined || previewPixels === null) {
+    if (variantDir === undefined || shownPixels === null) {
       throw new Error("Missing local Candidate");
     }
+    await expect(editor(page)).toHaveAttribute("data-result-id", variantDir);
     const plainBytes = readFileSync(
       resolve(assetDir, variantDir, "result.png")
     );
@@ -208,7 +263,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
       },
       [...plainBytes]
     );
-    expect(savedPixels).toEqual(previewPixels);
+    expect(savedPixels).toEqual(shownPixels);
     const plainRecord: unknown = JSON.parse(
       readFileSync(
         resolve(assetDir, variantDir, "result.generation.json"),
@@ -221,55 +276,64 @@ test("offline color mapping updates all matches and approves a separate Asset", 
         localSeed: null,
         operation: "colorVariant",
         algorithmVersion: "1",
+        parameters: { mask: { x: 0, y: 1, width: 3, height: 1 } },
       },
       lineage: [redDir.slice("revision-".length)],
     });
 
-    await editor
-      .getByRole("button", { name: "Review approval" })
-      .press("Enter");
+    await variant.getByRole("button", { name: /^Approve C-/u }).click();
     const approve = page.getByRole("dialog", {
       name: "Approve separate Asset",
     });
     await approve
       .getByRole("button", { name: "Approve separate Asset" })
       .press("Enter");
-    await expect(approve.getByText("Approved", { exact: true })).toBeVisible();
-    await approve
-      .getByRole("button", { name: "Close", exact: true })
-      .last()
-      .press("Enter");
-    // Axe must see the stable editor, not the fading-out approval dialog.
-    await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
-      0
+    await closeApprovedDialog(page, approve);
+    const approved = readdirSync(assetDir).filter(
+      (dir) => !previous.includes(dir)
     );
+    const blueDir = approved.find((dir) => dir.startsWith("revision-"));
+    if (blueDir === undefined) {
+      throw new Error("Missing blue Revision");
+    }
 
-    await editor
-      .getByRole("checkbox", { name: "Material variation" })
-      .press("Space");
-    await editor.getByLabel("Material identity").fill("potion-glass");
-    await editor.getByLabel("Local Seed").fill("18446744073709551616");
+    // A material variant of the red Revision: the editor restarts the
+    // variant draft from the approved Revision itself.
+    await openRevisionVariant();
+    const again = active(page);
+    await pick(0, 0);
+    await pick(1, 1);
+    await pick(2, 1);
+    await target(1, "#000080");
+    await target(2, "#0000c0");
+    await target(3, "#0020ff");
+    await again.getByRole("button", { name: "Painted area" }).click();
+    await again.getByLabel("Area y").fill("1");
+    await again.getByLabel("Area height").fill("1");
+    await again.getByRole("switch", { name: /^Material variation/u }).click();
+    await again.getByLabel(/^Material\s*Material$/u).fill("potion-glass");
+    const save = again.getByRole("button", {
+      name: "Save as variant Candidate",
+    });
+    await again.getByLabel("Local seed").fill("18446744073709551616");
+    await expect(save).toBeDisabled();
+    await again.getByLabel("Local seed").fill("18446744073709551615");
+    await expect(again.getByText("3 matching pixels recolored")).toBeVisible();
     await expect(
-      editor.getByRole("button", { name: "Apply color variant" })
-    ).toBeDisabled();
-    await editor.getByLabel("Local Seed").fill("18446744073709551615");
-    await expect(editor.getByText("3 matching pixels")).toBeVisible();
-    await expect(preview).toBeVisible();
-    await checkAccessibility();
-    await editor
-      .getByRole("button", { name: "Apply color variant" })
-      .press("Enter");
-    await expect(
-      editor.getByText("Color Variant · Pending approval")
+      again.getByRole("img", {
+        name: "Color variant preview · pick colors to map",
+      })
     ).toBeVisible();
+    await checkAccessibility();
+    await save.click();
+    await expect(again.getByText("Color variant · saved")).toBeVisible();
     const records = readdirSync(assetDir).filter(
       (dir) => !previous.includes(dir)
     );
-    const blueDir = records.find((dir) => dir.startsWith("revision-"));
     const materialDir = records.find(
       (dir) => dir !== variantDir && !dir.startsWith("revision-")
     );
-    if (blueDir === undefined || materialDir === undefined) {
+    if (materialDir === undefined) {
       throw new Error("Missing saved variant records");
     }
     const blueRecord: unknown = JSON.parse(
@@ -302,6 +366,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
           mask: { x: 0, y: 1, width: 3, height: 1 },
         },
       },
+      lineage: [redDir.slice("revision-".length)],
     });
     expect(readFileSync(resolve(assetDir, redDir, "result.png"))).toEqual(
       redPng

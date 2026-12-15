@@ -25,6 +25,7 @@ export function PngImport({
   catalog,
   active = true,
   renderRevision,
+  renderRevisionEditor,
   showFolder,
   exportInspection,
   library,
@@ -173,8 +174,7 @@ export function PngImport({
       <RevisionEditor
         editor={editor}
         project={project}
-        renderRevision={renderRevision}
-        onNavigate={setEditor}
+        renderRevisionEditor={renderRevisionEditor}
         onBack={() => {
           setEditor(undefined);
         }}
@@ -185,12 +185,6 @@ export function PngImport({
     return (
       <CandidateEditor
         editor={editor}
-        assets={assets}
-        catalog={catalog}
-        projectId={projectId}
-        sessionImports={sessionImports}
-        approvedCandidateIds={approvedCandidateIds}
-        renderCandidateApproval={renderCandidateApproval}
         renderCandidateTools={renderCandidateTools}
         onBack={() => {
           setEditor(undefined);

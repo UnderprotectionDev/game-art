@@ -13,7 +13,7 @@ use crate::{
     projects::{OwnedProject, Projects},
     storage::project_files,
 };
-use image::DynamicImage;
+use image::{DynamicImage, GenericImageView};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
 use uuid::Uuid;
@@ -164,6 +164,8 @@ pub struct BackgroundInspection {
     pub background_prepared: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub threshold: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample_color: Option<[u8; 3]>,
 }
 
 pub struct BackgroundRead {
@@ -200,7 +202,8 @@ impl BackgroundRead {
         image
     }
     pub fn inspect(self) -> Result<BackgroundInspection, Error> {
-        let alpha = inspect_background(&self.image()?);
+        let image = self.image()?;
+        let alpha = inspect_background(&image);
         let ancestor = project_files::background_ancestor_recipe(
             &self.project.project.folder,
             self.input.result_id,
@@ -212,6 +215,10 @@ impl BackgroundRead {
             alpha,
             background_prepared: ancestor.is_some(),
             threshold: ancestor.and_then(|recipe| recipe.threshold),
+            sample_color: (!alpha.has_transparency).then(|| {
+                let [r, g, b, _] = image.get_pixel(0, 0).0;
+                [r, g, b]
+            }),
         })
     }
     pub fn preview(self) -> Result<Vec<u8>, Error> {
@@ -294,7 +301,7 @@ impl BackgroundOperation {
         }
         result
     }
-    fn apply(&self) -> Result<BackgroundResult, Error> {
+    fn calculate(&self) -> Result<(DynamicImage, DynamicImage), Error> {
         let image = self.read.image()?;
         let ancestor = project_files::background_ancestor_recipe(
             &self.read.project.project.folder,
@@ -326,6 +333,16 @@ impl BackgroundOperation {
         let token = &self.read.project.cancellation;
         let preserved = prepare_background(&image, self.input.method, self.input.profile, token)?;
         let result = apply_alpha_threshold(&preserved, None, self.input.profile, token)?;
+        Ok((preserved, result))
+    }
+
+    pub fn preview(self) -> Result<BackgroundImagePreview, Error> {
+        let (_, result) = self.calculate()?;
+        BackgroundImagePreview::encode(&result, &self.read)
+    }
+
+    fn apply(&self) -> Result<BackgroundResult, Error> {
+        let (preserved, result) = self.calculate()?;
         let preserved = encode_verified_png(&preserved).map_err(|_| Error::WriteFailed)?;
         let bytes = encode_verified_png(&result).map_err(|_| Error::WriteFailed)?;
         self.read.check()?;
@@ -354,14 +371,26 @@ pub struct AlphaThresholdInput {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AlphaThresholdPreviewMetadata {
+pub struct BackgroundImagePreviewMetadata {
     pub width: u32,
     pub height: u32,
 }
 
-pub struct AlphaThresholdPreview {
-    pub metadata: AlphaThresholdPreviewMetadata,
+pub struct BackgroundImagePreview {
+    pub metadata: BackgroundImagePreviewMetadata,
     pub png: Vec<u8>,
+}
+
+impl BackgroundImagePreview {
+    fn encode(image: &DynamicImage, read: &BackgroundRead) -> Result<Self, Error> {
+        let metadata = BackgroundImagePreviewMetadata {
+            width: image.width(),
+            height: image.height(),
+        };
+        let png = encode_verified_png(image).map_err(|_| Error::WriteFailed)?;
+        read.check()?;
+        Ok(Self { metadata, png })
+    }
 }
 
 pub struct AlphaThresholdOperation {
@@ -388,7 +417,7 @@ pub fn prepare_alpha_threshold(
 pub fn preview_alpha_threshold(
     projects: &Projects,
     input: AlphaThresholdInput,
-) -> Result<AlphaThresholdPreview, Error> {
+) -> Result<BackgroundImagePreview, Error> {
     prepare_alpha_threshold(projects, input)?.preview()
 }
 
@@ -454,7 +483,7 @@ impl AlphaThresholdOperation {
         })
     }
 
-    pub fn preview(self) -> Result<AlphaThresholdPreview, Error> {
+    pub fn preview(self) -> Result<BackgroundImagePreview, Error> {
         let ThresholdCalculation {
             image,
             target,
@@ -469,14 +498,7 @@ impl AlphaThresholdOperation {
             &self.read.project.cancellation,
         );
         self.read.check()?;
-        let image = preview?;
-        let metadata = AlphaThresholdPreviewMetadata {
-            width: image.width(),
-            height: image.height(),
-        };
-        let png = encode_verified_png(&image).map_err(|_| Error::WriteFailed)?;
-        self.read.check()?;
-        Ok(AlphaThresholdPreview { metadata, png })
+        BackgroundImagePreview::encode(&preview?, &self.read)
     }
 
     pub fn run(self) -> Result<BackgroundResult, Error> {

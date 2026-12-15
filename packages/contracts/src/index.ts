@@ -337,8 +337,8 @@ export type {
 export {
   applyBackgroundInputSchema,
   alphaThresholdInputSchema,
-  alphaThresholdPreviewMetadataResultSchema,
-  alphaThresholdPreviewResultSchema,
+  backgroundImagePreviewMetadataResultSchema,
+  backgroundImagePreviewResultSchema,
   backgroundErrors,
   backgroundErrorSchema,
   backgroundInspectionResultSchema,
@@ -348,7 +348,7 @@ export {
 export type {
   ApplyBackgroundInput,
   AlphaThresholdInput,
-  AlphaThresholdPreviewResult,
+  BackgroundImagePreviewResult,
   BackgroundInspectionResult,
   ApplyBackgroundResult,
   BackgroundListResult,

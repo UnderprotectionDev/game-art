@@ -2,7 +2,15 @@ import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useEffect } from "react";
 
-import { jobCounts, slotCandidate } from "../job-view-model";
+import {
+  jobCounts,
+  jobTitle,
+  latestAttempt,
+  shortCandidateId,
+  shortJobId,
+  slotCandidate,
+  slotName,
+} from "../job-view-model";
 import type { Slot } from "../job-view-model";
 import { CompareReview, GridReview, HdReview } from "./candidate-review";
 import { canApprove } from "./inspector";
@@ -12,7 +20,7 @@ import type { StageView } from "./job-stage";
 import { JobsOverview } from "./jobs-overview";
 import { JobsRail } from "./jobs-rail";
 import type { JobFilter, RailEntry } from "./jobs-rail";
-import type { JobsContext } from "./types";
+import type { EditorRequest, JobsContext } from "./types";
 
 interface WorkspaceState {
   jobId: string | null;
@@ -22,6 +30,8 @@ interface WorkspaceState {
   filter: JobFilter;
   page: number;
   attemptId?: string;
+  /** The full-surface image editor opened from a slot, if any. */
+  editor?: EditorRequest;
 }
 
 const initialState: WorkspaceState = {
@@ -70,8 +80,90 @@ function reviewJob(original: GenerationJob, state: WorkspaceState) {
     : original;
 }
 
-export function JobsWorkspace({
+/** The requested Slot, or the first approvable one when it cannot be approved. */
+function reviewableSlot(
+  job: GenerationJob,
+  counts: ReturnType<typeof jobCounts>,
+  fallback: Slot,
+  requestedId: string | null | undefined
+) {
+  const chosen =
+    job.slots.find((candidate) => candidate.id === requestedId) ?? fallback;
+  if (canApprove(chosen)) {
+    return chosen;
+  }
+  return (
+    counts.unapproved.find((candidate) => canApprove(candidate)) ??
+    counts.candidates.find((candidate) => canApprove(candidate)) ??
+    chosen
+  );
+}
+
+function waitingSummary(entries: RailEntry[]) {
+  const waitingJob = entries.find(({ counts }) => counts.waiting.length > 0);
+  return {
+    count: entries.reduce(
+      (total, { counts }) => total + counts.waiting.length,
+      0
+    ),
+    job: waitingJob?.job,
+  };
+}
+
+function JobsEditor({
   ctx,
+  job,
+  request,
+  onBack,
+}: {
+  ctx: JobsContext;
+  job: GenerationJob;
+  request: EditorRequest;
+  onBack: () => void;
+}) {
+  const slot = job.slots.find((candidate) => candidate.id === request.slotId);
+  const attempt = slot === undefined ? undefined : latestAttempt(slot);
+  if (slot === undefined || attempt === undefined) {
+    return null;
+  }
+  const { candidate, selection } = request;
+  const input =
+    ctx.revisions.get(candidate.resultId) ??
+    selection?.preview.inputCandidate ??
+    candidate;
+  const label = shortCandidateId(input);
+  return (
+    <div className="jobs-editor-surface">
+      {ctx.renderCandidateTools?.(
+        input,
+        selection?.request.targetSize ??
+          job.request.settings?.targetSize ??
+          undefined,
+        {
+          breadcrumb: `Jobs › ${shortJobId(job)} ${jobTitle(job)} › ${slotName(slot)}`,
+          title: `Edit ${label}`,
+          subtitle:
+            input.resultId === candidate.resultId
+              ? "Candidate"
+              : "Prepared Candidate",
+          inputLabel: label,
+          onBack,
+        },
+        selection && {
+          ...selection,
+          jobId: job.id,
+          slotId: slot.id,
+          attemptId: attempt.id,
+        },
+        job.request.referenceRevisionId,
+        job.request.settings?.artType === "hd"
+      )}
+    </div>
+  );
+}
+
+export function JobsWorkspace({
+  ctx: baseCtx,
   listing,
   usage,
   projectName,
@@ -89,6 +181,12 @@ export function JobsWorkspace({
 }) {
   const store = useCreateStore<WorkspaceState>(initialState);
   const state = useSelector(store);
+  const ctx: JobsContext = {
+    ...baseCtx,
+    openEditor: (editor) => {
+      store.setState((current) => ({ ...current, editor }));
+    },
+  };
   const viewStore = useCreateStore<StageView>({
     image: "prepared",
     zoom: null,
@@ -102,6 +200,7 @@ export function JobsWorkspace({
         attemptId: undefined,
         slotId: null,
         mode: "detail",
+        editor: undefined,
       }));
     }
   }, [reviewRequest, store]);
@@ -110,14 +209,7 @@ export function JobsWorkspace({
     counts: jobCounts(job, ctx.approved),
   }));
   const entry = entries.find(({ job }) => job.id === state.jobId);
-  const waitingJob = entries.find(({ counts }) => counts.waiting.length > 0);
-  const waiting = {
-    count: entries.reduce(
-      (total, { counts }) => total + counts.waiting.length,
-      0
-    ),
-    job: waitingJob?.job,
-  };
+  const waiting = waitingSummary(entries);
   const openJob = (jobId: string, slotId: string | null = null) => {
     store.setState((current) => ({
       ...current,
@@ -126,6 +218,7 @@ export function JobsWorkspace({
       slotId,
       mode: "detail",
       page: 0,
+      editor: undefined,
     }));
   };
   const back = () => {
@@ -134,13 +227,14 @@ export function JobsWorkspace({
       jobId: null,
       slotId: null,
       attemptId: undefined,
+      editor: undefined,
     }));
   };
   const rail = (
     <JobsRail
       ctx={ctx}
       entries={entries}
-      selectedJobId={entry ? entry.job.id : null}
+      selectedJobId={state.jobId}
       filter={state.filter}
       onFilter={(filter) => {
         store.setState((current) => ({ ...current, filter }));
@@ -195,6 +289,7 @@ export function JobsWorkspace({
     );
   }
   const original = entry.job;
+  const editor = state.editor?.jobId === original.id ? state.editor : undefined;
   const job = reviewJob(original, state);
   const counts = job === original ? entry.counts : jobCounts(job, ctx.approved);
   const slot =
@@ -207,23 +302,12 @@ export function JobsWorkspace({
     store.setState((current) => ({ ...current, slotId, attemptId: undefined }));
   };
   const openReview = (review: "single" | "compare", slotId?: string) => {
-    store.setState((current) => {
-      const chosen =
-        job.slots.find(
-          (candidate) => candidate.id === (slotId ?? current.slotId)
-        ) ?? slot;
-      const reviewable = canApprove(chosen)
-        ? chosen
-        : (counts.unapproved.find((candidate) => canApprove(candidate)) ??
-          counts.candidates.find((candidate) => canApprove(candidate)) ??
-          chosen);
-      return {
-        ...current,
-        mode: "review",
-        review,
-        slotId: reviewable.id,
-      };
-    });
+    store.setState((current) => ({
+      ...current,
+      mode: "review",
+      review,
+      slotId: reviewableSlot(job, counts, slot, slotId ?? current.slotId).id,
+    }));
   };
   const detail = {
     ctx,
@@ -275,9 +359,25 @@ export function JobsWorkspace({
     }
   }
   return (
-    <div className="jobs-workspace" data-layout="detail">
-      {rail}
-      {surface}
-    </div>
+    <>
+      <div
+        className="jobs-workspace"
+        data-layout="detail"
+        hidden={editor !== undefined}
+      >
+        {rail}
+        {surface}
+      </div>
+      {editor !== undefined && (
+        <JobsEditor
+          ctx={ctx}
+          job={original}
+          request={editor}
+          onBack={() => {
+            store.setState((current) => ({ ...current, editor: undefined }));
+          }}
+        />
+      )}
+    </>
   );
 }

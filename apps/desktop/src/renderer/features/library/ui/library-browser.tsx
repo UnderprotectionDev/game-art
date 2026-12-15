@@ -198,7 +198,6 @@ function LibrarySelection({
   if (selected.kind === "revision") {
     return renderRevision?.(
       selected.entry,
-      false,
       () => {
         onEdit({
           candidate: selected.candidate,
@@ -246,6 +245,7 @@ function LibrarySelection({
           assets={assets}
           projectId={projectId}
           candidate={selected.candidate}
+          externalFile={imported?.file}
           approved={
             approvedCandidateIds?.has(selected.candidate.resultId) ?? false
           }

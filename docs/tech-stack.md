@@ -313,7 +313,7 @@ Kaynaklar: [Base UI manifesti](https://registry.npmjs.org/@base-ui%2freact/1.9.0
 | @orpc/client / @orpc/server / @orpc/contract | **1.17.3** (üçü de) | npm latest etiketi v1.17.3. **2.0.0-beta.53** kararlı yayın değildir. v1 ailesinin paketleri birbirine tam sürümle bağımlıdır. Uygulama geliştirilirken v1 dokümanları kullanılır. |
 | @orpc/openapi / @orpc/zod | **1.17.3** (ikisi de) | Başlangıçta kurulur; dış HTTP/OpenAPI yüzeyi açıldığında kullanılır. @orpc/zod, Zod >=3.25.0 ile aynı sürüm server ve contract ister. |
 | @napi-rs/cli | **3.11.1** | Node 24 ve TypeScript ^6.0.3 gereksinimiyle hizalı. |
-| napi / napi-derive / napi-build | **3.16.3 / 3.8.0 / 2.7.0** | Üç crate de Rust 1.88 veya üzerini ister. Sürüm numaralarının eşit olması gerekmez. |
+| napi / napi-derive / napi-build | **3.17.0 / 3.8.0 / 2.7.0** | Üç crate de Rust 1.88 veya üzerini ister. Sürüm numaralarının eşit olması gerekmez. |
 
 oRPC 1.17.3 doğrulama hatalarında istemciye dönen issues öğelerinin path ve message alanları kullanılır. Ham girdi veya Zod’a özgü code alanı istemci sözleşmesi sayılmaz. Sunucu hata ayrıntıları izin verilen tanılama verileriyle sınırlı tutulur. 1.17.3’te hata kodlama sorunları istisna olarak fırlatılabileceğinden hata eşleme ve bağlantı davranışı sözleşme testine girer.
 

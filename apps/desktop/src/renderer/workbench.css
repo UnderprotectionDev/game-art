@@ -730,13 +730,6 @@ body,
   flex: 1;
   padding: 20px 28px;
 }
-.import-editor-layout {
-  margin-top: 20px;
-  display: grid;
-  grid-template-columns: minmax(240px, 0.8fr) minmax(330px, 1.2fr);
-  gap: 20px;
-  align-items: start;
-}
 @media (max-width: 1100px) {
   .workbench-titlebar {
     grid-template-columns: minmax(180px, 1fr) auto;
@@ -828,9 +821,6 @@ body,
   }
   .import-print-image {
     height: 238px;
-  }
-  .import-editor-layout {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

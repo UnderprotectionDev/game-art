@@ -33,6 +33,7 @@ const alpha = z.strictObject({
 const inspection = alpha.extend({
   backgroundPrepared: z.literal(true).optional(),
   threshold: byte.optional(),
+  sampleColor: z.tuple([byte, byte, byte]).optional(),
 });
 const settings = z
   .strictObject({
@@ -102,24 +103,24 @@ export const backgroundListResultSchema = z.union([
   err,
 ]);
 
-const thresholdMetadata = resultMetadataSchema.pick({
+const imageMetadata = resultMetadataSchema.pick({
   width: true,
   height: true,
 });
-const thresholdPreview = thresholdMetadata.extend({
+const imagePreview = imageMetadata.extend({
   png: z.string().startsWith("data:image/png;base64,"),
 });
-export const alphaThresholdPreviewMetadataResultSchema = z.union([
-  z.strictObject({ Ok: thresholdMetadata }),
+export const backgroundImagePreviewMetadataResultSchema = z.union([
+  z.strictObject({ Ok: imageMetadata }),
   err,
 ]);
-export const alphaThresholdPreviewResultSchema = z.union([
-  z.strictObject({ Ok: thresholdPreview }),
+export const backgroundImagePreviewResultSchema = z.union([
+  z.strictObject({ Ok: imagePreview }),
   err,
 ]);
 export type AlphaThresholdInput = z.infer<typeof alphaThresholdInputSchema>;
-export type AlphaThresholdPreviewResult = z.infer<
-  typeof alphaThresholdPreviewResultSchema
+export type BackgroundImagePreviewResult = z.infer<
+  typeof backgroundImagePreviewResultSchema
 >;
 
 export type ApplyBackgroundInput = z.infer<typeof applyBackgroundInputSchema>;
@@ -139,10 +140,14 @@ export const backgroundContract = {
     .errors(backgroundErrors)
     .input(applyBackgroundInputSchema)
     .output(result),
+  previewBackgroundCutout: oc
+    .errors(backgroundErrors)
+    .input(applyBackgroundInputSchema)
+    .output(imagePreview),
   previewAlphaThreshold: oc
     .errors(backgroundErrors)
     .input(alphaThresholdInputSchema)
-    .output(thresholdPreview),
+    .output(imagePreview),
   applyAlphaThreshold: oc
     .errors(backgroundErrors)
     .input(alphaThresholdInputSchema)

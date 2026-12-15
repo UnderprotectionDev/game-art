@@ -9,13 +9,26 @@ export interface CleanupSurface {
   pixels: CleanupClip;
 }
 
+/** The nearest ancestor that clips the canvas: pixels outside it are hidden
+ * from the user and must not be erased. */
+export function clippingViewport(canvas: HTMLCanvasElement) {
+  let viewport = canvas.parentElement;
+  while (
+    viewport !== null &&
+    getComputedStyle(viewport).overflow === "visible"
+  ) {
+    viewport = viewport.parentElement;
+  }
+  return viewport ?? canvas.parentElement;
+}
+
 export function visibleCleanupSurface(
   canvas: HTMLCanvasElement,
   width: number,
   height: number
 ): CleanupSurface | null {
   const rect = canvas.getBoundingClientRect();
-  const viewport = canvas.parentElement;
+  const viewport = clippingViewport(canvas);
   if (!viewport || rect.width === 0 || rect.height === 0) {
     return null;
   }

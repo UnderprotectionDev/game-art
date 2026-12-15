@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyBackgroundInputSchema,
   alphaThresholdInputSchema,
-  alphaThresholdPreviewMetadataResultSchema,
+  backgroundImagePreviewMetadataResultSchema,
   backgroundResultSchema,
   backgroundInspectionResultSchema,
   backgroundListResultSchema,
@@ -20,7 +20,9 @@ describe("local background contract", () => {
     });
     expect(
       backgroundInspectionResultSchema.parse({ Ok: fixture.inspection })
-    ).toStrictEqual({ Ok: fixture.inspection });
+    ).toStrictEqual({
+      Ok: fixture.inspection,
+    });
     expect(
       backgroundListResultSchema.parse({ Ok: [fixture.result] })
     ).toStrictEqual({
@@ -38,13 +40,15 @@ describe("local background contract", () => {
       alphaThresholdInputSchema.parse(fixture.thresholdInput)
     ).toStrictEqual(fixture.thresholdInput);
     expect(
-      alphaThresholdPreviewMetadataResultSchema.parse({
+      backgroundImagePreviewMetadataResultSchema.parse({
         Ok: fixture.thresholdMetadata,
       })
     ).toStrictEqual({ Ok: fixture.thresholdMetadata });
     expect(
       backgroundResultSchema.parse({ Ok: fixture.thresholdResult })
-    ).toStrictEqual({ Ok: fixture.thresholdResult });
+    ).toStrictEqual({
+      Ok: fixture.thresholdResult,
+    });
     expect(
       alphaThresholdInputSchema.safeParse({
         ...fixture.thresholdInput,

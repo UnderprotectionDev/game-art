@@ -11,7 +11,7 @@ import type {
   ColorVariantListResult,
   ApplyBackgroundInput,
   AlphaThresholdInput,
-  AlphaThresholdPreviewResult,
+  BackgroundImagePreviewResult,
   BackgroundInspectionResult,
   ApplyBackgroundResult,
   BackgroundListResult,
@@ -168,9 +168,12 @@ export function createRouter(
     applyBackground: (
       input: ApplyBackgroundInput
     ) => Promise<ApplyBackgroundResult>;
+    previewBackgroundCutout: (
+      input: ApplyBackgroundInput
+    ) => Promise<BackgroundImagePreviewResult>;
     previewAlphaThreshold: (
       input: AlphaThresholdInput
-    ) => Promise<AlphaThresholdPreviewResult>;
+    ) => Promise<BackgroundImagePreviewResult>;
     applyAlphaThreshold: (
       input: AlphaThresholdInput
     ) => Promise<ApplyBackgroundResult>;
@@ -281,6 +284,15 @@ export function createRouter(
       applyBackground: os.editing.applyBackground.handler(
         async ({ input, errors }) => {
           const result = await editing.applyBackground(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      previewBackgroundCutout: os.editing.previewBackgroundCutout.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewBackgroundCutout(input);
           if ("Err" in result) {
             throw errors[result.Err]();
           }

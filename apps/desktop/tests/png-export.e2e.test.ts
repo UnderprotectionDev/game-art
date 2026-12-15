@@ -176,35 +176,60 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await page.getByRole("tab", { name: "Library", exact: true }).click();
       await pickInput(app, source);
       await activate(page.getByRole("button", { name: "Import PNG" }));
+      await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
+      await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
       await activate(page.getByRole("button", { name: "Import and edit" }));
-      await page.getByRole("tab", { name: "Pixel grid", exact: true }).click();
-      await activate(page.getByRole("button", { name: "Correct pixel grid" }));
-      const grid = page.getByRole("region", {
-        name: "Pixel grid",
-        exact: true,
-      });
-      await grid.getByLabel("Target width").fill("32");
-      await grid.getByLabel("Target height").fill("32");
-      await grid.getByLabel("Grid palette").selectOption(onlyPaletteId(folder));
-      await activate(
-        grid.getByRole("button", { name: "Apply grid correction" })
+      const workspace = page.getByRole("region", { name: "Image editor" });
+      const tools = workspace.getByRole("toolbar", { name: "Editor tools" });
+      const panel = page.locator(
+        ".editor-tool-mount:not([hidden]) .editor-inspector"
       );
-      await activate(grid.getByRole("button", { name: "Apply integer scale" }));
-      const scaled = grid
-        .locator("figure")
-        .filter({
-          has: page.getByText("Scaled result 64 × 64 px", { exact: true }),
+      const lineage = workspace
+        .locator(".editor-tool-mount:not([hidden])")
+        .getByLabel("Lineage");
+      const approveCurrent = workspace.getByRole("button", {
+        name: /^Approve C-/u,
+      });
+      await expect(workspace).toBeVisible();
+      // The selected 32 × 32 Target Size opens the grid tool first.
+      await expect(
+        tools.getByRole("button", { name: "Grid", exact: true })
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        panel
+          .getByRole("group", { name: "Target size" })
+          .getByRole("button", { name: "32", exact: true })
+      ).toHaveAttribute("aria-pressed", "true");
+      // The grid preparation saves the Palette Lock in the same step.
+      await panel
+        .getByLabel("Grid palette")
+        .selectOption(onlyPaletteId(folder));
+      await activate(panel.getByRole("button", { name: "Apply grid" }));
+      await expect(lineage).toContainText("grid 32×32 · saved");
+      const asset32 = await approve(page, approveCurrent);
+      await activate(tools.getByRole("button", { name: "Scale", exact: true }));
+      await activate(panel.getByRole("button", { name: "Apply 2×" }));
+      await expect(lineage).toContainText("2× scale · saved");
+      const scaledId = await workspace.getAttribute("data-result-id");
+      if (scaledId === null) {
+        throw new Error("Missing scaled Candidate identity");
+      }
+      await activate(
+        workspace
+          .getByRole("navigation", { name: "Editor location" })
+          .getByRole("button", { name: "Library" })
+      );
+      await activate(
+        page.getByRole("button", {
+          name: `Local Candidate ${scaledId.slice(0, 8)}`,
         })
-        .last();
-      const gridReview = grid
-        .getByRole("button", { name: "Review approval" })
-        .first();
-      const asset32 = await approve(page, gridReview);
+      );
       const asset64 = await approve(
         page,
-        scaled.getByRole("button", { name: "Review approval" })
+        page
+          .getByRole("complementary", { name: "Selected result" })
+          .getByRole("button", { name: "Review original" })
       );
-      await page.getByRole("button", { name: "Library", exact: true }).click();
       await page.getByRole("button", { name: /^All assets/u }).click();
 
       const article = page.getByRole("article", { name: /^Revision /u });
@@ -267,21 +292,19 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         throw new Error("Missing first export receipt identity");
       }
       await activate(article.getByRole("button", { name: "Edit locally" }));
-      const editor = article.getByRole("region", {
-        name: "Pixel grid",
-        exact: true,
-      });
-      await editor.getByLabel("Target width").fill("64");
-      await editor.getByLabel("Target height").fill("64");
+      // The Revision opens read-only; local editing starts a new Candidate.
       await activate(
-        editor.getByRole("button", { name: "Apply grid correction" })
+        workspace.getByRole("button", { name: "Edit locally", exact: true })
       );
-      const corrected = editor
-        .locator("figure")
-        .filter({ hasText: "Target Size 64 × 64 px" });
+      await activate(tools.getByRole("button", { name: "Grid", exact: true }));
       await activate(
-        corrected.getByRole("button", { name: "Review approval" })
+        panel
+          .getByRole("group", { name: "Target size" })
+          .getByRole("button", { name: "64", exact: true })
       );
+      await activate(panel.getByRole("button", { name: "Apply grid" }));
+      await expect(lineage).toContainText("grid 64×64 · saved");
+      await activate(approveCurrent);
       const correction = page.getByRole("dialog", {
         name: "Approve new Revision",
       });
@@ -289,12 +312,30 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         correction.getByRole("button", { name: "Approve new Revision" })
       );
       await expect(
-        article.getByText("Previous Revision", { exact: true })
+        correction.getByText("Approved", { exact: true })
+      ).toBeVisible();
+      await activate(
+        correction.getByRole("button", { name: "Close", exact: true }).last()
+      );
+      await activate(
+        workspace
+          .getByRole("navigation", { name: "Editor location" })
+          .getByRole("button", { name: "Library" })
+      );
+      // Leaving the editor shows the Asset's new active Revision; the edited
+      // one is kept as a previous Revision.
+      await expect(
+        page.getByRole("button", { name: /^Previous revisions 1/u })
+      ).toBeVisible();
+      await expect(
+        page
+          .getByRole("complementary", { name: "Selected result" })
+          .getByRole("heading", { name: asset32 })
+      ).toBeVisible();
+      await expect(
+        article.getByText("Active Revision", { exact: true })
       ).toBeVisible();
       expect(readFileSync(output32)).toEqual(previous);
-      await activate(
-        article.getByRole("button", { name: "View active Revision" })
-      );
       await expect(
         article.getByText(/^Selected Revision .* · 64 × 64 px$/u)
       ).toBeVisible();

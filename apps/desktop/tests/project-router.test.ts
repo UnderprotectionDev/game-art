@@ -115,6 +115,8 @@ function routerWith(
         await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
       applyBackground: async () =>
         await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      previewBackgroundCutout: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
       listBackgroundResults: async () => await Promise.resolve({ Ok: [] }),
       backgroundPreview: async () => await Promise.resolve(null),
       previewAlphaThreshold: async () =>

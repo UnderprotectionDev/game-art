@@ -44,7 +44,11 @@ async function approveImport(
   await page.getByRole("button", { name: "Import PNG" }).press("Enter");
   await page.getByRole("button", { name: "HD", exact: true }).click();
   await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-  await page.getByRole("button", { name: "Review original" }).press("Enter");
+  // The imported original is the editor's input; approve it unedited.
+  await page
+    .getByRole("region", { name: "Image editor" })
+    .getByRole("button", { name: /^Approve C-/u })
+    .press("Enter");
   const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
   await dialog
     .getByRole("button", { name: "Approve new Asset" })

@@ -1464,18 +1464,56 @@ pub fn background_preview(input: String) -> Result<AsyncTask<BackgroundPreview>>
     Ok(AsyncTask::new(BackgroundPreview(input)))
 }
 
-use gameartcraft_core::editing::{AlphaThresholdInput, AlphaThresholdPreview};
+use gameartcraft_core::editing::{AlphaThresholdInput, BackgroundImagePreview};
 
 #[napi(object)]
-pub struct NativeAlphaThresholdPreview {
+pub struct NativeBackgroundImagePreview {
     pub metadata: String,
     pub png: Option<napi::bindgen_prelude::Buffer>,
 }
 
+fn encode_background_preview(
+    output: std::result::Result<BackgroundImagePreview, BackgroundCandidateError>,
+) -> Result<NativeBackgroundImagePreview> {
+    let (metadata, png) = match output {
+        Ok(preview) => (Ok(preview.metadata), Some(preview.png.into())),
+        Err(error) => (Err(error), None),
+    };
+    Ok(NativeBackgroundImagePreview {
+        metadata: serde_json::to_string(&metadata)
+            .map_err(|_| Error::from_reason("Background preview encoding failed"))?,
+        png,
+    })
+}
+
+pub struct PreviewBackgroundCutout(ApplyBackgroundInput);
+impl Task for PreviewBackgroundCutout {
+    type Output = std::result::Result<BackgroundImagePreview, BackgroundCandidateError>;
+    type JsValue = NativeBackgroundImagePreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_operation(projects, self.0))?
+                .and_then(editing::BackgroundOperation::preview),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        encode_background_preview(output)
+    }
+}
+
+#[napi]
+pub fn preview_background_cutout(input: String) -> Result<AsyncTask<PreviewBackgroundCutout>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background cutout preview input"))?;
+    Ok(AsyncTask::new(PreviewBackgroundCutout(input)))
+}
+
 pub struct PreviewAlphaThreshold(AlphaThresholdInput);
 impl Task for PreviewAlphaThreshold {
-    type Output = std::result::Result<AlphaThresholdPreview, BackgroundCandidateError>;
-    type JsValue = NativeAlphaThresholdPreview;
+    type Output = std::result::Result<BackgroundImagePreview, BackgroundCandidateError>;
+    type JsValue = NativeBackgroundImagePreview;
 
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
@@ -1485,15 +1523,7 @@ impl Task for PreviewAlphaThreshold {
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        let (metadata, png) = match output {
-            Ok(preview) => (Ok(preview.metadata), Some(preview.png.into())),
-            Err(error) => (Err(error), None),
-        };
-        Ok(NativeAlphaThresholdPreview {
-            metadata: serde_json::to_string(&metadata)
-                .map_err(|_| Error::from_reason("Alpha threshold preview encoding failed"))?,
-            png,
-        })
+        encode_background_preview(output)
     }
 }
 

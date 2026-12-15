@@ -129,9 +129,16 @@ export function JobsRail({
                   <span>{shortJobId(job)}</span>
                 </span>
                 <span className="jobs-rail-slots">
-                  {job.slots.map((slot) => (
-                    <SlotThumb key={slot.id} ctx={ctx} job={job} slot={slot} />
-                  ))}
+                  <span className="jobs-rail-thumbnails">
+                    {job.slots.map((slot) => (
+                      <SlotThumb
+                        key={slot.id}
+                        ctx={ctx}
+                        job={job}
+                        slot={slot}
+                      />
+                    ))}
+                  </span>
                   <span className="jobs-rail-status" data-tone={status.tone}>
                     {status.label}
                   </span>

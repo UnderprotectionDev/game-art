@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 const nativeFixture = resolve(
   import.meta.dirname,
@@ -19,6 +20,19 @@ const fixture = resolve(
   import.meta.dirname,
   "../../../crates/core/tests/fixtures/background-transparency/knight-opaque.png"
 );
+
+const editor = (page: Page) =>
+  page.getByRole("region", { name: "Image editor" });
+const tool = async (page: Page, name: string) => {
+  await editor(page)
+    .getByRole("toolbar", { name: "Editor tools" })
+    .getByRole("button", { name, exact: true })
+    .click();
+};
+/** The visible tool; tools stay mounted (hidden) after a switch. */
+const active = (page: Page) => page.locator(".editor-tool-mount:not([hidden])");
+const inspector = (page: Page) =>
+  page.locator(".editor-tool-mount:not([hidden]) .editor-inspector");
 
 test("offline chroma-key publishes an immutable local Candidate and reloads its preserved PNG", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -35,7 +49,9 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
   writeFileSync(
     resolve(bin, "codex"),
     '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    { mode: 0o755 }
+    {
+      mode: 0o755,
+    }
   );
   const env = Object.fromEntries(
     Object.entries(process.env).flatMap(([key, value]) =>
@@ -83,12 +99,14 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
     }, fixture);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    await page
-      .getByRole("tab", { name: "Background & alpha", exact: true })
-      .click();
+    await expect(editor(page)).toBeVisible();
+    await tool(page, "Cutout");
+    // The Before pane reports the decoded input as opaque.
     await expect(
-      page.getByText("Opaque pixels — no native transparency.")
-    ).toBeVisible();
+      active(page).locator(
+        ".editor-pane[data-role='Before'] .editor-pane-label"
+      )
+    ).toContainText("opaque");
     const [sourceId] = readdirSync(resolve(folder, "assets"));
     if (sourceId === undefined) {
       throw new Error("Missing original Source");
@@ -101,14 +119,56 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
       "source.generation.json"
     );
     const originalRecord = readFileSync(sourceRecord);
-    await page
-      .getByRole("textbox", { name: "Background color (hex)" })
-      .fill("#1ed250");
-    await page.getByRole("button", { name: "Apply Chroma-key" }).press("Enter");
+    const sample = inspector(page).getByRole("textbox", {
+      name: "Background color (hex)",
+    });
+    await expect(sample).toHaveValue("1ED250");
+    const applyCutout = inspector(page).getByRole("button", {
+      name: "Apply cutout",
+    });
+    await sample.fill("000000");
     await expect(
-      page.getByRole("img", { name: "Background result preview" })
+      inspector(page).getByText("Review background separation")
     ).toBeVisible();
-    await expect(page.getByText("Pre-threshold PNG preserved")).toBeVisible();
+    await expect(applyCutout).toBeDisabled();
+    const before = active(page).locator(
+      ".editor-pane[data-role='Before'] canvas"
+    );
+    await before.click({ position: { x: 1, y: 1 } });
+    await expect(sample).toHaveValue("1ED250");
+    const after = active(page).locator(
+      ".editor-pane[data-role='After'] canvas"
+    );
+    await expect(after).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          await after.evaluate(
+            (canvas: HTMLCanvasElement) =>
+              canvas.getContext("2d")?.getImageData(0, 0, 1, 1).data[3]
+          )
+      )
+      .toBe(0);
+    expect(readdirSync(resolve(folder, "assets"))).toEqual([sourceId]);
+    await expect(
+      editor(page).getByRole("button", { name: /^Approve C-/u })
+    ).toBeDisabled();
+    await page.mouse.move(0, 899);
+    await page.screenshot({
+      path: test.info().outputPath("cutout-preview.png"),
+      animations: "disabled",
+      caret: "hide",
+      scale: "css",
+    });
+    await applyCutout.click();
+    await expect(
+      active(page).getByRole("status", { name: "Editor status" })
+    ).toContainText(/Cutout applied · C-/u);
+    // The pre-threshold PNG is preserved: Alpha recomputes from it.
+    await tool(page, "Alpha");
+    await expect(
+      active(page).getByRole("img", { name: "Alpha threshold preview" })
+    ).toBeVisible();
     const id = readdirSync(resolve(folder, "assets")).find(
       (entry) => entry !== sourceId
     );
@@ -157,12 +217,20 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await page.getByRole("button", { name: "Edit locally" }).click();
+    // Reopening selects the original import; open the saved cutout instead.
     await page
-      .getByRole("tab", { name: "Background & alpha", exact: true })
+      .getByRole("button", {
+        name: new RegExp(`Candidate ${id.slice(0, 8)}`, "u"),
+      })
       .click();
+    await page
+      .getByRole("complementary", { name: "Selected result" })
+      .getByRole("button", { name: "Edit locally" })
+      .click();
+    await expect(editor(page)).toBeVisible();
+    await tool(page, "Alpha");
     await expect(
-      page.getByRole("img", { name: "Background result preview" })
+      active(page).getByRole("img", { name: "Alpha threshold preview" })
     ).toBeVisible();
     expect(
       readFileSync(resolve(folder, "assets", id, "pre-threshold.png"))
@@ -192,7 +260,9 @@ test("offline threshold restores the knight tip and approves a new Revision with
   writeFileSync(
     resolve(bin, "codex"),
     '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    { mode: 0o755 }
+    {
+      mode: 0o755,
+    }
   );
   const env = Object.fromEntries(
     Object.entries(process.env).flatMap(([key, value]) =>
@@ -240,12 +310,16 @@ test("offline threshold restores the knight tip and approves a new Revision with
     }, nativeFixture);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    await page
-      .getByRole("tab", { name: "Background & alpha", exact: true })
-      .click();
+    await expect(editor(page)).toBeVisible();
+    await tool(page, "Alpha");
     await expect(
-      page.getByText("Native alpha — partial transparency present.")
+      inspector(page).getByText("Native alpha detected", { exact: true })
     ).toBeVisible();
+    await expect(
+      inspector(page)
+        .getByRole("definition")
+        .filter({ hasText: /^[1-9][\d,]* px$/u })
+    ).toHaveCount(3);
     const [sourceId] = readdirSync(resolve(folder, "assets"));
     if (sourceId === undefined) {
       throw new Error("Missing original Source");
@@ -258,27 +332,23 @@ test("offline threshold restores the knight tip and approves a new Revision with
       "source.generation.json"
     );
     const immutableRecord = readFileSync(sourceRecord);
-    await page
-      .getByRole("combobox", { name: "Alpha profile" })
-      .selectOption("singleObject");
-    await page
-      .getByRole("button", { name: "Remove Background" })
-      .press("Enter");
-    const threshold = page.getByRole("region", {
-      name: "Alpha threshold",
-      exact: true,
-    });
-    await expect(threshold).toHaveCount(1);
-    await expect(threshold.getByText("Target Size 32 × 32 px")).toBeVisible();
-    const canvas = threshold.getByRole("img", {
-      name: "Alpha threshold target preview",
+    // Adopt the native alpha as the preserved single-object threshold input.
+    await inspector(page)
+      .getByRole("button", { name: "Set threshold" })
+      .click();
+    const canvas = active(page).getByRole("img", {
+      name: "Alpha threshold preview",
     });
     await expect(canvas).toBeVisible();
-    await expect(threshold.getByRole("button", { name: "4×" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    await threshold.getByRole("button", { name: "1:1" }).press("Enter");
+    await expect(
+      inspector(page).getByRole("term").filter({ hasText: "Kept opaque" })
+    ).toBeVisible();
+    await expect(
+      editor(page).getByRole("button", { name: "Fit", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await editor(page)
+      .getByRole("button", { name: "1:1", exact: true })
+      .click();
     const tip = async () =>
       await canvas.evaluate((element) => {
         if (!(element instanceof HTMLCanvasElement)) {
@@ -297,62 +367,36 @@ test("offline threshold restores the knight tip and approves a new Revision with
       .toEqual({ width: 32, height: 32, rgba: [0, 0, 0, 0] });
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
-      .include('[aria-label="Alpha threshold"]')
+      .include(".editor-tool-mount:not([hidden]) .editor-inspector")
       .analyze();
     expect(accessibility.violations).toStrictEqual([]);
-    await threshold.getByRole("button", { name: "4×" }).press("Enter");
-    await expect
-      .poll(async () => {
-        const pixelView = await tip();
-        return pixelView.width;
-      })
-      .toBe(128);
-    await threshold.getByRole("button", { name: "1:1" }).press("Enter");
-    await threshold
-      .getByRole("spinbutton", { name: "Alpha threshold (0–255)" })
-      .fill("32");
+    const cutoff = inspector(page).getByRole("textbox", {
+      name: "Alpha cutoff (0–255)",
+    });
+    await cutoff.fill("32");
     await expect
       .poll(tip)
       .toEqual({ width: 32, height: 32, rgba: [209, 226, 235, 255] });
-    await threshold
-      .getByRole("spinbutton", { name: "Alpha threshold (0–255)" })
-      .fill("128");
+    await cutoff.fill("128");
     await expect
       .poll(tip)
       .toEqual({ width: 32, height: 32, rgba: [0, 0, 0, 0] });
-    await threshold
-      .getByRole("button", { name: "Apply alpha threshold" })
-      .press("Enter");
-    const high = page.getByRole("figure", {
-      name: "Alpha threshold 128 · Candidate",
-      exact: true,
-    });
-    await expect(high).toHaveCount(1);
-    await expect(
-      page.getByRole("region", { name: "Alpha threshold", exact: true })
-    ).toHaveCount(1);
-    const savedResults = page.getByRole("combobox", {
-      name: "Saved background results",
-    });
-    await expect(savedResults).toBeVisible();
-    await savedResults.selectOption({
-      label:
-        (await savedResults
-          .locator("option")
-          .filter({ hasText: "Background result" })
-          .textContent()) ?? "",
-    });
-    await expect(
-      page.getByRole("figure", { name: "Background result · Candidate" })
-    ).toBeVisible();
-    await savedResults.selectOption({
-      label:
-        (await savedResults
-          .locator("option")
-          .filter({ hasText: "Alpha threshold 128" })
-          .textContent()) ?? "",
-    });
-    await high.getByRole("button", { name: "Review approval" }).press("Enter");
+    const beforeHigh = readdirSync(resolve(folder, "assets"));
+    await inspector(page).getByRole("button", { name: "Apply 128" }).click();
+    const newEntry = () =>
+      readdirSync(resolve(folder, "assets")).find(
+        (entry) => !beforeHigh.includes(entry)
+      );
+    await expect.poll(newEntry).toBeDefined();
+    const highId = newEntry();
+    if (highId === undefined) {
+      throw new Error("Missing threshold 128 Candidate");
+    }
+    // The saved threshold result is the editor's newest step.
+    await expect(editor(page)).toHaveAttribute("data-result-id", highId);
+    await editor(page)
+      .getByRole("button", { name: /^Approve C-/u })
+      .click();
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval
       .getByRole("button", { name: "Approve new Asset" })
@@ -362,7 +406,10 @@ test("offline threshold restores the knight tip and approves a new Revision with
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
-    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await editor(page)
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
     await page.getByRole("button", { name: /^All assets/u }).click();
     const first = page
       .getByRole("article")
@@ -376,38 +423,38 @@ test("offline threshold restores the knight tip and approves a new Revision with
       name: identity,
       exact: true,
     });
-    await firstRevision.getByRole("button", { name: "Edit locally" }).click();
-    await page
-      .getByRole("tab", { name: "Background & alpha", exact: true })
-      .click();
     const asset = await firstRevision.getByText(/^Asset /u).textContent();
     const firstPng = await firstRevision
       .getByRole("img", { name: "Approved Revision preview" })
       .getAttribute("src");
+    await firstRevision.getByRole("button", { name: "Edit locally" }).click();
+    await expect(editor(page)).toBeVisible();
+    // An approved Revision opens read-only until local editing starts.
+    await editor(page).getByRole("button", { name: "Edit locally" }).click();
+    await tool(page, "Alpha");
     const previousIds = readdirSync(resolve(folder, "assets"));
-    const correction = firstRevision.getByRole("region", {
-      name: "Alpha threshold",
-      exact: true,
-    });
-    await correction
-      .getByRole("spinbutton", { name: "Alpha threshold (0–255)" })
+    await inspector(page)
+      .getByRole("textbox", { name: "Alpha cutoff (0–255)" })
       .fill("32");
-    const correctionApply = correction.getByRole("button", {
-      name: "Apply alpha threshold",
+    const correctionApply = inspector(page).getByRole("button", {
+      name: "Apply 32",
     });
     await expect(correctionApply).toBeEnabled();
-    await correctionApply.press("Enter");
-    const low = firstRevision.getByRole("figure", {
-      name: "Alpha threshold 32 · Candidate",
-      exact: true,
-    });
-    await expect(low).toHaveCount(1);
+    await correctionApply.click();
+    await expect
+      .poll(() =>
+        readdirSync(resolve(folder, "assets")).find(
+          (id) => !previousIds.includes(id)
+        )
+      )
+      .toBeDefined();
     const lowId = readdirSync(resolve(folder, "assets")).find(
       (id) => !previousIds.includes(id)
     );
     if (lowId === undefined) {
       throw new Error("Missing threshold Candidate");
     }
+    await expect(editor(page)).toHaveAttribute("data-result-id", lowId);
     const lowPng = readFileSync(resolve(folder, "assets", lowId, "result.png"));
     const alpha = await page.evaluate(
       async (bytes) => {
@@ -426,13 +473,21 @@ test("offline threshold restores the knight tip and approves a new Revision with
       [...lowPng]
     );
     expect(alpha).toEqual([209, 226, 235, 255]);
-    await low.getByRole("button", { name: "Review approval" }).press("Enter");
+    await editor(page)
+      .getByRole("button", { name: /^Approve C-/u })
+      .click();
     const revise = page.getByRole("dialog", { name: "Approve new Revision" });
     await revise
       .getByRole("button", { name: "Approve new Revision" })
       .press("Enter");
-    // The completed approval replaces the active editor; the immutable
-    // previous Revision remains accessible through the Revision list.
+    await expect(revise.getByText("Approved", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await editor(page)
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    // The immutable previous Revision remains accessible.
+    await page.getByRole("button", { name: /^Previous revisions/u }).click();
     await expect(
       firstRevision.getByText("Previous Revision", { exact: true })
     ).toBeVisible();
@@ -442,22 +497,29 @@ test("offline threshold restores the knight tip and approves a new Revision with
     await firstRevision
       .getByRole("button", { name: "View active Revision" })
       .click();
-    const active = page
+    const activeRevision = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
-    await page
-      .getByRole("tab", { name: "Background & alpha", exact: true })
+    await expect(activeRevision).toContainText(asset ?? "Missing Asset");
+    await activeRevision.getByRole("button", { name: "Edit locally" }).click();
+    await expect(editor(page)).toBeVisible();
+    await editor(page).getByRole("button", { name: "Edit locally" }).click();
+    await tool(page, "Alpha");
+    // The approved Revision decodes with opaque and transparent pixels.
+    await expect(
+      inspector(page)
+        .getByRole("definition")
+        .filter({ hasText: /^[1-9][\d,]* px$/u })
+    ).not.toHaveCount(0);
+    // The active Revision is already background-prepared.
+    await tool(page, "Cutout");
+    await expect(
+      inspector(page).getByText("Background already prepared")
+    ).toBeVisible();
+    await editor(page)
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
       .click();
-    await expect(active).toContainText(asset ?? "Missing Asset");
-    await expect(
-      active.getByRole("slider", { name: "Alpha threshold slider" })
-    ).toHaveValue("32");
-    await expect(
-      page
-        .getByRole("article")
-        .filter({ hasText: "Active Revision" })
-        .getByRole("button", { name: "Remove Background" })
-    ).toHaveCount(0);
     await page.getByRole("button", { name: "Project switcher" }).press("Enter");
     await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
     await expect(

@@ -7,7 +7,6 @@ import { targetSizeSchema } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Card, CardContent } from "@gameartcraft/ui/components/card";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
-import { TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
 import {
   onlineManager,
   QueryClient,
@@ -16,31 +15,23 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { connectionStatus } from "./features/ai-connection/ui/connection-status";
 import { useConnection } from "./features/ai-connection/ui/use-connection";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
-import { RecordedCandidateApproval } from "./features/candidates/ui/candidate-approval";
+import {
+  CandidateApproval,
+  RecordedCandidateApproval,
+} from "./features/candidates/ui/candidate-approval";
 import { awaitsTargetSize } from "./features/candidates/ui/import-session";
 import { PngImport } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
-import { BackgroundRemoval } from "./features/editor/ui/background";
-import { ColorVariant } from "./features/editor/ui/color-variant";
-import {
-  EditorToolPanel,
-  EditorToolTabs,
-} from "./features/editor/ui/editor-tool-tabs";
-import { HdCandidateTools } from "./features/editor/ui/hd-candidate-tools";
-import {
-  ApprovalWithCleanup,
-  ManualCleanup,
-} from "./features/editor/ui/manual-cleanup";
-import { PaletteLock } from "./features/editor/ui/palette-lock";
-import { PaletteRemap } from "./features/editor/ui/palette-remap";
-import { PixelGridEditor } from "./features/editor/ui/pixel-grid";
+import { shortId } from "./features/editor/ui/workspace/editor-env";
+import { EditorWorkspace } from "./features/editor/ui/workspace/editor-workspace";
+import type { EditorWorkspaceProps } from "./features/editor/ui/workspace/editor-workspace";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { RevisionExport } from "./features/exports/ui/revision-export";
 import { JobQueue } from "./features/jobs/ui/job-queue";
@@ -72,6 +63,112 @@ import "./features/jobs/ui/workspace/jobs.css";
 onlineManager.setOnline(navigator.onLine);
 const queryClient = new QueryClient();
 
+function blockedApproval(label: string, reason: string) {
+  return (
+    <Button size="compact" disabled title={reason}>
+      {label}
+    </Button>
+  );
+}
+
+function approveLabel(result: Candidate) {
+  return `Approve ${shortId("C", result.resultId)}`;
+}
+
+/** The editor's identity and its back action, read from the opening surface. */
+function originProps<O extends { onBack: () => void }, K extends string>(
+  origin: O,
+  kind: K
+) {
+  const { onBack } = origin;
+  return { identity: { ...origin, kind }, onBack };
+}
+
+type RevisionEntry = Parameters<
+  NonNullable<Parameters<typeof PngImport>[0]["renderRevisionEditor"]>
+>[0];
+
+/** The Library's approved Revision in the image editor: local edits become
+ * corrections of it and color variants reference it. */
+function RevisionEditorSurface({
+  orpc,
+  project,
+  entry,
+  origin,
+  editorProps,
+  onAiEdit,
+}: {
+  orpc: CoreQueryUtils;
+  project: Project;
+  entry: RevisionEntry;
+  origin: Parameters<
+    NonNullable<Parameters<typeof PngImport>[0]["renderRevisionEditor"]>
+  >[1];
+  editorProps: Omit<
+    EditorWorkspaceProps,
+    "input" | "identity" | "onBack" | "hd" | "renderApproval"
+  >;
+  onAiEdit: () => void;
+}) {
+  const identity = entry.approvedRevision;
+  const parent = useQuery(
+    orpc.assets.approvedRevisionPreview.queryOptions({
+      input: { projectId: project.id, revisionId: identity.revisionId },
+      gcTime: 0,
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  const revision = entry.revisionResult;
+  return (
+    <EditorWorkspace
+      key={identity.revisionId}
+      {...editorProps}
+      input={revision}
+      {...originProps(origin, "revision")}
+      hd={revision.width > 128 || revision.height > 128}
+      onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
+      renderApproval={(result, png, kind) =>
+        kind === "variant" || parent.isSuccess ? (
+          <CandidateApproval
+            assets={orpc.assets}
+            projects={orpc.projects}
+            catalog={orpc.library}
+            projectId={project.id}
+            candidate={result}
+            png={png}
+            correctionParent={
+              kind === "variant" || !parent.isSuccess
+                ? undefined
+                : { identity, png: parent.data }
+            }
+            variantReferenceRevisionId={
+              kind === "variant" ? identity.revisionId : undefined
+            }
+            approvedRevision={findApprovedRevision(project, result.resultId)}
+            triggerLabel={`Approve ${shortId("C", result.resultId)}`}
+            triggerVariant="default"
+            triggerClassName="editor-approve"
+          />
+        ) : (
+          <Button size="compact" disabled>
+            Approve {shortId("C", result.resultId)}
+          </Button>
+        )
+      }
+    />
+  );
+}
+
+/** A tool result still at the opened input's size has not applied the
+ * Target Size; a deliberate resize, e.g. an integer scale, may differ. */
+function sameSize(
+  a: { width: number; height: number },
+  b: { width: number; height: number }
+) {
+  return a.width === b.width && a.height === b.height;
+}
+
 function OpenWorkspace({
   orpc,
   openProject,
@@ -95,6 +192,10 @@ function OpenWorkspace({
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
   }>();
+  const online = useSyncExternalStore(
+    (notify) => onlineManager.subscribe(notify),
+    () => onlineManager.isOnline()
+  );
   const approvedCandidateIds = new Set(
     openProject.generationRecords.flatMap((entry) =>
       entry.approvedCandidateResultId === undefined
@@ -119,24 +220,22 @@ function OpenWorkspace({
       png={png}
       variantReferenceRevisionId={variantReferenceRevisionId}
       triggerLabel={triggerLabel}
+      triggerVariant={triggerLabel === undefined ? undefined : "default"}
+      triggerClassName={
+        triggerLabel === undefined ? undefined : "editor-approve"
+      }
       approvedRevision={findApprovedRevision(openProject, candidate.resultId)}
     />
   );
-  const renderEditableApproval = (
-    candidate: Candidate,
-    png: string,
-    variantReferenceRevisionId?: string
-  ) => (
-    <ApprovalWithCleanup
-      editing={orpc.editing}
-      projectId={openProject.id}
-      candidate={candidate}
-      png={png}
-      renderApproval={(saved, resultPng) =>
-        renderSavedApproval(saved, resultPng, variantReferenceRevisionId)
-      }
-    />
-  );
+  const editorProps = {
+    editing: orpc.editing,
+    styles: orpc.styles,
+    assets: orpc.assets,
+    catalog,
+    projectId: openProject.id,
+    online,
+    approvedCandidateIds,
+  } satisfies Partial<EditorWorkspaceProps>;
   return (
     <div className="workspace-surfaces">
       <div hidden={view !== "library"} className="library-surface">
@@ -158,12 +257,26 @@ function OpenWorkspace({
             renderSavedApproval(candidate, png, undefined, "Review original")
           }
           approvedCandidateIds={approvedCandidateIds}
-          renderRevision={(entry, editing, onEdit, onViewActive) => (
+          renderRevisionEditor={(entry, origin) => (
+            <RevisionEditorSurface
+              orpc={orpc}
+              project={openProject}
+              entry={entry}
+              origin={origin}
+              editorProps={editorProps}
+              onAiEdit={() => {
+                setEditLaunch({
+                  revisionId: entry.approvedRevision.revisionId,
+                });
+                onNavigate("generate");
+              }}
+            />
+          )}
+          renderRevision={(entry, onEdit, onViewActive) => (
             <RevisionCorrection
               orpc={orpc}
               project={openProject}
               entry={entry}
-              editing={editing}
               onEdit={onEdit}
               onViewActive={onViewActive}
               onAiEdit={() => {
@@ -197,121 +310,47 @@ function OpenWorkspace({
               choosePng={chooseExportPng}
             />
           }
-          renderCandidateTools={(candidate, settings) => {
-            if (settings?.artType === "hd") {
-              return (
-                <HdCandidateTools
-                  key={candidate.resultId}
-                  editing={orpc.editing}
-                  records={catalog}
-                  projectId={openProject.id}
-                  candidate={candidate}
-                  target={settings.targetSize}
-                  renderApproval={renderSavedApproval}
-                />
-              );
-            }
-            const target = targetSizeSchema.safeParse(
-              settings?.targetSize
-            ).data;
-            const resize = awaitsTargetSize(candidate, settings);
-            const approveColorResult = (saved: Candidate, png: string) =>
-              awaitsTargetSize(saved, settings) ? (
-                <p className="text-caption text-workbench-muted-text">
-                  Prepare the target size before approval.
-                </p>
-              ) : (
-                renderEditableApproval(saved, png)
-              );
+          renderCandidateTools={(candidate, settings, origin, sourceOnly) => {
+            const hd = settings?.artType === "hd";
             return (
-              <EditorToolTabs defaultValue={resize ? "grid" : "background"}>
-                <TabsList
-                  aria-label="Candidate editor tools"
-                  className="max-w-full flex-wrap"
-                >
-                  <TabsTrigger value="background">
-                    Background & alpha
-                  </TabsTrigger>
-                  <TabsTrigger value="grid">Pixel grid</TabsTrigger>
-                  <TabsTrigger value="palette">Palette & color</TabsTrigger>
-                  {!resize && (
-                    <TabsTrigger value="cleanup">Cleanup</TabsTrigger>
-                  )}
-                </TabsList>
-                <EditorToolPanel value="background">
-                  <BackgroundRemoval
-                    editing={orpc.editing}
-                    projectId={openProject.id}
-                    candidate={candidate}
-                    focused
-                    renderResult={(saved, png, result) => (
-                      <>
-                        {result.requiresGridPreparation === true || resize ? (
-                          <p className="text-caption text-workbench-muted-text">
-                            Prepare the target size before approval.
-                          </p>
-                        ) : (
-                          renderEditableApproval(saved, png)
-                        )}
-                        <PixelGridEditor
-                          editing={orpc.editing}
-                          styles={orpc.styles}
-                          projectId={openProject.id}
-                          input={saved}
-                          initialTarget={target}
-                          renderApproval={renderEditableApproval}
-                          approvedCandidateIds={approvedCandidateIds}
-                        />
-                      </>
-                    )}
-                  />
-                </EditorToolPanel>
-                <EditorToolPanel value="grid">
-                  <PixelGridEditor
-                    editing={orpc.editing}
-                    styles={orpc.styles}
-                    projectId={openProject.id}
-                    input={candidate}
-                    initialTarget={target}
-                    initiallyOpen={resize}
-                    renderApproval={renderEditableApproval}
-                    approvedCandidateIds={approvedCandidateIds}
-                  />
-                </EditorToolPanel>
-                {!resize && (
-                  <EditorToolPanel value="cleanup">
-                    <ManualCleanup
-                      editing={orpc.editing}
-                      projectId={openProject.id}
-                      candidate={candidate}
-                      renderApproval={renderSavedApproval}
-                    />
-                  </EditorToolPanel>
-                )}
-                <EditorToolPanel value="palette">
-                  <PaletteRemap
-                    editing={orpc.editing}
-                    styles={orpc.styles}
-                    projectId={openProject.id}
-                    candidate={candidate}
-                    renderApproval={approveColorResult}
-                  />
-                  <ColorVariant
-                    editing={orpc.editing}
-                    projectId={openProject.id}
-                    candidate={candidate}
-                    renderApproval={approveColorResult}
-                    approvedCandidateIds={approvedCandidateIds}
-                  />
-                  <PaletteLock
-                    editing={orpc.editing}
-                    styles={orpc.styles}
-                    projectId={openProject.id}
-                    candidate={candidate}
-                    renderApproval={approveColorResult}
-                  />
-                </EditorToolPanel>
-              </EditorToolTabs>
+              <EditorWorkspace
+                key={candidate.resultId}
+                {...editorProps}
+                input={candidate}
+                {...originProps(origin, "candidate")}
+                hd={hd}
+                target={
+                  hd
+                    ? settings?.targetSize
+                    : targetSizeSchema.safeParse(settings?.targetSize).data
+                }
+                initialTool={
+                  !hd && awaitsTargetSize(candidate, settings)
+                    ? "grid"
+                    : "inspect"
+                }
+                renderApproval={(result, png) => {
+                  if (sourceOnly && result.resultId === candidate.resultId) {
+                    return blockedApproval(
+                      approveLabel(result),
+                      "A Source without its Palette Lock result cannot be approved."
+                    );
+                  }
+                  return !hd &&
+                    awaitsTargetSize(result, settings) &&
+                    sameSize(result, candidate)
+                    ? blockedApproval(
+                        approveLabel(result),
+                        "Apply the selected Target Size before approval."
+                      )
+                    : renderSavedApproval(
+                        result,
+                        png,
+                        undefined,
+                        approveLabel(result)
+                      );
+                }}
+              />
             );
           }}
         />
@@ -378,74 +417,64 @@ function OpenWorkspace({
           renderCandidateTools={(
             candidate,
             target,
+            origin,
             selection,
             variantReferenceRevisionId,
             hd
-          ) =>
-            hd === true ? (
-              <HdCandidateTools
-                key={candidate.resultId}
-                editing={orpc.editing}
-                records={catalog}
-                projectId={openProject.id}
-                candidate={candidate}
-                target={target}
-                renderApproval={(saved, png) =>
-                  renderSavedApproval(saved, png, variantReferenceRevisionId)
-                }
-              />
-            ) : (
-              <>
-                <PixelGridEditor
-                  editing={orpc.editing}
-                  styles={orpc.styles}
-                  projectId={openProject.id}
-                  input={candidate}
-                  initialTarget={target}
-                  reviewed={selection}
-                  initiallyOpen
-                  renderApproval={(saved, png) =>
-                    renderEditableApproval(
-                      saved,
-                      png,
-                      variantReferenceRevisionId
-                    )
-                  }
-                  approvedCandidateIds={approvedCandidateIds}
-                />
-                <BackgroundRemoval
-                  editing={orpc.editing}
-                  projectId={openProject.id}
-                  candidate={candidate}
-                  renderResult={(saved, png, result) =>
-                    result.requiresGridPreparation === true ? (
-                      <PixelGridEditor
-                        editing={orpc.editing}
-                        styles={orpc.styles}
-                        projectId={openProject.id}
-                        input={saved}
-                        initialTarget={target}
-                        renderApproval={(corrected, preview) =>
-                          renderEditableApproval(
-                            corrected,
-                            preview,
-                            variantReferenceRevisionId
-                          )
-                        }
-                        approvedCandidateIds={approvedCandidateIds}
-                      />
-                    ) : (
-                      renderEditableApproval(
-                        saved,
-                        png,
-                        variantReferenceRevisionId
-                      )
-                    )
-                  }
-                />
-              </>
-            )
-          }
+          ) => (
+            <EditorWorkspace
+              key={candidate.resultId}
+              {...editorProps}
+              input={candidate}
+              {...originProps(origin, "candidate")}
+              hd={hd === true}
+              target={target}
+              gridStart={selection?.request}
+              initialTool={
+                hd !== true &&
+                target !== undefined &&
+                (target.width !== candidate.width ||
+                  target.height !== candidate.height)
+                  ? "grid"
+                  : "inspect"
+              }
+              renderApproval={(result, png) =>
+                hd !== true &&
+                target !== undefined &&
+                !sameSize(result, target) &&
+                sameSize(result, candidate) ? (
+                  blockedApproval(
+                    approveLabel(result),
+                    "Apply the selected Target Size before approval."
+                  )
+                ) : (
+                  <RecordedCandidateApproval
+                    jobs={orpc.jobs}
+                    records={orpc.library}
+                    assets={orpc.assets}
+                    projects={orpc.projects}
+                    catalog={catalog}
+                    projectId={openProject.id}
+                    candidate={result}
+                    png={png}
+                    selection={
+                      result.resultId === candidate.resultId
+                        ? selection
+                        : undefined
+                    }
+                    variantReferenceRevisionId={variantReferenceRevisionId}
+                    approvedRevision={findApprovedRevision(
+                      openProject,
+                      result.resultId
+                    )}
+                    triggerLabel={approveLabel(result)}
+                    triggerVariant="default"
+                    triggerClassName="editor-approve"
+                  />
+                )
+              }
+            />
+          )}
           diagnosis={diagnosis}
         />
       </div>

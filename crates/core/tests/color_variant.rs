@@ -2,12 +2,22 @@
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
-    editing::{self, ColorVariantInput},
+    editing::{self, ColorVariantInput, MaterialVariation},
+    jobs::Jobs,
+    library::{GalleryPreviewInput, Library},
     projects::Projects,
 };
 use image::{Rgba, RgbaImage};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::fs;
+
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 
 #[test]
 fn a_potion_variant_previews_every_match_then_approves_a_masked_separate_asset() {
@@ -229,12 +239,8 @@ fn material_seed_contract_and_deterministic_masked_rgba() {
     let shared_png: Vec<u8> = serde_json::from_value(fixture["pngBytes"].clone()).unwrap();
     let shared_overlay: Vec<u8> =
         serde_json::from_value(fixture["matchesPngBytes"].clone()).unwrap();
-    use sha2::{Digest, Sha256};
     assert_eq!(
-        Sha256::digest(&shared_png)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>(),
+        sha256(&shared_png),
         fixture["metadata"]["sha256"].as_str().unwrap()
     );
     assert_eq!(decode(&preview.png), decode(&shared_png));
@@ -318,6 +324,156 @@ fn material_seed_contract_and_deterministic_masked_rgba() {
         fs::read(folder.join(&source.image_path)).unwrap(),
         fs::read(external).unwrap()
     );
+}
+
+#[test]
+fn replays_saved_color_recipes_after_reopening_without_the_external_source_or_ai() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("potion.png");
+    let original = [
+        [128, 0, 0, 255], // Same red as the liquid, outside the selected row.
+        [9, 8, 7, 255],
+        [128, 0, 0, 0],
+        [128, 0, 0, 255],
+        [192, 0, 0, 128],
+        [255, 0, 0, 255],
+    ];
+    RgbaImage::from_fn(3, 2, |x, y| Rgba(original[(y * 3 + x) as usize]))
+        .save(&external)
+        .unwrap();
+    let source_png = fs::read(&external).unwrap();
+    let source_sha256 = sha256(&source_png);
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Potion recipes").unwrap().id;
+    let source =
+        assets::import_png(&projects, ProjectAssetsInput { project_id }, &external).unwrap();
+    assert_eq!(source.sha256, source_sha256);
+    let journal = root.path().join("jobs.sqlite3");
+    let jobs = Jobs::new(&journal).unwrap();
+    assert!(jobs.list_project(&projects, project_id).unwrap().is_empty());
+    let input: ColorVariantInput = serde_json::from_value(json!({
+        "projectId": project_id,
+        "resultId": source.result_id,
+        "mappings": [
+            {"source":[128,0,0],"target":[0,0,128]},
+            {"source":[192,0,0],"target":[0,0,192]},
+            {"source":[255,0,0],"target":[0,0,255]}
+        ],
+        "mask": {"x":0,"y":1,"width":3,"height":1},
+        "material": null
+    }))
+    .unwrap();
+    let save = |input: ColorVariantInput| {
+        let preview = editing::preview_color_variant(&projects, input.clone()).unwrap();
+        editing::apply_color_variant(&projects, input, &preview.metadata.sha256).unwrap()
+    };
+    let seedless = save(input.clone());
+    let seed = "18446744073709551615";
+    let seeded = save(ColorVariantInput {
+        material: Some(MaterialVariation {
+            material_id: "potion-glass".into(),
+            seed: seed.into(),
+        }),
+        ..input
+    });
+
+    fs::remove_file(external).unwrap();
+    projects.close();
+    drop(jobs);
+    let mut reopened = Projects::default();
+    assert_eq!(reopened.open(&folder).unwrap().id, project_id);
+    let library = Library::new(root.path());
+    let jobs = Jobs::new(&journal).unwrap();
+    let cases = [
+        (
+            seedless,
+            None,
+            [[0, 0, 128, 255], [0, 0, 192, 128], [0, 0, 255, 255]],
+        ),
+        (
+            seeded,
+            Some(seed),
+            [[0, 0, 192, 255], [0, 0, 255, 128], [0, 0, 128, 255]],
+        ),
+    ];
+    for (saved, expected_seed, selected_pixels) in cases {
+        let identity = GalleryPreviewInput {
+            project_id,
+            result_id: saved.result_id,
+        };
+        let record = library.record(&reopened, identity).unwrap();
+        assert!(record.generation.is_none());
+        assert_eq!(record.source.source_id, source.source_id);
+        assert_eq!(record.source.sha256, source_sha256);
+        assert_eq!(
+            library.preview_source(&reopened, identity).unwrap(),
+            source_png
+        );
+        let local = record.steps[0].local.as_ref().unwrap();
+        assert_eq!(local.operation, "colorVariant");
+        assert_eq!(local.algorithm_version, "1");
+        assert_eq!(local.local_seed.as_deref(), expected_seed);
+        assert_eq!(local.parameters["inputSha256"], source_sha256);
+        assert_eq!(local.parameters["inputResultId"], json!(source.result_id));
+        assert_eq!(
+            local.parameters["mask"],
+            json!({"x":0,"y":1,"width":3,"height":1})
+        );
+        assert!(local.selection_id.is_some());
+        assert!(local.selection_sha256.is_some());
+
+        // Rebuild the public apply input exclusively from the recovered recipe.
+        let replay: ColorVariantInput = serde_json::from_value(json!({
+            "projectId": project_id,
+            "resultId": local.parameters["inputResultId"],
+            "mappings": local.parameters["mappings"],
+            "mask": local.parameters["mask"],
+            "material": local.local_seed.as_ref().map(|seed| json!({
+                "materialId": local.parameters["materialId"],
+                "seed": seed,
+            }))
+        }))
+        .unwrap();
+        let preview = editing::preview_color_variant(&reopened, replay.clone()).unwrap();
+        let replayed =
+            editing::apply_color_variant(&reopened, replay, &preview.metadata.sha256).unwrap();
+        assert_ne!(replayed.result_id, saved.result_id);
+        assert_eq!(replayed.sha256, saved.sha256);
+        let replay_identity = GalleryPreviewInput {
+            project_id,
+            result_id: replayed.result_id,
+        };
+        let replay_record = library.record(&reopened, replay_identity).unwrap();
+        assert_eq!(replay_record.source, record.source);
+        assert_eq!(replay_record.steps[0].local.as_ref(), Some(local));
+        assert!(replay_record.generation.is_none());
+        let saved_preview = |result_id| {
+            editing::prepare_color_variant_read(
+                &reopened,
+                assets::ImportedSourceInput {
+                    project_id,
+                    result_id,
+                },
+            )
+            .unwrap()
+            .preview()
+            .unwrap()
+        };
+        let saved_png = saved_preview(saved.result_id);
+        assert_eq!(saved_preview(replayed.result_id), saved_png);
+        let rgba = image::load_from_memory(&saved_png).unwrap().into_rgba8();
+        assert_eq!(rgba.dimensions(), (3, 2));
+        let expected: Vec<_> = original[..3]
+            .iter()
+            .chain(&selected_pixels)
+            .flatten()
+            .copied()
+            .collect();
+        assert_eq!(rgba.into_raw(), expected);
+    }
+    assert!(jobs.list_project(&reopened, project_id).unwrap().is_empty());
 }
 
 #[test]

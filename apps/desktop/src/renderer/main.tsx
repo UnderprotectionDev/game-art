@@ -43,6 +43,11 @@ import {
   RevisionExport,
   RevisionExportBinding,
 } from "./features/exports/ui/revision-export";
+import { sessionMessages } from "./features/generation/ui/components/generation-capabilities";
+import {
+  allowsGeneration,
+  generationAvailability,
+} from "./features/generation/ui/generation-availability";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { assetDisplayName } from "./features/library/ui/asset-name";
 import type { LibraryStore } from "./features/library/ui/library-state";
@@ -194,6 +199,7 @@ function OpenWorkspace({
   openProject,
   view,
   diagnosis,
+  aiEditUnavailableReason,
   library,
   onNavigate,
   openConnection,
@@ -202,6 +208,7 @@ function OpenWorkspace({
   openProject: Project;
   view: WorkspaceView;
   diagnosis?: CodexDiagnosis;
+  aiEditUnavailableReason?: string;
   library: LibraryStore;
   onNavigate: (view: WorkspaceView) => void;
   openConnection: () => void;
@@ -398,6 +405,7 @@ function OpenWorkspace({
               entry={entry}
               onEdit={onEdit}
               onViewActive={onViewActive}
+              aiEditUnavailableReason={aiEditUnavailableReason}
               onAiEdit={() => {
                 setEditLaunch({
                   revisionId: entry.approvedRevision.revisionId,
@@ -622,12 +630,17 @@ function ProjectWorkspace({
   );
   const { checked } = connection;
   const usageStatus = usage.isError ? undefined : usage.data;
+  const codexStatus = connectionStatus(connection, usageStatus);
+  const aiAvailability = generationAvailability(checked, connection.online);
+  const aiEditUnavailableReason = allowsGeneration(checked, connection.online)
+    ? undefined
+    : sessionMessages[aiAvailability];
   return (
     <ProjectCreation
       projects={orpc.projects}
       jobs={orpc.jobs}
       chooseFolder={chooseProjectFolder}
-      codexStatus={connectionStatus(connection, usageStatus)}
+      codexStatus={codexStatus}
       version={version}
       renderConnection={(project, backLabel, onBack) => (
         <ConnectionDiagnostics
@@ -647,6 +660,7 @@ function ProjectWorkspace({
           openProject={project}
           view={view}
           diagnosis={checked}
+          aiEditUnavailableReason={aiEditUnavailableReason}
           library={library}
           onNavigate={navigate}
           openConnection={openConnection}

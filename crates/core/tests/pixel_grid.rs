@@ -1,8 +1,9 @@
 #![cfg(unix)]
 
 use gameartcraft_core::{
-    assets::{self, ProjectAssetsInput},
+    assets::{self, ApprovalInput, ProjectAssetsInput},
     editing::{self, ApplyPixelGridInput, GridFit, PixelGridError},
+    exports::{self, WritePngInput},
     generation::TargetSize,
     projects::Projects,
 };
@@ -55,7 +56,7 @@ fn soft_32_pixel_grid_is_corrected_from_the_immutable_source() {
 }
 
 #[test]
-fn uncertain_source_can_be_reprepared_at_exact_sizes_with_manual_grid_and_fit() {
+fn uncertain_source_can_be_adjusted_and_exported_at_exact_grid_sizes() {
     use gameartcraft_core::assets::ImportedSourceInput;
     use gameartcraft_core::editing::{PixelGrid, PixelGridError};
     let root = tempfile::tempdir().unwrap();
@@ -120,9 +121,30 @@ fn uncertain_source_can_be_reprepared_at_exact_sizes_with_manual_grid_and_fit() 
         assert_eq!(result.settings.detected_grid, None);
         assert_eq!(result.settings.manual_grid, input.manual_grid);
         assert!(!result.settings.silhouette_cropped);
-        let decoded = image::open(folder.join(&result.candidate.image_path))
-            .unwrap()
-            .into_rgba8();
+        let approval = assets::approve(
+            &projects,
+            ApprovalInput {
+                project_id: project.id,
+                result_id: result.candidate.result_id,
+                expected_sha256: result.candidate.sha256,
+                correction_parent: None,
+                prepared: None,
+            },
+        )
+        .unwrap();
+        let path = root.path().join(format!("grid-{size}.png"));
+        let receipt = exports::prepare_png_export(
+            &projects,
+            WritePngInput {
+                project_id: project.id,
+                revision_id: approval.revision_id,
+            },
+        )
+        .unwrap()
+        .run(&path, None)
+        .unwrap();
+        assert!(receipt.validation.alpha.has_transparent_pixels);
+        let decoded = image::open(path).unwrap().into_rgba8();
         assert_eq!(decoded.dimensions(), (size, size));
         assert_eq!(decoded.get_pixel(0, 0).0, [0; 4]);
         assert_eq!(decoded.get_pixel(size / 4, size / 2).0, [220, 0, 0, 255]);
@@ -174,7 +196,7 @@ fn uncertain_source_can_be_reprepared_at_exact_sizes_with_manual_grid_and_fit() 
         source_bytes
     );
     projects.close();
-    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 9);
+    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 13);
     let results = editing::list_pixel_grid_results(&projects, scope).unwrap();
     assert_eq!(results.len(), 8);
     let preview = editing::prepare_grid_result_preview(

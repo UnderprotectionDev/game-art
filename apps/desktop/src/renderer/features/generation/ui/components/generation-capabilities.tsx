@@ -19,6 +19,7 @@ import { dimensions } from "./generation-settings-fields";
 type Availability = ReturnType<typeof generationAvailability>;
 
 export const sessionMessages: Record<Availability, string> = {
+  offline: "Offline. Generation and AI Edit require a connection.",
   notVerified: "Session capability not verified. Check AI Connection.",
   unavailable: "Image generation unavailable in this session.",
   firstGeneration: "First generation will verify the image tool.",

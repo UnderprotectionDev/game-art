@@ -94,6 +94,18 @@ test("native browser sign-in is user initiated, restricted and rechecked", async
         await Promise.resolve();
       };
     }, opened);
+    const details = page.getByRole("region", { name: "Connection details" });
+    await expect(
+      details.getByText("Discovered", { exact: true })
+    ).toBeVisible();
+    await expect(
+      details.getByText("Protocol verified", { exact: true })
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Codex connection" })
+        .getByText("Not signed in", { exact: true })
+    ).toBeVisible();
     const signIn = page.getByRole("button", { name: "Sign in with ChatGPT" });
     await expect(signIn).toBeEnabled();
     expect(existsSync(opened)).toBeFalsy();
@@ -114,6 +126,9 @@ test("native browser sign-in is user initiated, restricted and rechecked", async
     // The provider completes its own browser flow; the app must recheck.
     writeFileSync(`${binary}.signed-in`, "");
     await expect(page.getByText(/ChatGPT session detected/u)).toBeVisible();
+    await expect(
+      details.getByText("Reported · not yet observed", { exact: true })
+    ).toBeVisible();
     await expect(page.getByText(/state=fixture/u)).not.toBeVisible();
   } finally {
     await desktopApp.close();

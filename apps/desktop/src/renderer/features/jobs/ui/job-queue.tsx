@@ -4,6 +4,8 @@ import { useCreateStore } from "@tanstack/react-store";
 import { useEffect } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { useOnline } from "../../ai-connection/ui/use-online";
+import { sessionMessages } from "../../generation/ui/components/generation-capabilities";
 import { GenerationStage } from "../../generation/ui/components/generation-stage";
 import { GenerateForm } from "../../generation/ui/forms/generate-form";
 import {
@@ -61,8 +63,9 @@ export function JobQueue({
   renderCandidateTools?: RenderCandidateTools;
   renderCandidateApproval?: RenderCandidateApproval;
 }) {
-  const availability = generationAvailability(diagnosis);
-  const canGenerate = allowsGeneration(diagnosis);
+  const online = useOnline();
+  const availability = generationAvailability(diagnosis, online);
+  const canGenerate = allowsGeneration(diagnosis, online);
   const usage = useQuery(
     jobs.usageLimit.queryOptions({
       networkMode: "always",
@@ -164,7 +167,12 @@ export function JobQueue({
           )}
         />
       </div>
-      <div className="jobs-surface" hidden={view !== "jobs"}>
+      <div className="jobs-surface flex-col" hidden={view !== "jobs"}>
+        {!canGenerate && (
+          <output className="text-caption border-pixel-edge text-workbench-muted-text border-b px-4 py-2">
+            {sessionMessages[availability]}
+          </output>
+        )}
         <JobsWorkspace
           ctx={{
             jobs,

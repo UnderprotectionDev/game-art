@@ -294,7 +294,9 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await expect(approve.getByText("Approved", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     // The opened Revision is now the previous one.
-    await expect(active(page).getByText(/^Previous Revision/u)).toBeVisible();
+    await expect(
+      active(page).getByText(/^Previous Revision · read-only/u)
+    ).toBeVisible();
     const newRevision = readdirSync(assetDir).find(
       (dir) => dir.startsWith("revision-") && dir !== redDir
     );

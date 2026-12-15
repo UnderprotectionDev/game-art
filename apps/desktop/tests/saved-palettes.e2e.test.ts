@@ -13,6 +13,11 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
 
 import examples from "../../../packages/contracts/tests/fixtures/palettes.json" with { type: "json" };
+import {
+  createPalette,
+  expectSelectedPalette,
+  onlyPaletteId,
+} from "./art-direction-helpers";
 
 test("a named sixteen-color palette is saved and selectable after moving and reopening an offline project", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -64,6 +69,9 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline art");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
@@ -71,25 +79,10 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
     await expect(create).toBeEnabled();
     await create.press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
-    await expect(page.getByText("No saved palettes yet.")).toBeVisible();
-    await page
-      .getByRole("textbox", { name: "Palette name" })
-      .fill(examples.palette.name);
-    const colors = page.getByRole("textbox", { name: "Palette colors" });
-    await colors.fill(examples.palette.colors.join("\n"));
-    await colors.press("Tab");
-    await expect(
-      page.getByRole("button", { name: "Save palette" })
-    ).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.getByText("Palette saved.")).toBeVisible();
-    const selected = page.getByRole("combobox", { name: "Saved palette" });
-    const swatches = page
-      .getByRole("list", { name: "Selected palette colors" })
-      .getByRole("listitem");
-    await expect(swatches).toHaveText(examples.palette.colors);
-    const paletteId = await selected.inputValue();
-    expect(paletteId).not.toBe("");
+    await expect(page.getByText("No palettes yet")).toBeVisible();
+    await createPalette(page, examples.palette.name, examples.palette.colors);
+    await expectSelectedPalette(page, examples.palette.colors);
+    const paletteId = onlyPaletteId(folder);
     const manifest = readFileSync(resolve(folder, "gameartcraft.json"));
     const files = readdirSync(resolve(folder, "palettes"));
     expect(files).toEqual([`${paletteId}.json`]);
@@ -100,27 +93,79 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
       schemaVersion: 1,
       palette: { ...examples.palette, id: paletteId },
     });
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     const moved = resolve(root, "moved-art");
     renameSync(folder, moved);
     await page.reload();
     await page.context().setOffline(true);
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, moved);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
-    await expect(selected).toBeVisible();
-    await selected.selectOption({ label: examples.palette.name });
-    await expect(selected).toHaveValue(paletteId);
-    await expect(swatches).toHaveText(examples.palette.colors);
+    await page.getByRole("button", { name: "Select palette Ember 16" }).click();
+    await expectSelectedPalette(page, examples.palette.colors);
     expect(readFileSync(resolve(moved, "gameartcraft.json"))).toEqual(manifest);
     expect(
       readFileSync(resolve(moved, "palettes", `${paletteId}.json`))
     ).toEqual(bytes);
+    await page
+      .getByRole("button", { name: "Colour 1: #1A1010" })
+      .press("Enter");
+    await expect(
+      page.getByRole("textbox", { name: "Palette name" })
+    ).toHaveValue("Ember 16");
+    await expect(
+      page.getByRole("button", { name: "Save palette" })
+    ).toBeDisabled();
+    await page.getByRole("textbox", { name: "Hex" }).fill("DEADBE");
+    const sidebar = page.getByRole("complementary", {
+      name: "Art Direction records",
+    });
+    await sidebar
+      .getByRole("button", { name: "New palette", exact: true })
+      .click();
+    await expect(
+      page.getByRole("textbox", { name: "Palette name" })
+    ).toHaveValue("");
+    await page.getByRole("textbox", { name: "Palette name" }).fill("Moss");
+    await page.getByRole("textbox", { name: "Hex" }).fill("3E5B2A");
+    await page.getByRole("button", { name: "Save palette" }).click();
+    await expectSelectedPalette(page, ["#3E5B2A"]);
+    expect(
+      readFileSync(resolve(moved, "palettes", `${paletteId}.json`))
+    ).toEqual(bytes);
+
+    await sidebar
+      .getByRole("button", { name: "Select palette Ember 16" })
+      .click();
+    await expect(page.getByRole("textbox", { name: "Hex" })).toHaveValue(
+      "DEADBE"
+    );
+    await page.getByRole("button", { name: "Save palette" }).press("Enter");
+    await expect(page.getByText("Saved to project")).toBeVisible();
+    const updatedColors = ["#DEADBE", ...examples.palette.colors.slice(1)];
+    await expectSelectedPalette(page, updatedColors);
+    const savedFiles = readdirSync(resolve(moved, "palettes"));
+    expect(savedFiles).toHaveLength(2);
+    expect(savedFiles).toContain(`${paletteId}.json`);
+    expect(
+      JSON.parse(
+        readFileSync(resolve(moved, "palettes", `${paletteId}.json`), "utf-8")
+      )
+    ).toEqual({
+      schemaVersion: 1,
+      palette: { ...examples.palette, id: paletteId, colors: updatedColors },
+    });
+    expect(readFileSync(resolve(moved, "gameartcraft.json"))).toEqual(manifest);
     expect(existsSync(providerMarker)).toBeFalsy();
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)

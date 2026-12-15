@@ -1,7 +1,7 @@
 use super::ResultMetadata;
 use crate::{
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
-    generation::RevisionReference,
+    generation::{ArtType, RevisionReference},
     jobs::Preparation,
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -9,6 +9,23 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
+
+/// Verified lineage facts, interpreted here rather than in persistence or UI.
+pub(crate) struct PreparationFacts {
+    pub(crate) pixel_art_origin: bool,
+    pub(crate) threshold_target: Option<crate::generation::TargetSize>,
+    pub(crate) inherited_grid: bool,
+}
+
+impl PreparationFacts {
+    pub(crate) fn requires_grid(&self, width: u32, height: u32) -> bool {
+        self.pixel_art_origin
+            || self.inherited_grid
+            || self
+                .threshold_target
+                .is_some_and(|target| (width, height) != (target.width, target.height))
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -57,35 +74,79 @@ pub enum ApprovalError {
     WriteFailed,
 }
 
-/// What a local result consumed, as its Generation Records describe it.
-pub(crate) enum LocalInput {
-    /// A grid correction, with the Revision it read if that input was approved.
-    Grid(Option<RevisionReference>),
-    /// An integer scale of another local result.
-    Scale(Box<LocalInput>),
+/// Operation and approval facts from a verified result lineage, newest first.
+pub(crate) enum LocalOperation {
+    Grid,
+    Background,
+    Scale,
+    HdResize,
+    Cleanup,
+    Palette,
     Other,
 }
 
-impl LocalInput {
-    /// A grid result made from a Revision corrects it, and enlarging that
-    /// result keeps the same parent.
-    pub(crate) fn correction_parent(self) -> Option<RevisionReference> {
-        match self {
-            Self::Grid(revision) => revision,
-            Self::Scale(input) => input.correction_parent(),
-            Self::Other => None,
-        }
-    }
+pub(crate) struct LocalInputStep {
+    pub(crate) operation: LocalOperation,
+    pub(crate) revision: Option<RevisionReference>,
+    pub(crate) edit_source: Option<RevisionReference>,
 }
 
-/// A correction may supersede only the Revision its local result was derived
-/// from, or the Revision its Candidate was generated with.
-pub(crate) fn correction_parent_matches(
-    parent: &RevisionReference,
-    local_parent: Option<&RevisionReference>,
-    referenced: bool,
-) -> bool {
-    local_parent.map_or(referenced, |local| local == parent)
+pub(crate) struct LocalInput(pub(crate) Vec<LocalInputStep>);
+
+impl LocalInput {
+    /// A background or grid correction belongs to the Revision it consumed.
+    /// Grid can inherit that parent through background preparation; integer
+    /// scaling retains the parent of its verified grid input.
+    fn correction_parent(&self) -> Option<&RevisionReference> {
+        for (result, input) in self.0.iter().zip(self.0.iter().skip(1)) {
+            match result.operation {
+                LocalOperation::Scale | LocalOperation::HdResize => continue,
+                LocalOperation::Cleanup | LocalOperation::Background => {
+                    if let Some(revision) = &input.revision {
+                        return Some(revision);
+                    }
+                }
+                LocalOperation::Grid => {
+                    if let Some(revision) = &input.revision {
+                        return Some(revision);
+                    }
+                    if !matches!(input.operation, LocalOperation::Background) {
+                        return None;
+                    }
+                }
+                LocalOperation::Palette | LocalOperation::Other => return None,
+            }
+        }
+        None
+    }
+
+    /// An AI Edit keeps its required parent through correction tools. Stop
+    /// at a separate operation or an already approved Revision.
+    pub(crate) fn edit_source(&self) -> Option<&RevisionReference> {
+        for step in &self.0 {
+            if step.revision.is_some() {
+                break;
+            }
+            if matches!(step.operation, LocalOperation::Other) {
+                return step.edit_source.as_ref();
+            }
+        }
+        None
+    }
+
+    pub(crate) fn matches_approval_parent(
+        &self,
+        requested: Option<&RevisionReference>,
+        referenced: bool,
+    ) -> bool {
+        if let Some(edit_source) = self.edit_source() {
+            return requested == Some(edit_source);
+        }
+        requested.is_none_or(|parent| {
+            self.correction_parent()
+                .map_or(referenced, |local| local == parent)
+        })
+    }
 }
 
 /// What a repeated confirmation must match to return the earlier Revision.
@@ -191,23 +252,44 @@ impl ApprovalOperation {
         {
             return Err(ApprovalError::ArtifactUnavailable);
         }
-        if preview.is_none() && selected.is_generated_pixel_art() {
+        if preview.is_none()
+            && selected
+                .preparation_lineage(folder, &self.project.cancellation)
+                .map_err(|_| ApprovalError::ArtifactUnavailable)?
+                .facts()
+                .requires_grid(selected.identity().width, selected.identity().height)
+        {
+            return Err(ApprovalError::PreparationRequired);
+        }
+        let candidate = selected.identity();
+        if selected.target_size().is_some_and(|target| {
+            (target.width, target.height) != (candidate.width, candidate.height)
+        }) && project_files::origin_art_type(
+            folder,
+            candidate.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| ApprovalError::ArtifactUnavailable)?
+            == Some(ArtType::Hd)
+            && !project_files::approved_at_current_size(
+                folder,
+                candidate.result_id,
+                &self.project.cancellation,
+            )
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        {
             return Err(ApprovalError::PreparationRequired);
         }
         let parent = self.input.correction_parent;
-        let local_parent = selected
-            .local_input(folder)
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?
-            .correction_parent();
-        // Without a parent the result becomes a separate Asset, such as a
-        // color variant made from an approved Revision.
-        if parent.as_ref().is_some_and(|parent| {
-            !correction_parent_matches(
-                parent,
-                local_parent.as_ref(),
-                selected.references_revision(parent),
-            )
-        }) {
+        let lineage = selected
+            .local_input(folder, &self.project.cancellation)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+        if !lineage.matches_approval_parent(
+            parent.as_ref(),
+            parent
+                .as_ref()
+                .is_some_and(|parent| selected.references_revision(parent)),
+        ) {
             return Err(ApprovalError::CorrectionParentInvalid);
         }
         // Validate the whole lifecycle before any approval (including a
@@ -215,7 +297,7 @@ impl ApprovalOperation {
         let entries = self
             .project
             .known_approvals
-            .read(folder)
+            .read(folder, &self.project.cancellation)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         if parent.as_ref().is_some_and(|parent| {
             !entries
@@ -227,6 +309,7 @@ impl ApprovalOperation {
         if preview.as_ref().is_some_and(|preview| {
             let (source_path, source_sha256) = selected.source();
             selected.identity() != preview.metadata.input_candidate
+                || preview.metadata.source.source_id != preview.metadata.input_candidate.source_id
                 || source_path != preview.metadata.source.image_path
                 || source_sha256 != preview.metadata.source.sha256
         }) {
@@ -237,8 +320,9 @@ impl ApprovalOperation {
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         // Repeated confirmation or a lost response returns the previous
         // identity only for the same exact reviewed content and recipe.
-        if let Some(existing) = project_files::existing_approval(folder, &entries, &content)
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        if let Some(existing) =
+            project_files::existing_approval(folder, &entries, &content, &self.project.cancellation)
+                .map_err(|_| ApprovalError::ArtifactUnavailable)?
         {
             return if existing.content == content.revision_content() {
                 Ok(existing.approval)

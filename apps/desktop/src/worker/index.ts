@@ -1,21 +1,36 @@
+import { randomUUID } from "node:crypto";
+
+import type {
+  ImportInspectionResult,
+  ImportResult,
+} from "@gameartcraft/contracts";
 import { RPCHandler } from "@orpc/server/message-port";
 
+import { createExportSelection } from "./export-selection";
 import { openCodexLoginBrowser } from "./ipc/codex-login-browser";
 import { createRouter } from "./ipc/router";
 import { loadCore } from "./native";
 
-const [appVersion, directory, logs] = process.argv.slice(-3);
-if (!appVersion || !directory || !logs) {
+const [appVersion, directory, appData] = process.argv.slice(-3);
+if (!appVersion || !directory || !appData) {
   throw new Error("Missing core worker configuration");
 }
-const core = loadCore(directory, logs);
+const core = loadCore(directory, appData);
 let selectedExecutable: string | undefined;
 let selectedProjectFolder: string | undefined;
 let shuttingDown = false;
 // Each action owns a separate single-use selection. Closing a project or
 // choosing again invalidates any in-flight lookup of the previous project.
 function createPngSelection() {
-  let selected: { file: string; projectId: string } | undefined;
+  let selected:
+    | {
+        file: string;
+        projectId: string;
+        selectionId: string;
+        hash?: string;
+        busy: boolean;
+      }
+    | undefined;
   let version = 0;
   const clear = () => {
     selected = undefined;
@@ -23,6 +38,66 @@ function createPngSelection() {
   };
   return {
     clear,
+    discard(projectId: string) {
+      if (selected?.projectId === projectId && !selected.busy) {
+        clear();
+      }
+    },
+    async inspect(
+      projectId: string,
+      run: (
+        file: string,
+        selectionId: string
+      ) => Promise<ImportInspectionResult>
+    ): Promise<ImportInspectionResult> {
+      const current = selected;
+      if (current?.projectId !== projectId || current.busy) {
+        return { Err: "FILE_REQUIRED" };
+      }
+      current.busy = true;
+      current.hash = undefined;
+      current.selectionId = randomUUID();
+      try {
+        const result = await run(current.file, current.selectionId);
+        if (current !== selected) {
+          return { Err: "FILE_REQUIRED" };
+        }
+        if ("Ok" in result) {
+          current.hash = result.Ok.sha256;
+        }
+        return result;
+      } finally {
+        current.busy = false;
+      }
+    },
+    /** Publishes only the previewed selection; a failed copy stays retryable. */
+    async publish(
+      input: { projectId: string; selectionId: string },
+      run: (file: string, hash: string) => Promise<ImportResult>
+    ): Promise<ImportResult> {
+      const current = selected;
+      if (
+        current?.projectId !== input.projectId ||
+        current.selectionId !== input.selectionId ||
+        current.hash === undefined ||
+        current.busy
+      ) {
+        return { Err: "FILE_REQUIRED" };
+      }
+      current.busy = true;
+      try {
+        const result = await run(current.file, current.hash);
+        if (
+          current === selected &&
+          ("Ok" in result || result.Err !== "COPY_FAILED")
+        ) {
+          clear();
+        }
+        return result;
+      } finally {
+        current.busy = false;
+      }
+    },
     consume() {
       const value = selected;
       clear();
@@ -36,18 +111,32 @@ function createPngSelection() {
       if (project === null || selectingVersion !== version || shuttingDown) {
         return false;
       }
-      selected = { file, projectId: project.id };
+      selected = {
+        file,
+        projectId: project.id,
+        selectionId: randomUUID(),
+        busy: false,
+      };
       return true;
     },
   };
 }
 const importSelection = createPngSelection();
 const exportSelection = createPngSelection();
+const destinationSelection = createExportSelection(
+  async (projectId) => {
+    const result = await core.currentProject();
+    return !shuttingDown && "Ok" in result && result.Ok?.id === projectId;
+  },
+  async (input) => (shuttingDown ? null : await core.getExportReceipt(input))
+);
 const handler = new RPCHandler(
   createRouter(
     appVersion,
     core.coreVersion,
     {
+      enabled: () => core.codexEnabled(),
+      setEnabled: (value) => core.setCodexEnabled(value),
       diagnose: async () => await core.diagnoseCodex(selectedExecutable),
       current: () => core.currentDiagnosis(),
     },
@@ -67,6 +156,10 @@ const handler = new RPCHandler(
       cancel: () => core.cancelCodexLogin(),
     },
     {
+      inspectFolder: async () =>
+        shuttingDown || selectedProjectFolder === undefined
+          ? { Err: "FOLDER_REQUIRED" }
+          : await core.inspectFolder(selectedProjectFolder),
       create: async (name) =>
         shuttingDown || selectedProjectFolder === undefined
           ? { Err: "FOLDER_REQUIRED" }
@@ -79,8 +172,13 @@ const handler = new RPCHandler(
       close: async () => {
         importSelection.clear();
         exportSelection.clear();
+        destinationSelection.clear();
         selectedProjectFolder = undefined;
-        return await core.closeProject();
+        try {
+          return await core.closeProject();
+        } finally {
+          destinationSelection.clear();
+        }
       },
     },
     {
@@ -105,20 +203,36 @@ const handler = new RPCHandler(
       list: async (projectId) => await core.listJobs(projectId),
     },
     {
+      approvedRevisionPreview: async (input) =>
+        shuttingDown ? null : await core.previewApprovedRevision(input),
       approve: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.approveCandidate(input),
-      async importPng(input) {
-        const selected = importSelection.consume();
-        if (shuttingDown) {
-          return { Err: "PROJECT_REQUIRED" };
-        }
-        if (selected === undefined || selected.projectId !== input.projectId) {
-          return { Err: "FILE_REQUIRED" };
-        }
-        return await core.importPng(input, selected.file);
+      inspectImport: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await importSelection.inspect(
+              input.projectId,
+              async (file, selectionId) =>
+                await core.inspectImport(input, file, selectionId)
+            ),
+      discardImport(input) {
+        importSelection.discard(input.projectId);
+        return null;
       },
+      importPng: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await importSelection.publish(
+              input,
+              async (file, hash) =>
+                await core.importPng(
+                  { projectId: input.projectId, artType: input.artType },
+                  file,
+                  hash
+                )
+            ),
       listImports: async (input) => await core.listImports(input),
       importedSourcePreview: async (input) =>
         await core.importedSourcePreview(input),
@@ -136,8 +250,55 @@ const handler = new RPCHandler(
       listPalettes: async (input) => await core.listPalettes(input),
     },
     {
+      inspectBackground: async (input) => await core.inspectBackground(input),
+      applyBackground: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyBackground(input),
+      previewBackgroundCutout: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewBackgroundCutout(input),
+      previewAlphaThreshold: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewAlphaThreshold(input),
+      applyAlphaThreshold: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyAlphaThreshold(input),
+      listBackgroundResults: async (input) =>
+        await core.listBackgroundResults(input),
+      backgroundPreview: async (input) => await core.backgroundPreview(input),
+      previewCleanup: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewCleanup(input),
+      undoCleanup: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.undoCleanup(input),
+      applyCleanup: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyCleanup(input),
+      listCleanupResults: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.listCleanupResults(input),
+      previewColorVariant: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewColorVariant(input),
+      applyColorVariant: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyColorVariant(input),
+      listColorVariants: async (input) => await core.listColorVariants(input),
+      colorVariantPreview: async (input) =>
+        await core.colorVariantPreview(input),
       inspectPixelGrid: async (input) => await core.inspectPixelGrid(input),
-      gridSourcePreview: async (input) => await core.gridSourcePreview(input),
+      gridInputPreview: async (input) => await core.gridInputPreview(input),
       previewPixelGrid: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
@@ -148,6 +309,11 @@ const handler = new RPCHandler(
           : await core.applyPixelGrid(input),
       listPixelGridResults: async (input) =>
         await core.listPixelGridResults(input),
+      applyHdResize: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyHdResize(input),
+      hdResizePreview: async (input) => await core.hdResizePreview(input),
       applyIntegerScale: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
@@ -157,6 +323,18 @@ const handler = new RPCHandler(
       integerScalePreview: async (input) =>
         await core.integerScalePreview(input),
       pixelGridPreview: async (input) => await core.pixelGridPreview(input),
+      previewPaletteRemap: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewPaletteRemap(input),
+      applyPaletteRemap: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.applyPaletteRemap(input),
+      listPaletteRemapResults: async (input) =>
+        await core.listPaletteRemapResults(input),
+      paletteRemapPreview: async (input) =>
+        await core.paletteRemapPreview(input),
       applyPaletteLock: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
@@ -176,6 +354,32 @@ const handler = new RPCHandler(
         }
         return await core.inspectExportPng(input, selected.file);
       },
+      async writePng(input) {
+        if (shuttingDown) {
+          return { Err: "PROJECT_REQUIRED" };
+        }
+        return await destinationSelection.write(
+          input,
+          async (revision, file, version) =>
+            await core.writeExportPng(revision, file, version)
+        );
+      },
+      async list(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.listExports(input);
+      },
+      async openWrittenPng(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.openWrittenPng(input);
+      },
+    },
+    {
+      list: async (input) => await core.listGallery(input),
+      saveAssetTags: async (input) => await core.saveAssetTags(input),
+      preview: async (input) => await core.galleryPreview(input),
+      record: async (input) => await core.inspectLibraryRecord(input),
     }
   )
 );
@@ -200,6 +404,7 @@ process.parentPort.on("message", (event) => {
     shuttingDown = true;
     importSelection.clear();
     exportSelection.clear();
+    destinationSelection.clear();
     const [reply] = event.ports;
     void (async () => {
       try {
@@ -213,6 +418,37 @@ process.parentPort.on("message", (event) => {
     return;
   }
   if (shuttingDown) {
+    return;
+  }
+  if (message === "project:current-folder") {
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        const result = await core.currentProject();
+        reply?.postMessage(
+          "Ok" in result ? (result.Ok?.folder ?? null) : null,
+          []
+        );
+      } catch {
+        reply?.postMessage(null, []);
+      } finally {
+        reply?.close();
+      }
+    })();
+    return;
+  }
+  const exportReply = destinationSelection.receive(message);
+  if (exportReply !== undefined) {
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        reply?.postMessage(await exportReply, []);
+      } catch {
+        reply?.postMessage(null, []);
+      } finally {
+        reply?.close();
+      }
+    })();
     return;
   }
   const importFile = selection(message, "import:select", "file");

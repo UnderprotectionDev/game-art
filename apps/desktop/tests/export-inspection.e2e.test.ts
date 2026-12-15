@@ -6,6 +6,8 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 
+import { offlineCodexEnvironment } from "./offline-codex-environment";
+
 async function activate(button: Locator) {
   await expect(button).toBeEnabled();
   await button.focus();
@@ -28,13 +30,7 @@ test("reopens current delivery PNG at actual size without creating an imported C
     "../../../crates/core/tests/fixtures/export-inspection"
   );
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
+  const env = offlineCodexEnvironment(test.info().outputPath("codex"));
   const desktopApp = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
       ? {
@@ -55,11 +51,15 @@ test("reopens current delivery PNG at actual size without creating an imported C
         await Promise.resolve({ canceled: false, filePaths: [filePath] });
     }, folder);
     await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Export inspection");
     await activate(page.getByRole("button", { name: "Choose folder" }));
     await activate(page.getByRole("button", { name: "Create Project" }));
-    await expect(page.getByText("Project open")).toBeVisible();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    await activate(page.getByRole("button", { name: "Inspect PNG" }));
     const open = page.getByRole("button", { name: "Open exported PNG" });
     const viewer = page.getByRole("group", {
       name: "Export file",
@@ -156,7 +156,8 @@ test("reopens current delivery PNG at actual size without creating an imported C
     await activate(open);
     await expect(page.getByRole("alert")).toContainText("Choose a valid PNG");
     await expect(viewer).toHaveCount(0);
-    await expect(page.getByText("No imported candidates yet.")).toBeVisible();
+    await activate(page.getByRole("button", { name: /^All assets/u }));
+    await expect(page.getByText("No results to show.")).toBeVisible();
     expect(existsSync(resolve(folder, "assets"))).toBeFalsy();
     expect(readFileSync(resolve(folder, "gameartcraft.json"))).toEqual(
       manifest

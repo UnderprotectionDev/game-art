@@ -1,7 +1,13 @@
 import type { CodexDiagnosis } from "@gameartcraft/contracts";
 
-// Presentation of the core's current diagnosis, not a separate capability check.
-export function generationAvailability(diagnosis: CodexDiagnosis | undefined) {
+// Present the current diagnosis and the renderer's existing network status.
+export function generationAvailability(
+  diagnosis: CodexDiagnosis | undefined,
+  online = true
+) {
+  if (!online) {
+    return "offline";
+  }
   if (
     diagnosis?.status !== "chatgptSession" ||
     diagnosis.capabilityCheckFailed ||
@@ -18,4 +24,12 @@ export function generationAvailability(diagnosis: CodexDiagnosis | undefined) {
   return diagnosis.imageToolStatus === "verified"
     ? "verified"
     : "firstGeneration";
+}
+
+export function allowsGeneration(
+  diagnosis: CodexDiagnosis | undefined,
+  online = true
+) {
+  const availability = generationAvailability(diagnosis, online);
+  return availability === "firstGeneration" || availability === "verified";
 }

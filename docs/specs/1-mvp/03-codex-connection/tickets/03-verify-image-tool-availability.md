@@ -23,4 +23,9 @@
 
 - **05.01 yerel kabul (5 Aralık 2026):** Rust sahte App-server ile capability true, ilk turn'de açık araç yokluğu terminal hatası, iş Failed, Candidate yok ve aynı tanının Unavailable'a geçişi birlikte sınandı. Paketlenmiş macOS arm64 Electron'da gerçek utility process/napi/oRPC yolu; önce doğrulanmış PNG/turn bekleniyor iken araç Verified, ardından Recheck ile yeni tanının ilk turn'ünde açık araç hatası → 0 PNG, Failed slot, AI Connection Unavailable ve yeni Generate eylemi kapalı. Genel hata/bozuk PNG tek başına araç yokluğu değildir. Gerçek sağlayıcı çağrısı yapılmadı; gerçek hata sözleşmesi ve erişim kabulü 06.02'de açık kalır.
 
+## Paper 02 entegrasyonu (11 Aralık 2026)
+
+- İlk generation ile doğrulama, genel capability false, gözlenen turn'de araç yok ve doğrulanmış araç sonuçları aynı provider kartı, tanı tablosu, shell statusbar ve Generation Composer state'ine yansır. Gözlenen araç zamanı yalnız korelasyonlu core turn kanıtından gelir.
+- Paketlenmiş Electron sahte sağlayıcı ile capability true → ilk iş, doğrulanmış PNG/turn → Connected, capability false ve gerçek fixture turn araç hatası → engel, 0 PNG ve disabled Generate doğrulandı. Gerçek sağlayıcıya yeni üretim isteği gönderilmedi.
+
 [Phase Specification](../spec.md)

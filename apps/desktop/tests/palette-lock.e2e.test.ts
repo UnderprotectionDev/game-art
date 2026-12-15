@@ -10,15 +10,28 @@ import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import examples from "../../../packages/contracts/tests/fixtures/palette-lock.json" with { type: "json" };
+import { createPalette } from "./art-direction-helpers";
+
+const editor = (page: Page) =>
+  page.getByRole("region", { name: "Image editor" });
+const inspector = (page: Page) =>
+  page.locator(".editor-tool-mount:not([hidden]) .editor-inspector");
+const tool = async (page: Page, name: string) => {
+  await editor(page)
+    .getByRole("toolbar", { name: "Editor tools" })
+    .getByRole("button", { name, exact: true })
+    .click();
+};
 
 const fixture = resolve(
   import.meta.dirname,
   "../../../crates/core/tests/fixtures/palette-lock.png"
 );
 
-test("an offline imported PNG uses a reopened named palette and publishes locked and unchanged results", async () => {
+test("an offline imported PNG uses a reopened named palette and publishes a locked result", async () => {
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
@@ -65,6 +78,9 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Project name" })
       .fill("Offline lock");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
@@ -72,24 +88,20 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
     await expect(create).toBeEnabled();
     await create.press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
-    await expect(page.getByText("No saved palettes yet.")).toBeVisible();
-    await page
-      .getByRole("textbox", { name: "Palette name" })
-      .fill(examples.result.palette.name);
-    await page
-      .getByRole("textbox", { name: "Palette colors" })
-      .fill(examples.result.palette.colors.join("\n"));
-    await page.getByRole("button", { name: "Save palette" }).press("Enter");
-    await expect(page.getByText("Palette saved.")).toBeVisible();
+    await expect(page.getByText("No palettes yet")).toBeVisible();
+    await createPalette(
+      page,
+      examples.result.palette.name,
+      examples.result.palette.colors
+    );
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, fixture);
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
-    await expect(
-      page.getByRole("img", { name: "Imported source preview" })
-    ).toBeVisible();
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await expect(editor(page)).toBeVisible();
     const [sourceId] = readdirSync(resolve(folder, "assets"));
     if (sourceId === undefined) {
       throw new Error("Source directory is missing");
@@ -99,8 +111,11 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
     const sourceRecord = readFileSync(
       resolve(folder, "assets", sourceId, "source.generation.json")
     );
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await page.reload();
     await page.context().setOffline(true);
     await app.evaluate(({ dialog }, path) => {
@@ -108,24 +123,35 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    const select = page.getByRole("combobox", { name: "Palette for lock" });
-    const checkbox = page.getByRole("checkbox", {
-      name: "Palette Lock",
-      exact: true,
-    });
-    const apply = page.getByRole("button", { name: "Apply palette settings" });
+    await page.getByRole("button", { name: "Edit locally" }).click();
+    await tool(page, "Palette");
+    const select = inspector(page).getByRole("combobox", { name: "Palette" });
+    const lock = inspector(page).getByRole("switch", { name: /Palette Lock/u });
+    const apply = inspector(page).getByRole("button", { name: "Apply lock" });
     await expect(select).toBeVisible();
-    await checkbox.press("Space");
+    // Palette Lock off saves nothing: the lock action needs the switch on.
     await expect(apply).toBeDisabled();
-    await select.selectOption({ label: examples.result.palette.name });
-    const swatches = page
-      .getByRole("list", { name: "Lock palette colors" })
+    await select.selectOption({
+      label: `${examples.result.palette.name} · ${examples.result.palette.colors.length} colors`,
+    });
+    const swatches = inspector(page)
+      .getByRole("list", { name: `${examples.result.palette.name} colors` })
       .getByRole("listitem");
-    await expect(swatches).toHaveText(examples.result.palette.colors);
-    await apply.press("Enter");
-    await expect(page.getByText("Palette Lock verified")).toBeVisible();
+    await expect(swatches).toHaveCount(examples.result.palette.colors.length);
+    expect(
+      await swatches.evaluateAll((items) =>
+        items.map((item) => item.getAttribute("title"))
+      )
+    ).toEqual(
+      examples.result.palette.colors.map((color) => color.toUpperCase())
+    );
+    await lock.click();
+    await expect(lock).toBeChecked();
+    await apply.click();
     await expect(
-      page.getByRole("img", { name: "Palette lock result preview" })
+      page
+        .locator(".editor-tool-mount:not([hidden])")
+        .getByText(`Palette Lock · ${examples.result.palette.name} · saved`)
     ).toBeVisible();
     const lockedId = readdirSync(resolve(folder, "assets")).find(
       (id) => id !== sourceId
@@ -133,6 +159,8 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
     if (lockedId === undefined) {
       throw new Error("Locked result directory is missing");
     }
+    // Later tools continue from the saved locked Candidate.
+    await expect(editor(page)).toHaveAttribute("data-result-id", lockedId);
     const locked = readFileSync(
       resolve(folder, "assets", lockedId, "result.png")
     );
@@ -159,20 +187,11 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
     expect(rgba).toEqual([
       0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 127, 0, 0, 0, 0,
     ]);
-    await checkbox.press("Space");
-    await apply.press("Enter");
-    await expect(
-      page.getByText("Palette Lock off — colors unchanged")
-    ).toBeVisible();
-    const unlockedId = readdirSync(resolve(folder, "assets")).find(
-      (id) => id !== sourceId && id !== lockedId
-    );
-    if (unlockedId === undefined) {
-      throw new Error("Unlocked result directory is missing");
-    }
-    expect(
-      readFileSync(resolve(folder, "assets", unlockedId, "result.png"))
-    ).toEqual(original);
+    // The new editor saves nothing while Palette Lock is off: the switch
+    // returns to off after saving and the lock action is disabled again.
+    await expect(lock).not.toBeChecked();
+    await expect(apply).toBeDisabled();
+    expect(readdirSync(resolve(folder, "assets"))).toHaveLength(2);
     expect(readFileSync(source)).toEqual(original);
     expect(
       readFileSync(
@@ -180,13 +199,18 @@ test("an offline imported PNG uses a reopened named palette and publishes locked
       )
     ).toEqual(sourceRecord);
     expect(existsSync(marker)).toBeFalsy();
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
-    await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await expect(page.getByText("3 saved results recovered")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
     await expect(
-      page.getByRole("img", { name: "Palette lock result preview" })
-    ).toHaveCount(2);
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
+    await page.getByRole("button", { name: "Edit locally" }).click();
+    await tool(page, "Palette");
+    await expect(
+      inspector(page).getByRole("combobox", { name: "Palette" })
+    ).toBeVisible();
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .analyze();

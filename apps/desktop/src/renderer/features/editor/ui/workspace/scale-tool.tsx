@@ -1,0 +1,298 @@
+import {
+  integerScaleErrors,
+  integerScaleErrorSchema,
+} from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
+import { ORPCError } from "@orpc/client";
+import { useMutation } from "@tanstack/react-query";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
+
+import {
+  useAddStep,
+  useEditorCurrent,
+  useResultImage,
+  useSourceImage,
+} from "./editor-current";
+import { dims, shortId, useEditorEnv } from "./editor-env";
+import { EditorFrame } from "./editor-frame";
+import type { StagePane, StageStatus, TrueSizeImage } from "./editor-frame";
+import {
+  ActionButton,
+  Facts,
+  InspectorActions,
+  InspectorPanel,
+  InspectorSection,
+  Notice,
+} from "./inspector-kit";
+
+import "./eraser-scale.css";
+
+/** Limits of the applyIntegerScale contract: input ≤ 128 px per side and the
+ * output ≤ 16,384 px per side. The UI caps the factor at 16. */
+const MAX_INPUT = 128;
+const MAX_OUTPUT = 16_384;
+const MAX_FACTOR = 16;
+
+function message(error: unknown) {
+  const code = integerScaleErrorSchema.safeParse(
+    error instanceof ORPCError ? error.code : undefined
+  );
+  return code.success
+    ? integerScaleErrors[code.data].message
+    : "Could not scale the Candidate. Try again.";
+}
+
+function BlockIllustration({ factor }: { factor: number }) {
+  // Above 8× a block stops being countable at inspector size.
+  const shown = Math.min(factor, 8);
+  return (
+    <div className="editor-scale-illustration" aria-hidden="true">
+      <span className="editor-scale-pixel" />
+      <span
+        className="editor-scale-block"
+        style={{ gridTemplateColumns: `repeat(${shown}, minmax(0, 1fr))` }}
+      >
+        {Array.from({ length: shown * shown }, (_, index) => (
+          <span key={index} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function FactorStepper({
+  factor,
+  max,
+  disabled,
+  onChange,
+}: {
+  factor: number;
+  max: number;
+  disabled: boolean;
+  onChange: (factor: number) => void;
+}) {
+  return (
+    <fieldset className="editor-scale-stepper" aria-label="Scale factor">
+      <Button
+        size="icon"
+        variant="secondary"
+        className="editor-scale-step"
+        aria-label="Decrease factor"
+        disabled={disabled || factor <= 2}
+        onClick={() => {
+          onChange(factor - 1);
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 12h14" />
+        </svg>
+      </Button>
+      <span className="editor-scale-factor">
+        <span>Multiplier</span>
+        <output aria-live="polite">{factor}×</output>
+      </span>
+      <Button
+        size="icon"
+        variant="secondary"
+        className="editor-scale-step"
+        aria-label="Increase factor"
+        disabled={disabled || factor >= max}
+        onClick={() => {
+          onChange(factor + 1);
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </Button>
+    </fieldset>
+  );
+}
+
+/** Largest output side the True size card shows at 1× and 2×. */
+const TRUE_SIZE_OUTPUT = 64;
+
+/** Nearest repetition adds no detail, so the input PNG drawn pixelated at
+ * the output size is the scaled output exactly. Larger outputs do not fit
+ * the card's 1×/2× wells and keep the input. */
+function scaleTrueSize(
+  src: string | undefined,
+  input: { width: number; height: number },
+  output: { width: number; height: number },
+  supported: boolean
+): TrueSizeImage | undefined {
+  const after =
+    supported && Math.max(output.width, output.height) <= TRUE_SIZE_OUTPUT;
+  const size = after ? output : input;
+  return src === undefined
+    ? undefined
+    : {
+        label: `${after ? "After" : "Input"} · ${dims(size)}`,
+        src,
+        width: size.width,
+        height: size.height,
+      };
+}
+
+export function ScaleTool() {
+  const env = useEditorEnv();
+  const { result } = useEditorCurrent();
+  const addStep = useAddStep();
+  const image = useResultImage(result);
+  const { size: source, prepared } = useSourceImage(result);
+  const settings = useCreateStore({ factor: 2 });
+  const factor = useSelector(settings, (state) => state.factor);
+  const readOnly = useSelector(env.store, (state) => state.readOnly);
+  const longest = Math.max(result.width, result.height);
+  const max = Math.min(MAX_FACTOR, Math.floor(MAX_OUTPUT / longest));
+  const supported = !env.hd && longest <= MAX_INPUT && max >= 2;
+  const apply = useMutation(
+    env.editing.applyIntegerScale.mutationOptions({
+      networkMode: "always",
+      onSuccess: (scaled) => {
+        addStep({
+          tool: "scale",
+          label: `${scaled.settings.factor}× scale`,
+          result: scaled.candidate,
+        });
+      },
+    })
+  );
+  const output = {
+    width: result.width * factor,
+    height: result.height * factor,
+  };
+  const resultLabel = shortId("C", result.resultId);
+
+  const before: StagePane | undefined = image.isSuccess
+    ? {
+        role: "Before",
+        caption: ["Input", dims(result)],
+        canvasLabel: `${resultLabel} input`,
+        src: image.data,
+        width: result.width,
+        height: result.height,
+        identity: `${result.resultId}-input`,
+        pixelGrid: true,
+      }
+    : undefined;
+  // Nearest repetition adds no detail, so the input frame is an exact preview
+  // of the scaled look; the caption carries the output size.
+  const after: StagePane = image.isSuccess
+    ? {
+        role: "After",
+        caption: ["Preview", dims(output)],
+        zoomFactor: factor,
+        canvasLabel: `Preview at ${factor}×`,
+        src: image.data,
+        width: result.width,
+        height: result.height,
+        identity: `${result.resultId}-scale-preview`,
+        pixelGrid: true,
+      }
+    : {
+        role: "After",
+        caption: ["Preview", dims(output)],
+        message: image.isError
+          ? "Input preview unavailable."
+          : "Reading image…",
+        alert: image.isError,
+      };
+
+  let status: StageStatus = {
+    tone: "success",
+    title: `${factor}× nearest preview · verified blocks`,
+    detail: "No draft · Apply starts one",
+  };
+  if (apply.isPending) {
+    status = {
+      tone: "data",
+      title: `Scaling ${factor}×…`,
+      detail: "Verifying the saved PNG",
+    };
+  } else if (!supported) {
+    status = {
+      tone: "warning",
+      title: "Integer scale unavailable",
+      detail: `Input ${dims(result)} exceeds ${MAX_INPUT}×${MAX_INPUT}`,
+    };
+  }
+
+  const inspector = (
+    <InspectorPanel title="Integer scale" badge="local · nearest">
+      <InspectorSection label="INPUT" rule="none">
+        <Facts
+          label="Input"
+          rows={[
+            [prepared ? "Prepared Candidate" : "Candidate", dims(result)],
+            ["Source (unchanged)", source ? dims(source) : "—"],
+          ]}
+        />
+      </InspectorSection>
+      <InspectorSection label="SCALE FACTOR">
+        <FactorStepper
+          factor={factor}
+          max={Math.max(2, max)}
+          disabled={!supported || readOnly || apply.isPending}
+          onChange={(next) => {
+            apply.reset();
+            settings.setState(() => ({ factor: next }));
+          }}
+        />
+        <Facts label="Output" rows={[["Output", dims(output)]]} />
+      </InspectorSection>
+      <InspectorSection label="VALIDATION">
+        <BlockIllustration factor={factor} />
+        <p className="editor-scale-rule">
+          Every input RGBA pixel becomes a {factor}×{factor} identical block.
+        </p>
+        {!supported && (
+          <Notice tone="warning" title="Input too large">
+            Integer scale accepts inputs up to {MAX_INPUT}×{MAX_INPUT} px.
+          </Notice>
+        )}
+        {apply.isError && (
+          <Notice tone="danger" title="Scale failed" role="alert">
+            {message(apply.error)}
+          </Notice>
+        )}
+      </InspectorSection>
+      <InspectorActions>
+        <ActionButton
+          variant="secondary"
+          disabled={factor === 2 || apply.isPending}
+          onClick={() => {
+            apply.reset();
+            settings.setState(() => ({ factor: 2 }));
+          }}
+        >
+          Reset
+        </ActionButton>
+        <ActionButton
+          disabled={!supported || readOnly || apply.isPending}
+          onClick={() => {
+            apply.mutate({
+              projectId: env.projectId,
+              resultId: result.resultId,
+              factor,
+            });
+          }}
+        >
+          Apply {factor}×
+        </ActionButton>
+      </InspectorActions>
+    </InspectorPanel>
+  );
+
+  return (
+    <EditorFrame
+      tool="scale"
+      status={status}
+      before={before}
+      after={after}
+      dockHint={`${factor}×`}
+      inspector={inspector}
+      trueSize={scaleTrueSize(image.data, result, output, supported)}
+    />
+  );
+}

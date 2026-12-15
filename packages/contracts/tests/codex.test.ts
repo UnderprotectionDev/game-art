@@ -25,6 +25,32 @@ describe("Codex diagnostic contract", () => {
     ).toBeFalsy();
   });
 
+  it("rejects fabricated or malformed usage windows", () => {
+    const metadata = {
+      primary: { usedPercent: 38, resetsAt: null, windowDurationMins: 300 },
+      secondary: null,
+    };
+    const [base] = examples;
+    expect(
+      codexDiagnosisSchema.safeParse({ ...base, usage: metadata }).success
+    ).toBeTruthy();
+    expect(
+      codexDiagnosisSchema.safeParse({
+        ...base,
+        usage: {
+          ...metadata,
+          primary: { ...metadata.primary, usedPercent: 101 },
+        },
+      }).success
+    ).toBeFalsy();
+    expect(
+      codexDiagnosisSchema.safeParse({
+        ...base,
+        usage: { ...metadata, primary: { ...metadata.primary, resetsAt: -1 } },
+      }).success
+    ).toBeFalsy();
+  });
+
   it("rejects unsupported status and auth data", () => {
     expect(
       codexDiagnosisSchema.safeParse({

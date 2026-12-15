@@ -1,0 +1,646 @@
+import type { GenerationJob } from "@gameartcraft/contracts";
+
+export type Slot = GenerationJob["slots"][number];
+export type Attempt = Slot["attempts"][number];
+export type Candidate = NonNullable<Attempt["candidate"]>;
+
+/** Presentation tone shared by slot thumbnails, tiles and history marks. */
+export type Tone =
+  | "review"
+  | "data"
+  | "success"
+  | "warning"
+  | "danger"
+  | "info"
+  | "muted";
+
+export function shortJobId(job: Pick<GenerationJob, "id">) {
+  return `J-${job.id.slice(0, 4).toUpperCase()}`;
+}
+
+export function shortCandidateId(candidate: Pick<Candidate, "resultId">) {
+  return `C-${candidate.resultId.slice(0, 4).toUpperCase()}`;
+}
+
+export function slotName(slot: Pick<Slot, "ordinal">) {
+  return `S${slot.ordinal}`;
+}
+
+export function latestAttempt(slot: Slot) {
+  return slot.attempts.at(-1);
+}
+
+/** The Candidate a slot can offer for review: its latest verified PNG. */
+export function slotCandidate(slot: Slot) {
+  const attempt = latestAttempt(slot);
+  return attempt?.candidate !== null &&
+    attempt?.candidate !== undefined &&
+    attempt.preparation !== "pending"
+    ? attempt.candidate
+    : undefined;
+}
+
+export function pngInvalid(slot: Slot) {
+  const attempt = latestAttempt(slot);
+  return attempt?.terminal === "completed" && slot.status === "failed";
+}
+
+export function slotNames(slots: Slot[]) {
+  const ordinals = slots.map((slot) => slot.ordinal);
+  const first = ordinals.at(0);
+  const last = ordinals.at(-1);
+  if (first === undefined || last === undefined) {
+    return "";
+  }
+  const contiguous = ordinals.every((value, index) => value === first + index);
+  if (ordinals.length > 2 && contiguous) {
+    return `S${first}–S${last}`;
+  }
+  return ordinals.map((value) => `S${value}`).join(", ");
+}
+
+export function jobTitle(job: GenerationJob) {
+  const [firstPart] = job.request.prompt.split(/[\n,.]/u);
+  const title = firstPart?.trim() ?? "";
+  return title === "" ? job.request.prompt : title;
+}
+
+export function artTypeLabel(job: GenerationJob) {
+  const { settings } = job.request;
+  if (settings === null) {
+    return "Image";
+  }
+  return settings.artType === "hd" ? "HD" : "Pixel art";
+}
+
+export function targetLabel(job: GenerationJob) {
+  const target = job.request.settings?.targetSize;
+  return target ? `${target.width} × ${target.height}` : undefined;
+}
+
+export function pixelTarget(job: GenerationJob) {
+  const { settings } = job.request;
+  return settings?.artType === "pixelArt" && settings.targetSize !== null
+    ? settings.targetSize
+    : undefined;
+}
+
+export interface JobCounts {
+  candidates: Slot[];
+  running: Slot[];
+  waiting: Slot[];
+  failed: Slot[];
+  unknown: Slot[];
+  cancelled: Slot[];
+  unapproved: Slot[];
+}
+
+export function jobCounts(
+  job: GenerationJob,
+  approved: ReadonlySet<string>
+): JobCounts {
+  const of = (...statuses: Slot["status"][]) =>
+    job.slots.filter((slot) => statuses.includes(slot.status));
+  const candidates = job.slots.filter((slot) => slotCandidate(slot));
+  return {
+    candidates,
+    running: of("running"),
+    waiting: of("waiting"),
+    failed: of("failed", "preparationFailed"),
+    unknown: of("unknown"),
+    cancelled: of("cancelled"),
+    unapproved: candidates.filter((slot) => {
+      const candidate = slotCandidate(slot);
+      return candidate !== undefined && !approved.has(candidate.resultId);
+    }),
+  };
+}
+
+/** The short status the rail, activity list and title muting share. */
+export function jobStatus(
+  job: GenerationJob,
+  counts: JobCounts,
+  paused: boolean
+): { label: string; tone: Tone } {
+  const total = job.slots.length;
+  if (job.cancelRequested && job.canCancel) {
+    return { label: "Stopping", tone: "data" };
+  }
+  if (counts.running.length > 0) {
+    return counts.running.length === 1 && counts.waiting.length === 0
+      ? { label: "Running", tone: "data" }
+      : { label: `${counts.running.length} drawing`, tone: "data" };
+  }
+  if (counts.waiting.length > 0) {
+    return paused
+      ? { label: `${counts.waiting.length} waiting`, tone: "warning" }
+      : { label: `${counts.waiting.length} queued`, tone: "data" };
+  }
+  if (counts.unknown.length > 0) {
+    return {
+      label:
+        counts.unknown.length === 1
+          ? `${slotNames(counts.unknown)} unknown`
+          : `${counts.unknown.length} unknown`,
+      tone: "info",
+    };
+  }
+  if (counts.failed.length > 0) {
+    const [slot] = counts.failed;
+    if (counts.failed.length === 1 && slot !== undefined && pngInvalid(slot)) {
+      return { label: "PNG error", tone: "danger" };
+    }
+    return {
+      label:
+        counts.failed.length === 1
+          ? `${slotNames(counts.failed)} failed`
+          : `${counts.failed.length} failed`,
+      tone: "danger",
+    };
+  }
+  if (counts.cancelled.length > 0) {
+    return { label: "cancelled", tone: "muted" };
+  }
+  const pending = job.slots.filter(
+    (slot) => slot.status === "candidateAwaitingTurn"
+  );
+  if (pending.length > 0) {
+    return { label: `${slotNames(pending)} turn open`, tone: "data" };
+  }
+  const cutOff = job.slots.filter(
+    (slot) => slot.status === "candidateTurnIncomplete"
+  );
+  if (cutOff.length > 0) {
+    return {
+      label:
+        cutOff.length === 1
+          ? `${slotNames(cutOff)} turn open`
+          : `${cutOff.length} turns open`,
+      tone: "warning",
+    };
+  }
+  return {
+    label: `${counts.candidates.length}/${total} done`,
+    tone: "success",
+  };
+}
+
+export function jobSettled(job: GenerationJob, counts: JobCounts) {
+  return (
+    !job.canCancel &&
+    counts.unapproved.length === 0 &&
+    !job.slots.some((slot) => slot.retryEligible)
+  );
+}
+
+export interface Fact {
+  label: string;
+  value: string;
+  tone: Tone;
+  mark: string;
+}
+
+export function pngFact(slot: Slot): Fact {
+  const candidate = slotCandidate(slot);
+  if (candidate) {
+    return {
+      label: "PNG",
+      value: `Checked · ${candidate.width} × ${candidate.height}`,
+      tone: "review",
+      mark: "◆",
+    };
+  }
+  if (pngInvalid(slot)) {
+    return {
+      label: "PNG",
+      value: "Missing or invalid",
+      tone: "danger",
+      mark: "!",
+    };
+  }
+  switch (slot.status) {
+    case "running":
+    case "candidateAwaitingTurn": {
+      return {
+        label: "PNG",
+        value: "Not yet checked",
+        tone: "data",
+        mark: "–",
+      };
+    }
+    case "waiting": {
+      return { label: "PNG", value: "Not sent", tone: "warning", mark: "–" };
+    }
+    case "unknown": {
+      return { label: "PNG", value: "Not available", tone: "info", mark: "–" };
+    }
+    case "cancelled": {
+      return { label: "PNG", value: "Not available", tone: "muted", mark: "–" };
+    }
+    case "candidateTurnIncomplete":
+    case "failed":
+    case "preparationFailed":
+    case "succeeded": {
+      return {
+        label: "PNG",
+        value: "Not available",
+        tone: "danger",
+        mark: "–",
+      };
+    }
+    default: {
+      return {
+        label: "PNG",
+        value: "Not available",
+        tone: "danger",
+        mark: "–",
+      };
+    }
+  }
+}
+
+export function turnSummary(slot: Slot) {
+  const terminal = latestAttempt(slot)?.terminal;
+  if (terminal === null) {
+    return "open";
+  }
+  if (terminal === "completed") {
+    return "done";
+  }
+  return terminal === "interrupted" ? "cut off" : undefined;
+}
+
+export function turnFact(slot: Slot): Fact {
+  const attempt = latestAttempt(slot);
+  if (attempt === undefined) {
+    return {
+      label: "Turn",
+      value: slot.status === "cancelled" ? "Not sent" : "Not started",
+      tone: slot.status === "cancelled" ? "muted" : "warning",
+      mark: "–",
+    };
+  }
+  switch (attempt.terminal) {
+    case null: {
+      return { label: "Turn", value: "Still open", tone: "data", mark: "◌" };
+    }
+    case "completed": {
+      return { label: "Turn", value: "Done", tone: "success", mark: "✓" };
+    }
+    case "unknown": {
+      return {
+        label: "Turn",
+        value: "Outcome unknown",
+        tone: "info",
+        mark: "?",
+      };
+    }
+    case "usageLimit": {
+      return {
+        label: "Turn",
+        value: "Stopped at usage limit",
+        tone: "warning",
+        mark: "!",
+      };
+    }
+    case "cancelled": {
+      return { label: "Turn", value: "Cancelled", tone: "muted", mark: "–" };
+    }
+    case "interrupted":
+    case "timeout": {
+      return attempt.candidate === null
+        ? {
+            label: "Turn",
+            value: attempt.terminal === "timeout" ? "Timed out" : "Cut off",
+            tone: slot.status === "unknown" ? "info" : "muted",
+            mark: slot.status === "unknown" ? "?" : "–",
+          }
+        : {
+            label: "Turn",
+            value: attempt.terminal === "timeout" ? "Timed out" : "Cut off",
+            tone: "warning",
+            mark: "!",
+          };
+    }
+    case "failed":
+    case "toolUnavailable": {
+      return { label: "Turn", value: "Failed", tone: "danger", mark: "×" };
+    }
+    default: {
+      return { label: "Turn", value: "Failed", tone: "danger", mark: "×" };
+    }
+  }
+}
+
+export function approvalFact(slot: Slot, approved: ReadonlySet<string>): Fact {
+  const candidate = slotCandidate(slot);
+  if (candidate === undefined) {
+    return {
+      label: "Approval",
+      value: "Unavailable",
+      tone: "muted",
+      mark: "○",
+    };
+  }
+  return approved.has(candidate.resultId)
+    ? { label: "Approval", value: "Approved", tone: "success", mark: "✓" }
+    : {
+        label: "Approval",
+        value: "Not yet · ready to approve",
+        tone: "muted",
+        mark: "○",
+      };
+}
+
+const paletteLockFacts: Record<NonNullable<Attempt["preparation"]>, Fact> = {
+  pending: {
+    label: "Palette Lock",
+    value: "Pending",
+    tone: "data",
+    mark: "◌",
+  },
+  locked: {
+    label: "Palette Lock",
+    value: "Applied",
+    tone: "success",
+    mark: "✓",
+  },
+  processingLimit: {
+    label: "Palette Lock",
+    value: "Processing budget exceeded · Source retained",
+    tone: "warning",
+    mark: "!",
+  },
+  cancelled: {
+    label: "Palette Lock",
+    value: "Cancelled · Source retained",
+    tone: "muted",
+    mark: "–",
+  },
+  failed: {
+    label: "Palette Lock",
+    value: "Failed · Source retained",
+    tone: "danger",
+    mark: "×",
+  },
+  interrupted: {
+    label: "Palette Lock",
+    value: "Interrupted · Source retained",
+    tone: "warning",
+    mark: "!",
+  },
+};
+
+/** Local Palette Lock outcome for the latest Attempt, when one was requested. */
+export function paletteLockFact(slot: Slot): Fact | undefined {
+  const preparation = latestAttempt(slot)?.preparation;
+  return preparation === undefined ? undefined : paletteLockFacts[preparation];
+}
+
+/** The slot tray's one-line turn summary, e.g. "PNG ✓ · turn open". */
+export function trayStatus(
+  slot: Slot,
+  paused: boolean
+): { label: string; tone: Tone; png: boolean } {
+  const png = slotCandidate(slot) !== undefined;
+  if (png) {
+    const turn = turnFact(slot);
+    return {
+      label: `turn ${turnSummary(slot) ?? turn.value.toLowerCase()}`,
+      tone: turn.tone === "success" ? "muted" : turn.tone,
+      png,
+    };
+  }
+  switch (slot.status) {
+    case "running": {
+      return {
+        label: slot.attempts.length > 1 ? "turn open" : "Drawing…",
+        tone: "data",
+        png,
+      };
+    }
+    case "waiting": {
+      return {
+        label: paused ? "Waiting · not sent" : "Queued · not sent",
+        tone: "warning",
+        png,
+      };
+    }
+    case "unknown": {
+      return { label: "Outcome unknown", tone: "info", png };
+    }
+    case "cancelled": {
+      return { label: "Cancelled", tone: "muted", png };
+    }
+    case "candidateAwaitingTurn":
+    case "candidateTurnIncomplete":
+    case "failed":
+    case "preparationFailed":
+    case "succeeded": {
+      return { label: "View error", tone: "danger", png };
+    }
+    default: {
+      return { label: "View error", tone: "danger", png };
+    }
+  }
+}
+
+export function slotErrorLabel(slot: Slot) {
+  const attempt = latestAttempt(slot);
+  if (pngInvalid(slot)) {
+    return "PNG error";
+  }
+  if (attempt?.terminal === "toolUnavailable") {
+    return "tool unavailable";
+  }
+  if (attempt?.terminal === "usageLimit") {
+    return "usage limit";
+  }
+  if (slot.status === "preparationFailed") {
+    return "prep failed";
+  }
+  return "tool error";
+}
+
+export interface HistoryEntry {
+  key: string;
+  label: string;
+  tone: Tone;
+  mark: string;
+  pending?: boolean;
+}
+
+function terminalEntry(attempt: Attempt, slot: Slot): HistoryEntry | undefined {
+  const key = `${attempt.id}:terminal`;
+  switch (attempt.terminal) {
+    case null: {
+      return {
+        key,
+        label:
+          attempt.candidate === null
+            ? "Waiting for PNG"
+            : "Waiting for the turn to close",
+        tone: "data",
+        mark: "◌",
+        pending: true,
+      };
+    }
+    case "completed": {
+      if (attempt.candidate === null) {
+        return {
+          key,
+          label: attempt.artifactInvalid
+            ? "Turn completed · PNG invalid"
+            : "Turn completed · expected file missing",
+          tone: "danger",
+          mark: "!",
+        };
+      }
+      return { key, label: "Turn completed", tone: "success", mark: "✓" };
+    }
+    case "failed": {
+      return {
+        key,
+        label: "The image tool returned an error",
+        tone: "danger",
+        mark: "×",
+      };
+    }
+    case "toolUnavailable": {
+      return {
+        key,
+        label: "Image tool unavailable",
+        tone: "danger",
+        mark: "×",
+      };
+    }
+    case "usageLimit": {
+      return { key, label: "Usage limit reached", tone: "warning", mark: "!" };
+    }
+    case "cancelled": {
+      return { key, label: "Cancelled", tone: "muted", mark: "–" };
+    }
+    case "unknown": {
+      return {
+        key,
+        label: "No terminal result · outcome unknown",
+        tone: "info",
+        mark: "?",
+      };
+    }
+    case "timeout": {
+      return {
+        key,
+        label: "Turn timed out",
+        tone: slot.status === "unknown" ? "info" : "warning",
+        mark: "!",
+      };
+    }
+    case "interrupted": {
+      return {
+        key,
+        label:
+          attempt.cleanupReason === "cancellation"
+            ? "Turn interrupted by cancellation"
+            : "Turn interrupted",
+        tone: "warning",
+        mark: "!",
+      };
+    }
+    default: {
+      return undefined;
+    }
+  }
+}
+
+/** Recorded Attempt evidence only; the journal keeps no event times. */
+export function attemptHistory(attempt: Attempt, slot: Slot): HistoryEntry[] {
+  const entries: HistoryEntry[] = [
+    {
+      key: `${attempt.id}:sent`,
+      label: "Request sent",
+      tone: "success",
+      mark: "✓",
+    },
+  ];
+  if (attempt.turnId !== null) {
+    entries.push({
+      key: `${attempt.id}:turn`,
+      label: "Turn started",
+      tone: "success",
+      mark: "✓",
+    });
+  }
+  if (attempt.candidate !== null) {
+    entries.push({
+      key: `${attempt.id}:png`,
+      label: "PNG saved and checked",
+      tone: "review",
+      mark: "◆",
+    });
+  }
+  const terminal = terminalEntry(attempt, slot);
+  if (terminal !== undefined) {
+    entries.push(terminal);
+  }
+  return entries;
+}
+
+export function slotExplanation(
+  slot: Slot,
+  job: GenerationJob,
+  approved: ReadonlySet<string>
+) {
+  const others = job.slots.filter(
+    (other) => other.id !== slot.id && slotCandidate(other) !== undefined
+  );
+  const name = slotName(slot);
+  const candidate = slotCandidate(slot);
+  if (candidate !== undefined && approved.has(candidate.resultId)) {
+    return "This Candidate is approved. Its Source stays unchanged.";
+  }
+  switch (slot.status) {
+    case "candidateAwaitingTurn": {
+      return "The PNG is final. An open turn can't change it, so you can approve now.";
+    }
+    case "succeeded": {
+      return "The PNG is verified and the turn completed.";
+    }
+    case "candidateTurnIncomplete": {
+      return "The verified PNG stays usable even though the turn did not complete. The Source is preserved.";
+    }
+    case "preparationFailed": {
+      return "The original Source is saved, but Palette Lock did not finish. Retry sends a new AI request.";
+    }
+    case "running": {
+      return slot.attempts.length > 1
+        ? `One new AI request was sent for ${name}. Previous Attempts remain in the history.`
+        : "Request sent. The PNG is checked as soon as it is saved.";
+    }
+    case "waiting": {
+      return "Not sent yet. No AI request used so far.";
+    }
+    case "cancelled": {
+      return "Cancelled before a PNG was saved.";
+    }
+    case "unknown": {
+      return slot.retryEligible
+        ? "No request was sent again automatically. If the earlier request finished, a retry may count twice."
+        : "No request was sent again automatically.";
+    }
+    case "failed": {
+      break;
+    }
+    default: {
+      break;
+    }
+  }
+  if (pngInvalid(slot)) {
+    return "Terminal success is not slot success without a verified PNG.";
+  }
+  const kept =
+    others.length === 0
+      ? ""
+      : `The other ${others.length === 1 ? "Candidate remains" : `${others.length} Candidates remain`} available. `;
+  return `${kept}Retry affects ${name} only.`;
+}

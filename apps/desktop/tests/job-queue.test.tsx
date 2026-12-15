@@ -5,10 +5,14 @@ import type {
   StyleProfile,
   contract,
 } from "@gameartcraft/contracts";
-import { jobSchema } from "@gameartcraft/contracts";
+import { gridPreviewResultSchema, jobSchema } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   cleanup,
   fireEvent,
@@ -21,10 +25,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import paletteExamples from "../../../packages/contracts/tests/fixtures/palettes.json";
+import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import profileExamples from "../../../packages/contracts/tests/fixtures/style-profile.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
 const emptyEditing = createTanstackQueryUtils({
+  inspectPixelGrid:
+    vi.fn<
+      ContractRouterClient<typeof contract>["editing"]["inspectPixelGrid"]
+    >(),
   previewPixelGrid:
     vi.fn<
       ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]
@@ -86,6 +95,7 @@ function generationQueue(
   const view = (diagnosis: CodexDiagnosis | undefined) => (
     <QueryClientProvider client={queryClient}>
       <JobQueue
+        view="generate"
         jobs={utils.jobs}
         styles={styles}
         editing={emptyEditing}
@@ -98,34 +108,111 @@ function generationQueue(
   return { start, view };
 }
 
+type JobsClient = ContractRouterClient<typeof contract>["jobs"];
+
+function renderJobs(
+  overrides: Partial<JobsClient>,
+  projectId = "77777777-7777-4777-8777-777777777777",
+  diagnosis?: CodexDiagnosis,
+  editing = emptyEditing
+) {
+  const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
+    jobs: {
+      cancel: vi.fn<JobsClient["cancel"]>(),
+      usageLimit: async () => await Promise.resolve({ state: "available" }),
+      recheckUsageLimit: vi.fn<JobsClient["recheckUsageLimit"]>(),
+      continueAfterLimit: vi.fn<JobsClient["continueAfterLimit"]>(),
+      start: vi.fn<JobsClient["start"]>(),
+      retry: vi.fn<JobsClient["retry"]>(),
+      referencePreview: async () =>
+        await Promise.resolve("data:image/png;base64,fixture"),
+      preview: vi
+        .fn<JobsClient["preview"]>()
+        .mockResolvedValue("data:image/png;base64,AAAA"),
+      list: async () => await Promise.resolve([]),
+      ...overrides,
+    },
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <JobQueue
+        view="jobs"
+        jobs={createTanstackQueryUtils(client).jobs}
+        styles={emptyStyles}
+        editing={editing}
+        projectId={projectId}
+        diagnosis={diagnosis}
+      />
+    </QueryClientProvider>
+  );
+}
+
+async function openJob() {
+  const rail = await screen.findByRole("navigation", {
+    name: "Generation jobs",
+  });
+  const [row] = await within(rail).findAllByRole("button", {
+    name: /J-2222/u,
+  });
+  if (row === undefined) {
+    throw new Error("Expected a job row");
+  }
+  fireEvent.click(row);
+}
+
+function factValues(list: HTMLElement) {
+  return within(list)
+    .getAllByRole("listitem")
+    .map((item) => item.querySelector("strong")?.textContent ?? "");
+}
+
 describe("Job Queue", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    onlineManager.setOnline(true);
+  });
+
+  it("keeps saved jobs available while reporting that AI requests require a connection", async () => {
+    onlineManager.setOnline(false);
+    const job = jobSchema.parse(examples.job);
+    renderJobs(
+      { list: async () => await Promise.resolve([job]) },
+      job.request.projectId,
+      verifiedDiagnosis
+    );
+    const requests = await screen.findByRole("region", { name: "AI requests" });
+    expect(
+      within(requests).queryByText("AI is available. No usage limit reported.")
+    ).toBeNull();
+    await openJob();
+    expect(
+      screen.getAllByText(
+        "Offline. Generation and AI Edit require a connection."
+      ).length
+    ).toBeGreaterThan(0);
+  });
 
   it("lists native limits and local preparation separately without selectable native parameters", async () => {
     const { view } = generationQueue();
     render(view(verifiedDiagnosis));
-    await screen.findByText("No generation jobs yet.");
-    const capabilities = screen.getByRole("region", {
-      name: "Generation controls",
+    await screen.findByRole("heading", { name: "Stage" });
+    const details = screen.getByRole("button", { name: "Capability details" });
+    expect(details).toHaveProperty("ariaExpanded", "false");
+    fireEvent.click(details);
+    const capabilities = await screen.findByRole("dialog", {
+      name: "Before you spend",
     });
-    const details = within(capabilities).getByRole("button", {
-      name: "Capability details",
-    });
-    expect(details).toHaveProperty("ariaExpanded", "true");
-    await within(capabilities).findByText("Native controls unavailable");
     const descriptions = [
       "Native controls unavailable",
       "Quality",
       "Exact source size",
       "Mask",
       "Partial images",
-      "AI seed",
+      "Seed",
       "Target Size",
       "32 × 32",
-      "Alpha",
-      "Single reference",
-      "Reference generation from an approved Revision is available",
-      "AI Edit is not yet available",
+      "Alpha cleanup",
+      "Reference image",
     ];
     expect({
       missing: descriptions.filter(
@@ -142,16 +229,16 @@ describe("Job Queue", () => {
     const { rerender } = render(
       view({ ...verifiedDiagnosis, imageToolStatus: "unknown" })
     );
-    await screen.findByText("No generation jobs yet.");
+    await screen.findByRole("heading", { name: "Stage" });
     const prompt = screen.getByRole("textbox", { name: "Prompt" });
     fireEvent.change(prompt, { target: { value: "Knight" } });
     const button = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Generate candidates",
+      name: /^Generate 4 candidates$/u,
     });
-    const controls = screen.getByRole("region", {
-      name: "Generation controls",
+    fireEvent.click(screen.getByRole("button", { name: "Capability details" }));
+    const controls = await screen.findByRole("dialog", {
+      name: "Before you spend",
     });
-    const status = within(controls).getByRole("status");
     await waitFor(() => {
       expect(button).toHaveProperty("disabled", false);
     });
@@ -198,13 +285,8 @@ describe("Job Queue", () => {
     ];
     for (const [diagnosis, message, disabled] of scenarios) {
       rerender(view(diagnosis));
-      expect({
-        message: status.textContent,
-        disabled: button.disabled,
-        referenceGeneration: controls.textContent.includes(
-          "Reference generation from an approved Revision is available in this composer"
-        ),
-      }).toStrictEqual({ message, disabled, referenceGeneration: !disabled });
+      expect(within(controls).getByText(message)).toBeTruthy();
+      expect(button.disabled).toBe(disabled);
     }
     expect(prompt).toHaveProperty("value", "Knight");
     expect(start).not.toHaveBeenCalled();
@@ -256,9 +338,8 @@ describe("Job Queue", () => {
     fireEvent.change(screen.getByLabelText("Prompt"), {
       target: { value: "Knight" },
     });
-    fireEvent.change(screen.getByLabelText("Art type"), {
-      target: { value: "hd" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "HD" }));
+    fireEvent.click(screen.getByRole("button", { name: "From reference" }));
     const reference = screen.getByLabelText(
       "Approved Revision Reference (optional)"
     );
@@ -270,28 +351,38 @@ describe("Job Queue", () => {
     });
     fireEvent.change(paletteChoice, { target: { value: independent.id } });
     fireEvent.change(choice, { target: { value: profile.id } });
-    await screen.findByText(/Choose one Reference:/u);
+    await screen.findByText(/Choose one Reference/u);
     await screen.findByText(/Choose one Palette:/u);
     const generate = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Generate candidates",
+      name: /^Generate 4 candidates$/u,
     });
     const blocked = generate.disabled;
     fireEvent.change(reference, { target: { value: "" } });
     fireEvent.change(paletteChoice, { target: { value: "" } });
+    expect(
+      screen.getByLabelText("Approved Revision Reference (optional)")
+    ).toHaveProperty("value", "");
+    expect(
+      screen.queryByLabelText("Independent Palette (optional)")
+    ).toBeNull();
+    await screen.findByText(/From the Style Profile/u);
     await screen.findByRole("img", { name: "Selected approved Revision" });
-    const activeArt = screen.getByLabelText<HTMLSelectElement>("Art type");
+    const activeArt = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Pixel art",
+    });
     expect({
       initialChoice,
       blocked,
-      artType: activeArt.value,
+      artType: activeArt.getAttribute("aria-pressed"),
       artTypeDisabled: activeArt.disabled,
-      locked: Boolean(
-        screen.queryByText(/Profile Palette: Ember 16 · Locked locally/u)
-      ),
+      locked:
+        screen
+          .getByRole("switch", { name: "Profile Palette Lock" })
+          .getAttribute("aria-checked") === "true",
     }).toStrictEqual({
       initialChoice: "",
       blocked: true,
-      artType: "pixelArt",
+      artType: "true",
       artTypeDisabled: true,
       locked: true,
     });
@@ -305,25 +396,32 @@ describe("Job Queue", () => {
     });
     fireEvent.change(choice, { target: { value: "" } });
     expect({
-      artType: screen.getByLabelText<HTMLSelectElement>("Art type").value,
+      artType: screen
+        .getByRole("button", { name: "HD" })
+        .getAttribute("aria-pressed"),
       rules: screen.queryByText(/Warm outlines/u),
       palette: screen.queryByText(/Profile Palette: Ember/u),
       preview: screen.queryByRole("img", {
         name: "Selected approved Revision",
       }),
     }).toStrictEqual({
-      artType: "hd",
+      artType: "true",
       rules: null,
       palette: null,
       preview: null,
     });
-    fireEvent.change(reference, {
-      target: { value: profileExamples.styleProfile.reference.revisionId },
+    fireEvent.change(
+      screen.getByLabelText("Approved Revision Reference (optional)"),
+      {
+        target: { value: profileExamples.styleProfile.reference.revisionId },
+      }
+    );
+    fireEvent.change(screen.getByLabelText("Independent Palette (optional)"), {
+      target: { value: independent.id },
     });
-    fireEvent.change(paletteChoice, { target: { value: independent.id } });
     await screen.findByRole("img", { name: "Selected approved Revision" });
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Independent Palette Lock" })
+      screen.getByRole("switch", { name: "Independent Palette Lock" })
     );
     fireEvent.click(generate);
     await waitFor(() => {
@@ -367,6 +465,58 @@ describe("Job Queue", () => {
     });
   });
 
+  it("clears a Pixel art profile's independent Palette Lock when returning to HD", async () => {
+    const profile: StyleProfile = {
+      ...profileExamples.styleProfile,
+      artType: "pixelArt",
+      paletteId: null,
+      paletteLock: false,
+      reference: null,
+    };
+    const { palette } = paletteExamples;
+    const styles = createTanstackQueryUtils<
+      Pick<
+        ContractRouterClient<typeof contract>["styles"],
+        "getStyleProfile" | "listPalettes"
+      >
+    >({
+      getStyleProfile: async () => await Promise.resolve(profile),
+      listPalettes: async () => await Promise.resolve([palette]),
+    });
+    const { start, view } = generationQueue([], undefined, styles);
+    start.mockResolvedValue(jobSchema.parse(examples.job));
+    render(view(verifiedDiagnosis));
+    await screen.findByRole("option", { name: profile.name });
+    fireEvent.click(screen.getByRole("button", { name: "HD" }));
+    const choice = screen.getByLabelText("Style Profile for this job");
+    fireEvent.change(choice, { target: { value: profile.id } });
+    const paletteChoice = screen.getByLabelText(
+      "Independent Palette (optional)"
+    );
+    fireEvent.change(paletteChoice, { target: { value: palette.id } });
+    const lock = screen.getByRole("switch", {
+      name: "Independent Palette Lock",
+    });
+    fireEvent.click(lock);
+    expect(lock.getAttribute("aria-checked")).toBe("true");
+    fireEvent.change(choice, { target: { value: "" } });
+    expect(paletteChoice).toHaveProperty("value", "");
+    expect(lock.getAttribute("aria-checked")).toBe("false");
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "HD knight" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Generate 4 candidates" })
+    );
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledOnce();
+    });
+    expect(start.mock.calls[0]?.[0]).toMatchObject({
+      settings: { artType: "hd" },
+    });
+    expect(start.mock.calls[0]?.[0]).not.toHaveProperty("paletteLock");
+  });
+
   it("selects only an approved Revision and removes the reference from the next request", async () => {
     const revisionId = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
     const approved = {
@@ -394,7 +544,8 @@ describe("Job Queue", () => {
     ]);
     start.mockRejectedValue(new Error("No acknowledgement"));
     render(view(verifiedDiagnosis));
-    await screen.findByText("No generation jobs yet.");
+    await screen.findByRole("heading", { name: "Stage" });
+    fireEvent.click(screen.getByRole("button", { name: "From reference" }));
     const select = screen.getByLabelText(
       "Approved Revision Reference (optional)"
     );
@@ -405,14 +556,14 @@ describe("Job Queue", () => {
       target: { value: "New pose" },
     });
     const generate = screen.getByRole("button", {
-      name: "Generate candidates",
+      name: /^Generate 4 candidates$/u,
     });
     fireEvent.click(generate);
     await screen.findByRole("alert");
     expect(start.mock.calls[0]?.[0]).toMatchObject({
       referenceRevisionId: revisionId,
     });
-    fireEvent.change(select, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Text only" }));
     expect(
       screen.queryByRole("img", { name: "Selected approved Revision" })
     ).toBeNull();
@@ -449,33 +600,41 @@ describe("Job Queue", () => {
     );
     start.mockRejectedValue(new Error("No acknowledgement"));
     render(view(verifiedDiagnosis));
-    await screen.findByText("No generation jobs yet.");
+    await screen.findByRole("heading", { name: "Stage" });
     const prompt = screen.getByLabelText("Prompt");
     fireEvent.change(prompt, { target: { value: "Open the chest" } });
+    fireEvent.click(screen.getByRole("button", { name: "From reference" }));
     const select = screen.getByLabelText(
       "Approved Revision Reference (optional)"
     );
     const generate = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Generate candidates",
+      name: /^Generate 4 candidates$/u,
     });
-    await waitFor(() => {
-      expect(generate.disabled).toBeFalsy();
-    });
+    const initiallyDisabled = generate.disabled;
     fireEvent.change(select, { target: { value: revisionId } });
     await screen.findByText("Loading Reference…");
     const form = prompt.closest("form");
     if (!form) {
       throw new Error("Expected generation form");
     }
-    expect(generate.disabled).toBeTruthy();
+    const blockedWhileLoading = generate.disabled;
     fireEvent.submit(form);
-    expect(start).not.toHaveBeenCalled();
     pending.reject(new Error("Revision unavailable"));
     await screen.findByRole("alert");
-    expect(generate.disabled).toBeTruthy();
+    const blockedWhenUnavailable = generate.disabled;
     fireEvent.submit(form);
-    expect(start).not.toHaveBeenCalled();
-    fireEvent.change(select, { target: { value: "" } });
+    expect({
+      initiallyDisabled,
+      blockedWhileLoading,
+      blockedWhenUnavailable,
+      submissions: start.mock.calls.length,
+    }).toStrictEqual({
+      initiallyDisabled: true,
+      blockedWhileLoading: true,
+      blockedWhenUnavailable: true,
+      submissions: 0,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Text only" }));
     await waitFor(() => {
       expect(generate.disabled).toBeFalsy();
     });
@@ -490,15 +649,21 @@ describe("Job Queue", () => {
     const { start, view } = generationQueue();
     start.mockRejectedValue(new Error("No acknowledgement"));
     render(view(verifiedDiagnosis));
-    await screen.findByText("No generation jobs yet.");
+    await screen.findByRole("heading", { name: "Stage" });
     fireEvent.change(screen.getByLabelText("Prompt"), {
       target: { value: "A creature" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "W×H" }));
     fireEvent.change(screen.getByLabelText("Target width"), {
       target: { value: "64" },
     });
-    const generate = screen.getByRole("button", {
-      name: "Generate candidates",
+    const generate = screen.getByRole<HTMLButtonElement>("button", {
+      name: /^Generate 4 candidates$/u,
+    });
+    await waitFor(() => {
+      if (generate.disabled) {
+        throw new Error("Generation is not ready for submission");
+      }
     });
     fireEvent.click(generate);
     await screen.findByRole("alert");
@@ -514,17 +679,25 @@ describe("Job Queue", () => {
     });
     fireEvent.click(generate);
     await waitFor(() => {
-      expect(start).toHaveBeenCalledTimes(2);
-      expect(start.mock.calls[1]?.[0]).toStrictEqual(start.mock.calls[0]?.[0]);
+      const first = start.mock.calls[0]?.[0];
+      expect(start.mock.calls.map(([input]) => input)).toStrictEqual([
+        first,
+        first,
+      ]);
     });
     await screen.findByRole("alert");
-    fireEvent.change(screen.getByLabelText("Art type"), {
-      target: { value: "hd" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "HD" }));
     fireEvent.click(generate);
     await waitFor(() => {
-      expect(start).toHaveBeenCalledTimes(3);
-      expect(start.mock.calls[2]?.[0]).toMatchObject({
+      expect({
+        calls: start.mock.calls.length,
+        usesNewRequestId:
+          start.mock.calls[2]?.[0].requestId !==
+          start.mock.calls[0]?.[0].requestId,
+        settings: start.mock.calls[2]?.[0].settings,
+      }).toStrictEqual({
+        calls: 3,
+        usesNewRequestId: true,
         settings: {
           artType: "hd",
           targetSize: null,
@@ -532,9 +705,6 @@ describe("Job Queue", () => {
           transparentBackground: true,
         },
       });
-      expect(start.mock.calls[2]?.[0].requestId).not.toBe(
-        start.mock.calls[0]?.[0].requestId
-      );
     });
   });
 
@@ -551,74 +721,76 @@ describe("Job Queue", () => {
             }
           : null,
       });
-      const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
-        jobs: {
-          cancel:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
-          usageLimit: async () => await Promise.resolve({ state: "available" }),
-          recheckUsageLimit:
-            vi.fn<
-              ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
-            >(),
-          continueAfterLimit:
-            vi.fn<
-              ContractRouterClient<
-                typeof contract
-              >["jobs"]["continueAfterLimit"]
-            >(),
-          start:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
-          retry:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
-          referencePreview: async () =>
-            await Promise.resolve("data:image/png;base64,fixture"),
-          preview: vi
-            .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
-            .mockResolvedValue("data:image/png;base64,AAAA"),
-          list: async () => await Promise.resolve([job]),
-        },
-      };
-      render(
-        <QueryClientProvider client={new QueryClient()}>
-          <JobQueue
-            jobs={createTanstackQueryUtils(client).jobs}
-            styles={emptyStyles}
-            editing={emptyEditing}
-            projectId="77777777-7777-4777-8777-777777777777"
-            diagnosis={undefined}
-          />
-        </QueryClientProvider>
-      );
-      await expect(
-        screen.findByText("Verified candidate / waiting for turn")
-      ).resolves.toBeTruthy();
-
-      await expect(
-        screen.findByText("1/1 candidates ready · 0/1 successful")
-      ).resolves.toBeTruthy();
-      const alert = screen.queryByRole("alert");
+      renderJobs({ list: async () => await Promise.resolve([job]) });
+      await openJob();
+      expect(screen.queryByText("1/1 done")).toBeNull();
+      expect(screen.getByText("S1 turn open")).toBeDefined();
+      const facts = await screen.findByRole("list", { name: "Slot facts" });
+      const alert = screen
+        .queryAllByRole("alert")
+        .find((node) => node.textContent.includes(job.id));
       expect({
-        jobVisible: screen.queryByText(job.id) !== null,
+        facts: factValues(facts),
         slotCorrelated:
           alert?.textContent.includes(examples.retryInput.slotId) ?? false,
         attemptCorrelated:
           alert?.textContent.includes(examples.retryInput.attemptId) ?? false,
         canCancel:
           screen.queryByRole("button", { name: "Cancel job" }) !== null,
-        canRetry:
-          screen.queryByRole("button", { name: /Retry slot/u }) !== null,
+        canRetry: screen.queryByRole("button", { name: /^Retry S/u }) !== null,
       }).toStrictEqual({
-        jobVisible: true,
+        facts: ["Checked · 2 × 2", "Still open", "Not yet · ready to approve"],
         slotCorrelated: failed,
         attemptCorrelated: failed,
         canCancel: true,
         canRetry: false,
       });
-      expect(
-        screen.getByRole("button", { name: "Generate candidates" })
-      ).toHaveProperty("disabled", true);
     }
   );
+
+  it("rejects a different Candidate and retries only the local preview", async () => {
+    const result = gridPreviewResultSchema.parse({
+      Ok: {
+        ...gridExamples.previewMetadata,
+        inputPng: "data:image/png;base64,AAAA",
+        targetPng: "data:image/png;base64,BBBB",
+      },
+    });
+    if (!("Ok" in result)) {
+      throw new Error("Expected a grid preview");
+    }
+    const previewPixelGrid = vi
+      .fn<
+        ContractRouterClient<typeof contract>["editing"]["previewPixelGrid"]
+      >()
+      .mockResolvedValue(result.Ok);
+    const retry = vi.fn<JobsClient["retry"]>();
+    const job = jobSchema.parse(examples.job);
+    renderJobs(
+      { list: async () => await Promise.resolve([job]), retry },
+      examples.retryInput.projectId,
+      verifiedDiagnosis,
+      createTanstackQueryUtils({
+        inspectPixelGrid:
+          vi.fn<
+            ContractRouterClient<typeof contract>["editing"]["inspectPixelGrid"]
+          >(),
+        previewPixelGrid,
+      })
+    );
+    await openJob();
+    fireEvent.click(await screen.findByRole("button", { name: /^Review C-/u }));
+    const retryPreview = await screen.findByRole("button", {
+      name: "Retry preview",
+    });
+    expect(screen.queryByRole("region", { name: "Prepared" })).toBeNull();
+    const calls = previewPixelGrid.mock.calls.length;
+    fireEvent.click(retryPreview);
+    await waitFor(() => {
+      expect(previewPixelGrid).toHaveBeenCalledTimes(calls + 1);
+    });
+    expect(retry).not.toHaveBeenCalled();
+  });
 
   it("requests a new attempt only for the eligible slot and keeps the earlier candidate visible", async () => {
     const original = jobSchema.parse(examples.job);
@@ -664,42 +836,14 @@ describe("Job Queue", () => {
       .fn<ContractRouterClient<typeof contract>["jobs"]["list"]>()
       .mockResolvedValueOnce([failed])
       .mockResolvedValue([pending]);
-    const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
-      jobs: {
-        cancel:
-          vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
-        usageLimit: async () => await Promise.resolve({ state: "available" }),
-        recheckUsageLimit:
-          vi.fn<
-            ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
-          >(),
-        continueAfterLimit:
-          vi.fn<
-            ContractRouterClient<typeof contract>["jobs"]["continueAfterLimit"]
-          >(),
-        start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
-        retry,
-        referencePreview: async () =>
-          await Promise.resolve("data:image/png;base64,fixture"),
-        preview: vi
-          .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
-          .mockResolvedValue("data:image/png;base64,AAAA"),
-        list,
-      },
-    };
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <JobQueue
-          jobs={createTanstackQueryUtils(client).jobs}
-          styles={emptyStyles}
-          editing={emptyEditing}
-          projectId={examples.retryInput.projectId}
-          diagnosis={verifiedDiagnosis}
-        />
-      </QueryClientProvider>
+    renderJobs(
+      { retry, list },
+      examples.retryInput.projectId,
+      verifiedDiagnosis
     );
+    await openJob();
     const retryButton = await screen.findByRole("button", {
-      name: "Retry slot 1",
+      name: /^Retry S1/u,
     });
     await waitFor(() => {
       expect(retryButton).toHaveProperty("disabled", false);
@@ -711,14 +855,21 @@ describe("Job Queue", () => {
         expect.anything()
       );
     });
-    await expect(
-      screen.findByText("Running", { exact: true })
-    ).resolves.toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Retry slot 1" })).toBeNull();
-    expect(
-      screen.getByText(/Attempt 44444444-4444-4444-8444-444444444444/u)
-    ).toBeTruthy();
-    expect(screen.getByText(/Candidate available for review/u)).toBeTruthy();
+    const tray = await screen.findByRole("button", { name: "Slot 1" });
+    await waitFor(() => {
+      expect(tray.textContent).toContain("turn open");
+    });
+    expect({
+      retryHidden: screen.queryByRole("button", { name: /^Retry S1/u }),
+      earlierCandidate: screen.queryAllByText(/C-5555/u).length > 0,
+    }).toStrictEqual({ retryHidden: null, earlierCandidate: true });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Review attempt 1 · C-5555/u })
+    );
+    const review = await screen.findByRole("region", {
+      name: "Candidate review",
+    });
+    expect(review.dataset.resultId).toBe(oldAttempt.candidate?.resultId);
   });
 
   it("requests cancellation for the current job without hiding its verified result", async () => {
@@ -727,76 +878,53 @@ describe("Job Queue", () => {
     const cancel = vi
       .fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>()
       .mockResolvedValue(requested);
-    const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
-      jobs: {
+    renderJobs(
+      {
         cancel,
-        usageLimit: async () => await Promise.resolve({ state: "available" }),
-        recheckUsageLimit:
-          vi.fn<
-            ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
-          >(),
-        continueAfterLimit:
-          vi.fn<
-            ContractRouterClient<typeof contract>["jobs"]["continueAfterLimit"]
-          >(),
-        retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
-        start: vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
-        referencePreview: async () =>
-          await Promise.resolve("data:image/png;base64,fixture"),
-        preview: vi
-          .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
-          .mockResolvedValue("data:image/png;base64,AAAA"),
         list: vi
           .fn<ContractRouterClient<typeof contract>["jobs"]["list"]>()
           .mockResolvedValueOnce([job])
           .mockResolvedValue([requested]),
       },
-    };
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <JobQueue
-          jobs={createTanstackQueryUtils(client).jobs}
-          styles={emptyStyles}
-          editing={emptyEditing}
-          projectId={examples.cancel.projectId}
-          diagnosis={undefined}
-        />
-      </QueryClientProvider>
+      examples.cancel.projectId
     );
+    await openJob();
     const button = await screen.findByRole("button", { name: "Cancel job" });
     button.focus();
     expect(document.activeElement).toBe(button);
     fireEvent.click(button);
-    await screen.findByRole("button", { name: "Cancellation requested…" });
+    await screen.findByRole("button", { name: "Cancelling…" });
     expect(cancel).toHaveBeenCalledWith(examples.cancel, expect.anything());
-    expect(
-      screen.getByText("Verified candidate / waiting for turn")
-    ).toBeTruthy();
+    expect(screen.getAllByText(/C-5555/u).length).toBeGreaterThan(0);
   });
 
   it.each([
-    ["succeeded", "completed", true, false, "Succeeded"],
+    ["succeeded", "completed", true, false, ["Checked · 2 × 2", "Done"]],
     [
       "candidateTurnIncomplete",
       "failed",
       true,
       false,
-      "Candidate available / turn incomplete",
+      ["Checked · 2 × 2", "Failed"],
     ],
-    ["failed", "completed", false, false, "Turn completed / PNG unavailable"],
-    ["failed", "completed", false, true, "Turn completed / invalid PNG"],
-    ["failed", "failed", false, false, "Failed"],
-    ["unknown", "unknown", false, false, "Unknown outcome"],
+    ["failed", "completed", false, false, ["Missing or invalid", "Done"]],
+    ["failed", "completed", false, true, ["Missing or invalid", "Done"]],
+    ["failed", "failed", false, false, ["Not available", "Failed"]],
+    ["unknown", "unknown", false, false, ["Not available", "Outcome unknown"]],
     [
       "preparationFailed",
       "completed",
       true,
       false,
-      "Source saved / preparation incomplete",
+      [
+        "Checked · 2 × 2",
+        "Done",
+        "Processing budget exceeded · Source retained",
+      ],
     ],
   ] as const)(
     "shows %s independently of the artifact (%s)",
-    async (status, terminal, hasCandidate, artifactInvalid, label) => {
+    async (status, terminal, hasCandidate, artifactInvalid, expected) => {
       const sourceOnly = status === "preparationFailed";
       const original = jobSchema.parse(
         sourceOnly ? examples.styledJob : examples.job
@@ -825,76 +953,19 @@ describe("Job Queue", () => {
         verifiedCount: hasCandidate && !sourceOnly ? 1 : 0,
         succeededCount: status === "succeeded" ? 1 : 0,
       });
-      const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
-        jobs: {
-          cancel:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["cancel"]>(),
-          usageLimit: async () => await Promise.resolve({ state: "available" }),
-          recheckUsageLimit:
-            vi.fn<
-              ContractRouterClient<typeof contract>["jobs"]["recheckUsageLimit"]
-            >(),
-          continueAfterLimit:
-            vi.fn<
-              ContractRouterClient<
-                typeof contract
-              >["jobs"]["continueAfterLimit"]
-            >(),
-          start:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["start"]>(),
-          retry:
-            vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
-          referencePreview: async () =>
-            await Promise.resolve("data:image/png;base64,fixture"),
-          preview: vi
-            .fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>()
-            .mockResolvedValue("data:image/png;base64,AAAA"),
-          list: async () => await Promise.resolve([job]),
-        },
-      };
-      render(
-        <QueryClientProvider client={new QueryClient()}>
-          <JobQueue
-            jobs={createTanstackQueryUtils(client).jobs}
-            styles={emptyStyles}
-            editing={emptyEditing}
-            projectId="77777777-7777-4777-8777-777777777777"
-            diagnosis={undefined}
-          />
-        </QueryClientProvider>
-      );
-      await expect(
-        screen.findByText(label, { exact: true })
-      ).resolves.toBeTruthy();
-      await expect(
-        screen.findByText(
-          `${job.verifiedCount}/1 candidates ready · ${job.succeededCount}/1 successful`
-        )
-      ).resolves.toBeTruthy();
-      await waitFor(() => {
-        expect({
-          candidatePreview: screen.queryAllByText(
-            /Candidate available for review/u
-          ).length,
-          lockIntent: screen.queryAllByText("Ember 16 · Palette Lock requested")
-            .length,
-          processingLimit: screen.queryAllByText(
-            "Palette Lock processing budget exceeded; Source retained"
-          ).length,
-          verifiedLock: screen.queryByText("Palette Lock verified"),
-          sourcePreview: screen.queryAllByRole("img", {
-            name: "Verified Source",
-          }).length,
-          retryHidden:
-            screen.queryByRole("button", { name: /Retry slot/u }) === null,
-        }).toStrictEqual({
-          candidatePreview: hasCandidate && !sourceOnly ? 1 : 0,
-          lockIntent: sourceOnly ? 1 : 0,
-          processingLimit: sourceOnly ? 1 : 0,
-          verifiedLock: null,
-          sourcePreview: sourceOnly ? 1 : 0,
-          retryHidden: !job.slots[0]?.retryEligible,
-        });
+      renderJobs({ list: async () => await Promise.resolve([job]) });
+      await openJob();
+      const facts = await screen.findByRole("list", { name: "Slot facts" });
+      expect({
+        facts: factValues(facts).slice(0, expected.length),
+        lockIntent:
+          screen.queryAllByText(/Ember 16 · Palette Lock/u).length > 0,
+        retryShown:
+          screen.queryByRole("button", { name: /^Retry S1/u }) !== null,
+      }).toStrictEqual({
+        facts: [...expected],
+        lockIntent: sourceOnly,
+        retryShown: job.slots[0]?.retryEligible ?? false,
       });
     }
   );

@@ -1,6 +1,18 @@
 # 02 · AI Connection
 
-Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10-shared-dialogs-and-states.md). Ürün bağlantısı, [AI kullanım izni](../../../references/ai-access-validation.md#kullanım-izni) doğrulandığında uygulanabilir; bu sayfa Paper'da varsayımsal izinli ürün durumlarını çizer.
+Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10-shared-dialogs-and-states.md). Yerel MVP geliştirmesi [AI kullanım izni](../../../references/ai-access-validation.md#kullanım-izni) bölümündeki 05.12.2026 GO kararına dayanır; dağıtım izni ayrı kalır.
+
+**Paper → ürün entegrasyonu (11 Aralık 2026):** [02 · AI Connection](https://app.paper.design/file/01M8Y5TRVMCHXS585A2RP9V05N/p-1-0) dosyasındaki 10 adet 1440 × 900 durum artboard'u ve 3 bölüm başlığı incelendi. Tam sayfa çalışma yüzeyi ortak native titlebar ve statusbar içinde açılır; Back düğmesi dönülecek yüzeyi adıyla söyler; düğme ve Escape ile dönülür, açık proje ve çalışma yüzeyi durumu korunur. Tek Codex sağlayıcısı, 288 px sağlayıcı sidebar'ı, durum kartı, altı tanı satırı, iki kullanım penceresi, Runtime & account ve ortak 05.4 limit bildirimi aynı tasarım token'larıyla uygulanır.
+
+- Paper'daki Antigravity satırı MVP ürün kapsamına ait değildir; ikinci sağlayıcı eklenmedi. Kullanıcının 11 Aralık 2026 düzeltme isteğiyle Codex aç/kapat anahtarı gerçek worker oturumu kapsamındaki AI kullanım kontrolüne bağlandı. Off yeni tanı, giriş ve AI işlerini engeller; kimlik doğrulamasını değiştirmez, başlanmış attempt'i iptal etmez, yerel proje çalışmasını etkilemez. On güncel tanı gerektirir; henüz gönderilmemiş sıralar "Failed" değil "Cancelled" olur ve kendiliğinden gönderilmez. Hesap giriş adımları Terminal'de login yerine mevcut Codex yönetimli native tarayıcı akışıyla çalışır; kurulum/güncelleme ve mevcut hesabı değiştirme komutları yalnız açık Copy eylemi ile kopyalanır, uygulama shell komutu çalıştırmaz.
+- Örnek kimlik, plan, yol, sürüm, kota yüzdesi, zaman ve iş sonucu gerçek core snapshot'ından gelir. E-posta yalnız kullanıcı Show seçtiğinde gösterilir; olmadığında DS veri biçimindeki `—` kullanılır. Sorgulanamayan kota Unknown; reset bilinmiyorsa tarih yok. Sürüm uyumluluğu sürüm numarasından çıkarılmaz. App-server tanı süreci kısa ömürlü olduğundan "Protocol verified" denir; sürekli çalışan süreç varsayılmaz. Tanı aşaması telemetrisi yokken Checking belirsiz ilerleme olarak çizilir, uydurma adım/süre gösterilmez.
+- Kabuğun, AI Connection'ın ve Generation Composer'ın durumları aynı Rust currentDiagnosis ve job usage gate bilgisini okur. Giriş beklerken, tanı yenilenirken, offline ve capability hatasında yeni AI gönderimi kapalı; açık yerel Project bağımsızdır. 05.4'ün kullanım limiti bildirimi AI Connection ve Jobs/Generate içinde aynı bileşendir ve açık Continue olmadan bekleyen işleri başlatmaz. AI Edit işlevinin kendisi 19.01 kapsamındadır.
+
+**Görsel doğrulama:** [connection-surface Electron testi](../../../../apps/desktop/tests/connection-surface.e2e.test.ts) ile 1440 × 900 gerçek renderer ekran görüntüleri, [generation jobs testi](../../../../apps/desktop/tests/generation-jobs.e2e.test.ts) ile gerçek fixture PNG/turn kanıtı olan Connected ve araç yok durumu ile 700 px dar pencere varyantı alındı. Paper referanslarına karşı panel ölçüleri/boşlukları, Mitr ve Atkinson Mono, semantik renkler, ikonlar, sayaçlar ve satır hizaları gözden geçirildi. Uzun gerçek yollar ortadan kısaltılır, tam değer Runtime & account'ta seçilebilir. Arka plan test modunda native pencere kontrolleri ekran görüntüsüne dahil değildir. Örnek hesap/kota bilgisi yalnız izole test sağlayıcısının gerçek IPC yanıtıdır; üretim uygulamasında sabit fixture yoktur.
+
+**Son kontrol:** Kilitli kurulum; bun run verify (227 Vitest, 25 rapor testi ve Rust workspace), package:smoke ve Knip başarılı. Paketlenmiş tüm senaryo koşusunda 21 geçti, 1 geliştirme-only atlandı, 1 pixel-grid testi süre aşımına uğradı; aynı son paket ile izole tekrar geçti. Geliştirme renderer origin testi ayrıca geçti. AI Connection/Jobs ilgili senaryoları paket koşusunda geçti. Gerçek login, Dock kabulü ve imzalı dağıtım denenmedi.
+
+**02 düzeltmesi (11 Aralık 2026):** Account Show/Hide artık değer için ayrılan genişliği tüketmez; uzun e-posta görünür ve seçilebilir, dar yüzeyde Account kendi satırını kullanır. Yalnız Codex'in bildirdiği kota pencereleri gösterilir; hiç pencere okunamadığında Usage limits / Unknown kullanılır. Tek pencere döndüren planda ikinci boş kota satırı ve tekrar eden kota açıklaması yoktur. Sidebar ilk generation uyarısını tekrarlamaz; ChatGPT oturumunu Signed in gösterir, araç doğrulama uyarısı ana tanı kartındadır. Codex switch ortak Paper Switch bileşenini kullanır.
 
 **Yüzey sınırı:** 02.1–02.3 aynı AI Connection tanı yüzeyidir; sign in, capability ve bağlantı/kota durumu bu yüzeyi genişletir. Tarayıcı girişi native Codex akışına aittir. Limit içeriği 05.4, gönderim kontrolü 04.3, ortak kabuk göstergesi 00.3 tarafından tanımlanır.
 
@@ -14,10 +26,10 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10
 
 **Artboard’lar**
 
-- [ ] `02.1 · Diagnostics · Checking · 1440`
-- [ ] `02.1 · Diagnostics · Connected · 1440`
-- [ ] `02.1 · Diagnostics · CLI missing or location not found · 1440`
-- [ ] `02.1 · Diagnostics · Protocol or process error · 1440`
+- [x] `02.1 · Diagnostics · Checking · 1440`
+- [x] `02.1 · Diagnostics · Connected · 1440`
+- [x] `02.1 · Diagnostics · CLI missing or location not found · 1440`
+- [x] `02.1 · Diagnostics · Protocol or process error · 1440`
 
 ### İçerik ve eylemler
 
@@ -42,10 +54,10 @@ Kabuğun AI Connection girişinden açılan tek tanı paneli/sayfası. Kontrol l
 
 **Artboard’lar**
 
-- [ ] `02.2 · Sign in · No session · 1440`
-- [ ] `02.2 · Sign in · Browser pending · 1440`
-- [ ] `02.2 · Sign in · Wrong account type · 1440`
-- [ ] `02.2 · Sign in · Expired or cancelled · 1440`
+- [x] `02.2 · Sign in · No session · 1440`
+- [x] `02.2 · Sign in · Browser pending · 1440`
+- [x] `02.2 · Sign in · Wrong account type · 1440`
+- [x] `02.2 · Sign in · Expired or cancelled · 1440`
 
 ### İçerik ve eylemler
 
@@ -61,8 +73,8 @@ Sign in with ChatGPT → Codex yönetimli tarayıcı girişi → uygulamaya dön
 
 **Artboard’lar**
 
-- [ ] `02.3 · Capability · First generation verification required · 1440`
-- [ ] `02.3 · Capability · Image tool unavailable · 1440`
+- [x] `02.3 · Capability · First generation verification required · 1440`
+- [x] `02.3 · Capability · Image tool unavailable · 1440`
 
 ### İçerik ve eylemler
 

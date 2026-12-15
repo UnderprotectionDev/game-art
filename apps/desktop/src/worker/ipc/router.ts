@@ -1,9 +1,33 @@
 import type {
+  CleanupInput,
+  SaveCleanupInput,
+  CleanupPreviewResult,
+  CleanupResult,
+  CleanupListResult,
+  ColorVariantInput,
+  SaveColorVariantInput,
+  ColorVariantPreviewResult,
+  ColorVariantResult,
+  ColorVariantListResult,
+  ApplyBackgroundInput,
+  AlphaThresholdInput,
+  BackgroundImagePreviewResult,
+  BackgroundInspectionResult,
+  ApplyBackgroundResult,
+  BackgroundListResult,
   CodexDiagnosis,
   ApprovalInput,
+  ApprovedRevisionPreviewInput,
   ApprovalResult,
   ApplyPaletteLockInput,
+  PaletteRemapInput,
+  ApplyPaletteRemapInput,
+  ApplyPaletteRemapResult,
+  PaletteRemapListResult,
+  PaletteRemapPreviewResult,
   ApplyPixelGridInput,
+  ApplyHdResizeInput,
+  ApplyHdResizeResult,
   ApplyIntegerScaleInput,
   ApplyIntegerScaleResult,
   IntegerScaleListResult,
@@ -24,6 +48,7 @@ import type {
   CodexLoginStatus,
   CurrentProjectResult,
   ProjectResult,
+  FolderInspectionResult,
   ProjectCloseResult,
   StartJob,
   RetrySlot,
@@ -36,8 +61,24 @@ import type {
   ProjectAssetsInput,
   ImportedSourceInput,
   ImportResult,
+  ConfirmImportInput,
+  ImportInspectionResult,
   InspectPngResult,
+  WritePngRequest,
+  ListExportsInput,
+  ExportHistoryResult,
+  ExportReceiptInput,
+  WritePngResult,
+  ReopenWrittenPngResult,
   ImportedCandidatesResult,
+  GalleryListInput,
+  GalleryListResult,
+  SaveAssetTagsInput,
+  SaveAssetTagsResult,
+  GalleryPreviewInput,
+  LibraryRecordInput,
+  GalleryPreviewResult,
+  LibraryRecordResult,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
@@ -46,6 +87,8 @@ export function createRouter(
   appVersion: string,
   coreVersion: () => string,
   connection: {
+    enabled: () => boolean;
+    setEnabled: (enabled: boolean) => boolean;
     diagnose: () => Promise<CodexDiagnosis>;
     current: () => CodexDiagnosis | null;
   },
@@ -58,6 +101,7 @@ export function createRouter(
     cancel: () => CodexLoginStatus;
   },
   projects: {
+    inspectFolder: () => Promise<FolderInspectionResult>;
     create: (name: string) => Promise<ProjectResult>;
     current: () => Promise<CurrentProjectResult>;
     open: () => Promise<ProjectResult>;
@@ -75,8 +119,15 @@ export function createRouter(
     list: (projectId: string) => Promise<JobListResult>;
   },
   assets: {
+    approvedRevisionPreview: (
+      input: ApprovedRevisionPreviewInput
+    ) => Promise<string | null>;
     approve: (input: ApprovalInput) => Promise<ApprovalResult>;
-    importPng: (input: ProjectAssetsInput) => Promise<ImportResult>;
+    inspectImport: (
+      input: ProjectAssetsInput
+    ) => Promise<ImportInspectionResult>;
+    discardImport: (input: ProjectAssetsInput) => null;
+    importPng: (input: ConfirmImportInput) => Promise<ImportResult>;
     listImports: (
       input: ProjectAssetsInput
     ) => Promise<ImportedCandidatesResult>;
@@ -95,10 +146,45 @@ export function createRouter(
     listPalettes: (input: ListPalettesInput) => Promise<ListPalettesResult>;
   },
   editing: {
+    previewCleanup: (input: CleanupInput) => Promise<CleanupPreviewResult>;
+    undoCleanup: (input: CleanupInput) => Promise<CleanupPreviewResult>;
+    applyCleanup: (input: SaveCleanupInput) => Promise<CleanupResult>;
+    listCleanupResults: (
+      input: ImportedSourceInput
+    ) => Promise<CleanupListResult>;
+    previewColorVariant: (
+      input: ColorVariantInput
+    ) => Promise<ColorVariantPreviewResult>;
+    applyColorVariant: (
+      input: SaveColorVariantInput
+    ) => Promise<ColorVariantResult>;
+    listColorVariants: (
+      input: ImportedSourceInput
+    ) => Promise<ColorVariantListResult>;
+    colorVariantPreview: (input: ImportedSourceInput) => Promise<string | null>;
+    inspectBackground: (
+      input: ImportedSourceInput
+    ) => Promise<BackgroundInspectionResult>;
+    applyBackground: (
+      input: ApplyBackgroundInput
+    ) => Promise<ApplyBackgroundResult>;
+    previewBackgroundCutout: (
+      input: ApplyBackgroundInput
+    ) => Promise<BackgroundImagePreviewResult>;
+    previewAlphaThreshold: (
+      input: AlphaThresholdInput
+    ) => Promise<BackgroundImagePreviewResult>;
+    applyAlphaThreshold: (
+      input: AlphaThresholdInput
+    ) => Promise<ApplyBackgroundResult>;
+    listBackgroundResults: (
+      input: ProjectAssetsInput
+    ) => Promise<BackgroundListResult>;
+    backgroundPreview: (input: ImportedSourceInput) => Promise<string | null>;
     inspectPixelGrid: (
       input: ImportedSourceInput
     ) => Promise<PixelGridInspectionResult>;
-    gridSourcePreview: (input: ImportedSourceInput) => Promise<string | null>;
+    gridInputPreview: (input: ImportedSourceInput) => Promise<string | null>;
     previewPixelGrid: (
       input: ApplyPixelGridInput
     ) => Promise<GridPreviewResult>;
@@ -108,6 +194,8 @@ export function createRouter(
     listPixelGridResults: (
       input: ProjectAssetsInput
     ) => Promise<PixelGridListResult>;
+    applyHdResize: (input: ApplyHdResizeInput) => Promise<ApplyHdResizeResult>;
+    hdResizePreview: (input: ImportedSourceInput) => Promise<string | null>;
     applyIntegerScale: (
       input: ApplyIntegerScaleInput
     ) => Promise<ApplyIntegerScaleResult>;
@@ -123,9 +211,30 @@ export function createRouter(
       input: ProjectAssetsInput
     ) => Promise<PaletteLockListResult>;
     paletteLockPreview: (input: ImportedSourceInput) => Promise<string | null>;
+    previewPaletteRemap: (
+      input: PaletteRemapInput
+    ) => Promise<PaletteRemapPreviewResult>;
+    applyPaletteRemap: (
+      input: ApplyPaletteRemapInput
+    ) => Promise<ApplyPaletteRemapResult>;
+    listPaletteRemapResults: (
+      input: ProjectAssetsInput
+    ) => Promise<PaletteRemapListResult>;
+    paletteRemapPreview: (input: ImportedSourceInput) => Promise<string | null>;
   },
   exports: {
     inspectPng: (input: ProjectAssetsInput) => Promise<InspectPngResult>;
+    writePng: (input: WritePngRequest) => Promise<WritePngResult>;
+    list: (input: ListExportsInput) => Promise<ExportHistoryResult>;
+    openWrittenPng: (
+      input: ExportReceiptInput
+    ) => Promise<ReopenWrittenPngResult>;
+  },
+  library: {
+    list: (input: GalleryListInput) => Promise<GalleryListResult>;
+    saveAssetTags: (input: SaveAssetTagsInput) => Promise<SaveAssetTagsResult>;
+    preview: (input: GalleryPreviewInput) => Promise<GalleryPreviewResult>;
+    record: (input: LibraryRecordInput) => Promise<LibraryRecordResult>;
   }
 ) {
   const os = implement(contract);
@@ -138,8 +247,94 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      writePng: os.exports.writePng.handler(async ({ input, errors }) => {
+        const result = await exports.writePng(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      list: os.exports.list.handler(async ({ input, errors }) => {
+        const result = await exports.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      openWrittenPng: os.exports.openWrittenPng.handler(
+        async ({ input, errors }) => {
+          const result = await exports.openWrittenPng(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
     },
     editing: {
+      inspectBackground: os.editing.inspectBackground.handler(
+        async ({ input, errors }) => {
+          const result = await editing.inspectBackground(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyBackground: os.editing.applyBackground.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyBackground(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      previewBackgroundCutout: os.editing.previewBackgroundCutout.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewBackgroundCutout(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      previewAlphaThreshold: os.editing.previewAlphaThreshold.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewAlphaThreshold(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyAlphaThreshold: os.editing.applyAlphaThreshold.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyAlphaThreshold(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listBackgroundResults: os.editing.listBackgroundResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listBackgroundResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      backgroundPreview: os.editing.backgroundPreview.handler(
+        async ({ input, errors }) => {
+          const png = await editing.backgroundPreview(input);
+          if (png === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return png;
+        }
+      ),
       inspectPixelGrid: os.editing.inspectPixelGrid.handler(
         async ({ input, errors }) => {
           const result = await editing.inspectPixelGrid(input);
@@ -149,9 +344,9 @@ export function createRouter(
           return result.Ok;
         }
       ),
-      gridSourcePreview: os.editing.gridSourcePreview.handler(
+      gridInputPreview: os.editing.gridInputPreview.handler(
         async ({ input, errors }) => {
-          const preview = await editing.gridSourcePreview(input);
+          const preview = await editing.gridInputPreview(input);
           if (preview === null) {
             throw errors.ARTIFACT_UNAVAILABLE();
           }
@@ -185,6 +380,24 @@ export function createRouter(
           return result.Ok;
         }
       ),
+      applyHdResize: os.editing.applyHdResize.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyHdResize(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      hdResizePreview: os.editing.hdResizePreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.hdResizePreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
       applyIntegerScale: os.editing.applyIntegerScale.handler(
         async ({ input, errors }) => {
           const result = await editing.applyIntegerScale(input);
@@ -215,6 +428,112 @@ export function createRouter(
       pixelGridPreview: os.editing.pixelGridPreview.handler(
         async ({ input, errors }) => {
           const preview = await editing.pixelGridPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+      previewCleanup: os.editing.previewCleanup.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewCleanup(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      undoCleanup: os.editing.undoCleanup.handler(async ({ input, errors }) => {
+        const result = await editing.undoCleanup(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      applyCleanup: os.editing.applyCleanup.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyCleanup(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listCleanupResults: os.editing.listCleanupResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listCleanupResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      previewColorVariant: os.editing.previewColorVariant.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewColorVariant(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyColorVariant: os.editing.applyColorVariant.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyColorVariant(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listColorVariants: os.editing.listColorVariants.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listColorVariants(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      colorVariantPreview: os.editing.colorVariantPreview.handler(
+        async ({ input, errors }) => {
+          const result = await editing.colorVariantPreview(input);
+          if (result === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return result;
+        }
+      ),
+      previewPaletteRemap: os.editing.previewPaletteRemap.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewPaletteRemap(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyPaletteRemap: os.editing.applyPaletteRemap.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyPaletteRemap(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listPaletteRemapResults: os.editing.listPaletteRemapResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listPaletteRemapResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      paletteRemapPreview: os.editing.paletteRemapPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.paletteRemapPreview(input);
           if (preview === null) {
             throw errors.ARTIFACT_UNAVAILABLE();
           }
@@ -285,7 +604,48 @@ export function createRouter(
         }
       ),
     },
+    library: {
+      list: os.library.list.handler(async ({ input, errors }) => {
+        const result = await library.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      saveAssetTags: os.library.saveAssetTags.handler(
+        async ({ input, errors }) => {
+          const result = await library.saveAssetTags(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      record: os.library.record.handler(async ({ input, errors }) => {
+        const result = await library.record(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      preview: os.library.preview.handler(async ({ input, errors }) => {
+        const result = await library.preview(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
     assets: {
+      approvedRevisionPreview: os.assets.approvedRevisionPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await assets.approvedRevisionPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
       approve: os.assets.approve.handler(async ({ input, errors }) => {
         const result = await assets.approve(input);
         if ("Err" in result) {
@@ -293,6 +653,18 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      inspectImport: os.assets.inspectImport.handler(
+        async ({ input, errors }) => {
+          const result = await assets.inspectImport(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      discardImport: os.assets.discardImport.handler(({ input }) =>
+        assets.discardImport(input)
+      ),
       importPng: os.assets.importPng.handler(async ({ input, errors }) => {
         const result = await assets.importPng(input);
         if ("Err" in result) {
@@ -389,6 +761,13 @@ export function createRouter(
       }),
     },
     projects: {
+      inspectFolder: os.projects.inspectFolder.handler(async ({ errors }) => {
+        const result = await projects.inspectFolder();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       current: os.projects.current.handler(async ({ errors }) => {
         const result = await projects.current();
         if ("Err" in result) {
@@ -419,6 +798,10 @@ export function createRouter(
       }),
     },
     codex: {
+      enabled: os.codex.enabled.handler(connection.enabled),
+      setEnabled: os.codex.setEnabled.handler(({ input }) =>
+        connection.setEnabled(input.enabled)
+      ),
       diagnose: os.codex.diagnose.handler(connection.diagnose),
       currentDiagnosis: os.codex.currentDiagnosis.handler(connection.current),
       startLogin: os.codex.startLogin.handler(async ({ errors }) => {

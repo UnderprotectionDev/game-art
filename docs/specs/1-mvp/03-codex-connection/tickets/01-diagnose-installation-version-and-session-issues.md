@@ -33,4 +33,10 @@
 
 - **Code review düzeltmesi (5 Aralık 2026):** `--version` çıktısı artık yalnız tanı bilgisidir; tanınmayan biçim `version: null` ile devam eder ve uyumluluk kararı initialize/şema sözleşmesine kalır. `--version` başlatılamaz veya sıfır olmayan kodla çıkarsa `launchFailed` korunur. Rust testi tanınmayan sürüm çıktısıyla geçerli sözleşmede ChatGPT oturumunu doğrular. Renderer sorguları ve mutation’ları Tech Stack’teki `@orpc/tanstack-query` yardımcılarıyla, bağlantı başına anahtar önekiyle kurulur; elle query key yazılmaz. Açılır ikon Lucide, “Signed in” rozeti tasarım sistemindeki `success` Badge varyantıdır.
 
+## Paper 02 entegrasyonu (11 Aralık 2026)
+
+- [02 AI Connection](../../../../design/pages/1-mvp/02-ai-connection.md) artık ortak shell içinde tam sayfa; Connection details ve Runtime & account görünür, native executable seçimi ve Recheck korunur. Checking belirsiz ilerleme, CLI eksik, protocol, initialize, launch, process, hesap ve capability sonuçları ayrı sunulur. Worker yeniden bağlantısı ayrı kalır.
+- Gerçek paketlenmiş Electron + izole sahte App-server ile 1440 × 900 durum ekranları; seçim, iptal, tekrar kontrol, klavye navigasyonu, tanı ID/log korelasyonu ve yerel Project'e dönüş sınandı. Paper artboard'larıyla ekran görüntüleri karşılaştırıldı. Gerçek Finder/Dock kabulüne yeni manuel kanıt eklenmedi; açık kriterler açık kalır.
+- Kullanıcı geri bildirimi sonrası gerçek `Ember Hollow - MVP Test 2` Project'i Computer Use ile açıldı; native seçim, iptal, Copy, Recheck, Disable/Enable ve Library dönüşü sınandı. Yerel Codex çalıştırma hatasının giderilmesi sonrası gerçek 0.172.0 App-server ile paketlenmiş uygulamada mevcut ChatGPT oturumu, tek satırda eksiksiz e-posta, Show/Hide, Disable/Enable ve yeni tanı ID'si doğrulandı. Tek kota döndüren plan için ikinci boş kota satırı kaldırıldı. Gerçek üretim ve Dock açılışı çalıştırılmadı.
+
 [Phase Specification](../spec.md)

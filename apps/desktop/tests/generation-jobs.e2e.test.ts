@@ -1568,14 +1568,23 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     await page
       .getByRole("button", { name: "Edit locally", exact: true })
       .click();
-    const grid = page.getByRole("region", { name: "Pixel grid", exact: true });
-    await grid.getByRole("checkbox", { name: "Manual grid" }).check();
-    await grid.getByLabel("Target width").fill("16");
-    await grid.getByLabel("Target height").fill("16");
-    await grid.getByLabel("Grid pitch X").fill("2");
-    await grid.getByLabel("Grid pitch Y").fill("2");
-    await grid.getByRole("button", { name: "Apply grid correction" }).click();
-    await expect(grid.getByText("Grid correction saved.")).toBeVisible();
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await editor.getByRole("button", { name: "Edit locally" }).click();
+    await editor
+      .getByRole("toolbar", { name: "Editor tools" })
+      .getByRole("button", { name: "Grid", exact: true })
+      .click();
+    const inspector = page.locator(
+      ".editor-tool-mount:not([hidden]) .editor-inspector"
+    );
+    await inspector
+      .getByRole("group", { name: "Target size" })
+      .getByRole("button", { name: "16", exact: true })
+      .click();
+    await inspector.getByRole("button", { name: "Apply grid" }).click();
+    await expect(
+      editor.locator(".editor-tool-mount:not([hidden])").getByLabel("Lineage")
+    ).toContainText("grid 16×16 · saved");
     await jobsTab.click();
     await expect(
       journal.getByRole("button", { name: "All 0", exact: true })

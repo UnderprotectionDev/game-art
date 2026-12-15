@@ -39,22 +39,6 @@ async function expectEmptyJournal(page: Page) {
   await page.getByRole("tab", { name: "Library", exact: true }).click();
 }
 
-async function editSavedCandidate(page: Page, result: Locator) {
-  const path = await result.getByText(/^Result: assets\//u).textContent();
-  const id = /^Result: assets\/(?<id>[\da-f]{8})[\da-f-]+\/result\.png$/u.exec(
-    path ?? ""
-  )?.groups?.id;
-  if (id === undefined) {
-    throw new Error(`Missing saved Candidate identity in ${path}`);
-  }
-  await page.getByRole("button", { name: "Library", exact: true }).click();
-  await page.getByRole("button", { name: /^Candidates \d+$/u }).click();
-  await page
-    .getByRole("button", { name: `Local Candidate ${id}`, exact: true })
-    .click();
-  await page.getByRole("button", { name: "Edit locally" }).click();
-}
-
 async function centerPixel(canvas: Locator) {
   return await canvas.evaluate((element: HTMLCanvasElement) => [
     ...(element
@@ -164,131 +148,150 @@ test("opens an existing Project offline and delivers a locally edited PNG across
     await choosePath(app, external);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    await expect(
-      page.getByRole("img", { name: "Imported source preview" })
-    ).toBeVisible();
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await expect(editor).toBeVisible();
     rmSync(external);
-    await page
-      .getByRole("tab", { name: "Background & alpha", exact: true })
-      .click();
-    await page
+    const tool = async (name: string) => {
+      await editor
+        .getByRole("toolbar", { name: "Editor tools" })
+        .getByRole("button", { name, exact: true })
+        .click();
+    };
+    const active = page.locator(".editor-tool-mount:not([hidden])");
+    const inspector = page.locator(
+      ".editor-tool-mount:not([hidden]) .editor-inspector"
+    );
+    const lineage = active.locator(".editor-lineage");
+    await tool("Cutout");
+    await inspector
       .getByRole("textbox", { name: "Background color (hex)" })
-      .fill("#00ff00");
-    await page.getByRole("button", { name: "Apply Chroma-key" }).click();
-    const chroma = page.getByRole("figure", {
-      name: "Background result · Candidate",
-      exact: true,
-    });
-    await expect(chroma.getByText(/Transparency present/u)).toBeVisible();
-    await chroma
-      .getByRole("spinbutton", { name: "Alpha threshold (0–255)" })
-      .fill("64");
-    await chroma.getByRole("button", { name: "Apply alpha threshold" }).click();
-    const threshold = page.getByRole("figure", {
-      name: "Alpha threshold 64 · Candidate",
-      exact: true,
-    });
+      .fill("00FF00");
+    await inspector.getByRole("button", { name: "Apply cutout" }).click();
     await expect(
-      threshold.getByRole("img", { name: "Background result preview" })
-    ).toBeVisible();
-    await threshold.getByRole("button", { name: "Correct pixel grid" }).click();
-    const grid = threshold.getByRole("region", {
-      name: "Pixel grid",
-      exact: true,
-    });
-    await grid.getByLabel("Target width").fill("32");
-    await grid.getByLabel("Target height").fill("32");
-    await grid.getByRole("button", { name: "Apply grid correction" }).click();
-    await grid.getByRole("button", { name: "Apply integer scale" }).click();
-    const scaled = grid
-      .locator("figure")
-      .filter({
-        has: page.getByText("Scaled result 64 × 64 px", { exact: true }),
-      })
-      .last();
-    await expect(scaled.getByText("Verified 2 × 2 RGBA blocks")).toBeVisible();
-    await editSavedCandidate(page, scaled);
+      active.getByRole("status", { name: "Editor status" })
+    ).toContainText(/Cutout applied · C-/u);
+    await tool("Alpha");
+    await inspector.getByLabel("Alpha cutoff (0–255)").fill("64");
+    await inspector.getByRole("button", { name: "Apply 64" }).click();
+    await expect(lineage).toContainText("saved");
+    await tool("Grid");
+    const preset32 = inspector
+      .getByRole("group", { name: "Target size" })
+      .getByRole("button", { name: "32", exact: true });
+    await preset32.click();
+    await inspector.getByRole("button", { name: "Apply grid" }).click();
+    await expect(lineage).toContainText("grid 32×32 · saved");
+    await tool("Scale");
+    await inspector.getByRole("button", { name: "Apply 2×" }).click();
+    await expect(lineage).toContainText("2× scale · saved");
 
+    await editor.getByRole("button", { name: /^Approve C-/u }).click();
+    const first = page.getByRole("dialog", { name: "Approve new Asset" });
+    await first.getByRole("button", { name: "Approve new Asset" }).click();
+    await expect(first.getByText("Approved", { exact: true })).toBeVisible();
+    const asset = await first.getByText(/^Asset /u).textContent();
+    const name = asset?.match(/^Asset [\da-f]{8}/u)?.[0];
+    if (name === undefined) {
+      throw new Error("Missing approved Asset identity");
+    }
+    await first
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await expect(first).toBeHidden();
+
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page.getByRole("button", { name, exact: true }).click();
     await page
-      .getByRole("tab", { name: "Palette & color", exact: true })
+      .getByRole("complementary", { name: "Selected result" })
+      .getByRole("button", { name: "Edit locally" })
       .click();
-    const color = page.getByRole("region", {
-      name: "Color variant",
-      exact: true,
+    await editor.getByRole("button", { name: "Edit locally" }).click();
+    await tool("Variant");
+    const variant = active;
+    const variantCanvas = variant.getByRole("img", {
+      name: /pick colors to map$/u,
     });
-    await color.getByLabel("Source color 1").fill("#800000");
-    await color.getByLabel("Target color 1").fill("#000080");
-    await color.getByRole("button", { name: "Apply color variant" }).click();
-    const variant = color.locator("figure").filter({
-      has: page.getByText("Color Variant · Pending approval", {
-        exact: true,
-      }),
-    });
+    await expect(variantCanvas).toHaveAttribute("data-interactive", "true");
+    const box = await variantCanvas.boundingBox();
+    if (box === null) {
+      throw new Error("Variant canvas is not laid out");
+    }
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(
-      variant.getByRole("img", { name: "Saved color variant preview" })
-    ).toBeVisible();
-    await editSavedCandidate(page, variant);
-
-    await page.getByRole("tab", { name: "Cleanup", exact: true }).click();
-    const cleanup = page.getByRole("region", {
-      name: /^Manual cleanup — /u,
-    });
-    await cleanup
-      .getByRole("button", { name: "Manual cleanup", exact: true })
+      variant.getByRole("list", { name: "Color mappings" })
+    ).toContainText("#800000");
+    await variant.getByRole("button", { name: /^Target color 1, /u }).click();
+    const hex = page.getByRole("textbox", { name: "Hex" });
+    await hex.fill("#000080");
+    await hex.press("Enter");
+    await page.keyboard.press("Escape");
+    await variant
+      .getByRole("button", { name: "Save as variant Candidate" })
       .click();
-    const canvas = cleanup.getByRole("img", { name: "Cleanup draft canvas" });
-    await cleanup.getByRole("button", { name: "1:1", exact: true }).click();
+    await expect(variant.getByText("Color variant · saved")).toBeVisible();
+
+    await tool("Eraser");
+    const canvas = active.getByRole("img", { name: "Eraser draft canvas" });
+    await editor.getByRole("button", { name: "1:1", exact: true }).click();
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
     await expect
       .poll(async () => await centerPixel(canvas))
       .toEqual([0, 0, 128, 255]);
-    await cleanup
-      .getByRole("spinbutton", { name: "Eraser size (px)" })
-      .fill("2");
-    await cleanup.getByRole("button", { name: "Eraser (2 px)" }).click();
-    await canvas.scrollIntoViewIfNeeded();
-    const bounds = await canvas.boundingBox();
-    if (!bounds) {
-      throw new Error("Cleanup canvas unavailable");
-    }
+    await inspector.getByRole("button", { name: "2 px" }).click();
+    const strokes = (count: string) =>
+      inspector.getByText(count, { exact: true });
     const erase = async () => {
+      const bounds = await canvas.boundingBox();
+      if (!bounds) {
+        throw new Error("Cleanup canvas unavailable");
+      }
       await page.mouse.click(
         bounds.x + (33.5 * bounds.width) / 64,
         bounds.y + (33.5 * bounds.height) / 64
       );
-      await expect(
-        cleanup.getByText("1 stroke", { exact: true })
-      ).toBeVisible();
+      await expect(strokes("1 stroke")).toBeVisible();
       await expect
         .poll(async () => await centerPixel(canvas))
         .toEqual([0, 0, 0, 0]);
     };
     await erase();
-    await cleanup.getByRole("button", { name: "Undo stroke" }).click();
-    await expect(cleanup.getByText("0 strokes", { exact: true })).toBeVisible();
+    await active.getByRole("button", { name: "Undo stroke" }).click();
+    await expect(strokes("0 strokes")).toBeVisible();
     await expect
       .poll(async () => await centerPixel(canvas))
       .toEqual([0, 0, 128, 255]);
     await erase();
-    await cleanup.getByRole("button", { name: "Apply cleanup" }).click();
-    await cleanup.getByRole("button", { name: "Review approval" }).click();
-    const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
-    await dialog.getByRole("button", { name: "Approve new Asset" }).click();
-    await expect(dialog.getByText("Approved", { exact: true })).toBeVisible();
-    const asset = await dialog.getByText(/^Asset /u).textContent();
-    const name = asset?.match(/^Asset [\da-f]{8}/u)?.[0];
-    if (name === undefined) {
-      throw new Error("Missing approved Asset identity");
+    await editor.getByRole("button", { name: "Save as new Candidate" }).click();
+    await expect(lineage).toContainText("saved");
+    await editor.getByRole("button", { name: /^Approve C-/u }).click();
+    const final = page.getByRole("dialog", { name: "Approve new Revision" });
+    await final
+      .getByRole("button", { name: "Approve separate Asset", exact: true })
+      .click();
+    await expect(final.getByText("Approved", { exact: true })).toBeVisible();
+    const finalAsset = await final
+      .getByText(/^Asset /u)
+      .last()
+      .textContent();
+    const finalName = finalAsset?.match(/^Asset [\da-f]{8}/u)?.[0];
+    if (finalName === undefined || finalName === name) {
+      throw new Error("Missing approved separate Asset identity");
     }
-    await dialog
+    await final
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .click();
-    await expect(dialog).toBeHidden();
+    await expect(final).toBeHidden();
 
     const revision = page.getByRole("article", { name: /^Revision /u });
     const selectRevision = async () => {
       await page.getByRole("button", { name: /^All assets \d+$/u }).click();
-      await page.getByRole("button", { name, exact: true }).click();
+      await page.getByRole("button", { name: finalName, exact: true }).click();
       await expect(
         revision.getByRole("img", { name: "Approved Revision preview" })
       ).toBeVisible();

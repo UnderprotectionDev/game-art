@@ -176,6 +176,7 @@ export function JobQueue({
               usage.data !== undefined && usage.data.state !== "available",
             approved,
             revisions,
+            generationRecords,
             reviewed,
             renderCandidateTools,
             renderCandidateApproval,

@@ -22,6 +22,8 @@ export const generationRecordEntrySchema = z.strictObject({
   correctionParent: approvedRevisionSchema.optional(),
   activeRevision: z.boolean().optional(),
   revisionResult: resultMetadataSchema.optional(),
+  /** Display name of the Asset; absent for Assets approved before names. */
+  assetName: z.string().min(1).optional(),
 });
 export const projectSchema = z.strictObject({
   id: z.uuid(),

@@ -37,6 +37,7 @@ import type {
   SessionImport,
 } from "../../candidates/ui/import-session";
 import { CandidateDetail } from "../../candidates/ui/imported-candidate-detail";
+import { assetDisplayName } from "./asset-name";
 import { AssetTagEditor, AssetTagList } from "./asset-tags";
 import { useGalleryPreview } from "./gallery-preview";
 import { LibraryFilters } from "./library-filters";
@@ -146,7 +147,7 @@ function revisionItem(
     kind: "revision",
     entry,
     candidate: entry.revisionResult,
-    name: `Asset ${entry.approvedRevision.assetId.slice(0, 8)}`,
+    name: assetDisplayName(entry),
     tags: assetTags?.[entry.approvedRevision.assetId],
   };
 }

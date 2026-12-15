@@ -45,3 +45,19 @@ fn correction_intent_round_trips_shared_fixture() {
     invalid["correctionParent"]["imagePath"] = json!("revision.png");
     assert!(serde_json::from_value::<ApprovalInput>(invalid).is_err());
 }
+
+#[test]
+fn asset_name_and_operation_id_round_trip_and_are_optional() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/candidate-approval.json"
+    ))
+    .unwrap();
+    let mut input = fixture["input"].clone();
+    input["name"] = json!("Lantern keeper");
+    input["operationId"] = json!("44444444-4444-4444-8444-444444444444");
+    let parsed: ApprovalInput = serde_json::from_value(input.clone()).unwrap();
+    assert_eq!(parsed.name.as_deref(), Some("Lantern keeper"));
+    assert_eq!(serde_json::to_value(parsed).unwrap(), input);
+    let error: ApprovalError = serde_json::from_value(json!("NAME_REQUIRED")).unwrap();
+    assert_eq!(error, ApprovalError::NameRequired);
+}

@@ -146,8 +146,9 @@ impl IndexedResult<'_> {
                 let asset_id = revision.asset_id;
                 let tag_keys = tags::tag_keys(asset_tags, asset_id);
                 let search = format!(
-                    "Asset {}\n{asset_id}\n{}\n{}\n{}",
+                    "Asset {}\n{}\n{asset_id}\n{}\n{}\n{}",
                     &asset_id.to_string()[..8],
+                    entry.asset_name.as_deref().unwrap_or_default(),
                     revision.revision_id,
                     entry.result_id,
                     entry.image_path.display(),

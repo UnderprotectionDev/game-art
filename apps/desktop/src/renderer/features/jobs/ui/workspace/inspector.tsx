@@ -1,7 +1,9 @@
 import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import { useRef } from "react";
 import type { ReactNode } from "react";
 
+import { ApprovalPlacement } from "../../../candidates/ui/approval-placement";
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
 import {
   approvalFact,
@@ -10,6 +12,7 @@ import {
   paletteLockFact,
   pngFact,
   shortCandidateId,
+  shortJobId,
   slotCandidate,
   slotName,
   turnFact,
@@ -31,20 +34,27 @@ export function InspectorShell({
   actions?: ReactNode;
   footnote?: ReactNode;
 }) {
+  const outlet = useRef<HTMLDivElement>(null);
   return (
-    <aside className="jobs-inspector" aria-label="Slot inspector">
-      <header className="jobs-inspector-header">
-        <h3>{title}</h3>
-        {note !== undefined && <span>{note}</span>}
-      </header>
-      <div className="jobs-inspector-body">{children}</div>
-      {(actions !== undefined || footnote !== undefined) && (
-        <footer className="jobs-inspector-actions">
-          {actions}
-          {footnote !== undefined && <p>{footnote}</p>}
-        </footer>
-      )}
-    </aside>
+    <ApprovalPlacement value={outlet}>
+      <aside
+        className="jobs-inspector approval-host"
+        aria-label="Slot inspector"
+      >
+        <header className="jobs-inspector-header">
+          <h3>{title}</h3>
+          {note !== undefined && <span>{note}</span>}
+        </header>
+        <div className="jobs-inspector-body">{children}</div>
+        {(actions !== undefined || footnote !== undefined) && (
+          <footer className="jobs-inspector-actions">
+            {actions}
+            {footnote !== undefined && <p>{footnote}</p>}
+          </footer>
+        )}
+        <div className="approval-outlet" ref={outlet} />
+      </aside>
+    </ApprovalPlacement>
   );
 }
 
@@ -178,7 +188,21 @@ export function renderApproval(
     latestAttempt(slot)?.terminal !== "completed",
     png,
     job.request.referenceRevisionId,
-    trigger
+    {
+      ...trigger,
+      context: {
+        location: `${shortJobId(job)} · ${slotName(slot)}`,
+        otherCandidates: job.slots.filter((other) => {
+          const result = slotCandidate(other);
+          return (
+            result !== undefined &&
+            other.id !== slot.id &&
+            !ctx.approved.has(result.resultId)
+          );
+        }).length,
+        ...trigger.context,
+      },
+    }
   );
 }
 

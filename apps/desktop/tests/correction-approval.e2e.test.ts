@@ -11,6 +11,7 @@ import { resolve } from "node:path";
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { captureApproval } from "./approval-evidence";
 import { createPalette, onlyPaletteId } from "./art-direction-helpers";
 
 const fixture = resolve(
@@ -160,6 +161,7 @@ test("opens a large approved Revision at 1:1 in the image editor", async () => {
       .getByRole("button", { name: /^Approve C-/u })
       .press("Enter");
     const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
+    await dialog.getByLabel("Asset name").fill("Asset test");
     await dialog
       .getByRole("button", { name: "Approve new Asset" })
       .press("Enter");
@@ -257,6 +259,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       .getByRole("button", { name: /^Approve C-/u })
       .press("Enter");
     const initial = page.getByRole("dialog", { name: "Approve new Asset" });
+    await initial.getByLabel("Asset name").fill("Asset test");
     await initial
       .getByRole("button", { name: "Approve new Asset" })
       .press("Enter");
@@ -382,6 +385,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       .getAttribute("src");
     const preparedPixels = await decodePixels(page, prepared);
     expect(preparedPixels.width).toBe(64);
+    await captureApproval(page, "correction-local");
     const pendingDirs = readdirSync(resolve(folder, "assets"));
     expect(pendingDirs).toHaveLength(beforeDirs.length + 2);
     await correction.getByRole("button", { name: "Cancel" }).press("Enter");
@@ -398,18 +402,21 @@ test("offline correction keeps the earlier Revision active until approval succee
         "Could not save"
       );
       expect(readdirSync(resolve(folder, "assets"))).toEqual(pendingDirs);
+      await captureApproval(page, "correction-local-failed", true);
       await expect(
         revisionState(page, "Active Revision · read-only")
       ).toBeVisible();
     } finally {
       chmodSync(folder, 0o755);
     }
-    await correction
-      .getByRole("button", { name: "Retry approval" })
-      .press("Enter");
+    await correction.getByRole("button", { name: "Retry save" }).press("Enter");
     await expect(
       revisionState(page, "Previous Revision · read-only")
     ).toBeVisible();
+    await expect(
+      correction.getByText("Approved", { exact: true })
+    ).toBeVisible();
+    await captureApproval(page, "correction-local-saved");
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: /^All assets/u }).click();

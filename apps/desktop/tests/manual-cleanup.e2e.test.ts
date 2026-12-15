@@ -106,6 +106,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       .getByRole("button", { name: /^Approve C-/u })
       .click();
     const original = page.getByRole("dialog", { name: "Approve new Asset" });
+    await original.getByLabel("Asset name").fill("Asset test");
     await original
       .getByRole("button", { name: "Approve new Asset" })
       .press("Enter");

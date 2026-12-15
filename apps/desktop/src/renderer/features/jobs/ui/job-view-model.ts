@@ -405,8 +405,12 @@ export function trayStatus(
   const png = slotCandidate(slot) !== undefined;
   if (png) {
     const turn = turnFact(slot);
+    const summary = turnSummary(slot) ?? turn.value.toLowerCase();
     return {
-      label: `turn ${turnSummary(slot) ?? turn.value.toLowerCase()}`,
+      label:
+        summary === "done" || summary === "cut off"
+          ? summary
+          : `turn ${summary}`,
       tone: turn.tone === "success" ? "muted" : turn.tone,
       png,
     };

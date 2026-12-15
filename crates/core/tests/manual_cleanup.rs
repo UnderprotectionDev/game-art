@@ -48,6 +48,8 @@ fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
             expected_sha256: source.sha256.clone(),
             prepared: None,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
         },
     )
     .unwrap();
@@ -149,6 +151,8 @@ fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
     let approved = assets::approve(
         &projects,
         ApprovalInput {
+            name: Some("Test Asset".into()),
+            operation_id: None,
             project_id: project.id,
             result_id: saved.result_id,
             expected_sha256: saved.sha256.clone(),
@@ -340,6 +344,8 @@ fn cleanup_after_background_keeps_the_prepared_candidate_and_preserved_alpha_imm
             expected_sha256: result.sha256,
             prepared: None,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
         },
     )
     .unwrap();
@@ -399,6 +405,8 @@ fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
             expected_sha256: saved.sha256,
             prepared: None,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
         },
     )
     .unwrap();
@@ -651,6 +659,8 @@ fn saved_cleanup_can_be_cleaned_again_and_pixel_grid_keeps_both_erasures() {
             expected_sha256: second.sha256.clone(),
             prepared: None,
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
         },
     )
     .unwrap();

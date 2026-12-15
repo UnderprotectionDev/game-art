@@ -49,6 +49,8 @@ fn selected_prepared_candidate_becomes_one_immutable_revision() {
         result_id: candidate.result_id,
         expected_sha256: candidate.sha256.clone(),
         correction_parent: None,
+        name: Some("Test Asset".into()),
+        operation_id: None,
         prepared: Some(PreparedApproval {
             request,
             metadata: preview.metadata,
@@ -153,6 +155,8 @@ fn invalid_or_stale_candidates_and_failed_publication_do_not_approve_anything() 
         result_id: candidate.result_id,
         expected_sha256: candidate.sha256.clone(),
         correction_parent: None,
+        name: Some("Test Asset".into()),
+        operation_id: None,
         prepared: Some(PreparedApproval {
             request,
             metadata: preview.metadata,
@@ -245,6 +249,8 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
             result_id: grid.result_id,
             expected_sha256: grid.sha256.clone(),
             correction_parent: None,
+            name: Some("Test Asset".into()),
+            operation_id: None,
             prepared: None,
         },
     )
@@ -350,6 +356,8 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
     let first = assets::approve(
         &projects,
         ApprovalInput {
+            name: Some("Test Asset".into()),
+            operation_id: None,
             project_id: project.id,
             result_id: source.result_id,
             expected_sha256: source.sha256.clone(),
@@ -401,6 +409,8 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
         expected_sha256: correction.sha256.clone(),
         prepared: None,
         correction_parent: Some(parent.clone()),
+        name: Some("Test Asset".into()),
+        operation_id: None,
     };
     let permissions = fs::metadata(&folder).unwrap().permissions();
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
@@ -423,6 +433,8 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
     .candidate;
     let second = assets::approve(&projects, input.clone()).unwrap();
     let stale = ApprovalInput {
+        name: Some("Test Asset".into()),
+        operation_id: None,
         result_id: other_correction.result_id,
         expected_sha256: other_correction.sha256,
         ..input.clone()
@@ -534,6 +546,8 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
         assets::approve(
             projects,
             ApprovalInput {
+                name: Some("Test Asset".into()),
+                operation_id: None,
                 project_id: project.id,
                 result_id: candidate.result_id,
                 expected_sha256: candidate.sha256.clone(),
@@ -569,5 +583,158 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
         revisions
             .iter()
             .any(|revision| revision.revision_id == third.revision_id)
+    );
+}
+
+#[test]
+fn asset_names_are_required_kept_through_corrections_and_may_repeat() {
+    use gameartcraft_core::assets::ApprovalError;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("knight.png");
+    fs::write(&external, include_bytes!("fixtures/pixel-grid-soft.png")).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Names").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let second_source = assets::import_png(&projects, scope, &external).unwrap();
+    let request = |result_id| ApplyPixelGridInput {
+        project_id: project.id,
+        result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let approval = |result_id, sha256: &str, name: Option<&str>| {
+        let request = request(result_id);
+        let preview = editing::preview_pixel_grid(&projects, request).unwrap();
+        ApprovalInput {
+            project_id: project.id,
+            result_id,
+            expected_sha256: sha256.into(),
+            prepared: Some(PreparedApproval {
+                request,
+                metadata: preview.metadata,
+            }),
+            correction_parent: None,
+            name: name.map(str::to_owned),
+            operation_id: Some(uuid::Uuid::new_v4()),
+        }
+    };
+    for invalid in [None, Some(""), Some("  \t "), Some("a\nb")] {
+        assert_eq!(
+            assets::approve(
+                &projects,
+                approval(source.result_id, &source.sha256, invalid)
+            ),
+            Err(ApprovalError::NameRequired)
+        );
+    }
+    let long = "x".repeat(81);
+    assert_eq!(
+        assets::approve(
+            &projects,
+            approval(source.result_id, &source.sha256, Some(&long))
+        ),
+        Err(ApprovalError::NameRequired)
+    );
+    assert!(
+        projects
+            .current_snapshot()
+            .unwrap()
+            .unwrap()
+            .generation_records
+            .iter()
+            .all(|entry| entry.approved_revision.is_none())
+    );
+    let input = approval(source.result_id, &source.sha256, Some("  Lantern keeper  "));
+    let first = assets::approve(&projects, input.clone()).unwrap();
+    // A repeated confirmation returns the same Revision even without a name.
+    let retry = ApprovalInput {
+        name: None,
+        ..input
+    };
+    assert_eq!(assets::approve(&projects, retry).unwrap(), first);
+    let repeated = assets::approve(
+        &projects,
+        approval(
+            second_source.result_id,
+            &second_source.sha256,
+            Some("Lantern keeper"),
+        ),
+    )
+    .unwrap();
+    assert_ne!(repeated.asset_id, first.asset_id);
+    let correction = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            result_id: first.revision.result_id,
+            target_size: TargetSize {
+                width: 64,
+                height: 64,
+            },
+            manual_grid: Some(editing::PixelGrid {
+                pitch_x: 4.0,
+                pitch_y: 4.0,
+                phase_x: 0.0,
+                phase_y: 0.0,
+            }),
+            ..request(first.revision.result_id)
+        },
+    )
+    .unwrap()
+    .candidate;
+    let parent = gameartcraft_core::generation::RevisionReference {
+        asset_id: first.asset_id,
+        revision_id: first.revision_id,
+        source_id: first.revision.source_id,
+        sha256: first.revision.sha256.clone(),
+    };
+    let revised = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: correction.result_id,
+            expected_sha256: correction.sha256,
+            prepared: None,
+            correction_parent: Some(parent),
+            name: Some("Ignored".into()),
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    projects.close();
+    let reopened = projects.open(&folder).unwrap();
+    let name_of = |revision_id| {
+        reopened
+            .generation_records
+            .iter()
+            .find(|entry| {
+                entry
+                    .approved_revision
+                    .as_ref()
+                    .is_some_and(|revision| revision.revision_id == revision_id)
+            })
+            .and_then(|entry| entry.asset_name.clone())
+    };
+    assert_eq!(
+        name_of(first.revision_id).as_deref(),
+        Some("Lantern keeper")
+    );
+    assert_eq!(
+        name_of(revised.revision_id).as_deref(),
+        Some("Lantern keeper")
+    );
+    assert_eq!(
+        name_of(repeated.revision_id).as_deref(),
+        Some("Lantern keeper")
     );
 }

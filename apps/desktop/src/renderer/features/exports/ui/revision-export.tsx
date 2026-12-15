@@ -16,6 +16,7 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { shortId } from "../../editor/ui/workspace/editor-env";
 import {
   HdDeliverySummary,
   sizeLabel,
@@ -64,6 +65,38 @@ type ExportQueries = Pick<
   CoreQueryUtils["exports"],
   "list" | "writePng" | "openWrittenPng"
 >;
+
+export function RevisionExportBinding({
+  exports,
+  projectId,
+  assetId,
+  revisionId,
+}: {
+  exports: Pick<ExportQueries, "list">;
+  projectId: string;
+  assetId: string;
+  revisionId: string;
+}) {
+  const history = useQuery(
+    exports.list.queryOptions({
+      input: { projectId, assetId },
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const previous = history.data?.find(
+    (entry) => entry.receipt.revision.revisionId === revisionId
+  );
+  return previous ? (
+    <>
+      Export {shortId("E", previous.receipt.exportId)} stays on{" "}
+      {shortId("R", revisionId)}. ~/…/
+      {previous.receipt.path.split(/[\\/]/u).at(-1)} is not rewritten.
+    </>
+  ) : (
+    "Existing exports stay bound to their original Revision."
+  );
+}
 
 function Receipt({
   entry,
@@ -177,6 +210,7 @@ export function RevisionExport({
   hdDelivery,
   chooseDestination,
   showInFolder,
+  compact = false,
 }: {
   exports: ExportQueries;
   revision: WritePngInput;
@@ -185,6 +219,7 @@ export function RevisionExport({
   hdDelivery?: HdDelivery;
   chooseDestination: (input: ExportDestinationInput) => Promise<string | null>;
   showInFolder: (input: ExportReceiptInput) => Promise<boolean>;
+  compact?: boolean;
 }) {
   const queries = useQueryClient();
   const history = useQuery(
@@ -221,6 +256,42 @@ export function RevisionExport({
   const isHdReceipt = ({ receipt }: ExportHistoryEntry) =>
     hdDelivery !== undefined &&
     receipt.revision.revisionId === revision.revisionId;
+  const exportButton = (
+    <Button
+      className="w-full"
+      variant={compact ? "secondary" : "default"}
+      disabled={busy}
+      onClick={() => {
+        chooser.mutate(undefined);
+      }}
+    >
+      Export PNG
+    </Button>
+  );
+  const feedback = (
+    <>
+      {chooser.isError && (
+        <p role="alert">Could not choose a save location. Try again.</p>
+      )}
+      {write.isPending && <output>Writing and validating PNG…</output>}
+      {write.isError && !chooser.isPending && (
+        <p role="alert">
+          {writeError.success
+            ? pngExportErrors[writeError.data].message
+            : "Could not export the PNG. Choose a save location to try again."}
+        </p>
+      )}
+    </>
+  );
+  if (compact) {
+    return (
+      <div className="approval-export">
+        {exportButton}
+        {feedback}
+        {write.isSuccess && <output>PNG exported</output>}
+      </div>
+    );
+  }
   return (
     <section aria-label="PNG export" className="space-y-3">
       {hdDelivery && (
@@ -233,26 +304,8 @@ export function RevisionExport({
           )}
         </div>
       )}
-      <Button
-        className="w-full"
-        disabled={busy}
-        onClick={() => {
-          chooser.mutate(undefined);
-        }}
-      >
-        Export PNG
-      </Button>
-      {chooser.isError && (
-        <p role="alert">Could not choose a save location. Try again.</p>
-      )}
-      {write.isPending && <output>Writing and validating PNG…</output>}
-      {write.isError && !chooser.isPending && (
-        <p role="alert">
-          {writeError.success
-            ? pngExportErrors[writeError.data].message
-            : "Could not export the PNG. Choose a save location to try again."}
-        </p>
-      )}
+      {exportButton}
+      {feedback}
       {history.isError && (
         <p role="alert">
           Could not load PNG export receipts.{" "}

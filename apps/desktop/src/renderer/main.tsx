@@ -6,6 +6,7 @@ import type {
 import { targetSizeSchema } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Card, CardContent } from "@gameartcraft/ui/components/card";
+import { DialogClose } from "@gameartcraft/ui/components/dialog";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
 import {
   onlineManager,
@@ -21,20 +22,29 @@ import { createRoot } from "react-dom/client";
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { connectionStatus } from "./features/ai-connection/ui/connection-status";
 import { useConnection } from "./features/ai-connection/ui/use-connection";
+import type { SavedApproval } from "./features/candidates/ui/approval-panel";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import {
   CandidateApproval,
   RecordedCandidateApproval,
 } from "./features/candidates/ui/candidate-approval";
-import { awaitsTargetSize } from "./features/candidates/ui/import-session";
+import {
+  awaitsTargetSize,
+  isRevisionEntry,
+} from "./features/candidates/ui/import-session";
+import type { EditorSelection } from "./features/candidates/ui/import-session";
 import { PngImport } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
 import { shortId } from "./features/editor/ui/workspace/editor-env";
 import { EditorWorkspace } from "./features/editor/ui/workspace/editor-workspace";
 import type { EditorWorkspaceProps } from "./features/editor/ui/workspace/editor-workspace";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
-import { RevisionExport } from "./features/exports/ui/revision-export";
+import {
+  RevisionExport,
+  RevisionExportBinding,
+} from "./features/exports/ui/revision-export";
 import { JobQueue } from "./features/jobs/ui/job-queue";
+import { assetDisplayName } from "./features/library/ui/asset-name";
 import type { LibraryStore } from "./features/library/ui/library-state";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import type { WorkspaceView } from "./features/projects/ui/project-creation";
@@ -58,6 +68,7 @@ import "./features/ai-connection/ui/connection.css";
 import "./features/styles/ui/art-direction.css";
 import "./features/generation/ui/generation-composer.css";
 import "./features/jobs/ui/workspace/jobs.css";
+import "./features/candidates/ui/approval.css";
 
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
@@ -87,6 +98,10 @@ function originProps<O extends { onBack: () => void }, K extends string>(
 type RevisionEntry = Parameters<
   NonNullable<Parameters<typeof PngImport>[0]["renderRevisionEditor"]>
 >[0];
+type ApprovalActions = Pick<
+  Parameters<typeof CandidateApproval>[0],
+  "renderSavedActions" | "renderParentExport"
+>;
 
 /** The Library's approved Revision in the image editor: local edits become
  * corrections of it and color variants reference it. */
@@ -97,6 +112,7 @@ function RevisionEditorSurface({
   origin,
   editorProps,
   onAiEdit,
+  approvalActions,
 }: {
   orpc: CoreQueryUtils;
   project: Project;
@@ -109,6 +125,7 @@ function RevisionEditorSurface({
     "input" | "identity" | "onBack" | "hd" | "renderApproval"
   >;
   onAiEdit: () => void;
+  approvalActions: ApprovalActions;
 }) {
   const identity = entry.approvedRevision;
   const parent = useQuery(
@@ -131,6 +148,7 @@ function RevisionEditorSurface({
       renderApproval={(result, png, kind) =>
         kind === "variant" || parent.isSuccess ? (
           <CandidateApproval
+            {...approvalActions}
             assets={orpc.assets}
             projects={orpc.projects}
             catalog={orpc.library}
@@ -140,12 +158,14 @@ function RevisionEditorSurface({
             correctionParent={
               kind === "variant" || !parent.isSuccess
                 ? undefined
-                : { identity, png: parent.data }
+                : { identity, png: parent.data, size: revision }
             }
             variantReferenceRevisionId={
               kind === "variant" ? identity.revisionId : undefined
             }
             approvedRevision={findApprovedRevision(project, result.resultId)}
+            location={kind === "variant" ? "local recolor" : "local edit"}
+            canvasPreview={kind === "variant"}
             triggerLabel={`Approve ${shortId("C", result.resultId)}`}
             triggerVariant="default"
             triggerClassName="editor-approve"
@@ -192,6 +212,10 @@ function OpenWorkspace({
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
   }>();
+  const [revisionEditorRequest, setRevisionEditorRequest] = useState<{
+    editor: EditorSelection;
+    browseVersion: number;
+  }>();
   const online = useSyncExternalStore(
     (notify) => onlineManager.subscribe(notify),
     () => onlineManager.isOnline()
@@ -203,6 +227,95 @@ function OpenWorkspace({
         : [entry.approvedCandidateResultId]
     )
   );
+  const openApproved = (entry: RevisionEntry, edit: boolean) => {
+    const browseVersion = library.state.browseVersion + 1;
+    library.setState((state) => ({
+      ...state,
+      browseVersion,
+      filter: entry.activeRevision === true ? "all" : "previous",
+      search: "",
+      tag: undefined,
+      pinned: undefined,
+      selectedId: entry.revisionResult.resultId,
+    }));
+    setRevisionEditorRequest(
+      edit
+        ? {
+            browseVersion,
+            editor: {
+              candidate: entry.revisionResult,
+              revisionId: entry.approvedRevision.revisionId,
+              name: assetDisplayName(entry),
+            },
+          }
+        : undefined
+    );
+    onNavigate("library");
+  };
+  const approvalActions: ApprovalActions = {
+    renderSavedActions: (saved) => {
+      const entry = openProject.generationRecords
+        .filter(isRevisionEntry)
+        .find(
+          (result) => result.approvedRevision.revisionId === saved.revisionId
+        );
+      if (entry === undefined) {
+        return null;
+      }
+      return (
+        <div className="approval-saved-actions">
+          <DialogClose
+            render={
+              <Button
+                type="button"
+                onClick={() => {
+                  openApproved(entry, false);
+                }}
+              />
+            }
+          >
+            Open Asset
+          </DialogClose>
+          <div className="approval-saved-secondary">
+            <DialogClose
+              render={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={entry.activeRevision !== true}
+                  onClick={() => {
+                    openApproved(entry, true);
+                  }}
+                />
+              }
+            >
+              Edit locally
+            </DialogClose>
+            <RevisionExport
+              compact
+              exports={orpc.exports}
+              revision={{
+                projectId: openProject.id,
+                revisionId: saved.revisionId,
+              }}
+              assetId={saved.assetId}
+              size={entry.revisionResult}
+              chooseDestination={chooseExportDestination}
+              showInFolder={showExportInFolder}
+            />
+          </div>
+        </div>
+      );
+    },
+    renderParentExport: (parent: SavedApproval) => (
+      <RevisionExportBinding
+        exports={orpc.exports}
+        projectId={openProject.id}
+        assetId={parent.assetId}
+        revisionId={parent.revisionId}
+      />
+    ),
+  };
   const renderSavedApproval = (
     candidate: Candidate,
     png: string,
@@ -210,6 +323,7 @@ function OpenWorkspace({
     triggerLabel?: string
   ) => (
     <RecordedCandidateApproval
+      {...approvalActions}
       jobs={orpc.jobs}
       records={orpc.library}
       assets={orpc.assets}
@@ -240,6 +354,10 @@ function OpenWorkspace({
     <div className="workspace-surfaces">
       <div hidden={view !== "library"} className="library-surface">
         <PngImport
+          revisionEditorRequest={revisionEditorRequest}
+          onCloseRequestedRevisionEditor={() => {
+            setRevisionEditorRequest(undefined);
+          }}
           library={library}
           assets={orpc.assets}
           catalog={catalog}
@@ -264,6 +382,7 @@ function OpenWorkspace({
               entry={entry}
               origin={origin}
               editorProps={editorProps}
+              approvalActions={approvalActions}
               onAiEdit={() => {
                 setEditLaunch({
                   revisionId: entry.approvedRevision.revisionId,
@@ -394,6 +513,8 @@ function OpenWorkspace({
             trigger
           ) => (
             <RecordedCandidateApproval
+              {...approvalActions}
+              {...trigger?.context}
               jobs={orpc.jobs}
               records={orpc.library}
               assets={orpc.assets}
@@ -449,6 +570,8 @@ function OpenWorkspace({
                   )
                 ) : (
                   <RecordedCandidateApproval
+                    {...approvalActions}
+                    location="local edit"
                     jobs={orpc.jobs}
                     records={orpc.library}
                     assets={orpc.assets}

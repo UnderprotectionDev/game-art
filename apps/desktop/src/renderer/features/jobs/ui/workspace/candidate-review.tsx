@@ -18,6 +18,7 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useEffect, useEffectEvent, useId } from "react";
 import type { ReactNode } from "react";
 
+import type { ApprovalContext } from "../../../candidates/ui/candidate-approval";
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
 import { aspectRatio } from "../../../generation/ui/components/generation-settings-fields";
 import { useCandidateImage } from "../../../generation/ui/components/generation-stage-preview";
@@ -54,6 +55,11 @@ import {
   preparedOptions,
   usePreparedPreview,
 } from "./prepared-preview";
+import {
+  comparisonReference,
+  ReferenceCard,
+  reviewComparisonLabels,
+} from "./review-reference";
 import type { JobsContext } from "./types";
 
 type Target = ApplyPixelGridInput["targetSize"];
@@ -251,6 +257,7 @@ function CompareCard({
 }) {
   const { preview, query } = usePreparedPreview(ctx, candidate, target);
   const status = compareStatus(slot, preview);
+  const approved = ctx.approved.has(candidate.resultId);
   return (
     <Button
       type="button"
@@ -264,16 +271,18 @@ function CompareCard({
         <span>
           {slotName(slot)} · {shortCandidateId(candidate)}
         </span>
-        {selected ? (
-          <span className="jobs-badge" data-tone="selection">
-            Selected
+        {(approved || selected) && (
+          <span
+            className="jobs-badge"
+            data-tone={approved ? "success" : "selection"}
+          >
+            {approved ? "Approved" : "Selected"}
           </span>
-        ) : (
-          slot.status === "succeeded" && (
-            <span className="jobs-badge" data-tone="success" aria-hidden>
-              ✓
-            </span>
-          )
+        )}
+        {!approved && !selected && slot.status === "succeeded" && (
+          <span className="jobs-badge" data-tone="success" aria-hidden>
+            ✓
+          </span>
         )}
       </span>
       <span className="jobs-compare-label">
@@ -346,6 +355,26 @@ function MissingCard({
   );
 }
 
+function previewApproval(
+  target: Target,
+  query: { isError: boolean; refetch: () => Promise<{ isSuccess: boolean }> }
+): ApprovalContext {
+  return {
+    target,
+    blocked: query.isError
+      ? {
+          title: "Can’t approve — PNG not found",
+          detail:
+            "The prepared PNG is missing from the project folder. Prepare it again.",
+        }
+      : undefined,
+    onPrepare: async () => {
+      const result = await query.refetch();
+      return result.isSuccess;
+    },
+  };
+}
+
 function ApprovalButton({
   ctx,
   job,
@@ -355,6 +384,7 @@ function ApprovalButton({
   selection,
   png,
   variant = "default",
+  context,
 }: {
   ctx: JobsContext;
   job: GenerationJob;
@@ -364,8 +394,14 @@ function ApprovalButton({
   selection?: PreparedSelection;
   png?: string;
   variant?: "default" | "secondary";
+  context?: ApprovalContext;
 }): ReactNode {
-  if (!canApprove(slot) || (selection === undefined && png === undefined)) {
+  if (
+    !canApprove(slot) ||
+    (selection === undefined &&
+      png === undefined &&
+      context?.blocked === undefined)
+  ) {
     return (
       <Button type="button" variant={variant} className="jobs-action" disabled>
         {label}
@@ -377,7 +413,7 @@ function ApprovalButton({
     job,
     slot,
     candidate,
-    { label, variant, className: "jobs-action" },
+    { label, variant, className: "jobs-action", context },
     selection,
     png
   );
@@ -424,25 +460,30 @@ function CompareInspector({
   useRememberPreview(ctx, candidate.resultId, request, preview?.targetSha256);
   const approved = ctx.approved.has(candidate.resultId);
   const unsure = !approved && uncertain(preview);
-  const action = unsure ? (
-    <Button
-      type="button"
-      className="jobs-action"
-      onClick={() => {
-        openReview("single", slot.id);
-      }}
-    >
-      Adjust grid
-    </Button>
-  ) : (
-    <ApprovalButton
-      ctx={ctx}
-      job={job}
-      slot={slot}
-      candidate={candidate}
-      label={`Approve ${shortCandidateId(candidate)}`}
-      selection={selection}
-    />
+  const action = (
+    <>
+      {unsure && (
+        <Button
+          type="button"
+          className="jobs-action"
+          onClick={() => {
+            openReview("single", slot.id);
+          }}
+        >
+          Adjust grid
+        </Button>
+      )}
+      <ApprovalButton
+        ctx={ctx}
+        job={job}
+        slot={slot}
+        candidate={candidate}
+        label={`Approve ${shortCandidateId(candidate)}`}
+        selection={selection}
+        variant={unsure ? "secondary" : "default"}
+        context={previewApproval(target, query)}
+      />
+    </>
   );
   return (
     <InspectorShell
@@ -497,22 +538,34 @@ export function CompareReview(props: ReviewProps) {
   }
   const zoom = fittingZoom(target, 128, previewZooms);
   const candidate = slotCandidate(slot);
-  const pages = Math.ceil(job.slots.length / 2);
+  const reference = comparisonReference(ctx, job);
+  const { title, section } = reviewComparisonLabels(
+    reference,
+    job.request.editRevisionId !== undefined
+  );
+  const offset = Number(reference !== undefined);
+  const count = job.slots.length + offset;
+  const pages = Math.ceil(count / 2);
   return (
     <>
-      <ReviewFocus props={props} title="Compare candidates">
-        <section className="jobs-compare" aria-label="Source / Prepared">
+      <ReviewFocus props={props} title={title}>
+        <section className="jobs-compare" aria-label={section}>
           <header>
-            <h3>Source / Prepared</h3>
+            <h3>{section}</h3>
             <span>
               All targets {target.width} × {target.height} · nearest {zoom}×
             </span>
           </header>
-          <ol data-count={job.slots.length} data-page={page}>
+          <ol data-count={count} data-page={page}>
+            {reference && (
+              <li data-page={0}>
+                <ReferenceCard ctx={ctx} reference={reference} zoom={zoom} />
+              </li>
+            )}
             {job.slots.map((entry, index) => {
               const entryCandidate = slotCandidate(entry);
               return (
-                <li key={entry.id} data-page={Math.floor(index / 2)}>
+                <li key={entry.id} data-page={Math.floor((index + offset) / 2)}>
                   {entryCandidate ? (
                     <CompareCard
                       ctx={ctx}
@@ -543,8 +596,8 @@ export function CompareReview(props: ReviewProps) {
             </span>
             <span className="jobs-compare-wide">1:1 in each card</span>
             <span className="jobs-compare-narrow">
-              Showing {page * 2 + 1}–{Math.min(job.slots.length, page * 2 + 2)}{" "}
-              of {job.slots.length} · same scale
+              Showing {page * 2 + 1}–{Math.min(count, page * 2 + 2)} of {count}{" "}
+              · same scale
             </span>
             {pages > 1 && (
               <ToggleGroup
@@ -559,7 +612,7 @@ export function CompareReview(props: ReviewProps) {
               >
                 {Array.from({ length: pages }, (_, index) => (
                   <ToggleGroupItem key={index} value={String(index)}>
-                    {index * 2 + 1}–{Math.min(job.slots.length, index * 2 + 2)}
+                    {index * 2 + 1}–{Math.min(count, index * 2 + 2)}
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
@@ -953,6 +1006,7 @@ function GridEditor({
               candidate={candidate}
               label={label}
               selection={selection}
+              context={previewApproval(target, query)}
             />
             <OpenInEditor
               requirePreview

@@ -26,8 +26,8 @@ export interface LibraryState {
   filter?: string;
   search: string;
   tag?: string;
-  /** Bumped by a submitted search so an open editor can give way to results. */
-  searchSubmissions: number;
+  /** Bumped by navigation to a Library result so an open editor can yield. */
+  browseVersion: number;
   zoom: number | "fit";
   layout: "shelves" | "crates" | "list";
 }
@@ -35,7 +35,7 @@ export interface LibraryState {
 export function createLibraryStore() {
   const initial: LibraryState = {
     search: "",
-    searchSubmissions: 0,
+    browseVersion: 0,
     zoom: 3,
     layout: "shelves",
   };
@@ -43,7 +43,7 @@ export function createLibraryStore() {
     submitSearch: () => {
       setState((state) => ({
         ...state,
-        searchSubmissions: state.searchSubmissions + 1,
+        browseVersion: state.browseVersion + 1,
       }));
     },
     searchAll: (search: string) => {

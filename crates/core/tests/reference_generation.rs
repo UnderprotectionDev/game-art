@@ -151,6 +151,8 @@ fn fresh_revision_can_be_referenced_and_its_pose_approved_as_an_independent_asse
                 result_id: candidate.result_id,
                 expected_sha256: candidate.sha256.clone(),
                 correction_parent: None,
+                name: Some("Test Asset".into()),
+                operation_id: None,
                 prepared: Some(PreparedApproval {
                     request,
                     metadata: preview.metadata,

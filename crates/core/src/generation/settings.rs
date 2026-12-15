@@ -53,14 +53,21 @@ impl GenerationSettings {
             .is_none_or(|size| size.width > 0 && size.height > 0)
             && match self.art_type {
                 ArtType::PixelArt => self.target_size.is_some(),
-                ArtType::Hd => self.grid == Grid::None,
+                ArtType::Hd => {
+                    self.grid == Grid::None
+                        && self
+                            .target_size
+                            .is_none_or(crate::editing::hd_resize::valid_target)
+                }
             }
     }
 
-    pub(crate) fn prompt_direction(self) -> String {
-        let art = match self.art_type {
-            ArtType::PixelArt => "Create pixel art.",
-            ArtType::Hd => "Create HD artwork, not pixel art.",
+    pub(crate) fn prompt_direction(self, edit: bool) -> String {
+        let art = match (self.art_type, edit) {
+            (ArtType::PixelArt, false) => "Create pixel art.",
+            (ArtType::Hd, false) => "Create HD artwork, not pixel art.",
+            (ArtType::PixelArt, true) => "Render the edited image as pixel art.",
+            (ArtType::Hd, true) => "Render the edited image as HD artwork.",
         };
         let background = if self.transparent_background {
             " Request a transparent background."

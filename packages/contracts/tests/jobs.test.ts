@@ -2,6 +2,7 @@ import {
   cancelJobInputSchema,
   jobErrorSchema,
   jobSchema,
+  startJobDraftSchema,
   startJobInputSchema,
   retrySlotInputSchema,
 } from "@gameartcraft/contracts";
@@ -42,6 +43,28 @@ describe("Generation Job contract", () => {
         ...examples.referenceInput,
         referencePath: "/tmp/reference.png",
       }).success
+    ).toBeFalsy();
+  });
+
+  it("carries one pinned AI edit source and rejects conflicting reference inputs", () => {
+    expect(startJobInputSchema.parse(examples.editInput)).toStrictEqual(
+      examples.editInput
+    );
+    expect(jobSchema.parse(examples.editJob)).toStrictEqual(examples.editJob);
+    for (const invalid of examples.invalidEditInputs) {
+      expect(startJobInputSchema.safeParse(invalid).success).toBeFalsy();
+    }
+  });
+
+  it("validates the AI edit draft before transport identities are assigned", () => {
+    const {
+      projectId: _projectId,
+      requestId: _requestId,
+      ...draft
+    } = examples.editInput;
+    expect(startJobDraftSchema.parse(draft)).toStrictEqual(draft);
+    expect(
+      startJobDraftSchema.safeParse({ ...draft, candidateCount: 2 }).success
     ).toBeFalsy();
   });
 

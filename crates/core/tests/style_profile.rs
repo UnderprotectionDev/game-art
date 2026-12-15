@@ -32,6 +32,7 @@ fn named_style_profile_with_locked_palette_and_reference_survives_reopening() {
     let palette = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Ember 16".into(),
             colors: (0..16).map(|n| format!("#{n:02X}0000")).collect(),
@@ -40,6 +41,8 @@ fn named_style_profile_with_locked_palette_and_reference_survives_reopening() {
     .unwrap();
     let revision_id = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83".parse().unwrap();
     let input = SaveStyleProfileInput {
+        reference_names: None,
+        editing_id: None,
         project_id: project.id,
         name: "Alevli".into(),
         rules: "Warm outlines\nStrong silhouettes".into(),
@@ -61,8 +64,40 @@ fn named_style_profile_with_locked_palette_and_reference_survives_reopening() {
         "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46"
     );
     assert_eq!(
-        styles::save_style_profile(&projects, input),
+        styles::save_style_profile(&projects, input.clone()),
         Err(StyleProfileError::AlreadyExists)
+    );
+    let mut edit = SaveStyleProfileInput {
+        reference_names: None,
+        editing_id: Some(Uuid::new_v4()),
+        rules: "Warm outlines; silhouettes at 1×".into(),
+        ..input
+    };
+    assert_eq!(
+        styles::save_style_profile(&projects, edit.clone()),
+        Err(StyleProfileError::RecordNotFound)
+    );
+    assert_eq!(
+        styles::get_style_profile(&projects, scope).unwrap(),
+        Some(saved.clone())
+    );
+    edit.editing_id = Some(saved.id);
+    edit.reference_names = Some([(Uuid::new_v4(), "Unknown".into())].into());
+    assert_eq!(
+        styles::save_style_profile(&projects, edit.clone()),
+        Err(StyleProfileError::InvalidReferenceName)
+    );
+    edit.reference_names = Some([(revision_id, "  Woodland knight  ".into())].into());
+    let updated = styles::save_style_profile(&projects, edit).unwrap();
+    assert_eq!(updated.id, saved.id);
+    assert_eq!(updated.rules, "Warm outlines; silhouettes at 1×");
+    assert_eq!(updated.reference, saved.reference);
+    assert_eq!(
+        updated
+            .reference_names
+            .get(&revision_id)
+            .map(String::as_str),
+        Some("Woodland knight")
     );
     assert_eq!(
         fs::read(folder.join("gameartcraft.json")).unwrap(),
@@ -83,7 +118,7 @@ fn named_style_profile_with_locked_palette_and_reference_survives_reopening() {
     projects.open(&moved).unwrap();
     assert_eq!(
         styles::get_style_profile(&projects, scope).unwrap(),
-        Some(saved)
+        Some(updated)
     );
     assert_eq!(
         styles::get_style_profile(
@@ -106,6 +141,8 @@ fn optional_palette_and_reference_are_valid_but_invalid_selections_leave_no_prof
         project_id: project.id,
     };
     let mut input = SaveStyleProfileInput {
+        reference_names: None,
+        editing_id: None,
         project_id: project.id,
         name: "Alevli".into(),
         rules: "".into(),
@@ -137,14 +174,20 @@ fn optional_palette_and_reference_are_valid_but_invalid_selections_leave_no_prof
         Err(StyleProfileError::InvalidName)
     );
     input.name = "Alevli".into();
+    input.rules = "🎨".repeat(1001);
+    assert_eq!(
+        styles::save_style_profile(&projects, input.clone()),
+        Err(StyleProfileError::RulesTooLong)
+    );
+    input.rules.clear();
     // Escaping counts against the shared record budget, not just raw text bytes.
-    input.rules = "\u{0001}".repeat(600_000);
+    input.name = "\u{0001}".repeat(600_000);
     assert_eq!(
         styles::save_style_profile(&projects, input.clone()),
         Err(StyleProfileError::InputTooLarge)
     );
     assert!(!folder.path().join("style-profile.json").exists());
-    input.rules.clear();
+    input.name = "Alevli".into();
     assert_eq!(styles::get_style_profile(&projects, scope).unwrap(), None);
     let reserved = folder.path().join("style-profile.json");
     fs::write(&reserved, "user file").unwrap();
@@ -166,6 +209,56 @@ fn optional_palette_and_reference_are_valid_but_invalid_selections_leave_no_prof
         styles::get_style_profile(&projects, scope).unwrap(),
         Some(saved)
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn rules_limit_allows_an_unchanged_legacy_profile_and_accepts_exactly_2000_units() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(folder.path(), "Forest").unwrap();
+    let id = Uuid::new_v4();
+    let long_rules = "🎨".repeat(1001);
+    fs::write(
+        folder.path().join("style-profile.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "schemaVersion": 1,
+            "styleProfile": {
+                "id": id,
+                "name": "Alevli",
+                "rules": long_rules,
+                "artType": "pixelArt",
+                "paletteId": null,
+                "paletteLock": false,
+                "reference": null,
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let mut edit = SaveStyleProfileInput {
+        reference_names: None,
+        editing_id: Some(id),
+        project_id: project.id,
+        name: "Alevli revised".into(),
+        rules: long_rules,
+        art_type: ArtType::PixelArt,
+        palette_id: None,
+        palette_lock: false,
+        reference_revision_id: None,
+    };
+    let saved = styles::save_style_profile(&projects, edit.clone()).unwrap();
+    assert_eq!(saved.id, id);
+    assert_eq!(saved.rules, edit.rules);
+    edit.rules.push('x');
+    assert_eq!(
+        styles::save_style_profile(&projects, edit.clone()),
+        Err(StyleProfileError::RulesTooLong)
+    );
+    edit.rules = "🎨".repeat(1000);
+    let shortened = styles::save_style_profile(&projects, edit).unwrap();
+    assert_eq!(shortened.id, id);
+    assert_eq!(shortened.rules.encode_utf16().count(), 2000);
 }
 
 #[test]

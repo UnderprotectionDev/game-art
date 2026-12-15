@@ -2,10 +2,16 @@ import type { PixelGrid } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/store";
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect } from "react";
+import type { RefCallback } from "react";
 
-import { connectImageCanvas } from "../canvas/grid-canvas";
-import type { ViewSettings, Zoom } from "../canvas/grid-canvas";
+import { connectImageCanvas, editableMaxCssSize } from "../canvas/grid-canvas";
+import type {
+  AttachCanvasInteraction,
+  CanvasSource,
+  ViewSettings,
+  Zoom,
+} from "../canvas/grid-canvas";
 import type { GridSettings } from "../store/grid-settings";
 
 const zoomLevels = [
@@ -27,7 +33,123 @@ interface ImageViewerProps {
   detectedGrid?: PixelGrid | null;
   initialZoom?: Zoom;
   fixedZoom?: boolean;
+  smooth?: boolean;
+  showTransparency?: boolean;
+  canvasOnly?: boolean;
+  fitMaxWidth?: number;
   viewStore?: Store<ViewSettings>;
+  attachInteraction?: AttachCanvasInteraction;
+  interactive?: boolean;
+  frameVersion?: number;
+}
+
+function useCanvasSource({
+  width,
+  height,
+  src,
+  identity,
+  frameVersion,
+}: CanvasSource) {
+  // Bridge the React source descriptor into the attached canvas controller.
+  // It is not a second owner of the image or edit history.
+  const source = useCreateStore<CanvasSource>({
+    width,
+    height,
+    src,
+    identity,
+    frameVersion,
+  });
+  useLayoutEffect(() => {
+    const previous = source.get();
+    if (
+      previous.width !== width ||
+      previous.height !== height ||
+      previous.src !== src ||
+      previous.identity !== identity ||
+      previous.frameVersion !== frameVersion
+    ) {
+      source.setState(() => ({ width, height, src, identity, frameVersion }));
+    }
+  }, [source, width, height, src, identity, frameVersion]);
+  return source;
+}
+
+function framePresentation(
+  status: ViewSettings["status"],
+  hasFrame: boolean | undefined,
+  editable: boolean,
+  interactive: boolean,
+  displayedVersion: number | undefined,
+  frameVersion: number | undefined
+) {
+  const showCanvas = status === "ready" || (editable && hasFrame === true);
+  // An append-only frame can be edited while its newer PNG decodes. Undo
+  // may restore pixels, so wait for its replacement frame before erasing.
+  const canInteract =
+    interactive &&
+    (status === "ready" ||
+      (status === "loading" &&
+        showCanvas &&
+        displayedVersion !== undefined &&
+        frameVersion !== undefined &&
+        displayedVersion <= frameVersion));
+  return { showCanvas, canInteract };
+}
+
+function ImageDecodeError({
+  retained,
+  onRetry,
+}: {
+  retained: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <p role="alert">
+        {retained
+          ? "New image preview unavailable. The last verified preview is shown."
+          : "Image preview unavailable or dimensions do not match the saved image."}
+      </p>
+      <Button type="button" variant="secondary" onClick={onRetry}>
+        Retry image preview
+      </Button>
+    </div>
+  );
+}
+
+function ViewerCanvas({
+  attach,
+  label,
+  shown,
+  interactive,
+  transparency,
+  smooth,
+  centered,
+}: {
+  attach: RefCallback<HTMLCanvasElement>;
+  label: string;
+  shown: boolean;
+  interactive: boolean;
+  transparency: boolean;
+  smooth: boolean;
+  centered: boolean;
+}) {
+  return (
+    <canvas
+      ref={attach}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
+      role="img"
+      aria-label={label}
+      hidden={!shown}
+      data-interactive={interactive}
+      data-transparency={transparency}
+      className={
+        shown
+          ? `data-[transparency=true]:transparency-checker block max-w-none touch-none data-[interactive=true]:cursor-crosshair ${smooth ? "" : "[image-rendering:pixelated]"} ${centered ? "mx-auto" : ""}`
+          : "hidden"
+      }
+    />
+  );
 }
 
 function ImageViewerCanvas({
@@ -40,9 +162,28 @@ function ImageViewerCanvas({
   gridStore,
   detectedGrid = null,
   fixedZoom = false,
+  smooth = false,
+  showTransparency,
+  canvasOnly = false,
+  fitMaxWidth,
+  attachInteraction,
+  interactive = false,
+  frameVersion,
   view,
 }: ImageViewerProps & { view: Store<ViewSettings> }) {
-  const { zoom, status } = useSelector(view);
+  const {
+    zoom,
+    status,
+    hasFrame,
+    frameVersion: displayedVersion,
+  } = useSelector(view);
+  const source = useCanvasSource({
+    width,
+    height,
+    src,
+    identity,
+    frameVersion,
+  });
   const attach = useCallback(
     (canvas: HTMLCanvasElement | null) => {
       if (canvas === null) {
@@ -53,25 +194,73 @@ function ImageViewerCanvas({
       return connectImageCanvas(
         canvas,
         view,
-        { width, height, src },
-        gridStore === undefined ? undefined : { store: gridStore, detectedGrid }
+        source,
+        gridStore === undefined
+          ? undefined
+          : { store: gridStore, detectedGrid },
+        attachInteraction,
+        fitMaxWidth,
+        smooth
       );
     },
-    [view, width, height, src, gridStore, detectedGrid]
+    [
+      view,
+      source,
+      gridStore,
+      detectedGrid,
+      attachInteraction,
+      fitMaxWidth,
+      smooth,
+    ]
   );
+  const editable = attachInteraction !== undefined;
+  const { showCanvas, canInteract } = framePresentation(
+    status,
+    hasFrame,
+    editable,
+    interactive,
+    displayedVersion,
+    frameVersion
+  );
+  const canvas = (
+    <ViewerCanvas
+      attach={attach}
+      label={canvasLabel}
+      shown={showCanvas}
+      interactive={canInteract}
+      transparency={showTransparency ?? editable}
+      smooth={smooth}
+      centered={editable}
+    />
+  );
+  if (canvasOnly) {
+    return (
+      <>
+        {canvas}
+        {status === "error" && (
+          <span role="alert">Image preview unavailable.</span>
+        )}
+      </>
+    );
+  }
   return (
     <fieldset className="min-w-0 space-y-2">
       <legend className="text-caption">{label}</legend>
-      {status === "ready" && (
+      {showCanvas && (
         <p>
           Actual Size {width} × {height} px
         </p>
       )}
-      {status === "loading" && <output>Reading image…</output>}
+      {status === "loading" && !showCanvas && <output>Reading image…</output>}
       {status === "error" && (
-        <p role="alert">
-          Image preview unavailable or dimensions do not match the saved image.
-        </p>
+        <ImageDecodeError
+          retained={showCanvas}
+          onRetry={() => {
+            // Retrying the same source creates a new decode attempt without
+            // replacing the canvas controller or changing project pixels.
+            source.setState((previous) => ({ ...previous }));
+          }}
+        />
       )}
       {!fixedZoom && (
         <div className="flex flex-wrap gap-1">
@@ -82,7 +271,7 @@ function ImageViewerCanvas({
               size="sm"
               variant="secondary"
               aria-pressed={zoom === value}
-              disabled={status !== "ready"}
+              disabled={!showCanvas}
               onClick={() => {
                 view.setState((previous) => ({ ...previous, zoom: value }));
               }}
@@ -96,20 +285,10 @@ function ImageViewerCanvas({
         aria-label={`${label} viewport — ${identity}`}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Oversized images must remain keyboard-scrollable without shrinking.
         tabIndex={0}
-        className="bg-workbench-preview border-workbench-divider rounded-card max-h-80 min-w-0 overflow-auto border"
+        className={`bg-workbench-preview border-workbench-divider rounded-card relative min-w-0 overflow-auto border ${editable ? "" : "max-h-80"}`}
+        style={editable ? { maxHeight: editableMaxCssSize } : undefined}
       >
-        <canvas
-          ref={attach}
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
-          role="img"
-          aria-label={canvasLabel}
-          hidden={status !== "ready"}
-          className={
-            status === "ready"
-              ? "block max-w-none touch-none [image-rendering:pixelated]"
-              : "hidden"
-          }
-        />
+        {canvas}
       </section>
       {gridStore !== undefined && zoom === 1 && (
         <p className="text-caption">

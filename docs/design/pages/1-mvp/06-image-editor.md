@@ -102,6 +102,8 @@ Gerçek alfa decode durumu (RGBA olmak tek başına şeffaf değil). Remove Back
 
 Alpha Threshold slider + sayı önerisi; eşik öncesi korunmuş görsel işaretli, Original Source ve current result ayrı. Eşik her değişimde aynı eşik öncesi girdiden hesaplanır; artırınca ince kılıç ucu kaybolur, azaltınca geri gelir. Sonucu target 32×32 1:1 ve büyütülmüş olarak göster; önceki yıkıcı alfa sonucundan tekrar hesaplama değil, yeni AI işi yok. Ayrık anlamlı öğe / belirsiz eşikte otomatik silme reddi; kullanıcı inceleme/manuel ayar. HD'de kademeli alfa korunur ve binary-alpha tek nesne varsayımı otomatik değil. Saydamlık arka planı yalnız görüntüleme; alpha denetimi gerçek PNG'den.
 
+Library seçili görsel editöründe Original Source yanında tek Background & alpha paneli bulunur. Başarılı ayırmadan sonra ayar formu Background preparation settings altında kapanır; Saved background results seçicisi saklanan sonuçlara erişim sağlar. Yeni eşik Candidate'ı tek aktif sonuç olarak açılır; kaydedilmiş geçmişin diğer editörleri aynı anda mount edilmez. Önceki eşik sonucu silinmez.
+
 ### Durumlar
 
 - Opak fon, native alfa, eşik artışı ve geri çekişi, belirsiz ayrık içerik, işlem pending; yönteme bağlı AI engeli, yerel chroma/threshold etkin.

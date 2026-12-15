@@ -47,7 +47,7 @@ Generation Record, taşınabilir sürümlü kayıt sözleşmesinin sahibidir. 05
 
 ### Generation Record sözleşmesi
 
-Tek sürümlü kayıt biçimi, üretim ve yerel türetme için ayırt edilebilir kayıt türleri kullanır. Ortak alanlar: şema sürümü, sonuç ve Source kimliği, varsa Asset/Revision kimliği, bağlı kaynak ve soy ilişkisi, proje göreli dosya yolu, gerçek PNG genişlik/yükseklik, alfa durumu, SHA-256; kullanıcı tarafından seçilen Target Size gerçek Source ölçüsünden ayrıdır.
+Tek sürümlü kayıt biçimi, üretim ve yerel türetme için ayırt edilebilir kayıt türleri kullanır. Ortak alanlar: şema sürümü, sonuç ve Source kimliği, varsa Asset/Revision kimliği, bağlı kaynak ve soy ilişkisi, proje göreli dosya yolu, gerçek PNG genişlik/yükseklik, alfa durumu, SHA-256; kullanıcı tarafından seçilen Target Size gerçek Source ölçüsünden ayrıdır. İsteğe bağlı `createdAt` (RFC 3339, UTC), içe alma, yerel sonuç ve onay yayınında yazılır ve listeleme sırasını belirler; alanı olmayan eski kayıtlar geçerlidir ve sona sıralanır.
 
 AI kaydı (Candidate henüz onaylanmamışsa Asset/Revision alanı boş; saf içe alımda AI kimliği yoktur): Generation Job, Candidate Slot, Generation Attempt ve varsa thread/turn/araç kimliği; gerçek sağlayıcı/binary/protokol sürümü, prompt, istenen ayarlar, gönderilen ayarlar, doğrulanabilen gerçekleşen ayarlar, referans rolü/kaynak sürümü/girdi SHA-256 ve gerçekten kullanılan referanslar yalnız sağlayıcı bildirdiyse; bildirilmediyse doğrulanamadı. Desteksiz alanlar null/kullanılamaz; doğrulanmış PNG durumu ile turn terminal durumu, hata nedeni ve kullanıcı onayı ayrı alanlardır.
 

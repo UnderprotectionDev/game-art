@@ -8,13 +8,13 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import palettes from "../../../packages/contracts/tests/fixtures/palettes.json";
 import examples from "../../../packages/contracts/tests/fixtures/style-profile.json";
-import { SavedStyleProfile } from "../src/renderer/features/styles/ui/saved-style-profile";
+import { ArtDirection } from "../src/renderer/features/styles/ui/art-direction";
 
 type Client = ContractRouterClient<typeof contract>;
 const saved: StyleProfile = {
@@ -50,22 +50,30 @@ function setup() {
   const { styles, jobs } = createTanstackQueryUtils({
     styles: {
       saveStyleProfile,
+      savePalette: vi.fn<Client["styles"]["savePalette"]>(),
       getStyleProfile,
       listPalettes: vi
         .fn<Client["styles"]["listPalettes"]>()
         .mockResolvedValue([palettes.palette]),
     },
-    jobs: { referencePreview },
+    jobs: {
+      referencePreview,
+      list: vi.fn<Client["jobs"]["list"]>().mockResolvedValue([]),
+    },
   });
   const client = new QueryClient();
   const renderFeature = () =>
     render(
       <QueryClientProvider client={client}>
-        <SavedStyleProfile
+        <ArtDirection
           styles={styles}
           jobs={jobs}
-          projectId={examples.getInput.projectId}
-          generationRecords={records}
+          project={{
+            id: examples.getInput.projectId,
+            name: "Offline art",
+            folder: "/test",
+            generationRecords: records,
+          }}
         />
       </QueryClientProvider>
     );
@@ -83,73 +91,79 @@ describe("Style Profile art direction", () => {
     onlineManager.setOnline(true);
   });
 
-  it("saves a locked palette, rules and approved Revision offline using the keyboard and shows them after reopening", async () => {
+  it("saves a locked palette, rules and approved Revision offline and shows them after reopening", async () => {
     onlineManager.setOnline(false);
     const user = userEvent.setup();
     const { mounted, renderFeature, saveStyleProfile } = setup();
-    await screen.findByText("No saved Style Profile yet.");
-    await user.tab();
-    expect(document.activeElement).toBe(
-      screen.getByRole("textbox", { name: "Style Profile name" })
+    await user.click(
+      await screen.findByRole("button", { name: /No profile/u })
     );
-    await user.keyboard("Alevli");
-    await user.tab();
-    await user.keyboard(saved.rules);
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Profile palette" }),
-      palettes.palette.id
+    await user.click(screen.getByRole("button", { name: "Create profile" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Profile name" }),
+      "Alevli"
     );
-    const lock = screen.getByRole("checkbox", { name: "Profile Palette Lock" });
+    const rulesField = screen.getByRole("textbox", { name: "Style rules" });
+    rulesField.textContent = saved.rules;
+    fireEvent.input(rulesField);
+    await user.click(screen.getByRole("combobox", { name: "Profile palette" }));
+    await user.click(await screen.findByRole("option", { name: "Ember 16" }));
+    const lock = screen.getByRole("switch", { name: "Profile Palette Lock" });
     lock.focus();
     await user.keyboard(" ");
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Profile reference" }),
-      examples.styleProfile.reference.revisionId
+    await user.click(
+      await screen.findByRole("button", { name: "Use knight as reference" })
     );
     const image = await screen.findByRole("img", {
       name: "Style Profile reference preview",
     });
     expect(image.getAttribute("src")).toBe(preview);
-    const save = screen.getByRole("button", { name: "Save Style Profile" });
+    const save = screen.getByRole("button", { name: "Save profile" });
     save.focus();
     await user.keyboard("{Enter}");
-    await screen.findByText("Alevli", { exact: true });
+    await screen.findByText("Saved to project");
     expect(saveStyleProfile).toHaveBeenCalledWith(
-      { ...examples.saveInput, paletteId: palettes.palette.id },
+      {
+        ...examples.saveInput,
+        paletteId: palettes.palette.id,
+        referenceNames: {},
+      },
       expect.anything()
     );
     mounted.unmount();
     renderFeature();
-    await screen.findByText("Alevli", { exact: true });
+    await screen.findByText("Saved to project");
     const reopenedPreview = await screen.findByRole("img", {
       name: "Style Profile reference preview",
     });
+    expect(reopenedPreview.getAttribute("src")).toBe(preview);
     expect([
-      screen.getByText("Palette Lock on").textContent,
-      screen.getByText("Pixel art", { exact: true }).textContent,
-      screen.getByText("Warm outlines Strong silhouettes").textContent,
+      screen.getByRole<HTMLInputElement>("textbox", { name: "Profile name" })
+        .value,
+      [...screen.getByRole("textbox", { name: "Style rules" }).children]
+        .map((paragraph) => paragraph.textContent)
+        .join("\n"),
       screen
-        .getByRole("list", { name: "Profile palette colors" })
-        .querySelectorAll("li").length,
-      reopenedPreview.getAttribute("src"),
-    ]).toStrictEqual([
-      "Palette Lock on",
-      "Pixel art",
-      saved.rules,
-      16,
-      preview,
-    ]);
+        .getByRole("switch", { name: "Profile Palette Lock" })
+        .getAttribute("aria-checked"),
+      screen.getByRole("img", { name: "Profile palette colors" }).children
+        .length,
+    ]).toStrictEqual(["Alevli", saved.rules, "true", 16]);
   });
 
   it("preserves a draft after save failure and allows cancel", async () => {
     const user = userEvent.setup();
     const { saveStyleProfile } = setup();
     saveStyleProfile.mockRejectedValueOnce(new ORPCError("WRITE_FAILED"));
-    const name = await screen.findByRole<HTMLInputElement>("textbox", {
-      name: "Style Profile name",
+    await user.click(
+      await screen.findByRole("button", { name: /No profile/u })
+    );
+    await user.click(screen.getByRole("button", { name: "Create profile" }));
+    const name = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Profile name",
     });
     const save = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Save Style Profile",
+      name: "Save profile",
     });
     const emptyDisabled = save.disabled;
     await user.type(name, "   ");
@@ -165,9 +179,7 @@ describe("Style Profile art direction", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Could not save the Style Profile.");
     expect(name.value).toBe("Alevli");
-    await user.click(
-      screen.getByRole("button", { name: "Cancel Style Profile draft" })
-    );
-    expect(name.value).toBe("");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("No Style Profile")).toBeTruthy();
   });
 });

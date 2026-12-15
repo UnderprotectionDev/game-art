@@ -32,7 +32,11 @@ fn directory(folder: &Path, create: bool) -> io::Result<Option<PathBuf>> {
     }
 }
 
-pub(crate) fn save_palette(folder: &Path, palette: &Palette) -> Result<(), PaletteError> {
+pub(crate) fn save_palette(
+    folder: &Path,
+    palette: &Palette,
+    replace: bool,
+) -> Result<(), PaletteError> {
     let publish = || -> io::Result<()> {
         let bytes = serde_json::to_vec_pretty(&PaletteRecord {
             schema_version: 1,
@@ -51,10 +55,19 @@ pub(crate) fn save_palette(folder: &Path, palette: &Palette) -> Result<(), Palet
         let result = (|| {
             file.write_all(&bytes)?;
             file.sync_all()?;
-            fs::hard_link(&stage, target)
+            if replace {
+                if !fs::symlink_metadata(&target)?.is_file() {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
+                fs::rename(&stage, target)
+            } else {
+                fs::hard_link(&stage, target)
+            }
         })();
         drop(file);
-        if let Err(error) = fs::remove_file(stage) {
+        if let Err(error) = fs::remove_file(stage)
+            && error.kind() != io::ErrorKind::NotFound
+        {
             tracing::warn!(kind = ?error.kind(), "Palette staging cleanup failed");
         }
         result?;

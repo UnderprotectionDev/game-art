@@ -77,13 +77,70 @@ pub struct CreateProjectInput {
     pub name: String,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderInspection {
+    pub folder: PathBuf,
+    pub existing_entries: u64,
+    pub project_name: Option<String>,
+}
+
+/// Read-only metadata for the native-selected folder. Opening/creation still
+/// validates the manifest and acquires the OS lock in the existing owner.
+pub fn inspect_folder(path: &Path) -> Result<FolderInspection, ProjectError> {
+    let folder = path
+        .canonicalize()
+        .map_err(|_| ProjectError::InvalidFolder)?;
+    let existing_entries = fs::read_dir(&folder)
+        .map_err(|_| ProjectError::InvalidFolder)?
+        .try_fold(0_u64, |count, entry| entry.map(|_| count + 1))
+        .map_err(|_| ProjectError::InvalidFolder)?;
+    let project_name = project_files::read_manifest(&folder)
+        .ok()
+        .map(|manifest| manifest.name);
+    Ok(FolderInspection {
+        folder,
+        existing_entries,
+        project_name,
+    })
+}
+
 pub(crate) struct OwnedProject {
     pub(crate) project: Project,
     _ownership: ProjectOwnership,
     pub(crate) cancellation: CancellationToken,
+    // A token check alone cannot order cancellation against the publishing rename.
+    publication: std::sync::Mutex<()>,
     pub(crate) approval: std::sync::Mutex<()>,
+    pub(crate) export_receipts: std::sync::Mutex<()>,
     pub(crate) known_approvals: crate::assets::KnownApprovals,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
+}
+
+impl OwnedProject {
+    /// Order closing the session against the visibility point of a local
+    /// result. No image calculation, staging IO or fsync runs under this gate.
+    pub(crate) fn commit_publication<T>(
+        &self,
+        commit: impl FnOnce() -> Result<T, ProjectError>,
+    ) -> Result<T, ProjectError> {
+        let _gate = self
+            .publication
+            .lock()
+            .map_err(|_| ProjectError::WriteFailed)?;
+        if self.cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        commit()
+    }
+
+    pub(crate) fn cancel(&self) {
+        let _gate = self
+            .publication
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.cancellation.cancel();
+    }
 }
 
 /// The execution owner's active project. Keep this owner alive for the
@@ -136,7 +193,20 @@ pub struct ReferencePreviewOperation {
 
 impl ReferencePreviewOperation {
     pub fn run(self) -> Result<Vec<u8>, ProjectError> {
-        let preview = project_files::reference_preview(&self.project.project, self.revision_id);
+        self.read(project_files::reference_preview)
+    }
+
+    pub fn run_at_actual_size(self) -> Result<Vec<u8>, ProjectError> {
+        self.read(|project, revision_id| {
+            project_files::resolve_reference(project, revision_id).map(|reference| reference.bytes)
+        })
+    }
+
+    fn read(
+        self,
+        preview: impl FnOnce(&Project, Uuid) -> Result<Vec<u8>, ProjectError>,
+    ) -> Result<Vec<u8>, ProjectError> {
+        let preview = preview(&self.project.project, self.revision_id);
         // The Project may have been closed while the PNG was read.
         if self.project.cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
@@ -154,7 +224,9 @@ impl ProjectSnapshot {
         let Some(owned) = self.0 else {
             return Ok(None);
         };
-        let entries = owned.known_approvals.read(&owned.project.folder);
+        let entries = owned
+            .known_approvals
+            .read(&owned.project.folder, &owned.cancellation);
         // The Project may have been closed while its records were read.
         if owned.cancellation.is_cancelled() {
             return Ok(None);
@@ -215,7 +287,7 @@ impl Projects {
 
     pub fn close(&mut self) {
         if let Some(owned) = self.active.take() {
-            owned.cancellation.cancel();
+            owned.cancel();
             tracing::info!(project_id = %owned.project.id, "Project closed");
         }
     }
@@ -247,7 +319,9 @@ impl Projects {
             project: project.clone(),
             _ownership: ownership,
             cancellation: CancellationToken::new(),
+            publication: std::sync::Mutex::new(()),
             approval: std::sync::Mutex::new(()),
+            export_receipts: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
         }));
@@ -279,7 +353,9 @@ impl Projects {
             project: project.clone(),
             _ownership: ownership,
             cancellation: CancellationToken::new(),
+            publication: std::sync::Mutex::new(()),
             approval: std::sync::Mutex::new(()),
+            export_receipts: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
         }));

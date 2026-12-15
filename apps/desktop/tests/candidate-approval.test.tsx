@@ -2,6 +2,7 @@
 import {
   approvalInputSchema,
   approvalResultSchema,
+  libraryRecordResultSchema,
 } from "@gameartcraft/contracts";
 import type { contract } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
@@ -18,7 +19,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import fixture from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
 import correctionFixture from "../../../packages/contracts/tests/fixtures/correction-approval.json";
-import { CandidateApproval } from "../src/renderer/features/candidates/ui/candidate-approval";
+import recordFixture from "../../../packages/contracts/tests/fixtures/library-record.json";
+import {
+  CandidateApproval,
+  RecordedCandidateApproval,
+} from "../src/renderer/features/candidates/ui/candidate-approval";
 
 type Client = ContractRouterClient<typeof contract>;
 
@@ -49,7 +54,7 @@ function setup(
           request: input.prepared.request,
           preview: {
             ...input.prepared.metadata,
-            sourcePng: "data:image/png;base64,source",
+            inputPng: "data:image/png;base64,source",
             targetPng: "data:image/png;base64,target",
           },
         }}
@@ -196,5 +201,66 @@ describe("New Asset approval", () => {
     );
     expect(approve).toHaveBeenCalledTimes(2);
     expect(approve).toHaveBeenLastCalledWith(separate, expect.anything());
+  });
+
+  it("explains a superseded AI Edit source instead of offering approval", async () => {
+    const approval = approvalResultSchema.parse({ Ok: fixture.approval });
+    if (!("Ok" in approval)) {
+      throw new Error("Invalid approval fixture");
+    }
+    const parent = correctionFixture.input.correctionParent;
+    const { prepared } = approvalInputSchema.parse(fixture.input);
+    const record = libraryRecordResultSchema.parse({
+      Ok: { ...recordFixture.detail, editSource: parent },
+    });
+    if (prepared === null || !("Ok" in record)) {
+      throw new Error("Invalid record fixture");
+    }
+    const client = createTanstackQueryUtils({
+      assets: { approve: vi.fn<Client["assets"]["approve"]>() },
+      projects: {
+        current: vi.fn<Client["projects"]["current"]>().mockResolvedValue({
+          id: fixture.input.projectId,
+          name: "Knight",
+          folder: "/knight",
+          generationRecords: [
+            {
+              ...approval.Ok.revision,
+              approvedRevision: parent,
+              revisionResult: approval.Ok.revision,
+              activeRevision: false,
+            },
+          ],
+        }),
+      },
+      jobs: {
+        referencePreview: vi
+          .fn<Client["jobs"]["referencePreview"]>()
+          .mockResolvedValue("data:image/png;base64,previous"),
+      },
+      library: {
+        record: vi
+          .fn<Client["library"]["record"]>()
+          .mockResolvedValue(record.Ok),
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RecordedCandidateApproval
+          assets={client.assets}
+          projects={client.projects}
+          jobs={client.jobs}
+          records={client.library}
+          projectId={fixture.input.projectId}
+          candidate={prepared.metadata.inputCandidate}
+          png="data:image/png;base64,candidate"
+        />
+      </QueryClientProvider>
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/superseded/u);
+    expect(
+      screen.queryByRole("button", { name: "Review approval" })
+    ).toBeNull();
   });
 });

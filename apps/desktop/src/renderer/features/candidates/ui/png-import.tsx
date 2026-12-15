@@ -1,224 +1,214 @@
-import { importErrors, importErrorSchema } from "@gameartcraft/contracts";
-import type { Candidate } from "@gameartcraft/contracts";
-import { Badge } from "@gameartcraft/ui/components/badge";
-import { Button } from "@gameartcraft/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@gameartcraft/ui/components/card";
-import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
-import { ORPCError } from "@orpc/client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useCallback } from "react";
 
-import type { CoreQueryUtils } from "../../../ipc/client";
-
-type AssetsQueryUtils = Pick<
-  CoreQueryUtils["assets"],
-  "importPng" | "listImports" | "importedSourcePreview"
->;
-
-function errorMessage(error: unknown, fallback: string) {
-  const code = importErrorSchema.safeParse(
-    error instanceof ORPCError ? error.code : undefined
-  );
-  return code.success ? importErrors[code.data].message : fallback;
-}
-
-function ImportedCandidate({
-  assets,
-  projectId,
-  candidate,
-  tools,
-  renderApproval,
-  approved,
-}: {
-  assets: AssetsQueryUtils;
-  projectId: string;
-  candidate: Candidate;
-  tools?: ReactNode;
-  approved: boolean;
-  renderApproval?: (png: string) => ReactNode;
-}) {
-  // Reopening the same Project must not show cached results before a new core
-  // read, so every read below renders only once fetched after mount.
-  const preview = useQuery(
-    assets.importedSourcePreview.queryOptions({
-      input: { projectId, resultId: candidate.resultId },
-      retry: false,
-      networkMode: "always",
-    })
-  );
-  return (
-    <figure className="border-workbench-divider rounded-card min-w-0 space-y-2 border p-3">
-      <Badge variant={approved ? "success" : "working-draft"}>
-        {approved ? "Approved as Revision" : "Pending approval"}
-      </Badge>
-      {!preview.isFetchedAfterMount && <output>Loading source preview…</output>}
-      {preview.isFetchedAfterMount && preview.isError && (
-        <p role="alert">
-          Imported source preview unavailable. Check the saved project files.
-        </p>
-      )}
-      {preview.isFetchedAfterMount && preview.isSuccess && (
-        <PreviewWell src={preview.data} alt="Imported source preview" />
-      )}
-      <figcaption className="flex flex-col gap-2">
-        <p className="text-caption text-workbench-muted-text">
-          {candidate.width} × {candidate.height} px
-        </p>
-        <dl className="text-caption grid min-w-0 gap-1">
-          <dt>Candidate ID</dt>
-          <dd className="font-mono break-all">{candidate.resultId}</dd>
-          <dt>Source ID</dt>
-          <dd className="font-mono break-all">{candidate.sourceId}</dd>
-          <dt>Saved immutable Source</dt>
-          <dd className="font-mono break-all">{candidate.imagePath}</dd>
-        </dl>
-      </figcaption>
-      {preview.isFetchedAfterMount &&
-        preview.isSuccess &&
-        renderApproval?.(preview.data)}
-      {tools}
-    </figure>
-  );
-}
+import { CandidateEditor, RevisionEditor } from "../../editor/ui/import-editor";
+import { LibraryBrowser } from "../../library/ui/library-browser";
+import type { LibraryStore } from "../../library/ui/library-state";
+import { fileName, ImportConfirmation } from "./import-confirmation";
+import type { ImportDraft, ImportEditorSettings } from "./import-confirmation";
+import type {
+  EditorSelection,
+  PngImportProps,
+  SessionImport,
+} from "./import-session";
 
 export function PngImport({
   assets,
   projectId,
   choosePng,
+  onImported,
   renderCandidateTools,
   renderCandidateApproval,
   approvedCandidateIds,
-}: {
-  assets: AssetsQueryUtils;
-  projectId: string;
-  choosePng: () => Promise<string | null>;
-  renderCandidateTools?: (candidate: Candidate) => ReactNode;
-  renderCandidateApproval?: (candidate: Candidate, png: string) => ReactNode;
-  approvedCandidateIds?: ReadonlySet<string>;
-}) {
+  project,
+  catalog,
+  active = true,
+  renderRevision,
+  renderRevisionEditor,
+  showFolder,
+  exportInspection,
+  library,
+}: PngImportProps & { library: LibraryStore }) {
   const queries = useQueryClient();
-  const input = { projectId };
-  const list = assets.listImports.queryOptions({
-    input,
-    retry: false,
+  const reveal = useMutation({
     networkMode: "always",
+    mutationFn: async () => {
+      if ((await showFolder?.()) !== true) {
+        throw new Error("Folder unavailable");
+      }
+    },
   });
-  const imports = useQuery(list);
+  const input = { projectId };
+  // View-local selections cannot be inferred from records: the user can choose
+  // a different result or filter without changing any saved project data.
+  const view = useCreateStore<{
+    draft?: ImportDraft;
+    editor?: EditorSelection;
+    editorOpenedAt?: number;
+    settings?: ImportEditorSettings;
+    sessionImports: ReadonlyMap<string, SessionImport>;
+  }>({ sessionImports: new Map() });
+  const draft = useSelector(view, (state) => state.draft);
+  // A search submitted after the editor opened shows the results instead.
+  const searches = useSelector(library, (state) => state.searchSubmissions);
+  const editor = useSelector(view, (state) =>
+    state.editorOpenedAt === searches ? state.editor : undefined
+  );
+  const settings = useSelector(view, (state) => state.settings);
+  const sessionImports = useSelector(view, (state) => state.sessionImports);
+  const setEditor = (next?: EditorSelection) => {
+    view.setState((state) => ({
+      ...state,
+      editor: next,
+      editorOpenedAt: library.state.searchSubmissions,
+    }));
+  };
   const importPng = useMutation(
     assets.importPng.mutationOptions({
       networkMode: "always",
       onSuccess: async () => {
-        await queries.invalidateQueries({ queryKey: list.queryKey });
+        await queries.invalidateQueries({
+          queryKey: catalog.list.queryKey({ input }),
+        });
+        await onImported?.();
       },
     })
   );
   const chooser = useMutation({
     networkMode: "always",
-    mutationFn: choosePng,
-    onSuccess: (file) => {
-      if (file !== null) {
-        importPng.mutate(input);
+    mutationFn: async (): Promise<ImportDraft | undefined> => {
+      const file = await choosePng();
+      if (file === null) {
+        return undefined;
+      }
+      try {
+        const inspection = await assets.inspectImport.call(input);
+        if (inspection.file !== file) {
+          return { file, error: new Error("Selection changed") };
+        }
+        return { file, inspection };
+      } catch (error) {
+        return { file, error };
+      }
+    },
+    onSuccess: (next) => {
+      if (next) {
+        view.setState((state) => ({
+          ...state,
+          draft: next,
+          editor: undefined,
+        }));
+        importPng.reset();
       }
     },
   });
-  const pending = chooser.isPending || importPng.isPending;
+  const discard = useMutation({
+    networkMode: "always",
+    mutationFn: async () => await assets.discardImport.call(input),
+    onSettled: () => {
+      view.setState((state) => ({
+        ...state,
+        draft: undefined,
+        settings: undefined,
+      }));
+      importPng.reset();
+    },
+  });
+  const { data: savedCandidate, reset: resetImport } = importPng;
+  const complete = useCallback(() => {
+    if (savedCandidate && draft && settings) {
+      const name = fileName(draft.file);
+      const candidate = savedCandidate;
+      library.setState((state) => ({
+        ...state,
+        selectedId: candidate.resultId,
+        filter: "candidates",
+        search: "",
+      }));
+      view.setState((state) => ({
+        draft: undefined,
+        settings: undefined,
+        editor: { candidate, settings, name },
+        editorOpenedAt: library.state.searchSubmissions,
+        sessionImports: new Map(state.sessionImports).set(candidate.resultId, {
+          name,
+          file: draft.file,
+          settings,
+        }),
+      }));
+      resetImport();
+    }
+  }, [draft, savedCandidate, resetImport, settings, library, view]);
+  const pending = chooser.isPending || importPng.isPending || discard.isPending;
+  if (draft) {
+    return (
+      <ImportConfirmation
+        draft={draft}
+        pending={pending}
+        error={importPng.error ?? undefined}
+        saved={importPng.data}
+        settings={settings}
+        onChange={() => {
+          chooser.mutate();
+        }}
+        onCancel={() => {
+          discard.mutate();
+        }}
+        onConfirm={(next) => {
+          if (draft.inspection) {
+            view.setState((state) => ({ ...state, settings: next }));
+            importPng.mutate({
+              projectId,
+              selectionId: draft.inspection.selectionId,
+              ...(next.artType === "hd" && { artType: next.artType }),
+            });
+          }
+        }}
+        onContinue={complete}
+      />
+    );
+  }
+  if (editor?.revisionId !== undefined) {
+    return (
+      <RevisionEditor
+        editor={editor}
+        project={project}
+        renderRevisionEditor={renderRevisionEditor}
+        onBack={() => {
+          setEditor(undefined);
+        }}
+      />
+    );
+  }
+  if (editor) {
+    return (
+      <CandidateEditor
+        editor={editor}
+        renderCandidateTools={renderCandidateTools}
+        onBack={() => {
+          setEditor(undefined);
+        }}
+      />
+    );
+  }
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Imported candidates</h2>
-        </CardTitle>
-        <CardDescription>
-          Import a single PNG for local editing. The original file is not
-          changed and no AI connection is required.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <div>
-          <Button
-            disabled={pending}
-            onClick={() => {
-              importPng.reset();
-              chooser.mutate();
-            }}
-          >
-            Import PNG
-          </Button>
-        </div>
-        {importPng.isSuccess && typeof chooser.data === "string" && (
-          <div className="text-caption min-w-0">
-            <p>External file</p>
-            <p className="font-mono break-all">{chooser.data}</p>
-          </div>
-        )}
-        {pending && <output>Importing PNG…</output>}
-        {chooser.isError && (
-          <p role="alert">Could not select a PNG. Try again.</p>
-        )}
-        {importPng.isError && (
-          <p role="alert">
-            {errorMessage(
-              importPng.error,
-              "Could not import the PNG. Try again."
-            )}
-          </p>
-        )}
-        {!imports.isFetchedAfterMount && (
-          <output>Reading saved imports…</output>
-        )}
-        {imports.isFetchedAfterMount && imports.isError && (
-          <div className="flex flex-wrap items-center gap-2">
-            <p role="alert">
-              {errorMessage(
-                imports.error,
-                "Could not read saved imported candidates."
-              )}
-            </p>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                void imports.refetch();
-              }}
-            >
-              Retry saved imports
-            </Button>
-          </div>
-        )}
-        {imports.isFetchedAfterMount &&
-          imports.isSuccess &&
-          imports.data.length === 0 && (
-            <p className="text-caption text-workbench-muted-text">
-              No imported candidates yet.
-            </p>
-          )}
-        {imports.isFetchedAfterMount &&
-          imports.isSuccess &&
-          imports.data.length > 0 && (
-            <div className="grid gap-3 xl:grid-cols-2">
-              {imports.data.map((candidate) => (
-                <ImportedCandidate
-                  key={candidate.resultId}
-                  assets={assets}
-                  projectId={projectId}
-                  candidate={candidate}
-                  tools={renderCandidateTools?.(candidate)}
-                  approved={
-                    approvedCandidateIds?.has(candidate.resultId) ?? false
-                  }
-                  renderApproval={(png): ReactNode =>
-                    renderCandidateApproval?.(candidate, png)
-                  }
-                />
-              ))}
-            </div>
-          )}
-      </CardContent>
-    </Card>
+    <LibraryBrowser
+      assets={assets}
+      catalog={catalog}
+      active={active}
+      projectId={projectId}
+      approvedCandidateIds={approvedCandidateIds}
+      renderRevision={renderRevision}
+      renderCandidateApproval={renderCandidateApproval}
+      exportInspection={exportInspection}
+      showFolder={showFolder}
+      library={library}
+      sessionImports={sessionImports}
+      pending={pending}
+      chooser={chooser}
+      reveal={reveal}
+      onEdit={setEditor}
+    />
   );
 }

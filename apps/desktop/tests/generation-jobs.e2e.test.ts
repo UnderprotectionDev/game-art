@@ -12,8 +12,24 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { test, expect, _electron as electron } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
+
+import {
+  createPalette,
+  onlyPaletteId,
+  createProfile,
+  selectProfilePalette,
+} from "./art-direction-helpers";
+import {
+  approveButton,
+  jobStatus,
+  openJob,
+  reviewSelected,
+  reviewedResultId,
+  slotCard,
+  slotFacts,
+} from "./jobs-ui-helpers";
 
 function providerFixture(
   home: string,
@@ -117,6 +133,34 @@ lines.on("line", line => {
 `;
 }
 
+/** Decoded RGBA pixels of a displayed PNG at its natural size. */
+async function decodeImage(image: Locator) {
+  return await image.evaluate(async (element) => {
+    if (element instanceof HTMLCanvasElement) {
+      const context = element.getContext("2d");
+      if (!context) {
+        throw new Error("Canvas unavailable");
+      }
+      return [
+        ...context.getImageData(0, 0, element.width, element.height).data,
+      ];
+    }
+    if (!(element instanceof HTMLImageElement)) {
+      throw new TypeError("Missing prepared image");
+    }
+    await element.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = element.naturalWidth;
+    canvas.height = element.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("Canvas unavailable");
+    }
+    context.drawImage(element, 0, 0);
+    return [...context.getImageData(0, 0, canvas.width, canvas.height).data];
+  });
+}
+
 const revisionIdentity = z.object({
   assetId: z.uuid(),
   revisionId: z.uuid(),
@@ -144,24 +188,11 @@ async function approveReferencedPose({
   const revision = knight.revisionId;
   // Reference generation never approves automatically. Review and explicitly
   // approve the new pose as a separate Asset, not a correction Revision.
-  const poseJob = page.locator("article").filter({
-    has: page.getByRole("heading", {
-      name: "Raise the knight's sword overhead",
-    }),
-  });
-  await poseJob
-    .getByRole("button", { name: "Compare at target size" })
-    .press("Enter");
-  const poseCandidate = poseJob.getByRole("region", {
-    name: /Candidate review —/u,
-  });
-  const select = poseCandidate.getByRole("button", {
-    name: "Select Candidate",
-  });
-  await expect(select).toBeEnabled();
-  await select.press("Enter");
-  const poseLabel = await poseCandidate.getAttribute("aria-label");
-  const poseResultId = poseLabel?.replace("Candidate review — ", "");
+  await openJob(page, "Raise the knight's sword overhead");
+  await reviewSelected(page);
+  const select = approveButton(page);
+  await expect(select).toBeEnabled({ timeout: 20_000 });
+  const poseResultId = await reviewedResultId(page);
   const poseDirs = readdirSync(resolve(folder, "assets"));
   const poseSourceRecord = poseDirs
     .flatMap((dir) => {
@@ -179,9 +210,7 @@ async function approveReferencedPose({
   if (!poseSourceRecord) {
     throw new Error("Pose Candidate was not persisted");
   }
-  await poseCandidate
-    .getByRole("button", { name: "Review approval" })
-    .press("Enter");
+  await select.press("Enter");
   const variant = page.getByRole("dialog", {
     name: "Approve separate Asset",
   });
@@ -237,12 +266,12 @@ async function approveReferencedPose({
     .getByRole("button", { name: "Close", exact: true })
     .last()
     .press("Enter");
-  await poseJob
-    .getByRole("button", { name: "Close target comparison" })
-    .press("Enter");
 }
 
 test("tracks real fake-provider PNG events separately from terminal outcomes and first-turn availability", async () => {
+  // The full workflow spans 11 provider turns, offline review, and a reload.
+  test.setTimeout(60_000);
+
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
@@ -309,102 +338,160 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
   );
   try {
     const page = await desktopApp.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await desktopApp.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [selected] });
     }, folder);
-    await page.getByLabel("Project name").fill("Queue fixture");
-    await page.getByRole("button", { name: "Choose folder" }).click();
-    await page.getByRole("button", { name: "Create Project" }).click();
-    await expect(page.getByText("Project open")).toBeVisible();
     await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
+      .getByRole("button", { name: "Create project", exact: true })
       .click();
+    await page.getByLabel("Project name").fill("Ormancı Platformer");
+    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    expect(
+      JSON.parse(readFileSync(resolve(folder, "gameartcraft.json"), "utf-8"))
+    ).toMatchObject({
+      name: "Ormancı Platformer",
+    });
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     const composerHeading = page.getByRole("heading", {
       name: "Generate",
       exact: true,
     });
-    const jobsHeading = page.getByRole("heading", {
-      name: "Generation Jobs",
-    });
+    const stage = page.getByRole("heading", { name: "Stage", exact: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     const wideComposer = await composerHeading.boundingBox();
-    const wideJobs = await jobsHeading.boundingBox();
-    if (!wideComposer || !wideJobs) {
+    const wideStage = await stage.boundingBox();
+    if (!wideComposer || !wideStage) {
       throw new Error("Desktop workspace headings are not visible");
     }
-    expect(wideJobs.x).toBeGreaterThan(wideComposer.x);
+    expect(wideStage.x).toBeGreaterThan(wideComposer.x);
     await page.setViewportSize({ width: 700, height: 660 });
     const narrowComposer = await composerHeading.boundingBox();
-    const narrowJobs = await jobsHeading.boundingBox();
-    if (!narrowComposer || !narrowJobs) {
+    const narrowStage = await stage.boundingBox();
+    if (!narrowComposer || !narrowStage) {
       throw new Error("Narrow workspace headings are not visible");
     }
-    expect(narrowJobs.y).toBeGreaterThan(narrowComposer.y);
+    expect(narrowStage.y).toBeGreaterThan(narrowComposer.y);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth
       )
     ).toBe(true);
-    const controls = page.getByRole("region", { name: "Generation controls" });
     await expect(
-      controls.getByText("First generation will verify the image tool.")
+      page.getByText("First generation will verify the image tool.")
     ).toBeVisible();
-    const capabilityDetails = controls.getByRole("button", {
-      name: "Capability details",
-    });
-    await expect(capabilityDetails).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("button", { name: "Capability details" }).click();
+    const controls = page.getByRole("dialog", { name: "Before you spend" });
     await expect(
       controls.getByText("Native controls unavailable")
     ).toBeVisible();
-    await expect(controls.getByText(/Target Size:.*32 × 32/u)).toBeVisible();
-    await expect(controls.getByRole("combobox")).toHaveCount(0);
-    await capabilityDetails.click();
+    await expect(controls.getByText(/Target Size · 32 × 32/u)).toBeVisible();
+    await expect(
+      controls.getByRole("combobox", { name: "Pixel grid" })
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.getByLabel("Prompt", { exact: true }).fill("Tiny knight");
-    const generate = page.getByRole("button", { name: "Generate candidates" });
+    const generate = page.getByRole("button", {
+      name: /^Generate [1-4] candidates?$/u,
+    });
     await generate.focus();
     await generate.press("Enter");
     await expect(
-      page.getByText("Verified candidate / waiting for turn", { exact: true })
+      page.getByRole("button", { name: /^Candidate 01 · turn pending/u })
     ).toBeVisible();
+    const toolbar = page.getByRole("toolbar", {
+      name: "Candidate preview tools",
+    });
+    const original = toolbar.getByRole("button", {
+      name: "Original",
+      exact: true,
+    });
+    await original.focus();
+    await page.keyboard.press("ArrowRight");
     await expect(
-      page.getByText("1/4 candidates ready · 0/4 successful")
-    ).toBeVisible();
+      toolbar.getByRole("button", { name: "Prepared 32 × 32", exact: true })
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(
-      page.getByRole("img", { name: "Verified candidate" })
+      page.getByRole("img", { name: "Prepared candidate", exact: true })
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "Compare at target size" })
+      .getByRole("button", { name: "Review candidates", exact: true })
+      .click();
+    // A checked PNG is reported apart from its still-open turn.
+    await expect(slotFacts(page)).toContainText("Checked · 128 × 128");
+    await expect(slotFacts(page)).toContainText("Still open");
+    await expect(
+      page
+        .getByRole("region", { name: "Job detail" })
+        .getByRole("img", { name: "Prepared candidate" })
+    ).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(jobStatus(page, "Tiny knight")).toHaveText("3 queued");
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    const activity = page.getByRole("button", {
+      name: /Tiny knight 1\/4 ready · Open Jobs/u,
+    });
+    await expect(activity).toBeVisible();
+    await expect(activity.locator("img")).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("03-active-job.png"),
+      scale: "css",
+    });
+    await activity.click();
+    await expect(
+      page.getByRole("tab", { name: "Jobs", exact: true })
+    ).toHaveAttribute("aria-selected", "true");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openJob(page, "Tiny knight");
+    await page.setViewportSize({ width: 700, height: 660 });
+    await reviewSelected(page);
+    await page
+      .getByRole("button", { name: "Compare", exact: true })
       .press("Enter");
     await expect(
-      page.getByRole("img", { name: "Prepared preview at 1:1" })
+      page
+        .getByRole("region", { name: "Source / Prepared" })
+        .getByRole("img", { name: "Prepared preview at 1:1" })
     ).toHaveCount(1);
-    await expect(
-      page.getByText("1/4 candidates ready · 0/4 successful")
-    ).toBeVisible();
     await page
-      .getByRole("button", { name: "Close target comparison" })
-      .press("Enter");
-    await page.getByRole("tab", { name: "AI Connection", exact: true }).click();
+      .getByRole("button", { name: "AI Connection →", exact: true })
+      .click();
     await expect(
       page.getByText(/Image tool verified in a turn/u)
     ).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.screenshot({
+      path: test.info().outputPath("02.1-connected-narrow.png"),
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({
+      path: test.info().outputPath("02.1-connected.png"),
+    });
+    await page.setViewportSize({ width: 700, height: 660 });
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Capability details" }).click();
     await expect(
       controls.getByText(
         "Image tool verified in this session. Individual turns may still fail."
       )
     ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1440, height: 900 });
     writeFileSync(resolve(home, "release"), "yes");
-    await expect(
-      page.getByText("3/4 candidates ready · 3/4 successful")
-    ).toBeVisible();
-    await expect(page.getByText("Failed", { exact: true })).toBeVisible();
+    await openJob(page, "Tiny knight");
+    await expect(jobStatus(page, "Tiny knight")).toHaveText("S4 failed");
+    await slotCard(page, 4).click();
+    await expect(slotFacts(page)).toContainText("Failed");
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("4");
     const sentPrompt =
       "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\nCreate pixel art. Request a transparent background.\n\nTiny knight";
@@ -459,21 +546,26 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     }
 
     // Retry is a new attempt of slot 4, not a second Generation Job.
-    const priorAttempts = await page.getByText(/^Attempt /u).allTextContents();
-    const retry = page.getByRole("button", { name: "Retry slot 4" });
-    await expect(page.getByRole("button", { name: /Retry slot/u })).toHaveCount(
+    const retry = page.getByRole("button", {
+      name: "Retry S4 · 1 new AI request",
+    });
+    await expect(page.getByRole("button", { name: /^Retry S/u })).toHaveCount(
       1
     );
     await retry.focus();
     await retry.press("Enter");
-    await expect(
-      page.getByText("4/4 candidates ready · 4/4 successful")
-    ).toBeVisible();
-    await expect(page.getByText(/^Attempt /u)).toHaveCount(5);
-    const after = await page.getByText(/^Attempt /u).allTextContents();
-    expect(after.slice(0, 4)).toEqual(priorAttempts);
+    await expect(jobStatus(page, "Tiny knight")).toHaveText("4/4 done");
+    const inspector = page.getByRole("complementary", {
+      name: "Slot inspector",
+    });
+    await expect(inspector).toContainText("Attempt 2");
+    // Earlier slots keep their single recorded Attempt.
+    await slotCard(page, 1).click();
+    await expect(inspector).toContainText("Attempt 1");
+    await slotCard(page, 3).click();
+    await expect(inspector).toContainText("Attempt 1");
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
-    await expect(page.getByRole("button", { name: /Retry slot/u })).toHaveCount(
+    await expect(page.getByRole("button", { name: /^Retry S/u })).toHaveCount(
       0
     );
 
@@ -481,177 +573,179 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     const assetsBeforeReview = readdirSync(resolve(folder, "assets"), {
       recursive: true,
     });
-    await page.setViewportSize({ width: 1440, height: 900 });
     await page.context().setOffline(true);
-    await page
-      .getByRole("button", { name: "Compare at target size" })
-      .press("Enter");
-    const candidates = page.getByRole("region", {
-      name: /Candidate review —/u,
+    await slotCard(page, 1).click();
+    const stageZoom = page.getByRole("toolbar", { name: "Stage zoom" });
+    await stageZoom
+      .getByRole("button", { name: "1×", exact: true })
+      .press("ArrowRight");
+    await expect(
+      stageZoom.getByRole("button", { name: "4×", exact: true })
+    ).toBeFocused();
+    const stageImage = page.getByRole("toolbar", { name: "Stage image" });
+    const preparedButton = stageImage.getByRole("button", {
+      name: /^Prepared/u,
     });
+    await preparedButton.press("ArrowRight");
+    const sourceButton = stageImage.getByRole("button", { name: /^Source/u });
+    await expect(sourceButton).toBeFocused();
+    await sourceButton.press("Enter");
+    await expect(sourceButton).toHaveAttribute("aria-pressed", "true");
+    await preparedButton.click();
+    await reviewSelected(page);
+    await page
+      .getByRole("button", { name: "Compare", exact: true })
+      .press("Enter");
+    const compare = page.getByRole("region", { name: "Source / Prepared" });
+    const candidates = compare.locator(".jobs-compare-card");
     await expect(candidates).toHaveCount(4);
     await expect(
-      page.getByRole("img", { name: "Original Source" })
+      compare.getByRole("img", { name: "Source", exact: true })
     ).toHaveCount(4);
     await expect(
-      page.getByRole("img", { name: "Prepared preview at 1:1" })
+      compare.getByRole("img", { name: "Prepared preview at 1:1" })
     ).toHaveCount(4);
     await expect(
-      page.getByRole("img", { name: "Enlarged prepared preview" })
+      compare.getByRole("img", { name: "Prepared preview", exact: true })
     ).toHaveCount(4);
     const first = candidates.first();
     const actual = first.getByRole("img", { name: "Prepared preview at 1:1" });
     const enlarged = first.getByRole("img", {
-      name: "Enlarged prepared preview",
+      name: "Prepared preview",
+      exact: true,
     });
     await expect(actual).toHaveAttribute("width", "32");
     await expect(actual).toHaveAttribute("height", "32");
     await expect(enlarged).toHaveAttribute("width", "128");
     await expect(enlarged).toHaveAttribute("height", "128");
-    await expect
-      .poll(
-        async () =>
-          await actual.evaluate(
-            (canvas) => canvas.getBoundingClientRect().width * devicePixelRatio
-          )
+    expect(
+      await actual.evaluate(
+        (image) =>
+          Number(getComputedStyle(image).width.replace("px", "")) *
+          window.devicePixelRatio
       )
-      .toBeCloseTo(32, 0);
-    const nearest = await first.evaluate((element) => {
-      const actualCanvas = element.querySelector(
-        'canvas[aria-label="Prepared preview at 1:1"]'
+    ).toBeCloseTo(32);
+    await expect(enlarged).toHaveCSS("image-rendering", "pixelated");
+    expect(await decodeImage(actual)).toEqual(await decodeImage(enlarged));
+    const cardPixels = async () =>
+      await Promise.all(
+        [0, 1, 2, 3].map(
+          async (index) =>
+            await decodeImage(
+              candidates
+                .nth(index)
+                .getByRole("img", { name: "Prepared preview at 1:1" })
+            )
+        )
       );
-      const enlargedCanvas = element.querySelector(
-        'canvas[aria-label="Enlarged prepared preview"]'
-      );
-      if (
-        !(actualCanvas instanceof HTMLCanvasElement) ||
-        !(enlargedCanvas instanceof HTMLCanvasElement)
-      ) {
-        throw new TypeError("Missing target canvases");
-      }
-      const a = actualCanvas.getContext("2d")?.getImageData(0, 0, 32, 32).data;
-      const b = enlargedCanvas
-        .getContext("2d")
-        ?.getImageData(0, 0, 128, 128).data;
-      if (a === undefined || b === undefined) {
-        throw new Error("Canvas unavailable");
-      }
-      return (
-        a.some((value) => value !== 0) &&
-        b.every((value, i) => {
-          const x = Math.floor(i / 4) % 128;
-          const y = Math.floor(i / (4 * 128));
-          const index =
-            (Math.floor(y / 4) * 32 + Math.floor(x / 4)) * 4 + (i % 4);
-          return value === a[index];
-        })
-      );
-    });
-    expect(nearest).toBe(true);
-    const tip = async (index: number) =>
-      await candidates
-        .nth(index)
-        .getByRole("img", { name: "Prepared preview at 1:1" })
-        .evaluate((canvas) => {
-          if (!(canvas instanceof HTMLCanvasElement)) {
-            throw new TypeError("Missing target canvas");
-          }
-          return [
-            ...(canvas.getContext("2d")?.getImageData(25, 5, 1, 1).data ?? []),
-          ];
-        });
-    expect(await tip(0)).toEqual([255, 240, 0, 255]);
-    expect(await tip(1)).toEqual([0, 0, 0, 0]);
-    await expect(candidates.nth(2).getByText(/Grid uncertain/u)).toBeVisible();
-    await expect(candidates.nth(3).getByText(/Estimated grid/u)).toBeVisible();
+    const beforeAdjustment = await cardPixels();
+    expect(beforeAdjustment.map((pixels) => pixels.length)).toEqual([
+      4096, 4096, 4096, 4096,
+    ]);
+    const tip = (index: number) => {
+      const offset = (5 * 32 + 25) * 4;
+      return beforeAdjustment[index]?.slice(offset, offset + 4);
+    };
+    expect(tip(0)).toEqual([255, 240, 0, 255]);
+    expect(tip(1)).toEqual([0, 0, 0, 0]);
+    await expect(candidates.nth(2)).toContainText("Grid uncertain");
+    await expect(candidates.nth(3)).not.toContainText("Grid uncertain");
 
-    await first
-      .getByRole("button", { name: "Select Candidate" })
+    // Selecting a Candidate moves the single selection.
+    await candidates.nth(0).press("Enter");
+    await expect(candidates.nth(0)).toHaveAttribute("aria-pressed", "true");
+    await candidates.nth(2).press("Enter");
+    await expect(candidates.nth(0)).toHaveAttribute("aria-pressed", "false");
+    await expect(candidates.nth(2)).toHaveAttribute("aria-pressed", "true");
+
+    // The uncertain Candidate alone gets a new local preview.
+    await page
+      .getByRole("button", { name: "Adjust grid", exact: true })
       .press("Enter");
+    const grid = page.getByRole("region", { name: "Pixel grid" });
+    const pitchX = grid.getByLabel("Pitch X", { exact: true });
+    await pitchX.fill("");
     await expect(
-      first.getByRole("button", { name: "Select Candidate" })
-    ).toHaveAttribute("aria-pressed", "true");
-    await candidates
-      .nth(2)
-      .getByRole("button", { name: "Select Candidate" })
-      .press("Enter");
-    await expect(
-      first.getByRole("button", { name: "Select Candidate" })
-    ).toHaveAttribute("aria-pressed", "false");
-    await expect(
-      candidates.nth(2).getByRole("button", { name: "Select Candidate" })
-    ).toHaveAttribute("aria-pressed", "true");
-    // The selected uncertain Candidate alone gets a new local preview.
-    const targetPixels = async () =>
-      await page
-        .getByRole("img", { name: "Prepared preview at 1:1" })
-        .evaluateAll((canvases) =>
-          canvases.map((canvas) => {
-            if (!(canvas instanceof HTMLCanvasElement)) {
-              throw new TypeError("Missing prepared canvas");
-            }
-            return [
-              ...(canvas.getContext("2d")?.getImageData(0, 0, 32, 32).data ??
-                []),
-            ];
-          })
-        );
-    const beforeAdjustment = await targetPixels();
-    const uncertain = candidates.nth(2);
-    await uncertain
-      .getByRole("checkbox", { name: "Manual grid" })
-      .press("Space");
-    await uncertain.getByLabel("Grid pitch X").fill("19");
-    await uncertain.getByLabel("Grid pitch Y").fill("20");
-    await uncertain.getByLabel("Grid phase X").fill("0.5");
-    await uncertain.getByLabel("Grid phase Y").fill("9.5");
-    await expect(
-      uncertain.getByRole("button", { name: "Select Candidate" })
+      page.getByRole("button", { name: "Open in Editor", exact: true })
     ).toBeDisabled();
-    await uncertain
-      .getByRole("button", { name: "Update local preview" })
-      .press("Enter");
-    await expect(
-      uncertain.getByText(/Manual grid: X 19, Y 20 px; phase X 0.5, Y 9.5/u)
-    ).toBeVisible();
-    await expect(
-      uncertain.getByRole("button", { name: "Select Candidate" })
-    ).toHaveAttribute("aria-pressed", "true");
+    await pitchX.fill("19");
+    await grid.getByLabel("Pitch Y", { exact: true }).fill("20");
+    await grid.getByLabel("Phase X", { exact: true }).fill("0.5");
+    await grid.getByLabel("Phase Y", { exact: true }).fill("9.5");
+    await expect(grid.getByText("4 values changed")).toBeVisible();
+    await grid.getByRole("button", { name: "Crop", exact: true }).click();
+    const prepared = page.getByRole("region", { name: "Prepared" });
+    await expect(prepared.locator("output")).toHaveText("up to date");
+    const approveGrid = approveButton(page);
+    await expect(approveGrid).toBeEnabled();
+    const afterAdjustment = await decodeImage(
+      prepared.getByRole("img", { name: "Prepared preview at 1:1" })
+    );
+    expect(
+      afterAdjustment.some(
+        (pixel, index) => pixel !== beforeAdjustment[2]?.[index]
+      )
+    ).toBe(true);
+    await page.getByRole("button", { name: "Compare", exact: true }).click();
     await expect
       .poll(async () => {
-        const afterAdjustment = await targetPixels();
-        return (
-          afterAdjustment.length === 4 &&
-          afterAdjustment[2]?.some(
-            (pixel, index) => pixel !== beforeAdjustment[2]?.[index]
-          )
-        );
+        const pixels = await cardPixels();
+        return pixels[2];
       })
-      .toBe(true);
-    const afterAdjustment = await targetPixels();
-    for (const index of [0, 1, 3]) {
-      expect(afterAdjustment[index]).toEqual(beforeAdjustment[index]);
-    }
-    await uncertain
-      .getByRole("button", { name: "Open in Editor" })
-      .press("Enter");
-    const editor = uncertain.getByRole("region", { name: "Pixel grid" });
-    await expect(editor.getByLabel("Grid pitch X")).toHaveValue("19");
-    await expect(editor.getByLabel("Grid pitch Y")).toHaveValue("20");
-    await expect(editor.getByLabel("Grid phase X")).toHaveValue("0.5");
-    await expect(editor.getByLabel("Grid phase Y")).toHaveValue("9.5");
-    await expect(editor.getByLabel("Target width")).toHaveValue("32");
-    await expect(editor.getByLabel("Target height")).toHaveValue("32");
+      .toEqual(afterAdjustment);
+    await page.getByRole("button", { name: "Single", exact: true }).click();
+    await expect(pitchX).toHaveValue("19");
+    await expect(
+      grid.getByRole("button", { name: "Crop", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    const editorTrigger = page.getByRole("button", {
+      name: "Open in Editor",
+      exact: true,
+    });
+    await expect(editorTrigger).toBeEnabled();
+    await editorTrigger.press("Enter");
+    // The editor opens in place of the review, on the reviewed Candidate,
+    // and starts on Grid with the reviewed settings because the 32 × 32
+    // target is not applied yet.
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await expect(editor).toBeVisible();
+    await expect(
+      editor.getByRole("heading", { name: /^Edit C-/u })
+    ).toBeVisible();
+    await expect(
+      editor
+        .getByRole("toolbar", { name: "Editor tools" })
+        .getByRole("button", { name: "Grid", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    const editorInspector = page.locator(
+      ".editor-tool-mount:not([hidden]) .editor-inspector"
+    );
+    await expect(
+      editorInspector
+        .getByRole("group", { name: "Target size" })
+        .getByRole("button", { name: "32", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    // The Grid tool starts from the reviewed manual grid, not detection.
+    await expect(editorInspector.getByLabel("Grid pitch X")).toHaveValue(
+      "19.0"
+    );
+    await expect(editorInspector.getByLabel("Grid pitch Y")).toHaveValue(
+      "20.0"
+    );
+    await expect(editorInspector.getByLabel("Grid phase X")).toHaveValue("0.5");
+    await expect(editorInspector.getByLabel("Grid phase Y")).toHaveValue("9.5");
     const editorImage = editor.getByRole("img", {
-      name: "Editor starting prepared preview",
+      name: "Grid correction preview",
     });
     await expect(editorImage).toBeVisible();
+    await editor.getByRole("button", { name: "1:1" }).click();
+    await expect(editorImage).toHaveAttribute("width", "32");
     await expect
       .poll(
         async () =>
           await editorImage.evaluate((canvas) => {
             if (!(canvas instanceof HTMLCanvasElement)) {
-              throw new TypeError("Missing editor starting preview");
+              throw new TypeError("Missing editor grid preview");
             }
             return [
               ...(canvas.getContext("2d")?.getImageData(0, 0, 32, 32).data ??
@@ -659,18 +753,20 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
             ];
           })
       )
-      .toEqual(afterAdjustment[2]);
+      .toEqual(afterAdjustment);
+    // Leaving the editor returns to the unchanged manual review.
     await editor
-      .getByRole("button", { name: "Close grid editor" })
-      .press("Enter");
-    await page.setViewportSize({ width: 1440, height: 2200 });
-    await page
-      .locator("article")
-      .filter({ hasText: "Tiny knight" })
-      .screenshot({
-        path: test.info().outputPath("manual-grid-comparison.png"),
-      });
-    await page.setViewportSize({ width: 1440, height: 900 });
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Jobs", exact: true })
+      .click();
+    await expect(editor).toHaveCount(0);
+    await expect(pitchX).toHaveValue("19");
+    await expect(
+      grid.getByRole("button", { name: "Crop", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("region", { name: "Candidate review" }).screenshot({
+      path: test.info().outputPath("manual-grid-comparison.png"),
+    });
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
     expect(readdirSync(resolve(folder, "assets"), { recursive: true })).toEqual(
       assetsBeforeReview
@@ -682,10 +778,8 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       const path = resolve(folder, "assets", dir, "source.generation.json");
       return existsSync(path) ? [{ path, bytes: readFileSync(path) }] : [];
     });
-    const selectedLabel = await uncertain.getAttribute("aria-label");
-    await uncertain
-      .getByRole("button", { name: "Review approval" })
-      .press("Enter");
+    const selectedResultId = await reviewedResultId(page);
+    await approveGrid.press("Enter");
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await expect(approval).toBeVisible();
     const exactPreview = await approval
@@ -717,9 +811,10 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       revisionId: expect.any(String),
       width: 32,
       height: 32,
-      lineage: [selectedLabel?.replace("Candidate review — ", "")],
+      lineage: [selectedResultId],
       local: {
         parameters: {
+          fit: "crop",
           manualGrid: { pitchX: 19, pitchY: 20, phaseX: 0.5, phaseY: 9.5 },
         },
       },
@@ -735,14 +830,12 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
-    await page
-      .getByRole("button", { name: "Close target comparison" })
-      .press("Enter");
     await page.context().setOffline(false);
 
     // Account quota read confirms exhaustion before any turn. Explicit
     // recheck alone does not spend quota or replace the previous job's PNGs.
     writeFileSync(resolve(home, "quota"), "yes");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page.getByLabel("Prompt", { exact: true }).fill("Quota pause test");
     await page.getByLabel("Candidate count (1–4)").fill("2");
     await generate.click();
@@ -751,9 +844,9 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     ).toBeVisible();
     await expect(page.getByText(/Reported reset:/u)).toBeVisible();
     await expect(generate).toBeDisabled();
-    await expect(
-      page.getByText("4/4 candidates ready · 4/4 successful")
-    ).toBeVisible();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await expect(jobStatus(page, "Tiny knight")).toHaveText("4/4 done");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
     rmSync(resolve(home, "quota"));
     await page.getByRole("button", { name: "Recheck usage limit" }).click();
@@ -763,13 +856,14 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
     await resume.focus();
     await resume.press("Enter");
-    await expect(
-      page.getByText("2/2 candidates ready · 2/2 successful")
-    ).toBeVisible();
+    await expect(page.getByText("2 of 2 ready", { exact: true })).toBeVisible();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("7");
 
     // Select the just-approved Revision without closing/reopening the Project.
     const revision = knight.revisionId;
+    await page
+      .getByRole("button", { name: "From reference", exact: true })
+      .click();
     const reference = page.getByLabel("Approved Revision Reference (optional)");
     await reference.selectOption(revision);
     await expect(
@@ -783,9 +877,10 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       .fill("Raise the knight's sword overhead");
     await page.getByLabel("Candidate count (1–4)").fill("1");
     await generate.click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
-      page.getByText("1/1 candidates ready · 1/1 successful")
-    ).toBeVisible();
+      jobStatus(page, "Raise the knight's sword overhead")
+    ).toHaveText("1/1 done");
     const wire: unknown = JSON.parse(
       readFileSync(resolve(home, "request-8.json"), "utf-8")
     );
@@ -867,10 +962,13 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     // Older providers may omit evidence; a conflicting reported hash is
     // retained independently and must not be described as verified use.
     const verifyUnknownReference = async (number: number, prompt: string) => {
+      await page.getByRole("tab", { name: "Generate", exact: true }).click();
       await page.getByLabel("Prompt", { exact: true }).fill(prompt);
       await generate.click();
+      await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+      await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
       await expect(
-        page.getByText("1/1 candidates ready · 1/1 successful")
+        page.locator(".jobs-rail-status", { hasText: /^1\/1 done$/u })
       ).toHaveCount(number - 7);
       expect(allRecords()).toContainEqual(
         expect.objectContaining({
@@ -892,42 +990,66 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     };
     await verifyUnknownReference(9, "Missing reference evidence");
     await verifyUnknownReference(10, "Mismatched reference evidence");
-    await reference.selectOption("");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Text only", exact: true }).click();
     await expect(
       page.getByRole("img", { name: "Selected approved Revision" })
     ).toHaveCount(0);
 
     // Explicit tool error, not a generic missing PNG or an agent message.
-    await page.getByRole("tab", { name: "AI Connection", exact: true }).click();
+    await page
+      .getByRole("button", { name: "AI Connection →", exact: true })
+      .click();
     await page.getByRole("button", { name: "Recheck" }).click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     writeFileSync(resolve(home, "unavailable"), "yes");
     await page.getByLabel("Prompt", { exact: true }).fill("Tool error test");
     await page.getByLabel("Candidate count (1–4)").fill("1");
     await generate.click();
+    await openJob(page, "Tool error test");
+    await expect(jobStatus(page, "Tool error test")).toHaveText("S1 failed");
     await expect(
-      page.getByText("0/1 candidates ready · 0/1 successful")
+      page
+        .getByRole("region", { name: "Job detail" })
+        .getByText("Image tool unavailable", { exact: true })
     ).toBeVisible();
-    await expect(
-      page.getByText("Image tool unavailable", { exact: true })
-    ).toBeVisible();
-    await page.getByRole("tab", { name: "AI Connection", exact: true }).click();
+    await page
+      .getByRole("button", { name: "AI Connection →", exact: true })
+      .click();
     await expect(
       page.getByText(/Generation and AI Edit are unavailable/u)
     ).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.screenshot({
+      path: test.info().outputPath("02.3-observed-unavailable.png"),
+    });
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "Capability details" }).click();
     await expect(
       controls.getByText("Image generation unavailable in this session.")
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(generate).toBeDisabled();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("11");
+    await page.reload();
+    await openJob(page, "Tiny knight");
+    await slotCard(page, 3).click();
+    await reviewSelected(page);
+    await expect(pitchX).toHaveValue("19");
+    await expect(
+      grid.getByRole("button", { name: "Crop", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Compare", exact: true }).click();
+    await expect
+      .poll(async () => {
+        const pixels = await cardPixels();
+        return pixels[2];
+      })
+      .toEqual(afterAdjustment);
   } finally {
     await desktopApp.close();
   }
@@ -989,58 +1111,54 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
   );
   try {
     const page = await app.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     await app.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [selected] });
     }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
     await page.getByLabel("Project name").fill("Style fixture");
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
-    await expect(page.getByText("Project open")).toBeVisible();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     const colors = Array.from(
       { length: 16 },
       (_, n) => `#${n.toString(16).padStart(2, "0")}0000`
     );
-    await page.getByLabel("Palette name").fill("Ember 16");
-    await page.getByLabel("Palette colors").fill(colors.join("\n"));
-    await page.getByRole("button", { name: "Save palette" }).press("Enter");
-    await expect(page.getByText("Palette saved.")).toBeVisible();
-    const paletteId = await page
-      .getByLabel("Saved palette", { exact: true })
-      .inputValue();
-    await page.getByLabel("Style Profile name").fill("Alevli");
+    await createPalette(page, "Ember 16", colors);
+    const paletteId = onlyPaletteId(folder);
+    await createProfile(page);
+    await page.getByRole("textbox", { name: "Profile name" }).fill("Alevli");
     await page
-      .getByLabel("Written rules")
+      .getByRole("textbox", { name: "Style rules" })
       .fill("Warm outlines; strong silhouettes");
+    await selectProfilePalette(page, "Ember 16");
     await page
-      .getByLabel("Profile palette", { exact: true })
-      .selectOption(paletteId);
-    await page
-      .getByRole("checkbox", { name: "Profile Palette Lock" })
+      .getByRole("switch", { name: "Profile Palette Lock" })
       .press("Space");
     const revision = "ad5076db-896d-45ba-aa7d-8cf6c54c1f83";
+    await page.getByRole("button", { name: "Use knight as reference" }).click();
+    await page.getByRole("button", { name: "Rename…" }).click();
     await page
-      .getByLabel("Profile reference", { exact: true })
-      .selectOption(revision);
-    const saveProfile = page.getByRole("button", {
-      name: "Save Style Profile",
-    });
+      .getByRole("textbox", { name: "Reference name" })
+      .fill("Woodland knight reference");
+    await page.getByRole("button", { name: "Done" }).click();
+    const saveProfile = page.getByRole("button", { name: "Save profile" });
     // Selecting a Revision starts an asynchronous verification. Keyboard
     // presses do not auto-wait for an enabled button as clicks do.
     await expect(saveProfile).toBeEnabled();
     await saveProfile.press("Enter");
     await expect(
-      page
-        .getByRole("region", { name: "Style Profile" })
-        .getByText("Alevli", { exact: true })
+      page.getByRole("textbox", { name: "Profile name" })
     ).toBeVisible();
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     const choice = page.getByLabel("Style Profile for this job");
     await expect(choice.getByRole("option", { name: "Alevli" })).toHaveCount(1);
     await expect(choice).toHaveValue("");
@@ -1048,32 +1166,52 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     const paletteBytes = readFileSync(
       resolve(folder, "palettes", `${paletteId}.json`)
     );
-    await page.getByLabel("Art type", { exact: true }).selectOption("hd");
-    await choice.selectOption({ label: "Alevli" });
+    await page.getByRole("button", { name: "HD", exact: true }).click();
+    await page
+      .getByRole("button", { name: "From reference", exact: true })
+      .click();
     const reference = page.getByLabel("Approved Revision Reference (optional)");
     await reference.selectOption(revision);
+    await choice.selectOption({ label: "Alevli" });
     await page.getByLabel("Prompt", { exact: true }).fill("Styled knight");
     await page.getByLabel("Candidate count (1–4)").fill("1");
-    const generate = page.getByRole("button", { name: "Generate candidates" });
-    await expect(page.getByText(/Choose one Reference:/u)).toBeVisible();
+    const generate = page.getByRole("button", {
+      name: /^Generate [1-4] candidates?$/u,
+    });
+    await expect(page.getByText(/Choose one Reference/u)).toBeVisible();
     await expect(generate).toBeDisabled();
-    await reference.selectOption("");
+    await reference.selectOption({ label: "Use profile reference" });
+    await expect(reference).toHaveValue("");
+    await expect(
+      page
+        .getByRole("region", { name: "Reference for this job" })
+        .getByText(/From the Style Profile/u)
+    ).toBeVisible();
     await expect(
       page.getByRole("img", { name: "Selected approved Revision" })
     ).toBeVisible();
-    await expect(page.getByLabel("Art type", { exact: true })).toHaveValue(
-      "pixelArt"
-    );
     await expect(
-      page.getByText("Profile Palette: Ember 16 · Locked locally")
+      page
+        .getByRole("region", { name: "Reference for this job" })
+        .getByRole("strong")
+        .filter({ hasText: "Woodland knight reference" })
     ).toBeVisible();
+    await page
+      .getByRole("region", { name: "Reference for this job" })
+      .screenshot({
+        path: test.info().outputPath("04-reference-from-profile.png"),
+        scale: "css",
+      });
+    await expect(
+      page.getByRole("button", { name: "Pixel art", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByRole("switch", { name: "Profile Palette Lock" })
+    ).toBeChecked();
     await generate.press("Enter");
-    const styled = page.getByRole("article").filter({
-      has: page.getByRole("heading", { name: "Styled knight", exact: true }),
-    });
-    await expect(
-      styled.getByText("1/1 candidates ready · 1/1 successful")
-    ).toBeVisible();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    const styled = jobStatus(page, "Styled knight");
+    await expect(styled).toHaveText("1/1 done");
     const wireOn: unknown = JSON.parse(
       readFileSync(resolve(home, "request-1.json"), "utf-8")
     );
@@ -1092,6 +1230,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
       ],
     });
     expect(JSON.stringify(wireOn)).toContain("Palette: Ember 16");
+    expect(JSON.stringify(wireOn)).not.toContain("Woodland knight reference");
     expect(readFileSync(resolve(home, "reference-1.png"))).toEqual(approvedPng);
     const attempt = readdirSync(resolve(folder, "assets")).find((dir) =>
       existsSync(resolve(folder, "assets", dir, "result.generation.json"))
@@ -1121,6 +1260,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
         }),
       })
     );
+    expect(JSON.stringify(onRecord)).not.toContain("Woodland knight reference");
     expect(
       readFileSync(resolve(folder, "assets", attempt, "source.png"))
     ).toEqual(readFileSync(png));
@@ -1147,10 +1287,38 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     expect(pixels).toEqual([
       0, 0, 0, 0, 15, 0, 0, 255, 15, 0, 0, 255, 15, 0, 0, 255,
     ]);
-    await choice.selectOption("");
-    await expect(page.getByLabel("Art type", { exact: true })).toHaveValue(
-      "hd"
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    const previewTools = page.getByRole("toolbar", {
+      name: "Candidate preview tools",
+    });
+    await previewTools
+      .getByRole("button", { name: "Original", exact: true })
+      .click();
+    await expect(
+      page.getByRole("img", { name: "Verified candidate", exact: true })
+    ).toHaveAttribute(
+      "src",
+      `data:image/png;base64,${readFileSync(png).toString("base64")}`
     );
+    await expect(
+      page.getByText("Original · before Palette Lock")
+    ).toBeVisible();
+    await previewTools.getByRole("button", { name: "Green matte" }).click();
+    await expect(page.locator(".composer-image-canvas")).toHaveCSS(
+      "background-color",
+      "rgb(94, 140, 49)"
+    );
+    await previewTools.getByRole("button", { name: "Light matte" }).click();
+    await expect(page.locator(".composer-image-canvas")).toHaveCSS(
+      "background-color",
+      "rgb(233, 228, 216)"
+    );
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await choice.selectOption("");
+    await page.getByRole("button", { name: "Text only", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "HD", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(
       page.getByRole("img", { name: "Selected approved Revision" })
     ).toHaveCount(0);
@@ -1158,15 +1326,9 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
       .getByLabel("Prompt", { exact: true })
       .fill("Independent guardian");
     await generate.press("Enter");
-    const off = page.getByRole("article").filter({
-      has: page.getByRole("heading", {
-        name: "Independent guardian",
-        exact: true,
-      }),
-    });
-    await expect(
-      off.getByText("1/1 candidates ready · 1/1 successful")
-    ).toBeVisible();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    const off = jobStatus(page, "Independent guardian");
+    await expect(off).toHaveText("1/1 done");
     const wireOff: unknown = JSON.parse(
       readFileSync(resolve(home, "request-2.json"), "utf-8")
     );
@@ -1223,19 +1385,892 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     expect(
       readFileSync(resolve(folder, "assets/knight/revision.generation.json"))
     ).toEqual(approvedRecord);
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
-    await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
+    // An approved result from an actual profiled job appears in the Paper
+    // Made with strip. An unrelated approved Revision remains in Replace.
+    await openJob(page, "Styled knight");
+    await reviewSelected(page);
+    const approve = approveButton(page);
+    await expect(approve).toBeEnabled({ timeout: 20_000 });
+    await approve.click();
+    const approval = page.getByRole("dialog", {
+      name: "Approve new Asset",
+    });
+    await approval.getByRole("button", { name: "Approve new Asset" }).click();
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await approval
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
       .click();
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
     await expect(
-      styled.getByText("1/1 candidates ready · 1/1 successful")
+      page.getByText("Made with Alevli", { exact: true })
     ).toBeVisible();
+    const strip = page.locator(".ad-reference-strip").getByRole("button");
+    await expect(strip).toHaveCount(1);
+    await strip.click();
+    await expect(strip).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(
-      off.getByText("1/1 candidates ready · 1/1 successful")
+      page.getByRole("button", { name: "Save profile", exact: true })
+    ).toBeDisabled();
+    await page.screenshot({
+      path: test.info().outputPath("03-profile-made-with.png"),
+      scale: "css",
+    });
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
     ).toBeVisible();
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await expect(styled).toHaveText("1/1 done");
+    await expect(off).toHaveText("1/1 done");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(choice).toHaveValue("");
+  } finally {
+    await app.close();
+  }
+});
+
+test("blocks Generate and AI Edit while offline without adding a job", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const folder = test.info().outputPath("project");
+  const home = test.info().outputPath("provider");
+  const bin = test.info().outputPath("bin");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(bin, { recursive: true });
+  cpSync(
+    resolve(
+      import.meta.dirname,
+      "../../../crates/core/tests/fixtures/approved-knight"
+    ),
+    folder,
+    { recursive: true }
+  );
+  writeFileSync(
+    resolve(bin, "codex"),
+    providerFixture(home, resolve(folder, "assets/knight/revision.png")),
+    {
+      mode: 0o755,
+    }
+  );
+  writeFileSync(resolve(home, "release"), "");
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.CODEX_HOME = home;
+  const dataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [dataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, dataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [selected] });
+    }, folder);
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    const generateTab = page.getByRole("tab", {
+      name: "Generate",
+      exact: true,
+    });
+    const libraryTab = page.getByRole("tab", { name: "Library", exact: true });
+    const jobsTab = page.getByRole("tab", { name: "Jobs", exact: true });
+    const journal = page.getByRole("navigation", { name: "Generation jobs" });
+    const offlineReason = page
+      .getByText("Offline. Generation and AI Edit require a connection.", {
+        exact: true,
+      })
+      .filter({ visible: true });
+    const generate = page.getByRole("button", {
+      name: /^Generate [1-4] candidates?$/u,
+    });
+    const prompt = page.getByRole("textbox", { name: "Prompt" });
+    await jobsTab.click();
+    await expect(
+      page.getByRole("heading", { name: "Your next asset starts here" })
+    ).toBeVisible();
+    await expect(
+      journal.getByRole("button", { name: "All 0", exact: true })
+    ).toBeVisible();
+    await generateTab.click();
+    await prompt.fill("Draw a shield");
+    await expect(generate).toBeEnabled();
+
+    await page.context().setOffline(true);
+    await expect(generate).toBeDisabled();
+    await expect(offlineReason).toBeVisible();
+    // Exercise the form's own submit guard as well as the disabled button.
+    await generate.evaluate((button: HTMLButtonElement) => {
+      button.form?.requestSubmit(button);
+    });
+    await jobsTab.click();
+    await expect(
+      journal.getByRole("button", { name: "All 0", exact: true })
+    ).toBeVisible();
+    expect(existsSync(resolve(home, "count"))).toBe(false);
+
+    await page.context().setOffline(false);
+    await libraryTab.click();
+    await page.getByRole("button", { name: "All assets 1" }).click();
+    await page
+      .getByRole("button", { name: "Asset 81ca6336", exact: true })
+      .click();
+    const aiEdit = page.getByRole("button", { name: "AI Edit", exact: true });
+    await aiEdit.press("Enter");
+    await expect(
+      page.getByRole("region", { name: "Source Revision" })
+    ).toBeVisible();
+    const editPrompt = "Make the sword blue";
+    await prompt.fill(editPrompt);
+    const submitEdit = page.getByRole("button", { name: "Generate 1 edit" });
+    await expect(submitEdit).toBeEnabled();
+
+    await page.context().setOffline(true);
+    await expect(submitEdit).toBeDisabled();
+    await expect(offlineReason).toBeVisible();
+    await submitEdit.evaluate((button: HTMLButtonElement) => {
+      button.form?.requestSubmit(button);
+    });
+    await libraryTab.click();
+    await expect(aiEdit).toBeDisabled();
+    await expect(
+      page
+        .getByText("Offline. Generation and AI Edit require a connection.", {
+          exact: true,
+        })
+        .filter({ visible: true })
+    ).toBeVisible();
+    await aiEdit.press("Enter");
+    await expect(
+      page.getByRole("img", { name: "Approved Revision preview" })
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Edit locally", exact: true })
+      .click();
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await editor.getByRole("button", { name: "Edit locally" }).click();
+    await editor
+      .getByRole("toolbar", { name: "Editor tools" })
+      .getByRole("button", { name: "Grid", exact: true })
+      .click();
+    const inspector = page.locator(
+      ".editor-tool-mount:not([hidden]) .editor-inspector"
+    );
+    await inspector
+      .getByRole("group", { name: "Target size" })
+      .getByRole("button", { name: "16", exact: true })
+      .click();
+    await inspector.getByRole("button", { name: "Apply grid" }).click();
+    await expect(
+      editor.locator(".editor-tool-mount:not([hidden])").getByLabel("Lineage")
+    ).toContainText("grid 16×16 · saved");
+    await jobsTab.click();
+    await expect(
+      journal.getByRole("button", { name: "All 0", exact: true })
+    ).toBeVisible();
+    expect(existsSync(resolve(home, "count"))).toBe(false);
+
+    await page.context().setOffline(false);
+    await generateTab.click();
+    await expect(prompt).toHaveValue(editPrompt);
+    await expect(submitEdit).toBeEnabled();
+    expect(existsSync(resolve(home, "count"))).toBe(false);
+    await submitEdit.press("Enter");
+    await openJob(page, editPrompt);
+    await expect(jobStatus(page, editPrompt)).toHaveText("1/1 done");
+    await expect(
+      journal.getByRole("button", { name: "All 1", exact: true })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Jobs overview" }).click();
+    const aiRequests = page.getByRole("region", { name: "AI requests" });
+    const available = aiRequests.getByText(
+      "AI is available. No usage limit reported.",
+      { exact: true }
+    );
+    await expect(available).toBeVisible();
+    await page.context().setOffline(true);
+    await expect(available).toBeHidden();
+    const jobsOffline = page
+      .getByText("Offline. Generation and AI Edit require a connection.", {
+        exact: true,
+      })
+      .filter({ visible: true });
+    await expect(jobsOffline).toBeVisible();
+    await openJob(page, editPrompt);
+    await expect(jobsOffline).toBeVisible();
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
+  } finally {
+    await app.close();
+  }
+});
+
+test("AI Edit sends the exact approved Revision and preserves the existing PNG delivery through approval", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const folder = test.info().outputPath("project");
+  const home = test.info().outputPath("provider");
+  const bin = test.info().outputPath("bin");
+  for (const path of [folder, home, bin]) {
+    mkdirSync(path, { recursive: true });
+  }
+  const fixture = resolve(
+    import.meta.dirname,
+    "../../../crates/core/tests/fixtures/target-review/sword-tip-kept.png"
+  );
+  const edited = resolve(home, "blue-sword.png");
+  const delivery = test.info().outputPath("knight.png");
+  writeFileSync(resolve(bin, "codex"), providerFixture(home, edited), {
+    mode: 0o755,
+  });
+  // Release the first fake turn as soon as it has produced its artifact.
+  writeFileSync(resolve(home, "release"), "");
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  const dataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [dataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, dataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(7000);
+    const blue = await page.evaluate(async (base64) => {
+      const input = new Image();
+      input.src = `data:image/png;base64,${base64}`;
+      await input.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = input.naturalWidth;
+      canvas.height = input.naturalHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        throw new Error("Canvas is unavailable");
+      }
+      ctx.drawImage(input, 0, 0);
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let changed = 0;
+      for (let pixel = 0; pixel < image.data.length; pixel += 4) {
+        const [red, green, blueChannel, alpha] = image.data.subarray(
+          pixel,
+          pixel + 4
+        );
+        if (
+          red === 255 &&
+          green === 240 &&
+          blueChannel === 0 &&
+          alpha === 255
+        ) {
+          image.data.set([0, 80, 255, 255], pixel);
+          changed += 1;
+        }
+      }
+      ctx.putImageData(image, 0, 0);
+      return { png: canvas.toDataURL("image/png").split(",")[1], changed };
+    }, readFileSync(fixture).toString("base64"));
+    expect(blue.changed).toBeGreaterThan(0);
+    const editedBytes = Buffer.from(blue.png, "base64");
+    writeFileSync(edited, editedBytes);
+    const chooseInput = async (path: string) => {
+      await app.evaluate(({ dialog }, filePath) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({
+            canceled: false,
+            filePaths: [filePath],
+          });
+      }, path);
+    };
+    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await expect(
+      page.getByText(/verified with your first generation/u)
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await chooseInput(folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Knight edit");
+    await page.getByRole("button", { name: "Choose folder" }).click();
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    await chooseInput(fixture);
+    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    // The imported Source opens in the editor; approving its unedited input
+    // replaces the old "Review original" action.
+    const importEditor = page.getByRole("region", { name: "Image editor" });
+    await importEditor.getByRole("button", { name: /^Approve C-/u }).click();
+    const firstApproval = page.getByRole("dialog", {
+      name: "Approve new Asset",
+    });
+    await firstApproval
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    await expect(
+      firstApproval.getByText("Approved", { exact: true })
+    ).toBeVisible();
+    const assetLabel = await firstApproval.getByText(/^Asset /u).textContent();
+    const revisionLabel = await firstApproval
+      .getByText(/^Revision /u)
+      .textContent();
+    const assetId = assetLabel?.slice(6);
+    const revisionId = revisionLabel?.slice(9);
+    if (assetId === undefined || revisionId === undefined) {
+      throw new Error("Original approval identity is unavailable");
+    }
+    await firstApproval
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page
+      .getByRole("button", {
+        name: `Asset ${assetId.slice(0, 8)}`,
+        exact: true,
+      })
+      .click();
+    const oldRevision = page.getByRole("article", {
+      name: `Revision ${revisionId}`,
+    });
+    const oldPreview = await oldRevision
+      .getByRole("img", { name: "Approved Revision preview" })
+      .getAttribute("src");
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showSaveDialog = async () =>
+        await Promise.resolve({ canceled: false, filePath: path });
+    }, delivery);
+    await oldRevision
+      .getByRole("button", { name: "Export PNG" })
+      .press("Enter");
+    await expect(
+      oldRevision.getByText("PNG validated at export")
+    ).toBeVisible();
+    const delivered = readFileSync(delivery);
+    const revisionDir = readdirSync(resolve(folder, "assets")).find(
+      (directory) => directory.startsWith("revision-")
+    );
+    if (revisionDir === undefined) {
+      throw new Error("Original Revision was not saved");
+    }
+    const originalPng = resolve(folder, "assets", revisionDir, "result.png");
+    const originalSidecar = resolve(
+      folder,
+      "assets",
+      revisionDir,
+      "result.generation.json"
+    );
+    const originalBytes = readFileSync(originalPng);
+    const sourcePreview = `data:image/png;base64,${originalBytes.toString("base64")}`;
+    const originalRecord = readFileSync(originalSidecar);
+    const original = revisionIdentity.parse(
+      JSON.parse(originalRecord.toString("utf-8"))
+    );
+    expect(original.revisionId).toBe(revisionId);
+    expect(original.assetId).toBe(assetId);
+
+    const prompt = "Make the sword blue";
+    await page
+      .getByRole("tab", { name: "Generate", exact: true })
+      .press("Enter");
+    await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
+    await page
+      .getByRole("tab", { name: "Library", exact: true })
+      .press("Enter");
+    await oldRevision
+      .getByRole("button", { name: "AI Edit", exact: true })
+      .press("Enter");
+    const source = page.getByRole("region", {
+      name: "Source Revision",
+      exact: true,
+    });
+    await expect(source.getByText(revisionId, { exact: true })).toBeVisible();
+    await expect(
+      source.getByRole("img", { name: "Selected approved Revision" })
+    ).toHaveAttribute("src", sourcePreview);
+    await expect(source.getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByText(/can change the entire image/u)).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveValue(
+      prompt
+    );
+    const submit = page.getByRole("button", { name: "Generate 1 edit" });
+    await expect(submit).toBeEnabled();
+    expect(existsSync(resolve(home, "count"))).toBe(false);
+    await submit.press("Enter");
+    await openJob(page, prompt);
+    await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
+
+    const attempt = readdirSync(resolve(folder, "assets")).find((directory) => {
+      const png = resolve(folder, "assets", directory, "source.png");
+      return existsSync(png) && readFileSync(png).equals(editedBytes);
+    });
+    if (attempt === undefined) {
+      throw new Error("Edited Source was not saved");
+    }
+    const wire = z
+      .object({
+        input: z.array(
+          z.object({ type: z.string(), text: z.string().optional() })
+        ),
+      })
+      .parse(
+        JSON.parse(readFileSync(resolve(home, "request-1.json"), "utf-8"))
+      );
+    const sentPrompt = wire.input.find((input) => input.type === "text")?.text;
+    expect(sentPrompt).toContain("Edit the attached approved Revision");
+    expect(sentPrompt).toContain(prompt);
+    expect(wire.input.map(({ type }) => type)).toEqual(["text", "localImage"]);
+    expect(readFileSync(resolve(home, "reference-1.png"))).toEqual(
+      originalBytes
+    );
+    expect(
+      readFileSync(resolve(folder, "assets", attempt, "source.png"))
+    ).toEqual(editedBytes);
+    const sourceRecord: unknown = JSON.parse(
+      readFileSync(
+        resolve(folder, "assets", attempt, "source.generation.json"),
+        "utf-8"
+      )
+    );
+    const reference = {
+      ...original,
+      role: "editSource",
+      sourceVersion: revisionId,
+    };
+    expect(sourceRecord).toMatchObject({
+      sourceId: expect.not.stringMatching(
+        new RegExp(`^${original.sourceId}$`, "u")
+      ),
+      assetId: null,
+      revisionId: null,
+      sha256: createHash("sha256").update(editedBytes).digest("hex"),
+      lineage: [revisionId],
+      generation: {
+        prompt,
+        sentSettings: { prompt: sentPrompt },
+        references: [reference],
+        sentReferences: [reference],
+        usedReferences: [reference],
+        observedInputImages: [
+          { sha256: original.sha256, matchesSentReference: true },
+        ],
+      },
+    });
+    expect(readFileSync(delivery)).toEqual(delivered);
+    expect(readFileSync(originalPng)).toEqual(originalBytes);
+    await reviewSelected(page);
+    const approve = approveButton(page);
+    await expect(approve).toBeEnabled({ timeout: 20_000 });
+    await approve.press("Enter");
+    const correction = page.getByRole("dialog", {
+      name: "Approve new Revision",
+    });
+    await expect(
+      correction.getByRole("img", { name: "Previous approved Revision" })
+    ).toHaveAttribute("src", sourcePreview);
+    await expect(
+      correction.getByRole("button", { name: "Approve separate Asset" })
+    ).toHaveCount(0);
+    await correction
+      .getByRole("button", { name: "Approve new Revision" })
+      .press("Enter");
+    await expect(
+      correction.getByText("Approved", { exact: true })
+    ).toBeVisible();
+    await expect(
+      correction.getByText(`Asset ${assetId}`, { exact: true }).last()
+    ).toBeVisible();
+    const currentLabel = await correction
+      .getByText(/^Revision /u)
+      .textContent();
+    const currentId = currentLabel?.slice(9);
+    if (currentId === undefined) {
+      throw new Error("Correction approval identity is unavailable");
+    }
+    expect(currentId).not.toBe(revisionId);
+    await correction
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    const current = page.getByRole("article", {
+      name: `Revision ${currentId}`,
+    });
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page
+      .getByRole("button", {
+        name: `Asset ${assetId.slice(0, 8)}`,
+        exact: true,
+      })
+      .press("Enter");
+    await expect(
+      current.getByText("Active Revision", { exact: true })
+    ).toBeVisible();
+    await expect(
+      current.getByRole("button", { name: "Open written PNG" })
+    ).toBeVisible();
+    await current
+      .getByRole("button", { name: "Open written PNG" })
+      .press("Enter");
+    const exportViewer = current.getByRole("group", {
+      name: "Export file",
+      exact: true,
+    });
+    await expect(
+      exportViewer.getByRole("img", { name: "Export file preview" })
+    ).toBeVisible();
+    await expect(
+      current.getByText(`Source Revision ${revisionId.slice(0, 8)}`, {
+        exact: true,
+      })
+    ).toBeVisible();
+    await page.getByRole("button", { name: /^Previous revisions/u }).click();
+    await expect(
+      oldRevision.getByText("Previous Revision", { exact: true })
+    ).toBeVisible();
+    await expect(
+      oldRevision.getByRole("button", { name: "AI Edit", exact: true })
+    ).toHaveCount(0);
+    await expect(
+      oldRevision.getByRole("img", { name: "Approved Revision preview" })
+    ).toHaveAttribute("src", oldPreview ?? "");
+    expect(readFileSync(originalPng)).toEqual(originalBytes);
+    expect(readFileSync(originalSidecar)).toEqual(originalRecord);
+    expect(readFileSync(delivery)).toEqual(delivered);
+    await page
+      .getByRole("tab", { name: "Generate", exact: true })
+      .press("Enter");
+    await expect(
+      page.getByText(/source revision is no longer active/iu)
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Generate 1 edit" })
+    ).toBeDisabled();
+    await page
+      .getByRole("button", { name: "Use active Revision" })
+      .press("Enter");
+    await expect(source.getByText(currentId, { exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveValue(
+      prompt
+    );
+    await expect(
+      page.getByRole("button", { name: "Generate 1 edit" })
+    ).toBeEnabled();
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
+  } finally {
+    await app.close();
+  }
+});
+
+test("prepares and reopens 4K HD delivery from the same generated and cleaned Source", async () => {
+  test.setTimeout(90_000);
+
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const home = test.info().outputPath("provider");
+  const bin = test.info().outputPath("bin");
+  const folder = test.info().outputPath("project");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(bin);
+  mkdirSync(folder);
+  const sourcePng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFUlEQVR4nGNgYPjP8ExDpAGGGdAFAMO7C8t0G7T+AAAAAElFTkSuQmCC",
+    "base64"
+  );
+  const providerPng = resolve(home, "fixture.png");
+  writeFileSync(providerPng, sourcePng);
+  writeFileSync(resolve(home, "release"), "yes");
+  writeFileSync(resolve(bin, "codex"), providerFixture(home, providerPng), {
+    mode: 0o755,
+  });
+  const env = {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+  };
+  Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
+
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1155, 797);
+    });
+    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await expect(
+      page.getByText(/verified with your first generation/u)
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [selected] });
+    }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page.getByLabel("Project name").fill("HD fixture");
+    await page.getByRole("button", { name: "Choose folder" }).click();
+    await page.getByRole("button", { name: "Create Project" }).click();
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    await createPalette(page, "Pixel palette", ["#000000", "#FFFFFF"]);
+    const paletteId = onlyPaletteId(folder);
+
+    const generateTab = page.getByRole("tab", {
+      name: "Generate",
+      exact: true,
+    });
+    await generateTab.click();
+    const prompt = page.getByLabel("Prompt", { exact: true });
+    const generate = page.getByRole("button", {
+      name: "Generate 1 candidate",
+      exact: true,
+    });
+    await page.getByLabel("Candidate count (1–4)").fill("1");
+    await page
+      .getByLabel("Independent Palette (optional)")
+      .selectOption(paletteId);
+    const lock = page.getByRole("switch", { name: "Independent Palette Lock" });
+    await lock.click();
+    await expect(lock).toHaveAttribute("aria-checked", "true");
+    await prompt.fill("Pixel cape");
+    await generate.click();
+    await openJob(page, "Pixel cape");
+    await expect(slotFacts(page)).toContainText("Checked · 4 × 2");
+
+    await generateTab.click();
+    await page.getByRole("button", { name: "Review candidates" }).click();
+    await expect(
+      page.getByRole("region", { name: "Job detail" })
+    ).toBeVisible();
+    await generateTab.click();
+    await page.getByRole("button", { name: "HD", exact: true }).click();
+    await expect(page.getByLabel("Style Profile for this job")).toHaveValue("");
+    await expect(lock).toHaveAttribute("aria-checked", "false");
+    await page.getByRole("button", { name: "4K", exact: true }).click();
+    await prompt.fill("HD character with a red cape");
+    await generate.click();
+    await generateTab.click();
+    await expect(
+      page.getByRole("button", { name: "Review candidates" })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Review candidates" }).click();
+    await expect(
+      page.getByRole("region", { name: "Job detail" })
+    ).toContainText("HD character with a red cape");
+    await page.context().setOffline(true);
+    // A 4K target cannot be approved from the unprepared 4 × 2 Source.
+    await reviewSelected(page);
+    await expect(approveButton(page)).toBeDisabled();
+    await page.getByRole("button", { name: "Open in Editor" }).click();
+    const job = page.getByRole("region", { name: "Image editor" });
+    const tools = job.getByRole("toolbar", { name: "Editor tools" });
+    const active = job.locator(".editor-tool-mount:not([hidden])");
+    const approve = job.getByRole("button", { name: /^Approve C-/u });
+    await expect(approve).toBeDisabled();
+    await expect(
+      tools.getByRole("button", { name: "Grid", exact: true })
+    ).toHaveCount(0);
+    await expect(
+      tools.getByRole("button", { name: "Palette", exact: true })
+    ).toHaveCount(0);
+
+    await tools.getByRole("button", { name: "Alpha", exact: true }).click();
+    await active.getByRole("button", { name: "Preserve native alpha" }).click();
+    await expect(active.getByText("Gradated alpha preserved")).toBeVisible();
+    await expect(
+      active.getByRole("button", { name: "Set threshold" })
+    ).toHaveCount(0);
+
+    await tools.getByRole("button", { name: "Eraser", exact: true }).click();
+    const canvas = active.getByRole("img", { name: "Eraser draft canvas" });
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
+    const bounds = await canvas.boundingBox();
+    if (bounds === null) {
+      throw new Error("Cleanup canvas unavailable");
+    }
+    await canvas.click({
+      position: { x: (bounds.width * 7) / 8, y: bounds.height / 4 },
+    });
+    const beforeCleanup = await job.getAttribute("data-result-id");
+    await active.getByRole("button", { name: "Save as new Candidate" }).click();
+    await expect(job).not.toHaveAttribute(
+      "data-result-id",
+      beforeCleanup ?? ""
+    );
+    await tools.getByRole("button", { name: "HD size", exact: true }).click();
+    const delivery = active.getByRole("region", { name: "HD size" });
+    await expect(
+      delivery.getByText("4 × 2 px", { exact: true }).first()
+    ).toBeVisible();
+    await expect(
+      delivery.getByRole("button", { name: "4K", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await delivery.getByRole("button", { name: "Cover", exact: true }).click();
+    await delivery.getByRole("button", { name: "Prepare HD delivery" }).click();
+    await expect(delivery.getByText(/Local upscale/u)).toBeVisible();
+    await expect(
+      delivery.getByText(/Center crop: 3840 × 2160 px within 4320 × 2160 px/u)
+    ).toBeVisible();
+    await expect(active.getByRole("button", { name: "Fit" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await active.getByRole("button", { name: "1:1" }).press("Enter");
+    const prepared = active.getByRole("img", { name: "Prepared HD preview" });
+    await expect
+      .poll(
+        async () =>
+          await prepared.evaluate((element: HTMLCanvasElement) => {
+            const ctx = element.getContext("2d");
+            const width =
+              element.getBoundingClientRect().width * window.devicePixelRatio;
+            return [
+              element.width,
+              element.height,
+              width,
+              ctx?.getImageData(1920, 100, 1, 1).data[3],
+            ];
+          })
+      )
+      .toEqual([3840, 2160, 3840, 128]);
+    await expect(approve).toBeEnabled();
+    await approve.press("Enter");
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByRole("button", { name: "Approve new Asset" }).click();
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    const assetLabel = await approval.getByText(/^Asset /u).textContent();
+    if (assetLabel === null) {
+      throw new Error("HD Asset identity unavailable");
+    }
+    await approval
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page
+      .getByRole("button", {
+        name: assetLabel.slice(0, "Asset ".length + 8),
+        exact: true,
+      })
+      .click();
+
+    const path = test.info().outputPath("delivered.png");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () =>
+        await Promise.resolve({ canceled: false, filePath });
+    }, path);
+    const exportPanel = page.getByRole("region", {
+      name: "PNG export",
+      exact: true,
+    });
+    await expect(exportPanel.getByText("Source Size 4 × 2 px")).toBeVisible();
+    await exportPanel.getByRole("button", { name: "Export PNG" }).click();
+    await expect(exportPanel.getByText("3840 × 2160 px decoded")).toBeVisible();
+    await expect(exportPanel.getByText("Partial alpha verified")).toBeVisible();
+    await expect(
+      exportPanel.getByText(/Palette Lock|Integer scaling/u)
+    ).toHaveCount(0);
+    await exportPanel.getByRole("button", { name: "Open written PNG" }).click();
+    const opened = exportPanel.getByRole("img", {
+      name: "Export file preview",
+    });
+    await expect(opened).toBeVisible();
+    const alpha = await opened.evaluate((element: HTMLCanvasElement) => {
+      const ctx = element.getContext("2d");
+      const at = (x: number, y: number) =>
+        ctx?.getImageData(x, y, 1, 1).data[3];
+      return [
+        element.width,
+        element.height,
+        at(0, 200),
+        at(1920, 100),
+        at(3839, 100),
+        at(3839, 2050),
+      ];
+    });
+    expect(alpha).toEqual([3840, 2160, 0, 128, 0, 128]);
+    const generated = resolve(
+      home,
+      "generated_images",
+      "thread-2",
+      "image.png"
+    );
+    const sha = createHash("sha256")
+      .update(readFileSync(generated))
+      .digest("hex");
+    const sourceDir = readdirSync(resolve(folder, "assets")).find((dir) => {
+      const metadata = resolve(folder, "assets", dir, "source.generation.json");
+      return (
+        existsSync(metadata) &&
+        readFileSync(metadata, "utf-8").includes("HD character with a red cape")
+      );
+    });
+    if (sourceDir === undefined) {
+      throw new Error("Missing immutable HD Source");
+    }
+    const savedSource = resolve(folder, "assets", sourceDir, "source.png");
+    expect(
+      createHash("sha256").update(readFileSync(savedSource)).digest("hex")
+    ).toBe(sha);
+    expect(readFileSync(savedSource)).toEqual(sourcePng);
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("2");
   } finally {
     await app.close();
   }

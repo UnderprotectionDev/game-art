@@ -25,3 +25,9 @@
 - **Review düzeltmesi (5 Aralık 2026):** Giriş uygunluğu tek core kuralından türetilir; UI core sonucunu kullanır, login başlangıcı yeniden initialize/account kontrolü yapar. İmzasız macOS arm64 paketinde izole fake sağlayıcı ile giriş beklerken canlı alt süreç PID’si doğrulandı; iptal, utilityProcess SIGKILL ve uygulama kapatıldığında her birinin artık mevcut olmadığı sınandı. Yalnız test uygulamasının ölçümünden alınan worker PID’sine SIGKILL gönderildi; sağlayıcı için süreç taraması veya dış PID sonlandırması yapılmadı. İptalde Rust kendi child’ını sonlandırıp reap eder; worker çöküşü/uygulama kapanışında EOF’a uyan fake sağlayıcı çıkar. Gerçek Codex’in veya EOF’a uymayan/ayrılmış alt süreçlerin davranışı, çöküşte terminal log ve 05 iş kurtarma garantileri doğrulanmadı. Gerçek hesapla manuel tarayıcı girişi ve ekran görüntüsü hâlâ açık.
 
 - **Code review düzeltmesi (5 Aralık 2026):** Main tarayıcıyı açamadığında worker girişi iptal eder ve `startLogin` sözleşmedeki `BROWSER_UNAVAILABLE` oRPC hata koduyla döner; router testi kodu doğrular. İlk kabul kutusu gerçek tarayıcı kanıtı olmadığı için yeniden açıldı.
+
+
+## Paper 02 entegrasyonu (11 Aralık 2026)
+
+- No session, browser pending, API-key/wrong account ve expired/cancelled varyantları aynı sayfadadır. Native Codex sign-in ve Stop waiting mevcut login komutlarını çağırır; browser açma tamamlanmadan pending aşaması başarılı oturum sayılmaz. Yüzeyden ayrılıp dönme login yaşam döngüsünü kesmez; terminal durumda tanı yenilenir.
+- Paketlenmiş Electron fake provider/shell sınırında kullanıcı başlatması, URL kısıtı, iptal, yeniden tanı, worker çöküşü ve kapanış doğrulandı; gerçek ChatGPT hesabının oturumuna dokunulmadı. Gerçek tarayıcı girişine bağlı kabul kutuları açık kalır.

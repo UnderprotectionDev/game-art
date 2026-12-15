@@ -51,16 +51,17 @@ test("diagnosis distinguishes general image capability from tool verification", 
   );
   try {
     const page = await desktopApp.firstWindow();
-    await expect(page.getByText("ChatGPT session detected.")).toBeVisible();
-    await expect(page.getByText("Supported", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await expect(page.getByText(/ChatGPT session detected/u)).toBeVisible();
+    await expect(page.getByText("First job", { exact: true })).toBeVisible();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Choose Codex executable" })
-    ).toHaveCount(0);
+    ).toHaveCount(1);
     await expect(
-      page.getByRole("button", { name: "Connection details" })
+      page.getByRole("heading", { name: "Connection details" })
     ).toBeVisible();
     if (process.env.PACKAGED_SMOKE === "1") {
       await page.screenshot({

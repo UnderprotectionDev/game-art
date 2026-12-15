@@ -12,6 +12,7 @@ export function useCodexLogin(
   const login = useQuery(
     codex.loginStatus.queryOptions({
       retry: false,
+      networkMode: "always",
       refetchInterval: (query) =>
         query.state.data === "pending" ? 250 : false,
     })
@@ -21,6 +22,7 @@ export function useCodexLogin(
   };
   const start = useMutation(
     codex.startLogin.mutationOptions({
+      networkMode: "always",
       onSuccess: updateStatus,
       onError: async () => {
         await login.refetch();
@@ -28,18 +30,19 @@ export function useCodexLogin(
     })
   );
   const cancel = useMutation(
-    codex.cancelLogin.mutationOptions({ onSuccess: updateStatus })
+    codex.cancelLogin.mutationOptions({
+      networkMode: "always",
+      onSuccess: updateStatus,
+    })
   );
   const status = login.data;
   useEffect(() => {
-    if (
-      status === "completed" ||
-      status === "cancelled" ||
-      status === "failed"
-    ) {
+    const terminal =
+      status === "completed" || status === "cancelled" || status === "failed";
+    if (terminal && !start.isPending && !cancel.isPending) {
       void recheck();
     }
-  }, [status, recheck]);
+  }, [status, recheck, start.isPending, cancel.isPending]);
 
   const pending = status === "pending" || start.isPending || cancel.isPending;
   let message: string | undefined;

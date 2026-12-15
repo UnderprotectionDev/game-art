@@ -94,6 +94,7 @@ fn fresh_revision_can_be_referenced_and_its_pose_approved_as_an_independent_asse
         settings: Some(Default::default()),
         candidate_count: 4,
         reference_revision_id: None,
+        edit_revision_id: None,
         style_profile_id: None,
         palette_id: None,
         palette_lock: false,
@@ -342,6 +343,7 @@ fn approved_revision_is_pinned_and_new_candidate_has_independent_lineage() {
         settings: Some(Default::default()),
         candidate_count: 1,
         reference_revision_id: Some(REVISION.parse().unwrap()),
+        edit_revision_id: None,
         style_profile_id: None,
         palette_id: None,
         palette_lock: false,
@@ -465,6 +467,7 @@ fn object_reference_uses_subject_neutral_generation_and_preserves_reference_evid
                 settings: Some(Default::default()),
                 candidate_count: 1,
                 reference_revision_id: Some(REVISION.parse().unwrap()),
+                edit_revision_id: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -554,6 +557,7 @@ fn object_reference_uses_subject_neutral_generation_and_preserves_reference_evid
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                edit_revision_id: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -639,6 +643,7 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
     let palette = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Ember 16".into(),
             colors: (0..16).map(|n| format!("#{n:02X}0000")).collect(),
@@ -648,6 +653,8 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
     let profile = styles::save_style_profile(
         &projects,
         SaveStyleProfileInput {
+            reference_names: None,
+            editing_id: None,
             project_id: project.id,
             name: "Alevli".into(),
             rules: "Warm outlines; strong silhouettes".into(),
@@ -740,14 +747,36 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
         Err(JobError::InvalidRequest)
     );
 
-    // Simulate changed/unavailable saved art-direction files after admission.
-    // Retry must use the journal snapshot, not re-read the current profile/palette.
+    // Retry uses the journal snapshot even after the saved records are edited.
+    styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            editing_id: Some(palette.id),
+            project_id: project.id,
+            name: "Revised Ember".into(),
+            colors: vec!["#0000FF".into()],
+        },
+    )
+    .unwrap();
+    let updated_profile = styles::save_style_profile(
+        &projects,
+        SaveStyleProfileInput {
+            reference_names: None,
+            editing_id: Some(profile.id),
+            project_id: project.id,
+            name: "Revised Alevli".into(),
+            rules: "Cool outlines".into(),
+            art_type: profile.art_type,
+            palette_id: Some(palette.id),
+            palette_lock: true,
+            reference_revision_id: None,
+        },
+    )
+    .unwrap();
     let profile_file = folder.join("style-profile.json");
     let palette_file = folder.join("palettes").join(format!("{}.json", palette.id));
     let profile_bytes = fs::read(&profile_file).unwrap();
     let palette_bytes = fs::read(&palette_file).unwrap();
-    fs::remove_file(&profile_file).unwrap();
-    fs::remove_file(&palette_file).unwrap();
     assert!(
         jobs.close_project(&mut projects, Duration::from_secs(5))
             .unwrap()
@@ -773,8 +802,6 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(10));
     }
-    fs::write(&profile_file, &profile_bytes).unwrap();
-    fs::write(&palette_file, &palette_bytes).unwrap();
     let off: StartJob = serde_json::from_value(json!({
         "projectId":project.id, "requestId":Uuid::new_v4(), "prompt":"Forest guardian",
         "candidateCount":1, "settings":{"artType":"hd","targetSize":null,"grid":"none","transparentBackground":false}
@@ -782,6 +809,7 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
     let independent_palette = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Independent blue".into(),
             colors: vec!["#0000FF".into()],
@@ -906,7 +934,7 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
             }
         )
         .unwrap(),
-        Some(profile)
+        Some(updated_profile)
     );
     assert!(
         jobs.close_project(&mut projects, Duration::from_secs(5))
@@ -1096,6 +1124,7 @@ fn assert_preparation_failure_preserves_source(cancel: bool) {
     let palette = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Large palette".into(),
             colors: (0..256).map(|n| format!("#{n:02X}0000")).collect(),
@@ -1125,6 +1154,7 @@ fn assert_preparation_failure_preserves_source(cancel: bool) {
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                edit_revision_id: None,
                 style_profile_id: None,
                 palette_id: Some(palette.id),
                 palette_lock: true,
@@ -1211,6 +1241,7 @@ fn oversized_effective_profile_is_rejected_before_provider_admission() {
     let project = projects.create(&folder, "Forest").unwrap();
     // Simulate a v1 profile saved before the creation budget was enforced.
     let profile = StyleProfile {
+        reference_names: Default::default(),
         id: Uuid::new_v4(),
         name: "Large profile".into(),
         rules: "x".repeat(5 * 1024 * 1024),

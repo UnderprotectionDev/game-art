@@ -1,15 +1,96 @@
-import { chmodSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { test, expect, _electron as electron } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import { createPalette, onlyPaletteId } from "./art-direction-helpers";
 
 const fixture = resolve(
   import.meta.dirname,
   "../../../crates/core/tests/fixtures/pixel-grid-soft.png"
 );
 
-test("offline correction keeps the earlier Revision active until approval succeeds", async () => {
+const imageEditor = (page: Page) =>
+  page.getByRole("region", { name: "Image editor" });
+/** The subtitle of the open editor, e.g. "Active Revision · read-only". */
+const revisionState = (page: Page, text: string) =>
+  page
+    .locator(".editor-tool-mount:not([hidden]) .editor-title")
+    .getByText(text, { exact: true });
+const inspector = (page: Page) =>
+  page.locator(".editor-tool-mount:not([hidden]) .editor-inspector");
+const chooseTool = async (page: Page, name: string) => {
+  await imageEditor(page)
+    .getByRole("toolbar", { name: "Editor tools" })
+    .getByRole("button", { name, exact: true })
+    .click();
+};
+/** Prepares a manual pixel grid with the given target, pitch and phase. */
+const applyManualGrid = async (
+  page: Page,
+  settings: {
+    width: string;
+    height: string;
+    pitch: readonly [string, string];
+    phase: readonly [string, string];
+    paletteId?: string;
+  }
+) => {
+  await chooseTool(page, "Grid");
+  const panel = inspector(page);
+  await panel.getByRole("button", { name: "W×H" }).click();
+  await panel.getByLabel("Target width").fill(settings.width);
+  await panel.getByLabel("Target height").fill(settings.height);
+  await panel.getByLabel("Grid pitch X").fill(settings.pitch[0]);
+  await panel.getByLabel("Grid pitch Y").fill(settings.pitch[1]);
+  await panel.getByLabel("Grid phase X").fill(settings.phase[0]);
+  await panel.getByLabel("Grid phase Y").fill(settings.phase[1]);
+  if (settings.paletteId !== undefined) {
+    await panel.getByLabel("Grid palette").selectOption(settings.paletteId);
+  }
+  const apply = panel.getByRole("button", { name: /^Apply /u });
+  await expect(apply).toBeEnabled({ timeout: 20_000 });
+  await apply.click();
+  await expect(
+    page
+      .locator(".editor-tool-mount:not([hidden])")
+      .getByLabel("Lineage")
+      .getByText(`grid ${settings.width}×${settings.height} · saved`)
+  ).toBeVisible({ timeout: 20_000 });
+};
+/** Decodes an image URL into its RGBA bytes. */
+const decodePixels = async (page: Page, src: string | null) =>
+  await page.evaluate(async (url) => {
+    if (url === null) {
+      throw new Error("Missing PNG");
+    }
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    if (context === null) {
+      throw new Error("Missing Canvas 2D");
+    }
+    context.drawImage(image, 0, 0);
+    return {
+      width: image.width,
+      height: image.height,
+      pixels: [...context.getImageData(0, 0, image.width, image.height).data],
+    };
+  }, src);
+
+async function launchCorrectionApp() {
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
@@ -24,6 +105,12 @@ test("offline correction keeps the earlier Revision active until approval succee
         : []
     )
   );
+  // The existing correction regression is also offline; never let its
+  // startup connection diagnostics locate a real account or provider.
+  const bin = test.info().outputPath("bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(resolve(bin, "codex"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -37,6 +124,11 @@ test("offline correction keeps the earlier Revision active until approval succee
         }
       : { env, executablePath: electronPath, args: [desktop, userDataArg] }
   );
+  return { app, folder };
+}
+
+test("opens a large approved Revision at 1:1 in the image editor", async () => {
+  const { app, folder } = await launchCorrectionApp();
   try {
     const page = await app.firstWindow();
     await page.context().setOffline(true);
@@ -44,28 +136,102 @@ test("offline correction keeps the earlier Revision active until approval succee
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Large Revision");
+    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    const create = page.getByRole("button", { name: "Create Project" });
+    await expect(create).toBeEnabled();
+    await create.press("Enter");
+    await app.evaluate(
+      ({ dialog }, path) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({ canceled: false, filePaths: [path] });
+      },
+      resolve(import.meta.dirname, "fixtures/art-direction/knight.asset.png")
+    );
+    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    // The imported original is the editor's input; approve it unedited.
+    await imageEditor(page)
+      .getByRole("button", { name: /^Approve C-/u })
+      .press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
+    await dialog
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    await expect(dialog.getByText("Approved", { exact: true })).toBeVisible();
+    await dialog
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .press("Enter");
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    const revision = page
+      .getByRole("article")
+      .filter({ hasText: "Active Revision" });
+    await revision.getByRole("button", { name: "Edit locally" }).press("Enter");
+    // The approved Revision opens read-only in the image editor; 1:1 shows
+    // its native pixels without changing the output size.
+    const viewer = imageEditor(page);
+    await expect(
+      viewer.getByRole("status", { name: "Editor status" })
+    ).toContainText("Viewing approved Revision R1");
+    await expect(viewer.getByLabel("Lineage")).toContainText(
+      "actual · 336×384"
+    );
+    const starting = viewer.getByRole("img", { name: /\/ R1 result$/u });
+    await expect(starting).toBeVisible();
+    await viewer.getByRole("button", { name: "1:1" }).click();
+    await expect(viewer.getByRole("button", { name: "1:1" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(
+      viewer.getByRole("status", { name: "Editor status" })
+    ).toContainText("Actual size · 1:1");
+    await expect(starting).toHaveAttribute("width", "336");
+    await expect(starting).toHaveAttribute("height", "384");
+  } finally {
+    await app.close();
+  }
+});
+
+test("offline correction keeps the earlier Revision active until approval succeeds", async () => {
+  test.setTimeout(90_000);
+
+  const { app, folder } = await launchCorrectionApp();
+  try {
+    const page = await app.firstWindow();
+    await page.context().setOffline(true);
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
     await page.getByRole("textbox", { name: "Project name" }).fill("Knight");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
     const create = page.getByRole("button", { name: "Create Project" });
     await expect(create).toBeEnabled();
     await create.press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
-    await page.getByLabel("Palette name").fill("Knight palette");
-    await page.getByLabel("Palette colors").fill("#102030\n#ffa040");
-    await page.getByRole("button", { name: "Save palette" }).press("Enter");
-    await expect(page.getByText("Palette saved.")).toBeVisible();
-    const paletteId = await page
-      .getByLabel("Saved palette", { exact: true })
-      .inputValue();
+    await createPalette(page, "Knight palette", ["#102030", "#ffa040"]);
+    const paletteId = onlyPaletteId(folder);
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, fixture);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
-    await expect(
-      page.getByRole("img", { name: "Imported source preview" })
-    ).toBeVisible();
+    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await expect(imageEditor(page)).toBeVisible();
     const [source] = readdirSync(resolve(folder, "assets"));
     if (source === undefined) {
       throw new Error("Missing imported Source");
@@ -80,28 +246,15 @@ test("offline correction keeps the earlier Revision active until approval succee
     const sourceBytes = readFileSync(sourcePath);
     const sourceRecordBytes = readFileSync(sourceRecord);
 
-    await page
-      .getByRole("button", { name: "Correct pixel grid" })
-      .press("Enter");
-    const importedEditor = page.getByRole("region", { name: "Pixel grid" });
-    await expect(
-      importedEditor.getByRole("img", { name: "Source grid overlay" })
-    ).toBeVisible();
-    await importedEditor
-      .getByRole("checkbox", { name: "Manual grid" })
-      .press("Space");
-    await importedEditor.getByLabel("Grid pitch X").fill("4");
-    await importedEditor.getByLabel("Grid pitch Y").fill("5");
-    await importedEditor.getByLabel("Grid phase X").fill("0.5");
-    await importedEditor.getByLabel("Grid phase Y").fill("1");
-    await importedEditor.getByLabel("Aspect fit").selectOption("crop");
-    await importedEditor.getByLabel("Grid palette").selectOption(paletteId);
-    await importedEditor.getByLabel("Alpha threshold (optional)").fill("100");
-    await importedEditor
-      .getByRole("button", { name: "Apply grid correction" })
-      .press("Enter");
-    await importedEditor
-      .getByRole("button", { name: "Review approval" })
+    await applyManualGrid(page, {
+      width: "32",
+      height: "32",
+      pitch: ["4", "5"],
+      phase: ["0.5", "1"],
+      paletteId,
+    });
+    await imageEditor(page)
+      .getByRole("button", { name: /^Approve C-/u })
       .press("Enter");
     const initial = page.getByRole("dialog", { name: "Approve new Asset" });
     await initial
@@ -112,6 +265,8 @@ test("offline correction keeps the earlier Revision active until approval succee
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
     const previous = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
@@ -128,49 +283,18 @@ test("offline correction keeps the earlier Revision active until approval succee
     const previousPng = await first
       .getByRole("img", { name: "Approved Revision preview" })
       .getAttribute("src");
+    const expected = await decodePixels(page, previousPng);
     const beforeDirs = readdirSync(resolve(folder, "assets"));
     await first.getByRole("button", { name: "Edit locally" }).press("Enter");
-    const editor = first.getByRole("region", { name: "Pixel grid" });
+    // The approved Revision opens read-only; its native pixels are shown at
+    // 1:1 before any local edit starts a new Candidate.
+    const editor = imageEditor(page);
     await expect(
-      editor.getByRole("img", { name: "Source grid overlay" })
-    ).toBeVisible();
-    await expect(editor.getByLabel("Target width")).toHaveValue("32");
-    await expect(editor.getByLabel("Target height")).toHaveValue("32");
-    await expect(
-      editor.getByRole("checkbox", { name: "Manual grid" })
-    ).toBeChecked();
-    await expect(editor.getByLabel("Grid pitch X")).toHaveValue("4");
-    await expect(editor.getByLabel("Grid pitch Y")).toHaveValue("5");
-    await expect(editor.getByLabel("Grid phase X")).toHaveValue("0.5");
-    await expect(editor.getByLabel("Grid phase Y")).toHaveValue("1");
-    await expect(editor.getByLabel("Aspect fit")).toHaveValue("crop");
-    await expect(
-      editor.getByLabel("Grid palette").locator("option:checked")
-    ).toHaveText("Keep Knight palette lock");
-    await expect(editor.getByLabel("Alpha threshold (optional)")).toHaveValue(
-      "100"
-    );
-    const starting = editor.getByRole("img", {
-      name: "Editor starting approved Revision",
-    });
+      editor.getByRole("status", { name: "Editor status" })
+    ).toContainText("Viewing approved Revision R1");
+    const starting = editor.getByRole("img", { name: /\/ R1 result$/u });
     await expect(starting).toBeVisible();
-    const expectedPixels = await page.evaluate(async (src) => {
-      if (src === null) {
-        throw new Error("Missing approved PNG");
-      }
-      const image = new Image();
-      image.src = src;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext("2d");
-      if (context === null) {
-        throw new Error("Missing Canvas 2D");
-      }
-      context.drawImage(image, 0, 0);
-      return [...context.getImageData(0, 0, image.width, image.height).data];
-    }, previousPng);
+    await editor.getByRole("button", { name: "1:1" }).click();
     await expect
       .poll(
         async () =>
@@ -184,60 +308,87 @@ test("offline correction keeps the earlier Revision active until approval succee
             ];
           })
       )
-      .toEqual(expectedPixels);
+      .toEqual(expected.pixels);
     await editor
-      .getByRole("button", { name: "Apply grid correction" })
-      .press("Enter");
-    const untouched = editor
-      .getByRole("figure")
-      .filter({ hasText: "Target Size 32 × 32 px" });
-    await untouched
-      .getByRole("button", { name: "Review approval" })
-      .press("Enter");
+      .getByRole("toolbar", { name: "Zoom" })
+      .getByRole("button", { name: "Fit" })
+      .click();
+    await editor.getByRole("button", { name: "Edit locally" }).click();
+
+    // The Grid tool starts from the Revision's own grid recipe; re-applying
+    // it unchanged saves a Candidate with the approved pixels.
+    await chooseTool(page, "Grid");
+    const grid = inspector(page);
+    await expect(
+      grid
+        .getByRole("group", { name: "Target size" })
+        .getByRole("button", { name: "32", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(grid.getByLabel("Grid pitch X")).toHaveValue("4.0");
+    await expect(grid.getByLabel("Grid pitch Y")).toHaveValue("5.0");
+    await expect(grid.getByLabel("Grid phase X")).toHaveValue("0.5");
+    await expect(grid.getByLabel("Grid phase Y")).toHaveValue("1");
+    await expect(
+      grid.getByLabel("Grid palette").locator("option:checked")
+    ).toHaveText("Keep Knight palette lock");
+    const reapply = grid.getByRole("button", { name: "Apply 4.0" });
+    await expect(reapply).toBeEnabled({ timeout: 20_000 });
+    await reapply.click();
+    await expect(
+      page
+        .locator(".editor-tool-mount:not([hidden])")
+        .getByLabel("Lineage")
+        .getByText("grid 32×32 · saved")
+    ).toBeVisible({ timeout: 20_000 });
+    await editor.getByRole("button", { name: /^Approve C-/u }).press("Enter");
     const unchangedDialog = page.getByRole("dialog", {
       name: "Approve new Revision",
     });
-    await expect(
-      unchangedDialog.getByRole("img", { name: "Candidate to approve" })
-    ).toHaveAttribute("src", previousPng ?? "");
+    expect(
+      await decodePixels(
+        page,
+        await unchangedDialog
+          .getByRole("img", { name: "Candidate to approve" })
+          .getAttribute("src")
+      )
+    ).toEqual(expected);
     await unchangedDialog
       .getByRole("button", { name: "Cancel" })
       .press("Enter");
-    await editor.getByLabel("Target width").fill("64");
-    await editor.getByLabel("Target height").fill("64");
-    await editor.getByLabel("Grid pitch X").fill("4");
-    await editor.getByLabel("Grid pitch Y").fill("4");
-    await editor.getByLabel("Grid phase X").fill("0");
-    await editor.getByLabel("Grid phase Y").fill("0");
-    await editor
-      .getByRole("button", { name: "Apply grid correction" })
-      .press("Enter");
-    await expect(editor.getByText("Grid correction saved.")).toBeVisible();
-    await expect(first.getByText("Active Revision")).toBeVisible();
-    await editor
-      .getByRole("figure")
-      .filter({ hasText: "Target Size 64 × 64 px" })
-      .getByRole("button", { name: "Review approval" })
-      .press("Enter");
+    // A further grid correction re-prepares the approved Revision, not the
+    // saved grid result.
+    await applyManualGrid(page, {
+      width: "64",
+      height: "64",
+      pitch: ["4", "4"],
+      phase: ["0", "0"],
+    });
+    const approve = editor.getByRole("button", { name: /^Approve C-/u });
+    await approve.press("Enter");
     const correction = page.getByRole("dialog", {
       name: "Approve new Revision",
     });
-    await expect(
-      correction.getByRole("img", { name: "Previous approved Revision" })
-    ).toHaveAttribute("src", previousPng ?? "");
+    expect(
+      await decodePixels(
+        page,
+        await correction
+          .getByRole("img", { name: "Previous approved Revision" })
+          .getAttribute("src")
+      )
+    ).toEqual(expected);
     await expect(correction.getByText("64 × 64 px")).toBeVisible();
     const prepared = await correction
       .getByRole("img", { name: "Candidate to approve" })
       .getAttribute("src");
+    const preparedPixels = await decodePixels(page, prepared);
+    expect(preparedPixels.width).toBe(64);
     const pendingDirs = readdirSync(resolve(folder, "assets"));
     expect(pendingDirs).toHaveLength(beforeDirs.length + 2);
     await correction.getByRole("button", { name: "Cancel" }).press("Enter");
-    await expect(first.getByText("Active Revision")).toBeVisible();
-    await editor
-      .getByRole("figure")
-      .filter({ hasText: "Target Size 64 × 64 px" })
-      .getByRole("button", { name: "Review approval" })
-      .press("Enter");
+    await expect(
+      revisionState(page, "Active Revision · read-only")
+    ).toBeVisible();
+    await approve.press("Enter");
     chmodSync(folder, 0o555);
     try {
       await correction
@@ -247,13 +398,21 @@ test("offline correction keeps the earlier Revision active until approval succee
         "Could not save"
       );
       expect(readdirSync(resolve(folder, "assets"))).toEqual(pendingDirs);
+      await expect(
+        revisionState(page, "Active Revision · read-only")
+      ).toBeVisible();
     } finally {
       chmodSync(folder, 0o755);
     }
     await correction
       .getByRole("button", { name: "Retry approval" })
       .press("Enter");
-    await expect(first.getByText("Previous Revision")).toBeVisible();
+    await expect(
+      revisionState(page, "Previous Revision · read-only")
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
     const active = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
@@ -261,17 +420,22 @@ test("offline correction keeps the earlier Revision active until approval succee
     await expect(
       active.getByText(assetLabel ?? "", { exact: true })
     ).toBeVisible();
-    await expect(
-      active.getByRole("img", { name: "Approved Revision preview" })
-    ).toHaveAttribute("src", prepared ?? "");
-    await expect(
-      first.getByRole("img", { name: "Approved Revision preview" })
-    ).toHaveAttribute("src", previousPng ?? "");
+    expect(
+      await decodePixels(
+        page,
+        await active
+          .getByRole("img", { name: "Approved Revision preview" })
+          .getAttribute("src")
+      )
+    ).toEqual(preparedPixels);
     expect(readFileSync(sourcePath)).toEqual(sourceBytes);
     expect(readFileSync(sourceRecord)).toEqual(sourceRecordBytes);
     const activeLabel = await active.getAttribute("aria-label");
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -282,11 +446,43 @@ test("offline correction keeps the earlier Revision active until approval succee
         .getByRole("article", { name: activeLabel ?? "", exact: true })
         .getByText("Active Revision")
     ).toBeVisible();
+    await page.getByRole("button", { name: /^Previous revisions/u }).click();
     await expect(
       page
         .getByRole("article", { name: revisionLabel, exact: true })
-        .getByText("Previous Revision")
+        .getByText("Previous Revision", { exact: true })
     ).toBeVisible();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("button", { name: "AI edit", exact: true }).click();
+    await page
+      .getByRole("combobox", { name: "Choose Source Revision" })
+      .selectOption(revisionLabel.replace(/^Revision /u, ""));
+    const compare = page.getByRole("region", { name: "AI Edit preview" });
+    await expect(
+      compare.getByRole("img", { name: "Approved Source Revision" })
+    ).toHaveAttribute("src", previousPng ?? "");
+    await expect(
+      compare.getByRole("img", { name: "After · saved Revision" })
+    ).toHaveAttribute("src", prepared ?? "");
+    await expect(
+      compare.getByText("Changed pixels", { exact: true })
+    ).toHaveCount(0);
+    await compare.getByRole("button", { name: "Flip", exact: true }).click();
+    await expect(
+      compare.getByRole("img", { name: "After · saved Revision" })
+    ).toHaveCount(0);
+    await compare
+      .getByRole("button", { name: "Show after", exact: true })
+      .press("Enter");
+    await expect(
+      compare.getByRole("img", { name: "After · saved Revision" })
+    ).toBeVisible();
+    await expect(
+      compare.getByRole("img", { name: "Approved Source Revision" })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Generate 1 edit" })
+    ).toBeDisabled();
   } finally {
     await app.close();
   }

@@ -1,0 +1,126 @@
+import type { Candidate } from "@gameartcraft/contracts";
+
+export type EditorTool =
+  | "inspect"
+  | "grid"
+  | "scale"
+  | "hd"
+  | "cutout"
+  | "alpha"
+  | "palette"
+  | "eraser"
+  | "variant";
+
+export type CompareMode = "before" | "after" | "split";
+export type StageZoom = "fit" | "actual" | number;
+
+/** A locally saved result made in this open editor. Later tools continue
+ * from the newest one; the input Candidate or Revision is never changed. */
+export interface EditorStep {
+  tool: EditorTool;
+  label: string;
+  result: Candidate;
+}
+
+/** Transient UI of one open editor: the Store does not own pixels, edit
+ * history or results, which stay in the Rust core. */
+export interface EditorState {
+  tool: EditorTool;
+  visited: readonly EditorTool[];
+  compare: CompareMode;
+  zoom: StageZoom;
+  steps: readonly EditorStep[];
+  /** An approved Revision opens as a viewer until local editing starts. */
+  readOnly: boolean;
+  /** Background of the True size wells. */
+  matte: "checker" | "dark" | "light" | "grass";
+}
+
+const preferredCompare: Record<EditorTool, CompareMode> = {
+  inspect: "after",
+  grid: "split",
+  scale: "split",
+  hd: "after",
+  cutout: "split",
+  alpha: "split",
+  palette: "after",
+  eraser: "after",
+  variant: "after",
+};
+
+export function initialEditorState(
+  tool: EditorTool = "inspect",
+  readOnly = false
+): EditorState {
+  return {
+    tool,
+    readOnly,
+    visited: [tool],
+    compare: preferredCompare[tool],
+    zoom: "fit",
+    steps: [],
+    matte: "checker",
+  };
+}
+
+export function selectTool(state: EditorState, tool: EditorTool): EditorState {
+  return state.tool === tool
+    ? state
+    : {
+        ...state,
+        tool,
+        compare: preferredCompare[tool],
+        zoom: "fit",
+        visited: state.visited.includes(tool)
+          ? state.visited
+          : [...state.visited, tool],
+      };
+}
+
+const steps = [0.125, 0.25, 0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+/** Room kept around the image for the pane's role and probe labels. */
+const stageMargin = 56;
+const reductionMargin = 40;
+
+/** The largest whole magnification that fits pixel art; images larger than
+ * the pane are shown at the exact reduction. */
+export function fitScale(
+  pane: { width: number; height: number },
+  image: { width: number; height: number }
+) {
+  const raw = Math.min(
+    (pane.width - stageMargin * 2) / image.width,
+    (pane.height - stageMargin * 2) / image.height
+  );
+  if (raw < 1) {
+    // Reductions keep a narrower frame: no whole-pixel lattice to show.
+    return Math.min(
+      (pane.width - reductionMargin * 2) / image.width,
+      (pane.height - reductionMargin * 2) / image.height
+    );
+  }
+  if (!Number.isFinite(raw) || raw <= 0) {
+    return 1;
+  }
+  if (raw < 1) {
+    return raw;
+  }
+  return steps.findLast((step) => step >= 1 && step <= raw) ?? 1;
+}
+
+export function stepZoom(scale: number, direction: 1 | -1) {
+  const next =
+    direction === 1
+      ? steps.find((step) => step > scale + 1e-6)
+      : steps.toReversed().find((step) => step < scale - 1e-6);
+  return next ?? scale;
+}
+
+export function zoomLabel(scale: number | "actual") {
+  if (scale === "actual") {
+    return "1×";
+  }
+  return scale >= 1
+    ? `${Math.round(scale)}×`
+    : `${Math.max(1, Math.round(scale * 100))}%`;
+}

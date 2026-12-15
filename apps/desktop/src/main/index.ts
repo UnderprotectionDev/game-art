@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { app, BrowserWindow } from "electron";
 
 import { installConnection } from "./ipc/connection";
+import { createExportDestinationChooser } from "./ipc/export-destination";
 import { createCoreWorker } from "./workers/core-worker";
 
 // The Playwright runner opts into a hidden, non-activating instance. Normal
@@ -15,6 +16,14 @@ const start = async () => {
     show: !backgroundTest,
     width: 1440,
     height: 900,
+    minWidth: 760,
+    minHeight: 550,
+    ...(process.platform === "darwin"
+      ? {
+          titleBarStyle: "hiddenInset" as const,
+          trafficLightPosition: { x: 16, y: 20 },
+        }
+      : {}),
     webPreferences: {
       backgroundThrottling: !backgroundTest,
       preload: path.join(app.getAppPath(), "out/preload/index.cjs"),
@@ -45,7 +54,10 @@ const start = async () => {
     async (executable) => await worker.selectCodexExecutable(executable),
     async (folder) => await worker.selectProjectFolder(folder),
     async (file) => await worker.selectImportPng(file),
-    async (file) => await worker.selectExportPng(file)
+    async (file) => await worker.selectExportPng(file),
+    worker.currentFolder,
+    createExportDestinationChooser(window, worker),
+    async (input) => await worker.getExportReceipt(input)
   );
   worker.onRestart(reconnect);
   let stopped = false;

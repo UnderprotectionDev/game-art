@@ -19,7 +19,7 @@ impl Task for DiagnoseCodex {
 
     fn compute(&mut self) -> Result<Self::Output> {
         connection()
-            .diagnose(self.executable.as_deref())
+            .diagnose_with_jobs(self.executable.as_deref(), jobs().ok())
             .map_err(|_| Error::from_reason("Codex diagnostic runtime unavailable"))
     }
 
@@ -51,6 +51,16 @@ pub fn current_codex_diagnosis() -> Result<String> {
 }
 
 #[napi]
+pub fn codex_enabled() -> bool {
+    connection().enabled()
+}
+
+#[napi]
+pub fn set_codex_enabled(enabled: bool) -> bool {
+    connection().set_enabled(enabled)
+}
+
+#[napi]
 pub fn clear_codex_diagnosis() {
     connection().clear();
 }
@@ -69,8 +79,9 @@ impl Task for StartCodexLogin {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        connection().clear();
-        Ok(login().start(self.executable.as_deref()))
+        connection()
+            .start_login(login(), self.executable.as_deref())
+            .map_err(|error| Error::from_reason(error.to_string()))
     }
 
     fn resolve(&mut self, _env: Env, output: LoginStart) -> Result<String> {
@@ -329,6 +340,7 @@ pub struct CandidatePreview {
     project_id: String,
     job_id: String,
     result_id: String,
+    original: bool,
 }
 impl Task for CandidatePreview {
     type Output = Option<Vec<u8>>;
@@ -339,7 +351,15 @@ impl Task for CandidatePreview {
                 jobs.prepare_preview(projects, &self.project_id, &self.job_id, &self.result_id)
             })
         })?;
-        Ok(operation.and_then(|operation| operation.run()).ok())
+        Ok(operation
+            .and_then(|operation| {
+                if self.original {
+                    operation.original()
+                } else {
+                    operation.run()
+                }
+            })
+            .ok())
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         // napi-rs Buffer uses its V8 memory-cage copy fallback in Electron.
@@ -351,17 +371,20 @@ pub fn candidate_preview(
     project_id: String,
     job_id: String,
     result_id: String,
+    original: Option<bool>,
 ) -> AsyncTask<CandidatePreview> {
     AsyncTask::new(CandidatePreview {
         project_id,
         job_id,
         result_id,
+        original: original.unwrap_or(false),
     })
 }
 
 pub struct ReferencePreview {
     project_id: String,
     revision_id: String,
+    actual_size: bool,
 }
 impl Task for ReferencePreview {
     type Output = Option<Vec<u8>>;
@@ -374,7 +397,13 @@ impl Task for ReferencePreview {
                 .prepare_reference_preview(project_id, revision_id)
                 .ok()
         })?;
-        Ok(operation.and_then(|operation| operation.run().ok()))
+        Ok(operation.and_then(|operation| {
+            if self.actual_size {
+                operation.run_at_actual_size().ok()
+            } else {
+                operation.run().ok()
+            }
+        }))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         Ok(output.map(napi::bindgen_prelude::Buffer::from))
@@ -385,6 +414,19 @@ pub fn reference_preview(project_id: String, revision_id: String) -> AsyncTask<R
     AsyncTask::new(ReferencePreview {
         project_id,
         revision_id,
+        actual_size: false,
+    })
+}
+
+#[napi]
+pub fn approved_revision_preview(
+    project_id: String,
+    revision_id: String,
+) -> AsyncTask<ReferencePreview> {
+    AsyncTask::new(ReferencePreview {
+        project_id,
+        revision_id,
+        actual_size: true,
     })
 }
 
@@ -467,15 +509,40 @@ use gameartcraft_core::assets::{
     self, Candidate, ImportError, ImportedSourceInput, ProjectAssetsInput,
 };
 
+pub struct InspectProjectFolder(PathBuf);
+impl Task for InspectProjectFolder {
+    type Output = std::result::Result<
+        gameartcraft_core::projects::FolderInspection,
+        gameartcraft_core::projects::ProjectError,
+    >;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(gameartcraft_core::projects::inspect_folder(&self.0))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Folder inspection encoding failed"))
+    }
+}
+
+#[napi]
+pub fn inspect_project_folder(folder: String) -> AsyncTask<InspectProjectFolder> {
+    AsyncTask::new(InspectProjectFolder(PathBuf::from(folder)))
+}
+
 pub struct ImportPng {
-    input: ProjectAssetsInput,
+    input: assets::ConfirmImportInput,
     path: PathBuf,
+    expected_hash: String,
 }
 impl Task for ImportPng {
     type Output = std::result::Result<Candidate, ImportError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| assets::import_png(projects, self.input, &self.path))
+        with_projects(|projects| {
+            assets::import_confirmed_png(projects, self.input, &self.path, &self.expected_hash)
+        })
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -483,10 +550,48 @@ impl Task for ImportPng {
     }
 }
 #[napi]
-pub fn import_png(input: String, path: String) -> Result<AsyncTask<ImportPng>> {
+pub fn import_png(
+    input: String,
+    path: String,
+    expected_hash: String,
+) -> Result<AsyncTask<ImportPng>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid PNG import input"))?;
     Ok(AsyncTask::new(ImportPng {
+        input,
+        path: PathBuf::from(path),
+        expected_hash,
+    }))
+}
+
+pub struct InspectImportPng {
+    input: ProjectAssetsInput,
+    path: PathBuf,
+}
+
+impl Task for InspectImportPng {
+    type Output = std::result::Result<assets::ImportInspection, ImportError>;
+    type JsValue = NativeInspectedPng;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| assets::inspect_import_png(projects, self.input, &self.path))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let result = serde_json::to_string(&output.as_ref().map(|file| &file.metadata))
+            .map_err(|_| Error::from_reason("Import inspection encoding failed"))?;
+        Ok(NativeInspectedPng {
+            result,
+            png: output.ok().map(|file| file.preview.into()),
+        })
+    }
+}
+
+#[napi]
+pub fn inspect_import_png(input: String, path: String) -> Result<AsyncTask<InspectImportPng>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid import inspection input"))?;
+    Ok(AsyncTask::new(InspectImportPng {
         input,
         path: PathBuf::from(path),
     }))
@@ -527,6 +632,140 @@ pub fn imported_source_preview(input: String) -> Result<AsyncTask<ImportedSource
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid imported source input"))?;
     Ok(AsyncTask::new(ImportedSourcePreview(input)))
+}
+
+use gameartcraft_core::library::{
+    Gallery, GalleryArtifactInput, GalleryError, GalleryListInput, GalleryPreviewInput, Library,
+    LibraryRecord, SaveAssetTagsInput,
+};
+
+static LIBRARY: OnceLock<Library> = OnceLock::new();
+
+#[napi]
+pub fn initialize_library(app_data: String) -> Result<()> {
+    LIBRARY
+        .set(Library::new(std::path::Path::new(&app_data)))
+        .map_err(|_| Error::from_reason("Library already configured"))
+}
+
+fn library() -> Result<&'static Library> {
+    LIBRARY
+        .get()
+        .ok_or_else(|| Error::from_reason("Library configuration unavailable"))
+}
+
+pub struct ListGallery(GalleryListInput);
+
+impl Task for ListGallery {
+    type Output = std::result::Result<Gallery, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.browse(library, self.0.filter.take())),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Library result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn list_gallery(input: String) -> Result<AsyncTask<ListGallery>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Library list input"))?;
+    Ok(AsyncTask::new(ListGallery(input)))
+}
+
+pub struct SaveAssetTags(SaveAssetTagsInput);
+
+impl Task for SaveAssetTags {
+    type Output = std::result::Result<Vec<String>, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?.and_then(
+                |gallery| gallery.save_asset_tags(library, self.0.asset_id, &self.0.tags),
+            ),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Asset tags result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn save_asset_tags(input: String) -> Result<AsyncTask<SaveAssetTags>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid Asset tags input"))?;
+    Ok(AsyncTask::new(SaveAssetTags(input)))
+}
+
+pub struct GalleryPreview(GalleryArtifactInput);
+
+impl Task for GalleryPreview {
+    type Output = std::result::Result<Vec<u8>, GalleryError>;
+    type JsValue = NativeInspectedPng;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?.and_then(
+                |gallery| gallery.preview_artifact(library, self.0.result_id, self.0.artifact),
+            ),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let result = serde_json::to_string(&output.as_ref().map(|_| ()))
+            .map_err(|_| Error::from_reason("Library preview encoding failed"))?;
+        Ok(NativeInspectedPng {
+            result,
+            png: output.ok().map(Into::into),
+        })
+    }
+}
+
+#[napi]
+pub fn gallery_preview(input: String) -> Result<AsyncTask<GalleryPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Library preview input"))?;
+    Ok(AsyncTask::new(GalleryPreview(input)))
+}
+
+pub struct InspectLibraryRecord(GalleryPreviewInput);
+
+impl Task for InspectLibraryRecord {
+    type Output = std::result::Result<LibraryRecord, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.record(self.0.result_id)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Library Record encoding failed"))
+    }
+}
+
+#[napi]
+pub fn inspect_library_record(input: String) -> Result<AsyncTask<InspectLibraryRecord>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Library Record input"))?;
+    Ok(AsyncTask::new(InspectLibraryRecord(input)))
 }
 
 use gameartcraft_core::styles::{self, ListPalettesInput, Palette, PaletteError, SavePaletteInput};
@@ -705,7 +944,7 @@ pub fn inspect_pixel_grid(input: String) -> Result<AsyncTask<InspectPixelGrid>> 
 #[napi(object)]
 pub struct NativeGridPreview {
     pub metadata: String,
-    pub source_png: Option<napi::bindgen_prelude::Buffer>,
+    pub input_png: Option<napi::bindgen_prelude::Buffer>,
     pub target_png: Option<napi::bindgen_prelude::Buffer>,
 }
 
@@ -722,10 +961,10 @@ impl Task for PreviewPixelGrid {
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        let (metadata, source_png, target_png) = match output {
+        let (metadata, input_png, target_png) = match output {
             Ok(preview) => (
                 Ok(preview.metadata),
-                Some(preview.source_png.into()),
+                Some(preview.input_png.into()),
                 Some(preview.target_png.into()),
             ),
             Err(error) => (Err(error), None, None),
@@ -733,7 +972,7 @@ impl Task for PreviewPixelGrid {
         Ok(NativeGridPreview {
             metadata: serde_json::to_string(&metadata)
                 .map_err(|_| Error::from_reason("Grid preview encoding failed"))?,
-            source_png,
+            input_png,
             target_png,
         })
     }
@@ -812,9 +1051,9 @@ impl Task for PixelGridPreview {
     }
 }
 #[napi]
-pub fn grid_source_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> {
+pub fn grid_input_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> {
     let input = serde_json::from_str(&input)
-        .map_err(|_| Error::from_reason("Invalid grid source preview input"))?;
+        .map_err(|_| Error::from_reason("Invalid grid input preview request"))?;
     Ok(AsyncTask::new(PixelGridPreview(input, true)))
 }
 #[napi]
@@ -822,6 +1061,51 @@ pub fn pixel_grid_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> 
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid grid result preview input"))?;
     Ok(AsyncTask::new(PixelGridPreview(input, false)))
+}
+
+use gameartcraft_core::editing::{ApplyHdResizeInput, HdResizeError, HdResizeResult};
+
+pub struct ApplyHdResize(ApplyHdResizeInput);
+impl Task for ApplyHdResize {
+    type Output = std::result::Result<HdResizeResult, HdResizeError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_hd_resize(projects, self.0))?
+                .and_then(editing::HdResizeOperation::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("HD resize encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_hd_resize(input: String) -> Result<AsyncTask<ApplyHdResize>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid HD resize input"))?;
+    Ok(AsyncTask::new(ApplyHdResize(input)))
+}
+
+pub struct NativeHdResizePreview(ImportedSourceInput);
+impl Task for NativeHdResizePreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_hd_resize_preview(projects, self.0))?
+                .and_then(editing::HdResizePreview::run)
+                .ok(),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn hd_resize_preview(input: String) -> Result<AsyncTask<NativeHdResizePreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid HD resize preview input"))?;
+    Ok(AsyncTask::new(NativeHdResizePreview(input)))
 }
 
 use gameartcraft_core::editing::{ApplyIntegerScaleInput, IntegerScaleError, IntegerScaleResult};
@@ -893,33 +1177,63 @@ pub fn integer_scale_preview(input: String) -> Result<AsyncTask<IntegerScalePrev
 }
 
 use gameartcraft_core::exports::{self, ExportInspectionError, InspectedPng};
+
 #[napi(object)]
 pub struct NativeInspectedPng {
     pub result: String,
     pub png: Option<napi::bindgen_prelude::Buffer>,
 }
 
-pub struct InspectExportPng {
-    input: ProjectAssetsInput,
-    path: PathBuf,
+#[napi(object)]
+pub struct NativeInspectedExportPng {
+    pub result: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+    pub matches_written_png: Option<bool>,
 }
 
+enum ExportPngSelection {
+    Chosen {
+        input: ProjectAssetsInput,
+        path: PathBuf,
+    },
+    Written(exports::ExportReceiptInput),
+}
+
+pub struct InspectExportPng(ExportPngSelection);
+
 impl Task for InspectExportPng {
-    type Output = std::result::Result<InspectedPng, ExportInspectionError>;
-    type JsValue = NativeInspectedPng;
+    type Output = std::result::Result<(InspectedPng, Option<bool>), ExportInspectionError>;
+    type JsValue = NativeInspectedExportPng;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        Ok(
-            with_projects(|projects| exports::prepare_png_inspection(projects, self.input))?
-                .and_then(|inspection| inspection.run(&self.path)),
-        )
+        match &self.0 {
+            ExportPngSelection::Chosen { input, path } => {
+                Ok(
+                    with_projects(|projects| exports::prepare_png_inspection(projects, *input))?
+                        .and_then(|inspection| inspection.run(path))
+                        .map(|file| (file, None)),
+                )
+            }
+            ExportPngSelection::Written(input) => Ok(with_projects(|projects| {
+                exports::prepare_export_history(projects, input.project_id)
+            })?
+            .map_err(|_| ExportInspectionError::ProjectRequired)
+            .and_then(|history| history.open(input.export_id))
+            .map(|(file, matches)| (file, Some(matches)))),
+        }
     }
+
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        let result = serde_json::to_string(&output.as_ref().map(|file| file.dimensions))
+        let result = serde_json::to_string(&output.as_ref().map(|(file, _)| file.dimensions))
             .map_err(|_| Error::from_reason("Export inspection encoding failed"))?;
-        Ok(NativeInspectedPng {
+        let (png, matches_written_png) = output
+            .ok()
+            .map(|(file, matches)| (Some(file.png.into()), matches))
+            .unwrap_or_default();
+        Ok(NativeInspectedExportPng {
             result,
-            png: output.ok().map(|file| file.png.into()),
+            png,
+            matches_written_png,
         })
     }
 }
@@ -928,9 +1242,110 @@ impl Task for InspectExportPng {
 pub fn inspect_export_png(input: String, path: String) -> Result<AsyncTask<InspectExportPng>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid export inspection input"))?;
-    Ok(AsyncTask::new(InspectExportPng {
+    Ok(AsyncTask::new(InspectExportPng(
+        ExportPngSelection::Chosen {
+            input,
+            path: PathBuf::from(path),
+        },
+    )))
+}
+
+#[napi]
+pub fn open_written_png(input: String) -> Result<AsyncTask<InspectExportPng>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export receipt input"))?;
+    Ok(AsyncTask::new(InspectExportPng(
+        ExportPngSelection::Written(input),
+    )))
+}
+
+pub struct ListExports(exports::ListExportsInput);
+
+impl Task for ListExports {
+    type Output =
+        std::result::Result<Vec<exports::ExportHistoryEntry>, exports::ExportHistoryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_export_history(projects, self.0.project_id))?
+                .and_then(|history| history.list(self.0.asset_id)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("PNG export history encoding failed"))
+    }
+}
+
+#[napi]
+pub fn list_exports(input: String) -> Result<AsyncTask<ListExports>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export history input"))?;
+    Ok(AsyncTask::new(ListExports(input)))
+}
+
+pub struct GetExportReceipt(exports::ExportReceiptInput);
+
+impl Task for GetExportReceipt {
+    type Output = std::result::Result<Option<exports::WrittenPng>, exports::ExportHistoryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_export_history(projects, self.0.project_id))?
+                .and_then(|history| history.destination_receipt(self.0.export_id)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("PNG export receipt encoding failed"))
+    }
+}
+
+#[napi]
+pub fn get_export_receipt(input: String) -> Result<AsyncTask<GetExportReceipt>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export receipt input"))?;
+    Ok(AsyncTask::new(GetExportReceipt(input)))
+}
+
+pub struct WriteExportPng {
+    input: exports::WritePngInput,
+    path: PathBuf,
+    confirmed_version: Option<String>,
+}
+
+impl Task for WriteExportPng {
+    type Output = std::result::Result<exports::WrittenPng, exports::PngExportError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_png_export(projects, self.input))?
+                .and_then(|export| export.run(&self.path, self.confirmed_version.as_deref())),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("PNG export encoding failed"))
+    }
+}
+
+#[napi]
+pub fn write_export_png(
+    input: String,
+    path: String,
+    confirmed_version: Option<String>,
+) -> Result<AsyncTask<WriteExportPng>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid PNG export input"))?;
+    Ok(AsyncTask::new(WriteExportPng {
         input,
         path: PathBuf::from(path),
+        confirmed_version,
     }))
 }
 
@@ -956,4 +1371,513 @@ pub fn approve_candidate(input: String) -> Result<AsyncTask<ApproveCandidate>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid approval input"))?;
     Ok(AsyncTask::new(ApproveCandidate(input)))
+}
+
+use gameartcraft_core::editing::{
+    ApplyBackgroundInput, BackgroundCandidateError, BackgroundInspection, BackgroundResult,
+};
+pub struct InspectBackground(ImportedSourceInput);
+impl Task for InspectBackground {
+    type Output = std::result::Result<BackgroundInspection, BackgroundCandidateError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_read(projects, self.0))?
+                .and_then(editing::BackgroundRead::inspect),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Background inspection encoding failed"))
+    }
+}
+#[napi]
+pub fn inspect_background(input: String) -> Result<AsyncTask<InspectBackground>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background inspection input"))?;
+    Ok(AsyncTask::new(InspectBackground(input)))
+}
+
+pub struct ApplyBackground(ApplyBackgroundInput);
+impl Task for ApplyBackground {
+    type Output = std::result::Result<BackgroundResult, BackgroundCandidateError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_operation(projects, self.0))?
+                .and_then(editing::BackgroundOperation::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Background result encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_background(input: String) -> Result<AsyncTask<ApplyBackground>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid background input"))?;
+    Ok(AsyncTask::new(ApplyBackground(input)))
+}
+
+pub struct ListBackgroundResults(ProjectAssetsInput);
+impl Task for ListBackgroundResults {
+    type Output = std::result::Result<Vec<BackgroundResult>, BackgroundCandidateError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_list(projects, self.0))?
+                .and_then(editing::BackgroundList::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Background list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_background_results(input: String) -> Result<AsyncTask<ListBackgroundResults>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background list input"))?;
+    Ok(AsyncTask::new(ListBackgroundResults(input)))
+}
+
+pub struct BackgroundPreview(ImportedSourceInput);
+impl Task for BackgroundPreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_read(projects, self.0))?
+                .and_then(editing::BackgroundRead::preview)
+                .ok(),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn background_preview(input: String) -> Result<AsyncTask<BackgroundPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background preview input"))?;
+    Ok(AsyncTask::new(BackgroundPreview(input)))
+}
+
+use gameartcraft_core::editing::{AlphaThresholdInput, BackgroundImagePreview};
+
+#[napi(object)]
+pub struct NativeBackgroundImagePreview {
+    pub metadata: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+fn encode_background_preview(
+    output: std::result::Result<BackgroundImagePreview, BackgroundCandidateError>,
+) -> Result<NativeBackgroundImagePreview> {
+    let (metadata, png) = match output {
+        Ok(preview) => (Ok(preview.metadata), Some(preview.png.into())),
+        Err(error) => (Err(error), None),
+    };
+    Ok(NativeBackgroundImagePreview {
+        metadata: serde_json::to_string(&metadata)
+            .map_err(|_| Error::from_reason("Background preview encoding failed"))?,
+        png,
+    })
+}
+
+pub struct PreviewBackgroundCutout(ApplyBackgroundInput);
+impl Task for PreviewBackgroundCutout {
+    type Output = std::result::Result<BackgroundImagePreview, BackgroundCandidateError>;
+    type JsValue = NativeBackgroundImagePreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_background_operation(projects, self.0))?
+                .and_then(editing::BackgroundOperation::preview),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        encode_background_preview(output)
+    }
+}
+
+#[napi]
+pub fn preview_background_cutout(input: String) -> Result<AsyncTask<PreviewBackgroundCutout>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid background cutout preview input"))?;
+    Ok(AsyncTask::new(PreviewBackgroundCutout(input)))
+}
+
+pub struct PreviewAlphaThreshold(AlphaThresholdInput);
+impl Task for PreviewAlphaThreshold {
+    type Output = std::result::Result<BackgroundImagePreview, BackgroundCandidateError>;
+    type JsValue = NativeBackgroundImagePreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_alpha_threshold(projects, self.0))?
+                .and_then(editing::AlphaThresholdOperation::preview),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        encode_background_preview(output)
+    }
+}
+
+#[napi]
+pub fn preview_alpha_threshold(input: String) -> Result<AsyncTask<PreviewAlphaThreshold>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid alpha threshold input"))?;
+    Ok(AsyncTask::new(PreviewAlphaThreshold(input)))
+}
+
+pub struct ApplyAlphaThreshold(AlphaThresholdInput);
+impl Task for ApplyAlphaThreshold {
+    type Output = std::result::Result<BackgroundResult, BackgroundCandidateError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_alpha_threshold(projects, self.0))?
+                .and_then(editing::AlphaThresholdOperation::run),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Alpha threshold result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn apply_alpha_threshold(input: String) -> Result<AsyncTask<ApplyAlphaThreshold>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid alpha threshold input"))?;
+    Ok(AsyncTask::new(ApplyAlphaThreshold(input)))
+}
+
+use gameartcraft_core::editing::{
+    ColorVariantError, ColorVariantInput, ColorVariantPreview, SaveColorVariantInput,
+};
+
+#[napi(object)]
+pub struct NativeColorVariantPreview {
+    pub metadata: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+    pub matches_png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PreviewColorVariant(ColorVariantInput);
+impl Task for PreviewColorVariant {
+    type Output = std::result::Result<ColorVariantPreview, ColorVariantError>;
+    type JsValue = NativeColorVariantPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_color_variant(projects, self.0.clone()))?
+                .and_then(editing::ColorVariantOperation::preview),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (metadata, png, matches_png) = match output {
+            Ok(preview) => (
+                Ok(preview.metadata),
+                Some(preview.png.into()),
+                Some(preview.matches_png.into()),
+            ),
+            Err(error) => (Err(error), None, None),
+        };
+        Ok(NativeColorVariantPreview {
+            metadata: serde_json::to_string(&metadata)
+                .map_err(|_| Error::from_reason("Color variant preview encoding failed"))?,
+            png,
+            matches_png,
+        })
+    }
+}
+#[napi]
+pub fn preview_color_variant(input: String) -> Result<AsyncTask<PreviewColorVariant>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid color variant input"))?;
+    Ok(AsyncTask::new(PreviewColorVariant(input)))
+}
+
+pub struct ApplyColorVariant(SaveColorVariantInput);
+impl Task for ApplyColorVariant {
+    type Output = std::result::Result<gameartcraft_core::assets::Candidate, ColorVariantError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(with_projects(|projects| {
+            editing::prepare_color_variant(projects, self.0.input.clone())
+        })?
+        .and_then(|op| op.run(&self.0.expected_sha256)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Color variant result encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_color_variant(input: String) -> Result<AsyncTask<ApplyColorVariant>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid color variant apply input"))?;
+    Ok(AsyncTask::new(ApplyColorVariant(input)))
+}
+
+pub struct ListColorVariants(ImportedSourceInput);
+impl Task for ListColorVariants {
+    type Output = std::result::Result<Vec<gameartcraft_core::assets::Candidate>, ColorVariantError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_color_variant_read(projects, self.0))?
+                .and_then(editing::ColorVariantRead::list),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Color variant list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_color_variants(input: String) -> Result<AsyncTask<ListColorVariants>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid color variant list input"))?;
+    Ok(AsyncTask::new(ListColorVariants(input)))
+}
+
+pub struct SavedColorVariantPreview(ImportedSourceInput);
+impl Task for SavedColorVariantPreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_color_variant_read(projects, self.0))?
+                .and_then(editing::ColorVariantRead::preview)
+                .ok(),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn color_variant_preview(input: String) -> Result<AsyncTask<SavedColorVariantPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid saved color variant input"))?;
+    Ok(AsyncTask::new(SavedColorVariantPreview(input)))
+}
+
+use gameartcraft_core::editing::{
+    ApplyPaletteRemapInput, PaletteRemapError, PaletteRemapInput, PaletteRemapPreview,
+    PaletteRemapResult,
+};
+
+#[napi(object)]
+pub struct NativePaletteRemapPreview {
+    pub metadata: String,
+    pub before_png: Option<napi::bindgen_prelude::Buffer>,
+    pub after_png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PreviewPaletteRemap(PaletteRemapInput);
+impl Task for PreviewPaletteRemap {
+    type Output = std::result::Result<PaletteRemapPreview, PaletteRemapError>;
+    type JsValue = NativePaletteRemapPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_palette_remap(projects, self.0))?
+                .and_then(editing::PaletteRemapOperation::preview),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (metadata, before_png, after_png) = match output {
+            Ok(preview) => (
+                Ok(serde_json::json!({"sha256": preview.sha256})),
+                Some(preview.before_png.into()),
+                Some(preview.after_png.into()),
+            ),
+            Err(error) => (Err(error), None, None),
+        };
+        Ok(NativePaletteRemapPreview {
+            metadata: serde_json::to_string(&metadata)
+                .map_err(|_| Error::from_reason("Palette remap preview encoding failed"))?,
+            before_png,
+            after_png,
+        })
+    }
+}
+#[napi]
+pub fn preview_palette_remap(input: String) -> Result<AsyncTask<PreviewPaletteRemap>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid palette remap preview input"))?;
+    Ok(AsyncTask::new(PreviewPaletteRemap(input)))
+}
+
+pub struct ApplyPaletteRemap(ApplyPaletteRemapInput);
+impl Task for ApplyPaletteRemap {
+    type Output = std::result::Result<PaletteRemapResult, PaletteRemapError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_palette_remap(projects, self.0.remap))?
+                .and_then(|operation| operation.apply(&self.0.expected_sha256)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Palette remap result encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_palette_remap(input: String) -> Result<AsyncTask<ApplyPaletteRemap>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid palette remap input"))?;
+    Ok(AsyncTask::new(ApplyPaletteRemap(input)))
+}
+
+pub struct ListPaletteRemapResults(ProjectAssetsInput);
+impl Task for ListPaletteRemapResults {
+    type Output = std::result::Result<Vec<PaletteRemapResult>, PaletteRemapError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_palette_remap_list(projects, self.0))?
+                .and_then(editing::PaletteRemapList::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Palette remap list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_palette_remap_results(input: String) -> Result<AsyncTask<ListPaletteRemapResults>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid palette remap list input"))?;
+    Ok(AsyncTask::new(ListPaletteRemapResults(input)))
+}
+
+pub struct ReadPaletteRemapPreview(ImportedSourceInput);
+impl Task for ReadPaletteRemapPreview {
+    type Output = Option<Vec<u8>>;
+    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(with_projects(|projects| {
+            editing::prepare_saved_palette_remap_preview(projects, self.0)
+        })?
+        .and_then(editing::SavedPaletteRemapPreview::run)
+        .ok())
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+    }
+}
+#[napi]
+pub fn palette_remap_preview(input: String) -> Result<AsyncTask<ReadPaletteRemapPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid saved palette remap preview input"))?;
+    Ok(AsyncTask::new(ReadPaletteRemapPreview(input)))
+}
+
+use gameartcraft_core::editing::{CleanupError, CleanupInput, CleanupPreview, SaveCleanupInput};
+
+#[napi(object)]
+pub struct NativeCleanupPreview {
+    pub metadata: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PreviewCleanup {
+    input: CleanupInput,
+    undo: bool,
+}
+impl Task for PreviewCleanup {
+    type Output = std::result::Result<CleanupPreview, CleanupError>;
+    type JsValue = NativeCleanupPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_cleanup(projects, self.input.clone()))?
+                .and_then(|operation| {
+                    if self.undo {
+                        operation.undo()
+                    } else {
+                        operation.preview()
+                    }
+                }),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (metadata, png) = match output {
+            Ok(preview) => (Ok(preview.metadata), Some(preview.png.into())),
+            Err(error) => (Err(error), None),
+        };
+        Ok(NativeCleanupPreview {
+            metadata: serde_json::to_string(&metadata)
+                .map_err(|_| Error::from_reason("Cleanup preview encoding failed"))?,
+            png,
+        })
+    }
+}
+#[napi]
+pub fn preview_cleanup(input: String) -> Result<AsyncTask<PreviewCleanup>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid cleanup input"))?;
+    Ok(AsyncTask::new(PreviewCleanup { input, undo: false }))
+}
+#[napi]
+pub fn undo_cleanup(input: String) -> Result<AsyncTask<PreviewCleanup>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid cleanup input"))?;
+    Ok(AsyncTask::new(PreviewCleanup { input, undo: true }))
+}
+
+pub struct ApplyCleanup(SaveCleanupInput);
+impl Task for ApplyCleanup {
+    type Output = std::result::Result<gameartcraft_core::assets::Candidate, CleanupError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_cleanup(projects, self.0.input.clone()))?
+                .and_then(|operation| operation.apply(&self.0.expected_sha256)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Cleanup save encoding failed"))
+    }
+}
+#[napi]
+pub fn apply_cleanup(input: String) -> Result<AsyncTask<ApplyCleanup>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid cleanup save input"))?;
+    Ok(AsyncTask::new(ApplyCleanup(input)))
+}
+
+pub struct ListCleanupResults(ImportedSourceInput);
+impl Task for ListCleanupResults {
+    type Output = std::result::Result<Vec<gameartcraft_core::assets::Candidate>, CleanupError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_cleanup_list(projects, self.0))?
+                .and_then(editing::CleanupList::run),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Cleanup list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_cleanup_results(input: String) -> Result<AsyncTask<ListCleanupResults>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid cleanup list input"))?;
+    Ok(AsyncTask::new(ListCleanupResults(input)))
 }

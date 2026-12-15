@@ -1,5 +1,19 @@
+mod background;
+pub use background::*;
+
+mod background_candidate;
+pub use background_candidate::*;
+
+pub(crate) mod threshold_lineage;
+
+pub(crate) mod hd_resize;
+pub use hd_resize::*;
+
 mod integer_scale;
 pub use integer_scale::*;
+
+mod palette_remap;
+pub use palette_remap::*;
 
 mod pixel_grid;
 pub use pixel_grid::*;
@@ -145,8 +159,14 @@ impl PaletteLockOperation {
             palette,
         };
         let candidate =
-            project_files::publish_local_result(folder, &source, &bytes, recipe.to_record())
-                .map_err(|_| PaletteLockError::WriteFailed)?;
+            project_files::publish_local_result(&self.project, &source, &bytes, recipe.to_record())
+                .map_err(|_| {
+                    if cancellation.is_cancelled() {
+                        PaletteLockError::ProjectRequired
+                    } else {
+                        PaletteLockError::WriteFailed
+                    }
+                })?;
         Ok(PaletteLockResult {
             candidate,
             input_result_id: recipe.input_result_id,
@@ -227,18 +247,27 @@ pub(crate) fn lock_png(
         };
     let (width, height) = decoder.dimensions();
     let pixels = u64::from(width) * u64::from(height);
-    const MAX_COLOR_COMPARISONS: u64 = 256 * 1024 * 1024;
-    if pixels.saturating_mul(palette.colors.len() as u64) > MAX_COLOR_COMPARISONS
-        || pixels * rgba_bytes > project_files::MAX_PNG_OUTPUT_BYTES
-    {
-        return Err(PaletteLockError::ProcessingLimit);
-    }
+    check_palette_budget(pixels, rgba_bytes, palette)?;
     ensure_open(cancellation)?;
     let image =
         DynamicImage::from_decoder(decoder).map_err(|_| PaletteLockError::ArtifactUnavailable)?;
     let constrained = constrain_colors(image, palette, cancellation)?;
     ensure_open(cancellation)?;
     encode_verified_png(&constrained)
+}
+
+fn check_palette_budget(
+    pixels: u64,
+    rgba_bytes: u64,
+    palette: &Palette,
+) -> Result<(), PaletteLockError> {
+    const MAX_COLOR_COMPARISONS: u64 = 256 * 1024 * 1024;
+    if pixels.saturating_mul(palette.colors.len() as u64) > MAX_COLOR_COMPARISONS
+        || pixels * rgba_bytes > project_files::MAX_PNG_OUTPUT_BYTES
+    {
+        return Err(PaletteLockError::ProcessingLimit);
+    }
+    Ok(())
 }
 
 fn encode_verified_png(image: &DynamicImage) -> Result<Vec<u8>, PaletteLockError> {
@@ -419,3 +448,9 @@ fn nearest<T: Copy + Into<i64>>(rgb: [T; 3], colors: &[[T; 3]]) -> Option<[T; 3]
             .sum::<i64>()
     })
 }
+
+mod color_variant;
+pub use color_variant::*;
+
+mod manual_cleanup;
+pub use manual_cleanup::*;

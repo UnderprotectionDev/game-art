@@ -1,0 +1,63 @@
+{
+  "sourceSize": {
+    "projectId": "00000000-0000-4000-8000-000000000001",
+    "resultId": "00000000-0000-4000-8000-000000000002",
+    "targetSize": null,
+    "fit": "contain"
+  },
+  "cover4K": {
+    "projectId": "00000000-0000-4000-8000-000000000001",
+    "resultId": "00000000-0000-4000-8000-000000000002",
+    "targetSize": {
+      "width": 3840,
+      "height": 2160
+    },
+    "fit": "cover"
+  },
+  "invalidFit": {
+    "projectId": "00000000-0000-4000-8000-000000000001",
+    "resultId": "00000000-0000-4000-8000-000000000002",
+    "targetSize": {
+      "width": 3840,
+      "height": 2160
+    },
+    "fit": "stretch"
+  },
+  "processingLimit": {
+    "Err": "PROCESSING_LIMIT"
+  },
+  "prepared4K": {
+    "Ok": {
+      "candidate": {
+        "resultId": "00000000-0000-4000-8000-000000000003",
+        "sourceId": "00000000-0000-4000-8000-000000000002",
+        "imagePath": "assets/result.png",
+        "recordPath": "assets/result.generation.json",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "width": 3840,
+        "height": 2160,
+        "hasAlpha": true
+      },
+      "settings": {
+        "inputResultId": "00000000-0000-4000-8000-000000000002",
+        "sourceSize": {
+          "width": 1536,
+          "height": 1024
+        },
+        "inputSize": {
+          "width": 1536,
+          "height": 1024
+        },
+        "targetSize": {
+          "width": 3840,
+          "height": 2160
+        },
+        "fittedSize": {
+          "width": 3840,
+          "height": 2560
+        },
+        "fit": "cover"
+      }
+    }
+  }
+}

@@ -199,6 +199,64 @@ fn rejects_project_external_source_paths_and_unknown_record_fields() {
 }
 
 #[test]
+fn rejects_unverified_actual_settings_in_a_portable_codex_record() {
+    let folder = tempfile::tempdir().unwrap();
+    copy_populated_project(folder.path());
+    let path = folder.path().join("assets/knight/source.generation.json");
+    let original = fs::read(&path).unwrap();
+    let mut projects = Projects::default();
+    projects.open(folder.path()).unwrap();
+    projects.close();
+
+    let mut record: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    record["generation"]["actualSettings"]["seed"] = 42.into();
+    let modified = serde_json::to_vec(&record).unwrap();
+    fs::write(&path, &modified).unwrap();
+    assert_eq!(
+        projects.open(folder.path()),
+        Err(ProjectError::RecordInvalid)
+    );
+    assert_eq!(fs::read(&path).unwrap(), modified);
+}
+
+#[test]
+fn a_verified_png_can_reopen_with_an_incomplete_turn_but_rejects_inconsistent_status() {
+    use serde_json::{Value, json};
+
+    let folder = tempfile::tempdir().unwrap();
+    copy_populated_project(folder.path());
+    let path = folder.path().join("assets/knight/source.generation.json");
+    let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let mut projects = Projects::default();
+
+    for (status, reason) in [("pending", Value::Null), ("failed", json!("usageLimit"))] {
+        record["generation"]["turnStatus"] = json!(status);
+        record["generation"]["errorReason"] = reason;
+        fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+        projects.open(folder.path()).unwrap();
+        projects.close();
+    }
+
+    for (status, reason) in [
+        ("futureStatus", Value::Null),
+        ("completed", json!("failed")),
+        ("pending", json!("interrupted")),
+        ("failed", json!("unrecognizedReason")),
+    ] {
+        record["generation"]["turnStatus"] = json!(status);
+        record["generation"]["errorReason"] = reason;
+        let invalid = serde_json::to_vec(&record).unwrap();
+        fs::write(&path, &invalid).unwrap();
+        assert_eq!(
+            projects.open(folder.path()),
+            Err(ProjectError::RecordInvalid),
+            "turn status: {status}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), invalid);
+    }
+}
+
+#[test]
 fn an_open_project_keeps_ownership_until_closed() {
     let folder = tempfile::tempdir().unwrap();
     copy_populated_project(folder.path());

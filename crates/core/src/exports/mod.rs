@@ -21,6 +21,12 @@ pub struct InspectedPng {
     pub png: Vec<u8>,
 }
 
+impl InspectedPng {
+    pub fn matches_sha256(&self, expected: &str) -> bool {
+        project_files::png_hash(&self.png) == expected
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ExportInspectionError {
@@ -96,3 +102,15 @@ pub fn inspect_png(
 ) -> Result<InspectedPng, ExportInspectionError> {
     prepare_png_inspection(projects, input)?.run(path)
 }
+
+mod history;
+pub use history::{
+    ExportHistory, ExportHistoryEntry, ExportHistoryError, ExportReceiptInput, ListExportsInput,
+    list_exports, open_written_png, prepare_export_history,
+};
+
+mod write_png;
+pub use write_png::{
+    ExportAlpha, ExportValidation, PngExport, PngExportError, WritePngInput, WrittenPng,
+    prepare_png_export,
+};

@@ -1,7 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import { candidateSchema } from "../assets/candidate";
+import { resultMetadataSchema } from "../assets/candidate";
 import { importedSourceInputSchema } from "../assets/import-png";
 
 const factorSchema = z.number().int().min(2).max(16_384);
@@ -14,7 +14,7 @@ export const applyIntegerScaleInputSchema = importedSourceInputSchema.extend({
 });
 const resultSchema = z
   .strictObject({
-    candidate: candidateSchema,
+    candidate: resultMetadataSchema,
     settings: z.strictObject({
       inputResultId: z.uuid(),
       inputSize: sizeSchema,

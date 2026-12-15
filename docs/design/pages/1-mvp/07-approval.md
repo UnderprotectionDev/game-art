@@ -2,6 +2,8 @@
 
 Ortak: [DS](../design-system.md) · [Viewer](06-image-editor.md#061--ortak-görsel-inceleme) · [Durumlar](10-shared-dialogs-and-states.md). Tek onay çerçevesi, üç ayrı kimlik sonucu. 07.1–07.4 bağımsız navigasyon ekranları değil, Review veya Editor üzerinde kullanılan aynı onay yüzeyinin varyantlarıdır. Review veya Editor içinden aynı yüzey açılır; ayrı yaşam döngüsü sayfası değil.
 
+**Paper:** [07 · Approval](https://app.paper.design/file/01M8Y5VACTD7AVHCTCXFZ9BQJK/p-1-0) — 12 tam pencere artboard’u, 7 panel durumunu birleştiren 1 artboard ve 05/06 ile aynı satır başlıkları. Checklist, çizimin mevcut ve görsel olarak kontrol edilmiş olduğunu belirtir; ürün kabulü değildir.
+
 | Ekran | Ne çizilir |
 | --- | --- |
 | 07.1 · New Asset | İlk Asset + Revision |
@@ -13,7 +15,9 @@ Ortak: [DS](../design-system.md) · [Viewer](06-image-editor.md#061--ortak-görs
 
 **Artboard’lar**
 
-- [ ] `07.1 · Approve · New Knight · 1440`
+- [x] `07.1 · Approve · New Lantern-moth keeper · 1440`
+- [x] `07.1 · Approved · A-01 R1 saved · 1440`
+- [x] `07.1 · Approve · Narrow comparison · 1100`
 
 ### İçerik ve eylemler
 
@@ -29,7 +33,8 @@ Seçili C-101, SRC-101, prepared 32×32 (1:1/büyütme), gerçek ölçü/alfa/pa
 
 **Artboard’lar**
 
-- [ ] `07.2 · Approve · Knight R1 to R2 · 1440`
+- [x] `07.2 · Approve · Keeper R1 to R2 · 1440`
+- [x] `07.2 · Approved · A-01 R2 active · 1440`
 
 ### İçerik ve eylemler
 
@@ -45,8 +50,9 @@ C-106 (C-105/SRC-105'ten türetilen son yerel aday), düzeltme amacı A-01/R1, y
 
 **Artboard’lar**
 
-- [ ] `07.3 · Approve · Blue potion separate Asset · 1440`
-- [ ] `07.3 · Approve · Alternate pose · 1440`
+- [x] `07.3 · Approve · Blue potion separate Asset offline · 1440`
+- [x] `07.3 · Approve · Alternate pose · 1440`
+- [x] `07.3 · Approved · Alternate pose as A-02 R1 · 1440`
 
 ### İçerik ve eylemler
 
@@ -62,15 +68,24 @@ A-03/R1 red potion ve yeni mavi sonuç; yeni ad örneği "Blue potion" (ad alan�
 
 **Artboard’lar**
 
-- [ ] `07.4 · Approve · Verified candidate incomplete turn · 1440`
-- [ ] `07.4 · Approve · Save pending or failed · 1440`
-- [ ] `07.4 · Approve · Invalid or stale preview · 1440`
+- [x] `07.4 · Approve · Verified candidate incomplete turn · 1440`
+- [x] `07.4 · Approve · Save pending · 1440`
+- [x] `07.4 · Approve · Save failed · 1440`
+- [x] `07.4 · Approve · Invalid or stale preview · 1440`
+- [x] `07.4 · Inspector · Validation and recovery states · 2672` — boş ad, aynı ad, proje yazma engeli, Revision kayıt hatası, onaylandı/turn tamamlanmadı, PNG eksik, grid belirsizliği.
 
 ### İçerik ve eylemler
 
 Doğrulanmış PNG + terminal tamamlanamadı: gerçek Attempt uyarısı korunur, geçerli hazırlanmış aday kullanıcı onayıyla Asset/Revision olabilir; iş başarılıya dönüşmez. Eksik/bozuk PNG veya güncel olmayan preview, kesinleşmemiş Candidate kimliği/sonuç kaydı (06.1), doğrulanamayan sonuç, yazma engeli → onay yok ve gerekçe. Grid belirsizliği görünür inceleme uyarısı; doğru piksel sonucu kullanıcı gözden geçirir, otomatik estetik onay yok. Saving → başarı yalnız kalıcı kayıt döndüğünde; hata Candidate'yi ve önceki aktif Revision'ı korur, boşa Asset/Revision üretmez, Retry. Cancel adayın onay durumunu değiştirmez. Offline onay uygun (yerel yazma hakkı gerekir).
 
 Onay ile Export birbirinden bağımsızdır; onaylı sonucu oyuna teslim ettiğini söyleme.
+
+### Paper etkileşim notları
+
+- Review ve Editor kabuğu korunur; yalnız inspector onay içeriğine dönüşür. Sonuç kimliği, hazırlanmış görselin gerçek ölçüsü ve varsa engel eylemden önce görünür. Başarı paneli kalıcı kayıt sonrasında gösterilir; Export ayrı eylemdir.
+- 1100 px örneğinde 05.3’teki iki kartlı karşılaştırma, sayfalama ve dört Slot korunur; job rail geri dönüş bağlantısına dönüşür. Inspector, 1:1 ve onay eylemleri görünür kalır.
+- Klavye rotası önerisi: Yeni Asset/Variant açıldığında ad alanı odaklanır; Correction'da düzenlenebilir ad alanı yoktur. Onay eyleminden önce bağlam ve engel okunabilir; Tab eylemlere ilerler, Escape kayıt başlamadan Cancel ile aynı davranışı taşır ve odak tetikleyiciye döner. Saving sırasında çift gönderim ve Cancel engellenir. Gerçek klavye etkileşimi uygulama testinde doğrulanacaktır.
+- Ad zorunluluğu, varsayılan ad ve aynı ad davranışı çizimde örneklenmiştir; bunlar ayrıca kesinleştirilecek UX kararlarıdır. Ürün spec/ticket kabul durumları değiştirilmemiştir.
 
 ### Durumlar
 

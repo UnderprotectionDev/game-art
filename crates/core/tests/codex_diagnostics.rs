@@ -101,7 +101,12 @@ read -r line || exit
 case "$line" in *'"method":"modelProvider/capabilities/read"'*) ;; *) touch "$0.unexpected"; exit 46;; esac
 printf '%s\n' '{capabilities}'
 # A generation request would not belong to this diagnosis-only protocol.
-if read -r line; then touch "$0.unexpected"; exit 47; fi
+if read -r line; then
+  case "$line" in
+    *'"method":"account/rateLimits/read"'*) echo '{{"id":4,"result":{{"rateLimits":{{"primary":{{"usedPercent":38,"windowDurationMins":300,"resetsAt":1900000000}},"secondary":{{"usedPercent":61,"windowDurationMins":10080}}}}}}}}';;
+    *) touch "$0.unexpected"; exit 47;;
+  esac
+fi
 "#
         ),
     )
@@ -110,6 +115,91 @@ if read -r line; then touch "$0.unexpected"; exit 47; fi
 const INIT: &str = r#"{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"codex-cli/0.174.0"}}"#;
 const CHATGPT: &str = r#"{"id":2,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","email":"fixture@example.invalid","planType":"pro"}}}"#;
 const CAPABILITIES: &str = r#"{"id":3,"result":{"imageGeneration":true,"webSearch":true}}"#;
+
+#[tokio::test]
+async fn reports_only_provider_supplied_runtime_and_usage_metadata() {
+    let folder = tempdir().unwrap();
+    let binary = fake_server(folder.path(), INIT, CHATGPT, CAPABILITIES);
+    let snapshot = serde_json::to_value(diagnose(Some(&binary)).await).unwrap();
+    assert_eq!(snapshot["runtime"]["codexHome"], "/fixture");
+    assert_eq!(
+        snapshot["runtime"]["accountEmail"],
+        "fixture@example.invalid"
+    );
+    assert_eq!(snapshot["runtime"]["accountPlan"], "pro");
+    assert_eq!(snapshot["usage"]["primary"]["usedPercent"], 38);
+    assert_eq!(snapshot["usage"]["primary"]["windowDurationMins"], 300);
+    assert_eq!(snapshot["usage"]["primary"]["resetsAt"], 1900000000_i64);
+    assert_eq!(snapshot["usage"]["secondary"]["usedPercent"], 61);
+    assert!(snapshot["usage"]["secondary"]["resetsAt"].is_null());
+    assert!(snapshot.get("imageToolObservedAt").is_none());
+    assert!(!binary.with_extension("unexpected").exists());
+}
+
+#[test]
+fn disabling_connection_blocks_new_work_and_requires_fresh_diagnosis() {
+    use gameartcraft_core::generation::providers::codex::Connection;
+    let folder = tempdir().unwrap();
+    let binary = fake_server(folder.path(), INIT, CHATGPT, CAPABILITIES);
+    let connection = Connection::default();
+    assert!(connection.enabled());
+    connection.diagnose(Some(&binary)).unwrap();
+    assert!(connection.provider().is_ok());
+    assert!(!connection.set_enabled(false));
+    assert!(connection.current().is_none());
+    assert!(connection.provider().is_err());
+    assert!(connection.diagnose(Some(&binary)).is_err());
+    assert!(
+        connection
+            .start_login(&Default::default(), Some(&binary))
+            .is_err()
+    );
+    assert!(connection.set_enabled(true));
+    assert!(connection.current().is_none());
+    assert!(connection.provider().is_err());
+    connection.diagnose(Some(&binary)).unwrap();
+    assert!(connection.provider().is_ok());
+}
+
+#[test]
+fn diagnostic_exhaustion_pauses_submissions_but_does_not_reopen_the_gate() {
+    use gameartcraft_core::{
+        generation::providers::codex::Connection,
+        jobs::{JobError, Jobs, UsageLimitStatus},
+    };
+    let folder = tempdir().unwrap();
+    let binary = fake_server(folder.path(), INIT, CHATGPT, CAPABILITIES);
+    let body = binary.with_extension("body");
+    let source = std::fs::read_to_string(&body).unwrap();
+    std::fs::write(
+        &body,
+        source.replace("\"usedPercent\":38", "\"usedPercent\":100"),
+    )
+    .unwrap();
+    let jobs = Jobs::new(&folder.path().join("jobs.sqlite3")).unwrap();
+    let connection = Connection::default();
+    connection
+        .diagnose_with_jobs(Some(&binary), Some(&jobs))
+        .unwrap();
+    assert_eq!(
+        jobs.usage_limit(),
+        UsageLimitStatus::Blocked {
+            resets_at: Some(1900000000)
+        }
+    );
+    assert_eq!(
+        jobs.ensure_submission_allowed(),
+        Err(JobError::UsageLimitReached)
+    );
+    std::fs::write(&body, source).unwrap();
+    connection
+        .diagnose_with_jobs(Some(&binary), Some(&jobs))
+        .unwrap();
+    assert_eq!(
+        jobs.ensure_submission_allowed(),
+        Err(JobError::UsageLimitReached)
+    );
+}
 
 #[tokio::test]
 async fn provider_without_image_generation_is_unavailable() {

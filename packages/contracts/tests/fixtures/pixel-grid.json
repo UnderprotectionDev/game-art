@@ -98,5 +98,43 @@
     "targetSha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
     "hasTransparency": true,
     "gridDetectionSkipped": false
+  },
+  "revisionInspection": {
+    "source": {
+      "sourceId": "22222222-2222-4222-8222-222222222222",
+      "imagePath": "assets/33333333-3333-4333-8333-333333333333/source.png",
+      "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+      "width": 2,
+      "height": 2,
+      "hasAlpha": true
+    },
+    "detectedGrid": null,
+    "inheritedPalette": {
+      "id": "99999999-9999-4999-8999-999999999999",
+      "name": "Knight",
+      "colors": ["#102030", "#ffa040"]
+    },
+    "startingSettings": {
+      "inputResultId": "33333333-3333-4333-8333-333333333333",
+      "targetSize": {
+        "width": 32,
+        "height": 32
+      },
+      "manualGrid": {
+        "pitchX": 1.75,
+        "pitchY": 1.5,
+        "phaseX": 0.25,
+        "phaseY": 0.75
+      },
+      "detectedGrid": null,
+      "fit": "crop",
+      "silhouetteCropped": false,
+      "palette": {
+        "id": "99999999-9999-4999-8999-999999999999",
+        "name": "Knight",
+        "colors": ["#102030", "#ffa040"]
+      },
+      "alphaThreshold": 100
+    }
   }
 }

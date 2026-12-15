@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const candidateSchema = z.strictObject({
+export const resultMetadataSchema = z.strictObject({
   resultId: z.uuid(),
   sourceId: z.uuid(),
   imagePath: z.string().min(1),
@@ -10,4 +10,5 @@ export const candidateSchema = z.strictObject({
   height: z.number().int().positive(),
   hasAlpha: z.boolean(),
 });
-export type Candidate = z.infer<typeof candidateSchema>;
+export type ResultMetadata = z.infer<typeof resultMetadataSchema>;
+export type Candidate = ResultMetadata;

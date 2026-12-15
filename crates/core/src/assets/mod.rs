@@ -1,4 +1,5 @@
 use crate::{
+    generation::ArtType,
     projects::{Project, Projects},
     storage::project_files,
 };
@@ -8,7 +9,8 @@ use uuid::Uuid;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Candidate {
+/// Portable image-result metadata, independent of approval state.
+pub struct ResultMetadata {
     pub result_id: Uuid,
     pub source_id: Uuid,
     pub image_path: PathBuf,
@@ -18,6 +20,8 @@ pub struct Candidate {
     pub height: u32,
     pub has_alpha: bool,
 }
+
+pub type Candidate = ResultMetadata;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -43,6 +47,8 @@ pub enum ImportError {
     FileUnreadable,
     #[error("The selected file is not a supported PNG")]
     InvalidPng,
+    #[error("Selected PNG changed after preview")]
+    FileChanged,
     #[error("Could not copy the PNG into the project")]
     CopyFailed,
     #[error("The saved imported candidate is unavailable")]
@@ -73,9 +79,64 @@ pub fn import_png(
     input: ProjectAssetsInput,
     path: &Path,
 ) -> Result<Candidate, ImportError> {
+    import_png_with_hash(projects, input, path, None, None)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportMetadata {
+    pub width: u32,
+    pub height: u32,
+    pub byte_length: u64,
+    pub sha256: String,
+}
+
+#[derive(Debug)]
+pub struct ImportInspection {
+    pub metadata: ImportMetadata,
+    pub preview: Vec<u8>,
+}
+
+pub fn inspect_import_png(
+    projects: &Projects,
+    input: ProjectAssetsInput,
+    path: &Path,
+) -> Result<ImportInspection, ImportError> {
+    active(projects, input.project_id)
+        .and_then(|_| project_files::inspect_import_png(path))
+        .inspect_err(|&error| log_failure(input.project_id, None, "inspect", error))
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfirmImportInput {
+    pub project_id: Uuid,
+    #[serde(default)]
+    pub art_type: Option<ArtType>,
+}
+
+pub fn import_confirmed_png(
+    projects: &Projects,
+    input: ConfirmImportInput,
+    path: &Path,
+    expected_hash: &str,
+) -> Result<Candidate, ImportError> {
+    let project = ProjectAssetsInput {
+        project_id: input.project_id,
+    };
+    import_png_with_hash(projects, project, path, Some(expected_hash), input.art_type)
+}
+
+fn import_png_with_hash(
+    projects: &Projects,
+    input: ProjectAssetsInput,
+    path: &Path,
+    expected_hash: Option<&str>,
+    art_type: Option<ArtType>,
+) -> Result<Candidate, ImportError> {
     let project = active(projects, input.project_id)
         .inspect_err(|&error| log_failure(input.project_id, None, "import", error))?;
-    let candidate = project_files::import_png(&project.folder, path)
+    let candidate = project_files::import_png(&project.folder, path, expected_hash, art_type)
         .inspect_err(|&error| log_failure(project.id, None, "import", error))?;
     tracing::info!(project_id = %project.id, result_id = %candidate.result_id, source_id = %candidate.source_id, "PNG imported");
     Ok(candidate)
@@ -107,3 +168,14 @@ pub fn imported_source_preview(
             log_failure(input.project_id, Some(input.result_id), "preview", error)
         })
 }
+
+mod approval;
+pub use approval::*;
+
+mod lifecycle;
+pub(crate) use approval::{
+    LocalInput, LocalInputStep, LocalOperation, PreparationFacts, RevisionContent,
+};
+pub(crate) use lifecycle::{
+    KnownApprovals, ResultLineage, approved_entries, consumed_candidates, mark_active_revisions,
+};

@@ -91,6 +91,10 @@ export const Status: Story = {
           <CheckIcon />
           Signed in
         </Badge>
+        <Badge variant="info">
+          <CheckIcon />
+          Verify on first job
+        </Badge>
       </div>
     </StorySection>
   ),

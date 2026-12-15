@@ -1,0 +1,941 @@
+import {
+  paletteLockErrors,
+  paletteLockErrorSchema,
+  paletteRemapErrors,
+  paletteRemapErrorSchema,
+} from "@gameartcraft/contracts";
+import type { Candidate } from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@gameartcraft/ui/components/native-select";
+import { Switch } from "@gameartcraft/ui/components/switch";
+import { ORPCError } from "@orpc/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useCallback, useId } from "react";
+import type { ReactNode } from "react";
+
+import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
+import {
+  colorChanges,
+  offPalette,
+  offPalettePixels,
+} from "../../canvas/pixel-stats";
+import type { PixelStats } from "../../canvas/pixel-stats";
+import {
+  useAddStep,
+  useEditorCurrent,
+  usePixelStats,
+  useResultImage,
+} from "./editor-current";
+import { dims, shortId, useEditorEnv } from "./editor-env";
+import { EditorFrame } from "./editor-frame";
+import type { StagePane, StageStatus, TrueSizeImage } from "./editor-frame";
+import {
+  ActionButton,
+  Hint,
+  InspectorActions,
+  InspectorPanel,
+  InspectorSection,
+  Notice,
+} from "./inspector-kit";
+
+import "./palette-variant.css";
+
+interface PaletteDraft {
+  /** null follows the first saved palette. */
+  paletteId: string | null;
+  lock: boolean;
+  view: "audit" | "remap";
+  /** Outline off-palette pixels on the After canvas. */
+  showPixels: boolean;
+}
+
+interface Palette {
+  id: string;
+  name: string;
+  colors: string[];
+}
+
+function lockMessage(error: unknown, fallback: string) {
+  const code = paletteLockErrorSchema.safeParse(
+    error instanceof ORPCError ? error.code : undefined
+  );
+  return code.success ? paletteLockErrors[code.data].message : fallback;
+}
+
+function remapMessage(error: unknown, fallback: string) {
+  const code = paletteRemapErrorSchema.safeParse(
+    error instanceof ORPCError ? error.code : undefined
+  );
+  return code.success ? paletteRemapErrors[code.data].message : fallback;
+}
+
+function count(value: number, noun: string) {
+  return `${value} ${noun}${value === 1 ? "" : "s"}`;
+}
+
+function PaletteSwatches({ palette }: { palette: Palette }) {
+  return (
+    <ul
+      className="editor-palette-swatches"
+      aria-label={`${palette.name} colors`}
+    >
+      {palette.colors.map((color) => (
+        <li
+          key={color}
+          className="editor-palette-swatch"
+          title={color.toUpperCase()}
+          style={{ backgroundColor: color }}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function PalettePicker({
+  palettes,
+  palette,
+  disabled,
+  onChange,
+}: {
+  palettes: readonly Palette[];
+  palette: Palette | undefined;
+  disabled: boolean;
+  onChange: (id: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="editor-palette-select">
+      <label htmlFor={id} className="sr-only">
+        Palette
+      </label>
+      <NativeSelect
+        id={id}
+        value={palette?.id ?? ""}
+        disabled={disabled || palettes.length === 0}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      >
+        {palettes.length === 0 && (
+          <NativeSelectOption value="">No saved palettes</NativeSelectOption>
+        )}
+        {palettes.map((option) => (
+          <NativeSelectOption key={option.id} value={option.id}>
+            {option.name} · {count(option.colors.length, "color")}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      {palette !== undefined && (
+        <span className="editor-palette-select-face" aria-hidden="true">
+          <b>{palette.name}</b>
+          <small>{count(palette.colors.length, "color")}</small>
+        </span>
+      )}
+    </div>
+  );
+}
+
+function LockSwitch({
+  checked,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="editor-palette-toggle">
+      <label htmlFor={id}>
+        <b>Palette Lock</b>
+      </label>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => {
+          onChange(next);
+        }}
+      />
+    </div>
+  );
+}
+
+/** Outlines every visible pixel whose color is outside the palette, drawn
+ * over the After canvas; the image itself is unchanged. */
+function useOffPaletteOverlay(
+  stats: PixelStats | undefined,
+  colors: readonly string[] | undefined,
+  enabled: boolean
+) {
+  const attach = useCallback<AttachCanvasInteraction>(
+    (canvas) => {
+      const indices =
+        stats === undefined || colors === undefined
+          ? []
+          : offPalettePixels(stats, colors);
+      canvas.dataset.editorPaletteOverlay = "true";
+      return {
+        draw: (ctx) => {
+          if (stats === undefined || indices.length === 0) {
+            return;
+          }
+          const cell = ctx.canvas.width / stats.width;
+          const style = getComputedStyle(canvas);
+          const color =
+            style.getPropertyValue("--color-workbench-warning").trim() ||
+            "orange";
+          ctx.save();
+          if (cell < 4) {
+            ctx.fillStyle = color;
+            for (const index of indices) {
+              const x = index % stats.width;
+              const y = Math.floor(index / stats.width);
+              ctx.fillRect(
+                x * cell,
+                y * cell,
+                Math.max(cell, 1),
+                Math.max(cell, 1)
+              );
+            }
+          } else {
+            const line = Math.max(1, Math.round(cell / 8));
+            ctx.strokeStyle = color;
+            ctx.lineWidth = line;
+            for (const index of indices) {
+              const x = index % stats.width;
+              const y = Math.floor(index / stats.width);
+              ctx.strokeRect(
+                x * cell + line / 2,
+                y * cell + line / 2,
+                cell - line,
+                cell - line
+              );
+            }
+          }
+          ctx.restore();
+        },
+        disconnect: () => {
+          delete canvas.dataset.editorPaletteOverlay;
+        },
+      };
+    },
+    [stats, colors]
+  );
+  return enabled && stats !== undefined && colors !== undefined
+    ? attach
+    : undefined;
+}
+
+/** Counts from the decoded input and remap preview pixels. */
+function usePaletteStats(
+  input: string | undefined,
+  remapped: string | undefined,
+  palette: Palette | undefined
+) {
+  const stats = usePixelStats(input).data;
+  const remapStats = usePixelStats(remapped).data;
+  return {
+    stats,
+    remapStats,
+    outside:
+      stats === undefined || palette === undefined
+        ? undefined
+        : offPalette(stats, palette.colors),
+    changes:
+      stats === undefined || remapStats === undefined
+        ? null
+        : colorChanges(stats.pixels, remapStats.pixels),
+  };
+}
+
+const noPalette = "00000000-0000-0000-0000-000000000000";
+
+function usePaletteTool() {
+  const env = useEditorEnv();
+  const { editing, styles, assets, projectId } = env;
+  const { result } = useEditorCurrent();
+  const addStep = useAddStep();
+  const cache = useQueryClient();
+  const draft = useCreateStore<PaletteDraft>({
+    paletteId: null,
+    lock: false,
+    view: "audit",
+    showPixels: false,
+  });
+  const state = useSelector(draft);
+  const palettes = useQuery(
+    styles.listPalettes.queryOptions({
+      input: { projectId },
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  const available: readonly Palette[] = palettes.data ?? [];
+  const palette =
+    available.find((option) => option.id === state.paletteId) ?? available[0];
+  const current = useResultImage(result);
+  const imports = useQuery(
+    assets.listImports.queryOptions({
+      input: { projectId },
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  // The core reads lock and remap input from the imported PNG records only.
+  const remappable =
+    imports.data?.some((entry) => entry.resultId === result.resultId) === true;
+  const remapping = state.view === "remap" && palette !== undefined;
+  const remapInput = {
+    projectId,
+    resultId: result.resultId,
+    paletteId: palette?.id ?? noPalette,
+  };
+  const remapOptions = editing.previewPaletteRemap.queryOptions({
+    input: remapInput,
+    enabled: remapping,
+    retry: false,
+    networkMode: "always",
+    refetchOnMount: "always",
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const preview = useQuery({
+    ...remapOptions,
+    // A palette edited under the same id must preview its new colors.
+    queryKey: [...remapOptions.queryKey, palette?.colors],
+  });
+  const saved = (candidate: Candidate, label: string) => {
+    addStep({ tool: "palette", label, result: candidate });
+    draft.setState((previous) => ({
+      ...previous,
+      lock: false,
+      view: "audit",
+      showPixels: false,
+    }));
+  };
+  const applyLock = useMutation(
+    editing.applyPaletteLock.mutationOptions({
+      retry: false,
+      networkMode: "always",
+      onSuccess: async (data) => {
+        saved(data.candidate, `Palette Lock · ${data.palette?.name ?? "off"}`);
+        await cache.invalidateQueries({
+          queryKey: editing.listPaletteLockResults.key(),
+        });
+      },
+    })
+  );
+  const applyRemap = useMutation(
+    editing.applyPaletteRemap.mutationOptions({
+      retry: false,
+      networkMode: "always",
+      onSuccess: async (data) => {
+        saved(data.candidate, `Remap · ${data.palette.name}`);
+        await cache.invalidateQueries({
+          queryKey: editing.listPaletteRemapResults.key(),
+        });
+      },
+    })
+  );
+  const stale =
+    applyRemap.error instanceof ORPCError &&
+    applyRemap.error.code === "STALE_PREVIEW";
+  const remap =
+    remapping &&
+    preview.isFetchedAfterMount &&
+    preview.isSuccess &&
+    !preview.isFetching &&
+    !stale
+      ? preview.data
+      : undefined;
+  const { stats, remapStats, outside, changes } = usePaletteStats(
+    current.data,
+    remap?.afterPng,
+    palette
+  );
+  const overlay = useOffPaletteOverlay(
+    stats,
+    palette?.colors,
+    state.showPixels && !remapping
+  );
+  return {
+    env,
+    result,
+    draft,
+    state,
+    palettes,
+    available,
+    palette,
+    current,
+    remapping,
+    remappable,
+    preview,
+    remap,
+    stats,
+    remapStats,
+    outside,
+    changes,
+    overlay,
+    stale,
+    applyLock,
+    applyRemap,
+    pending: applyLock.isPending || applyRemap.isPending,
+    resultLabel: shortId("C", result.resultId),
+    paletteName: palette?.name ?? "No palette",
+    set: (patch: Partial<PaletteDraft>) => {
+      applyLock.reset();
+      applyRemap.reset();
+      draft.setState((previous) => ({ ...previous, ...patch }));
+    },
+    handleShowPixels: () => {
+      const next = !state.showPixels;
+      draft.setState((previous) => ({ ...previous, showPixels: next }));
+      // The outline draws on After; Before alone would hide it.
+      if (next) {
+        env.store.setState((previous) =>
+          previous.compare === "before"
+            ? { ...previous, compare: "after" }
+            : previous
+        );
+      }
+    },
+    handleSaveLock: () => {
+      if (palette !== undefined) {
+        applyLock.mutate({ ...remapInput, paletteId: palette.id });
+      }
+    },
+    handleSaveRemap: () => {
+      if (remapping && preview.data !== undefined) {
+        applyRemap.mutate({
+          remap: remapInput,
+          expectedSha256: preview.data.sha256,
+        });
+      }
+    },
+  };
+}
+
+type PaletteController = ReturnType<typeof usePaletteTool>;
+
+const shownColors = 3;
+
+function hexLabel(color: string) {
+  return color.toUpperCase();
+}
+
+function CheckRows({
+  label,
+  rows,
+}: {
+  label: string;
+  rows: readonly (readonly [string, string])[];
+}) {
+  return (
+    <dl className="editor-palette-check" aria-label={label}>
+      {rows.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ColorChip({ color }: { color: string }) {
+  return (
+    <span className="editor-palette-chip">
+      <span style={{ backgroundColor: color }} />
+      <span>{hexLabel(color)}</span>
+    </span>
+  );
+}
+
+function currentPane(
+  c: PaletteController,
+  role: "Before" | "After"
+): StagePane {
+  const { current, result, resultLabel, env, remapping, stats } = c;
+  let caption = [resultLabel, dims(result)];
+  if (remapping && role === "Before") {
+    caption =
+      stats === undefined
+        ? ["Input"]
+        : ["Input", count(stats.colors.size, "color")];
+  } else if (role === "After") {
+    caption = [resultLabel, "palette audit", dims(result)];
+  }
+  if (!current.isSuccess) {
+    return {
+      role,
+      caption,
+      message: current.isError
+        ? "Result preview unavailable."
+        : "Reading image…",
+      alert: current.isError,
+    };
+  }
+  return {
+    role,
+    caption,
+    canvasLabel: `${resultLabel} ${role === "Before" ? "before palette" : "current colors"}`,
+    src: current.data,
+    width: result.width,
+    height: result.height,
+    identity: result.resultId,
+    smooth: env.hd,
+    pixelGrid: !env.hd,
+    attachInteraction: role === "After" ? c.overlay : undefined,
+    interactive: false,
+  };
+}
+
+function remapPane(c: PaletteController): StagePane {
+  const { remap, preview, result, paletteName, palette, env, remapStats } = c;
+  const caption =
+    remapStats === undefined
+      ? ["Preview"]
+      : ["Preview", count(remapStats.colors.size, "color")];
+  if (remap === undefined) {
+    return {
+      role: "After",
+      caption,
+      message: preview.isError
+        ? remapMessage(preview.error, "Could not preview the palette remap.")
+        : "Calculating palette remap…",
+      alert: preview.isError,
+    };
+  }
+  return {
+    role: "After",
+    caption,
+    canvasLabel: `Remapped to ${paletteName}`,
+    src: remap.afterPng,
+    width: result.width,
+    height: result.height,
+    identity: `${result.resultId}-remap-${palette?.id ?? noPalette}`,
+    smooth: env.hd,
+    pixelGrid: !env.hd,
+  };
+}
+
+function auditStatus(c: PaletteController): StageStatus {
+  const { palette, state, outside } = c;
+  if (palette === undefined) {
+    return {
+      tone: "warning",
+      title: "Palette · no saved palette",
+      detail: "Save a palette in Art Direction first",
+    };
+  }
+  const detail = state.lock
+    ? "Palette Lock on · saving creates a new Candidate"
+    : "No draft · remap is an explicit local edit";
+  if (outside === undefined) {
+    return {
+      tone: "data",
+      title: `Palette · ${palette.name} · ${count(palette.colors.length, "color")}`,
+      detail,
+    };
+  }
+  if (outside.length > 0) {
+    return {
+      tone: "warning",
+      title: `Palette Lock · ${count(outside.length, "color")} outside palette`,
+      detail,
+    };
+  }
+  return {
+    tone: "success",
+    title: "Palette · all colors in palette",
+    detail,
+  };
+}
+
+function remapOutside(c: PaletteController) {
+  return c.remapStats === undefined || c.palette === undefined
+    ? undefined
+    : offPalette(c.remapStats, c.palette.colors).length;
+}
+
+function paletteStatus(c: PaletteController): StageStatus {
+  const { applyLock, pending, remapping, preview, remap, paletteName } = c;
+  if (pending) {
+    return {
+      tone: "muted",
+      title: applyLock.isPending ? "Saving Palette Lock…" : "Saving remap…",
+      detail: "A new Candidate is being written",
+    };
+  }
+  if (!remapping) {
+    return auditStatus(c);
+  }
+  if (preview.isError) {
+    return {
+      tone: "danger",
+      title: "Remap preview unavailable",
+      detail: remapMessage(preview.error, "Preview again to retry"),
+    };
+  }
+  if (remap === undefined) {
+    return {
+      tone: "muted",
+      title: "Remap preview",
+      detail: "Calculating nearest palette colors…",
+    };
+  }
+  const off = remapOutside(c);
+  const detail =
+    c.changes === null
+      ? `Nearest ${paletteName} color per pixel · transparency kept`
+      : `Alpha ${c.changes.alphaChanged === 0 ? "unchanged" : "changed"} · ${count(c.changes.affected, "pixel")} recolored`;
+  if (off !== undefined && off > 0) {
+    return {
+      tone: "warning",
+      title: `Remap preview · ${count(off, "color")} outside palette`,
+      detail,
+    };
+  }
+  return {
+    tone: "success",
+    title: "Remap preview · all colors in palette",
+    detail,
+  };
+}
+
+function SaveError({ c }: { c: PaletteController }) {
+  const { applyLock, applyRemap } = c;
+  if (applyLock.isError) {
+    return (
+      <Notice tone="danger" title="Could not save" role="alert">
+        {lockMessage(
+          applyLock.error,
+          "Could not save the palette lock result."
+        )}
+      </Notice>
+    );
+  }
+  if (applyRemap.isError) {
+    return (
+      <Notice tone="danger" title="Could not save" role="alert">
+        {remapMessage(
+          applyRemap.error,
+          "Could not save the remapped candidate."
+        )}
+      </Notice>
+    );
+  }
+  return null;
+}
+
+function PaletteSection({
+  c,
+  children,
+}: {
+  c: PaletteController;
+  children?: ReactNode;
+}) {
+  const { palettes, available, palette, pending, set } = c;
+  return (
+    <InspectorSection label="PALETTE" rule="none">
+      {!palettes.isFetchedAfterMount && <Hint>Reading saved palettes…</Hint>}
+      {palettes.isError && (
+        <Notice tone="danger" title="Palettes unavailable" role="alert">
+          Could not read saved palettes.
+        </Notice>
+      )}
+      <PalettePicker
+        palettes={available}
+        palette={palette}
+        disabled={pending}
+        onChange={(id) => {
+          set({ paletteId: id });
+        }}
+      />
+      {palette !== undefined && <PaletteSwatches palette={palette} />}
+      {children}
+    </InspectorSection>
+  );
+}
+
+function PaletteCheck({ c }: { c: PaletteController }) {
+  const { palette, stats, outside } = c;
+  if (palette === undefined) {
+    return null;
+  }
+  return (
+    <>
+      <CheckRows
+        label="Palette check"
+        rows={[
+          [
+            "Distinct opaque colors",
+            stats === undefined ? "—" : String(stats.opaqueColors.size),
+          ],
+          [
+            `Outside ${palette.name}`,
+            outside === undefined ? "—" : String(outside.length),
+          ],
+        ]}
+      />
+      {outside !== undefined && outside.length > 0 && (
+        <ul className="editor-palette-off" aria-label="Colors outside palette">
+          {outside.slice(0, shownColors).map(({ color, pixels }) => (
+            <li key={color}>
+              <ColorChip color={color} />
+              <span>{pixels.toLocaleString("en-US")} px · outside</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {outside !== undefined && outside.length > shownColors && (
+        <Hint>
+          {count(outside.length - shownColors, "more color")} outside{" "}
+          {palette.name}
+        </Hint>
+      )}
+      {outside !== undefined &&
+        (outside.length > 0 ? (
+          <Notice tone="warning" title="Palette mismatch">
+            Lock is a constraint. Remap is a separate local operation.
+          </Notice>
+        ) : (
+          <Notice tone="success" title="Palette match">
+            Every visible pixel already uses a {palette.name} color.
+          </Notice>
+        ))}
+    </>
+  );
+}
+
+function AuditInspector({ c }: { c: PaletteController }) {
+  const { palettes, palette, pending, state, set, outside } = c;
+  const missing = palette === undefined;
+  return (
+    <InspectorPanel title="Palette" badge="local · color audit">
+      <PaletteSection c={c}>
+        <LockSwitch
+          checked={state.lock}
+          disabled={pending || missing || !c.remappable}
+          onChange={(next) => {
+            set({ lock: next });
+          }}
+        />
+      </PaletteSection>
+      <InspectorSection label="CHECK">
+        {missing && palettes.isSuccess ? (
+          <Notice tone="warning" title="No saved palette">
+            Save a palette in Art Direction to lock or remap colors.
+          </Notice>
+        ) : (
+          <PaletteCheck c={c} />
+        )}
+        {!missing && !c.remappable && (
+          <Hint>
+            Palette Lock and remap read an imported PNG before other edits.
+            Choose a Grid palette for this Candidate.
+          </Hint>
+        )}
+        <SaveError c={c} />
+      </InspectorSection>
+      <InspectorActions>
+        <div className="editor-palette-actions">
+          <ActionButton
+            variant="secondary"
+            aria-pressed={state.showPixels}
+            disabled={outside === undefined || outside.length === 0}
+            onClick={c.handleShowPixels}
+          >
+            Show pixels
+          </ActionButton>
+          <ActionButton
+            disabled={missing || pending || !c.remappable}
+            onClick={() => {
+              set({ view: "remap", showPixels: false });
+            }}
+          >
+            Preview remap
+          </ActionButton>
+          <ActionButton
+            variant="secondary"
+            disabled={!state.lock || missing || pending || !c.remappable}
+            onClick={c.handleSaveLock}
+          >
+            {c.applyLock.isPending ? "Saving…" : "Apply lock"}
+          </ActionButton>
+        </div>
+      </InspectorActions>
+    </InspectorPanel>
+  );
+}
+
+function ColorChanges({ c }: { c: PaletteController }) {
+  const { changes, remap } = c;
+  if (remap === undefined || changes === null) {
+    return <Hint>Calculating color changes…</Hint>;
+  }
+  return (
+    <>
+      {changes.changes.length > 0 && (
+        <ul className="editor-palette-changes" aria-label="Color changes">
+          {changes.changes.slice(0, shownColors).map(({ from, to, pixels }) => (
+            <li key={`${from}${to}`} title={`${pixels} px`}>
+              <ColorChip color={from} />
+              <span className="editor-palette-arrow" aria-hidden="true">
+                →
+              </span>
+              <span className="sr-only">to</span>
+              <ColorChip color={to} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {changes.changes.length > shownColors && (
+        <Hint>
+          {count(changes.changes.length - shownColors, "more color change")}
+        </Hint>
+      )}
+      <CheckRows
+        label="Color change"
+        rows={[
+          ["Affected pixels", changes.affected.toLocaleString("en-US")],
+          ["Alpha", changes.alphaChanged === 0 ? "unchanged" : "changed"],
+        ]}
+      />
+    </>
+  );
+}
+
+function RemapInspector({ c }: { c: PaletteController }) {
+  const { remap, stale, preview, pending, applyRemap, set } = c;
+  const ready = remap !== undefined;
+  const off = ready ? remapOutside(c) : undefined;
+  return (
+    <InspectorPanel title="Remap to palette" badge="local · preview">
+      <PaletteSection c={c} />
+      <InspectorSection label="COLOR CHANGE">
+        <ColorChanges c={c} />
+      </InspectorSection>
+      <InspectorSection label="VALIDATION">
+        <CheckRows
+          label="Validation"
+          rows={[["Off-palette colors", off === undefined ? "—" : String(off)]]}
+        />
+        {off === 0 && (
+          <Hint tone="success">Palette check passed · Source unchanged</Hint>
+        )}
+        {stale ? (
+          <Notice tone="warning" title="Preview changed" role="alert">
+            {paletteRemapErrors.STALE_PREVIEW.message}
+          </Notice>
+        ) : (
+          <SaveError c={c} />
+        )}
+        {(preview.isError || stale) && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={preview.isFetching || pending}
+            onClick={() => {
+              applyRemap.reset();
+              void preview.refetch();
+            }}
+          >
+            Preview again
+          </Button>
+        )}
+      </InspectorSection>
+      <InspectorActions>
+        <ActionButton
+          variant="secondary"
+          disabled={pending}
+          onClick={() => {
+            set({ view: "audit" });
+          }}
+        >
+          Reset
+        </ActionButton>
+        <ActionButton disabled={!ready || pending} onClick={c.handleSaveRemap}>
+          {applyRemap.isPending ? "Applying remap…" : "Apply remap"}
+        </ActionButton>
+      </InspectorActions>
+    </InspectorPanel>
+  );
+}
+
+function DraftActions({ c }: { c: PaletteController }) {
+  return (
+    <>
+      <Button
+        size="compact"
+        variant="secondary"
+        disabled={c.pending}
+        onClick={() => {
+          c.set({ view: "audit" });
+        }}
+      >
+        Discard draft
+      </Button>
+      <Button
+        size="compact"
+        disabled={c.remap === undefined || c.pending}
+        onClick={c.handleSaveRemap}
+      >
+        Save remap Candidate
+      </Button>
+    </>
+  );
+}
+
+function trueSize(c: PaletteController): TrueSizeImage | undefined {
+  const src = c.remapping ? c.remap?.afterPng : c.current.data;
+  if (src === undefined) {
+    return undefined;
+  }
+  return {
+    label: `${c.remapping ? "After" : "Current"} · ${dims(c.result)}`,
+    src,
+    width: c.result.width,
+    height: c.result.height,
+    smooth: c.env.hd,
+  };
+}
+
+function dockHint({ palette, remapping, outside }: PaletteController) {
+  if (palette === undefined || remapping) {
+    return palette === undefined ? palette : "Remap";
+  }
+  return outside === undefined
+    ? count(palette.colors.length, "color")
+    : `${outside.length} off`;
+}
+
+export function PaletteTool() {
+  const c = usePaletteTool();
+  const { remapping } = c;
+  return (
+    <EditorFrame
+      tool="palette"
+      status={paletteStatus(c)}
+      before={currentPane(c, "Before")}
+      after={remapping ? remapPane(c) : currentPane(c, "After")}
+      dockHint={dockHint(c)}
+      inspector={
+        remapping ? <RemapInspector c={c} /> : <AuditInspector c={c} />
+      }
+      draft={
+        remapping
+          ? { title: "Draft", detail: `Remap preview · ${c.paletteName}` }
+          : undefined
+      }
+      actions={remapping ? <DraftActions c={c} /> : undefined}
+      trueSize={trueSize(c)}
+    />
+  );
+}

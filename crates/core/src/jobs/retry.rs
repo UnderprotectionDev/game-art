@@ -69,6 +69,9 @@ impl Jobs {
             return Err(JobError::JournalUnavailable);
         }
         input.eligible_index(&job)?;
+        if !job.edit_source_is_active(&project)? {
+            return Err(JobError::RetryNotEligible);
+        }
         project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
         self.ensure_submission_allowed()?;
         let provider = provider()?;
@@ -110,10 +113,14 @@ impl Jobs {
             // remains eligible for another explicit retry.
             return Ok(());
         }
+        if !provider.accepts_submissions() {
+            // No new attempt: the slot stays eligible for an explicit retry.
+            return Ok(());
+        }
         Self::run_slot(
             journal,
             gate,
-            &project.project,
+            &project,
             &mut job,
             index,
             provider,

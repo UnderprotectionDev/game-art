@@ -11,6 +11,8 @@ function routerWith(
     () => "0.0.0",
     {
       diagnose: vi.fn<Parameters<typeof createRouter>[2]["diagnose"]>(),
+      enabled: () => true,
+      setEnabled: (value) => value,
       current: () => null,
     },
     {
@@ -19,8 +21,10 @@ function routerWith(
       cancel: () => "cancelled",
     },
     {
+      inspectFolder:
+        vi.fn<Parameters<typeof createRouter>[4]["inspectFolder"]>(),
       create: vi.fn<Parameters<typeof createRouter>[4]["create"]>(),
-      current: async () => await Promise.resolve(null),
+      current: async () => await Promise.resolve({ Ok: null }),
       open: vi.fn<Parameters<typeof createRouter>[4]["open"]>(),
       close: async () => await Promise.resolve({ Ok: null }),
     },
@@ -39,6 +43,12 @@ function routerWith(
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
     },
     {
+      approvedRevisionPreview:
+        vi.fn<Parameters<typeof createRouter>[6]["approvedRevisionPreview"]>(),
+      approve: vi.fn<Parameters<typeof createRouter>[6]["approve"]>(),
+      inspectImport:
+        vi.fn<Parameters<typeof createRouter>[6]["inspectImport"]>(),
+      discardImport: () => null,
       importPng: vi.fn<Parameters<typeof createRouter>[6]["importPng"]>(),
       listImports: vi.fn<Parameters<typeof createRouter>[6]["listImports"]>(),
       importedSourcePreview:
@@ -53,16 +63,46 @@ function routerWith(
       listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
     },
     {
+      previewCleanup:
+        vi.fn<Parameters<typeof createRouter>[8]["previewCleanup"]>(),
+      undoCleanup: vi.fn<Parameters<typeof createRouter>[8]["undoCleanup"]>(),
+      applyCleanup: vi.fn<Parameters<typeof createRouter>[8]["applyCleanup"]>(),
+      listCleanupResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listCleanupResults"]>(),
+      previewColorVariant:
+        vi.fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>(),
+      applyColorVariant:
+        vi.fn<Parameters<typeof createRouter>[8]["applyColorVariant"]>(),
+      listColorVariants:
+        vi.fn<Parameters<typeof createRouter>[8]["listColorVariants"]>(),
+      colorVariantPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["colorVariantPreview"]>(),
+      inspectBackground: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      applyBackground: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      previewBackgroundCutout: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      listBackgroundResults: async () => await Promise.resolve({ Ok: [] }),
+      backgroundPreview: async () => await Promise.resolve(null),
+      previewAlphaThreshold: async () =>
+        await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
+      applyAlphaThreshold: async () =>
+        await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
       inspectPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
-      gridSourcePreview:
-        vi.fn<Parameters<typeof createRouter>[8]["gridSourcePreview"]>(),
+      gridInputPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["gridInputPreview"]>(),
       previewPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["previewPixelGrid"]>(),
       applyPixelGrid:
         vi.fn<Parameters<typeof createRouter>[8]["applyPixelGrid"]>(),
       listPixelGridResults:
         vi.fn<Parameters<typeof createRouter>[8]["listPixelGridResults"]>(),
+      applyHdResize:
+        vi.fn<Parameters<typeof createRouter>[8]["applyHdResize"]>(),
+      hdResizePreview:
+        vi.fn<Parameters<typeof createRouter>[8]["hdResizePreview"]>(),
       applyIntegerScale:
         vi.fn<Parameters<typeof createRouter>[8]["applyIntegerScale"]>(),
       listIntegerScaleResults:
@@ -71,6 +111,14 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["integerScalePreview"]>(),
       pixelGridPreview:
         vi.fn<Parameters<typeof createRouter>[8]["pixelGridPreview"]>(),
+      previewPaletteRemap:
+        vi.fn<Parameters<typeof createRouter>[8]["previewPaletteRemap"]>(),
+      applyPaletteRemap:
+        vi.fn<Parameters<typeof createRouter>[8]["applyPaletteRemap"]>(),
+      listPaletteRemapResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listPaletteRemapResults"]>(),
+      paletteRemapPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["paletteRemapPreview"]>(),
       applyPaletteLock:
         vi.fn<Parameters<typeof createRouter>[8]["applyPaletteLock"]>(),
       listPaletteLockResults:
@@ -78,7 +126,20 @@ function routerWith(
       paletteLockPreview:
         vi.fn<Parameters<typeof createRouter>[8]["paletteLockPreview"]>(),
     },
-    { inspectPng: vi.fn<Parameters<typeof createRouter>[9]["inspectPng"]>() }
+    {
+      inspectPng: vi.fn<Parameters<typeof createRouter>[9]["inspectPng"]>(),
+      writePng: vi.fn<Parameters<typeof createRouter>[9]["writePng"]>(),
+      list: vi.fn<Parameters<typeof createRouter>[9]["list"]>(),
+      openWrittenPng:
+        vi.fn<Parameters<typeof createRouter>[9]["openWrittenPng"]>(),
+    },
+    {
+      list: vi.fn<Parameters<typeof createRouter>[10]["list"]>(),
+      saveAssetTags:
+        vi.fn<Parameters<typeof createRouter>[10]["saveAssetTags"]>(),
+      preview: vi.fn<Parameters<typeof createRouter>[10]["preview"]>(),
+      record: vi.fn<Parameters<typeof createRouter>[10]["record"]>(),
+    }
   );
 }
 

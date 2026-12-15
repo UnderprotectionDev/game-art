@@ -13,6 +13,7 @@
 
 - Responsibility ownership: keep product behavior in the Rust core, native bindings thin, transport contracts in `packages/contracts`, and Electron main/preload/worker/renderer within their documented process boundaries. Keep the core independent of Electron and Node; preserve renderer isolation.
 - State and UI: use the responsible module or library's public API. Before adding state or custom logic, identify what the existing API or derived data cannot provide. Keep UI feature-local and shared primitives feature-independent. Follow the documented Store, form and canvas ownership in [Tech Stack](docs/tech-stack.md#editör-durum-ve-görüntü-işleme).
+- UI SDK: before using it, read the [UI SDK usage boundary](docs/tech-stack.md#editör-durum-ve-görüntü-işleme), the version-matched `apps/desktop/node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md` and `apps/desktop/node_modules/@ui-sdk/react/docs/llms.txt`. For custom primitives, also locate the relevant headings in `core.md` and read `rendering.md` in the React docs directory. Apply project ownership and scope rules before upstream skill guidance.
 - Persistence and jobs: follow the [local data and recovery decisions](docs/tech-stack.md#yerel-veri-ve-arka-plan-işleri) for project files, the rebuildable catalog, job journal, single-writer ownership and retries. Preserve immutable Sources and approved Revisions; keep local operations usable offline.
 - Diagnostics: log operational metadata and correlation IDs; exclude secrets and raw prompts or images from default logs.
 

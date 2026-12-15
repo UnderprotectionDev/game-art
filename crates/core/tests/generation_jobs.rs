@@ -18,6 +18,10 @@ use std::{
 };
 use uuid::Uuid;
 
+// This bounds a failed test, not the latency of a Generation Job. Multiple
+// durable SQLite and PNG writes can take longer on busy CI filesystems.
+const JOB_COMPLETION_TIMEOUT: Duration = Duration::from_secs(30);
+
 struct Provider(AtomicUsize);
 impl GenerationProvider for Provider {
     fn generate(
@@ -47,6 +51,7 @@ fn one_request_creates_one_persistent_job_with_independent_slots() {
         candidate_count: 4,
         settings: Some(Default::default()),
         reference_revision_id: None,
+        edit_revision_id: None,
         style_profile_id: None,
         palette_id: None,
         palette_lock: false,
@@ -78,7 +83,7 @@ fn one_request_creates_one_persistent_job_with_independent_slots() {
     );
     assert_eq!(first.id, duplicate.id);
     assert_eq!(first.slots.len(), 4);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let saved = jobs.list(&projects).unwrap();
         assert_eq!(saved.len(), 1);
@@ -168,6 +173,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
             candidate_count: 1,
             settings: Some(Default::default()),
             reference_revision_id: None,
+            edit_revision_id: None,
             style_profile_id: None,
             palette_id: None,
             palette_lock: false,
@@ -248,7 +254,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
     );
     assert_eq!(retry_provider.0.load(Ordering::SeqCst), 0);
     resume.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let saved = jobs.list(&projects).unwrap();
         let slot = &saved[0].slots[0];
@@ -261,6 +267,102 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
     }
     assert_eq!(retry_provider.0.load(Ordering::SeqCst), 0);
     let original_record = std::fs::read(folder.join(&candidate.record_path)).unwrap();
+    // Approval uses the verified Candidate, not an invented terminal success.
+    use gameartcraft_core::{
+        assets::{self, ApprovalInput, PreparedApproval},
+        editing::{self, ApplyPixelGridInput, GridFit},
+        generation::TargetSize,
+    };
+    let request = ApplyPixelGridInput {
+        project_id: retry.project_id,
+        result_id: candidate.result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let preview = editing::preview_pixel_grid(&projects, request).unwrap();
+    let job_before = jobs.list(&projects).unwrap();
+    let approval = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: retry.project_id,
+            result_id: candidate.result_id,
+            expected_sha256: candidate.sha256.clone(),
+            correction_parent: None,
+            prepared: Some(PreparedApproval {
+                request,
+                metadata: preview.metadata,
+            }),
+        },
+    )
+    .unwrap();
+    assert_eq!(jobs.list(&projects).unwrap(), job_before);
+    assert_eq!(
+        std::fs::read(folder.join(&approval.revision.image_path)).unwrap(),
+        preview.target_png
+    );
+    assert_eq!(
+        std::fs::read(folder.join(&candidate.record_path)).unwrap(),
+        original_record
+    );
+    let revision_record: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(folder.join(&approval.revision.record_path)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        revision_record["lineage"],
+        serde_json::json!([candidate.result_id])
+    );
+    let parent = projects
+        .current_snapshot()
+        .unwrap()
+        .unwrap()
+        .generation_records
+        .into_iter()
+        .find_map(|entry| entry.approved_revision)
+        .unwrap();
+    let corrected = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            result_id: approval.revision.result_id,
+            target_size: TargetSize {
+                width: 64,
+                height: 64,
+            },
+            ..request
+        },
+    )
+    .unwrap()
+    .candidate;
+    let revision = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: retry.project_id,
+            result_id: corrected.result_id,
+            expected_sha256: corrected.sha256.clone(),
+            prepared: None,
+            correction_parent: Some(parent),
+        },
+    )
+    .unwrap();
+    assert_eq!(revision.asset_id, approval.asset_id);
+    assert_ne!(revision.revision_id, approval.revision_id);
+    assert_eq!(jobs.list(&projects).unwrap(), job_before);
+    assert_eq!(
+        projects
+            .reference_preview(retry.project_id, approval.revision_id)
+            .unwrap(),
+        preview.target_png
+    );
+    assert_eq!(
+        std::fs::read(folder.join(&candidate.record_path)).unwrap(),
+        original_record
+    );
     jobs.retry(&projects, retry, retry_provider.clone())
         .unwrap();
     loop {
@@ -300,12 +402,56 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
         jobs.close_project(&mut projects, Duration::from_secs(5))
             .unwrap()
     );
-    let recovered = projects.open(&folder).unwrap();
-    assert_eq!(recovered.generation_records.len(), 1);
-    let record: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(folder.join(&candidate.record_path)).unwrap())
-            .unwrap();
-    assert_eq!(record["generation"]["turnStatus"], "failed");
+    let moved = root.path().join("moved-project");
+    std::fs::rename(&folder, &moved).unwrap();
+    // Recover in a fresh session using only the project folder.
+    let recovered = Projects::default().open(&moved).unwrap();
+    assert_eq!(recovered.generation_records.len(), 4);
+    assert_eq!(
+        recovered
+            .generation_records
+            .iter()
+            .filter_map(|entry| entry.approved_revision.as_ref())
+            .count(),
+        2
+    );
+    let source_record = std::fs::read(moved.join(&candidate.record_path)).unwrap();
+    assert_eq!(source_record, original_record);
+    assert_eq!(
+        std::fs::read(moved.join(&candidate.image_path)).unwrap(),
+        original
+    );
+    let source_record: serde_json::Value = serde_json::from_slice(&source_record).unwrap();
+    assert_eq!(source_record["schemaVersion"], 1);
+    assert_eq!(source_record["sourceSha256"], candidate.sha256);
+    let generation = &source_record["generation"];
+    assert_eq!(generation["provider"], "codex-app-server");
+    assert_eq!(generation["protocolVersion"], "v2");
+    assert_eq!(generation["binaryVersion"], "0.174.0");
+    assert_eq!(generation["prompt"], "Knight");
+    assert_eq!(
+        generation["actualSettings"]["quality"],
+        serde_json::Value::Null
+    );
+    assert_eq!(generation["usedReferences"], serde_json::Value::Null);
+    assert_eq!(generation["pngStatus"], "verified");
+    assert_eq!(generation["turnStatus"], "failed");
+    assert_eq!(generation["errorReason"], "failed");
+    assert_eq!(generation["approval"], "pending");
+
+    let local_record = std::fs::read(moved.join(&approval.revision.record_path)).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&local_record).unwrap(),
+        revision_record
+    );
+    assert_eq!(revision_record["kind"], "local");
+    assert_eq!(revision_record["sourceSha256"], candidate.sha256);
+    assert_eq!(revision_record["sha256"], approval.revision.sha256);
+    assert_ne!(revision_record["sha256"], revision_record["sourceSha256"]);
+    assert_eq!(
+        std::fs::read(moved.join(&approval.revision.image_path)).unwrap(),
+        preview.target_png
+    );
 }
 
 struct FourOutcomes {
@@ -378,6 +524,7 @@ fn successful_terminal_does_not_rescue_missing_or_invalid_png_and_unknown_stays_
                 candidate_count: 4,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                edit_revision_id: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -385,7 +532,7 @@ fn successful_terminal_does_not_rescue_missing_or_invalid_png_and_unknown_stays_
             provider.clone(),
         )
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let saved = jobs.list(&projects).unwrap();
         let current = &saved[0];
@@ -435,6 +582,7 @@ fn successful_terminal_does_not_rescue_missing_or_invalid_png_and_unknown_stays_
         attempt_id: slot.attempts[0].id,
     };
     jobs.retry(&projects, retry, provider.clone()).unwrap();
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let after = jobs.list(&projects).unwrap().remove(0);
         if after.slots[3].attempts.len() == 2 && after.slots[3].status() == SlotStatus::Failed {
@@ -503,6 +651,7 @@ mod ownership {
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                edit_revision_id: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -535,6 +684,7 @@ mod ownership {
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                edit_revision_id: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -621,6 +771,7 @@ fn retries_only_the_explicit_failed_slot_in_the_same_job() {
                 candidate_count: 4,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                edit_revision_id: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -628,7 +779,7 @@ fn retries_only_the_explicit_failed_slot_in_the_same_job() {
             provider.clone(),
         )
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     let before = loop {
         let current = jobs.list(&projects).unwrap().remove(0);
         if current.slots[3].status() == SlotStatus::Failed {
@@ -661,6 +812,7 @@ fn retries_only_the_explicit_failed_slot_in_the_same_job() {
     jobs.retry(&projects, retry, provider.clone()).unwrap();
     // A duplicate command can arrive before or after the new attempt starts.
     let _ = jobs.retry(&projects, retry, provider.clone());
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let current = jobs.list(&projects).unwrap().remove(0);
         if current.slots[3].attempts.len() == 2
@@ -777,6 +929,7 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
                 candidate_count: 2,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                edit_revision_id: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -825,6 +978,7 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                edit_revision_id: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -834,7 +988,7 @@ fn retry_queued_during_another_slot_keeps_newer_progress_and_deduplicates_delive
         .unwrap();
     assert_eq!(retry_provider.0.load(Ordering::SeqCst), 0);
     resume.send(()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     loop {
         let saved = jobs.list(&projects).unwrap();
         if saved
@@ -878,6 +1032,7 @@ fn stale_start_command_cannot_target_a_different_open_project() {
         candidate_count: 1,
         settings: Some(Default::default()),
         reference_revision_id: None,
+        edit_revision_id: None,
         style_profile_id: None,
         palette_id: None,
         palette_lock: false,
@@ -928,6 +1083,7 @@ fn terminal_persistence_failure(journal_failure: bool) {
                 candidate_count: 2,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                edit_revision_id: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -1100,6 +1256,7 @@ fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
                     candidate_count: count,
                     settings: Some(settings),
                     reference_revision_id: None,
+                    edit_revision_id: None,
                     style_profile_id: None,
                     palette_id: None,
                     palette_lock: false,
@@ -1107,7 +1264,7 @@ fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
                 provider.clone(),
             )
             .unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
         let saved = loop {
             let job = jobs
                 .list(&projects)
@@ -1277,6 +1434,7 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
             candidate_count: 4,
             settings: Some(Default::default()),
             reference_revision_id: None,
+            edit_revision_id: None,
             style_profile_id: None,
             palette_id: None,
             palette_lock: false,
@@ -1284,7 +1442,7 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
         provider.clone(),
     )
     .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
     let job = loop {
         let mut list = jobs.list(&projects).unwrap();
         if list[0].view().succeeded_count == 4 {
@@ -1318,7 +1476,7 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
             preview.metadata.settings.input_result_id,
             candidate.result_id
         );
-        let source = image::load_from_memory(&preview.source_png)
+        let source = image::load_from_memory(&preview.input_png)
             .unwrap()
             .into_rgba8();
         assert_eq!(
@@ -1369,7 +1527,7 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
     assert_eq!(adjusted_target.dimensions(), (32, 32));
     assert_ne!(adjusted_target, previews[2].0);
     assert_eq!(
-        image::load_from_memory(&adjusted.source_png)
+        image::load_from_memory(&adjusted.input_png)
             .unwrap()
             .into_rgba8(),
         image::load_from_memory(&originals[2]).unwrap().into_rgba8()
@@ -1401,4 +1559,165 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 4);
     assert_eq!(jobs.list(&projects).unwrap(), vec![job]);
     assert_eq!(std::fs::read_dir(folder.join("assets")).unwrap().count(), 4);
+}
+
+#[test]
+fn verified_referenced_candidate_can_be_approved_as_correction_after_incomplete_turn() {
+    use gameartcraft_core::{
+        assets::{self, ApprovalInput, PreparedApproval, ProjectAssetsInput},
+        editing::{self, ApplyPixelGridInput, GridFit},
+        generation::TargetSize,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    let artifact_root = root.path().join("provider");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::create_dir(&artifact_root).unwrap();
+    let original = include_bytes!("fixtures/pixel-grid-soft.png");
+    let external = root.path().join("knight.png");
+    std::fs::write(&external, original).unwrap();
+    std::fs::write(
+        artifact_root.join("source.png"),
+        include_bytes!("fixtures/populated-project/assets/knight/source.png"),
+    )
+    .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Knight").unwrap();
+    let imported = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let first = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: imported.result_id,
+            expected_sha256: imported.sha256.clone(),
+            prepared: None,
+            correction_parent: None,
+        },
+    )
+    .unwrap();
+    let parent = projects
+        .current_snapshot()
+        .unwrap()
+        .unwrap()
+        .generation_records
+        .into_iter()
+        .find_map(|entry| entry.approved_revision)
+        .unwrap();
+    let first_png = std::fs::read(folder.join(&first.revision.image_path)).unwrap();
+    let record = std::fs::read(folder.join(&first.revision.record_path)).unwrap();
+
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let (completed, ready) = std::sync::mpsc::sync_channel(0);
+    let (resume, waiting) = std::sync::mpsc::sync_channel(0);
+    jobs.start(
+        &projects,
+        StartJob {
+            project_id: project.id,
+            request_id: Uuid::new_v4(),
+            prompt: "Correct the knight".into(),
+            candidate_count: 1,
+            settings: Some(Default::default()),
+            reference_revision_id: Some(first.revision_id),
+            edit_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
+        },
+        Arc::new(ImageProvider {
+            artifact_root,
+            completed,
+            resume: std::sync::Mutex::new(waiting),
+        }),
+    )
+    .unwrap();
+    ready.recv_timeout(Duration::from_secs(5)).unwrap();
+    resume.send(()).unwrap();
+    let deadline = Instant::now() + JOB_COMPLETION_TIMEOUT;
+    let saved = loop {
+        let saved = jobs.list(&projects).unwrap();
+        if saved[0].slots[0].status() == SlotStatus::CandidateTurnIncomplete {
+            break saved;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    };
+    let candidate = saved[0].slots[0].attempts[0].candidate.as_ref().unwrap();
+    let candidate_record = std::fs::read(folder.join(&candidate.record_path)).unwrap();
+    let candidate_png = std::fs::read(folder.join(&candidate.image_path)).unwrap();
+    let request = ApplyPixelGridInput {
+        project_id: project.id,
+        result_id: candidate.result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let preview = editing::preview_pixel_grid(&projects, request).unwrap();
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: candidate.result_id,
+            expected_sha256: candidate.sha256.clone(),
+            prepared: Some(PreparedApproval {
+                request,
+                metadata: preview.metadata,
+            }),
+            correction_parent: Some(parent.clone()),
+        },
+    )
+    .unwrap();
+    assert_eq!(approved.asset_id, first.asset_id);
+    assert_ne!(approved.revision_id, first.revision_id);
+    assert_eq!(jobs.list(&projects).unwrap(), saved);
+    assert_eq!(
+        projects
+            .reference_preview(project.id, approved.revision_id)
+            .unwrap(),
+        preview.target_png
+    );
+    assert_eq!(
+        projects
+            .reference_preview(project.id, first.revision_id)
+            .unwrap(),
+        first_png
+    );
+    assert_eq!(
+        std::fs::read(folder.join(&first.revision.record_path)).unwrap(),
+        record
+    );
+    assert_eq!(
+        std::fs::read(folder.join(&candidate.record_path)).unwrap(),
+        candidate_record
+    );
+    assert_eq!(
+        std::fs::read(folder.join(&candidate.image_path)).unwrap(),
+        candidate_png
+    );
+    assert!(
+        jobs.close_project(&mut projects, Duration::from_secs(5))
+            .unwrap()
+    );
+    let reopened = projects.open(&folder).unwrap();
+    let active = reopened
+        .generation_records
+        .iter()
+        .find(|entry| entry.active_revision == Some(true))
+        .unwrap();
+    assert_eq!(active.correction_parent, Some(parent));
+    assert_eq!(
+        active.approved_revision.as_ref().unwrap().revision_id,
+        approved.revision_id
+    );
 }

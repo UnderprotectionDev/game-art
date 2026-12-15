@@ -22,4 +22,6 @@ Red-green Rust testleri 320×96 Source ve Palette Lock sonucu, 320×320 scale so
 
 **Tech Stack inceleme düzeltmesi (9 Aralık 2026):** Ortak viewer konumu `structure.md` ve `pixel-regression` yol filtresine eklendi; editöre özgü TanStack Form taslağı editörde kaldı. Strict Mode yeniden bağlanma sonrasında tek pointer hareketinin bir kez işlendiği ve grid phase değerinin doğru güncellendiği Vitest ile doğrulandı. Fiziksel kabul maddeleri açık.
 
+**Onaylı Revision düzenleme (12 Aralık 2026, `660b4f7`):** Pixel grid editörü, onaylı Revision'ın başlangıç görüntüsünü küçültülmüş önizleme yerine gerçek ölçülü PNG'den (`approvedRevisionPreview`) açar; paketli testte 1:1 doğrulandı.
+
 [Phase Specification](../spec.md)

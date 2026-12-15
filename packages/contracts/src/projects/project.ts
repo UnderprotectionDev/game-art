@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { resultMetadataSchema } from "../assets/candidate";
+
 export const createProjectInputSchema = z.strictObject({
   name: z.string().trim().min(1),
 });
@@ -10,12 +12,16 @@ export const approvedRevisionSchema = z.strictObject({
   sourceId: z.uuid(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/u),
 });
-const generationRecordEntrySchema = z.strictObject({
+export const generationRecordEntrySchema = z.strictObject({
   resultId: z.uuid(),
   sourceId: z.uuid(),
   imagePath: z.string().min(1),
   recordPath: z.string().min(1),
   approvedRevision: approvedRevisionSchema.optional(),
+  approvedCandidateResultId: z.uuid().optional(),
+  correctionParent: approvedRevisionSchema.optional(),
+  activeRevision: z.boolean().optional(),
+  revisionResult: resultMetadataSchema.optional(),
 });
 export const projectSchema = z.strictObject({
   id: z.uuid(),
@@ -45,6 +51,11 @@ export const projectResultSchema = z.union([
   z.strictObject({ Ok: projectSchema }),
   z.strictObject({ Err: projectErrorSchema }),
 ]);
+export const currentProjectResultSchema = z.union([
+  z.strictObject({ Ok: projectSchema.nullable() }),
+  z.strictObject({ Err: projectErrorSchema }),
+]);
+export type CurrentProjectResult = z.infer<typeof currentProjectResultSchema>;
 export const projectCloseResultSchema = z.union([
   z.strictObject({ Ok: z.null() }),
   z.strictObject({ Err: projectErrorSchema }),
@@ -107,12 +118,27 @@ export const projectErrors = {
   },
 };
 
+const folderInspectionSchema = z.strictObject({
+  folder: z.string().min(1),
+  existingEntries: z.number().int().nonnegative(),
+  projectName: z.string().nullable(),
+});
+export const folderInspectionResultSchema = z.union([
+  z.strictObject({ Ok: folderInspectionSchema }),
+  z.strictObject({ Err: projectErrorSchema }),
+]);
+export type FolderInspection = z.infer<typeof folderInspectionSchema>;
+export type FolderInspectionResult = z.infer<
+  typeof folderInspectionResultSchema
+>;
+
 export const projectsContract = {
+  inspectFolder: oc.errors(projectErrors).output(folderInspectionSchema),
   create: oc
     .errors(projectErrors)
     .input(createProjectInputSchema)
     .output(projectSchema),
-  current: oc.output(projectSchema.nullable()),
+  current: oc.errors(projectErrors).output(projectSchema.nullable()),
   open: oc.errors(projectErrors).output(projectSchema),
   close: oc.errors(projectErrors).output(z.null()),
 };

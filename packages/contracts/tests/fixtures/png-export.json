@@ -1,0 +1,54 @@
+{
+  "input": {
+    "projectId": "5ae698c8-056c-4609-a11f-cfbc5cf1f23d",
+    "revisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83"
+  },
+  "selectionId": "76e80fde-85dc-4b93-8d73-ffdc43dec94a",
+  "receiptInput": {
+    "projectId": "5ae698c8-056c-4609-a11f-cfbc5cf1f23d",
+    "exportId": "e14ee790-662a-43a4-b191-6173a0753e71"
+  },
+  "historyInput": {
+    "projectId": "5ae698c8-056c-4609-a11f-cfbc5cf1f23d",
+    "assetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b"
+  },
+  "replacedByExportId": "a4444c91-af81-4155-90d4-c639522e5497",
+  "result": {
+    "exportId": "e14ee790-662a-43a4-b191-6173a0753e71",
+    "exportedAt": "2026-12-12T09:00:00Z",
+    "revision": {
+      "assetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "revisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83",
+      "sourceId": "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+      "sha256": "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46"
+    },
+    "sourceSize": { "width": 128, "height": 128 },
+    "targetSize": { "width": 64, "height": 64 },
+    "actualSize": { "width": 64, "height": 64 },
+    "validation": {
+      "alpha": { "hasTransparentPixels": true, "hasPartialAlpha": false },
+      "blockFactor": 2,
+      "paletteId": "bb4eb86a-00a4-44fb-ad09-87aae1102b9e"
+    },
+    "path": "/delivery/knight.png"
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "DESTINATION_REQUIRED",
+    "INVALID_DESTINATION",
+    "DESTINATION_CHANGED",
+    "REVISION_UNAVAILABLE",
+    "WRITE_FAILED",
+    "VALIDATION_FAILED",
+    "RECEIPT_UNAVAILABLE",
+    "RECEIPT_UNCERTAIN"
+  ],
+  "historyErrors": ["PROJECT_REQUIRED", "HISTORY_UNAVAILABLE"],
+  "reopened": { "width": 64, "height": 64, "matchesWrittenPng": false },
+  "reopenErrors": [
+    "PROJECT_REQUIRED",
+    "FILE_REQUIRED",
+    "FILE_UNREADABLE",
+    "INVALID_PNG"
+  ]
+}

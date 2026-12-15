@@ -14,7 +14,14 @@ export default defineConfig({
     ],
   },
   test: {
-    server: { deps: { inline: [/@tanstack\/react-(?:query|form|store)/u] } },
+    server: {
+      deps: {
+        inline: [
+          /@tanstack\/react-(?:query|form|store|hotkeys)/u,
+          /@ui-sdk\/react/u,
+        ],
+      },
+    },
     include: [
       "scripts/packaging-dependencies.test.ts",
       "packages/**/*.test.{ts,tsx}",

@@ -1,0 +1,467 @@
+pub(crate) mod record;
+mod tags;
+
+pub use record::LibraryRecord;
+pub(crate) use tags::normalize_tags;
+pub use tags::{GalleryFilter, GalleryListInput, SaveAssetTagsInput};
+
+use crate::{
+    assets::{ProjectAssetsInput, ResultLineage, ResultMetadata},
+    generation::{ArtType, TargetSize},
+    projects::{GenerationRecordEntry, OwnedProject, Projects},
+    storage::{catalog, project_files},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum GalleryError {
+    #[error("Open the project before browsing the Library")]
+    ProjectRequired,
+    #[error("The Library could not validate the saved records")]
+    RecordInvalid,
+    #[error("The local Library catalog is unavailable")]
+    CatalogUnavailable,
+    #[error("The saved result preview is unavailable")]
+    ArtifactUnavailable,
+    #[error("Choose an approved Asset before editing tags")]
+    AssetRequired,
+    #[error("Enter valid Asset tags")]
+    TagsInvalid,
+    #[error("Could not save Asset tags")]
+    TagsWriteFailed,
+    #[error("Enter a valid Library filter")]
+    FilterInvalid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GalleryPreviewInput {
+    pub project_id: Uuid,
+    pub result_id: Uuid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GalleryArtifactInput {
+    pub project_id: Uuid,
+    pub result_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<GalleryArtifact>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GalleryArtifact {
+    Result,
+    Source,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CandidateOrigin {
+    Ai,
+    Import,
+    Local,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GalleryCandidate {
+    pub result: ResultMetadata,
+    pub origin: CandidateOrigin,
+    pub target_size: Option<TargetSize>,
+    pub art_type: Option<ArtType>,
+    /// The Palette Lock ended without a result; only the Source can be used.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub source_only: bool,
+}
+
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Gallery {
+    pub candidates: Vec<GalleryCandidate>,
+    pub approved: Vec<GenerationRecordEntry>,
+    pub previous: Vec<GenerationRecordEntry>,
+    // Preserve access to the original imported PNGs after approval.
+    pub imports: Vec<ResultMetadata>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub asset_tags: tags::AssetTags,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tag_options: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matched_results: Option<Vec<Uuid>>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unreadable_records: u32,
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
+pub(crate) struct GalleryRecord {
+    pub candidate: GalleryCandidate,
+    pub approval: Option<GenerationRecordEntry>,
+    pub lineage: ResultLineage,
+    pub preparation_pending: bool,
+    pub generation_prompt: Option<String>,
+    pub published: Option<OffsetDateTime>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum IndexedResult<'a> {
+    Candidate(std::borrow::Cow<'a, GalleryCandidate>),
+    Revision(Box<std::borrow::Cow<'a, GenerationRecordEntry>>),
+    Import(std::borrow::Cow<'a, ResultMetadata>),
+    Hidden,
+}
+
+impl IndexedResult<'_> {
+    fn search_fields(
+        &self,
+        asset_tags: &tags::AssetTags,
+        prompt: Option<&str>,
+    ) -> (Option<String>, Vec<String>) {
+        let (text, tag_keys) = match self {
+            Self::Candidate(candidate) => {
+                let origin = match candidate.origin {
+                    CandidateOrigin::Ai => "AI Candidate",
+                    CandidateOrigin::Local => "Local Candidate",
+                    CandidateOrigin::Import => "Source",
+                };
+                (result_search_text(origin, &candidate.result), vec![])
+            }
+            Self::Import(result) => (result_search_text("Source", result), vec![]),
+            Self::Revision(entry) => {
+                let Some(revision) = &entry.approved_revision else {
+                    return (None, vec![]);
+                };
+                let asset_id = revision.asset_id;
+                let tag_keys = tags::tag_keys(asset_tags, asset_id);
+                let search = format!(
+                    "Asset {}\n{asset_id}\n{}\n{}\n{}",
+                    &asset_id.to_string()[..8],
+                    revision.revision_id,
+                    entry.result_id,
+                    entry.image_path.display(),
+                );
+                (search, tag_keys)
+            }
+            Self::Hidden => return (None, vec![]),
+        };
+        let mut text = text.to_lowercase();
+        if let Some(prompt) = prompt {
+            text.push('\n');
+            text.push_str(&prompt.to_lowercase());
+        }
+        for tag in &tag_keys {
+            text.push('\n');
+            text.push_str(tag);
+        }
+        (Some(text), tag_keys)
+    }
+
+    fn section(&self) -> Option<&'static str> {
+        match self {
+            Self::Candidate(_) => Some("candidate"),
+            Self::Revision(revision) if revision.active_revision == Some(true) => Some("approved"),
+            Self::Revision(_) => Some("previous"),
+            Self::Import(_) => Some("import"),
+            Self::Hidden => None,
+        }
+    }
+}
+
+// These synthetic labels use the same short Result ID as the gallery cards.
+fn result_search_text(label: &str, result: &ResultMetadata) -> String {
+    let id = result.result_id.to_string();
+    format!("{label} {} {id} {}", &id[..8], result.image_path.display())
+}
+
+/// Follow local inputs to the saved AI generation. AI reference edges
+/// identify an input Revision and never replace this result's own prompt.
+fn saved_prompt<'a>(
+    mut record: &'a GalleryRecord,
+    records: &HashMap<Uuid, &'a GalleryRecord>,
+    cache: &mut HashMap<Uuid, Option<&'a str>>,
+) -> Option<&'a str> {
+    let mut visited = Vec::new();
+    let prompt = loop {
+        let id = record.candidate.result.result_id;
+        match cache.entry(id) {
+            std::collections::hash_map::Entry::Occupied(entry) => break *entry.get(),
+            std::collections::hash_map::Entry::Vacant(entry) => entry.insert(None),
+        };
+        visited.push(id);
+        if let Some(prompt) = record.generation_prompt.as_deref() {
+            break Some(prompt);
+        }
+        let parent = record
+            .lineage
+            .parent_result_id
+            .and_then(|id| records.get(&id))
+            .filter(|parent| record.lineage.shares_source(&parent.lineage));
+        match parent {
+            Some(parent) => record = parent,
+            None => break None,
+        }
+    };
+    for id in visited {
+        cache.insert(id, prompt);
+    }
+    prompt
+}
+
+pub struct Library {
+    catalog: catalog::Catalog,
+    // Serialize a refresh from projection through commit within this process
+    // so an older concurrent snapshot cannot replace a newer one.
+    refresh: Mutex<()>,
+}
+
+impl Library {
+    pub fn new(app_data: &Path) -> Self {
+        Self {
+            catalog: catalog::Catalog::new(app_data),
+            refresh: Mutex::new(()),
+        }
+    }
+
+    pub fn list(
+        &self,
+        projects: &Projects,
+        input: ProjectAssetsInput,
+    ) -> Result<Gallery, GalleryError> {
+        self.prepare(projects, input.project_id)?.list(self)
+    }
+
+    pub fn browse(
+        &self,
+        projects: &Projects,
+        input: GalleryListInput,
+    ) -> Result<Gallery, GalleryError> {
+        self.prepare(projects, input.project_id)?
+            .browse(self, input.filter)
+    }
+
+    pub fn preview(
+        &self,
+        projects: &Projects,
+        input: GalleryPreviewInput,
+    ) -> Result<Vec<u8>, GalleryError> {
+        self.prepare(projects, input.project_id)?
+            .preview(self, input.result_id)
+    }
+
+    pub fn preview_source(
+        &self,
+        projects: &Projects,
+        input: GalleryPreviewInput,
+    ) -> Result<Vec<u8>, GalleryError> {
+        self.prepare(projects, input.project_id)?
+            .preview_source(input.result_id)
+    }
+
+    /// Lease the open Project without holding the execution host's state lock
+    /// during SQLite, record IO or PNG decoding.
+    pub fn prepare(
+        &self,
+        projects: &Projects,
+        project_id: Uuid,
+    ) -> Result<OpenGallery, GalleryError> {
+        projects
+            .lease()
+            .filter(|owned| owned.project.id == project_id)
+            .map(OpenGallery)
+            .ok_or(GalleryError::ProjectRequired)
+    }
+}
+
+pub struct OpenGallery(Arc<OwnedProject>);
+
+impl OpenGallery {
+    pub fn list(self, library: &Library) -> Result<Gallery, GalleryError> {
+        self.browse(library, None)
+    }
+
+    pub fn browse(
+        self,
+        library: &Library,
+        filter: Option<GalleryFilter>,
+    ) -> Result<Gallery, GalleryError> {
+        let project_id = self.0.project.id;
+        let filter = filter.map(GalleryFilter::normalized).transpose()?.flatten();
+        let result = self.list_inner(library, filter);
+        result.inspect_err(|error| tracing::warn!(%project_id, ?error, "Library refresh failed"))
+    }
+
+    fn list_inner(
+        &self,
+        library: &Library,
+        filter: Option<GalleryFilter>,
+    ) -> Result<Gallery, GalleryError> {
+        let owned = &self.0;
+        let _refresh = library
+            .refresh
+            .lock()
+            .map_err(|_| GalleryError::CatalogUnavailable)?;
+        self.ensure_open()?;
+        let (records, revisions, unreadable_records) = self.records_and_revisions()?;
+        let asset_tags = self.read_tags(&revisions);
+        self.ensure_open()?;
+
+        let records_by_id: HashMap<_, _> = records
+            .iter()
+            .map(|record| (record.candidate.result.result_id, record))
+            .collect();
+        let lineage = records_by_id
+            .iter()
+            .map(|(&id, record)| (id, &record.lineage))
+            .collect();
+        let consumed = crate::assets::consumed_candidates(
+            &lineage,
+            revisions
+                .iter()
+                .filter_map(|entry| Some((entry.result_id, entry.approved_candidate_result_id?))),
+        );
+        let mut prompts = HashMap::new();
+        let revisions: HashMap<_, _> = revisions
+            .into_iter()
+            .map(|entry| (entry.result_id, entry))
+            .collect();
+        let rows: Vec<_> = records
+            .iter()
+            .map(|record| {
+                let candidate = &record.candidate;
+                let result_id = candidate.result.result_id;
+                let summary = if let Some(revision) = revisions.get(&result_id) {
+                    IndexedResult::Revision(Box::new(std::borrow::Cow::Borrowed(revision)))
+                } else if !record.preparation_pending && !consumed.contains(&result_id) {
+                    IndexedResult::Candidate(std::borrow::Cow::Borrowed(candidate))
+                } else if candidate.origin == CandidateOrigin::Import {
+                    IndexedResult::Import(std::borrow::Cow::Borrowed(&candidate.result))
+                } else {
+                    IndexedResult::Hidden
+                };
+                let prompt = saved_prompt(record, &records_by_id, &mut prompts);
+                let (search_text, tag_keys) = summary.search_fields(&asset_tags, prompt);
+                catalog::Row {
+                    result_id,
+                    record_path: &candidate.result.record_path,
+                    section: summary.section(),
+                    published: record.published,
+                    summary,
+                    search_text,
+                    tag_keys,
+                }
+            })
+            .collect();
+        let indexed = library
+            .catalog
+            .refresh(
+                &owned.project,
+                &rows,
+                filter.as_ref().map(|filter| catalog::Search {
+                    text: filter.text.as_deref(),
+                    tag: filter.tag.as_deref(),
+                }),
+            )
+            .map_err(|_| GalleryError::CatalogUnavailable)?;
+        self.ensure_open()?;
+        let mut gallery = Gallery {
+            tag_options: tags::tag_options(&asset_tags),
+            asset_tags,
+            matched_results: indexed.matched_results,
+            unreadable_records,
+            ..Gallery::default()
+        };
+        for summary in indexed.results {
+            match summary {
+                IndexedResult::Candidate(candidate) => {
+                    gallery.candidates.push(candidate.into_owned())
+                }
+                IndexedResult::Revision(revision) if revision.active_revision == Some(true) => {
+                    gallery.approved.push(revision.into_owned())
+                }
+                IndexedResult::Revision(revision) => gallery.previous.push(revision.into_owned()),
+                IndexedResult::Import(result) => gallery.imports.push(result.into_owned()),
+                IndexedResult::Hidden => {}
+            }
+        }
+        Ok(gallery)
+    }
+
+    fn records_and_revisions(
+        &self,
+    ) -> Result<(Vec<GalleryRecord>, Vec<GenerationRecordEntry>, u32), GalleryError> {
+        let owned = &self.0;
+        let result = owned.known_approvals.read_with(|| {
+            let (records, unreadable) =
+                project_files::gallery_records(&owned.project.folder, &owned.cancellation)?;
+            let mut revisions: Vec<_> = records
+                .iter()
+                .filter_map(|record| record.approval.clone())
+                .collect();
+            crate::assets::mark_active_revisions(&mut revisions)?;
+            Ok(((records, unreadable), revisions))
+        });
+        self.ensure_open()?;
+        result
+            .map(|((records, unreadable), revisions)| (records, revisions, unreadable))
+            .map_err(|_| GalleryError::RecordInvalid)
+    }
+
+    pub fn preview_artifact(
+        self,
+        library: &Library,
+        result_id: Uuid,
+        artifact: Option<GalleryArtifact>,
+    ) -> Result<Vec<u8>, GalleryError> {
+        match artifact.unwrap_or(GalleryArtifact::Result) {
+            GalleryArtifact::Result => self.preview(library, result_id),
+            GalleryArtifact::Source => self.preview_source(result_id),
+        }
+    }
+
+    pub fn preview(self, library: &Library, result_id: Uuid) -> Result<Vec<u8>, GalleryError> {
+        self.ensure_open()?;
+        let project = &self.0.project;
+        let preview = library
+            .catalog
+            .record_path(project, result_id)
+            .map_err(|_| GalleryError::CatalogUnavailable)
+            .and_then(|path| path.ok_or(GalleryError::ArtifactUnavailable))
+            .and_then(|path| {
+                project_files::gallery_preview(&project.folder, &path, result_id)
+                    .map_err(|_| GalleryError::ArtifactUnavailable)
+            });
+        self.ensure_open()?;
+        preview.inspect_err(|error| {
+            tracing::warn!(project_id = %project.id, %result_id, ?error, "Library preview failed");
+        })
+    }
+
+    pub fn preview_source(self, result_id: Uuid) -> Result<Vec<u8>, GalleryError> {
+        self.ensure_open()?;
+        let preview = project_files::library_source_preview(&self.0, result_id)
+            .map_err(|_| GalleryError::ArtifactUnavailable);
+        self.ensure_open()?;
+        preview.inspect_err(|error| {
+            tracing::warn!(project_id = %self.0.project.id, %result_id, ?error, "Library Source preview failed");
+        })
+    }
+
+    fn ensure_open(&self) -> Result<(), GalleryError> {
+        if self.0.cancellation.is_cancelled() {
+            return Err(GalleryError::ProjectRequired);
+        }
+        Ok(())
+    }
+}

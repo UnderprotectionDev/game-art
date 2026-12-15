@@ -1,427 +1,628 @@
-import type { CodexDiagnosis } from "@gameartcraft/contracts";
+import type {
+  CodexDiagnosis,
+  Project,
+  UsageLimit,
+} from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
 import { Button } from "@gameartcraft/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@gameartcraft/ui/components/card";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@gameartcraft/ui/components/collapsible";
+import { Progress } from "@gameartcraft/ui/components/progress";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { ChevronDownIcon } from "lucide-react";
+import { Switch } from "@gameartcraft/ui/components/switch";
+import { formatClock, formatDateTime } from "@gameartcraft/ui/lib/data-format";
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  CopyIcon,
+  EyeIcon,
+  FolderIcon,
+  RefreshCwIcon,
+} from "lucide-react";
+import { useRef, useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { useCodexLogin } from "./use-codex-login";
+import {
+  allowsGeneration,
+  generationAvailability,
+} from "../../generation/ui/generation-availability";
+import { UsageLimitNotice } from "../../jobs/ui/usage-limit-notice";
+import { DiagnosticRows, StatusGlyph } from "./components/diagnostic-rows";
+import { PathValue } from "./components/path-value";
+import { UsagePanel } from "./components/usage-panel";
+import {
+  connectionStatus,
+  diagnosisStatuses,
+  formatPlan,
+} from "./connection-status";
+import type { ConnectionState } from "./use-connection";
 
-const messages: Record<CodexDiagnosis["status"], string> = {
-  missingExecutable:
-    "Codex executable not found. Install Codex or choose the installed executable, then recheck.",
-  incompatibleProtocol:
-    "Codex protocol is incompatible. Install or update to a supported Codex release, then recheck.",
-  launchFailed:
-    "Codex could not start. Check the executable and its permissions, or choose another installation.",
-  initializeFailed:
-    "Codex App-server could not initialize. Check your Codex setup and recheck.",
-  processExited:
-    "Codex App-server closed unexpectedly. Recheck the connection.",
-  noSession:
-    "No ChatGPT session. Sign in to Codex with your ChatGPT account, then recheck.",
-  apiKeySession:
-    "Codex is signed in with an API key. Sign in to Codex with your ChatGPT account instead, then recheck.",
-  unsupportedAccount:
-    "Codex is using an unsupported account or provider. Select the ChatGPT account in Codex, then recheck.",
-  sessionExpired:
-    "ChatGPT session expired or was rejected. Sign in again in Codex, then recheck.",
-  accountCheckFailed:
-    "Could not verify the Codex account. Check your network and Codex setup, then recheck.",
-  chatgptSession: "ChatGPT session detected.",
-};
+const codexLogo = new URL("../../../assets/codex.svg", import.meta.url).href;
 
-const imageToolMessages: Record<CodexDiagnosis["imageToolStatus"], string> = {
-  unknown:
-    "Image tool availability is not verified. It will be verified with your first generation.",
-  unavailable:
-    "Image tool unavailable. Generation and AI Edit are unavailable. Recheck the connection.",
-  verified:
-    "Image tool verified in a turn. Availability is not guaranteed in every turn.",
-};
-
-function capabilityLabel(checked: CodexDiagnosis | undefined) {
-  if (checked?.capabilityCheckFailed === true) {
-    return "Could not check general image capability. Recheck the connection.";
+function description(state: ConnectionState) {
+  if (state.enabled === false) {
+    return "Codex is disabled. New AI work is unavailable; local editing still works.";
   }
-  const capability = checked?.imageGenerationCapability;
-  if (capability === true) {
-    return "Supported";
+  if (state.login.start.isPending) {
+    return "Starting Codex-managed browser sign-in…";
   }
-  if (capability === false) {
-    return "Unsupported";
+  if (state.login.pending) {
+    return "Waiting for you to finish sign-in in the browser. Nothing is signed in until Recheck confirms it.";
   }
-  return "Not checked";
+  if (!state.online) {
+    return "You're offline. Recheck when the network returns. Your project and local editing remain available.";
+  }
+  if (state.checking) {
+    return "Checking the Codex installation, app-server, account and capability. Your project and local editing stay available.";
+  }
+  if (state.failed) {
+    return "Core diagnostic unavailable. Recheck the connection.";
+  }
+  const d = state.checked;
+  if (!d) {
+    return "Recheck the connection.";
+  }
+  if (d.status !== "chatgptSession") {
+    return diagnosisStatuses[d.status].message;
+  }
+  if (d.capabilityCheckFailed) {
+    return "ChatGPT session detected. Could not check general image capability. Recheck before generation.";
+  }
+  if (
+    d.imageToolStatus === "unavailable" ||
+    d.imageGenerationCapability === false
+  ) {
+    return "Codex is connected, but the image tool is unavailable. Generation and AI Edit are unavailable. Local editing still works.";
+  }
+  if (d.imageGenerationCapability === true && d.imageToolStatus === "unknown") {
+    return "ChatGPT session detected. Image tool availability is not verified. It will be verified with your first generation.";
+  }
+  if (d.imageToolStatus === "verified") {
+    return "Image tool verified in a turn. Availability is not guaranteed in every turn.";
+  }
+  return "ChatGPT session detected. Recheck image capability before generation.";
 }
 
-// Tool status is meaningful only for a ChatGPT session whose capability check succeeded.
-function checkedImageToolStatus(checked: CodexDiagnosis | undefined) {
-  return checked?.status === "chatgptSession" && !checked.capabilityCheckFailed
-    ? checked.imageToolStatus
-    : undefined;
-}
-
-function imageToolLabel(checked: CodexDiagnosis | undefined) {
-  if (checked?.status !== "chatgptSession") {
-    return "Not checked for a ChatGPT session.";
-  }
-  const status = checkedImageToolStatus(checked);
-  return status === undefined
-    ? "Not checked. Recheck the connection before generation."
-    : imageToolMessages[status];
-}
-
-function needsExecutable(status: CodexDiagnosis["status"] | undefined) {
+function ProviderIcon({ large = false }: { large?: boolean }) {
   return (
-    status === "missingExecutable" ||
-    status === "launchFailed" ||
-    status === "incompatibleProtocol"
+    <span
+      className={
+        large ? "connection-provider-icon large" : "connection-provider-icon"
+      }
+    >
+      <img src={codexLogo} alt="" />
+    </span>
   );
 }
 
-function SessionBadge({
-  checking,
-  checked,
-}: {
-  checking: boolean;
-  checked: CodexDiagnosis | undefined;
-}) {
-  if (checking) {
-    return (
-      <Badge variant="processing">
-        <Spinner aria-hidden="true" /> Checking
-      </Badge>
-    );
-  }
-  if (checked?.status === "chatgptSession") {
-    return <Badge variant="success">Signed in</Badge>;
-  }
-  return <Badge variant="warning">Needs attention</Badge>;
+function CopyCommand({ command }: { command: string }) {
+  const [message, setMessage] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setMessage("Copied");
+    } catch {
+      setMessage("Could not copy. Select the command to copy it manually.");
+    }
+  };
+  return (
+    <div>
+      <div className="connection-command">
+        <code>
+          <span aria-hidden="true">$ </span>
+          {command}
+        </code>
+        <Button
+          size="compact"
+          variant="secondary"
+          onClick={() => {
+            void copy();
+          }}
+        >
+          <CopyIcon /> Copy
+        </Button>
+      </div>
+      {message && <output className="connection-caption">{message}</output>}
+    </div>
+  );
 }
 
-function ConnectionDetails({
-  result,
-  checking,
-  offerExecutable,
-  choose,
-}: {
-  result: CodexDiagnosis | undefined;
-  checking: boolean;
-  offerExecutable: boolean;
-  choose: () => void;
-}) {
+function AccountSummary({ diagnosis }: { diagnosis: CodexDiagnosis }) {
+  const email = diagnosis.runtime?.accountEmail;
+  const [reveal, setReveal] = useState(false);
+  const masked = reveal ? email : "••••••••••••••••";
   return (
-    <Collapsible className="rounded-card bg-workbench-surface-quiet shadow-panel">
-      <CollapsibleTrigger
-        render={
-          <Button
-            variant="ghost"
-            className="group w-full justify-between px-4"
-          />
-        }
-      >
-        Connection details
-        <ChevronDownIcon
-          aria-hidden="true"
-          className="text-workbench-muted-text group-aria-expanded:rotate-180"
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="space-y-3 px-4 pb-4">
-        <dl className="text-label grid gap-2">
-          <div>
-            <dt className="text-workbench-muted-text">Codex executable</dt>
-            <dd
-              className="font-mono break-all select-text"
-              title={result?.executable ?? undefined}
+    <dl className="connection-account-summary">
+      <div className="connection-account-identity">
+        <dt className="connection-account-label">
+          <span>Account</span>
+          {typeof email === "string" && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={reveal}
+              onClick={() => {
+                setReveal(!reveal);
+              }}
             >
-              {result?.executable ?? "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-workbench-muted-text">CLI version</dt>
-            <dd className="font-mono">{result?.version ?? "—"}</dd>
-          </div>
-          {result && (
-            <div>
-              <dt className="text-workbench-muted-text">Diagnostic ID</dt>
-              <dd className="font-mono break-all select-text">
-                {result.diagnosticId}
-              </dd>
-            </div>
+              <EyeIcon /> {reveal ? "Hide" : "Show"}
+            </Button>
           )}
-        </dl>
-        {!offerExecutable && (
+        </dt>
+        <dd>
+          <span className="connection-account-email">
+            {typeof email === "string" ? masked : "—"}
+          </span>
+        </dd>
+      </div>
+      <div>
+        <dt>Plan</dt>
+        <dd>
+          {typeof diagnosis.runtime?.accountPlan === "string"
+            ? `ChatGPT ${formatPlan(diagnosis.runtime.accountPlan)}`
+            : "—"}
+        </dd>
+      </div>
+      <div>
+        <dt>Signed in with</dt>
+        <dd className="font-mono">ChatGPT</dd>
+      </div>
+      <div>
+        <dt>Last observed image tool</dt>
+        <dd className="font-mono">
+          {diagnosis.imageToolObservedAt === undefined
+            ? "Not yet observed"
+            : formatDateTime(new Date(diagnosis.imageToolObservedAt * 1000))}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function SignIn({ state }: { state: ConnectionState }) {
+  const { login } = state;
+  return (
+    <div className="connection-hero-extra">
+      <ol className="connection-sign-in-steps">
+        <li data-active={!login.pending}>
+          <span>{login.pending ? <CheckIcon size={13} /> : "1"}</span> Start
+          Codex sign-in
+        </li>
+        <li data-active={login.pending}>
+          <span>2</span> Finish sign-in in the browser Codex opens
+        </li>
+        <li>
+          <span>3</span> Return here and recheck
+        </li>
+      </ol>
+      <div className="connection-sign-in-action">
+        <div>
+          {login.pending ? (
+            <>
+              <Spinner aria-hidden="true" />
+              <div>
+                <strong>
+                  {login.start.isPending
+                    ? "Starting browser sign-in"
+                    : "Watching for Codex sign-in to finish"}
+                </strong>
+                <p>
+                  {login.start.isPending
+                    ? "Waiting for Codex to open the browser."
+                    : "Complete sign-in in your browser, or continue working locally."}
+                </p>
+              </div>
+            </>
+          ) : (
+            <p>Continue in the browser that Codex opens.</p>
+          )}
+        </div>
+        {login.pending ? (
           <Button
             variant="secondary"
             size="compact"
-            disabled={checking}
-            onClick={choose}
+            disabled={login.start.isPending || login.cancel.isPending}
+            onClick={() => {
+              login.cancel.mutate();
+            }}
+            aria-label="Cancel sign-in"
           >
-            Choose Codex executable
+            Stop waiting
+          </Button>
+        ) : (
+          <Button
+            size="compact"
+            disabled={
+              state.checking || !state.online || login.status === undefined
+            }
+            onClick={() => {
+              login.start.mutate();
+            }}
+          >
+            Sign in with ChatGPT
           </Button>
         )}
-      </CollapsibleContent>
-    </Collapsible>
+      </div>
+      {login.message !== undefined && !login.pending ? (
+        <output className="connection-caption">{login.message}</output>
+      ) : (
+        <p className="connection-caption">
+          {login.pending
+            ? "Local editing remains available while you sign in."
+            : "GameArtCraft never asks for, shows or stores an API key."}
+        </p>
+      )}
+    </div>
   );
 }
 
-const imageToolBadges = {
-  unavailable: { variant: "blocked", label: "Unavailable" },
-  unknown: { variant: "warning", label: "Not verified" },
-  verified: { variant: "outline", label: "Verified in a turn" },
-} as const;
-
-function ImageCapabilityCard({
-  checked,
+function RuntimePanel({
+  state,
+  choose,
 }: {
-  checked: CodexDiagnosis | undefined;
+  state: ConnectionState;
+  choose: () => void;
 }) {
-  const toolStatus = checkedImageToolStatus(checked);
-  const toolBadge =
-    toolStatus === undefined ? undefined : imageToolBadges[toolStatus];
+  const d = state.checked;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Image generation</h2>
-        </CardTitle>
-        <CardDescription>
-          Provider capability and tool verification are separate.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <dl className="text-data space-y-3">
-          <div className="border-workbench-divider flex flex-wrap items-start justify-between gap-2 border-b pb-3">
-            <dt className="text-workbench-muted-text">
-              General image capability
-            </dt>
-            <dd className="min-w-0">
-              {checked?.capabilityCheckFailed === true ? (
-                <span className="text-workbench-warning text-label">
-                  {capabilityLabel(checked)}
-                </span>
-              ) : (
-                <Badge
-                  variant={
-                    checked?.imageGenerationCapability === false
-                      ? "warning"
-                      : "outline"
-                  }
-                >
-                  {capabilityLabel(checked)}
-                </Badge>
-              )}
-            </dd>
+    <section
+      className="connection-panel"
+      aria-labelledby="connection-runtime-heading"
+    >
+      <header className="connection-panel-header">
+        <h2 id="connection-runtime-heading">Runtime &amp; account</h2>
+        <span>Read from Codex · changes apply on Recheck</span>
+      </header>
+      <div className="connection-runtime-row">
+        <div>
+          <h3>Codex executable</h3>
+          <p>
+            {d?.runtime?.selectedExecutable === true
+              ? "Selected executable. Pick another if needed."
+              : "Find an installed Codex executable."}
+          </p>
+        </div>
+        <code title={d?.executable ?? undefined}>
+          {d?.executable ?? "Not found or not checked"}
+        </code>
+        <Button
+          size="compact"
+          variant="secondary"
+          disabled={
+            state.enabled !== true || state.checking || state.login.pending
+          }
+          onClick={choose}
+          aria-label="Choose Codex executable"
+        >
+          Choose…
+        </Button>
+      </div>
+      <div className="connection-runtime-row">
+        <div>
+          <h3>CODEX_HOME</h3>
+          <p>Where Codex keeps its config and sign-in.</p>
+        </div>
+        <code>{d?.runtime?.codexHome ?? "—"}</code>
+      </div>
+      {d?.status === "chatgptSession" && (
+        <div className="connection-runtime-row">
+          <div>
+            <h3>Switch ChatGPT account</h3>
+            <p>Run in Terminal, then return here and recheck.</p>
           </div>
-          <div className="space-y-1">
-            <dt className="flex flex-wrap items-center gap-2">
-              <span className="text-workbench-muted-text">Image tool</span>
-              {toolBadge && (
-                <Badge variant={toolBadge.variant}>{toolBadge.label}</Badge>
-              )}
-            </dt>
-            <dd className="text-label leading-5">{imageToolLabel(checked)}</dd>
-          </div>
-        </dl>
-      </CardContent>
-    </Card>
+          <CopyCommand command="codex logout && codex login" />
+        </div>
+      )}
+      <div className="connection-runtime-row">
+        <div>
+          <h3>Diagnostic ID</h3>
+          <p>Use this ID to correlate local diagnostics.</p>
+        </div>
+        <code>{d?.diagnosticId ?? "Not checked"}</code>
+      </div>
+    </section>
   );
 }
 
-interface ConnectionDiagnosticsProps {
-  codex: CoreQueryUtils["codex"];
-  chooseExecutable: () => Promise<boolean>;
+function SessionSummary({ diagnosis: d }: { diagnosis: CodexDiagnosis }) {
+  const availability = generationAvailability(d);
+  return availability === "unavailable" ? (
+    <div className="connection-hero-extra">
+      <p className="connection-overline">
+        {d.imageGenerationCapability === false
+          ? "General capability"
+          : "Last observed turn"}
+      </p>
+      <div className="connection-report">
+        <div className="connection-report-title">
+          <strong>
+            {d.imageGenerationCapability === false
+              ? "Image generation not supported"
+              : "Image tool not available"}
+          </strong>
+          {d.imageToolObservedAt !== undefined && (
+            <time
+              className="font-mono"
+              dateTime={new Date(d.imageToolObservedAt * 1000).toISOString()}
+            >
+              {formatDateTime(new Date(d.imageToolObservedAt * 1000))}
+            </time>
+          )}
+        </div>
+        <p>Recheck after changing your plan or Codex settings.</p>
+      </div>
+    </div>
+  ) : (
+    <AccountSummary key={d.diagnosticId} diagnosis={d} />
+  );
+}
+function RecoveryDetails({ state }: { state: ConnectionState }) {
+  const d = state.checked;
+  const protocolError =
+    d?.status === "incompatibleProtocol" ||
+    d?.status === "initializeFailed" ||
+    d?.status === "processExited";
+  return (
+    <>
+      {state.enabled !== false && state.checking && !state.login.pending && (
+        <div className="connection-hero-extra">
+          <div className="connection-progress-label">
+            <strong>Checking connection</strong>
+            <span>Waiting for Codex</span>
+          </div>
+          <Progress
+            value={null}
+            className="connection-indeterminate"
+            aria-label="Checking connection"
+          />
+        </div>
+      )}
+      {d?.status === "missingExecutable" && (
+        <div className="connection-hero-extra">
+          <p className="connection-overline">
+            Not installed yet? Run in Terminal, then recheck
+          </p>
+          <CopyCommand command="npm install -g @openai/codex" />
+        </div>
+      )}
+      {protocolError && (
+        <div className="connection-hero-extra">
+          <p className="connection-overline">Diagnostic result</p>
+          <div className="connection-report">
+            <strong>App-server check unsuccessful</strong>
+            <p>Use Recheck to validate the app-server contract again.</p>
+          </div>
+          {d.status === "incompatibleProtocol" && (
+            <>
+              <p className="connection-overline">
+                Update Codex in Terminal, then recheck
+              </p>
+              <CopyCommand command="npm install -g @openai/codex@latest" />
+            </>
+          )}
+        </div>
+      )}
+      {(state.login.pending || d?.canSignIn === true) && (
+        <SignIn state={state} />
+      )}
+      {d?.status === "unsupportedAccount" && (
+        <div className="connection-hero-extra">
+          <p className="connection-overline">Switch to ChatGPT in Codex</p>
+          <CopyCommand command="codex logout && codex login" />
+        </div>
+      )}
+      {d?.status === "chatgptSession" && <SessionSummary diagnosis={d} />}
+    </>
+  );
 }
 
-function SignInActions({
-  login,
-  canSignIn,
-  checking,
+function ConnectionHero({
+  state,
+  usage,
+  choose,
 }: {
-  login: ReturnType<typeof useCodexLogin>;
-  canSignIn: boolean;
-  checking: boolean;
+  state: ConnectionState;
+  usage?: UsageLimit;
+  choose: () => void;
 }) {
-  if (login.pending) {
-    return (
-      <Button
-        disabled={login.start.isPending || login.cancel.isPending}
-        onClick={() => {
-          login.cancel.mutate();
-        }}
-        variant="secondary"
-      >
-        Cancel sign-in
-      </Button>
-    );
-  }
-  if (canSignIn) {
-    return (
-      <Button
-        disabled={checking || login.status === undefined}
-        onClick={() => {
-          login.start.mutate();
-        }}
-      >
-        Sign in with ChatGPT
-      </Button>
-    );
-  }
-  return null;
+  const status = connectionStatus(state, usage);
+  const d = state.checked;
+  const needsExecutable =
+    d?.status === "missingExecutable" || d?.status === "launchFailed";
+  const variants = {
+    info: "info",
+    neutral: "default",
+    success: "success",
+    warning: "warning",
+    blocked: "blocked",
+    processing: "processing",
+  } as const;
+  const badgeVariant = variants[status.tone];
+  return (
+    <section
+      className="connection-panel connection-hero"
+      aria-label="Codex connection"
+    >
+      <div className="connection-hero-heading">
+        <ProviderIcon large />
+        <div className="connection-hero-text">
+          <div className="connection-hero-title">
+            <h2>Codex</h2>
+            <span>{state.version ?? "—"}</span>
+            <Badge variant={badgeVariant} data-tone={status.tone}>
+              <StatusGlyph tone={status.tone} />
+              {status.label}
+            </Badge>
+          </div>
+          <output title={d?.diagnosticId}>{description(state)}</output>
+        </div>
+        {needsExecutable && (
+          <Button size="compact" onClick={choose}>
+            <FolderIcon /> Choose Codex executable…
+          </Button>
+        )}
+      </div>
+      <RecoveryDetails state={state} />
+      {state.selection.isError && (
+        <p role="alert">Could not open the file chooser. Try again.</p>
+      )}
+    </section>
+  );
 }
 
-function useObservedDiagnosis(
-  codex: CoreQueryUtils["codex"],
-  initial: CodexDiagnosis | undefined,
-  updatedAt: number
-) {
-  const observed = useQuery(
-    codex.currentDiagnosis.queryOptions({
-      retry: false,
-      refetchInterval: 500,
-      networkMode: "always",
-    })
+function ProviderSidebar({
+  state,
+  usage,
+  project,
+  backLabel,
+  onBack,
+}: {
+  state: ConnectionState;
+  usage?: UsageLimit;
+  project?: Project | null;
+  backLabel: string;
+  onBack: () => void;
+}) {
+  const status = connectionStatus(state, usage);
+  const checking = state.checking || state.login.pending;
+  return (
+    <aside className="connection-sidebar">
+      <Button
+        variant="ghost"
+        size="compact"
+        className="connection-back"
+        onClick={onBack}
+      >
+        <ChevronLeftIcon /> Back to {backLabel}
+      </Button>
+      <div>
+        <p className="connection-sidebar-label">Providers</p>
+        <div className="connection-provider-row" data-tone={status.tone}>
+          <ProviderIcon />
+          <div className="connection-provider-label">
+            <div className="connection-provider-name">
+              <strong>Codex</strong>
+              <span>{state.version ?? "—"}</span>
+            </div>
+            <p>{status.sidebarLabel ?? status.label}</p>
+          </div>
+          <Switch
+            aria-label="Enable Codex"
+            checked={state.enabled === true}
+            disabled={state.enabled === undefined || checking}
+            onCheckedChange={(enabled) => {
+              state.toggle.mutate({ enabled });
+            }}
+          />
+        </div>
+        {state.toggle.isError && (
+          <p className="connection-caption" role="alert">
+            Could not change Codex availability. Try again.
+          </p>
+        )}
+      </div>
+      <div className="connection-project-path">
+        <FolderIcon size={15} />
+        {project ? (
+          <PathValue path={project.folder} />
+        ) : (
+          <span>No project open</span>
+        )}
+      </div>
+    </aside>
   );
-  // An observation newer than the explicit diagnostic can also invalidate it
-  // (e.g. account changed). Never show evidence from a previous session.
-  return observed.dataUpdatedAt >= updatedAt
-    ? (observed.data ?? undefined)
-    : initial;
 }
 
 export function ConnectionDiagnostics({
-  codex,
-  chooseExecutable,
-}: ConnectionDiagnosticsProps) {
-  const diagnosis = useQuery(
-    codex.diagnose.queryOptions({
-      retry: false,
-      networkMode: "always",
-      staleTime: Number.POSITIVE_INFINITY,
-    })
-  );
-  const result = useObservedDiagnosis(
-    codex,
-    diagnosis.data,
-    diagnosis.dataUpdatedAt
-  );
-  const selection = useMutation({
-    mutationFn: chooseExecutable,
-    onSuccess: async (selected) => {
-      if (selected) {
-        await diagnosis.refetch();
-      }
-    },
-  });
-  const login = useCodexLogin(codex, diagnosis.refetch);
-  const checking = diagnosis.isFetching || selection.isPending || login.pending;
-  const checked = !checking && !diagnosis.isError ? result : undefined;
-  const canSignIn = checked?.canSignIn === true;
-
-  let message = checking ? "Checking Codex…" : "Recheck the connection.";
-  if (diagnosis.isError) {
-    message = "Core diagnostic unavailable. Recheck the connection.";
-  } else if (login.pending) {
-    message = "ChatGPT sign-in pending.";
-  } else if (checked !== undefined) {
-    message = messages[checked.status];
-  }
-
-  const offerExecutable = needsExecutable(result?.status);
+  state,
+  jobs,
+  usage,
+  usageError = false,
+  project,
+  backLabel,
+  onBack,
+}: {
+  state: ConnectionState;
+  jobs?: CoreQueryUtils["jobs"];
+  usage?: UsageLimit;
+  usageError?: boolean;
+  project?: Project | null;
+  backLabel: string;
+  onBack: () => void;
+}) {
+  const d = state.checked;
+  const checking = state.checking || state.login.pending;
+  const main = useRef<HTMLDivElement>(null);
   const choose = () => {
-    selection.mutate();
+    state.selection.mutate(undefined, {
+      onSuccess: (selected) => {
+        if (selected && main.current !== null) {
+          main.current.scrollTop = 0;
+        }
+      },
+    });
   };
-  const recheck = () => {
-    void diagnosis.refetch();
-    void login.refreshStatus();
-  };
-
+  let checkedLabel =
+    state.checkedAt === 0
+      ? "Not checked"
+      : `Checked ${formatClock(new Date(state.checkedAt))}`;
+  if (state.enabled === false) {
+    checkedLabel = "Not checked";
+  } else if (state.checking) {
+    checkedLabel = "Checking now";
+  }
   return (
-    <section aria-labelledby="ai-connection-heading" className="space-y-3">
-      <header className="space-y-1">
-        <h1
-          id="ai-connection-heading"
-          className="text-subhead leading-6 font-semibold"
-        >
-          AI Connection
-        </h1>
-        <p className="text-caption text-workbench-muted-text">
-          Connect your existing ChatGPT account through Codex.
-        </p>
-      </header>
-      <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>
-            <h2>Codex session</h2>
-          </CardTitle>
-          <SessionBadge checking={checking} checked={checked} />
-        </CardHeader>
-        <CardContent className="space-y-2">
-          <output
-            className="text-body block leading-6"
-            title={checked?.diagnosticId}
-          >
-            {message}
-          </output>
-          {selection.isError && (
-            <p role="alert" className="text-workbench-danger-soft text-label">
-              Could not open the file chooser. Try again.
-            </p>
-          )}
-          {login.message !== undefined && (
-            <output className="text-label text-workbench-muted-text block">
-              {login.message}
-            </output>
-          )}
-        </CardContent>
-        <CardFooter className="flex-wrap gap-2">
-          <SignInActions
-            login={login}
-            canSignIn={canSignIn}
-            checking={checking}
-          />
-          {offerExecutable && (
-            <Button disabled={checking} onClick={choose}>
-              Choose Codex executable
-            </Button>
-          )}
-          <Button
-            disabled={checking}
-            onClick={recheck}
-            size="compact"
-            variant={
-              canSignIn ||
-              offerExecutable ||
-              checked?.status === "chatgptSession"
-                ? "secondary"
-                : "default"
-            }
-          >
-            Recheck
-          </Button>
-        </CardFooter>
-      </Card>
-      <ImageCapabilityCard checked={checked} />
-      <ConnectionDetails
-        result={result}
-        checking={checking}
-        offerExecutable={offerExecutable}
-        choose={choose}
+    <section
+      aria-labelledby="ai-connection-heading"
+      className="connection-workspace"
+    >
+      <ProviderSidebar
+        state={state}
+        usage={usage}
+        project={project}
+        backLabel={backLabel}
+        onBack={onBack}
       />
+      <div className="connection-main" ref={main}>
+        <header className="connection-heading">
+          <div>
+            <h1 id="ai-connection-heading">AI Connection</h1>
+            <p>
+              Providers run on this Mac. Sign-in and plans stay with each
+              provider&apos;s own app.
+            </p>
+          </div>
+          <div className="connection-recheck">
+            <span>{checkedLabel}</span>
+            <Button
+              size="compact"
+              variant="secondary"
+              disabled={state.enabled !== true || checking || !state.online}
+              onClick={() => {
+                void state.recheck();
+                void state.login.refreshStatus();
+              }}
+            >
+              {state.checking ? <Spinner /> : <RefreshCwIcon />}{" "}
+              {state.checking ? "Checking…" : "Recheck"}
+            </Button>
+          </div>
+        </header>
+        <ConnectionHero state={state} usage={usage} choose={choose} />
+        <div className="connection-detail-grid">
+          <DiagnosticRows state={state} />
+          <UsagePanel diagnosis={d} checking={state.checking} />
+        </div>
+        {jobs && (
+          <UsageLimitNotice
+            jobs={jobs}
+            projectId={project?.id}
+            status={usage}
+            canGenerate={allowsGeneration(d)}
+            refreshConnection={state.refreshObservation}
+          />
+        )}
+        {usageError && <p role="alert">Could not check submission status.</p>}
+        <RuntimePanel state={state} choose={choose} />
+      </div>
     </section>
   );
 }

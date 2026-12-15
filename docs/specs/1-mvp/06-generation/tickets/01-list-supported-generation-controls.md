@@ -6,11 +6,11 @@
 
 - [03.03 Verify Image Tool Availability](../../03-codex-connection/tickets/03-verify-image-tool-availability.md) — oturumdaki görsel aracının doğrulama durumu.
 
-**Status:** implemented — local Target Size preparation acceptance pending (12)
+**Status:** implemented — verified in the Paper 04 composer
 
 - [x] Oturumda desteklenen üretim seçenekleri mevcut App-server destek matrisi ve oturum denetimine dayanarak listelenir.
 - [x] App-server’da desteklenmeyen veya belirsiz kalan kontroller seçilebilir gösterilmez.
-- [ ] Hedef ölçü sağlayıcının çıktı çözünürlüğünden bağımsız seçilir; 32×32 hedef doğrudan üretilmez, adaydan yerel olarak hazırlanır.
+- [x] Hedef ölçü sağlayıcının çıktı çözünürlüğünden bağımsız seçilir; 32×32 hedef doğrudan üretilmez, adaydan yerel olarak hazırlanır.
 - [x] Yetenek listesinde native kalite/size/mask/partial/seed kapalı; yerel Target Size, alfa ve referans seçenekleri ayrı görünür.
 
 ## Yerel uygulama ve doğrulama (7 Aralık 2026)
@@ -26,5 +26,11 @@
 
 - 06.02 gerçek Codex 0.172.0 oturumunda dört bağımsız Candidate üretildi; 32×32 yerel hedefe karşı 1312×1199 (üç Source) ve 1536×1024 (bir Source) çıktı. Gerçek Source ve Target Size ayrı kaydedildi; native alanlar gönderilmedi. Son paket (`0d40b90`, macOS arm64) gerçek sağlayıcıyla ilk iş öncesi/sonrası capability durumunun bağlantı ve Generation Composer üzerinde değiştiğini doğruladı.
 - Üçüncü kutu kısmen sınandı: hedef seçimi ve ayrımı doğrulandı, ancak Target Size'a fiili grid/yerel hazırlama 10/12. faz kapsamındadır. Burada erken uygulanmadı veya geçmiş sayılmadı.
+
+## Paper 04 doğrulaması (12 Aralık 2026)
+
+- 1440 × 900 paketli Electron koşusunda gerçek renderer/IPC/Rust hattı, sahte App-server'ın 512 × 512 Source PNG'si için seçilen 32 × 32 Target Size'ı ayrı kaydetti ve yerel hazırlanmış önizlemeyi gösterdi. Jobs inceleme testi Candidate'ı hedef ölçüde hazırlayıp onay akışını sınadı.
+- `Before you spend`, işin girdileri, yerel hazırlık ve kullanılamayan native kontrolleri gösterir. İlk turn doğrulaması gerçek Job durumundan okunur. Araç yokken gönderim kapalıdır.
+- AI Edit ve HD hedef ölçüsünde yeni PNG hazırlama kabulü 19.01 ve 20.01'de açık kalır.
 
 [Phase Specification](../spec.md)

@@ -1,0 +1,550 @@
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+
+import { AxeBuilder } from "@axe-core/playwright";
+import { test, expect, _electron as electron } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+const nativeFixture = resolve(
+  import.meta.dirname,
+  "../../../crates/core/tests/fixtures/background-transparency/knight-native.png"
+);
+const fixture = resolve(
+  import.meta.dirname,
+  "../../../crates/core/tests/fixtures/background-transparency/knight-opaque.png"
+);
+
+const editor = (page: Page) =>
+  page.getByRole("region", { name: "Image editor" });
+const tool = async (page: Page, name: string) => {
+  await editor(page)
+    .getByRole("toolbar", { name: "Editor tools" })
+    .getByRole("button", { name, exact: true })
+    .click();
+};
+/** The visible tool; tools stay mounted (hidden) after a switch. */
+const active = (page: Page) => page.locator(".editor-tool-mount:not([hidden])");
+const inspector = (page: Page) =>
+  page.locator(".editor-tool-mount:not([hidden]) .editor-inspector");
+
+test("offline chroma-key publishes an immutable local Candidate and reloads its preserved PNG", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path unavailable");
+  }
+  const root = test.info().outputPath("fixture");
+  const folder = resolve(root, "project");
+  const bin = resolve(root, "bin");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(bin);
+  const marker = resolve(root, "provider-called");
+  writeFileSync(
+    resolve(bin, "codex"),
+    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
+    {
+      mode: 0o755,
+    }
+  );
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PROVIDER_MARKER = marker;
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    await page.context().setOffline(true);
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Offline background");
+    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Create Project" })
+    ).toBeEnabled();
+    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, fixture);
+    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await expect(editor(page)).toBeVisible();
+    await tool(page, "Cutout");
+    // The Before pane reports the decoded input as opaque.
+    await expect(
+      active(page).locator(
+        ".editor-pane[data-role='Before'] .editor-pane-label"
+      )
+    ).toContainText("opaque");
+    const [sourceId] = readdirSync(resolve(folder, "assets"));
+    if (sourceId === undefined) {
+      throw new Error("Missing original Source");
+    }
+    const source = resolve(folder, "assets", sourceId, "source.png");
+    const sourceRecord = resolve(
+      folder,
+      "assets",
+      sourceId,
+      "source.generation.json"
+    );
+    const originalRecord = readFileSync(sourceRecord);
+    const sample = inspector(page).getByRole("textbox", {
+      name: "Background color (hex)",
+    });
+    await expect(sample).toHaveValue("1ED250");
+    const applyCutout = inspector(page).getByRole("button", {
+      name: "Apply cutout",
+    });
+    await sample.fill("000000");
+    await expect(
+      inspector(page).getByText("Review background separation")
+    ).toBeVisible();
+    await expect(applyCutout).toBeDisabled();
+    const before = active(page).locator(
+      ".editor-pane[data-role='Before'] canvas"
+    );
+    await before.click({ position: { x: 1, y: 1 } });
+    await expect(sample).toHaveValue("1ED250");
+    const after = active(page).locator(
+      ".editor-pane[data-role='After'] canvas"
+    );
+    await expect(after).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          await after.evaluate(
+            (canvas: HTMLCanvasElement) =>
+              canvas.getContext("2d")?.getImageData(0, 0, 1, 1).data[3]
+          )
+      )
+      .toBe(0);
+    expect(readdirSync(resolve(folder, "assets"))).toEqual([sourceId]);
+    await expect(
+      editor(page).getByRole("button", { name: /^Approve C-/u })
+    ).toBeDisabled();
+    await page.mouse.move(0, 899);
+    await page.screenshot({
+      path: test.info().outputPath("cutout-preview.png"),
+      animations: "disabled",
+      caret: "hide",
+      scale: "css",
+    });
+    await applyCutout.click();
+    await expect(
+      active(page).getByRole("status", { name: "Editor status" })
+    ).toContainText(/Cutout applied · C-/u);
+    // The pre-threshold PNG is preserved: Alpha recomputes from it.
+    await tool(page, "Alpha");
+    await expect(
+      active(page).getByRole("img", { name: "Alpha threshold preview" })
+    ).toBeVisible();
+    const id = readdirSync(resolve(folder, "assets")).find(
+      (entry) => entry !== sourceId
+    );
+    if (id === undefined) {
+      throw new Error("Missing background Candidate");
+    }
+    const result = readFileSync(resolve(folder, "assets", id, "result.png"));
+    const preserved = readFileSync(
+      resolve(folder, "assets", id, "pre-threshold.png")
+    );
+    const rgba = await page.evaluate(
+      async (bytes) => {
+        const bitmap = await createImageBitmap(
+          new Blob([new Uint8Array(bytes)], { type: "image/png" })
+        );
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d");
+        if (!context) {
+          throw new Error("Canvas unavailable");
+        }
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return {
+          background: [...context.getImageData(0, 0, 1, 1).data],
+          core: [...context.getImageData(15, 15, 1, 1).data],
+          tip: [...context.getImageData(30, 6, 1, 1).data],
+        };
+      },
+      [...result]
+    );
+    expect(rgba).toEqual({
+      background: [0, 0, 0, 0],
+      core: [146, 175, 192, 255],
+      tip: [209, 226, 235, 255],
+    });
+    expect(preserved).toEqual(result);
+    expect(readFileSync(source)).toEqual(readFileSync(fixture));
+    expect(readFileSync(sourceRecord)).toEqual(originalRecord);
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    // Reopening selects the original import; open the saved cutout instead.
+    await page
+      .getByRole("button", {
+        name: new RegExp(`Candidate ${id.slice(0, 8)}`, "u"),
+      })
+      .click();
+    await page
+      .getByRole("complementary", { name: "Selected result" })
+      .getByRole("button", { name: "Edit locally" })
+      .click();
+    await expect(editor(page)).toBeVisible();
+    await tool(page, "Alpha");
+    await expect(
+      active(page).getByRole("img", { name: "Alpha threshold preview" })
+    ).toBeVisible();
+    expect(
+      readFileSync(resolve(folder, "assets", id, "pre-threshold.png"))
+    ).toEqual(preserved);
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Your next asset starts here" })
+    ).toBeVisible();
+    expect(existsSync(marker)).toBeFalsy();
+  } finally {
+    await app.close();
+  }
+});
+
+test("offline threshold restores the knight tip and approves a new Revision without AI", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path unavailable");
+  }
+  const root = test.info().outputPath("fixture");
+  const folder = resolve(root, "project");
+  const bin = resolve(root, "bin");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(bin);
+  const marker = resolve(root, "provider-called");
+  writeFileSync(
+    resolve(bin, "codex"),
+    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
+    {
+      mode: 0o755,
+    }
+  );
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PROVIDER_MARKER = marker;
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    await page.context().setOffline(true);
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Offline threshold");
+    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Create Project" })
+    ).toBeEnabled();
+    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, nativeFixture);
+    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await expect(editor(page)).toBeVisible();
+    await tool(page, "Alpha");
+    await expect(
+      inspector(page).getByText("Native alpha detected", { exact: true })
+    ).toBeVisible();
+    await expect(
+      inspector(page)
+        .getByRole("definition")
+        .filter({ hasText: /^[1-9][\d,]* px$/u })
+    ).toHaveCount(3);
+    const [sourceId] = readdirSync(resolve(folder, "assets"));
+    if (sourceId === undefined) {
+      throw new Error("Missing original Source");
+    }
+    const source = resolve(folder, "assets", sourceId, "source.png");
+    const sourceRecord = resolve(
+      folder,
+      "assets",
+      sourceId,
+      "source.generation.json"
+    );
+    const immutableRecord = readFileSync(sourceRecord);
+    // Adopt the native alpha as the preserved single-object threshold input.
+    await inspector(page)
+      .getByRole("button", { name: "Set threshold" })
+      .click();
+    const canvas = active(page).getByRole("img", {
+      name: "Alpha threshold preview",
+    });
+    await expect(canvas).toBeVisible();
+    await expect(
+      inspector(page).getByRole("term").filter({ hasText: "Kept opaque" })
+    ).toBeVisible();
+    await expect(
+      editor(page).getByRole("button", { name: "Fit", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await editor(page)
+      .getByRole("button", { name: "1:1", exact: true })
+      .click();
+    const tip = async () =>
+      await canvas.evaluate((element) => {
+        if (!(element instanceof HTMLCanvasElement)) {
+          throw new TypeError("Missing threshold Canvas");
+        }
+        return {
+          width: element.width,
+          height: element.height,
+          rgba: [
+            ...(element.getContext("2d")?.getImageData(30, 6, 1, 1).data ?? []),
+          ],
+        };
+      });
+    await expect
+      .poll(tip)
+      .toEqual({ width: 32, height: 32, rgba: [0, 0, 0, 0] });
+    const accessibility = await new AxeBuilder({ page })
+      .setLegacyMode(true)
+      .include(".editor-tool-mount:not([hidden]) .editor-inspector")
+      .analyze();
+    expect(accessibility.violations).toStrictEqual([]);
+    const cutoff = inspector(page).getByRole("textbox", {
+      name: "Alpha cutoff (0–255)",
+    });
+    await cutoff.fill("32");
+    await expect
+      .poll(tip)
+      .toEqual({ width: 32, height: 32, rgba: [209, 226, 235, 255] });
+    await cutoff.fill("128");
+    await expect
+      .poll(tip)
+      .toEqual({ width: 32, height: 32, rgba: [0, 0, 0, 0] });
+    const beforeHigh = readdirSync(resolve(folder, "assets"));
+    await inspector(page).getByRole("button", { name: "Apply 128" }).click();
+    const newEntry = () =>
+      readdirSync(resolve(folder, "assets")).find(
+        (entry) => !beforeHigh.includes(entry)
+      );
+    await expect.poll(newEntry).toBeDefined();
+    const highId = newEntry();
+    if (highId === undefined) {
+      throw new Error("Missing threshold 128 Candidate");
+    }
+    // The saved threshold result is the editor's newest step.
+    await expect(editor(page)).toHaveAttribute("data-result-id", highId);
+    await editor(page)
+      .getByRole("button", { name: /^Approve C-/u })
+      .click();
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await approval
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .press("Enter");
+    await editor(page)
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    const first = page
+      .getByRole("article")
+      .filter({ hasText: "Active Revision" });
+    await expect(first).toHaveCount(1);
+    const identity = await first.getAttribute("aria-label");
+    if (identity === null) {
+      throw new Error("Missing Revision identity");
+    }
+    const firstRevision = page.getByRole("article", {
+      name: identity,
+      exact: true,
+    });
+    const asset = await firstRevision.getByText(/^Asset /u).textContent();
+    const firstPng = await firstRevision
+      .getByRole("img", { name: "Approved Revision preview" })
+      .getAttribute("src");
+    await firstRevision.getByRole("button", { name: "Edit locally" }).click();
+    await expect(editor(page)).toBeVisible();
+    // An approved Revision opens read-only until local editing starts.
+    await editor(page).getByRole("button", { name: "Edit locally" }).click();
+    await tool(page, "Alpha");
+    const previousIds = readdirSync(resolve(folder, "assets"));
+    await inspector(page)
+      .getByRole("textbox", { name: "Alpha cutoff (0–255)" })
+      .fill("32");
+    const correctionApply = inspector(page).getByRole("button", {
+      name: "Apply 32",
+    });
+    await expect(correctionApply).toBeEnabled();
+    await correctionApply.click();
+    await expect
+      .poll(() =>
+        readdirSync(resolve(folder, "assets")).find(
+          (id) => !previousIds.includes(id)
+        )
+      )
+      .toBeDefined();
+    const lowId = readdirSync(resolve(folder, "assets")).find(
+      (id) => !previousIds.includes(id)
+    );
+    if (lowId === undefined) {
+      throw new Error("Missing threshold Candidate");
+    }
+    await expect(editor(page)).toHaveAttribute("data-result-id", lowId);
+    const lowPng = readFileSync(resolve(folder, "assets", lowId, "result.png"));
+    const alpha = await page.evaluate(
+      async (bytes) => {
+        const bitmap = await createImageBitmap(
+          new Blob([new Uint8Array(bytes)], { type: "image/png" })
+        );
+        const decodeCanvas = new OffscreenCanvas(32, 32);
+        const context = decodeCanvas.getContext("2d");
+        if (!context) {
+          throw new Error("Canvas unavailable");
+        }
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return [...context.getImageData(30, 6, 1, 1).data];
+      },
+      [...lowPng]
+    );
+    expect(alpha).toEqual([209, 226, 235, 255]);
+    await editor(page)
+      .getByRole("button", { name: /^Approve C-/u })
+      .click();
+    const revise = page.getByRole("dialog", { name: "Approve new Revision" });
+    await revise
+      .getByRole("button", { name: "Approve new Revision" })
+      .press("Enter");
+    await expect(revise.getByText("Approved", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await editor(page)
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    // The immutable previous Revision remains accessible.
+    await page.getByRole("button", { name: /^Previous revisions/u }).click();
+    await expect(
+      firstRevision.getByText("Previous Revision", { exact: true })
+    ).toBeVisible();
+    await expect(
+      firstRevision.getByRole("img", { name: "Approved Revision preview" })
+    ).toHaveAttribute("src", firstPng ?? "Missing PNG");
+    await firstRevision
+      .getByRole("button", { name: "View active Revision" })
+      .click();
+    const activeRevision = page
+      .getByRole("article")
+      .filter({ hasText: "Active Revision" });
+    await expect(activeRevision).toContainText(asset ?? "Missing Asset");
+    await activeRevision.getByRole("button", { name: "Edit locally" }).click();
+    await expect(editor(page)).toBeVisible();
+    await editor(page).getByRole("button", { name: "Edit locally" }).click();
+    await tool(page, "Alpha");
+    // The approved Revision decodes with opaque and transparent pixels.
+    await expect(
+      inspector(page)
+        .getByRole("definition")
+        .filter({ hasText: /^[1-9][\d,]* px$/u })
+    ).not.toHaveCount(0);
+    // The active Revision is already background-prepared.
+    await tool(page, "Cutout");
+    await expect(
+      inspector(page).getByText("Background already prepared")
+    ).toBeVisible();
+    await editor(page)
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await page.getByRole("button", { name: /^Previous revisions/u }).click();
+    await expect(
+      firstRevision.getByText("Previous Revision", { exact: true })
+    ).toBeVisible();
+    await expect(
+      firstRevision.getByRole("img", { name: "Approved Revision preview" })
+    ).toHaveAttribute("src", firstPng ?? "Missing PNG");
+    expect(readFileSync(source)).toEqual(readFileSync(nativeFixture));
+    expect(readFileSync(sourceRecord)).toEqual(immutableRecord);
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Your next asset starts here" })
+    ).toBeVisible();
+    expect(existsSync(marker)).toBeFalsy();
+  } finally {
+    await app.close();
+  }
+});

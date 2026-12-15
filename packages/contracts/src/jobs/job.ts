@@ -1,7 +1,8 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import { candidateSchema } from "../assets/candidate";
+import { resultMetadataSchema } from "../assets/candidate";
+import { hdTargetSizeSchema } from "../editing/hd-resize";
 import { paletteSchema } from "../styles/palette";
 import { styleProfileSchema } from "../styles/style-profile";
 import { artTypeSchema } from "./art-type";
@@ -27,17 +28,55 @@ export const generationSettingsSchema = z
   );
 export type GenerationSettings = z.infer<typeof generationSettingsSchema>;
 
-export const startJobInputSchema = z.strictObject({
+const newGenerationSettingsSchema = generationSettingsSchema.refine(
+  ({ artType, targetSize }) =>
+    artType !== "hd" ||
+    targetSize === null ||
+    hdTargetSizeSchema.safeParse(targetSize).success,
+  { message: "Enter an HD Target Size within the local PNG limit." }
+);
+
+const startJobFields = z.strictObject({
   projectId: z.uuid(),
   requestId: z.uuid(),
   prompt: z.string().trim().min(1).max(8192),
   candidateCount: z.number().int().min(1).max(4),
-  settings: generationSettingsSchema,
+  settings: newGenerationSettingsSchema,
   referenceRevisionId: z.uuid().optional(),
+  editRevisionId: z.uuid().optional(),
   styleProfileId: z.uuid().optional(),
   paletteId: z.uuid().optional(),
   paletteLock: z.boolean().optional(),
 });
+
+const savedJobFields = startJobFields.extend({
+  settings: generationSettingsSchema.nullable(),
+});
+
+function validEditIntent({
+  editRevisionId,
+  referenceRevisionId,
+  candidateCount,
+  settings,
+}: Omit<z.infer<typeof savedJobFields>, "projectId" | "requestId">) {
+  return (
+    editRevisionId === undefined ||
+    (referenceRevisionId === undefined &&
+      candidateCount === 1 &&
+      settings !== null)
+  );
+}
+
+const editIntentError = {
+  message: "AI Edit requires one candidate and one approved source Revision.",
+};
+export const startJobDraftSchema = startJobFields
+  .omit({ projectId: true, requestId: true })
+  .refine(validEditIntent, editIntentError);
+export const startJobInputSchema = startJobFields.refine(
+  validEditIntent,
+  editIntentError
+);
 
 export const retrySlotInputSchema = z.strictObject({
   projectId: z.uuid(),
@@ -62,7 +101,7 @@ const attemptSchema = z.strictObject({
   threadId: z.string().nullable(),
   turnId: z.string().nullable(),
   toolId: z.string().nullable(),
-  candidate: candidateSchema.nullable(),
+  candidate: resultMetadataSchema.nullable(),
   terminal: terminalOutcomeSchema.nullable(),
   artifactInvalid: z.boolean(),
   preparation: z
@@ -96,9 +135,7 @@ const slotSchema = z.strictObject({
 });
 export const jobSchema = z.strictObject({
   id: z.uuid(),
-  request: startJobInputSchema.extend({
-    settings: generationSettingsSchema.nullable(),
-  }),
+  request: savedJobFields.refine(validEditIntent, editIntentError),
   artDirection: z
     .strictObject({
       profile: styleProfileSchema.nullable(),
@@ -137,7 +174,7 @@ export const jobErrors = {
       "Generation job journal unavailable. Reopen the project and retry.",
   },
   ARTIFACT_UNAVAILABLE: {
-    message: "Could not persist the generation artifact.",
+    message: "Could not read or save a generation image or its record.",
   },
   USAGE_LIMIT_REACHED: {
     message: "Usage limit reached. Recheck and confirm continuation.",
@@ -182,6 +219,7 @@ const candidatePreviewInputSchema = z.strictObject({
   projectId: z.uuid(),
   jobId: z.uuid(),
   resultId: z.uuid(),
+  original: z.boolean().optional(),
 });
 export type CandidatePreviewInput = z.infer<typeof candidatePreviewInputSchema>;
 const referencePreviewInputSchema = z.strictObject({

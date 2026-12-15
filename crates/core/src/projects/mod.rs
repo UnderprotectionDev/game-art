@@ -26,6 +26,14 @@ pub struct GenerationRecordEntry {
     pub record_path: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved_revision: Option<crate::generation::RevisionReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_candidate_result_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correction_parent: Option<crate::generation::RevisionReference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_revision: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision_result: Option<crate::assets::ResultMetadata>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
@@ -69,11 +77,70 @@ pub struct CreateProjectInput {
     pub name: String,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderInspection {
+    pub folder: PathBuf,
+    pub existing_entries: u64,
+    pub project_name: Option<String>,
+}
+
+/// Read-only metadata for the native-selected folder. Opening/creation still
+/// validates the manifest and acquires the OS lock in the existing owner.
+pub fn inspect_folder(path: &Path) -> Result<FolderInspection, ProjectError> {
+    let folder = path
+        .canonicalize()
+        .map_err(|_| ProjectError::InvalidFolder)?;
+    let existing_entries = fs::read_dir(&folder)
+        .map_err(|_| ProjectError::InvalidFolder)?
+        .try_fold(0_u64, |count, entry| entry.map(|_| count + 1))
+        .map_err(|_| ProjectError::InvalidFolder)?;
+    let project_name = project_files::read_manifest(&folder)
+        .ok()
+        .map(|manifest| manifest.name);
+    Ok(FolderInspection {
+        folder,
+        existing_entries,
+        project_name,
+    })
+}
+
 pub(crate) struct OwnedProject {
     pub(crate) project: Project,
     _ownership: ProjectOwnership,
     pub(crate) cancellation: CancellationToken,
+    // A token check alone cannot order cancellation against the publishing rename.
+    publication: std::sync::Mutex<()>,
+    pub(crate) approval: std::sync::Mutex<()>,
+    pub(crate) export_receipts: std::sync::Mutex<()>,
+    pub(crate) known_approvals: crate::assets::KnownApprovals,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
+}
+
+impl OwnedProject {
+    /// Order closing the session against the visibility point of a local
+    /// result. No image calculation, staging IO or fsync runs under this gate.
+    pub(crate) fn commit_publication<T>(
+        &self,
+        commit: impl FnOnce() -> Result<T, ProjectError>,
+    ) -> Result<T, ProjectError> {
+        let _gate = self
+            .publication
+            .lock()
+            .map_err(|_| ProjectError::WriteFailed)?;
+        if self.cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        commit()
+    }
+
+    pub(crate) fn cancel(&self) {
+        let _gate = self
+            .publication
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.cancellation.cancel();
+    }
 }
 
 /// The execution owner's active project. Keep this owner alive for the
@@ -119,9 +186,73 @@ fn acquire(folder: &Path) -> Result<ProjectOwnership, ProjectError> {
     }
 }
 
+pub struct ReferencePreviewOperation {
+    project: Arc<OwnedProject>,
+    revision_id: Uuid,
+}
+
+impl ReferencePreviewOperation {
+    pub fn run(self) -> Result<Vec<u8>, ProjectError> {
+        self.read(project_files::reference_preview)
+    }
+
+    pub fn run_at_actual_size(self) -> Result<Vec<u8>, ProjectError> {
+        self.read(|project, revision_id| {
+            project_files::resolve_reference(project, revision_id).map(|reference| reference.bytes)
+        })
+    }
+
+    fn read(
+        self,
+        preview: impl FnOnce(&Project, Uuid) -> Result<Vec<u8>, ProjectError>,
+    ) -> Result<Vec<u8>, ProjectError> {
+        let preview = preview(&self.project.project, self.revision_id);
+        // The Project may have been closed while the PNG was read.
+        if self.project.cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        preview
+    }
+}
+
+pub struct ProjectSnapshot(Option<Arc<OwnedProject>>);
+
+impl ProjectSnapshot {
+    /// Approved entries are committed asynchronously; read their portable
+    /// records rather than treating the open-time snapshot as current.
+    pub fn read(self) -> Result<Option<Project>, ProjectError> {
+        let Some(owned) = self.0 else {
+            return Ok(None);
+        };
+        let entries = owned
+            .known_approvals
+            .read(&owned.project.folder, &owned.cancellation);
+        // The Project may have been closed while its records were read.
+        if owned.cancellation.is_cancelled() {
+            return Ok(None);
+        }
+        let mut project = owned.project.clone();
+        project
+            .generation_records
+            .retain(|entry| entry.approved_revision.is_none());
+        project.generation_records.extend(entries?);
+        Ok(Some(project))
+    }
+}
+
 impl Projects {
     pub fn current(&self) -> Option<&Project> {
         self.active.as_ref().map(|owned| &owned.project)
+    }
+
+    pub fn current_snapshot(&self) -> Result<Option<Project>, ProjectError> {
+        self.snapshot().read()
+    }
+
+    /// Leases the active Project so callers can read its PNGs without holding
+    /// the lock around `Projects`.
+    pub fn snapshot(&self) -> ProjectSnapshot {
+        ProjectSnapshot(self.lease())
     }
 
     pub fn reference_preview(
@@ -129,11 +260,24 @@ impl Projects {
         project_id: Uuid,
         revision_id: Uuid,
     ) -> Result<Vec<u8>, ProjectError> {
+        self.prepare_reference_preview(project_id, revision_id)?
+            .run()
+    }
+
+    /// Like `snapshot`, reads PNGs without holding the lock around `Projects`.
+    pub fn prepare_reference_preview(
+        &self,
+        project_id: Uuid,
+        revision_id: Uuid,
+    ) -> Result<ReferencePreviewOperation, ProjectError> {
         let project = self
-            .current()
-            .filter(|project| project.id == project_id)
+            .lease()
+            .filter(|owned| owned.project.id == project_id)
             .ok_or(ProjectError::RecordInvalid)?;
-        project_files::reference_preview(project, revision_id)
+        Ok(ReferencePreviewOperation {
+            project,
+            revision_id,
+        })
     }
 
     /// Background operations retain the same OS ownership handle.
@@ -143,7 +287,7 @@ impl Projects {
 
     pub fn close(&mut self) {
         if let Some(owned) = self.active.take() {
-            owned.cancellation.cancel();
+            owned.cancel();
             tracing::info!(project_id = %owned.project.id, "Project closed");
         }
     }
@@ -163,7 +307,8 @@ impl Projects {
     pub fn open(&mut self, folder: &Path) -> Result<Project, ProjectError> {
         let (folder, ownership) = self.acquire_folder(folder)?;
         let manifest = project_files::read_manifest(&folder)?;
-        let generation_records = project_files::recover(&folder)?;
+        let mut generation_records = project_files::recover(&folder)?;
+        crate::assets::mark_active_revisions(&mut generation_records)?;
         let project = Project {
             id: manifest.id,
             name: manifest.name,
@@ -174,6 +319,10 @@ impl Projects {
             project: project.clone(),
             _ownership: ownership,
             cancellation: CancellationToken::new(),
+            publication: std::sync::Mutex::new(()),
+            approval: std::sync::Mutex::new(()),
+            export_receipts: std::sync::Mutex::new(()),
+            known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
         }));
         tracing::info!(project_id = %project.id, "Project opened");
@@ -192,7 +341,8 @@ impl Projects {
             id,
             name: name.to_owned(),
         };
-        let generation_records = project_files::create(&folder, &manifest)?;
+        let generation_records =
+            project_files::create(&folder, &manifest, crate::assets::mark_active_revisions)?;
         let project = Project {
             id,
             name: manifest.name,
@@ -203,6 +353,10 @@ impl Projects {
             project: project.clone(),
             _ownership: ownership,
             cancellation: CancellationToken::new(),
+            publication: std::sync::Mutex::new(()),
+            approval: std::sync::Mutex::new(()),
+            export_receipts: std::sync::Mutex::new(()),
+            known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
         }));
         tracing::info!(project_id = %id, "Project created");

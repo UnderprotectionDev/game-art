@@ -18,6 +18,11 @@ fn creation_contract_round_trips_shared_examples() {
     );
     let closed: Option<Project> = serde_json::from_value(fixture["closedProject"].clone()).unwrap();
     assert!(closed.is_none());
+    for value in fixture["currentProjectResults"].as_array().unwrap() {
+        let result: Result<Option<Project>, ProjectError> =
+            serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(&serde_json::to_value(result).unwrap(), value);
+    }
     for code in fixture["errors"].as_array().unwrap() {
         let error: ProjectError = serde_json::from_value(code.clone()).unwrap();
         assert_eq!(serde_json::to_value(error).unwrap(), *code);

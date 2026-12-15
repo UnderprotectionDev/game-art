@@ -17,4 +17,6 @@ Rust entegrasyon sınamaları (4) 16 renk, ad ve kimliğin taşınmış proje ye
 
 `bun run verify` (103 Vitest testi, 25 report testi, tüm Rust sınamaları), `bun run package:smoke`, `bun run test:packaged` (11 geçti, 1 dev-only atlandı), `bun run test:electron saved-palettes` (1/1), `bun run knip` (yalnız mevcut yapılandırma önerileri), güncellenen yerel migrations komutu ve `bun run workflow:lint` geçti. Fiziksel native dialog, Windows, hosted CI ve imzalı dağıtım doğrulanmadı. Gerçek AI çağrısı veya dağıtım yapılmadı. PNG palet dönüşümü, Alpha/HD davranışı ve piksel regresyonu 08.02'nin kapsamındadır.
 
+**Paper 03 güncellemesi (12 Aralık 2026).** Kayıtlı Palette’in adı ve renkleri Art Direction’da düzenlenir. Açık düzenleme isteği aynı UUID’ye atomik kaydedilir. Mevcut işlerin Palette snapshot’ları ve onaylanmış görseller korunur. New palette, kayıtlı Palette düzenlenirken ayrı bir oluşturma taslağı açar. Her taslak kaydetme veya iptale kadar kullanılabilir.
+
 [Phase Specification](../spec.md)

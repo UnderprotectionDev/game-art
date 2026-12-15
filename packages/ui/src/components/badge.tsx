@@ -57,6 +57,8 @@ const badgeVariants = cva(
           statusTag,
           "bg-workbench-success/14 text-workbench-success"
         ),
+        // Neutral notice, e.g. verification still to come; not a status.
+        info: cn(statusTag, "bg-workbench-info/14 text-workbench-info"),
         // Paper "2 missing": aggregate warning marker, not a status.
         warning: cn(
           statusTag,

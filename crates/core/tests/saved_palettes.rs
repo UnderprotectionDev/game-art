@@ -25,6 +25,7 @@ fn named_sixteen_color_palette_is_available_after_reopening_moved_project() {
     let saved = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Ember 16".into(),
             colors: colors.clone(),
@@ -33,6 +34,26 @@ fn named_sixteen_color_palette_is_available_after_reopening_moved_project() {
     .unwrap();
     assert_eq!(saved.name, "Ember 16");
     assert_eq!(saved.colors, colors);
+    let mut edit = SavePaletteInput {
+        editing_id: Some(Uuid::new_v4()),
+        project_id: project.id,
+        name: "Ember Revised".into(),
+        colors,
+    };
+    edit.colors[0] = "#aabbcc".into();
+    assert_eq!(
+        styles::save_palette(&projects, edit.clone()),
+        Err(PaletteError::RecordNotFound)
+    );
+    assert_eq!(
+        styles::list_palettes(&projects, scope).unwrap(),
+        vec![saved.clone()]
+    );
+    edit.editing_id = Some(saved.id);
+    let updated = styles::save_palette(&projects, edit).unwrap();
+    assert_eq!(updated.id, saved.id);
+    assert_eq!(updated.name, "Ember Revised");
+    assert_eq!(updated.colors[0], "#aabbcc");
     projects.close();
     assert_eq!(
         styles::list_palettes(&projects, scope),
@@ -44,7 +65,7 @@ fn named_sixteen_color_palette_is_available_after_reopening_moved_project() {
     assert_eq!(reopened.open(&moved).unwrap().id, project.id);
     assert_eq!(
         styles::list_palettes(&reopened, scope).unwrap(),
-        vec![saved]
+        vec![updated]
     );
     assert_eq!(
         styles::list_palettes(
@@ -130,6 +151,7 @@ fn failed_palette_save_preserves_existing_files_and_can_be_retried() {
     let reserved = folder.path().join("palettes");
     std::fs::write(&reserved, "user file").unwrap();
     let input = SavePaletteInput {
+        editing_id: None,
         project_id: project.id,
         name: "Ember".into(),
         colors: vec!["#123ABC".into()],

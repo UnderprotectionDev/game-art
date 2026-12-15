@@ -16,6 +16,7 @@ function Slider({
   value,
   min = 0,
   max = 100,
+  "aria-label": ariaLabel,
   ...props
 }: SliderPrimitive.Root.Props) {
   const _values = Array.isArray(value)
@@ -35,6 +36,7 @@ function Slider({
       value={value}
       min={min}
       max={max}
+      aria-label={ariaLabel}
       thumbAlignment="center"
       {...props}
     >
@@ -52,6 +54,8 @@ function Slider({
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}
+            // The range input carries the accessible name, not the group.
+            aria-label={ariaLabel}
             className="bg-workbench-nav has-focus-visible:ring-workbench-focus has-focus-visible:ring-offset-workbench-background data-disabled:bg-workbench-utility-disabled border-pixel-edge shadow-raised-nav relative block size-[18px] shrink-0 rounded-full border select-none after:absolute after:-inset-[13px] has-focus-visible:ring-2 has-focus-visible:ring-offset-2 data-disabled:pointer-events-none data-disabled:shadow-none"
           />
         ))}

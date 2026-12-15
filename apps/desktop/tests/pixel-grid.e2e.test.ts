@@ -56,6 +56,9 @@ test("offline grid correction and integer scale preserve the Source and remount 
   );
   try {
     const page = await app.firstWindow();
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
     await expect(
       page.getByRole("textbox", { name: "Project name" })
     ).toBeVisible();
@@ -76,9 +79,18 @@ test("offline grid correction and integer scale preserve the Source and remount 
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, fixture);
     await page.getByRole("button", { name: "Import PNG" }).press("Enter");
-    await expect(
-      page.getByRole("img", { name: "Imported source preview" })
-    ).toBeVisible();
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    const editor = page.getByRole("region", { name: "Image editor" });
+    const tool = async (name: string) => {
+      await editor
+        .getByRole("toolbar", { name: "Editor tools" })
+        .getByRole("button", { name, exact: true })
+        .click();
+    };
+    const inspector = page.locator(
+      ".editor-tool-mount:not([hidden]) .editor-inspector"
+    );
+    await expect(editor).toBeVisible();
     const [sourceDirectory] = readdirSync(resolve(folder, "assets"));
     if (sourceDirectory === undefined) {
       throw new Error("No imported Source");
@@ -107,50 +119,52 @@ test("offline grid correction and integer scale preserve the Source and remount 
         },
       });
     });
-    const open = page.getByRole("button", { name: "Correct pixel grid" });
-    const canvas = page.getByRole("img", { name: "Source grid overlay" });
-    await open.press("Enter");
+    await tool("Grid");
+    const canvas = editor.getByRole("img", { name: "Source grid overlay" });
     await expect(canvas).toHaveAttribute("data-draws", /^\d+$/u);
-    await page
-      .getByRole("button", { name: "Close grid editor" })
-      .press("Enter");
-    await expect(canvas).toHaveCount(0);
-    await open.press("Enter");
+    // Leaving the tool hides its mount; returning shows the same controller
+    // instead of a second canvas.
+    await tool("Inspect");
+    await expect(canvas).toBeHidden();
+    await tool("Grid");
+    await expect(canvas).toHaveCount(1);
+    await expect(canvas).toBeVisible();
     await expect(canvas).toHaveAttribute("data-draws", /^\d+$/u);
+    const sourceView = editor.getByRole("region", { name: "Before image" });
+    // Fit legitimately redraws on layout changes. Use the fixed 1:1 zoom and
+    // wait for that frame before counting grid edits.
+    await editor.getByRole("button", { name: "1:1" }).click();
+    await expect(canvas).toHaveAttribute("width", "128");
+    // Deliver a resize in its own frame to reproduce the CI timing hazard,
+    // then count only draws caused by grid edits.
+    await page.evaluate(async () => {
+      window.dispatchEvent(new Event("resize"));
+      const frame = Promise.withResolvers<number>();
+      requestAnimationFrame(() => {
+        requestAnimationFrame(frame.resolve);
+      });
+      await frame.promise;
+    });
     const initiallyDrawn = Number(await canvas.getAttribute("data-draws"));
-    await page.getByRole("checkbox", { name: "Manual grid" }).press("Space");
-    const phase = page.getByRole("spinbutton", { name: "Grid phase X" });
-    await expect(phase).toBeVisible();
+    const phase = inspector.getByLabel("Grid phase X");
+    await phase.fill("0.25");
+    await expect(phase).toHaveValue("0.25");
+    await expect(inspector.getByText("manual", { exact: true })).toHaveCount(2);
     await expect(canvas).toHaveAttribute(
       "data-draws",
       String(initiallyDrawn + 1)
     );
-    await phase.press("ArrowUp");
-    await expect(phase).toHaveValue("0.25");
+    await inspector.getByLabel("Grid phase Y").fill("0.25");
     await expect(canvas).toHaveAttribute(
       "data-draws",
       String(initiallyDrawn + 2)
     );
-    await page.getByRole("checkbox", { name: "Manual grid" }).press("Space");
+    await inspector.getByRole("button", { name: "Reset" }).click();
     await expect(canvas).toHaveAttribute(
       "data-draws",
       String(initiallyDrawn + 3)
     );
-    const sourceView = page.getByRole("group", { name: "Source view" });
-    await expect(
-      sourceView.getByText("Actual Size 128 × 128 px")
-    ).toBeVisible();
-    await sourceView.getByRole("button", { name: "4×" }).press("Enter");
-    await expect
-      .poll(
-        async () =>
-          await canvas.evaluate(
-            (element) =>
-              element.getBoundingClientRect().width * window.devicePixelRatio
-          )
-      )
-      .toBeCloseTo(512, 0);
-    await sourceView.getByRole("button", { name: "1:1" }).press("Enter");
+    await expect(sourceView).toContainText("128×128");
     await expect(canvas).toHaveAttribute("width", "128");
     await expect(canvas).toHaveAttribute("height", "128");
     await expect
@@ -220,28 +234,32 @@ test("offline grid correction and integer scale preserve the Source and remount 
             )
         )
         .toBeCloseTo(128 / emulatedDpr, 1);
-      await expect(
-        sourceView.getByRole("button", { name: "1:1" })
-      ).toHaveAttribute("aria-pressed", "true");
+      await expect(editor.getByRole("button", { name: "1:1" })).toHaveAttribute(
+        "aria-pressed",
+        "true"
+      );
       await expect(canvas).toHaveAttribute("width", "128");
     } finally {
       await cdp.send("Emulation.clearDeviceMetricsOverride");
       await cdp.detach();
     }
-    await page
-      .getByRole("button", { name: "Apply grid correction" })
-      .press("Enter");
-    await expect(page.getByText("Result 32 × 32 px")).toBeVisible();
-    await expect(page.getByText("Target Size 32 × 32 px")).toBeVisible();
-    const gridView = page.getByRole("group", { name: "Grid result view" });
-    await expect(gridView.getByText("Actual Size 32 × 32 px")).toBeVisible();
-    await gridView.getByRole("button", { name: "4×" }).press("Enter");
-    await gridView.getByRole("button", { name: "1:1" }).press("Enter");
+    const preset32 = inspector
+      .getByRole("group", { name: "Target size" })
+      .getByRole("button", { name: "32", exact: true });
+    await preset32.click();
+    await expect(preset32).toHaveAttribute("aria-pressed", "true");
+    await inspector.getByRole("button", { name: "Apply grid" }).click();
+    const lineage = editor
+      .locator(".editor-tool-mount:not([hidden])")
+      .getByLabel("Lineage");
+    await expect(lineage).toContainText("grid 32×32 · saved");
+    await tool("Inspect");
+    await editor.getByRole("button", { name: "Split", exact: true }).click();
+    await editor.getByRole("button", { name: "1:1" }).click();
     await expect(
-      sourceView.getByText("Actual Size 128 × 128 px")
-    ).toBeVisible();
-    await expect(page.getByText("Target Size 32 × 32 px")).toBeVisible();
-    const gridCanvas = gridView.getByRole("img");
+      editor.getByRole("img", { name: "Original Source" })
+    ).toHaveAttribute("width", "128");
+    const gridCanvas = editor.getByRole("img", { name: /^C-\w{4} result$/u });
     await expect(gridCanvas).toHaveAttribute("width", "32");
     await expect(gridCanvas).toHaveAttribute("height", "32");
     const resultDirectory = readdirSync(resolve(folder, "assets")).find(
@@ -292,21 +310,25 @@ test("offline grid correction and integer scale preserve the Source and remount 
       "result.generation.json"
     );
     const gridRecord = readFileSync(gridRecordPath);
-    const factor = page.getByRole("spinbutton", {
-      name: "Integer scale factor",
+    await tool("Scale");
+    await expect(
+      inspector.getByRole("group", { name: "Scale factor" }).locator("output")
+    ).toHaveText("2×");
+    await expect(inspector.getByLabel("Output")).toContainText("64×64");
+    await expect(
+      inspector.getByText(
+        "Every input RGBA pixel becomes a 2×2 identical block."
+      )
+    ).toBeVisible();
+    await inspector.getByRole("button", { name: "Apply 2×" }).click();
+    await expect(lineage).toContainText("2× scale · saved");
+    await tool("Inspect");
+    await editor.getByRole("button", { name: "1:1" }).click();
+    const scaledCanvas = editor.getByRole("img", {
+      name: /^C-\w{4} result$/u,
     });
-    await expect(factor).toHaveValue("2");
-    await expect(page.getByText("Target 64 × 64 px")).toBeVisible();
-    await page
-      .getByRole("button", { name: "Apply integer scale" })
-      .press("Enter");
-    await expect(page.getByText("Scaled result 64 × 64 px")).toBeVisible();
-    await expect(page.getByText("Verified 2 × 2 RGBA blocks")).toBeVisible();
-    const scaledView = page.getByRole("group", { name: "Scaled result view" });
-    await expect(scaledView.getByText("Actual Size 64 × 64 px")).toBeVisible();
-    await scaledView.getByRole("button", { name: "1:1" }).press("Enter");
-    await expect(scaledView.getByRole("img")).toHaveAttribute("width", "64");
-    await expect(scaledView.getByRole("img")).toHaveAttribute("height", "64");
+    await expect(scaledCanvas).toHaveAttribute("width", "64");
+    await expect(scaledCanvas).toHaveAttribute("height", "64");
     const scaledDirectory = readdirSync(resolve(folder, "assets")).find(
       (id) => id !== sourceDirectory && id !== resultDirectory
     );
@@ -370,25 +392,47 @@ test("offline grid correction and integer scale preserve the Source and remount 
     expect(readFileSync(sourcePath)).toEqual(original);
     expect(readFileSync(recordPath)).toEqual(originalRecord);
     expect(readFileSync(fixture)).toEqual(original);
-    await page.getByRole("button", { name: "Close Project" }).press("Enter");
-    await expect(page.getByText("No folder selected")).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await open.press("Enter");
-    await expect(page.getByText("Result 32 × 32 px")).toBeVisible();
-    await expect(page.getByText("Scaled result 64 × 64 px")).toBeVisible();
+    // Both local results survive the reopen next to the untouched Source.
+    await expect(page.getByTitle(/3 saved results recovered/u)).toBeVisible();
+    const candidates = page.getByRole("region", { name: "Candidates 3" });
+    await expect(
+      candidates.getByRole("button", { name: /^Local Candidate /u })
+    ).toHaveCount(2);
+    const selected = page.getByRole("complementary", {
+      name: "Selected result",
+    });
+    const showCandidate = async (id: string, size: string) => {
+      await candidates
+        .getByRole("button", { name: `Local Candidate ${id.slice(0, 8)}` })
+        .click();
+      await expect(selected).toContainText(size);
+    };
+    await showCandidate(resultDirectory, "32 × 32 px");
+    await showCandidate(scaledDirectory, "64 × 64 px");
+    await selected.getByRole("button", { name: "Edit locally" }).click();
+    await expect(editor).toBeVisible();
+    await expect(
+      editor.getByRole("img", { name: /^C-\w{4} result$/u })
+    ).toHaveAttribute("width", /^\d+$/u);
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .analyze();
     expect(accessibility.violations).toEqual([]);
     expect(existsSync(marker)).toBe(false);
-    await page
-      .getByRole("tab", { name: "Generate & Jobs", exact: true })
-      .click();
-    await expect(page.getByText("No generation jobs yet.")).toBeVisible();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Your next asset starts here" })
+    ).toBeVisible();
   } finally {
     await app.close();
   }

@@ -1,8 +1,9 @@
 #![cfg(unix)]
 
 use gameartcraft_core::{
-    assets::{self, ProjectAssetsInput},
+    assets::{self, ApprovalInput, ProjectAssetsInput},
     editing::{self, ApplyPixelGridInput, GridFit, PixelGridError},
+    exports::{self, WritePngInput},
     generation::TargetSize,
     projects::Projects,
 };
@@ -55,7 +56,7 @@ fn soft_32_pixel_grid_is_corrected_from_the_immutable_source() {
 }
 
 #[test]
-fn uncertain_source_can_be_reprepared_at_exact_sizes_with_manual_grid_and_fit() {
+fn uncertain_source_can_be_adjusted_and_exported_at_exact_grid_sizes() {
     use gameartcraft_core::assets::ImportedSourceInput;
     use gameartcraft_core::editing::{PixelGrid, PixelGridError};
     let root = tempfile::tempdir().unwrap();
@@ -120,9 +121,30 @@ fn uncertain_source_can_be_reprepared_at_exact_sizes_with_manual_grid_and_fit() 
         assert_eq!(result.settings.detected_grid, None);
         assert_eq!(result.settings.manual_grid, input.manual_grid);
         assert!(!result.settings.silhouette_cropped);
-        let decoded = image::open(folder.join(&result.candidate.image_path))
-            .unwrap()
-            .into_rgba8();
+        let approval = assets::approve(
+            &projects,
+            ApprovalInput {
+                project_id: project.id,
+                result_id: result.candidate.result_id,
+                expected_sha256: result.candidate.sha256,
+                correction_parent: None,
+                prepared: None,
+            },
+        )
+        .unwrap();
+        let path = root.path().join(format!("grid-{size}.png"));
+        let receipt = exports::prepare_png_export(
+            &projects,
+            WritePngInput {
+                project_id: project.id,
+                revision_id: approval.revision_id,
+            },
+        )
+        .unwrap()
+        .run(&path, None)
+        .unwrap();
+        assert!(receipt.validation.alpha.has_transparent_pixels);
+        let decoded = image::open(path).unwrap().into_rgba8();
         assert_eq!(decoded.dimensions(), (size, size));
         assert_eq!(decoded.get_pixel(0, 0).0, [0; 4]);
         assert_eq!(decoded.get_pixel(size / 4, size / 2).0, [220, 0, 0, 255]);
@@ -174,7 +196,7 @@ fn uncertain_source_can_be_reprepared_at_exact_sizes_with_manual_grid_and_fit() 
         source_bytes
     );
     projects.close();
-    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 9);
+    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 13);
     let results = editing::list_pixel_grid_results(&projects, scope).unwrap();
     assert_eq!(results.len(), 8);
     let preview = editing::prepare_grid_result_preview(
@@ -225,6 +247,7 @@ fn grid_preparation_optionally_applies_saved_palette_and_alpha_threshold() {
     let palette = styles::save_palette(
         &projects,
         SavePaletteInput {
+            editing_id: None,
             project_id: project.id,
             name: "Red".into(),
             colors: vec!["#FF0000".into(), "#0000FF".into()],
@@ -293,6 +316,10 @@ fn roundtrips_shared_pixel_grid_contract() {
         serde_json::to_value(Ok::<_, PixelGridError>(preview)).unwrap(),
         json!({"Ok": fixture["previewMetadata"]})
     );
+    let mut prepared = fixture["previewMetadata"].clone();
+    prepared["preparationInput"] = fixture["result"]["candidate"].clone();
+    let preview: GridPreviewMetadata = serde_json::from_value(prepared.clone()).unwrap();
+    assert_eq!(serde_json::to_value(preview).unwrap(), prepared);
     let mut fractional_input = fixture["input"].clone();
     fractional_input["manualGrid"] = fixture["fractionalGrid"].clone();
     let input: ApplyPixelGridInput = serde_json::from_value(fractional_input.clone()).unwrap();
@@ -950,7 +977,7 @@ fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source(
     assert_eq!(preview.metadata.source.sha256, inspection.source.sha256);
     assert_eq!(preview.metadata.input_candidate.result_id, selected_id);
     assert_eq!(preview.metadata.input_candidate.sha256, prepared_hash);
-    assert_eq!(preview.source_png, raw);
+    assert_eq!(preview.input_png, raw);
     assert_eq!(
         preview.metadata.settings.palette,
         inspection.inherited_palette

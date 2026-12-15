@@ -7,7 +7,17 @@ import {
 } from "../editing/pixel-grid";
 import { approvedRevisionSchema } from "../projects/project";
 import { resultMetadataSchema } from "./candidate";
-import { importedSourceInputSchema } from "./import-png";
+import {
+  importedSourceInputSchema,
+  projectAssetsInputSchema,
+} from "./import-png";
+
+const approvedRevisionPreviewInputSchema = projectAssetsInputSchema.extend({
+  revisionId: z.uuid(),
+});
+export type ApprovedRevisionPreviewInput = z.infer<
+  typeof approvedRevisionPreviewInputSchema
+>;
 
 export const approvalInputSchema = importedSourceInputSchema.extend({
   expectedSha256: resultMetadataSchema.shape.sha256,
@@ -73,6 +83,14 @@ export type ApprovalResult = z.infer<typeof approvalResultSchema>;
 export type Approval = z.infer<typeof approvalSchema>;
 
 export const approvalContract = {
+  approvedRevisionPreview: oc
+    .errors({
+      ARTIFACT_UNAVAILABLE: {
+        message: "The approved Revision preview is unavailable.",
+      },
+    })
+    .input(approvedRevisionPreviewInputSchema)
+    .output(z.string().startsWith("data:image/png;base64,")),
   approve: oc
     .errors(approvalErrors)
     .input(approvalInputSchema)

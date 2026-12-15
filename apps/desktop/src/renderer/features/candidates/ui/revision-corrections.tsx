@@ -1,40 +1,99 @@
-import type { Project } from "@gameartcraft/contracts";
+import type { Candidate, Project } from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@gameartcraft/ui/components/card";
+import { Button } from "@gameartcraft/ui/components/button";
 import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { PixelGridEditor } from "../../editor/ui/pixel-grid";
+import { SavedVariants } from "../../editor/ui/color-variant";
+import { hdDeliveryOf } from "../../image-viewer/ui/hd-delivery-summary";
+import type { HdDelivery } from "../../image-viewer/ui/hd-delivery-summary";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
 
 type Entry = Project["generationRecords"][number];
 
-function RevisionCorrection({
+function AiEditAction({
+  onClick,
+  unavailableReason,
+}: {
+  onClick: () => void;
+  unavailableReason?: string;
+}) {
+  const reasonId = useId();
+  const unavailable = unavailableReason !== undefined;
+  return (
+    <>
+      <Button
+        aria-describedby={unavailable ? reasonId : undefined}
+        className="w-full"
+        variant="secondary"
+        disabled={unavailable}
+        onClick={onClick}
+      >
+        AI Edit
+      </Button>
+      {unavailable && (
+        <p id={reasonId} className="text-caption text-workbench-muted-text">
+          {unavailableReason}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function RevisionCorrection({
   orpc,
   project,
   entry,
   approvedCandidateIds,
+  onEdit,
+  onViewActive,
+  onAiEdit,
+  aiEditUnavailableReason,
+  renderExport,
 }: {
   orpc: CoreQueryUtils;
   project: Project;
   entry: Entry & Required<Pick<Entry, "approvedRevision" | "revisionResult">>;
   approvedCandidateIds: ReadonlySet<string>;
+  onEdit?: () => void;
+  onViewActive?: () => void;
+  onAiEdit?: () => void;
+  aiEditUnavailableReason?: string;
+  renderExport?: (hdDelivery?: HdDelivery) => ReactNode;
 }) {
   const identity = entry.approvedRevision;
   const revision = entry.revisionResult;
   const preview = useQuery(
-    orpc.jobs.referencePreview.queryOptions({
-      input: { projectId: project.id, revisionId: identity.revisionId },
+    orpc.library.preview.queryOptions({
+      input: { projectId: project.id, resultId: revision.resultId },
       retry: false,
       networkMode: "always",
     })
+  );
+  const record = useQuery(
+    orpc.library.record.queryOptions({
+      input: { projectId: project.id, resultId: revision.resultId },
+      enabled: renderExport !== undefined,
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const hdDelivery = hdDeliveryOf(record.data);
+  const approveVariant = (saved: Candidate, png: string) => (
+    <CandidateApproval
+      assets={orpc.assets}
+      projects={orpc.projects}
+      catalog={orpc.library}
+      projectId={project.id}
+      candidate={saved}
+      png={png}
+      variantReferenceRevisionId={identity.revisionId}
+      approvedRevision={findApprovedRevision(project, saved.resultId)}
+    />
   );
   return (
     <article
@@ -51,84 +110,55 @@ function RevisionCorrection({
       {preview.isFetchedAfterMount && preview.isError && (
         <p role="alert">Approved Revision preview unavailable.</p>
       )}
+      {entry.activeRevision !== true && onViewActive && (
+        <Button className="w-full" variant="secondary" onClick={onViewActive}>
+          View active Revision
+        </Button>
+      )}
       {preview.isFetchedAfterMount && preview.isSuccess && (
         <>
-          <PreviewWell src={preview.data} alt="Approved Revision preview" />
+          <PreviewWell
+            src={preview.data}
+            alt="Approved Revision preview"
+            pixelated={
+              hdDelivery === undefined &&
+              revision.width <= 128 &&
+              revision.height <= 128
+            }
+            showTransparency
+          />
           <p>
             {revision.width} × {revision.height} px
           </p>
-          {entry.activeRevision === true && (
-            <PixelGridEditor
-              editing={orpc.editing}
-              styles={orpc.styles}
-              projectId={project.id}
-              input={revision}
-              startingRevisionPng={preview.data}
-              initialTarget={{
-                width: revision.width,
-                height: revision.height,
-              }}
-              openLabel="Edit locally"
-              approvedCandidateIds={approvedCandidateIds}
-              renderApproval={(correction, png) => (
-                <CandidateApproval
-                  assets={orpc.assets}
-                  projects={orpc.projects}
-                  projectId={project.id}
-                  candidate={correction}
-                  png={png}
-                  correctionParent={{ identity, png: preview.data }}
-                  approvedRevision={findApprovedRevision(
-                    project,
-                    correction.resultId
-                  )}
-                />
-              )}
+          {renderExport?.(hdDelivery)}
+          {onAiEdit && entry.activeRevision === true && (
+            <AiEditAction
+              onClick={onAiEdit}
+              unavailableReason={aiEditUnavailableReason}
             />
+          )}
+          {entry.activeRevision === true && (
+            <Button className="w-full" variant="secondary" onClick={onEdit}>
+              Edit locally
+            </Button>
+          )}
+          {entry.activeRevision !== true && (
+            <>
+              <p>
+                Previous Revisions are read-only. Open the active Revision to
+                edit.
+              </p>
+              <SavedVariants
+                editing={orpc.editing}
+                projectId={project.id}
+                candidate={revision}
+                approvedCandidateIds={approvedCandidateIds}
+                renderApproval={approveVariant}
+              />
+            </>
           )}
         </>
       )}
     </article>
-  );
-}
-
-export function RevisionCorrections({
-  orpc,
-  project,
-  approvedCandidateIds,
-}: {
-  orpc: CoreQueryUtils;
-  project: Project;
-  approvedCandidateIds: ReadonlySet<string>;
-}) {
-  const revisions = project.generationRecords.filter(
-    (
-      entry
-    ): entry is Entry &
-      Required<Pick<Entry, "approvedRevision" | "revisionResult">> =>
-      entry.approvedRevision !== undefined && entry.revisionResult !== undefined
-  );
-  if (revisions.length === 0) {
-    return null;
-  }
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Approved revisions</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {revisions.map((entry) => (
-          <RevisionCorrection
-            key={entry.resultId}
-            orpc={orpc}
-            project={project}
-            entry={entry}
-            approvedCandidateIds={approvedCandidateIds}
-          />
-        ))}
-      </CardContent>
-    </Card>
   );
 }

@@ -53,6 +53,45 @@ fn job_view_matches_the_shared_contract_fixture() {
 }
 
 #[test]
+fn edit_job_round_trips_the_pinned_revision_and_invalid_request_code() {
+    let examples: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/jobs.json"
+    ))
+    .unwrap();
+    let input: StartJob = serde_json::from_value(examples["editInput"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(input).unwrap(), examples["editInput"]);
+    let view: GenerationJobView = serde_json::from_value(examples["editJob"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(view).unwrap(), examples["editJob"]);
+    // Paths are invalid JSON inputs to the native boundary. The other
+    // examples are semantic errors at Jobs::start.
+    assert!(serde_json::from_value::<StartJob>(examples["invalidEditInputs"][0].clone()).is_err());
+    #[cfg(unix)]
+    {
+        use gameartcraft_core::{jobs::Jobs, projects::Projects};
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("project");
+        std::fs::create_dir(&folder).unwrap();
+        let mut projects = Projects::default();
+        let project = projects.create(&folder, "Project").unwrap();
+        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+        for input in &examples["invalidEditInputs"].as_array().unwrap()[1..] {
+            let mut input = serde_json::from_value::<StartJob>(input.clone()).unwrap();
+            input.project_id = project.id;
+            assert_eq!(
+                jobs.start_with_provider(&projects, input, || panic!(
+                    "invalid edit reached provider admission"
+                )),
+                Err(JobError::InvalidRequest)
+            );
+        }
+    }
+    assert_eq!(
+        serde_json::to_value(JobError::InvalidRequest).unwrap(),
+        "INVALID_REQUEST"
+    );
+}
+
+#[test]
 fn profile_and_independent_palette_selections_match_shared_contract() {
     let examples: Value = serde_json::from_str(include_str!(
         "../../../packages/contracts/tests/fixtures/jobs.json"

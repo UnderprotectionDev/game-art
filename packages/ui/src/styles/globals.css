@@ -268,6 +268,8 @@
   --color-canvas-safe-area: var(--color-workbench-warning);
   --color-canvas-diff-added: var(--color-workbench-success);
   --color-canvas-diff-removed: var(--color-workbench-danger);
+  --color-canvas-matte-light: #e9e4d8;
+  --color-canvas-matte-green: #5e8c31;
   --color-canvas-diff-changed: var(--color-workbench-warning);
 
   /* Paper · typography */
@@ -474,4 +476,13 @@
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Shows through transparent pixels of a raster preview. */
+@utility transparency-checker {
+  background-image: repeating-conic-gradient(
+    var(--color-canvas-checker-dark-alt) 0% 25%,
+    var(--color-canvas-checker-dark) 0% 50%
+  );
+  background-size: 16px 16px;
 }

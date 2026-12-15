@@ -8,7 +8,7 @@ import {
 } from "../assets/import-png";
 import { paletteSchema } from "../styles/palette";
 
-const targetSizeSchema = z.strictObject({
+export const targetSizeSchema = z.strictObject({
   width: z.number().int().min(1).max(128),
   height: z.number().int().min(1).max(128),
 });
@@ -45,6 +45,7 @@ const recipeSchema = z.strictObject({
 });
 const inspectionSchema = z.strictObject({
   source: sourceSchema,
+  preparationInput: resultMetadataSchema.optional(),
   detectedGrid: pixelGridSchema.nullable(),
   inheritedPalette: paletteSchema.nullable(),
   startingSettings: recipeSchema.optional(),
@@ -64,6 +65,7 @@ const resultSchema = z
 export const gridPreviewMetadataSchema = z.strictObject({
   inputCandidate: resultMetadataSchema,
   source: sourceSchema,
+  preparationInput: resultMetadataSchema.optional(),
   settings: recipeSchema,
   targetSha256: resultMetadataSchema.shape.sha256,
   hasTransparency: z.boolean(),
@@ -73,18 +75,21 @@ const pngDataUrlSchema = z.string().startsWith("data:image/png;base64,");
 const previewIdentityMatches = ({
   inputCandidate,
   source,
+  preparationInput,
   settings,
   gridDetectionSkipped,
 }: z.infer<typeof gridPreviewMetadataSchema>) =>
   inputCandidate.resultId === settings.inputResultId &&
   inputCandidate.sourceId === source.sourceId &&
+  (preparationInput === undefined ||
+    preparationInput.sourceId === source.sourceId) &&
   (!gridDetectionSkipped ||
     (settings.detectedGrid === null && settings.manualGrid === null)) &&
   (!settings.silhouetteCropped || settings.fit === "crop");
 
 const gridPreviewSchema = gridPreviewMetadataSchema
   .extend({
-    sourcePng: pngDataUrlSchema,
+    inputPng: pngDataUrlSchema,
     targetPng: pngDataUrlSchema,
   })
   .refine(previewIdentityMatches);
@@ -96,6 +101,7 @@ export const pixelGridErrorSchema = z.enum([
   "PROCESSING_LIMIT",
   "PALETTE_UNAVAILABLE",
   "HD_UNSUPPORTED",
+  "BACKGROUND_THRESHOLD_UNSUPPORTED",
   "WRITE_FAILED",
 ]);
 export const pixelGridErrors = {
@@ -115,6 +121,10 @@ export const pixelGridErrors = {
   },
   HD_UNSUPPORTED: {
     message: "HD artwork is not grid-corrected or scaled automatically.",
+  },
+  BACKGROUND_THRESHOLD_UNSUPPORTED: {
+    message:
+      "Adjust alpha from the preserved background PNG, not in grid correction.",
   },
   WRITE_FAILED: {
     message:
@@ -165,7 +175,7 @@ export const pixelGridContract = {
     .errors(pixelGridErrors)
     .input(importedSourceInputSchema)
     .output(inspectionSchema),
-  gridSourcePreview: preview,
+  gridInputPreview: preview,
   previewPixelGrid: oc
     .errors(pixelGridErrors)
     .input(applyPixelGridInputSchema)

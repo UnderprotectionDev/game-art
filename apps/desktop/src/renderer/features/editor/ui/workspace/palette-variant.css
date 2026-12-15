@@ -1,0 +1,368 @@
+/* Palette (Palette Lock + Remap to palette) and Color variant inspectors.
+ * Paper: Game Art Craft · 06 Image Editor › palette lock, remap preview and
+ * color variant states. DS tokens only. */
+
+/* Select well with the Paper face: name left, color count right. The
+ * native select stays on top for input; only its own text is hidden. */
+.editor-palette-select {
+  position: relative;
+  width: 100%;
+}
+.editor-palette-select [data-slot="native-select-wrapper"] {
+  width: 100%;
+}
+.editor-palette-select select {
+  border-color: var(--color-pixel-edge);
+  box-shadow:
+    inset 0 2px 2px var(--color-workbench-well-shade-deep),
+    inset 0 -1px 0 var(--color-workbench-well-light),
+    0 1px 0 var(--color-workbench-well-lip);
+}
+.editor-palette-select:has(.editor-palette-select-face) select {
+  color: transparent;
+}
+.editor-palette-select-face {
+  position: absolute;
+  inset: 0 34px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.editor-palette-select-face b {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-workbench-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-palette-select-face small {
+  flex-shrink: 0;
+  color: var(--color-workbench-muted-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+}
+.editor-palette-select:has(select:disabled) .editor-palette-select-face {
+  opacity: 0.6;
+}
+
+.editor-palette-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-card);
+  box-shadow:
+    inset 0 1px 2px var(--color-workbench-well-shade),
+    inset 0 -1px 0 var(--color-workbench-well-light),
+    0 1px 0 var(--color-workbench-well-rim);
+}
+.editor-palette-swatch {
+  aspect-ratio: 1;
+}
+
+.editor-palette-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.editor-palette-toggle label {
+  display: grid;
+  gap: 2px;
+  cursor: pointer;
+}
+.editor-palette-toggle b {
+  color: var(--color-workbench-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.editor-palette-toggle label[data-weight="regular"] b {
+  font-size: 13px;
+  font-weight: 400;
+}
+.editor-palette-toggle small {
+  color: var(--color-workbench-muted-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* CHECK / COLOR CHANGE / VALIDATION rows. */
+.editor-palette-check {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.editor-palette-check > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 18px;
+}
+.editor-palette-check dt {
+  color: var(--color-workbench-muted-text);
+}
+.editor-palette-check dd {
+  margin: 0;
+  color: var(--color-workbench-text);
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.editor-palette-off,
+.editor-palette-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.editor-palette-off li,
+.editor-palette-changes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.editor-palette-off li > span:last-child {
+  color: var(--color-workbench-muted-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+}
+.editor-palette-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-workbench-text);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 18px;
+}
+.editor-palette-chip > span:first-child {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 3px;
+}
+.editor-palette-changes .editor-palette-chip {
+  gap: 5px;
+  font-size: 13px;
+  line-height: 17px;
+}
+.editor-palette-changes .editor-palette-chip > span:first-child {
+  width: 16px;
+  height: 16px;
+}
+.editor-palette-arrow {
+  color: var(--color-workbench-muted-text);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.editor-palette-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.editor-palette-actions > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+/* Off-palette outline: the overlay is read-only, not an edit target. */
+.editor-image
+  canvas[data-editor-palette-overlay="true"][data-editable][data-interactive] {
+  cursor: default;
+}
+
+.editor-variant-maps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.editor-variant-map {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 7px;
+}
+.editor-variant-chip {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-workbench-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+}
+.editor-variant-chip[data-role="source"] {
+  color: var(--color-workbench-muted-text);
+}
+.editor-variant-chip > span:first-child {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 4px;
+}
+button.editor-variant-chip {
+  flex: 1 1 0;
+  height: 20px;
+  margin: -1px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+button.editor-variant-chip:hover > span:last-child {
+  text-decoration: underline;
+}
+button.editor-variant-chip:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 2px;
+}
+.editor-variant-arrow {
+  flex-shrink: 0;
+  color: var(--color-workbench-label-text);
+}
+.editor-variant-count {
+  color: var(--color-workbench-muted-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+}
+/* Remove stays reachable by keyboard; it shows on hover or focus. */
+.editor-variant-remove {
+  width: 18px;
+  height: 18px;
+  margin: -2px -4px -2px -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-workbench-muted-text);
+  line-height: 18px;
+  cursor: pointer;
+  opacity: 0;
+}
+.editor-variant-map:hover .editor-variant-remove,
+.editor-variant-remove:focus-visible {
+  opacity: 1;
+}
+.editor-variant-remove:hover {
+  background: var(--color-workbench-panel-hover);
+  color: var(--color-workbench-text);
+}
+.editor-variant-remove:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 1px;
+}
+.editor-variant-pick {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px dashed var(--color-workbench-border-strong);
+  border-radius: 6px;
+  color: var(--color-workbench-muted-text);
+  font-size: 12px;
+  line-height: 14px;
+}
+
+.editor-variant-picker {
+  z-index: 50;
+  display: grid;
+  gap: 10px;
+  width: 220px;
+  padding: 12px;
+  border: 1px solid var(--color-workbench-border);
+  border-radius: 8px;
+  background: var(--color-workbench-panel);
+  box-shadow: 0 8px 24px var(--color-workbench-drop-shadow);
+}
+.editor-variant-picker input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--color-workbench-well-edge);
+  border-radius: 6px;
+  background: var(--color-workbench-preview);
+  box-shadow: var(--shadow-well);
+  color: var(--color-workbench-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.editor-variant-area {
+  width: 100%;
+  height: 132px;
+  border: 1px solid var(--color-workbench-well-edge);
+  border-radius: 6px;
+  background: var(--color-area-background);
+  touch-action: none;
+}
+.editor-variant-area-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--color-workbench-text);
+  border-radius: 50%;
+  background: var(--color-picker-color);
+  box-shadow: 0 0 0 1px var(--color-workbench-background);
+  translate: -50% 50%;
+}
+.editor-variant-hue {
+  height: 12px;
+  border: 1px solid var(--color-workbench-well-edge);
+  border-radius: 6px;
+  background: var(--color-slider-background);
+  touch-action: none;
+}
+.editor-variant-hue-thumb {
+  width: 8px;
+  height: 16px;
+  border: 2px solid var(--color-workbench-text);
+  border-radius: 3px;
+  background: var(--color-picker-color);
+  box-shadow: 0 0 0 1px var(--color-workbench-background);
+  translate: -50% -50%;
+}
+.editor-variant-area-thumb:focus-visible,
+.editor-variant-hue-thumb:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 3px;
+}
+
+.editor-variant-mask {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+canvas[data-editor-variant-pick="true"] {
+  cursor: crosshair;
+}

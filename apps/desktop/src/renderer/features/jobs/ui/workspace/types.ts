@@ -1,0 +1,74 @@
+import type { ApplyPixelGridInput } from "@gameartcraft/contracts";
+import type { Store } from "@tanstack/react-store";
+import type { ReactNode } from "react";
+
+import type { CoreQueryUtils } from "../../../../ipc/client";
+import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
+import type { EditorOrigin } from "../../../editor/ui/workspace/editor-env";
+import type { Candidate } from "../job-view-model";
+
+export type JobsQueryUtils = CoreQueryUtils["jobs"];
+export type ReviewEditing = Pick<
+  CoreQueryUtils["editing"],
+  "previewPixelGrid" | "inspectPixelGrid"
+>;
+
+interface ReviewedSelection extends PreparedSelection {
+  jobId: string;
+  slotId: string;
+  attemptId: string;
+}
+
+export type RenderCandidateTools = (
+  candidate: Candidate,
+  target: ApplyPixelGridInput["targetSize"] | undefined,
+  origin: EditorOrigin,
+  selection?: ReviewedSelection,
+  variantReferenceRevisionId?: string,
+  hd?: boolean
+) => ReactNode;
+
+export interface ApprovalTrigger {
+  label: string;
+  variant: "default" | "secondary";
+  className?: string;
+}
+
+export type RenderCandidateApproval = (
+  candidate: Candidate,
+  selection: PreparedSelection | undefined,
+  incompleteTurn: boolean,
+  png?: string,
+  variantReferenceRevisionId?: string,
+  trigger?: ApprovalTrigger
+) => ReactNode;
+
+/** What every Jobs surface reads; owned by JobQueue's queries and props. */
+export type ReviewedRequests = Record<
+  string,
+  { request: ApplyPixelGridInput; hash: string }
+>;
+export interface JobsContext {
+  revisions: ReadonlyMap<string, Candidate>;
+  reviewed: Store<ReviewedRequests>;
+  jobs: JobsQueryUtils;
+  editing: ReviewEditing;
+  projectId: string;
+  /** New AI requests are allowed: connection ready and no usage limit. */
+  canGenerate: boolean;
+  /** The connection allows usage-limit recheck and continuation. */
+  connected: boolean;
+  paused: boolean;
+  approved: ReadonlySet<string>;
+  renderCandidateTools?: RenderCandidateTools;
+  /** Opens the full-surface editor; set by the Jobs workspace. */
+  openEditor?: (request: EditorRequest) => void;
+  renderCandidateApproval?: RenderCandidateApproval;
+}
+
+export interface EditorRequest {
+  jobId: string;
+  slotId: string;
+  candidate: Candidate;
+  selection?: PreparedSelection;
+}

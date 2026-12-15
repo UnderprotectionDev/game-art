@@ -1,0 +1,200 @@
+/* Cutout and Alpha inspector controls. DS tokens only. */
+.editor-cutout-sample {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 2px 2px var(--color-workbench-well-shade-deep),
+    inset 0 -1px 0 var(--color-workbench-well-light),
+    0 1px 0 var(--color-workbench-well-lip);
+}
+.editor-cutout-sample:focus-within {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 1px;
+}
+.editor-cutout-sample[data-invalid="true"] {
+  border-color: var(--color-workbench-warning);
+}
+.editor-cutout-sample .editor-well {
+  flex: 1 1 auto;
+  gap: 0;
+  justify-content: flex-start;
+  height: 38px;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.editor-cutout-sample .editor-well:focus-within {
+  outline: none;
+}
+.editor-cutout-sample .editor-well label,
+.editor-cutout-sample .editor-well input {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--color-workbench-text);
+  text-align: left;
+}
+
+.editor-cutout-pick {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--color-workbench-muted-text);
+  cursor: pointer;
+}
+
+.editor-cutout-pick[data-disabled="true"] {
+  cursor: default;
+  color: var(--color-workbench-faint-text);
+}
+
+.editor-cutout-swatch {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.editor-cutout-swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.editor-cutout-swatch::-webkit-color-swatch {
+  border: 0;
+  border-radius: 3px;
+}
+
+.editor-cutout-tolerance,
+.editor-alpha-cutoff {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.editor-alpha-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--color-workbench-faint-text);
+}
+
+/* Alpha threshold: cutoff value, histogram and fix card (Paper 06.4) */
+.editor-alpha-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-workbench-text);
+}
+.editor-alpha-value .editor-well {
+  flex: 0 0 64px;
+  justify-content: center;
+  padding: 8px;
+  border-color: var(--color-pixel-edge);
+}
+.editor-alpha-value .editor-well input {
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+}
+.editor-alpha-histogram {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  height: 64px;
+  padding-inline: 2px;
+}
+.editor-alpha-histogram span {
+  flex: 1 1 0;
+  background: var(--color-workbench-border-strong);
+}
+.editor-alpha-histogram span[data-clears="true"] {
+  background: var(--color-workbench-danger);
+}
+.editor-alpha-marker {
+  position: absolute;
+  top: 0;
+  height: 64px;
+}
+.editor-alpha-marker[data-kind="cutoff"] {
+  width: 2px;
+  background: var(--color-workbench-text);
+}
+.editor-alpha-marker[data-kind="saved"] {
+  width: 1px;
+  border-left: 1px dashed var(--color-workbench-success);
+}
+.editor-alpha-scale {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--color-workbench-label-text);
+}
+.editor-alpha-scale [data-tone="success"] {
+  color: var(--color-workbench-success);
+}
+.editor-alpha-fix {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 10px 10px 12px;
+  background: var(--color-workbench-surface-quiet);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 8px;
+}
+.editor-alpha-fix > div {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.editor-alpha-fix b {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.editor-alpha-fix small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--color-workbench-label-text);
+}
+.editor-alpha-fix button {
+  height: 28px;
+  padding: 0 12px;
+}
+
+/* Column flex would collapse a flex-basis 0 well to its padding. */
+.editor-cutout-tolerance .editor-well {
+  flex: 0 0 auto;
+  gap: 12px;
+  justify-content: flex-start;
+  border-color: var(--color-pixel-edge);
+}
+.editor-cutout-tolerance .editor-well label {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--color-workbench-text);
+}
+.editor-cutout-tolerance .editor-well input {
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}

@@ -1,8 +1,15 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import { workerShutdownResultSchema } from "@gameartcraft/contracts";
-import type { WorkerShutdownResult } from "@gameartcraft/contracts";
+import {
+  workerShutdownResultSchema,
+  writtenPngSchema,
+} from "@gameartcraft/contracts";
+import type {
+  ExportReceiptInput,
+  WorkerShutdownResult,
+  WritePngInput,
+} from "@gameartcraft/contracts";
 import type { UtilityProcess } from "electron";
 import { app, MessageChannelMain, utilityProcess } from "electron";
 
@@ -25,7 +32,7 @@ export const createCoreWorker = () => {
         );
     const child = utilityProcess.fork(
       path.join(app.getAppPath(), "out/main/worker.mjs"),
-      [app.getVersion(), binary, path.join(app.getPath("userData"), "logs")],
+      [app.getVersion(), binary, app.getPath("userData")],
       { serviceName: "GameArtCraft Core" }
     );
     installCodexLoginBrowser(child);
@@ -56,31 +63,38 @@ export const createCoreWorker = () => {
     worker = child;
   };
   start();
+  /** One request over a private port; null when the worker cannot answer. */
+  const ask = async (message: unknown): Promise<unknown> => {
+    if (worker.pid === undefined) {
+      return null;
+    }
+    const { port1, port2 } = new MessageChannelMain();
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    const timer = setTimeout(() => {
+      port1.close();
+      resolve(null);
+    }, 5000);
+    port1.once("message", (event) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(event.data);
+    });
+    port1.start();
+    worker.postMessage(message, [port2]);
+    return await promise;
+  };
   const select = async (
     selection:
       | { type: "codex:select"; executable: string }
       | { type: "project:select"; folder: string }
       | { type: "import:select" | "export:select"; file: string }
-  ): Promise<boolean> => {
-    if (worker.pid === undefined) {
-      return false;
-    }
-    const { port1, port2 } = new MessageChannelMain();
-    const { promise, resolve } = Promise.withResolvers<boolean>();
-    const timer = setTimeout(() => {
-      port1.close();
-      resolve(false);
-    }, 5000);
-    port1.once("message", (event) => {
-      clearTimeout(timer);
-      port1.close();
-      resolve(event.data === true);
-    });
-    port1.start();
-    worker.postMessage(selection, [port2]);
-    return await promise;
+  ): Promise<boolean> => (await ask(selection)) === true;
+  const currentFolder = async (): Promise<string | null> => {
+    const folder = await ask("project:current-folder");
+    return typeof folder === "string" ? folder : null;
   };
   return {
+    currentFolder,
     async selectCodexExecutable(executable: string): Promise<boolean> {
       selectedExecutable = executable;
       return await select({ type: "codex:select", executable });
@@ -90,6 +104,30 @@ export const createCoreWorker = () => {
     },
     async selectImportPng(file: string): Promise<boolean> {
       return await select({ type: "import:select", file });
+    },
+    async reserveExport(input: WritePngInput): Promise<string | null> {
+      const result = await ask({ type: "export:reserve", input });
+      return typeof result === "string" ? result : null;
+    },
+    async getExportReceipt(input: ExportReceiptInput) {
+      const result = writtenPngSchema.safeParse(
+        await ask({ type: "export:receipt", input })
+      );
+      return result.success ? result.data : null;
+    },
+    async selectExportDestination(
+      id: string,
+      file: string,
+      confirmedVersion: string | null
+    ): Promise<boolean> {
+      return (
+        (await ask({
+          type: "export:destination",
+          id,
+          file,
+          confirmedVersion,
+        })) === true
+      );
     },
     async selectExportPng(file: string): Promise<boolean> {
       return await select({ type: "export:select", file });

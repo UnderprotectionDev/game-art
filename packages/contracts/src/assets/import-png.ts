@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { artTypeSchema } from "../jobs/art-type";
 import { resultMetadataSchema } from "./candidate";
 
 export const projectAssetsInputSchema = z.strictObject({ projectId: z.uuid() });
@@ -16,6 +17,7 @@ export const importErrorSchema = z.enum([
   "FILE_UNREADABLE",
   "INVALID_PNG",
   "COPY_FAILED",
+  "FILE_CHANGED",
   "ARTIFACT_UNAVAILABLE",
 ]);
 export const importErrors = {
@@ -27,6 +29,10 @@ export const importErrors = {
   },
   INVALID_PNG: {
     message: "The selected file is not a supported PNG. Choose a valid PNG.",
+  },
+  FILE_CHANGED: {
+    message:
+      "The selected PNG changed after preview. Choose it again to review the new file.",
   },
   COPY_FAILED: {
     message:
@@ -50,10 +56,44 @@ export type ImportedCandidatesResult = z.infer<
   typeof importedCandidatesResultSchema
 >;
 
+const importMetadataSchema = z.strictObject({
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  byteLength: z.number().int().positive(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+});
+export const importInspectionSchema = importMetadataSchema.extend({
+  file: z.string().min(1),
+  selectionId: z.uuid(),
+  preview: z.string().startsWith("data:image/png;base64,"),
+});
+const importInspectionResultSchema = z.union([
+  z.strictObject({ Ok: importInspectionSchema }),
+  z.strictObject({ Err: importErrorSchema }),
+]);
+export const importMetadataResultSchema = z.union([
+  z.strictObject({ Ok: importMetadataSchema }),
+  z.strictObject({ Err: importErrorSchema }),
+]);
+export const confirmImportInputSchema = projectAssetsInputSchema.extend({
+  selectionId: z.uuid(),
+  artType: artTypeSchema.optional(),
+});
+export type ConfirmImportInput = z.infer<typeof confirmImportInputSchema>;
+export type ImportInspection = z.infer<typeof importInspectionSchema>;
+export type ImportInspectionResult = z.infer<
+  typeof importInspectionResultSchema
+>;
+
 export const assetsContract = {
-  importPng: oc
+  inspectImport: oc
     .errors(importErrors)
     .input(projectAssetsInputSchema)
+    .output(importInspectionSchema),
+  discardImport: oc.input(projectAssetsInputSchema).output(z.null()),
+  importPng: oc
+    .errors(importErrors)
+    .input(confirmImportInputSchema)
     .output(resultMetadataSchema),
   listImports: oc
     .errors(importErrors)

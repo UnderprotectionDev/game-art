@@ -85,6 +85,7 @@ test("native browser sign-in is user initiated, restricted and rechecked", async
   );
   try {
     const page = await desktopApp.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     // Stub the OS browser boundary; never open a real account or URL.
     const opened = test.info().outputPath("opened-url");
     await desktopApp.evaluate(({ shell }, file) => {
@@ -93,6 +94,18 @@ test("native browser sign-in is user initiated, restricted and rechecked", async
         await Promise.resolve();
       };
     }, opened);
+    const details = page.getByRole("region", { name: "Connection details" });
+    await expect(
+      details.getByText("Discovered", { exact: true })
+    ).toBeVisible();
+    await expect(
+      details.getByText("Protocol verified", { exact: true })
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Codex connection" })
+        .getByText("Not signed in", { exact: true })
+    ).toBeVisible();
     const signIn = page.getByRole("button", { name: "Sign in with ChatGPT" });
     await expect(signIn).toBeEnabled();
     expect(existsSync(opened)).toBeFalsy();
@@ -113,6 +126,9 @@ test("native browser sign-in is user initiated, restricted and rechecked", async
     // The provider completes its own browser flow; the app must recheck.
     writeFileSync(`${binary}.signed-in`, "");
     await expect(page.getByText(/ChatGPT session detected/u)).toBeVisible();
+    await expect(
+      details.getByText("Reported · not yet observed", { exact: true })
+    ).toBeVisible();
     await expect(page.getByText(/state=fixture/u)).not.toBeVisible();
   } finally {
     await desktopApp.close();
@@ -200,6 +216,7 @@ read -r line
   let closed = false;
   try {
     const page = await desktopApp.firstWindow();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     expect(
       await desktopApp.evaluate(({ app }) => app.getPath("userData"))
     ).toBe(data);
@@ -263,6 +280,7 @@ read -r line
       )
       .toBe(true);
     await page.reload();
+    await page.getByRole("button", { name: "AI Connection →" }).click();
     const closedPid = await startProvider();
     expect(exited(closedPid)).toBe(false);
     await desktopApp.close();

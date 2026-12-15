@@ -66,8 +66,32 @@ pub struct Diagnosis {
     /// General provider capability, not evidence of a working image tool in a turn.
     pub image_generation_capability: Option<bool>,
     pub image_tool_status: ImageToolStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<RuntimeDetails>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<rate_limits::UsageWindows>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_tool_observed_at: Option<u64>,
+    #[serde(skip)]
+    observed_limit: Option<crate::jobs::RateLimitReading>,
     #[serde(skip)]
     account_identity: Option<[u8; 32]>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeDetails {
+    pub selected_executable: bool,
+    pub codex_home: Option<PathBuf>,
+    pub account_email: Option<String>,
+    pub account_plan: Option<String>,
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 /// Evidence from a correlated Generation Attempt. The job owner validates the
@@ -95,9 +119,11 @@ impl Diagnosis {
         match outcome {
             ImageToolTurnOutcome::VerifiedImageOutput => {
                 self.image_tool_status = ImageToolStatus::Verified;
+                self.image_tool_observed_at = Some(unix_now());
             }
             ImageToolTurnOutcome::ToolUnavailable => {
                 self.image_tool_status = ImageToolStatus::Unavailable;
+                self.image_tool_observed_at = Some(unix_now());
             }
             ImageToolTurnOutcome::Inconclusive => {}
         }
@@ -241,6 +267,7 @@ struct AppServer {
     codex_home: Option<PathBuf>,
     account_identity: Option<[u8; 32]>,
     account_plan: Option<String>,
+    account_email: Option<String>,
     stderr: JoinHandle<(u64, bool)>,
 }
 
@@ -293,6 +320,7 @@ impl AppServer {
             codex_home: None,
             account_identity: None,
             account_plan: None,
+            account_email: None,
             stderr,
         })
     }
@@ -502,6 +530,18 @@ impl AppServer {
         self.account_plan = (status == DiagnosisStatus::ChatgptSession)
             .then(|| response["account"]["planType"].as_str().map(str::to_owned))
             .flatten();
+        self.account_email = (status == DiagnosisStatus::ChatgptSession)
+            .then(|| {
+                response["account"]["email"]
+                    .as_str()
+                    .filter(|email| {
+                        !email.is_empty()
+                            && email.len() <= 320
+                            && !email.chars().any(char::is_control)
+                    })
+                    .map(str::to_owned)
+            })
+            .flatten();
         Ok(if !requires_auth && status == DiagnosisStatus::NoSession {
             DiagnosisStatus::UnsupportedAccount
         } else {
@@ -510,8 +550,20 @@ impl AppServer {
     }
 
     async fn check(&mut self) -> Result<(DiagnosisStatus, Option<bool>), DiagnosisStatus> {
+        self.check_connection(false).await
+    }
+
+    async fn check_connection(
+        &mut self,
+        diagnostic: bool,
+    ) -> Result<(DiagnosisStatus, Option<bool>), DiagnosisStatus> {
         self.initialize().await?;
         let account = self.account().await?;
+        if diagnostic {
+            // Notifications preceding the correlated account/read response do
+            // not invalidate that newer account snapshot. Observe changes after it.
+            self.generation_notifications = Some(VecDeque::new());
+        }
         let image_generation = match self
             .request("modelProvider/capabilities/read", json!({}))
             .await
@@ -600,6 +652,15 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
         image_generation_capability: None,
         image_tool_status: ImageToolStatus::Unknown,
         account_identity: None,
+        runtime: Some(RuntimeDetails {
+            selected_executable: selected.is_some(),
+            codex_home: None,
+            account_email: None,
+            account_plan: None,
+        }),
+        usage: None,
+        observed_limit: None,
+        image_tool_observed_at: None,
     };
     if let Some(path) = &result.executable {
         result.status = match version(path).await {
@@ -607,7 +668,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                 result.version = version;
                 match AppServer::start(path) {
                     Ok(mut server) => {
-                        let status = match server.check().await {
+                        let mut status = match server.check_connection(true).await {
                             Ok((status, image_generation)) => {
                                 result.account_identity = server.account_identity;
                                 result.image_generation_capability = image_generation;
@@ -619,6 +680,55 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                             }
                             Err(status) => status,
                         };
+                        let runtime = result.runtime.as_mut().unwrap();
+                        runtime.codex_home = server.codex_home.clone();
+                        if status == DiagnosisStatus::ChatgptSession {
+                            runtime.account_email = server.account_email.clone();
+                            runtime.account_plan = server.account_plan.clone();
+                            // Optional read-only display metadata; a quota failure
+                            // neither invalidates the session nor opens the job gate.
+                            let response = timeout(
+                                Duration::from_secs(3),
+                                server.request("account/rateLimits/read", json!({})),
+                            )
+                            .await;
+                            {
+                                let notifications =
+                                    server.generation_notifications.as_ref().unwrap();
+                                if !notifications.iter().any(|message| {
+                                    generation::account_changed(
+                                        message,
+                                        server.account_plan.as_deref(),
+                                    )
+                                }) {
+                                    if let Ok(Ok(response)) = response {
+                                        result.usage = rate_limits::windows(&response);
+                                        result.observed_limit = rate_limits::read(&response, None);
+                                    }
+                                    for message in notifications {
+                                        rate_limits::merge_update(
+                                            &mut result.usage,
+                                            &message["params"],
+                                        );
+                                        if let Some(
+                                            reading @ crate::jobs::RateLimitReading::Exhausted {
+                                                ..
+                                            },
+                                        ) = rate_limits::update(&message["params"], None)
+                                        {
+                                            result.observed_limit = Some(reading);
+                                        }
+                                    }
+                                } else {
+                                    runtime.account_email = None;
+                                    runtime.account_plan = None;
+                                    result.account_identity = None;
+                                    result.image_generation_capability = None;
+                                    result.image_tool_status = ImageToolStatus::Unknown;
+                                    status = DiagnosisStatus::AccountCheckFailed;
+                                }
+                            }
+                        }
                         // Reap the short-lived diagnostic child before returning;
                         // kill_on_drop also covers a cancelled caller.
                         server.finish(result.diagnostic_id).await;

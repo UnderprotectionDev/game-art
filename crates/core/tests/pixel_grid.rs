@@ -129,6 +129,8 @@ fn uncertain_source_can_be_adjusted_and_exported_at_exact_grid_sizes() {
                 expected_sha256: result.candidate.sha256,
                 correction_parent: None,
                 prepared: None,
+                name: Some("Test Asset".into()),
+                operation_id: None,
             },
         )
         .unwrap();

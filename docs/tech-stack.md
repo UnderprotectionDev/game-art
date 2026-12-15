@@ -294,8 +294,8 @@ Kaynaklar: [Bun 1.4.5](https://bun.com/blog/bun-v1.4.5) · [Node yayın listesi]
 | shadcn | **4.23.1** | Bileşen eklemek için CLI sürümü. Base UI tabanlı registry seçilir. Üretilen bileşen kodu depoda tutulur; shadcn ayrı bir runtime bileşen kütüphanesi olarak yüklenmez. |
 | tailwindcss / @tailwindcss/vite | **4.3.5 / 4.3.5** | CSS motoru ve Vite eklentisi aynı sürüm. |
 | class-variance-authority / clsx / tailwind-merge | **0.7.1 / 2.1.1 / 3.7.2** | Base UI tabanlı shadcn bileşenlerinin ortak sınıf yardımcıları. |
-| @tanstack/react-start | **1.170.0** | Vite >=8, Node >=22.12 ve React 19 ile uyumlu. |
-| @tanstack/react-router | **1.170.46** | Start 1.170.0 bu Router sürümüne doğrudan bağımlı. Router'ı Start ile aynı sayıdan sabitlemek yerine manifestin istediği sürüm kullanılır. |
+| @tanstack/react-start | **1.170.1** | Vite >=8, Node >=22.12 ve React 19 ile uyumlu. |
+| @tanstack/react-router | **1.171.0** | Start 1.170.1 doğrudan bu Router sürümüne bağımlı. Router sürümü Start manifestine göre sabitlenir. |
 | @tanstack/react-store / @tanstack/store | **0.11.4 / 0.11.3** | React adaptörü core 0.11.3'e doğrudan bağımlı. Store 1.0.0-alpha.1 kullanılmaz. Resmi ürün sayfası Store'u alpha olarak tanımladığı için API değişikliği riski sürüm sabitlemesiyle yönetilir. |
 | @tanstack/react-form | **1.33.6** | React 19 ve React Store ^0.11.0 ile uyumlu. Form core 1.33.6, Store ^0.11.0 ister. Form 2.0 alpha ayrı tutulur. |
 | @tanstack/react-table | **9.3.1** | Yayımlanmış kararlı v9, React >=18 ve React Store ^0.11.2 ister. Yeni proje v9 API’siyle geliştirilir: ESM, `useTable` ve açık `features` tanımı. Eski v8 shadcn data-table örnekleri uyarlanır; geçici ve deprecated `useLegacyTable` yolu kullanılmaz. |
@@ -304,7 +304,7 @@ Kaynaklar: [Bun 1.4.5](https://bun.com/blog/bun-v1.4.5) · [Node yayın listesi]
 
 React, React DOM ve Store için UI, editör ve landing workspace’lerinde aynı sürümler kullanılır. Self-contained masaüstü workspace’i fiziksel paket kopyaları içerebilir; her uygulamanın kendi renderer’ında tek React/Store örneği çözülmesi doğrulanır. Paylaşılan UI paketindeki React peer bağımlılığı aynı runtime ile çözülür. TanStack paketleri kendi sürüm takvimine sahiptir. Yalnız ilgili manifestin eşleştirdiği bağımlılıklar birlikte yükseltilir.
 
-Kaynaklar: [Base UI manifesti](https://registry.npmjs.org/@base-ui%2freact/1.9.0) · [Start manifesti](https://registry.npmjs.org/@tanstack%2freact-start/1.170.0) · [Router manifesti](https://registry.npmjs.org/@tanstack%2freact-router/1.170.46) · [React Store manifesti](https://registry.npmjs.org/@tanstack%2freact-store/0.11.4) · [Form manifesti](https://registry.npmjs.org/@tanstack%2freact-form/1.33.6) · [Table manifesti](https://registry.npmjs.org/@tanstack%2freact-table/9.3.1) · [Table v9 geçiş rehberi](https://tanstack.com/table/latest/docs/framework/react/guide/migrating) · [TanStack Form doğrulama](https://tanstack.com/form/latest/docs/framework/react/guides/validation)
+Kaynaklar: [Base UI manifesti](https://registry.npmjs.org/@base-ui%2freact/1.9.0) · [Start manifesti](https://registry.npmjs.org/@tanstack%2freact-start/1.170.1) · [Router manifesti](https://registry.npmjs.org/@tanstack%2freact-router/1.171.0) · [React Store manifesti](https://registry.npmjs.org/@tanstack%2freact-store/0.11.4) · [Form manifesti](https://registry.npmjs.org/@tanstack%2freact-form/1.33.6) · [Table manifesti](https://registry.npmjs.org/@tanstack%2freact-table/9.3.1) · [Table v9 geçiş rehberi](https://tanstack.com/table/latest/docs/framework/react/guide/migrating) · [TanStack Form doğrulama](https://tanstack.com/form/latest/docs/framework/react/guides/validation)
 
 ### oRPC ve native sınır
 

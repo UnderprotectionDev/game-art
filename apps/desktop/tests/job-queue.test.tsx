@@ -8,7 +8,11 @@ import type {
 import { gridPreviewResultSchema, jobSchema } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   cleanup,
   fireEvent,
@@ -163,7 +167,30 @@ function factValues(list: HTMLElement) {
 }
 
 describe("Job Queue", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    onlineManager.setOnline(true);
+  });
+
+  it("keeps saved jobs available while reporting that AI requests require a connection", async () => {
+    onlineManager.setOnline(false);
+    const job = jobSchema.parse(examples.job);
+    renderJobs(
+      { list: async () => await Promise.resolve([job]) },
+      job.request.projectId,
+      verifiedDiagnosis
+    );
+    const requests = await screen.findByRole("region", { name: "AI requests" });
+    expect(
+      within(requests).queryByText("AI is available. No usage limit reported.")
+    ).toBeNull();
+    await openJob();
+    expect(
+      screen.getAllByText(
+        "Offline. Generation and AI Edit require a connection."
+      ).length
+    ).toBeGreaterThan(0);
+  });
 
   it("lists native limits and local preparation separately without selectable native parameters", async () => {
     const { view } = generationQueue();

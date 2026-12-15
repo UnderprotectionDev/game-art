@@ -9,6 +9,8 @@ updates:
         patterns: ["@orpc/*"]
       react:
         patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      ui-sdk:
+        patterns: ["@ui-sdk/*"]
       vitest:
         patterns: ["vitest", "@vitest/*"]
       tanstack-router:

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
 
 import { StorySection } from "../storybook/state-grid";
 import {
@@ -13,7 +14,8 @@ import {
 /*
  * Paper: Components · Navigation + menus › Card · Navigation Menu (Parked ·
  * out of MVP), section OPEN · LIBRARY. Library is open (sunk into the well),
- * Production is a closed raised trigger, Review and Export are plain links.
+ * Production is a closed trigger and Review and Export are links, all on
+ * the same quiet face.
  * The Paper-highlighted panel link is pinned with `data-preview-state`.
  */
 const meta = {
@@ -96,6 +98,24 @@ function LibraryNavigation({ open }: { open?: boolean }) {
 
 export const Default: Story = {
   render: () => <LibraryNavigation />,
+  play: async ({ canvasElement }) => {
+    // Closed triggers and plain links share one quiet face and height.
+    const canvas = within(canvasElement);
+    const items = [
+      canvas.getByRole("button", { name: "Library" }),
+      canvas.getByRole("button", { name: "Production" }),
+      canvas.getByRole("link", { name: "Review" }),
+      canvas.getByRole("link", { name: "Export" }),
+    ];
+    await Promise.all(
+      items.map(async (item) => {
+        const style = getComputedStyle(item);
+        await expect(style.height).toBe("36px");
+        await expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+        await expect(style.fontWeight).toBe("600");
+      })
+    );
+  },
 };
 
 export const OpenLibrary: Story = {
@@ -107,4 +127,16 @@ export const OpenLibrary: Story = {
       </div>
     </StorySection>
   ),
+  play: async ({ canvasElement }) => {
+    // Panel links lost their grey ring; keyboard focus still shows the white
+    // focus ring.
+    const link = await within(canvasElement.ownerDocument.body).findByRole(
+      "link",
+      { name: /Palettes/u }
+    );
+    link.focus();
+    await expect(getComputedStyle(link).boxShadow).toMatch(
+      /rgb\(255, 255, 255\) 0px 0px 0px [1-9]/u
+    );
+  },
 };

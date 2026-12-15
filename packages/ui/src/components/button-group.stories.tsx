@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Redo2Icon, RotateCcwIcon, Undo2Icon } from "lucide-react";
+import { expect, within } from "storybook/test";
 
 import { StorySection } from "../storybook/state-grid";
 import { Button } from "./button";
@@ -44,6 +45,24 @@ export const Default: Story = {
 
 export const JoinedSecondary: Story = {
   name: "Joined · Secondary",
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const first = getComputedStyle(
+      canvas.getByRole("button", { name: "Undo" })
+    );
+    const last = getComputedStyle(
+      canvas.getByRole("button", { name: "Reset" })
+    );
+    await expect(first.borderTopLeftRadius).toBe("7px");
+    await expect(first.borderRightWidth).toBe("0px");
+    await expect(last.borderLeftWidth).toBe("0px");
+    await expect(last.borderTopRightRadius).toBe("7px");
+    await Promise.all(
+      canvas.getAllByRole("separator").map(async (line) => {
+        await expect(getComputedStyle(line).width).toBe("1px");
+      })
+    );
+  },
   render: () => (
     <StorySection title="Joined · Secondary">
       <Joined />

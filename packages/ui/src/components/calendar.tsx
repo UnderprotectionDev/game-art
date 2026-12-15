@@ -214,13 +214,17 @@ function CalendarDayButton({
         "data-[outside=true]:text-workbench-label-text",
         // Today: 4px #ABABAB dot under the number, never a ring.
         "data-[today=true]:after:bg-workbench-faint-text data-[today=true]:font-semibold data-[today=true]:after:absolute data-[today=true]:after:bottom-1 data-[today=true]:after:left-1/2 data-[today=true]:after:size-1 data-[today=true]:after:-translate-x-1/2 data-[today=true]:after:rounded-[2px]",
-        // Selected day: #EBEBEB nav chip, #141414 ink, 3px bottom bevel.
-        "data-[selected-single=true]:bg-workbench-nav data-[selected-single=true]:text-workbench-nav-ink data-[selected-single=true]:shadow-raised-nav data-[selected-single=true]:pb-[3px] data-[selected-single=true]:font-bold data-[selected-single=true]:after:hidden",
-        // Range ends: nav chips; the whole range is enclosed by one 1px
-        // #7A7A7A outline, middle days stay flat #333333.
-        "data-[range-start=true]:bg-workbench-nav data-[range-start=true]:text-workbench-nav-ink data-[range-start=true]:rounded-r-none data-[range-start=true]:pb-0.5 data-[range-start=true]:font-bold data-[range-start=true]:shadow-[inset_1px_0_0_var(--color-workbench-control-outline),inset_0_1px_0_var(--color-workbench-control-outline),inset_0_-1px_0_var(--color-workbench-control-outline),inset_0_2px_0_var(--color-workbench-nav-light),inset_0_-3px_0_var(--color-workbench-nav-edge)]",
-        "data-[range-end=true]:bg-workbench-nav data-[range-end=true]:text-workbench-nav-ink data-[range-end=true]:rounded-l-none data-[range-end=true]:pb-0.5 data-[range-end=true]:font-bold data-[range-end=true]:shadow-[inset_-1px_0_0_var(--color-workbench-control-outline),inset_0_1px_0_var(--color-workbench-control-outline),inset_0_-1px_0_var(--color-workbench-control-outline),inset_0_2px_0_var(--color-workbench-nav-light),inset_0_-3px_0_var(--color-workbench-nav-edge)]",
-        "data-[range-middle=true]:bg-workbench-panel data-[range-middle=true]:rounded-none data-[range-middle=true]:shadow-[inset_0_1px_0_var(--color-workbench-control-outline),inset_0_-1px_0_var(--color-workbench-control-outline)]",
+        // Selected day: #EBEBEB nav chip, #141414 ink, 2px bottom bevel.
+        "data-[selected-single=true]:bg-workbench-nav data-[selected-single=true]:text-workbench-nav-ink data-[selected-single=true]:border-pixel-edge data-[selected-single=true]:shadow-raised-nav data-[selected-single=true]:border data-[selected-single=true]:pb-0.5 data-[selected-single=true]:font-bold data-[selected-single=true]:after:hidden",
+        // Range ends: raised nav chips; one 1px #0A0A0A frame encloses the
+        // whole range, middle days stay flat #333333 between its edges.
+        "data-[range-start=true]:bg-workbench-nav data-[range-start=true]:text-workbench-nav-ink data-[range-start=true]:border-pixel-edge data-[range-start=true]:shadow-raised-nav data-[range-start=true]:rounded-r-none data-[range-start=true]:border data-[range-start=true]:border-r-0 data-[range-start=true]:pb-0.5 data-[range-start=true]:font-bold",
+        "data-[range-end=true]:bg-workbench-nav data-[range-end=true]:text-workbench-nav-ink data-[range-end=true]:border-pixel-edge data-[range-end=true]:shadow-raised-nav data-[range-end=true]:rounded-l-none data-[range-end=true]:border data-[range-end=true]:border-l-0 data-[range-end=true]:pb-0.5 data-[range-end=true]:font-bold",
+        "data-[range-middle=true]:bg-workbench-panel data-[range-middle=true]:border-pixel-edge data-[range-middle=true]:rounded-none data-[range-middle=true]:border-y",
+        // A one-day range is both ends: restore the full frame. A range that
+        // wraps a week closes each week's segment at the row edge.
+        "data-[range-start=true]:data-[range-end=true]:rounded-tag data-[range-start=true]:data-[range-end=true]:border-x",
+        "[td:last-child_&]:data-[range-start=true]:rounded-r-tag [td:first-child_&]:data-[range-end=true]:rounded-l-tag [td:first-child_&]:data-[range-end=true]:border-l [td:first-child_&]:data-[range-middle=true]:border-l [td:last-child_&]:data-[range-middle=true]:border-r [td:last-child_&]:data-[range-start=true]:border-r",
         defaultClassNames.day,
         className
       )}

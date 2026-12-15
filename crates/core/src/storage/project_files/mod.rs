@@ -1,0 +1,168 @@
+mod export_receipts;
+pub(crate) use export_receipts::{ExportReceipts, PublicationIdentity, sync_directory};
+
+mod asset_tags;
+pub(crate) use asset_tags::{read_asset_tags, save_asset_tags};
+
+mod style_profile;
+pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};
+
+mod palettes;
+mod records;
+pub(crate) use palettes::{list_palettes, save_palette};
+
+use crate::projects::{GenerationRecordEntry, ProjectError};
+
+pub(crate) use records::{
+    ApprovedGridStart, LocalGeneration, MAX_PNG_BYTES, MAX_PNG_DECODER_BYTES, MAX_PNG_DIMENSION,
+    MAX_PNG_OUTPUT_BYTES, StoredBackground, approved_entries, background_ancestor_recipe,
+    background_input_image, background_preserved, bounded_png_decoder, candidate_preview,
+    encode_editor_image, encode_preview, existing_approval, finish_candidate, gallery_preview,
+    gallery_records, generation_source_preview, grid_input_bytes, grid_result_preview,
+    grid_source_mode, import_png, imported_bytes, imported_source_preview, inspect_import_png,
+    lineage, list_background_results, list_grid_results, list_imports, list_palette_lock_results,
+    list_palette_remap_results, list_scale_results, load_approval_candidate, mark_preparation,
+    origin_art_type, png_hash, prepare_approval_content, publish_approved_revision,
+    publish_background_result, publish_candidate, publish_grid_result, publish_local_result,
+    publish_prepared_candidate, publish_scaled_result, publish_threshold_result,
+    read_corrected_candidate, read_palette_lock_result, read_palette_remap_result, read_png_pixels,
+    read_provider_artifact, recover, recover_candidate, reference_preview, resolve_reference,
+    scale_result_preview, validate_effective_input, verified_candidate_decoder,
+};
+pub(crate) use records::{
+    ExportRevision, approved_at_current_size, export_revision, hd_resize_input, hd_resize_preview,
+    library_record, library_source_preview, publish_hd_resize,
+};
+pub(crate) use records::{
+    cleanup_input, color_variant_input, color_variant_saved_png, list_cleanup_results,
+    list_color_variants, publish_cleanup, publish_color_variant,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::{self, Read, Write},
+    path::Path,
+};
+use uuid::Uuid;
+
+// Per-file bounds also apply to reads when a file grows after metadata was checked.
+const MAX_JSON_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Allow for effective settings plus the sent prompt in the same record,
+/// reserving space for provider evidence and record formatting.
+fn generation_input_fits(
+    value: &impl Serialize,
+    reserved_input_bytes: u64,
+) -> Result<bool, serde_json::Error> {
+    let size =
+        (serde_json::to_vec_pretty(value)?.len() as u64).saturating_add(reserved_input_bytes);
+    Ok(size.saturating_mul(2).saturating_add(1024 * 1024) <= MAX_JSON_BYTES)
+}
+
+pub(crate) fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let file = fs::File::open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() > limit {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(bytes)
+}
+
+/// Reject unsupported project file versions before strict deserialization.
+fn check_schema_version(bytes: &[u8], invalid: ProjectError) -> Result<(), ProjectError> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| invalid)?;
+    match value
+        .get("schemaVersion")
+        .and_then(serde_json::Value::as_u64)
+    {
+        Some(1) => Ok(()),
+        Some(_) => Err(ProjectError::UnsupportedVersion),
+        None => Err(invalid),
+    }
+}
+
+const MANIFEST_NAME: &str = "gameartcraft.json";
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Manifest {
+    pub schema_version: u32,
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// Publish a complete manifest without replacing any existing directory entry.
+/// A failed write never leaves a partially written manifest at its final path.
+pub(crate) fn create(
+    folder: &Path,
+    manifest: &Manifest,
+    validate_records: impl FnOnce(&mut [GenerationRecordEntry]) -> Result<(), ProjectError>,
+) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+    let target = folder.join(MANIFEST_NAME);
+    match fs::symlink_metadata(&target) {
+        Ok(_) => return Err(ProjectError::ProjectExists),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(_) => return Err(ProjectError::WriteFailed),
+    }
+    // Create and Open must agree on the same existing Generation Records.
+    let mut generation_records = recover(folder)?;
+    validate_records(&mut generation_records)?;
+    publish_manifest(folder, manifest).map_err(|error| {
+        if error.kind() == io::ErrorKind::AlreadyExists {
+            ProjectError::ProjectExists
+        } else {
+            ProjectError::WriteFailed
+        }
+    })?;
+    Ok(generation_records)
+}
+
+fn publish_manifest(folder: &Path, manifest: &Manifest) -> io::Result<()> {
+    let target = folder.join(MANIFEST_NAME);
+    let bytes = serde_json::to_vec_pretty(manifest)?;
+    if bytes.len() as u64 > MAX_JSON_BYTES {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staging)?;
+    let result = (|| {
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        fs::hard_link(&staging, target)
+    })();
+    drop(file);
+    if let Err(error) = fs::remove_file(&staging) {
+        tracing::warn!(kind = ?error.kind(), "Project manifest staging cleanup failed");
+    }
+    result
+}
+
+pub(crate) fn read_manifest(folder: &Path) -> Result<Manifest, ProjectError> {
+    let path = folder.join(MANIFEST_NAME);
+    let metadata = fs::symlink_metadata(&path).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            ProjectError::ManifestMissing
+        } else {
+            ProjectError::ManifestInvalid
+        }
+    })?;
+    if !metadata.is_file() {
+        return Err(ProjectError::ManifestInvalid);
+    }
+    let bytes = read_bounded(&path, MAX_JSON_BYTES).map_err(|_| ProjectError::ManifestInvalid)?;
+    check_schema_version(&bytes, ProjectError::ManifestInvalid)?;
+    let manifest: Manifest =
+        serde_json::from_slice(&bytes).map_err(|_| ProjectError::ManifestInvalid)?;
+    if manifest.name.trim().is_empty() || manifest.id.is_nil() {
+        return Err(ProjectError::ManifestInvalid);
+    }
+    Ok(manifest)
+}

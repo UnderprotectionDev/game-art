@@ -1,0 +1,383 @@
+import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useEffect } from "react";
+
+import {
+  jobCounts,
+  jobTitle,
+  latestAttempt,
+  shortCandidateId,
+  shortJobId,
+  slotCandidate,
+  slotName,
+} from "../job-view-model";
+import type { Slot } from "../job-view-model";
+import { CompareReview, GridReview, HdReview } from "./candidate-review";
+import { canApprove } from "./inspector";
+import { UsageBanner } from "./job-banner";
+import { JobDetail } from "./job-detail";
+import type { StageView } from "./job-stage";
+import { JobsOverview } from "./jobs-overview";
+import { JobsRail } from "./jobs-rail";
+import type { JobFilter, RailEntry } from "./jobs-rail";
+import type { EditorRequest, JobsContext } from "./types";
+
+interface WorkspaceState {
+  jobId: string | null;
+  slotId: string | null;
+  mode: "detail" | "review";
+  review: "single" | "compare";
+  filter: JobFilter;
+  page: number;
+  attemptId?: string;
+  /** The full-surface image editor opened from a slot, if any. */
+  editor?: EditorRequest;
+}
+
+const initialState: WorkspaceState = {
+  jobId: null,
+  slotId: null,
+  mode: "detail",
+  review: "single",
+  filter: "all",
+  page: 0,
+};
+
+/** The slot a job opens on when none is chosen: the newest checked PNG,
+ * otherwise the first slot that needs a decision, otherwise the first. */
+function defaultSlot(job: GenerationJob): Slot | undefined {
+  const candidates = job.slots.filter((slot) => slotCandidate(slot));
+  return (
+    candidates.at(-1) ??
+    job.slots.find((slot) =>
+      ["failed", "preparationFailed", "unknown"].includes(slot.status)
+    ) ??
+    job.slots.find((slot) => slot.status === "running") ??
+    job.slots[0]
+  );
+}
+
+function reviewJob(original: GenerationJob, state: WorkspaceState) {
+  // Keep the journal and rail live while reviewing an earlier verified attempt.
+  return state.mode === "review" && state.attemptId !== undefined
+    ? {
+        ...original,
+        slots: original.slots.map((slot) => {
+          const index = slot.attempts.findIndex(
+            (attempt) => attempt.id === state.attemptId
+          );
+          if (index === -1) {
+            return slot;
+          }
+          return {
+            ...slot,
+            attempts: slot.attempts.slice(0, index + 1),
+            retryEligible: false,
+            status: "candidateTurnIncomplete" as const,
+          };
+        }),
+      }
+    : original;
+}
+
+/** The requested Slot, or the first approvable one when it cannot be approved. */
+function reviewableSlot(
+  job: GenerationJob,
+  counts: ReturnType<typeof jobCounts>,
+  fallback: Slot,
+  requestedId: string | null | undefined
+) {
+  const chosen =
+    job.slots.find((candidate) => candidate.id === requestedId) ?? fallback;
+  if (canApprove(chosen)) {
+    return chosen;
+  }
+  return (
+    counts.unapproved.find((candidate) => canApprove(candidate)) ??
+    counts.candidates.find((candidate) => canApprove(candidate)) ??
+    chosen
+  );
+}
+
+function waitingSummary(entries: RailEntry[]) {
+  const waitingJob = entries.find(({ counts }) => counts.waiting.length > 0);
+  return {
+    count: entries.reduce(
+      (total, { counts }) => total + counts.waiting.length,
+      0
+    ),
+    job: waitingJob?.job,
+  };
+}
+
+function JobsEditor({
+  ctx,
+  job,
+  request,
+  onBack,
+}: {
+  ctx: JobsContext;
+  job: GenerationJob;
+  request: EditorRequest;
+  onBack: () => void;
+}) {
+  const slot = job.slots.find((candidate) => candidate.id === request.slotId);
+  const attempt = slot === undefined ? undefined : latestAttempt(slot);
+  if (slot === undefined || attempt === undefined) {
+    return null;
+  }
+  const { candidate, selection } = request;
+  const input =
+    ctx.revisions.get(candidate.resultId) ??
+    selection?.preview.inputCandidate ??
+    candidate;
+  const label = shortCandidateId(input);
+  return (
+    <div className="jobs-editor-surface">
+      {ctx.renderCandidateTools?.(
+        input,
+        selection?.request.targetSize ??
+          job.request.settings?.targetSize ??
+          undefined,
+        {
+          breadcrumb: `Jobs › ${shortJobId(job)} ${jobTitle(job)} › ${slotName(slot)}`,
+          title: `Edit ${label}`,
+          subtitle:
+            input.resultId === candidate.resultId
+              ? "Candidate"
+              : "Prepared Candidate",
+          inputLabel: label,
+          onBack,
+        },
+        selection && {
+          ...selection,
+          jobId: job.id,
+          slotId: slot.id,
+          attemptId: attempt.id,
+        },
+        job.request.referenceRevisionId,
+        job.request.settings?.artType === "hd"
+      )}
+    </div>
+  );
+}
+
+export function JobsWorkspace({
+  ctx: baseCtx,
+  listing,
+  usage,
+  projectName,
+  reviewRequest,
+  openComposer,
+  listingError,
+}: {
+  ctx: JobsContext;
+  listing: GenerationJob[] | undefined;
+  usage: UsageLimit | undefined;
+  projectName: string;
+  reviewRequest?: { jobId: string };
+  openComposer?: () => void;
+  listingError: boolean;
+}) {
+  const store = useCreateStore<WorkspaceState>(initialState);
+  const state = useSelector(store);
+  const ctx: JobsContext = {
+    ...baseCtx,
+    openEditor: (editor) => {
+      store.setState((current) => ({ ...current, editor }));
+    },
+  };
+  const viewStore = useCreateStore<StageView>({
+    image: "prepared",
+    zoom: null,
+  });
+  // Each Review candidates request targets its job once, even a repeated one.
+  useEffect(() => {
+    if (reviewRequest !== undefined) {
+      store.setState((current) => ({
+        ...current,
+        jobId: reviewRequest.jobId,
+        attemptId: undefined,
+        slotId: null,
+        mode: "detail",
+        editor: undefined,
+      }));
+    }
+  }, [reviewRequest, store]);
+  const entries: RailEntry[] = (listing ?? []).map((job) => ({
+    job,
+    counts: jobCounts(job, ctx.approved),
+  }));
+  const entry = entries.find(({ job }) => job.id === state.jobId);
+  const waiting = waitingSummary(entries);
+  const openJob = (jobId: string, slotId: string | null = null) => {
+    store.setState((current) => ({
+      ...current,
+      jobId,
+      attemptId: undefined,
+      slotId,
+      mode: "detail",
+      page: 0,
+      editor: undefined,
+    }));
+  };
+  const back = () => {
+    store.setState((current) => ({
+      ...current,
+      jobId: null,
+      slotId: null,
+      attemptId: undefined,
+      editor: undefined,
+    }));
+  };
+  const rail = (
+    <JobsRail
+      ctx={ctx}
+      entries={entries}
+      selectedJobId={state.jobId}
+      filter={state.filter}
+      onFilter={(filter) => {
+        store.setState((current) => ({ ...current, filter }));
+      }}
+      onSelect={(jobId) => {
+        openJob(jobId);
+      }}
+      onOverview={back}
+    />
+  );
+  if (entry === undefined) {
+    return (
+      <div className="jobs-workspace" data-layout="overview">
+        {rail}
+        <div className="jobs-overview-column">
+          {usage !== undefined && usage.state !== "available" && (
+            <div className="jobs-overview-banner">
+              <UsageBanner ctx={ctx} status={usage} waiting={waiting} />
+            </div>
+          )}
+          {listingError && (
+            <p role="alert" className="jobs-alert">
+              Generation job journal unavailable.
+            </p>
+          )}
+          {listing === undefined && !listingError ? (
+            <output className="jobs-loading">Loading jobs…</output>
+          ) : (
+            <JobsOverview
+              ctx={ctx}
+              entries={entries}
+              projectName={projectName}
+              usage={usage}
+              openComposer={openComposer}
+              openJob={(jobId) => {
+                openJob(jobId);
+              }}
+              openSlot={(jobId, slot, review) => {
+                store.setState((current) => ({
+                  ...current,
+                  jobId,
+                  slotId: slot.id,
+                  mode: review ? "review" : "detail",
+                  review: "single",
+                  page: 0,
+                }));
+              }}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+  const original = entry.job;
+  const editor = state.editor?.jobId === original.id ? state.editor : undefined;
+  const job = reviewJob(original, state);
+  const counts = job === original ? entry.counts : jobCounts(job, ctx.approved);
+  const slot =
+    job.slots.find((candidate) => candidate.id === state.slotId) ??
+    defaultSlot(job);
+  if (slot === undefined) {
+    return null;
+  }
+  const selectSlot = (slotId: string) => {
+    store.setState((current) => ({ ...current, slotId, attemptId: undefined }));
+  };
+  const openReview = (review: "single" | "compare", slotId?: string) => {
+    store.setState((current) => ({
+      ...current,
+      mode: "review",
+      review,
+      slotId: reviewableSlot(job, counts, slot, slotId ?? current.slotId).id,
+    }));
+  };
+  const detail = {
+    ctx,
+    job,
+    counts,
+    slot,
+    usage,
+    waiting,
+    selectSlot,
+    reviewAttempt: (attemptId: string) => {
+      store.setState((current) => ({
+        ...current,
+        slotId: slot.id,
+        attemptId,
+        mode: "review",
+        review: "single",
+      }));
+    },
+    openReview,
+    back,
+  };
+  const hd = job.request.settings?.artType === "hd";
+  const reviewing =
+    state.mode === "review" && slotCandidate(slot) !== undefined;
+  let surface = <JobDetail {...detail} viewStore={viewStore} />;
+  if (reviewing) {
+    const review = {
+      ...detail,
+      review: hd ? ("single" as const) : state.review,
+      page: state.page,
+      setPage: (page: number) => {
+        store.setState((current) => ({ ...current, page }));
+      },
+      showDetail: (slotId: string) => {
+        store.setState((current) => ({
+          ...current,
+          slotId,
+          attemptId: undefined,
+          mode: "detail",
+        }));
+      },
+    };
+    if (hd) {
+      surface = <HdReview {...review} />;
+    } else if (review.review === "compare") {
+      surface = <CompareReview {...review} />;
+    } else {
+      surface = <GridReview {...review} />;
+    }
+  }
+  return (
+    <>
+      <div
+        className="jobs-workspace"
+        data-layout="detail"
+        hidden={editor !== undefined}
+      >
+        {rail}
+        {surface}
+      </div>
+      {editor !== undefined && (
+        <JobsEditor
+          ctx={ctx}
+          job={original}
+          request={editor}
+          onBack={() => {
+            store.setState((current) => ({ ...current, editor: undefined }));
+          }}
+        />
+      )}
+    </>
+  );
+}

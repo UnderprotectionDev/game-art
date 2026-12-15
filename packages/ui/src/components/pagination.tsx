@@ -61,7 +61,7 @@ function PaginationLink({
       className={cn(
         "text-data text-workbench-muted-text hover:bg-workbench-control hover:text-workbench-text aria-disabled:text-workbench-utility-disabled-text pb-0 leading-5 font-medium aria-disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
         isActive &&
-          "bg-workbench-nav text-workbench-nav-ink shadow-raised-nav hover:bg-workbench-nav hover:text-workbench-nav-ink pb-[3px] font-bold",
+          "rounded-button border-pixel-edge bg-workbench-nav text-workbench-nav-ink shadow-raised-nav hover:bg-workbench-nav hover:text-workbench-nav-ink border pb-0.5 font-bold",
         className
       )}
       nativeButton={false}

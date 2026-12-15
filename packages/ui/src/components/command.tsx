@@ -171,8 +171,8 @@ function CommandItem({
       data-slot="command-item"
       className={cn(
         // Paper: 36px rows with a 16px muted icon lane; the row moved by the
-        // arrow keys is a flat #333333 face with a 1px #7A7A7A ring.
-        "group/command-item rounded-control text-data text-workbench-text data-[disabled=true]:text-workbench-utility-disabled-text data-[selected=true]:bg-workbench-panel [&_svg]:text-workbench-muted-text data-[selected=true]:[&_svg]:text-workbench-text relative flex h-9 cursor-default items-center gap-2 px-2 leading-5 font-medium outline-hidden select-none data-[disabled=true]:pointer-events-none data-[selected=true]:shadow-[inset_0_0_0_1px_var(--color-workbench-control-outline)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        // arrow keys is a flat #444444 face (no ring).
+        "group/command-item rounded-control text-data text-workbench-text data-[disabled=true]:text-workbench-utility-disabled-text data-[selected=true]:bg-workbench-menu-highlight [&_svg]:text-workbench-muted-text data-[selected=true]:[&_svg]:text-workbench-text relative flex h-9 cursor-default items-center gap-2 px-2 leading-5 font-medium outline-hidden select-none data-[disabled=true]:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}

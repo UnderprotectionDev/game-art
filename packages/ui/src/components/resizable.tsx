@@ -44,11 +44,11 @@ function ResizableHandle({
       {...props}
     >
       {withHandle && (
-        // Raised 12 × 24 grip (#50545B, 2px #0A0A0A bevel), 44 × 44 hit
+        // Raised 12 × 24 grip (#50545B, 2px #292D33 bevel), 44 × 44 hit
         // area; only the grip turns blue while dragging.
         <div
           data-slot="resizable-handle-grip"
-          className="rounded-control bg-workbench-control text-workbench-text group-active/handle:bg-workbench-selection group-active/handle:text-workbench-on-selection group-data-[separator=active]/handle:bg-workbench-selection group-data-[separator=active]/handle:text-workbench-on-selection relative z-10 flex h-6 w-3 shrink-0 items-center justify-center pb-0.5 shadow-[inset_0_1px_0_var(--color-workbench-raised-light),inset_0_-2px_0_var(--color-pixel-edge)] group-active/handle:shadow-[inset_0_1px_0_var(--color-workbench-selection-light),inset_0_-2px_0_var(--color-pixel-selection-low)] group-data-[separator=active]/handle:shadow-[inset_0_1px_0_var(--color-workbench-selection-light),inset_0_-2px_0_var(--color-pixel-selection-low)] after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-1/2"
+          className="rounded-control border-pixel-edge bg-workbench-control text-workbench-text group-active/handle:bg-workbench-selection group-active/handle:text-workbench-on-selection group-data-[separator=active]/handle:bg-workbench-selection group-data-[separator=active]/handle:text-workbench-on-selection group-active/handle:shadow-raised-selection group-data-[separator=active]/handle:shadow-raised-selection shadow-raised relative z-10 flex h-6 w-3 shrink-0 items-center justify-center border pb-0.5 after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-1/2"
         >
           <GripVerticalIcon className="size-2.5" strokeWidth={2.5} />
         </div>

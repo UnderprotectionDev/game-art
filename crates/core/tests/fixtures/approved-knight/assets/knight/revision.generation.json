@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "resultId": "c44f290b-d0ab-492a-a2fa-1153cc773bcf",
+  "sourceId": "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+  "sourcePath": "assets/knight/revision.png",
+  "sourceSha256": "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46",
+  "assetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+  "revisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83",
+  "linkedSources": [],
+  "lineage": [],
+  "imagePath": "assets/knight/revision.png",
+  "width": 32,
+  "height": 32,
+  "hasAlpha": true,
+  "sha256": "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46",
+  "targetSize": {
+    "width": 32,
+    "height": 32
+  },
+  "kind": "import"
+}

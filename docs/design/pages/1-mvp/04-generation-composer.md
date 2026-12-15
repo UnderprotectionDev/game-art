@@ -14,14 +14,24 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [AI Connectio
 
 **Artboard’lar**
 
-- [ ] `04.1 · Generate · Pixel art text · 1440`
-- [ ] `04.1 · Generate · Reference selected · 1440`
-- [ ] `04.1 · Generate · Style disabled HD · 1440`
-- [ ] `04.1 · Generate · HD target and aspect · 1440`
+- [x] `04.1 · Generate · Pixel art text · 1440`
+- [x] `04.1 · Generate · Reference selected · 1440`
+- [x] `04.1 · Generate · Style disabled HD · 1440`
+- [x] `04.1 · Generate · HD target and aspect · 1440`
 
 ### İçerik ve eylemler
 
 Öneri: tarif ve referans alanı ile üretim ayarları, kaynak ve yerel hazırlık kontrol grupları. Kullanıcı işe gidecek girdileri Generate öncesinde görür.
+
+**Üretim şekli (Paper önerisi, 00 Shell · Generate active):** formun en üstünde tek seçimli `Start from` kontrolü: **Text only** · **From reference** · **AI edit**. Seçim, gönderilecek girdileri ve sonucun kimliğini belirler; altındaki tek satır sonucu söyler.
+
+| Şekil | Zorunlu girdi | Sonuç | Giriş yolu |
+| --- | --- | --- | --- |
+| Text only | Prompt | Yeni Asset adayı | Generate sekmesi |
+| From reference | Prompt + tek onaylı Revision | Yeni, bağımsız Asset (ör. alternate pose); referans değişmez | Generate veya Asset Detail › Use as reference |
+| AI edit | Prompt + kaynak Revision (salt okunur) | Aynı Asset için yeni Revision adayı (04.2) | Generate veya Asset Detail › AI edit |
+
+Background (saydamlık), Art type, Target Size, Style Profile ve Palette Lock üretim şekli değildir; üç şeklin ortak çıktı ayarlarıdır. Text only seçiliyken referans satırı gizlenir; From reference/AI edit'te referans seçilmeden Generate devre dışıdır. Kontrol edilemeyen sağlayıcı ayarları (quality, AI seed, mask, exact source size) formda değil, "Before you spend" özetinin altında bilgi satırıdır.
 
 | Alan | Kontrol / anlam |
 | --- | --- |
@@ -41,14 +51,16 @@ Generate ile kalıcı Job kimliği → [05](05-jobs-and-candidate-review.md). Gi
 
 - Pixel art/HD, metin veya sabit referans, profil etkin/Off; HD kaynak boyutu hedefi veya yerel resize. Geçersiz seçimler ve AI gönderim durumu 04.3.
 
+Profil bir Reference taşıdığında **Reference for this job** alanı adını, görselini ve Style Profile kaynağını gösterir. Bağımsız seçim mevcutsa çakışma çözümünde **Use profile reference** sunulur. **No reference** seçeneği, işin profil kaynaklı Reference’ı olmadığı durumda kullanılabilir. Aynı kaynak ayrımı Palette seçimine uygulanır.
+
 **İlgili ticket’lar:** [06.01](../../../specs/1-mvp/06-generation/tickets/01-list-supported-generation-controls.md) · [06.02](../../../specs/1-mvp/06-generation/tickets/02-generate-multiple-candidates-from-text.md) · [06.03](../../../specs/1-mvp/06-generation/tickets/03-generate-a-candidate-from-a-reference.md) · [08.02](../../../specs/1-mvp/08-palette-lock/tickets/02-apply-palette-lock.md) · [09.02](../../../specs/1-mvp/09-style-profile/tickets/02-select-or-disable-a-style-profile.md) · [13.03](../../../specs/1-mvp/13-candidate-approval/tickets/03-approve-an-independent-variant-as-a-separate-asset.md) · [20.01](../../../specs/1-mvp/20-hd-art/tickets/01-hd-artwork-preparation.md)
 
 ## 04.2 · AI prompt edit
 
 **Artboard’lar**
 
-- [ ] `04.2 · AI Edit · Knight R1 · 1440`
-- [ ] `04.2 · AI Edit · Connection unavailable · 1440`
+- [x] `04.2 · AI Edit · Knight R1 · 1440`
+- [x] `04.2 · AI Edit · Connection unavailable · 1440`
 
 ### İçerik ve eylemler
 
@@ -64,10 +76,10 @@ Asset Detail'den AI Edit → 04.1'in ortak formu, başlık "Edit Knight · A-01/
 
 **Artboard’lar**
 
-- [ ] `04.3 · Capability list · Supported and unavailable · 1440`
-- [ ] `04.3 · Submit · First tool verification · 1440`
-- [ ] `04.3 · Submit · Validation or disconnected · 1440`
-- [ ] `04.3 · Submit · Accepted job · 1440`
+- [x] `04.3 · Capability list · Supported and unavailable · 1440`
+- [x] `04.3 · Submit · First tool verification · 1440`
+- [x] `04.3 · Submit · Validation or disconnected · 1440`
+- [x] `04.3 · Submit · Accepted job · 1440`
 
 ### İçerik ve eylemler
 

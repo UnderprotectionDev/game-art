@@ -1,0 +1,25 @@
+{
+  "input": { "projectId": "51bff68a-1524-4e2f-97d3-5c88ddcf1f42" },
+  "dimensions": [
+    { "width": 32, "height": 32 },
+    { "width": 64, "height": 64 }
+  ],
+  "errors": [
+    "PROJECT_REQUIRED",
+    "FILE_REQUIRED",
+    "FILE_UNREADABLE",
+    "INVALID_PNG"
+  ],
+  "invalidInputs": [
+    {},
+    { "projectId": "bad" },
+    {
+      "projectId": "51bff68a-1524-4e2f-97d3-5c88ddcf1f42",
+      "path": "/tmp/anything.png"
+    },
+    {
+      "projectId": "51bff68a-1524-4e2f-97d3-5c88ddcf1f42",
+      "targetSize": { "width": 32, "height": 32 }
+    }
+  ]
+}

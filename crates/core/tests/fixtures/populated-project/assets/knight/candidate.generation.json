@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "sourceId": "22222222-2222-4222-8222-222222222222",
+  "sourcePath": "assets/knight/source.png",
+  "sourceSha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+  "assetId": null,
+  "revisionId": null,
+  "linkedSources": [],
+  "lineage": ["33333333-3333-4333-8333-333333333333"],
+  "width": 2,
+  "height": 2,
+  "hasAlpha": true,
+  "targetSize": {
+    "width": 32,
+    "height": 32
+  },
+  "resultId": "77777777-7777-4777-8777-777777777777",
+  "imagePath": "assets/knight/candidate.png",
+  "sha256": "07d84cc78723818535cabcf1549f35535c83bf74ccda35678e683ed853b16ce9",
+  "kind": "local",
+  "local": {
+    "selectionId": null,
+    "selectionSha256": null,
+    "operation": "palette-map",
+    "parameters": {
+      "mapping": {
+        "#6464c8": "#c86464"
+      }
+    },
+    "localSeed": null,
+    "algorithmVersion": "1"
+  }
+}

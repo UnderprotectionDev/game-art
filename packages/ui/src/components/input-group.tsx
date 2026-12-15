@@ -74,7 +74,7 @@ function InputGroupAddon({
 }
 
 /*
- * Paper Input Group › Text + button addon: a 28px Utility button (radius 6,
+ * Paper Input Group › Text + button addon: a 28px Utility button (radius 7,
  * 2px #292D33 bevel), 8px side inset, 6px gap, 16px icon, label 13/18 600.
  */
 const inputGroupButtonVariants = cva("", {

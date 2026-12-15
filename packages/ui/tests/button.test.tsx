@@ -11,4 +11,17 @@ describe("bootstrap", () => {
       screen.getByRole("button", { name: "Refresh version" })
     ).toBeTruthy();
   });
+
+  it("quiet button uses the panel face and accepts the danger label tone", () => {
+    render(
+      <Button variant="quiet" className="text-workbench-danger-soft">
+        Reject
+      </Button>
+    );
+    const reject = screen.getByRole("button", { name: "Reject" });
+    expect(reject.className).toContain("bg-workbench-panel");
+    expect(reject.className).toContain("shadow-raised");
+    expect(reject.className).toContain("text-workbench-danger-soft");
+    expect(reject.className).not.toContain("text-workbench-text");
+  });
 });

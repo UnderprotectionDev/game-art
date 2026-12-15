@@ -93,7 +93,7 @@ export const ChoiceStates: StoryObj = {
     const style = getComputedStyle(indicator);
     await expect(style.width).toBe("16px");
     await expect(style.height).toBe("16px");
-    await expect(style.borderTopWidth).toBe("0px");
+    await expect(style.borderTopWidth).toBe("1px");
     await expect(getComputedStyle(check).width).toBe("12px");
     await expect(check).toHaveAttribute("stroke-width", "3");
     await userEvent.click(unchecked);

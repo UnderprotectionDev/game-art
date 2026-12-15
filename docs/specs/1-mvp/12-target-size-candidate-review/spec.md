@@ -53,7 +53,7 @@ Kabul, aşağıdaki kullanıcı işlemlerinin gözlenebilir sonuçlarından değ
 
 ## Out of Scope
 
-- Adayın özgün Source'u saklanır; onay, ayrı özellik olarak verilir. Algoritma ve belirsiz grid eşikleri kesinleşmiş değildir.
+- Adayın özgün Source'u saklanır; onay, ayrı özellik olarak verilir. MVP belirsiz grid ölçütü [12.03 kararındadır](tickets/03-evaluate-grid-detection-on-sample-candidates.md); yeni örneklerle yeniden kalibre edilebilir.
 
 ## Further Notes
 

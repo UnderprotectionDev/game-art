@@ -1,5 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { DownloadIcon, EllipsisIcon, InfoIcon, Trash2Icon } from "lucide-react";
+import {
+  DownloadIcon,
+  EllipsisIcon,
+  InfoIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react";
 import { expect, within } from "storybook/test";
 
 import { StateGrid, StorySection } from "../storybook/state-grid";
@@ -8,7 +14,7 @@ import { Spinner } from "./spinner";
 
 /*
  * Paper: Components · Foundations + actions › Card · Button and
- * Components · Button states (Primary action, Secondary, Danger).
+ * Components · Button states (Primary action, Secondary, Quiet, Danger).
  */
 const meta = {
   title: "Components/Button",
@@ -21,6 +27,27 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 
 export const Variants: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await Promise.all(
+      ["New project", "Compare", "Import PNG", "Edit locally", "Delete"].map(
+        async (name) => {
+          const face = getComputedStyle(canvas.getByRole("button", { name }));
+          await expect(face.borderTopWidth).toBe("1px");
+          await expect(face.borderTopColor).toBe("rgb(10, 10, 10)");
+          await expect(face.borderRadius).toBe("7px");
+          await expect(face.boxShadow).toContain("0px -2px");
+        }
+      )
+    );
+    await Promise.all(
+      ["Dismiss", "View all assets"].map(async (name) => {
+        await expect(
+          getComputedStyle(canvas.getByRole("button", { name })).borderTopWidth
+        ).toBe("0px");
+      })
+    );
+  },
   render: () => (
     <StorySection title="Variants">
       <div className="flex flex-wrap items-center gap-2">
@@ -31,6 +58,14 @@ export const Variants: Story = {
         </Button>
         <Button variant="secondary">Compare</Button>
         <Button variant="secondary">Cancel</Button>
+        <Button variant="quiet">
+          <UploadIcon />
+          Import PNG
+        </Button>
+        <Button variant="quiet">Edit locally</Button>
+        <Button variant="quiet" className="text-workbench-danger-soft">
+          Reject
+        </Button>
         <Button variant="ghost">Dismiss</Button>
         <Button variant="destructive">
           <Trash2Icon />
@@ -91,6 +126,7 @@ export const Sizes: Story = {
 const roles = [
   { variant: "default", label: "Create", title: "Primary action" },
   { variant: "secondary", label: "Open", title: "Secondary (Utility)" },
+  { variant: "quiet", label: "Edit locally", title: "Quiet" },
   { variant: "destructive", label: "Delete", title: "Danger" },
 ] as const;
 

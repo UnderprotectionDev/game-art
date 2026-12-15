@@ -122,7 +122,7 @@ function QuestionnaireChoice({
       <span
         aria-hidden="true"
         data-slot="questionnaire-choice-indicator"
-        className="border-workbench-well-edge bg-workbench-preview shadow-well group-data-checked/questionnaire-choice:bg-workbench-nav group-data-checked/questionnaire-choice:text-workbench-nav-ink rounded-tag pointer-events-none relative flex size-4 shrink-0 translate-y-[--spacing(0.45)] items-center justify-center border bg-clip-padding group-has-data-[slot=questionnaire-choice-description]/questionnaire-choice:translate-y-0.5 group-data-checked/questionnaire-choice:border-0 group-data-checked/questionnaire-choice:shadow-[inset_0_1px_0_var(--color-workbench-nav-light),inset_0_-2px_0_var(--color-workbench-nav-edge)] group-data-[type=radio]/questionnaire-choice:rounded-full"
+        className="border-workbench-well-edge bg-workbench-preview shadow-well group-data-checked/questionnaire-choice:bg-workbench-nav group-data-checked/questionnaire-choice:text-workbench-nav-ink rounded-tag group-data-checked/questionnaire-choice:shadow-raised-nav pointer-events-none relative flex size-4 shrink-0 translate-y-[--spacing(0.45)] items-center justify-center border bg-clip-padding group-has-data-[slot=questionnaire-choice-description]/questionnaire-choice:translate-y-0.5 group-data-disabled/questionnaire-choice:shadow-none! group-data-[type=radio]/questionnaire-choice:rounded-full"
       >
         <span
           data-slot="questionnaire-choice-indicator-dot"

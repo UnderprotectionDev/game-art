@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "sourceId": "22222222-2222-4222-8222-222222222222",
+  "sourcePath": "assets/knight/source.png",
+  "sourceSha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+  "assetId": null,
+  "revisionId": null,
+  "linkedSources": [],
+  "lineage": [],
+  "width": 2,
+  "height": 2,
+  "hasAlpha": true,
+  "targetSize": {
+    "width": 32,
+    "height": 32
+  },
+  "resultId": "33333333-3333-4333-8333-333333333333",
+  "imagePath": "assets/knight/source.png",
+  "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+  "kind": "ai",
+  "generation": {
+    "jobId": "44444444-4444-4444-8444-444444444444",
+    "slotId": "55555555-5555-4555-8555-555555555555",
+    "attemptId": "66666666-6666-4666-8666-666666666666",
+    "threadId": "fixture-thread",
+    "turnId": "fixture-turn",
+    "toolId": "fixture-tool",
+    "provider": "codex-app-server",
+    "binaryVersion": "0.173.0",
+    "protocolVersion": "v2",
+    "prompt": "Fixture: a tiny knight icon",
+    "requestedSettings": {
+      "targetSize": {
+        "width": 32,
+        "height": 32
+      }
+    },
+    "sentSettings": {},
+    "actualSettings": {
+      "quality": null,
+      "seed": null
+    },
+    "references": [],
+    "usedReferences": null,
+    "pngStatus": "verified",
+    "turnStatus": "completed",
+    "errorReason": null,
+    "approval": "pending"
+  }
+}

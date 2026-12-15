@@ -2,11 +2,16 @@ import type { contract } from "@gameartcraft/contracts";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/message-port";
 import type { ContractRouterClient } from "@orpc/contract";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import type { RouterUtils } from "@orpc/tanstack-query";
 
-export function subscribeToCore(
-  listener: (client: ContractRouterClient<typeof contract>) => void
-) {
+export type CoreQueryUtils = RouterUtils<ContractRouterClient<typeof contract>>;
+
+// Each port gets its own key prefix, so a reconnected worker never reuses
+// cached results from the previous connection.
+export function subscribeToCore(listener: (orpc: CoreQueryUtils) => void) {
   let currentPort: MessagePort | undefined;
+  let connection = 0;
   const receive = (event: MessageEvent) => {
     const [port] = event.ports;
     if (
@@ -19,7 +24,13 @@ export function subscribeToCore(
     currentPort?.close();
     currentPort = port;
     currentPort.start();
-    listener(createORPCClient(new RPCLink({ port: currentPort })));
+    connection += 1;
+    const client: ContractRouterClient<typeof contract> = createORPCClient(
+      new RPCLink({ port: currentPort })
+    );
+    listener(
+      createTanstackQueryUtils(client, { path: ["core", `${connection}`] })
+    );
   };
   window.addEventListener("message", receive);
   window.postMessage("core:connect", "*");

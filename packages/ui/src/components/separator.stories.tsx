@@ -80,7 +80,7 @@ export const Vertical: Story = {
           orientation="vertical"
           className="bg-workbench-border-strong h-5 self-auto"
         />
-        <span className="rounded-control bg-workbench-nav text-workbench-nav-ink shadow-raised-nav flex size-8 shrink-0 items-center justify-center pb-[3px] [&_svg]:size-4">
+        <span className="rounded-control border-pixel-edge bg-workbench-nav text-workbench-nav-ink shadow-raised-nav flex size-8 shrink-0 items-center justify-center border pb-0.5 [&_svg]:size-4">
           <Grid3x3Icon />
         </span>
       </div>

@@ -1,68 +1,599 @@
-import type { Version } from "@gameartcraft/contracts";
+import type {
+  Candidate,
+  Project,
+  CodexDiagnosis,
+} from "@gameartcraft/contracts";
+import { targetSizeSchema } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import { Card, CardContent } from "@gameartcraft/ui/components/card";
+import { Spinner } from "@gameartcraft/ui/components/spinner";
 import {
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   skipToken,
   useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 
+import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
+import { connectionStatus } from "./features/ai-connection/ui/connection-status";
+import { useConnection } from "./features/ai-connection/ui/use-connection";
+import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
+import {
+  CandidateApproval,
+  RecordedCandidateApproval,
+} from "./features/candidates/ui/candidate-approval";
+import { awaitsTargetSize } from "./features/candidates/ui/import-session";
+import { PngImport } from "./features/candidates/ui/png-import";
+import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
+import { shortId } from "./features/editor/ui/workspace/editor-env";
+import { EditorWorkspace } from "./features/editor/ui/workspace/editor-workspace";
+import type { EditorWorkspaceProps } from "./features/editor/ui/workspace/editor-workspace";
+import { ExportInspection } from "./features/exports/ui/export-inspection";
+import { RevisionExport } from "./features/exports/ui/revision-export";
+import { sessionMessages } from "./features/generation/ui/components/generation-capabilities";
+import {
+  allowsGeneration,
+  generationAvailability,
+} from "./features/generation/ui/generation-availability";
+import { JobQueue } from "./features/jobs/ui/job-queue";
+import type { LibraryStore } from "./features/library/ui/library-state";
+import { ProjectCreation } from "./features/projects/ui/project-creation";
+import type { WorkspaceView } from "./features/projects/ui/project-creation";
+import { ArtDirection } from "./features/styles/ui/art-direction";
 import { subscribeToCore } from "./ipc/client";
+import type { CoreQueryUtils } from "./ipc/client";
+import {
+  chooseCodexExecutable,
+  chooseProjectFolder,
+  chooseImportPng,
+  chooseExportPng,
+  chooseExportDestination,
+  showProjectFolder,
+  showExportInFolder,
+} from "./ipc/system";
 
+import "@ui-sdk/core/layer.css";
 import "@gameartcraft/ui/styles.css";
+import "./workbench.css";
+import "./features/ai-connection/ui/connection.css";
+import "./features/styles/ui/art-direction.css";
+import "./features/generation/ui/generation-composer.css";
+import "./features/jobs/ui/workspace/jobs.css";
 
+// The first renderer may mount after the network has already gone offline.
+onlineManager.setOnline(navigator.onLine);
 const queryClient = new QueryClient();
-const queryKey = ["core-version"] as const;
-subscribeToCore((client) => {
-  const requestVersion = async () => {
-    try {
-      await queryClient.cancelQueries({ queryKey });
-      await queryClient.resetQueries({ queryKey });
-      await queryClient.query({
-        queryKey,
-        queryFn: async ({ signal }) =>
-          await client.version(undefined, { signal }),
-        staleTime: 0,
-        retry: false,
-      });
-    } catch {
-      // Query exposes the error state to the window.
-    }
-  };
-  void requestVersion();
-});
+
+function blockedApproval(label: string, reason: string) {
+  return (
+    <Button size="compact" disabled title={reason}>
+      {label}
+    </Button>
+  );
+}
+
+function approveLabel(result: Candidate) {
+  return `Approve ${shortId("C", result.resultId)}`;
+}
+
+/** The editor's identity and its back action, read from the opening surface. */
+function originProps<O extends { onBack: () => void }, K extends string>(
+  origin: O,
+  kind: K
+) {
+  const { onBack } = origin;
+  return { identity: { ...origin, kind }, onBack };
+}
+
+type RevisionEntry = Parameters<
+  NonNullable<Parameters<typeof PngImport>[0]["renderRevisionEditor"]>
+>[0];
+
+/** The Library's approved Revision in the image editor: local edits become
+ * corrections of it and color variants reference it. */
+function RevisionEditorSurface({
+  orpc,
+  project,
+  entry,
+  origin,
+  editorProps,
+  onAiEdit,
+}: {
+  orpc: CoreQueryUtils;
+  project: Project;
+  entry: RevisionEntry;
+  origin: Parameters<
+    NonNullable<Parameters<typeof PngImport>[0]["renderRevisionEditor"]>
+  >[1];
+  editorProps: Omit<
+    EditorWorkspaceProps,
+    "input" | "identity" | "onBack" | "hd" | "renderApproval"
+  >;
+  onAiEdit: () => void;
+}) {
+  const identity = entry.approvedRevision;
+  const parent = useQuery(
+    orpc.assets.approvedRevisionPreview.queryOptions({
+      input: { projectId: project.id, revisionId: identity.revisionId },
+      gcTime: 0,
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  const revision = entry.revisionResult;
+  return (
+    <EditorWorkspace
+      key={identity.revisionId}
+      {...editorProps}
+      input={revision}
+      {...originProps(origin, "revision")}
+      hd={revision.width > 128 || revision.height > 128}
+      onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
+      renderApproval={(result, png, kind) =>
+        kind === "variant" || parent.isSuccess ? (
+          <CandidateApproval
+            assets={orpc.assets}
+            projects={orpc.projects}
+            catalog={orpc.library}
+            projectId={project.id}
+            candidate={result}
+            png={png}
+            correctionParent={
+              kind === "variant" || !parent.isSuccess
+                ? undefined
+                : { identity, png: parent.data }
+            }
+            variantReferenceRevisionId={
+              kind === "variant" ? identity.revisionId : undefined
+            }
+            approvedRevision={findApprovedRevision(project, result.resultId)}
+            triggerLabel={`Approve ${shortId("C", result.resultId)}`}
+            triggerVariant="default"
+            triggerClassName="editor-approve"
+          />
+        ) : (
+          <Button size="compact" disabled>
+            Approve {shortId("C", result.resultId)}
+          </Button>
+        )
+      }
+    />
+  );
+}
+
+/** A tool result still at the opened input's size has not applied the
+ * Target Size; a deliberate resize, e.g. an integer scale, may differ. */
+function sameSize(
+  a: { width: number; height: number },
+  b: { width: number; height: number }
+) {
+  return a.width === b.width && a.height === b.height;
+}
+
+function OpenWorkspace({
+  orpc,
+  openProject,
+  view,
+  diagnosis,
+  aiEditUnavailableReason,
+  library,
+  onNavigate,
+  openConnection,
+}: {
+  orpc: CoreQueryUtils;
+  openProject: Project;
+  view: WorkspaceView;
+  diagnosis?: CodexDiagnosis;
+  aiEditUnavailableReason?: string;
+  library: LibraryStore;
+  onNavigate: (view: WorkspaceView) => void;
+  openConnection: () => void;
+}) {
+  const queries = useQueryClient();
+  const catalog = useMemo(() => orpc.library, [orpc]);
+  const [reviewRequest, setReviewRequest] = useState<{ jobId: string }>();
+  const [editLaunch, setEditLaunch] = useState<{
+    revisionId: string;
+  }>();
+  const online = useSyncExternalStore(
+    (notify) => onlineManager.subscribe(notify),
+    () => onlineManager.isOnline()
+  );
+  const approvedCandidateIds = new Set(
+    openProject.generationRecords.flatMap((entry) =>
+      entry.approvedCandidateResultId === undefined
+        ? []
+        : [entry.approvedCandidateResultId]
+    )
+  );
+  const renderSavedApproval = (
+    candidate: Candidate,
+    png: string,
+    variantReferenceRevisionId?: string,
+    triggerLabel?: string
+  ) => (
+    <RecordedCandidateApproval
+      jobs={orpc.jobs}
+      records={orpc.library}
+      assets={orpc.assets}
+      projects={orpc.projects}
+      catalog={catalog}
+      projectId={openProject.id}
+      candidate={candidate}
+      png={png}
+      variantReferenceRevisionId={variantReferenceRevisionId}
+      triggerLabel={triggerLabel}
+      triggerVariant={triggerLabel === undefined ? undefined : "default"}
+      triggerClassName={
+        triggerLabel === undefined ? undefined : "editor-approve"
+      }
+      approvedRevision={findApprovedRevision(openProject, candidate.resultId)}
+    />
+  );
+  const editorProps = {
+    editing: orpc.editing,
+    styles: orpc.styles,
+    assets: orpc.assets,
+    catalog,
+    projectId: openProject.id,
+    online,
+    approvedCandidateIds,
+  } satisfies Partial<EditorWorkspaceProps>;
+  return (
+    <div className="workspace-surfaces">
+      <div hidden={view !== "library"} className="library-surface">
+        <PngImport
+          library={library}
+          assets={orpc.assets}
+          catalog={catalog}
+          active={view === "library"}
+          project={openProject}
+          projectId={openProject.id}
+          choosePng={chooseImportPng}
+          onImported={async () => {
+            await queries.invalidateQueries({
+              queryKey: orpc.projects.current.queryOptions().queryKey,
+            });
+          }}
+          showFolder={showProjectFolder}
+          renderCandidateApproval={(candidate, png) =>
+            renderSavedApproval(candidate, png, undefined, "Review original")
+          }
+          approvedCandidateIds={approvedCandidateIds}
+          renderRevisionEditor={(entry, origin) => (
+            <RevisionEditorSurface
+              orpc={orpc}
+              project={openProject}
+              entry={entry}
+              origin={origin}
+              editorProps={editorProps}
+              onAiEdit={() => {
+                setEditLaunch({
+                  revisionId: entry.approvedRevision.revisionId,
+                });
+                onNavigate("generate");
+              }}
+            />
+          )}
+          renderRevision={(entry, onEdit, onViewActive) => (
+            <RevisionCorrection
+              orpc={orpc}
+              project={openProject}
+              entry={entry}
+              onEdit={onEdit}
+              onViewActive={onViewActive}
+              aiEditUnavailableReason={aiEditUnavailableReason}
+              onAiEdit={() => {
+                setEditLaunch({
+                  revisionId: entry.approvedRevision.revisionId,
+                });
+                onNavigate("generate");
+              }}
+              renderExport={(hdDelivery) => (
+                <RevisionExport
+                  key={entry.approvedRevision.revisionId}
+                  exports={orpc.exports}
+                  revision={{
+                    projectId: openProject.id,
+                    revisionId: entry.approvedRevision.revisionId,
+                  }}
+                  assetId={entry.approvedRevision.assetId}
+                  size={entry.revisionResult}
+                  hdDelivery={hdDelivery}
+                  chooseDestination={chooseExportDestination}
+                  showInFolder={showExportInFolder}
+                />
+              )}
+              approvedCandidateIds={approvedCandidateIds}
+            />
+          )}
+          exportInspection={
+            <ExportInspection
+              exports={orpc.exports}
+              projectId={openProject.id}
+              choosePng={chooseExportPng}
+            />
+          }
+          renderCandidateTools={(candidate, settings, origin, sourceOnly) => {
+            const hd = settings?.artType === "hd";
+            return (
+              <EditorWorkspace
+                key={candidate.resultId}
+                {...editorProps}
+                input={candidate}
+                {...originProps(origin, "candidate")}
+                hd={hd}
+                target={
+                  hd
+                    ? settings?.targetSize
+                    : targetSizeSchema.safeParse(settings?.targetSize).data
+                }
+                initialTool={
+                  !hd && awaitsTargetSize(candidate, settings)
+                    ? "grid"
+                    : "inspect"
+                }
+                renderApproval={(result, png) => {
+                  if (sourceOnly && result.resultId === candidate.resultId) {
+                    return blockedApproval(
+                      approveLabel(result),
+                      "A Source without its Palette Lock result cannot be approved."
+                    );
+                  }
+                  return !hd &&
+                    awaitsTargetSize(result, settings) &&
+                    sameSize(result, candidate)
+                    ? blockedApproval(
+                        approveLabel(result),
+                        "Apply the selected Target Size before approval."
+                      )
+                    : renderSavedApproval(
+                        result,
+                        png,
+                        undefined,
+                        approveLabel(result)
+                      );
+                }}
+              />
+            );
+          }}
+        />
+      </div>
+      <div hidden={view !== "art-direction"} className="art-direction-surface">
+        <ArtDirection
+          styles={orpc.styles}
+          jobs={orpc.jobs}
+          project={openProject}
+        />
+      </div>
+      <div
+        hidden={view !== "generate" && view !== "jobs"}
+        className="generation-workspace"
+      >
+        <JobQueue
+          catalog={catalog}
+          view={view === "jobs" ? "jobs" : "generate"}
+          reviewRequest={reviewRequest}
+          editLaunch={editLaunch}
+          openJob={(jobId) => {
+            setReviewRequest({ jobId });
+            onNavigate("jobs");
+          }}
+          openConnection={openConnection}
+          openComposer={() => {
+            onNavigate("generate");
+          }}
+          projectName={openProject.name}
+          jobs={orpc.jobs}
+          editing={orpc.editing}
+          styles={orpc.styles}
+          projectId={openProject.id}
+          generationRecords={openProject.generationRecords}
+          renderCandidateApproval={(
+            candidate,
+            selection,
+            incompleteTurn,
+            png,
+            variantReferenceRevisionId,
+            trigger
+          ) => (
+            <RecordedCandidateApproval
+              jobs={orpc.jobs}
+              records={orpc.library}
+              assets={orpc.assets}
+              projects={orpc.projects}
+              catalog={catalog}
+              projectId={openProject.id}
+              candidate={candidate}
+              selection={selection}
+              png={png}
+              incompleteTurn={incompleteTurn}
+              variantReferenceRevisionId={variantReferenceRevisionId}
+              approvedRevision={findApprovedRevision(
+                openProject,
+                candidate.resultId
+              )}
+              triggerLabel={trigger?.label}
+              triggerVariant={trigger?.variant}
+              triggerClassName={trigger?.className}
+            />
+          )}
+          renderCandidateTools={(
+            candidate,
+            target,
+            origin,
+            selection,
+            variantReferenceRevisionId,
+            hd
+          ) => (
+            <EditorWorkspace
+              key={candidate.resultId}
+              {...editorProps}
+              input={candidate}
+              {...originProps(origin, "candidate")}
+              hd={hd === true}
+              target={target}
+              gridStart={selection?.request}
+              initialTool={
+                hd !== true &&
+                target !== undefined &&
+                (target.width !== candidate.width ||
+                  target.height !== candidate.height)
+                  ? "grid"
+                  : "inspect"
+              }
+              renderApproval={(result, png) =>
+                hd !== true &&
+                target !== undefined &&
+                !sameSize(result, target) &&
+                sameSize(result, candidate) ? (
+                  blockedApproval(
+                    approveLabel(result),
+                    "Apply the selected Target Size before approval."
+                  )
+                ) : (
+                  <RecordedCandidateApproval
+                    jobs={orpc.jobs}
+                    records={orpc.library}
+                    assets={orpc.assets}
+                    projects={orpc.projects}
+                    catalog={catalog}
+                    projectId={openProject.id}
+                    candidate={result}
+                    png={png}
+                    selection={
+                      result.resultId === candidate.resultId
+                        ? selection
+                        : undefined
+                    }
+                    variantReferenceRevisionId={variantReferenceRevisionId}
+                    approvedRevision={findApprovedRevision(
+                      openProject,
+                      result.resultId
+                    )}
+                    triggerLabel={approveLabel(result)}
+                    triggerVariant="default"
+                    triggerClassName="editor-approve"
+                  />
+                )
+              }
+            />
+          )}
+          diagnosis={diagnosis}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ProjectWorkspace({
+  orpc,
+  version,
+}: {
+  orpc: CoreQueryUtils;
+  version?: { appVersion: string; coreVersion: string };
+}) {
+  const connection = useConnection(orpc.codex, chooseCodexExecutable);
+  const usage = useQuery(
+    orpc.jobs.usageLimit.queryOptions({
+      retry: false,
+      networkMode: "always",
+      refetchInterval: 500,
+    })
+  );
+  const { checked } = connection;
+  const usageStatus = usage.isError ? undefined : usage.data;
+  const codexStatus = connectionStatus(connection, usageStatus);
+  const aiAvailability = generationAvailability(checked, connection.online);
+  const aiEditUnavailableReason = allowsGeneration(checked, connection.online)
+    ? undefined
+    : sessionMessages[aiAvailability];
+  return (
+    <ProjectCreation
+      projects={orpc.projects}
+      jobs={orpc.jobs}
+      chooseFolder={chooseProjectFolder}
+      codexStatus={codexStatus}
+      version={version}
+      renderConnection={(project, backLabel, onBack) => (
+        <ConnectionDiagnostics
+          state={connection}
+          jobs={orpc.jobs}
+          usage={usageStatus}
+          usageError={usage.isError}
+          project={project}
+          backLabel={backLabel}
+          onBack={onBack}
+        />
+      )}
+      renderWorkspace={(project, view, library, navigate, openConnection) => (
+        <OpenWorkspace
+          key={project.id}
+          orpc={orpc}
+          openProject={project}
+          view={view}
+          diagnosis={checked}
+          aiEditUnavailableReason={aiEditUnavailableReason}
+          library={library}
+          onNavigate={navigate}
+          openConnection={openConnection}
+        />
+      )}
+    />
+  );
+}
 
 function App() {
-  const { data: version, isError } = useQuery<Version>({
-    queryKey,
-    queryFn: skipToken,
-  });
+  const [orpc, setOrpc] = useState<CoreQueryUtils>();
+  useEffect(
+    () =>
+      subscribeToCore((next) => {
+        setOrpc(() => next);
+      }),
+    []
+  );
+
+  const { data: version, isError } = useQuery(
+    orpc
+      ? orpc.version.queryOptions({ retry: false, networkMode: "always" })
+      : { queryKey: ["core", "connecting"], queryFn: skipToken }
+  );
   let message = "Connecting to core…";
   if (isError) {
     message = "Core unavailable";
   }
   return (
-    <main className="mx-auto max-w-lg space-y-4 p-10">
-      <h1 className="text-2xl font-semibold">GameArtCraft</h1>
-      <p>Desktop Walking Skeleton</p>
-      <output className="block">
-        {version ? (
-          <>
-            <span className="block">Application: {version.appVersion}</span>
-            <span className="block">Core: {version.coreVersion}</span>
-          </>
-        ) : (
-          message
-        )}
-      </output>
-      <Button
-        onClick={() => {
-          window.postMessage("core:connect", "*");
-        }}
-      >
-        Refresh version
-      </Button>
+    <main className="app-root">
+      {!version && (
+        <Card className="m-3">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
+            <output className="flex items-center gap-2">
+              {!isError && <Spinner aria-hidden="true" />}
+              {message}
+            </output>
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => {
+                window.postMessage("core:connect", "*");
+              }}
+            >
+              Retry connection
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+      {orpc && version && (
+        <ProjectWorkspace
+          key={orpc.projects.current.queryOptions().queryKey.join("/")}
+          orpc={orpc}
+          version={version}
+        />
+      )}
     </main>
   );
 }

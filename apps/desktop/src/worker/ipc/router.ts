@@ -1,9 +1,819 @@
+import type {
+  CleanupInput,
+  SaveCleanupInput,
+  CleanupPreviewResult,
+  CleanupResult,
+  CleanupListResult,
+  ColorVariantInput,
+  SaveColorVariantInput,
+  ColorVariantPreviewResult,
+  ColorVariantResult,
+  ColorVariantListResult,
+  ApplyBackgroundInput,
+  AlphaThresholdInput,
+  BackgroundImagePreviewResult,
+  BackgroundInspectionResult,
+  ApplyBackgroundResult,
+  BackgroundListResult,
+  CodexDiagnosis,
+  ApprovalInput,
+  ApprovedRevisionPreviewInput,
+  ApprovalResult,
+  ApplyPaletteLockInput,
+  PaletteRemapInput,
+  ApplyPaletteRemapInput,
+  ApplyPaletteRemapResult,
+  PaletteRemapListResult,
+  PaletteRemapPreviewResult,
+  ApplyPixelGridInput,
+  ApplyHdResizeInput,
+  ApplyHdResizeResult,
+  ApplyIntegerScaleInput,
+  ApplyIntegerScaleResult,
+  IntegerScaleListResult,
+  ApplyPixelGridResult,
+  GridPreviewResult,
+  PixelGridInspectionResult,
+  PixelGridListResult,
+  ApplyPaletteLockResult,
+  PaletteLockListResult,
+  SavePaletteInput,
+  SaveStyleProfileInput,
+  SaveStyleProfileResult,
+  GetStyleProfileInput,
+  GetStyleProfileResult,
+  SavePaletteResult,
+  ListPalettesInput,
+  ListPalettesResult,
+  CodexLoginStatus,
+  CurrentProjectResult,
+  ProjectResult,
+  FolderInspectionResult,
+  ProjectCloseResult,
+  StartJob,
+  RetrySlot,
+  JobResult,
+  JobListResult,
+  CandidatePreviewInput,
+  ReferencePreviewInput,
+  UsageLimitResult,
+  CancelJobInput,
+  ProjectAssetsInput,
+  ImportedSourceInput,
+  ImportResult,
+  ConfirmImportInput,
+  ImportInspectionResult,
+  InspectPngResult,
+  WritePngRequest,
+  ListExportsInput,
+  ExportHistoryResult,
+  ExportReceiptInput,
+  WritePngResult,
+  ReopenWrittenPngResult,
+  ImportedCandidatesResult,
+  GalleryListInput,
+  GalleryListResult,
+  SaveAssetTagsInput,
+  SaveAssetTagsResult,
+  GalleryPreviewInput,
+  LibraryRecordInput,
+  GalleryPreviewResult,
+  LibraryRecordResult,
+} from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
 
-export function createRouter(appVersion: string, coreVersion: () => string) {
+export function createRouter(
+  appVersion: string,
+  coreVersion: () => string,
+  connection: {
+    enabled: () => boolean;
+    setEnabled: (enabled: boolean) => boolean;
+    diagnose: () => Promise<CodexDiagnosis>;
+    current: () => CodexDiagnosis | null;
+  },
+  login: {
+    start: () => Promise<
+      | { browserOpened: true; status: CodexLoginStatus }
+      | { browserOpened: false }
+    >;
+    status: () => CodexLoginStatus;
+    cancel: () => CodexLoginStatus;
+  },
+  projects: {
+    inspectFolder: () => Promise<FolderInspectionResult>;
+    create: (name: string) => Promise<ProjectResult>;
+    current: () => Promise<CurrentProjectResult>;
+    open: () => Promise<ProjectResult>;
+    close: () => Promise<ProjectCloseResult>;
+  },
+  jobs: {
+    cancel: (input: CancelJobInput) => Promise<JobResult>;
+    usageLimit: () => Promise<UsageLimitResult>;
+    recheckUsageLimit: () => Promise<UsageLimitResult>;
+    continueAfterLimit: (projectId: string) => Promise<UsageLimitResult>;
+    preview: (input: CandidatePreviewInput) => Promise<string | null>;
+    referencePreview: (input: ReferencePreviewInput) => Promise<string | null>;
+    start: (input: StartJob) => Promise<JobResult>;
+    retry: (input: RetrySlot) => Promise<JobResult>;
+    list: (projectId: string) => Promise<JobListResult>;
+  },
+  assets: {
+    approvedRevisionPreview: (
+      input: ApprovedRevisionPreviewInput
+    ) => Promise<string | null>;
+    approve: (input: ApprovalInput) => Promise<ApprovalResult>;
+    inspectImport: (
+      input: ProjectAssetsInput
+    ) => Promise<ImportInspectionResult>;
+    discardImport: (input: ProjectAssetsInput) => null;
+    importPng: (input: ConfirmImportInput) => Promise<ImportResult>;
+    listImports: (
+      input: ProjectAssetsInput
+    ) => Promise<ImportedCandidatesResult>;
+    importedSourcePreview: (
+      input: ImportedSourceInput
+    ) => Promise<string | null>;
+  },
+  styles: {
+    saveStyleProfile: (
+      input: SaveStyleProfileInput
+    ) => Promise<SaveStyleProfileResult>;
+    getStyleProfile: (
+      input: GetStyleProfileInput
+    ) => Promise<GetStyleProfileResult>;
+    savePalette: (input: SavePaletteInput) => Promise<SavePaletteResult>;
+    listPalettes: (input: ListPalettesInput) => Promise<ListPalettesResult>;
+  },
+  editing: {
+    previewCleanup: (input: CleanupInput) => Promise<CleanupPreviewResult>;
+    undoCleanup: (input: CleanupInput) => Promise<CleanupPreviewResult>;
+    applyCleanup: (input: SaveCleanupInput) => Promise<CleanupResult>;
+    listCleanupResults: (
+      input: ImportedSourceInput
+    ) => Promise<CleanupListResult>;
+    previewColorVariant: (
+      input: ColorVariantInput
+    ) => Promise<ColorVariantPreviewResult>;
+    applyColorVariant: (
+      input: SaveColorVariantInput
+    ) => Promise<ColorVariantResult>;
+    listColorVariants: (
+      input: ImportedSourceInput
+    ) => Promise<ColorVariantListResult>;
+    colorVariantPreview: (input: ImportedSourceInput) => Promise<string | null>;
+    inspectBackground: (
+      input: ImportedSourceInput
+    ) => Promise<BackgroundInspectionResult>;
+    applyBackground: (
+      input: ApplyBackgroundInput
+    ) => Promise<ApplyBackgroundResult>;
+    previewBackgroundCutout: (
+      input: ApplyBackgroundInput
+    ) => Promise<BackgroundImagePreviewResult>;
+    previewAlphaThreshold: (
+      input: AlphaThresholdInput
+    ) => Promise<BackgroundImagePreviewResult>;
+    applyAlphaThreshold: (
+      input: AlphaThresholdInput
+    ) => Promise<ApplyBackgroundResult>;
+    listBackgroundResults: (
+      input: ProjectAssetsInput
+    ) => Promise<BackgroundListResult>;
+    backgroundPreview: (input: ImportedSourceInput) => Promise<string | null>;
+    inspectPixelGrid: (
+      input: ImportedSourceInput
+    ) => Promise<PixelGridInspectionResult>;
+    gridInputPreview: (input: ImportedSourceInput) => Promise<string | null>;
+    previewPixelGrid: (
+      input: ApplyPixelGridInput
+    ) => Promise<GridPreviewResult>;
+    applyPixelGrid: (
+      input: ApplyPixelGridInput
+    ) => Promise<ApplyPixelGridResult>;
+    listPixelGridResults: (
+      input: ProjectAssetsInput
+    ) => Promise<PixelGridListResult>;
+    applyHdResize: (input: ApplyHdResizeInput) => Promise<ApplyHdResizeResult>;
+    hdResizePreview: (input: ImportedSourceInput) => Promise<string | null>;
+    applyIntegerScale: (
+      input: ApplyIntegerScaleInput
+    ) => Promise<ApplyIntegerScaleResult>;
+    listIntegerScaleResults: (
+      input: ImportedSourceInput
+    ) => Promise<IntegerScaleListResult>;
+    integerScalePreview: (input: ImportedSourceInput) => Promise<string | null>;
+    pixelGridPreview: (input: ImportedSourceInput) => Promise<string | null>;
+    applyPaletteLock: (
+      input: ApplyPaletteLockInput
+    ) => Promise<ApplyPaletteLockResult>;
+    listPaletteLockResults: (
+      input: ProjectAssetsInput
+    ) => Promise<PaletteLockListResult>;
+    paletteLockPreview: (input: ImportedSourceInput) => Promise<string | null>;
+    previewPaletteRemap: (
+      input: PaletteRemapInput
+    ) => Promise<PaletteRemapPreviewResult>;
+    applyPaletteRemap: (
+      input: ApplyPaletteRemapInput
+    ) => Promise<ApplyPaletteRemapResult>;
+    listPaletteRemapResults: (
+      input: ProjectAssetsInput
+    ) => Promise<PaletteRemapListResult>;
+    paletteRemapPreview: (input: ImportedSourceInput) => Promise<string | null>;
+  },
+  exports: {
+    inspectPng: (input: ProjectAssetsInput) => Promise<InspectPngResult>;
+    writePng: (input: WritePngRequest) => Promise<WritePngResult>;
+    list: (input: ListExportsInput) => Promise<ExportHistoryResult>;
+    openWrittenPng: (
+      input: ExportReceiptInput
+    ) => Promise<ReopenWrittenPngResult>;
+  },
+  library: {
+    list: (input: GalleryListInput) => Promise<GalleryListResult>;
+    saveAssetTags: (input: SaveAssetTagsInput) => Promise<SaveAssetTagsResult>;
+    preview: (input: GalleryPreviewInput) => Promise<GalleryPreviewResult>;
+    record: (input: LibraryRecordInput) => Promise<LibraryRecordResult>;
+  }
+) {
   const os = implement(contract);
   return os.router({
+    exports: {
+      inspectPng: os.exports.inspectPng.handler(async ({ input, errors }) => {
+        const result = await exports.inspectPng(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      writePng: os.exports.writePng.handler(async ({ input, errors }) => {
+        const result = await exports.writePng(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      list: os.exports.list.handler(async ({ input, errors }) => {
+        const result = await exports.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      openWrittenPng: os.exports.openWrittenPng.handler(
+        async ({ input, errors }) => {
+          const result = await exports.openWrittenPng(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
+    editing: {
+      inspectBackground: os.editing.inspectBackground.handler(
+        async ({ input, errors }) => {
+          const result = await editing.inspectBackground(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyBackground: os.editing.applyBackground.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyBackground(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      previewBackgroundCutout: os.editing.previewBackgroundCutout.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewBackgroundCutout(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      previewAlphaThreshold: os.editing.previewAlphaThreshold.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewAlphaThreshold(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyAlphaThreshold: os.editing.applyAlphaThreshold.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyAlphaThreshold(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listBackgroundResults: os.editing.listBackgroundResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listBackgroundResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      backgroundPreview: os.editing.backgroundPreview.handler(
+        async ({ input, errors }) => {
+          const png = await editing.backgroundPreview(input);
+          if (png === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return png;
+        }
+      ),
+      inspectPixelGrid: os.editing.inspectPixelGrid.handler(
+        async ({ input, errors }) => {
+          const result = await editing.inspectPixelGrid(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      gridInputPreview: os.editing.gridInputPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.gridInputPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+      previewPixelGrid: os.editing.previewPixelGrid.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewPixelGrid(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyPixelGrid: os.editing.applyPixelGrid.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyPixelGrid(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listPixelGridResults: os.editing.listPixelGridResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listPixelGridResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyHdResize: os.editing.applyHdResize.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyHdResize(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      hdResizePreview: os.editing.hdResizePreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.hdResizePreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+      applyIntegerScale: os.editing.applyIntegerScale.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyIntegerScale(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listIntegerScaleResults: os.editing.listIntegerScaleResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listIntegerScaleResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      integerScalePreview: os.editing.integerScalePreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.integerScalePreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+      pixelGridPreview: os.editing.pixelGridPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.pixelGridPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+      previewCleanup: os.editing.previewCleanup.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewCleanup(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      undoCleanup: os.editing.undoCleanup.handler(async ({ input, errors }) => {
+        const result = await editing.undoCleanup(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      applyCleanup: os.editing.applyCleanup.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyCleanup(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listCleanupResults: os.editing.listCleanupResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listCleanupResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      previewColorVariant: os.editing.previewColorVariant.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewColorVariant(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyColorVariant: os.editing.applyColorVariant.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyColorVariant(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listColorVariants: os.editing.listColorVariants.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listColorVariants(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      colorVariantPreview: os.editing.colorVariantPreview.handler(
+        async ({ input, errors }) => {
+          const result = await editing.colorVariantPreview(input);
+          if (result === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return result;
+        }
+      ),
+      previewPaletteRemap: os.editing.previewPaletteRemap.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewPaletteRemap(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyPaletteRemap: os.editing.applyPaletteRemap.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyPaletteRemap(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listPaletteRemapResults: os.editing.listPaletteRemapResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listPaletteRemapResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      paletteRemapPreview: os.editing.paletteRemapPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.paletteRemapPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+      applyPaletteLock: os.editing.applyPaletteLock.handler(
+        async ({ input, errors }) => {
+          const result = await editing.applyPaletteLock(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      listPaletteLockResults: os.editing.listPaletteLockResults.handler(
+        async ({ input, errors }) => {
+          const result = await editing.listPaletteLockResults(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      paletteLockPreview: os.editing.paletteLockPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await editing.paletteLockPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+    },
+    styles: {
+      saveStyleProfile: os.styles.saveStyleProfile.handler(
+        async ({ input, errors }) => {
+          const result = await styles.saveStyleProfile(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      getStyleProfile: os.styles.getStyleProfile.handler(
+        async ({ input, errors }) => {
+          const result = await styles.getStyleProfile(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      savePalette: os.styles.savePalette.handler(async ({ input, errors }) => {
+        const result = await styles.savePalette(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      listPalettes: os.styles.listPalettes.handler(
+        async ({ input, errors }) => {
+          const result = await styles.listPalettes(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
+    library: {
+      list: os.library.list.handler(async ({ input, errors }) => {
+        const result = await library.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      saveAssetTags: os.library.saveAssetTags.handler(
+        async ({ input, errors }) => {
+          const result = await library.saveAssetTags(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      record: os.library.record.handler(async ({ input, errors }) => {
+        const result = await library.record(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      preview: os.library.preview.handler(async ({ input, errors }) => {
+        const result = await library.preview(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
+    assets: {
+      approvedRevisionPreview: os.assets.approvedRevisionPreview.handler(
+        async ({ input, errors }) => {
+          const preview = await assets.approvedRevisionPreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+      approve: os.assets.approve.handler(async ({ input, errors }) => {
+        const result = await assets.approve(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      inspectImport: os.assets.inspectImport.handler(
+        async ({ input, errors }) => {
+          const result = await assets.inspectImport(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      discardImport: os.assets.discardImport.handler(({ input }) =>
+        assets.discardImport(input)
+      ),
+      importPng: os.assets.importPng.handler(async ({ input, errors }) => {
+        const result = await assets.importPng(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      listImports: os.assets.listImports.handler(async ({ input, errors }) => {
+        const result = await assets.listImports(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      importedSourcePreview: os.assets.importedSourcePreview.handler(
+        async ({ input, errors }) => {
+          const preview = await assets.importedSourcePreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+    },
+    jobs: {
+      cancel: os.jobs.cancel.handler(async ({ input, errors }) => {
+        const result = await jobs.cancel(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      usageLimit: os.jobs.usageLimit.handler(async ({ errors }) => {
+        const result = await jobs.usageLimit();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      recheckUsageLimit: os.jobs.recheckUsageLimit.handler(
+        async ({ errors }) => {
+          const result = await jobs.recheckUsageLimit();
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      continueAfterLimit: os.jobs.continueAfterLimit.handler(
+        async ({ input, errors }) => {
+          const result = await jobs.continueAfterLimit(input.projectId);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      preview: os.jobs.preview.handler(async ({ input, errors }) => {
+        const preview = await jobs.preview(input);
+        if (preview === null) {
+          throw errors.ARTIFACT_UNAVAILABLE();
+        }
+        return preview;
+      }),
+      referencePreview: os.jobs.referencePreview.handler(
+        async ({ input, errors }) => {
+          const preview = await jobs.referencePreview(input);
+          if (preview === null) {
+            throw errors.ARTIFACT_UNAVAILABLE();
+          }
+          return preview;
+        }
+      ),
+      start: os.jobs.start.handler(async ({ input, errors }) => {
+        const result = await jobs.start(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      retry: os.jobs.retry.handler(async ({ input, errors }) => {
+        const result = await jobs.retry(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      list: os.jobs.list.handler(async ({ input, errors }) => {
+        const result = await jobs.list(input.projectId);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
+    projects: {
+      inspectFolder: os.projects.inspectFolder.handler(async ({ errors }) => {
+        const result = await projects.inspectFolder();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      current: os.projects.current.handler(async ({ errors }) => {
+        const result = await projects.current();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      open: os.projects.open.handler(async ({ errors }) => {
+        const result = await projects.open();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      close: os.projects.close.handler(async ({ errors }) => {
+        const result = await projects.close();
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      create: os.projects.create.handler(async ({ input, errors }) => {
+        const result = await projects.create(input.name);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
+    codex: {
+      enabled: os.codex.enabled.handler(connection.enabled),
+      setEnabled: os.codex.setEnabled.handler(({ input }) =>
+        connection.setEnabled(input.enabled)
+      ),
+      diagnose: os.codex.diagnose.handler(connection.diagnose),
+      currentDiagnosis: os.codex.currentDiagnosis.handler(connection.current),
+      startLogin: os.codex.startLogin.handler(async ({ errors }) => {
+        const started = await login.start();
+        if (!started.browserOpened) {
+          throw errors.BROWSER_UNAVAILABLE();
+        }
+        return started.status;
+      }),
+      loginStatus: os.codex.loginStatus.handler(login.status),
+      cancelLogin: os.codex.cancelLogin.handler(login.cancel),
+    },
     version: os.version.handler(() => ({
       appVersion,
       coreVersion: coreVersion(),

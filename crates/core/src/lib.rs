@@ -1,3 +1,14 @@
+pub mod assets;
+pub mod diagnostics;
+pub mod editing;
+pub mod exports;
+pub mod generation;
+pub mod jobs;
+pub mod library;
+pub mod projects;
+mod storage;
+pub mod styles;
+
 /// Version of the compiled, provider-independent core.
 pub const fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ImageIcon, UploadIcon } from "lucide-react";
+import { expect, within } from "storybook/test";
 
 import { Button } from "./button";
 import {
@@ -31,23 +32,18 @@ export const Default: Story = {
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        {/* Paper next step: orange icon face joined to a Utility label face. */}
-        <div className="flex">
-          <Button
-            size="icon"
-            aria-label="Import assets"
-            className="size-11 rounded-r-none"
-          >
-            <UploadIcon />
-          </Button>
-          <Button
-            variant="secondary"
-            className="border-l-pixel-utility-low rounded-l-none border-l pr-[15px] pl-4"
-          >
-            Import assets
-          </Button>
-        </div>
+        {/* Paper next step: one primary action with a leading icon. */}
+        <Button>
+          <UploadIcon />
+          Import assets
+        </Button>
       </EmptyContent>
     </Empty>
   ),
+  play: async ({ canvasElement }) => {
+    // The next step is one primary action, not a two-tone split.
+    const buttons = within(canvasElement).getAllByRole("button");
+    await expect(buttons).toHaveLength(1);
+    await expect(buttons[0]).toHaveAccessibleName("Import assets");
+  },
 };

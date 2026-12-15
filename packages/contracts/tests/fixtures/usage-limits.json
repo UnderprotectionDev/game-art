@@ -1,0 +1,9 @@
+{
+  "statuses": [
+    { "state": "available" },
+    { "state": "blocked", "resetsAt": 1900000000 },
+    { "state": "blocked", "resetsAt": null },
+    { "state": "awaitingContinuation" }
+  ],
+  "errors": ["USAGE_LIMIT_REACHED", "RATE_LIMIT_UNAVAILABLE"]
+}

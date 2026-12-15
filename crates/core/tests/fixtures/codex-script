@@ -1,0 +1,4 @@
+#!/bin/sh
+# Keep the executable immutable: parallel fork/exec can otherwise inherit a
+# writable fixture descriptor and fail on Linux with ETXTBSY.
+. "$0.body"

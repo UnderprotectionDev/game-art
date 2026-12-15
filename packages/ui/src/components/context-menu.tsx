@@ -8,7 +8,7 @@ import { cn } from "../lib/utils";
 
 /*
  * Paper: Components · Navigation + menus › Card · Context Menu. Same panel,
- * rows, flat #333333 highlight with a 1px #7A7A7A ring and shortcut lane as
+ * rows, flat #444444 highlight (no ring) and shortcut lane as
  * the dropdown (shared MENU recipe): #141414 surface, 1px #0A0A0A edge,
  * radius 12, hard 4px drop shadow, 8px inset, 36px rows, 16px icon lane.
  */
@@ -18,7 +18,7 @@ const menuPopupClassName =
 // Paper single-line row: 20px text + 8px inset on each edge. Longer
 // labels grow instead of extending outside their highlighted surface.
 const menuRowClassName =
-  "relative flex min-h-9 cursor-default items-center gap-2 rounded-control px-2 py-2 text-data leading-5 font-medium text-workbench-text outline-hidden select-none data-highlighted:bg-workbench-panel data-highlighted:shadow-[inset_0_0_0_1px_var(--color-workbench-control-outline)] data-disabled:pointer-events-none data-disabled:text-workbench-utility-disabled-text data-inset:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-workbench-muted-text data-highlighted:[&_svg]:text-workbench-text [&_svg:not([class*='size-'])]:size-4";
+  "relative flex min-h-9 cursor-default items-center gap-2 rounded-control px-2 py-2 text-data leading-5 font-medium text-workbench-text outline-hidden select-none data-highlighted:bg-workbench-menu-highlight data-disabled:pointer-events-none data-disabled:text-workbench-utility-disabled-text data-inset:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-workbench-muted-text data-highlighted:[&_svg]:text-workbench-text [&_svg:not([class*='size-'])]:size-4";
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
@@ -149,7 +149,7 @@ function ContextMenuSubTrigger({
       data-inset={inset}
       className={cn(
         menuRowClassName,
-        "data-popup-open:bg-workbench-panel [&>svg:last-child]:text-workbench-faint-text data-highlighted:[&>svg:last-child]:text-workbench-faint-text data-popup-open:shadow-[inset_0_0_0_1px_var(--color-workbench-control-outline)]",
+        "data-popup-open:bg-workbench-menu-highlight [&>svg:last-child]:text-workbench-faint-text data-highlighted:[&>svg:last-child]:text-workbench-faint-text",
         className
       )}
       {...props}
@@ -246,10 +246,10 @@ function ContextMenuRadioItem({
       {...props}
     >
       <span
-        className="bg-workbench-preview pointer-events-none flex size-4 shrink-0 items-center justify-center rounded-full shadow-[inset_0_0_0_1px_var(--color-workbench-well-edge),inset_0_2px_3px_var(--color-workbench-well-shade-deep)] group-data-[checked]/context-menu-radio-item:bg-transparent group-data-[checked]/context-menu-radio-item:shadow-[inset_0_0_0_1px_var(--color-workbench-nav)]"
+        className="group-data-[checked]/context-menu-radio-item:border-pixel-edge group-data-[checked]/context-menu-radio-item:bg-workbench-nav group-data-[checked]/context-menu-radio-item:shadow-raised-nav pointer-events-none flex size-4 shrink-0 items-center justify-center rounded-full border border-transparent group-data-[disabled]/context-menu-radio-item:shadow-none!"
         data-slot="context-menu-radio-item-indicator"
       >
-        <ContextMenuPrimitive.RadioItemIndicator className="bg-workbench-nav size-2 rounded-full" />
+        <ContextMenuPrimitive.RadioItemIndicator className="bg-workbench-nav-ink block size-[6px] rounded-full" />
       </span>
       {children}
     </ContextMenuPrimitive.RadioItem>

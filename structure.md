@@ -62,6 +62,10 @@
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       ├── components/
 │   │   │   │   │   │       └── forms/
+│   │   │   │   │   ├── image-viewer/
+│   │   │   │   │   │   ├── canvas/
+│   │   │   │   │   │   ├── store/
+│   │   │   │   │   │   └── ui/
 │   │   │   │   │   ├── jobs/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/
@@ -152,6 +156,7 @@
 │   │   │   ├── assistant/
 │   │   │   ├── characters/
 │   │   │   ├── design_documents/
+│   │   │   ├── diagnostics.rs
 │   │   │   ├── editing/
 │   │   │   ├── exports/
 │   │   │   ├── fonts/

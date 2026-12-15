@@ -1,0 +1,184 @@
+import { createHash } from "node:crypto";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+
+import { AxeBuilder } from "@axe-core/playwright";
+import { test, expect, _electron as electron } from "@playwright/test";
+
+const fixture = resolve(
+  import.meta.dirname,
+  "../../../crates/core/tests/fixtures/populated-project"
+);
+
+test("close and reopen a populated project from a moved folder", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const fixtures = test.info().outputPath("codex-bin");
+  mkdirSync(fixtures, { recursive: true });
+  // No real account or provider interaction.
+  writeFileSync(resolve(fixtures, "codex"), "#!/bin/sh\nexit 1\n", {
+    mode: 0o755,
+  });
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const desktopApp = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
+  const folder = test.info().outputPath("art");
+  cpSync(fixture, folder, { recursive: true });
+  try {
+    const page = await desktopApp.firstWindow();
+    const open = page.getByRole("button", { name: "Open Project" });
+    await desktopApp.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    // Existing projects open directly without entering the creation form.
+    await expect(open).toBeEnabled();
+    await open.focus();
+    await open.press("Enter");
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
+    await expect(
+      page.getByText("Ormancı Platformer", { exact: true })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
+    await expect(open).toBeEnabled();
+
+    const moved = test.info().outputPath("moved-art");
+    renameSync(folder, moved);
+    await desktopApp.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, moved);
+    // Open directly launches the native folder picker after closing.
+    await expect(open).toBeEnabled();
+    await open.focus();
+    await open.press("Enter");
+    await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
+    await expect(
+      page.getByText(realpathSync(moved), { exact: true })
+    ).toBeVisible();
+    await page.reload();
+    await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
+
+    // The system action reveals the core-owned current folder, never a path
+    // supplied by the renderer. Mock Finder to keep this run non-activating.
+    const revealMarker = test.info().outputPath("revealed-folder.txt");
+    await desktopApp.evaluate(({ shell }, markerPath) => {
+      shell.openPath = async (currentFolder) => {
+        const fs = process.getBuiltinModule("node:fs");
+        if (fs === undefined) {
+          throw new Error("Missing filesystem module");
+        }
+        fs.writeFileSync(markerPath, currentFolder);
+        return await Promise.resolve("");
+      };
+    }, revealMarker);
+    await page
+      .getByRole("button", { name: "Show project in Finder" })
+      .press("Enter");
+    await expect.poll(() => existsSync(revealMarker)).toBe(true);
+    expect(readFileSync(revealMarker, "utf-8")).toBe(realpathSync(moved));
+
+    for (const path of [
+      "gameartcraft.json",
+      "assets/knight/source.png",
+      "assets/knight/source.generation.json",
+      "assets/knight/candidate.png",
+      "assets/knight/candidate.generation.json",
+    ]) {
+      expect(readFileSync(resolve(moved, path))).toEqual(
+        readFileSync(resolve(fixture, path))
+      );
+    }
+    const source = "assets/knight/source.png";
+    const candidate = "assets/knight/candidate.png";
+    const hash = (path: string) =>
+      createHash("sha256")
+        .update(readFileSync(resolve(moved, path)))
+        .digest("hex");
+    const sourceHash = hash(source);
+    expect(hash(candidate)).not.toBe(sourceHash);
+    expect(
+      JSON.parse(
+        readFileSync(
+          resolve(moved, "assets/knight/source.generation.json"),
+          "utf-8"
+        )
+      )
+    ).toMatchObject({
+      schemaVersion: 1,
+      kind: "ai",
+      imagePath: source,
+      sha256: sourceHash,
+      sourceSha256: sourceHash,
+      width: 2,
+      height: 2,
+      hasAlpha: true,
+      targetSize: { width: 32, height: 32 },
+      generation: {
+        actualSettings: { quality: null, seed: null },
+        usedReferences: null,
+        pngStatus: "verified",
+        turnStatus: "completed",
+        approval: "pending",
+      },
+    });
+    expect(
+      JSON.parse(
+        readFileSync(
+          resolve(moved, "assets/knight/candidate.generation.json"),
+          "utf-8"
+        )
+      )
+    ).toMatchObject({
+      schemaVersion: 1,
+      kind: "local",
+      imagePath: candidate,
+      sha256: hash(candidate),
+      sourcePath: source,
+      sourceSha256: sourceHash,
+      lineage: ["33333333-3333-4333-8333-333333333333"],
+      local: { operation: "palette-map", algorithmVersion: "1" },
+    });
+    const accessibility = await new AxeBuilder({ page })
+      .setLegacyMode(true)
+      .analyze();
+    expect(accessibility.violations).toEqual([]);
+  } finally {
+    await desktopApp.close();
+  }
+});

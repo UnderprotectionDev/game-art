@@ -1,0 +1,147 @@
+import {
+  cancelJobInputSchema,
+  jobErrorSchema,
+  jobSchema,
+  startJobDraftSchema,
+  startJobInputSchema,
+  retrySlotInputSchema,
+} from "@gameartcraft/contracts";
+import { describe, expect, it } from "vitest";
+
+import examples from "./fixtures/jobs.json";
+
+describe("Generation Job contract", () => {
+  it("preserves durable IDs, artifact and independent terminal state", () => {
+    expect(startJobInputSchema.parse(examples.input)).toStrictEqual(
+      examples.input
+    );
+    expect(
+      startJobInputSchema.safeParse({ ...examples.input, projectId: undefined })
+        .success
+    ).toBeFalsy();
+    expect(cancelJobInputSchema.parse(examples.cancel)).toStrictEqual(
+      examples.cancel
+    );
+    expect(jobSchema.parse(examples.job)).toStrictEqual(examples.job);
+    for (const error of examples.errors) {
+      expect(jobErrorSchema.parse(error)).toBe(error);
+    }
+  });
+
+  it("accepts exactly one approved Revision identity, never a path", () => {
+    expect(startJobInputSchema.parse(examples.referenceInput)).toStrictEqual(
+      examples.referenceInput
+    );
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.referenceInput,
+        referenceRevisionId: "/tmp/reference.png",
+      }).success
+    ).toBeFalsy();
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.referenceInput,
+        referencePath: "/tmp/reference.png",
+      }).success
+    ).toBeFalsy();
+  });
+
+  it("carries one pinned AI edit source and rejects conflicting reference inputs", () => {
+    expect(startJobInputSchema.parse(examples.editInput)).toStrictEqual(
+      examples.editInput
+    );
+    expect(jobSchema.parse(examples.editJob)).toStrictEqual(examples.editJob);
+    for (const invalid of examples.invalidEditInputs) {
+      expect(startJobInputSchema.safeParse(invalid).success).toBeFalsy();
+    }
+  });
+
+  it("validates the AI edit draft before transport identities are assigned", () => {
+    const {
+      projectId: _projectId,
+      requestId: _requestId,
+      ...draft
+    } = examples.editInput;
+    expect(startJobDraftSchema.parse(draft)).toStrictEqual(draft);
+    expect(
+      startJobDraftSchema.safeParse({ ...draft, candidateCount: 2 }).success
+    ).toBeFalsy();
+  });
+
+  it("carries a single Style Profile or independent Palette choice and the immutable snapshot", () => {
+    expect(startJobInputSchema.parse(examples.styleProfileInput)).toStrictEqual(
+      examples.styleProfileInput
+    );
+    expect(
+      startJobInputSchema.parse(examples.independentPaletteInput)
+    ).toStrictEqual(examples.independentPaletteInput);
+    expect(jobSchema.parse(examples.styledJob)).toStrictEqual(
+      examples.styledJob
+    );
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.styleProfileInput,
+        styleProfileId: ["multiple", "profiles"],
+      }).success
+    ).toBeFalsy();
+  });
+
+  it("targets a single current attempt by durable IDs", () => {
+    expect(retrySlotInputSchema.parse(examples.retryInput)).toStrictEqual(
+      examples.retryInput
+    );
+    expect(
+      retrySlotInputSchema.safeParse({
+        ...examples.retryInput,
+        prompt: "changed",
+      }).success
+    ).toBeFalsy();
+  });
+
+  it("rejects each unsupported native generation control", () => {
+    for (const [key, value] of Object.entries(
+      examples.unsupportedNativeControls
+    )) {
+      expect(
+        startJobInputSchema.safeParse({ ...examples.input, [key]: value })
+          .success
+      ).toBeFalsy();
+    }
+  });
+
+  it("keeps local Target Size and grid distinct from Source dimensions and art type", () => {
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.input,
+        settings: examples.settingsExamples.validHd,
+      }).success
+    ).toBeTruthy();
+    for (const settings of examples.settingsExamples.invalid) {
+      expect(
+        startJobInputSchema.safeParse({ ...examples.input, settings }).success
+      ).toBeFalsy();
+    }
+  });
+
+  it("represents absent settings on legacy jobs without inventing defaults", () => {
+    expect(
+      jobSchema.safeParse({
+        ...examples.job,
+        request: { ...examples.input, settings: null },
+      }).success
+    ).toBeTruthy();
+  });
+
+  it("rejects invalid candidate counts and extra input paths", () => {
+    expect(
+      startJobInputSchema.safeParse({ ...examples.input, candidateCount: 0 })
+        .success
+    ).toBeFalsy();
+    expect(
+      startJobInputSchema.safeParse({
+        ...examples.input,
+        artifactPath: "/tmp/not-allowed.png",
+      }).success
+    ).toBeFalsy();
+  });
+});

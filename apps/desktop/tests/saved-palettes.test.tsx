@@ -1,0 +1,217 @@
+// @vitest-environment jsdom
+import type { Palette, contract } from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
+import type { ContractRouterClient } from "@orpc/contract";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import examples from "../../../packages/contracts/tests/fixtures/palettes.json";
+import { ArtDirection } from "../src/renderer/features/styles/ui/art-direction";
+
+type Client = ContractRouterClient<typeof contract>;
+
+function setup(
+  initialPalettes: Palette[] = [],
+  listError?: ORPCError<string, unknown>
+) {
+  let palettes = initialPalettes;
+  const listPalettes = vi
+    .fn<Client["styles"]["listPalettes"]>()
+    .mockImplementation(async () => await Promise.resolve(palettes));
+  if (listError) {
+    listPalettes.mockRejectedValueOnce(listError);
+  }
+  const savePalette = vi
+    .fn<Client["styles"]["savePalette"]>()
+    .mockImplementation(async (input) => {
+      const palette = {
+        id: examples.palette.id,
+        name: input.name,
+        colors: input.colors,
+      };
+      palettes = [palette];
+      return await Promise.resolve(palette);
+    });
+  const client = new QueryClient();
+  const { styles, jobs } = createTanstackQueryUtils({
+    styles: {
+      listPalettes,
+      savePalette,
+      getStyleProfile: vi
+        .fn<Client["styles"]["getStyleProfile"]>()
+        .mockResolvedValue(null),
+      saveStyleProfile: vi.fn<Client["styles"]["saveStyleProfile"]>(),
+    },
+    jobs: {
+      referencePreview: vi.fn<Client["jobs"]["referencePreview"]>(),
+      list: vi.fn<Client["jobs"]["list"]>().mockResolvedValue([]),
+    },
+  });
+  const renderFeature = () =>
+    render(
+      <QueryClientProvider client={client}>
+        <ArtDirection
+          styles={styles}
+          jobs={jobs}
+          project={{
+            id: examples.listInput.projectId,
+            name: "Offline art",
+            folder: "/test",
+            generationRecords: [],
+          }}
+        />
+      </QueryClientProvider>
+    );
+  return { mounted: renderFeature(), renderFeature, savePalette, listPalettes };
+}
+
+function paletteNameInput() {
+  return screen.getByRole<HTMLInputElement>("textbox", {
+    name: "Palette name",
+  });
+}
+
+describe("Saved palettes", () => {
+  afterEach(() => {
+    cleanup();
+    onlineManager.setOnline(true);
+  });
+
+  it("saves a named sixteen-colour palette offline and selects the same colours after reopening", async () => {
+    onlineManager.setOnline(false);
+    const user = userEvent.setup();
+    const { mounted, renderFeature, savePalette } = setup();
+    await screen.findByText("No palettes yet");
+    await user.click(
+      within(screen.getByRole("complementary")).getByRole("button", {
+        name: "New palette",
+      })
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Palette name" }),
+      examples.palette.name
+    );
+    await user.click(screen.getByRole("textbox", { name: "Hex" }));
+    await user.paste(examples.palette.colors.join(" "));
+    const save = screen.getByRole("button", { name: "Save palette" });
+    save.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByText("Saved to project");
+    expect(savePalette).toHaveBeenCalledWith(
+      {
+        projectId: examples.listInput.projectId,
+        name: examples.palette.name,
+        colors: examples.palette.colors,
+      },
+      expect.anything()
+    );
+    mounted.unmount();
+    renderFeature();
+    await user.click(
+      await screen.findByRole("button", { name: /Select palette Ember 16/u })
+    );
+    const swatches = within(
+      await screen.findByRole("list", { name: "Selected palette colors" })
+    );
+    expect(
+      swatches
+        .getAllByRole("button")
+        .map((item) => item.querySelector(".sr-only")?.textContent)
+    ).toStrictEqual(
+      examples.palette.colors.map(
+        (hex, i) => `Colour ${i + 1}: ${hex.toUpperCase()}`
+      )
+    );
+  });
+
+  it("opens a new palette while a saved palette has unsaved edits", async () => {
+    setup([examples.palette]);
+    const user = userEvent.setup();
+    const sidebar = within(screen.getByRole("complementary"));
+    await user.click(await screen.findByRole("button", { name: "Add colour" }));
+    const hex = screen.getByRole<HTMLInputElement>("textbox", { name: "Hex" });
+    await user.clear(hex);
+    await user.type(hex, "DEADBE");
+
+    await user.click(sidebar.getByRole("button", { name: "New palette" }));
+    expect(paletteNameInput().value).toBe("");
+    expect(
+      screen.getByRole("list", { name: "Draft palette colors" }).children
+    ).toHaveLength(1);
+    await user.type(paletteNameInput(), "Moss");
+    await user.click(
+      sidebar.getByRole("button", { name: /Select palette Ember 16/u })
+    );
+    expect(paletteNameInput().value).toBe("Ember 16");
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", { name: "Hex" }).value
+    ).toBe("DEADBE");
+    await user.click(sidebar.getByRole("button", { name: "New palette" }));
+    expect(paletteNameInput().value).toBe("Moss");
+  });
+
+  it("can create a palette when saved palettes cannot be listed", async () => {
+    const readError = new ORPCError("READ_FAILED");
+    const { listPalettes } = setup([], readError);
+    const user = userEvent.setup();
+    await screen.findByText("Could not read saved palettes.");
+    await user.click(screen.getByRole("button", { name: "New palette" }));
+    await user.type(paletteNameInput(), "Moss");
+    listPalettes.mockRejectedValueOnce(readError);
+    await user.click(screen.getByRole("button", { name: "Save palette" }));
+    await screen.findByText("Saved to project");
+    await user.click(
+      screen.getByRole("button", { name: "Retry saved palettes" })
+    );
+    await expect(
+      screen.findByRole("list", { name: "Selected palette colors" })
+    ).resolves.toBeDefined();
+  });
+
+  it("supports individual colour editing, validation, failure recovery and cancellation", async () => {
+    const { savePalette } = setup();
+    savePalette.mockRejectedValueOnce(new ORPCError("WRITE_FAILED"));
+    const user = userEvent.setup();
+    await screen.findByText("No palettes yet");
+    await user.click(
+      within(screen.getByRole("complementary")).getByRole("button", {
+        name: "New palette",
+      })
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Palette name" }),
+      examples.palette.name
+    );
+    const hex = screen.getByRole<HTMLInputElement>("textbox", { name: "Hex" });
+    await user.clear(hex);
+    await user.type(hex, "nothex");
+    const save = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Save palette",
+    });
+    expect(save.disabled).toBeTruthy();
+    await user.click(hex);
+    await user.paste(examples.palette.colors.join(" "));
+    await user.click(screen.getByRole("button", { name: "Add colour" }));
+    await user.click(screen.getByRole("button", { name: "Remove colour" }));
+    await user.click(save);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Could not save the palette.");
+    expect(
+      screen.getByRole("list", { name: "Draft palette colors" }).children
+    ).toHaveLength(16);
+    await user.click(save);
+    await screen.findByText("Saved to project");
+    await user.click(screen.getByRole("button", { name: "Add colour" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.getByRole("list", { name: "Selected palette colors" }).children
+    ).toHaveLength(16);
+  });
+});

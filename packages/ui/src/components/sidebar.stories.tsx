@@ -30,7 +30,7 @@ import {
 /*
  * No Paper card. Uses Token roles "rail · sidebar" (#191919), Materials
  * "Active nav row" and the Navigation + menus app-shell recipe (36px rows,
- * 16px icon lane, #333333 highlight with a 1px #7A7A7A ring).
+ * 16px icon lane); hover is a flat #333333 fill, no ring.
  */
 const meta = { title: "Components/Sidebar", component: Sidebar } satisfies Meta;
 export default meta;

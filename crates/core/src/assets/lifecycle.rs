@@ -1,0 +1,198 @@
+use crate::{
+    generation::RevisionReference,
+    projects::{GenerationRecordEntry, ProjectError},
+};
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use uuid::Uuid;
+
+/// The sole active Revision is the tip of each immutable correction chain.
+/// Publishing the next Revision and its parent link in the same directory
+/// rename commits both the new result and active identity atomically.
+pub(crate) fn mark_active_revisions(
+    entries: &mut [GenerationRecordEntry],
+) -> Result<(), ProjectError> {
+    let mut revisions = HashMap::new();
+    let mut parents = HashMap::new();
+    let mut superseded = HashSet::new();
+    for entry in entries.iter() {
+        if let Some(revision) = &entry.approved_revision {
+            parents.insert(
+                revision.revision_id,
+                entry
+                    .correction_parent
+                    .as_ref()
+                    .map(|parent| parent.revision_id),
+            );
+            if revisions
+                .insert(revision.revision_id, revision.clone())
+                .is_some()
+            {
+                return Err(ProjectError::RecordInvalid);
+            }
+        }
+        if let Some(parent) = &entry.correction_parent
+            && (!entry.approved_revision.as_ref().is_some_and(|revision| {
+                revision.asset_id == parent.asset_id && revision.revision_id != parent.revision_id
+            }) || !superseded.insert(parent.revision_id))
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
+    }
+    let mut active_assets = HashSet::new();
+    let mut reachable = HashSet::new();
+    for entry in entries.iter_mut() {
+        if let Some(parent) = &entry.correction_parent
+            && revisions.get(&parent.revision_id) != Some(parent)
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
+        if let Some(revision) = &entry.approved_revision {
+            let active = !superseded.contains(&revision.revision_id);
+            entry.active_revision = Some(active);
+            if active {
+                if !active_assets.insert(revision.asset_id) {
+                    return Err(ProjectError::RecordInvalid);
+                }
+                let mut current = Some(revision.revision_id);
+                while let Some(id) = current {
+                    if !reachable.insert(id) {
+                        return Err(ProjectError::RecordInvalid);
+                    }
+                    current = *parents.get(&id).ok_or(ProjectError::RecordInvalid)?;
+                }
+            }
+        }
+    }
+    if reachable.len() != revisions.len() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(())
+}
+
+/// Read durable approval evidence and derive the current lifecycle state.
+pub(crate) fn approved_entries(
+    folder: &std::path::Path,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+    let mut entries = crate::storage::project_files::approved_entries(folder, cancellation)?;
+    mark_active_revisions(&mut entries)?;
+    Ok(entries)
+}
+
+/// Session evidence detects disappearance of a whole previously observed
+/// revision directory (where no portable record remains to scan). This is
+/// not an active pointer: the durable chain is always read and validated.
+pub(crate) struct KnownApprovals(Mutex<HashMap<Uuid, RevisionReference>>);
+
+impl KnownApprovals {
+    pub(crate) fn new(entries: &[GenerationRecordEntry]) -> Self {
+        Self(Mutex::new(
+            entries
+                .iter()
+                .filter_map(|entry| entry.approved_revision.as_ref())
+                .map(|revision| (revision.revision_id, revision.clone()))
+                .collect(),
+        ))
+    }
+
+    pub(crate) fn read(
+        &self,
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+        self.read_with(|| Ok(((), approved_entries(folder, cancellation)?)))
+            .map(|(_, entries)| entries)
+    }
+
+    pub(crate) fn is_active(
+        &self,
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+        revision: &RevisionReference,
+    ) -> Result<bool, ProjectError> {
+        Ok(self.read(folder, cancellation)?.iter().any(|entry| {
+            entry.active_revision == Some(true)
+                && entry.approved_revision.as_ref() == Some(revision)
+        }))
+    }
+
+    pub(crate) fn read_with<T>(
+        &self,
+        read: impl FnOnce() -> Result<(T, Vec<GenerationRecordEntry>), ProjectError>,
+    ) -> Result<(T, Vec<GenerationRecordEntry>), ProjectError> {
+        let known = self.0.lock().map_err(|_| ProjectError::RecordInvalid)?;
+        let (data, entries) = read()?;
+        let revisions: HashMap<_, _> = entries
+            .iter()
+            .filter_map(|entry| entry.approved_revision.as_ref())
+            .map(|revision| (revision.revision_id, revision))
+            .collect();
+        if known
+            .iter()
+            .any(|(id, identity)| revisions.get(id) != Some(&identity))
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
+        Ok((data, entries))
+    }
+
+    pub(crate) fn remember(&self, approval: &super::Approval) -> Result<(), ProjectError> {
+        self.0
+            .lock()
+            .map_err(|_| ProjectError::RecordInvalid)?
+            .insert(
+                approval.revision_id,
+                RevisionReference {
+                    asset_id: approval.asset_id,
+                    revision_id: approval.revision_id,
+                    source_id: approval.revision.source_id,
+                    sha256: approval.revision.sha256.clone(),
+                },
+            );
+        Ok(())
+    }
+}
+
+/// The portable facts needed to follow a local Candidate lineage.
+pub(crate) struct ResultLineage {
+    pub(crate) source_id: Uuid,
+    pub(crate) source_path: PathBuf,
+    pub(crate) source_sha256: String,
+    pub(crate) parent_result_id: Option<Uuid>,
+    pub(crate) approved: bool,
+}
+
+impl ResultLineage {
+    pub(crate) fn shares_source(&self, other: &Self) -> bool {
+        self.source_id == other.source_id
+            && self.source_path == other.source_path
+            && self.source_sha256 == other.source_sha256
+    }
+}
+
+/// An approval consumes the selected Candidate and the local preparations it
+/// used. Sharing a Source or an AI reference does not consume a sibling branch.
+pub(crate) fn consumed_candidates(
+    results: &HashMap<Uuid, &ResultLineage>,
+    approvals: impl IntoIterator<Item = (Uuid, Uuid)>,
+) -> HashSet<Uuid> {
+    let mut consumed = HashSet::new();
+    for (approval_id, candidate_id) in approvals {
+        let mut child = results[&approval_id];
+        let mut parent_id = Some(candidate_id);
+        while let Some((id, parent)) =
+            parent_id.and_then(|id| results.get(&id).map(|parent| (id, *parent)))
+        {
+            if parent.approved || !parent.shares_source(child) || !consumed.insert(id) {
+                break;
+            }
+            child = parent;
+            parent_id = parent.parent_result_id;
+        }
+    }
+    consumed
+}

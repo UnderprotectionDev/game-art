@@ -1,6 +1,246 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import {
+  codexDiagnosisSchema,
+  codexLoginStatusSchema,
+} from "./ai-connection/codex";
+import { approvalContract } from "./assets/approval";
+import { assetsContract } from "./assets/import-png";
+import { backgroundContract } from "./editing/background";
+import { colorVariantContract } from "./editing/color-variant";
+import { hdResizeContract } from "./editing/hd-resize";
+import { integerScaleContract } from "./editing/integer-scale";
+import { cleanupContract } from "./editing/manual-cleanup";
+import { editingContract } from "./editing/palette-lock";
+import { paletteRemapContract } from "./editing/palette-remap";
+import { pixelGridContract } from "./editing/pixel-grid";
+import { exportsContract } from "./exports/inspect-png";
+import { writePngContract } from "./exports/write-png";
+import { jobsContract } from "./jobs/job";
+import { libraryContract } from "./library/gallery";
+import { libraryRecordContract } from "./library/record";
+import { assetTagsContract } from "./library/tags";
+import { projectsContract } from "./projects/project";
+import { stylesContract } from "./styles/palette";
+import { styleProfileContract } from "./styles/style-profile";
+
+export {
+  codexDiagnosisSchema,
+  codexLoginStatusSchema,
+} from "./ai-connection/codex";
+export type { CodexDiagnosis, CodexLoginStatus } from "./ai-connection/codex";
+
+export {
+  createProjectInputSchema,
+  projectSchema,
+  projectErrorSchema,
+  projectErrors,
+  projectResultSchema,
+  currentProjectResultSchema,
+  projectCloseResultSchema,
+  workerShutdownResultSchema,
+  folderInspectionResultSchema,
+} from "./projects/project";
+export type {
+  Project,
+  ProjectResult,
+  CurrentProjectResult,
+  ProjectCloseResult,
+  WorkerShutdownResult,
+  FolderInspection,
+  FolderInspectionResult,
+} from "./projects/project";
+
+export {
+  jobErrors,
+  jobErrorSchema,
+  jobSchema,
+  jobResultSchema,
+  jobListResultSchema,
+  startJobDraftSchema,
+  startJobInputSchema,
+  generationSettingsSchema,
+  cancelJobInputSchema,
+  usageLimitResultSchema,
+  retrySlotInputSchema,
+} from "./jobs/job";
+export type {
+  GenerationJob,
+  StartJob,
+  GenerationSettings,
+  RetrySlot,
+  JobResult,
+  JobListResult,
+  CandidatePreviewInput,
+  ReferencePreviewInput,
+  CancelJobInput,
+  UsageLimitResult,
+} from "./jobs/job";
+
+export { usageLimitSchema } from "./jobs/usage-limit";
+export type { UsageLimit } from "./jobs/usage-limit";
+
+export {
+  importErrorSchema,
+  importErrors,
+  projectAssetsInputSchema,
+  importedSourceInputSchema,
+  importResultSchema,
+  importedCandidatesResultSchema,
+  importMetadataResultSchema,
+  importInspectionSchema,
+  confirmImportInputSchema,
+} from "./assets/import-png";
+export type { Candidate, ResultMetadata } from "./assets/candidate";
+export type {
+  ProjectAssetsInput,
+  ImportedSourceInput,
+  ImportResult,
+  ImportedCandidatesResult,
+  ConfirmImportInput,
+  ImportInspection,
+  ImportInspectionResult,
+} from "./assets/import-png";
+
+export {
+  listPalettesInputSchema,
+  savePaletteInputSchema,
+  savePaletteResultSchema,
+  listPalettesResultSchema,
+  paletteErrorSchema,
+  paletteErrors,
+} from "./styles/palette";
+export type {
+  Palette,
+  ListPalettesInput,
+  SavePaletteInput,
+  SavePaletteResult,
+  ListPalettesResult,
+} from "./styles/palette";
+
+export {
+  getStyleProfileInputSchema,
+  getStyleProfileResultSchema,
+  saveStyleProfileInputSchema,
+  saveStyleProfileResultSchema,
+  styleProfileErrorSchema,
+  styleProfileRulesLimit,
+  referenceNameLimit,
+  styleProfileErrors,
+} from "./styles/style-profile";
+export type {
+  StyleProfile,
+  GetStyleProfileInput,
+  GetStyleProfileResult,
+  SaveStyleProfileInput,
+  SaveStyleProfileResult,
+} from "./styles/style-profile";
+
+export {
+  applyPaletteLockInputSchema,
+  paletteLockErrorSchema,
+  paletteLockErrors,
+  paletteLockResultSchema,
+  paletteLockListResultSchema,
+} from "./editing/palette-lock";
+export type {
+  ApplyPaletteLockInput,
+  ApplyPaletteLockResult,
+  PaletteLockListResult,
+  PaletteLockResult,
+} from "./editing/palette-lock";
+
+export {
+  applyPixelGridInputSchema,
+  gridPreviewMetadataResultSchema,
+  gridPreviewResultSchema,
+  pixelGridErrorSchema,
+  pixelGridErrors,
+  pixelGridInspectionResultSchema,
+  pixelGridResultSchema,
+  pixelGridSchema,
+  targetSizeSchema,
+  pixelGridListResultSchema,
+} from "./editing/pixel-grid";
+export type {
+  ApplyPixelGridInput,
+  GridPreview,
+  GridPreviewResult,
+  PixelGrid,
+  PixelGridInspection,
+  PixelGridResult,
+  PixelGridInspectionResult,
+  ApplyPixelGridResult,
+  PixelGridListResult,
+} from "./editing/pixel-grid";
+
+export {
+  applyHdResizeInputSchema,
+  hdFitSchema,
+  hdResizeErrors,
+  hdResizeErrorSchema,
+  hdResizeRecipeSchema,
+  hdResizeResultSchema,
+  hdTargetSizeSchema,
+} from "./editing/hd-resize";
+export type {
+  ApplyHdResizeInput,
+  ApplyHdResizeResult,
+  HdFit,
+  HdResizeRecipe,
+} from "./editing/hd-resize";
+
+export {
+  applyIntegerScaleInputSchema,
+  integerScaleErrorSchema,
+  integerScaleErrors,
+  integerScaleResultSchema,
+  integerScaleListResultSchema,
+} from "./editing/integer-scale";
+export type {
+  ApplyIntegerScaleInput,
+  ApplyIntegerScaleResult,
+  IntegerScaleResult,
+  IntegerScaleListResult,
+} from "./editing/integer-scale";
+
+export {
+  gallerySchema,
+  galleryErrors,
+  galleryPreviewInputSchema,
+  galleryListResultSchema,
+  galleryPreviewMetadataResultSchema,
+  galleryPreviewResultSchema,
+} from "./library/gallery";
+export type {
+  Gallery,
+  GalleryListResult,
+  GalleryPreviewInput,
+  GalleryPreviewResult,
+} from "./library/gallery";
+
+export {
+  galleryListInputSchema,
+  MAX_ASSET_TAG_LENGTH,
+  MAX_ASSET_TAGS,
+  MAX_LIBRARY_SEARCH_LENGTH,
+  saveAssetTagsErrors,
+  saveAssetTagsInputSchema,
+  saveAssetTagsResultSchema,
+} from "./library/tags";
+export type {
+  GalleryListInput,
+  SaveAssetTagsInput,
+  SaveAssetTagsResult,
+} from "./library/tags";
+export { libraryRecordResultSchema } from "./library/record";
+export type {
+  LibraryRecord,
+  LibraryRecordInput,
+  LibraryRecordResult,
+} from "./library/record";
+
 export const versionSchema = z.object({
   appVersion: z.string().min(1),
   coreVersion: z.string().min(1),
@@ -10,4 +250,169 @@ export type Version = z.infer<typeof versionSchema>;
 
 export const contract = {
   version: oc.output(versionSchema),
+  projects: projectsContract,
+  assets: { ...assetsContract, ...approvalContract },
+  exports: { ...exportsContract, ...writePngContract },
+  library: {
+    ...libraryContract,
+    ...assetTagsContract,
+    record: libraryRecordContract,
+  },
+  styles: { ...stylesContract, ...styleProfileContract },
+  editing: {
+    ...editingContract,
+    ...paletteRemapContract,
+    ...pixelGridContract,
+    ...integerScaleContract,
+    ...hdResizeContract,
+    ...backgroundContract,
+    ...colorVariantContract,
+    ...cleanupContract,
+  },
+  jobs: jobsContract,
+  codex: {
+    enabled: oc.output(z.boolean()),
+    setEnabled: oc
+      .input(z.strictObject({ enabled: z.boolean() }))
+      .output(z.boolean()),
+    diagnose: oc.output(codexDiagnosisSchema),
+    currentDiagnosis: oc.output(codexDiagnosisSchema.nullable()),
+    // The utility worker cancels the attempt when Main cannot open the browser.
+    startLogin: oc
+      .errors({
+        BROWSER_UNAVAILABLE: {
+          message: "Could not open the browser for ChatGPT sign-in",
+        },
+      })
+      .output(codexLoginStatusSchema),
+    loginStatus: oc.output(codexLoginStatusSchema),
+    cancelLogin: oc.output(codexLoginStatusSchema),
+  },
 };
+
+export {
+  exportDimensionsResultSchema,
+  exportInspectionErrors,
+  exportInspectionErrorSchema,
+} from "./exports/inspect-png";
+export type { InspectPngResult, InspectedPng } from "./exports/inspect-png";
+export {
+  exportDestinationInputSchema,
+  exportHistoryErrors,
+  exportHistoryResultSchema,
+  exportReceiptInputSchema,
+  exportReceiptResultSchema,
+  writtenPngSchema,
+  writePngInputSchema,
+  writePngResultSchema,
+  pngExportErrors,
+  pngExportErrorSchema,
+} from "./exports/write-png";
+export type {
+  ExportDestinationInput,
+  ExportHistoryEntry,
+  ExportHistoryResult,
+  ExportReceiptInput,
+  ListExportsInput,
+  WritePngInput,
+  WritePngRequest,
+  WrittenPng,
+  WritePngResult,
+  ReopenWrittenPngResult,
+} from "./exports/write-png";
+
+export {
+  approvalInputSchema,
+  approvalResultSchema,
+  approvalErrorSchema,
+  approvalErrors,
+} from "./assets/approval";
+export type {
+  ApprovalInput,
+  ApprovedRevisionPreviewInput,
+  ApprovalResult,
+  Approval,
+} from "./assets/approval";
+
+export {
+  applyBackgroundInputSchema,
+  alphaThresholdInputSchema,
+  backgroundImagePreviewMetadataResultSchema,
+  backgroundImagePreviewResultSchema,
+  backgroundErrors,
+  backgroundErrorSchema,
+  backgroundInspectionResultSchema,
+  backgroundResultSchema,
+  backgroundListResultSchema,
+} from "./editing/background";
+export type {
+  ApplyBackgroundInput,
+  AlphaThresholdInput,
+  BackgroundImagePreviewResult,
+  BackgroundInspectionResult,
+  ApplyBackgroundResult,
+  BackgroundListResult,
+  BackgroundResult,
+} from "./editing/background";
+
+export {
+  colorVariantInputSchema,
+  saveColorVariantInputSchema,
+  colorVariantErrors,
+  colorVariantErrorSchema,
+  colorVariantPreviewMetadataResultSchema,
+  colorVariantPreviewResultSchema,
+  colorVariantResultSchema,
+  colorVariantListResultSchema,
+} from "./editing/color-variant";
+export type {
+  ColorVariantInput,
+  SaveColorVariantInput,
+  ColorVariantPreviewResult,
+  ColorVariantResult,
+  ColorVariantListResult,
+} from "./editing/color-variant";
+
+export {
+  applyPaletteRemapInputSchema,
+  paletteRemapInputSchema,
+  paletteRemapErrorSchema,
+  paletteRemapErrors,
+  paletteRemapPreviewMetadataResultSchema,
+  paletteRemapPreviewResultSchema,
+  paletteRemapResultSchema,
+  paletteRemapListResultSchema,
+} from "./editing/palette-remap";
+export type {
+  PaletteRemapInput,
+  ApplyPaletteRemapInput,
+  ApplyPaletteRemapResult,
+  PaletteRemapResult,
+  PaletteRemapListResult,
+  PaletteRemapPreviewResult,
+} from "./editing/palette-remap";
+
+export {
+  cleanupInputSchema,
+  cleanupBrushSizeSchema,
+  cleanupDraftWithinLimits,
+  saveCleanupInputSchema,
+  cleanupErrors,
+  cleanupErrorSchema,
+  cleanupPreviewMetadataResultSchema,
+  cleanupPreviewResultSchema,
+  cleanupResultSchema,
+  cleanupListResultSchema,
+} from "./editing/manual-cleanup";
+export type {
+  CleanupPoint,
+  CleanupStroke,
+  CleanupBrushStroke,
+  CleanupClip,
+  CleanupInput,
+  SaveCleanupInput,
+  CleanupPreview,
+  CleanupPreviewResult,
+  CleanupResult,
+  CleanupListResult,
+} from "./editing/manual-cleanup";

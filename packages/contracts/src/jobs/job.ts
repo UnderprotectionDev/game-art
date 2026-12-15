@@ -1,0 +1,257 @@
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+import { resultMetadataSchema } from "../assets/candidate";
+import { hdTargetSizeSchema } from "../editing/hd-resize";
+import { paletteSchema } from "../styles/palette";
+import { styleProfileSchema } from "../styles/style-profile";
+import { artTypeSchema } from "./art-type";
+import { usageLimitSchema } from "./usage-limit";
+
+const targetDimension = z.number().int().positive().max(4_294_967_295);
+export const generationSettingsSchema = z
+  .strictObject({
+    artType: artTypeSchema,
+    targetSize: z
+      .strictObject({ width: targetDimension, height: targetDimension })
+      .nullable(),
+    grid: z.enum(["auto", "none"]),
+    transparentBackground: z.boolean(),
+  })
+  .refine(
+    ({ artType, targetSize, grid }) =>
+      artType === "pixelArt" ? targetSize !== null : grid === "none",
+    {
+      message:
+        "Choose a Target Size for pixel art; HD does not use pixel grid correction.",
+    }
+  );
+export type GenerationSettings = z.infer<typeof generationSettingsSchema>;
+
+const newGenerationSettingsSchema = generationSettingsSchema.refine(
+  ({ artType, targetSize }) =>
+    artType !== "hd" ||
+    targetSize === null ||
+    hdTargetSizeSchema.safeParse(targetSize).success,
+  { message: "Enter an HD Target Size within the local PNG limit." }
+);
+
+const startJobFields = z.strictObject({
+  projectId: z.uuid(),
+  requestId: z.uuid(),
+  prompt: z.string().trim().min(1).max(8192),
+  candidateCount: z.number().int().min(1).max(4),
+  settings: newGenerationSettingsSchema,
+  referenceRevisionId: z.uuid().optional(),
+  editRevisionId: z.uuid().optional(),
+  styleProfileId: z.uuid().optional(),
+  paletteId: z.uuid().optional(),
+  paletteLock: z.boolean().optional(),
+});
+
+const savedJobFields = startJobFields.extend({
+  settings: generationSettingsSchema.nullable(),
+});
+
+function validEditIntent({
+  editRevisionId,
+  referenceRevisionId,
+  candidateCount,
+  settings,
+}: Omit<z.infer<typeof savedJobFields>, "projectId" | "requestId">) {
+  return (
+    editRevisionId === undefined ||
+    (referenceRevisionId === undefined &&
+      candidateCount === 1 &&
+      settings !== null)
+  );
+}
+
+const editIntentError = {
+  message: "AI Edit requires one candidate and one approved source Revision.",
+};
+export const startJobDraftSchema = startJobFields
+  .omit({ projectId: true, requestId: true })
+  .refine(validEditIntent, editIntentError);
+export const startJobInputSchema = startJobFields.refine(
+  validEditIntent,
+  editIntentError
+);
+
+export const retrySlotInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+  slotId: z.uuid(),
+  attemptId: z.uuid(),
+});
+export type RetrySlot = z.infer<typeof retrySlotInputSchema>;
+
+const terminalOutcomeSchema = z.enum([
+  "completed",
+  "failed",
+  "toolUnavailable",
+  "unknown",
+  "interrupted",
+  "cancelled",
+  "timeout",
+  "usageLimit",
+]);
+const attemptSchema = z.strictObject({
+  id: z.uuid(),
+  threadId: z.string().nullable(),
+  turnId: z.string().nullable(),
+  toolId: z.string().nullable(),
+  candidate: resultMetadataSchema.nullable(),
+  terminal: terminalOutcomeSchema.nullable(),
+  artifactInvalid: z.boolean(),
+  preparation: z
+    .enum([
+      "pending",
+      "locked",
+      "processingLimit",
+      "cancelled",
+      "failed",
+      "interrupted",
+    ])
+    .optional(),
+  cleanupReason: z.enum(["cancellation", "timeout"]).nullable(),
+});
+const slotSchema = z.strictObject({
+  id: z.uuid(),
+  ordinal: z.number().int().positive(),
+  status: z.enum([
+    "waiting",
+    "running",
+    "candidateAwaitingTurn",
+    "succeeded",
+    "candidateTurnIncomplete",
+    "preparationFailed",
+    "failed",
+    "unknown",
+    "cancelled",
+  ]),
+  retryEligible: z.boolean(),
+  attempts: z.array(attemptSchema),
+});
+export const jobSchema = z.strictObject({
+  id: z.uuid(),
+  request: savedJobFields.refine(validEditIntent, editIntentError),
+  artDirection: z
+    .strictObject({
+      profile: styleProfileSchema.nullable(),
+      palette: paletteSchema.nullable(),
+      paletteLock: z.boolean(),
+    })
+    .optional(),
+  slots: z.array(slotSchema),
+  verifiedCount: z.number().int().nonnegative(),
+  succeededCount: z.number().int().nonnegative(),
+  canCancel: z.boolean(),
+  cancelRequested: z.boolean(),
+  persistenceFailure: z
+    .strictObject({
+      error: z.enum(["JOURNAL_UNAVAILABLE", "ARTIFACT_UNAVAILABLE"]),
+      slotId: z.uuid().nullable(),
+      attemptId: z.uuid().nullable(),
+    })
+    .nullable(),
+});
+export type GenerationJob = z.infer<typeof jobSchema>;
+export type StartJob = z.infer<typeof startJobInputSchema>;
+
+export const jobErrors = {
+  RETRY_NOT_ELIGIBLE: {
+    message: "Only the current eligible terminal attempt can be retried.",
+  },
+  PROJECT_REQUIRED: { message: "Open a project with write ownership first." },
+  INVALID_REQUEST: { message: "Enter a valid generation request." },
+  INPUT_TOO_LARGE: {
+    message:
+      "The combined prompt, Style Profile and Palette exceed the generation record budget.",
+  },
+  JOURNAL_UNAVAILABLE: {
+    message:
+      "Generation job journal unavailable. Reopen the project and retry.",
+  },
+  ARTIFACT_UNAVAILABLE: {
+    message: "Could not read or save a generation image or its record.",
+  },
+  USAGE_LIMIT_REACHED: {
+    message: "Usage limit reached. Recheck and confirm continuation.",
+  },
+  RATE_LIMIT_UNAVAILABLE: {
+    message: "Could not verify the usage limit. Recheck later.",
+  },
+  PROVIDER_UNAVAILABLE: {
+    message: "Image generation unavailable. Recheck the AI Connection.",
+  },
+};
+export const jobErrorSchema = z.enum([
+  "PROJECT_REQUIRED",
+  "RETRY_NOT_ELIGIBLE",
+  "INVALID_REQUEST",
+  "INPUT_TOO_LARGE",
+  "JOURNAL_UNAVAILABLE",
+  "ARTIFACT_UNAVAILABLE",
+  "PROVIDER_UNAVAILABLE",
+  "USAGE_LIMIT_REACHED",
+  "RATE_LIMIT_UNAVAILABLE",
+]);
+export const jobResultSchema = z.union([
+  z.strictObject({ Ok: jobSchema }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+export const jobListResultSchema = z.union([
+  z.strictObject({ Ok: z.array(jobSchema) }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+
+export const usageLimitResultSchema = z.union([
+  z.strictObject({ Ok: usageLimitSchema }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+export type UsageLimitResult = z.infer<typeof usageLimitResultSchema>;
+
+export type JobResult = z.infer<typeof jobResultSchema>;
+export type JobListResult = z.infer<typeof jobListResultSchema>;
+
+const candidatePreviewInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+  resultId: z.uuid(),
+  original: z.boolean().optional(),
+});
+export type CandidatePreviewInput = z.infer<typeof candidatePreviewInputSchema>;
+const referencePreviewInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  revisionId: z.uuid(),
+});
+export type ReferencePreviewInput = z.infer<typeof referencePreviewInputSchema>;
+export const cancelJobInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+});
+export type CancelJobInput = z.infer<typeof cancelJobInputSchema>;
+export const jobsContract = {
+  cancel: oc.errors(jobErrors).input(cancelJobInputSchema).output(jobSchema),
+  usageLimit: oc.errors(jobErrors).output(usageLimitSchema),
+  recheckUsageLimit: oc.errors(jobErrors).output(usageLimitSchema),
+  continueAfterLimit: oc
+    .errors(jobErrors)
+    .input(z.strictObject({ projectId: z.uuid() }))
+    .output(usageLimitSchema),
+  preview: oc
+    .errors(jobErrors)
+    .input(candidatePreviewInputSchema)
+    .output(z.string().startsWith("data:image/png;base64,")),
+  referencePreview: oc
+    .errors(jobErrors)
+    .input(referencePreviewInputSchema)
+    .output(z.string().startsWith("data:image/png;base64,")),
+  start: oc.errors(jobErrors).input(startJobInputSchema).output(jobSchema),
+  retry: oc.errors(jobErrors).input(retrySlotInputSchema).output(jobSchema),
+  list: oc
+    .errors(jobErrors)
+    .input(z.strictObject({ projectId: z.uuid() }))
+    .output(z.array(jobSchema)),
+};

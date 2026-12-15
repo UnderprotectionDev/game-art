@@ -1,0 +1,679 @@
+import {
+  cleanupInputSchema,
+  saveCleanupInputSchema,
+  cleanupErrorSchema,
+  colorVariantInputSchema,
+  saveColorVariantInputSchema,
+  colorVariantErrorSchema,
+  projectErrorSchema,
+  backgroundErrorSchema,
+  backgroundResultSchema,
+  applyBackgroundInputSchema,
+  alphaThresholdInputSchema,
+  approvalErrorSchema,
+  approvalResultSchema,
+  approvalInputSchema,
+  pixelGridResultSchema,
+  pixelGridErrorSchema,
+  integerScaleResultSchema,
+  integerScaleErrorSchema,
+} from "@gameartcraft/contracts";
+import { call } from "@orpc/server";
+import { describe, expect, it, vi } from "vitest";
+
+import backgroundExamples from "../../../packages/contracts/tests/fixtures/background.json";
+import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
+import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
+import cleanupExamples from "../../../packages/contracts/tests/fixtures/manual-cleanup.json";
+import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
+import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json";
+import examples from "../../../packages/contracts/tests/fixtures/projects.json";
+import { createRouter } from "../src/worker/ipc/router";
+
+function routerWith(
+  result: Awaited<ReturnType<Parameters<typeof createRouter>[4]["create"]>>,
+  closeResult?: Awaited<
+    ReturnType<Parameters<typeof createRouter>[4]["close"]>
+  >,
+  preview: string | null = null,
+  grid?: Partial<Parameters<typeof createRouter>[8]>,
+  approval?: Parameters<typeof createRouter>[6]["approve"]
+) {
+  return createRouter(
+    "0.0.0",
+    () => "0.0.0",
+    {
+      diagnose: vi.fn<Parameters<typeof createRouter>[2]["diagnose"]>(),
+      enabled: () => true,
+      setEnabled: (value) => value,
+      current: () => null,
+    },
+    {
+      start: vi.fn<Parameters<typeof createRouter>[3]["start"]>(),
+      status: () => "idle",
+      cancel: () => "cancelled",
+    },
+    {
+      inspectFolder:
+        vi.fn<Parameters<typeof createRouter>[4]["inspectFolder"]>(),
+      create: async () => await Promise.resolve(result),
+      current: async () => await Promise.resolve(result),
+      open: async () => await Promise.resolve(result),
+      close: async () => await Promise.resolve(closeResult ?? { Ok: null }),
+    },
+    {
+      usageLimit: vi.fn<Parameters<typeof createRouter>[5]["usageLimit"]>(),
+      recheckUsageLimit:
+        vi.fn<Parameters<typeof createRouter>[5]["recheckUsageLimit"]>(),
+      continueAfterLimit:
+        vi.fn<Parameters<typeof createRouter>[5]["continueAfterLimit"]>(),
+      start: vi.fn<Parameters<typeof createRouter>[5]["start"]>(),
+      cancel: vi.fn<Parameters<typeof createRouter>[5]["cancel"]>(),
+      retry: vi.fn<Parameters<typeof createRouter>[5]["retry"]>(),
+      preview: vi.fn<Parameters<typeof createRouter>[5]["preview"]>(),
+      referencePreview:
+        vi.fn<Parameters<typeof createRouter>[5]["referencePreview"]>(),
+      list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
+    },
+    {
+      approvedRevisionPreview:
+        vi.fn<Parameters<typeof createRouter>[6]["approvedRevisionPreview"]>(),
+      approve:
+        approval ?? vi.fn<Parameters<typeof createRouter>[6]["approve"]>(),
+      inspectImport:
+        vi.fn<Parameters<typeof createRouter>[6]["inspectImport"]>(),
+      discardImport: () => null,
+      importPng: vi.fn<Parameters<typeof createRouter>[6]["importPng"]>(),
+      listImports: vi.fn<Parameters<typeof createRouter>[6]["listImports"]>(),
+      importedSourcePreview: async () => await Promise.resolve(preview),
+    },
+    {
+      saveStyleProfile:
+        vi.fn<Parameters<typeof createRouter>[7]["saveStyleProfile"]>(),
+      getStyleProfile:
+        vi.fn<Parameters<typeof createRouter>[7]["getStyleProfile"]>(),
+      savePalette: vi.fn<Parameters<typeof createRouter>[7]["savePalette"]>(),
+      listPalettes: vi.fn<Parameters<typeof createRouter>[7]["listPalettes"]>(),
+    },
+    {
+      previewCleanup:
+        vi.fn<Parameters<typeof createRouter>[8]["previewCleanup"]>(),
+      undoCleanup: vi.fn<Parameters<typeof createRouter>[8]["undoCleanup"]>(),
+      applyCleanup: vi.fn<Parameters<typeof createRouter>[8]["applyCleanup"]>(),
+      listCleanupResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listCleanupResults"]>(),
+      previewColorVariant:
+        vi.fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>(),
+      applyColorVariant:
+        vi.fn<Parameters<typeof createRouter>[8]["applyColorVariant"]>(),
+      listColorVariants:
+        vi.fn<Parameters<typeof createRouter>[8]["listColorVariants"]>(),
+      colorVariantPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["colorVariantPreview"]>(),
+      inspectBackground: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      applyBackground: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      previewBackgroundCutout: async () =>
+        await Promise.resolve({ Err: "PROJECT_REQUIRED" }),
+      listBackgroundResults: async () => await Promise.resolve({ Ok: [] }),
+      backgroundPreview: async () => await Promise.resolve(null),
+      previewAlphaThreshold: async () =>
+        await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
+      applyAlphaThreshold: async () =>
+        await Promise.resolve({ Err: "ARTIFACT_UNAVAILABLE" }),
+      inspectPixelGrid:
+        vi.fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>(),
+      gridInputPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["gridInputPreview"]>(),
+      previewPixelGrid:
+        vi.fn<Parameters<typeof createRouter>[8]["previewPixelGrid"]>(),
+      applyPixelGrid:
+        vi.fn<Parameters<typeof createRouter>[8]["applyPixelGrid"]>(),
+      listPixelGridResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listPixelGridResults"]>(),
+      applyHdResize:
+        vi.fn<Parameters<typeof createRouter>[8]["applyHdResize"]>(),
+      hdResizePreview:
+        vi.fn<Parameters<typeof createRouter>[8]["hdResizePreview"]>(),
+      applyIntegerScale:
+        vi.fn<Parameters<typeof createRouter>[8]["applyIntegerScale"]>(),
+      listIntegerScaleResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listIntegerScaleResults"]>(),
+      integerScalePreview:
+        vi.fn<Parameters<typeof createRouter>[8]["integerScalePreview"]>(),
+      pixelGridPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["pixelGridPreview"]>(),
+      previewPaletteRemap:
+        vi.fn<Parameters<typeof createRouter>[8]["previewPaletteRemap"]>(),
+      applyPaletteRemap:
+        vi.fn<Parameters<typeof createRouter>[8]["applyPaletteRemap"]>(),
+      listPaletteRemapResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listPaletteRemapResults"]>(),
+      paletteRemapPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["paletteRemapPreview"]>(),
+      applyPaletteLock:
+        vi.fn<Parameters<typeof createRouter>[8]["applyPaletteLock"]>(),
+      listPaletteLockResults:
+        vi.fn<Parameters<typeof createRouter>[8]["listPaletteLockResults"]>(),
+      paletteLockPreview:
+        vi.fn<Parameters<typeof createRouter>[8]["paletteLockPreview"]>(),
+      ...grid,
+    },
+    {
+      inspectPng: vi.fn<Parameters<typeof createRouter>[9]["inspectPng"]>(),
+      writePng: vi.fn<Parameters<typeof createRouter>[9]["writePng"]>(),
+      list: vi.fn<Parameters<typeof createRouter>[9]["list"]>(),
+      openWrittenPng:
+        vi.fn<Parameters<typeof createRouter>[9]["openWrittenPng"]>(),
+    },
+    {
+      list: vi.fn<Parameters<typeof createRouter>[10]["list"]>(),
+      saveAssetTags:
+        vi.fn<Parameters<typeof createRouter>[10]["saveAssetTags"]>(),
+      preview: vi.fn<Parameters<typeof createRouter>[10]["preview"]>(),
+      record: vi.fn<Parameters<typeof createRouter>[10]["record"]>(),
+    }
+  );
+}
+
+describe("Project oRPC commands", () => {
+  it("returns the created project and active project", async () => {
+    const router = routerWith({ Ok: examples.project });
+    await expect(
+      call(router.projects.create, examples.input)
+    ).resolves.toStrictEqual(examples.project);
+    await expect(
+      call(router.projects.current, undefined)
+    ).resolves.toStrictEqual(examples.project);
+  });
+
+  it("returns a reopened project and null after closing", async () => {
+    const router = routerWith({ Ok: examples.reopenedProject });
+    await expect(call(router.projects.open, undefined)).resolves.toStrictEqual(
+      examples.reopenedProject
+    );
+    await expect(call(router.projects.close, undefined)).resolves.toBeNull();
+  });
+
+  it.each(["JOB_CLOSE_FAILED", "JOB_DRAIN_TIMEOUT"] as const)(
+    "preserves project close failure %s",
+    async (code) => {
+      const router = routerWith({ Ok: examples.project }, { Err: code });
+      await expect(
+        call(router.projects.close, undefined)
+      ).rejects.toMatchObject({
+        code,
+        defined: true,
+      });
+    }
+  );
+
+  it.each(examples.errors)("preserves project error %s", async (example) => {
+    const code = projectErrorSchema.parse(example);
+    const router = routerWith({ Err: code });
+    await expect(
+      call(router.projects.create, examples.input)
+    ).rejects.toMatchObject({
+      code,
+      defined: true,
+    });
+    await expect(
+      call(router.projects.current, undefined)
+    ).rejects.toMatchObject({
+      code,
+      defined: true,
+    });
+    await expect(call(router.projects.open, undefined)).rejects.toMatchObject({
+      code,
+      defined: true,
+    });
+  });
+});
+
+describe("Imported Source preview oRPC command", () => {
+  it("returns the shared PNG data URL", async () => {
+    const router = routerWith(
+      { Ok: examples.project },
+      undefined,
+      importExamples.preview.dataUrl
+    );
+    await expect(
+      call(router.assets.importedSourcePreview, importExamples.sourceInput)
+    ).resolves.toBe(importExamples.preview.dataUrl);
+  });
+
+  it("returns the shared artifact error for an unavailable preview", async () => {
+    const router = routerWith({ Ok: examples.project });
+    await expect(
+      call(router.assets.importedSourcePreview, importExamples.sourceInput)
+    ).rejects.toMatchObject({
+      code: importExamples.preview.error,
+      defined: true,
+    });
+  });
+});
+
+describe("Pixel grid oRPC commands", () => {
+  it("returns Source inspection, exact Target Size result, list and PNG previews", async () => {
+    const parsed = pixelGridResultSchema.parse({ Ok: gridExamples.result });
+    if (!("Ok" in parsed)) {
+      throw new Error("Invalid contract fixture");
+    }
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      inspectPixelGrid: vi
+        .fn<Parameters<typeof createRouter>[8]["inspectPixelGrid"]>()
+        .mockResolvedValue({ Ok: gridExamples.inspection }),
+      applyPixelGrid: vi
+        .fn<Parameters<typeof createRouter>[8]["applyPixelGrid"]>()
+        .mockResolvedValue(parsed),
+      listPixelGridResults: vi
+        .fn<Parameters<typeof createRouter>[8]["listPixelGridResults"]>()
+        .mockResolvedValue({ Ok: [parsed.Ok] }),
+      gridInputPreview: vi
+        .fn<Parameters<typeof createRouter>[8]["gridInputPreview"]>()
+        .mockResolvedValue(importExamples.preview.dataUrl),
+      pixelGridPreview: vi
+        .fn<Parameters<typeof createRouter>[8]["pixelGridPreview"]>()
+        .mockResolvedValue(importExamples.preview.dataUrl),
+    });
+    const sourceInput = {
+      projectId: gridExamples.input.projectId,
+      resultId: gridExamples.input.resultId,
+    };
+    await expect(
+      call(router.editing.inspectPixelGrid, sourceInput)
+    ).resolves.toStrictEqual(gridExamples.inspection);
+    await expect(
+      call(router.editing.applyPixelGrid, { ...gridExamples.input, fit: "pad" })
+    ).resolves.toStrictEqual(gridExamples.result);
+    await expect(
+      call(router.editing.listPixelGridResults, {
+        projectId: sourceInput.projectId,
+      })
+    ).resolves.toStrictEqual([gridExamples.result]);
+    await expect(
+      call(router.editing.gridInputPreview, sourceInput)
+    ).resolves.toBe(importExamples.preview.dataUrl);
+    await expect(
+      call(router.editing.pixelGridPreview, {
+        projectId: sourceInput.projectId,
+        resultId: gridExamples.result.candidate.resultId,
+      })
+    ).resolves.toBe(importExamples.preview.dataUrl);
+  });
+
+  it.each(gridExamples.errors)(
+    "preserves typed grid error %s",
+    async (example) => {
+      const code = pixelGridErrorSchema.parse(example);
+      const router = routerWith({ Ok: examples.project }, undefined, null, {
+        applyPixelGrid: vi
+          .fn<Parameters<typeof createRouter>[8]["applyPixelGrid"]>()
+          .mockResolvedValue({ Err: code }),
+      });
+      await expect(
+        call(router.editing.applyPixelGrid, {
+          ...gridExamples.input,
+          fit: "pad",
+        })
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Integer scale oRPC commands", () => {
+  it("returns exact scaled Candidate, scoped results and preview", async () => {
+    const parsed = integerScaleResultSchema.parse({ Ok: scaleExamples.result });
+    if (!("Ok" in parsed)) {
+      throw new Error("Invalid contract fixture");
+    }
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      applyIntegerScale: vi
+        .fn<Parameters<typeof createRouter>[8]["applyIntegerScale"]>()
+        .mockResolvedValue(parsed),
+      listIntegerScaleResults: vi
+        .fn<Parameters<typeof createRouter>[8]["listIntegerScaleResults"]>()
+        .mockResolvedValue({ Ok: [parsed.Ok] }),
+      integerScalePreview: vi
+        .fn<Parameters<typeof createRouter>[8]["integerScalePreview"]>()
+        .mockResolvedValue(importExamples.preview.dataUrl),
+    });
+    await expect(
+      call(router.editing.applyIntegerScale, scaleExamples.input)
+    ).resolves.toStrictEqual(scaleExamples.result);
+    await expect(
+      call(router.editing.listIntegerScaleResults, {
+        projectId: scaleExamples.input.projectId,
+        resultId: scaleExamples.input.resultId,
+      })
+    ).resolves.toStrictEqual([scaleExamples.result]);
+    await expect(
+      call(router.editing.integerScalePreview, {
+        projectId: scaleExamples.input.projectId,
+        resultId: scaleExamples.result.candidate.resultId,
+      })
+    ).resolves.toBe(importExamples.preview.dataUrl);
+    await expect(
+      call(router.editing.applyIntegerScale, {
+        ...scaleExamples.input,
+        factor: 1.5,
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it.each(scaleExamples.errors)(
+    "preserves typed scale error %s",
+    async (example) => {
+      const code = integerScaleErrorSchema.parse(example);
+      const router = routerWith({ Ok: examples.project }, undefined, null, {
+        applyIntegerScale: vi
+          .fn<Parameters<typeof createRouter>[8]["applyIntegerScale"]>()
+          .mockResolvedValue({ Err: code }),
+      });
+      await expect(
+        call(router.editing.applyIntegerScale, scaleExamples.input)
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Candidate approval oRPC command", () => {
+  it("returns the approved identity or preserves the typed save error", async () => {
+    const result = approvalResultSchema.parse({
+      Ok: approvalExamples.approval,
+    });
+    const input = approvalInputSchema.parse(approvalExamples.input);
+    const approve = vi
+      .fn<Parameters<typeof createRouter>[6]["approve"]>()
+      .mockResolvedValueOnce(result);
+    const router = routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      approve
+    );
+    await expect(call(router.assets.approve, input)).resolves.toStrictEqual(
+      approvalExamples.approval
+    );
+    expect(approve).toHaveBeenCalledWith(input);
+  });
+
+  it.each(approvalExamples.errors)(
+    "preserves approval error %s",
+    async (code) => {
+      const approve = vi
+        .fn<Parameters<typeof createRouter>[6]["approve"]>()
+        .mockResolvedValue({ Err: approvalErrorSchema.parse(code) });
+      const router = routerWith(
+        { Ok: examples.project },
+        undefined,
+        null,
+        undefined,
+        approve
+      );
+      await expect(
+        call(
+          router.assets.approve,
+          approvalInputSchema.parse(approvalExamples.input)
+        )
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Background oRPC commands", () => {
+  it("returns actual alpha evidence, the persisted Candidate and its preview", async () => {
+    const input = applyBackgroundInputSchema.parse(backgroundExamples.input);
+    const result = backgroundResultSchema.parse({
+      Ok: backgroundExamples.result,
+    });
+    if (!("Ok" in result)) {
+      throw new Error("Invalid background fixture");
+    }
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      inspectBackground: vi
+        .fn<Parameters<typeof createRouter>[8]["inspectBackground"]>()
+        .mockResolvedValue({ Ok: backgroundExamples.inspection }),
+      applyBackground: vi
+        .fn<Parameters<typeof createRouter>[8]["applyBackground"]>()
+        .mockResolvedValue(result),
+      listBackgroundResults: vi
+        .fn<Parameters<typeof createRouter>[8]["listBackgroundResults"]>()
+        .mockResolvedValue({ Ok: [result.Ok] }),
+      backgroundPreview: vi
+        .fn<Parameters<typeof createRouter>[8]["backgroundPreview"]>()
+        .mockResolvedValue(importExamples.preview.dataUrl),
+    });
+    const source = { projectId: input.projectId, resultId: input.resultId };
+    await expect(
+      call(router.editing.inspectBackground, source)
+    ).resolves.toStrictEqual(backgroundExamples.inspection);
+    await expect(
+      call(router.editing.applyBackground, input)
+    ).resolves.toStrictEqual(backgroundExamples.result);
+    await expect(
+      call(router.editing.listBackgroundResults, { projectId: input.projectId })
+    ).resolves.toStrictEqual([backgroundExamples.result]);
+    await expect(
+      call(router.editing.backgroundPreview, {
+        ...source,
+        resultId: result.Ok.candidate.resultId,
+      })
+    ).resolves.toBe(importExamples.preview.dataUrl);
+  });
+
+  it("routes local threshold preview and durable Candidate", async () => {
+    const input = alphaThresholdInputSchema.parse(
+      backgroundExamples.thresholdInput
+    );
+    const result = backgroundResultSchema.parse({
+      Ok: backgroundExamples.thresholdResult,
+    });
+    const preview = {
+      ...backgroundExamples.thresholdMetadata,
+      png: importExamples.preview.dataUrl,
+    };
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      previewAlphaThreshold: vi
+        .fn<Parameters<typeof createRouter>[8]["previewAlphaThreshold"]>()
+        .mockResolvedValue({ Ok: preview }),
+      applyAlphaThreshold: vi
+        .fn<Parameters<typeof createRouter>[8]["applyAlphaThreshold"]>()
+        .mockResolvedValue(result),
+    });
+    await expect(
+      call(router.editing.previewAlphaThreshold, input)
+    ).resolves.toStrictEqual(preview);
+    await expect(
+      call(router.editing.applyAlphaThreshold, input)
+    ).resolves.toStrictEqual(backgroundExamples.thresholdResult);
+  });
+
+  it.each(backgroundExamples.errors)(
+    "preserves typed background error %s",
+    async (example) => {
+      const code = backgroundErrorSchema.parse(example);
+      const router = routerWith({ Ok: examples.project }, undefined, null, {
+        applyBackground: vi
+          .fn<Parameters<typeof createRouter>[8]["applyBackground"]>()
+          .mockResolvedValue({ Err: code }),
+        previewAlphaThreshold: vi
+          .fn<Parameters<typeof createRouter>[8]["previewAlphaThreshold"]>()
+          .mockResolvedValue({ Err: code }),
+        applyAlphaThreshold: vi
+          .fn<Parameters<typeof createRouter>[8]["applyAlphaThreshold"]>()
+          .mockResolvedValue({ Err: code }),
+      });
+      const thresholdInput = alphaThresholdInputSchema.parse(
+        backgroundExamples.thresholdInput
+      );
+      await expect(
+        call(router.editing.previewAlphaThreshold, thresholdInput)
+      ).rejects.toMatchObject({
+        code,
+        defined: true,
+      });
+      await expect(
+        call(router.editing.applyAlphaThreshold, thresholdInput)
+      ).rejects.toMatchObject({
+        code,
+        defined: true,
+      });
+      await expect(
+        call(
+          router.editing.applyBackground,
+          applyBackgroundInputSchema.parse(backgroundExamples.input)
+        )
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Color variant oRPC commands", () => {
+  it("preserves the maximum uint64 string, current preview and Candidate", async () => {
+    const input = colorVariantInputSchema.parse(colorVariantExamples.input);
+    const output = colorVariantExamples.preview;
+    const native = vi
+      .fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>()
+      .mockResolvedValue({ Ok: output });
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      previewColorVariant: native,
+      applyColorVariant: vi
+        .fn<Parameters<typeof createRouter>[8]["applyColorVariant"]>()
+        .mockResolvedValue({ Ok: colorVariantExamples.result }),
+      listColorVariants: vi
+        .fn<Parameters<typeof createRouter>[8]["listColorVariants"]>()
+        .mockResolvedValue({ Ok: [colorVariantExamples.result] }),
+      colorVariantPreview: vi
+        .fn<Parameters<typeof createRouter>[8]["colorVariantPreview"]>()
+        .mockResolvedValue(colorVariantExamples.preview.png),
+    });
+    await expect(
+      call(router.editing.previewColorVariant, input)
+    ).resolves.toStrictEqual(output);
+    expect(native).toHaveBeenCalledWith(input);
+    await expect(
+      call(
+        router.editing.applyColorVariant,
+        saveColorVariantInputSchema.parse(colorVariantExamples.applyInput)
+      )
+    ).resolves.toStrictEqual(colorVariantExamples.result);
+    await expect(
+      call(router.editing.listColorVariants, colorVariantExamples.listInput)
+    ).resolves.toStrictEqual([colorVariantExamples.result]);
+    await expect(
+      call(
+        router.editing.colorVariantPreview,
+        colorVariantExamples.savedPreviewInput
+      )
+    ).resolves.toBe(colorVariantExamples.preview.png);
+  });
+
+  it("rejects a uint64 overflow before calling the native worker", async () => {
+    const native =
+      vi.fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>();
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      previewColorVariant: native,
+    });
+    await expect(
+      call(router.editing.previewColorVariant, {
+        ...colorVariantInputSchema.parse(colorVariantExamples.input),
+        material: { materialId: "glass", seed: "18446744073709551616" },
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(native).not.toHaveBeenCalled();
+  });
+
+  it.each(colorVariantExamples.errors)(
+    "preserves typed color variant error %s",
+    async (example) => {
+      const code = colorVariantErrorSchema.parse(example);
+      const router = routerWith({ Ok: examples.project }, undefined, null, {
+        previewColorVariant: vi
+          .fn<Parameters<typeof createRouter>[8]["previewColorVariant"]>()
+          .mockResolvedValue({ Err: code }),
+      });
+      await expect(
+        call(
+          router.editing.previewColorVariant,
+          colorVariantInputSchema.parse(colorVariantExamples.input)
+        )
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});
+
+describe("Manual cleanup oRPC commands", () => {
+  it("passes the reviewed draft, undo, save and saved list through the worker boundary", async () => {
+    const input = cleanupInputSchema.parse(cleanupExamples.input);
+    const preview = vi
+      .fn<Parameters<typeof createRouter>[8]["previewCleanup"]>()
+      .mockResolvedValue({ Ok: cleanupExamples.preview });
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      previewCleanup: preview,
+      undoCleanup: vi
+        .fn<Parameters<typeof createRouter>[8]["undoCleanup"]>()
+        .mockResolvedValue({
+          Ok: { ...cleanupExamples.preview, strokeCount: 0 },
+        }),
+      applyCleanup: vi
+        .fn<Parameters<typeof createRouter>[8]["applyCleanup"]>()
+        .mockResolvedValue({ Ok: cleanupExamples.candidate }),
+      listCleanupResults: vi
+        .fn<Parameters<typeof createRouter>[8]["listCleanupResults"]>()
+        .mockResolvedValue({ Ok: [cleanupExamples.candidate] }),
+    });
+    await expect(
+      call(router.editing.previewCleanup, input)
+    ).resolves.toStrictEqual(cleanupExamples.preview);
+    expect(preview).toHaveBeenCalledWith(input);
+    await expect(
+      call(router.editing.undoCleanup, input)
+    ).resolves.toMatchObject({ strokeCount: 0 });
+    await expect(
+      call(
+        router.editing.applyCleanup,
+        saveCleanupInputSchema.parse(cleanupExamples.applyInput)
+      )
+    ).resolves.toStrictEqual(cleanupExamples.candidate);
+    await expect(
+      call(router.editing.listCleanupResults, cleanupExamples.listInput)
+    ).resolves.toStrictEqual([cleanupExamples.candidate]);
+  });
+
+  it.each(cleanupExamples.errors)(
+    "preserves typed cleanup error %s",
+    async (example) => {
+      const code = cleanupErrorSchema.parse(example);
+      const router = routerWith({ Ok: examples.project }, undefined, null, {
+        previewCleanup: vi
+          .fn<Parameters<typeof createRouter>[8]["previewCleanup"]>()
+          .mockResolvedValue({ Err: code }),
+        undoCleanup: vi
+          .fn<Parameters<typeof createRouter>[8]["undoCleanup"]>()
+          .mockResolvedValue({ Err: code }),
+        applyCleanup: vi
+          .fn<Parameters<typeof createRouter>[8]["applyCleanup"]>()
+          .mockResolvedValue({ Err: code }),
+        listCleanupResults: vi
+          .fn<Parameters<typeof createRouter>[8]["listCleanupResults"]>()
+          .mockResolvedValue({ Err: code }),
+      });
+      await expect(
+        call(router.editing.previewCleanup, cleanupExamples.input)
+      ).rejects.toMatchObject({ code, defined: true });
+      await expect(
+        call(router.editing.undoCleanup, cleanupExamples.input)
+      ).rejects.toMatchObject({ code, defined: true });
+      await expect(
+        call(router.editing.applyCleanup, cleanupExamples.applyInput)
+      ).rejects.toMatchObject({ code, defined: true });
+      await expect(
+        call(router.editing.listCleanupResults, cleanupExamples.listInput)
+      ).rejects.toMatchObject({ code, defined: true });
+    }
+  );
+});

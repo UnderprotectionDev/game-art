@@ -1,0 +1,51 @@
+{
+  "input": {
+    "projectId": "11111111-1111-4111-8111-111111111111"
+  },
+  "sourceInput": {
+    "projectId": "11111111-1111-4111-8111-111111111111",
+    "resultId": "33333333-3333-4333-8333-333333333333"
+  },
+  "candidate": {
+    "resultId": "33333333-3333-4333-8333-333333333333",
+    "sourceId": "22222222-2222-4222-8222-222222222222",
+    "imagePath": "assets/33333333-3333-4333-8333-333333333333/source.png",
+    "recordPath": "assets/33333333-3333-4333-8333-333333333333/source.generation.json",
+    "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+    "width": 2,
+    "height": 2,
+    "hasAlpha": true
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "FILE_REQUIRED",
+    "FILE_UNREADABLE",
+    "INVALID_PNG",
+    "COPY_FAILED",
+    "ARTIFACT_UNAVAILABLE"
+  ],
+  "invalidInputs": [
+    {
+      "projectId": "11111111-1111-4111-8111-111111111111",
+      "path": "/arbitrary.png"
+    },
+    {
+      "projectId": "not-a-project"
+    },
+    {}
+  ],
+  "preview": {
+    "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFUlEQVR4nGNgAIKUlBP/wYSRUdR/AC78BtycFKNbAAAAAElFTkSuQmCC",
+    "pngBytes": [
+      137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 2,
+      0, 0, 0, 2, 8, 6, 0, 0, 0, 114, 182, 13, 36, 0, 0, 0, 21, 73, 68, 65, 84,
+      120, 156, 99, 96, 0, 130, 148, 148, 19, 255, 193, 132, 145, 81, 212, 127,
+      0, 46, 252, 6, 220, 156, 20, 163, 91, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66,
+      96, 130
+    ],
+    "rgba": [
+      0, 0, 0, 0, 100, 100, 200, 255, 100, 100, 200, 255, 50, 50, 90, 255
+    ],
+    "error": "ARTIFACT_UNAVAILABLE"
+  }
+}

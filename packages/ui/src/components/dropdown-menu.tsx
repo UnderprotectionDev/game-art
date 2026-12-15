@@ -9,7 +9,7 @@ import { cn } from "../lib/utils";
  * recipe, also used by Card · Menubar and Card · Context Menu). #141414 menu
  * surface, 1px #0A0A0A edge, radius 12, hard 4px drop shadow, no bevel, 8px
  * inset. Rows are 36px with a 16px icon lane; the highlighted row is a flat
- * #333333 face with a 1px #7A7A7A inset ring. Icons are muted and turn full
+ * #444444 face (no ring), one step above the #333333 location face. Icons are muted and turn full
  * text on the highlighted row.
  */
 const menuPopupClassName =
@@ -18,7 +18,7 @@ const menuPopupClassName =
 // Paper single-line row: 20px text + 8px inset on each edge. Longer
 // labels grow instead of extending outside their highlighted surface.
 const menuRowClassName =
-  "relative flex min-h-9 cursor-default items-center gap-2 rounded-control px-2 py-2 text-data leading-5 font-medium text-workbench-text outline-hidden select-none data-highlighted:bg-workbench-panel data-highlighted:shadow-[inset_0_0_0_1px_var(--color-workbench-control-outline)] data-disabled:pointer-events-none data-disabled:text-workbench-utility-disabled-text data-inset:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-workbench-muted-text data-highlighted:[&_svg]:text-workbench-text [&_svg:not([class*='size-'])]:size-4";
+  "relative flex min-h-9 cursor-default items-center gap-2 rounded-control px-2 py-2 text-data leading-5 font-medium text-workbench-text outline-hidden select-none data-highlighted:bg-workbench-menu-highlight data-disabled:pointer-events-none data-disabled:text-workbench-utility-disabled-text data-inset:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-workbench-muted-text data-highlighted:[&_svg]:text-workbench-text [&_svg:not([class*='size-'])]:size-4";
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -141,7 +141,7 @@ function DropdownMenuSubTrigger({
       data-inset={inset}
       className={cn(
         menuRowClassName,
-        "data-popup-open:bg-workbench-panel [&>svg:last-child]:text-workbench-faint-text data-highlighted:[&>svg:last-child]:text-workbench-faint-text data-popup-open:shadow-[inset_0_0_0_1px_var(--color-workbench-control-outline)]",
+        "data-popup-open:bg-workbench-menu-highlight [&>svg:last-child]:text-workbench-faint-text data-highlighted:[&>svg:last-child]:text-workbench-faint-text",
         className
       )}
       {...props}
@@ -224,9 +224,9 @@ function DropdownMenuRadioGroup({ ...props }: MenuPrimitive.RadioGroup.Props) {
 }
 
 /*
- * Paper (Card · Dropdown Menu › Radio items): a 16px radio in the icon lane.
- * Unselected is a #141414 well (1px edge, deep inner shade); selected is a
- * 1px #EBEBEB ring with an 8px #EBEBEB dot.
+ * Paper (Card · Dropdown Menu › Radio items): a 16px lane that stays empty
+ * until chosen; the chosen item is the Radio Group chip (#EBEBEB, 1px
+ * #0A0A0A frame, 2px bevel, 6px #141414 dot). Disabled drops the bevel.
  */
 function DropdownMenuRadioItem({
   className,
@@ -248,10 +248,10 @@ function DropdownMenuRadioItem({
       {...props}
     >
       <span
-        className="bg-workbench-preview pointer-events-none flex size-4 shrink-0 items-center justify-center rounded-full shadow-[inset_0_0_0_1px_var(--color-workbench-well-edge),inset_0_2px_3px_var(--color-workbench-well-shade-deep)] group-data-[checked]/dropdown-menu-radio-item:bg-transparent group-data-[checked]/dropdown-menu-radio-item:shadow-[inset_0_0_0_1px_var(--color-workbench-nav)]"
+        className="group-data-[checked]/dropdown-menu-radio-item:border-pixel-edge group-data-[checked]/dropdown-menu-radio-item:bg-workbench-nav group-data-[checked]/dropdown-menu-radio-item:shadow-raised-nav pointer-events-none flex size-4 shrink-0 items-center justify-center rounded-full border border-transparent group-data-[disabled]/dropdown-menu-radio-item:shadow-none!"
         data-slot="dropdown-menu-radio-item-indicator"
       >
-        <MenuPrimitive.RadioItemIndicator className="bg-workbench-nav size-2 rounded-full" />
+        <MenuPrimitive.RadioItemIndicator className="bg-workbench-nav-ink block size-[6px] rounded-full" />
       </span>
       {children}
     </MenuPrimitive.RadioItem>

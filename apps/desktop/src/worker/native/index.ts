@@ -1,10 +1,174 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 
-const isCallable = (value: unknown): value is () => unknown =>
+import {
+  cleanupPreviewMetadataResultSchema,
+  cleanupPreviewResultSchema,
+  cleanupResultSchema,
+  cleanupListResultSchema,
+  colorVariantPreviewMetadataResultSchema,
+  colorVariantPreviewResultSchema,
+  colorVariantResultSchema,
+  colorVariantListResultSchema,
+  backgroundInspectionResultSchema,
+  backgroundImagePreviewMetadataResultSchema,
+  backgroundImagePreviewResultSchema,
+  backgroundResultSchema,
+  backgroundListResultSchema,
+  codexDiagnosisSchema,
+  approvalResultSchema,
+  paletteLockResultSchema,
+  paletteRemapResultSchema,
+  paletteRemapListResultSchema,
+  paletteRemapPreviewResultSchema,
+  paletteRemapPreviewMetadataResultSchema,
+  pixelGridInspectionResultSchema,
+  gridPreviewMetadataResultSchema,
+  gridPreviewResultSchema,
+  pixelGridResultSchema,
+  hdResizeResultSchema,
+  integerScaleResultSchema,
+  integerScaleListResultSchema,
+  pixelGridListResultSchema,
+  paletteLockListResultSchema,
+  savePaletteResultSchema,
+  saveStyleProfileResultSchema,
+  getStyleProfileResultSchema,
+  listPalettesResultSchema,
+  codexLoginStatusSchema,
+  jobResultSchema,
+  galleryListResultSchema,
+  saveAssetTagsResultSchema,
+  galleryPreviewMetadataResultSchema,
+  galleryPreviewResultSchema,
+  libraryRecordResultSchema,
+  importResultSchema,
+  importMetadataResultSchema,
+  exportDimensionsResultSchema,
+  writePngResultSchema,
+  exportHistoryResultSchema,
+  exportReceiptResultSchema,
+  importedCandidatesResultSchema,
+  jobListResultSchema,
+  usageLimitResultSchema,
+  projectResultSchema,
+  folderInspectionResultSchema,
+  projectCloseResultSchema,
+  currentProjectResultSchema,
+} from "@gameartcraft/contracts";
+import type {
+  CleanupInput,
+  SaveCleanupInput,
+  ColorVariantInput,
+  SaveColorVariantInput,
+  ApplyBackgroundInput,
+  AlphaThresholdInput,
+  StartJob,
+  ApprovalInput,
+  ApplyPaletteLockInput,
+  PaletteRemapInput,
+  ApplyPaletteRemapInput,
+  ApplyPixelGridInput,
+  ApplyHdResizeInput,
+  ApplyIntegerScaleInput,
+  SavePaletteInput,
+  SaveStyleProfileInput,
+  GetStyleProfileInput,
+  ListPalettesInput,
+  ProjectAssetsInput,
+  ConfirmImportInput,
+  GalleryListInput,
+  GalleryPreviewInput,
+  LibraryRecordInput,
+  SaveAssetTagsInput,
+  ImportedSourceInput,
+  InspectPngResult,
+  ExportReceiptInput,
+  ListExportsInput,
+  ReopenWrittenPngResult,
+  WritePngInput,
+  ImportInspectionResult,
+  CandidatePreviewInput,
+  ReferencePreviewInput,
+  ApprovedRevisionPreviewInput,
+  CancelJobInput,
+  RetrySlot,
+} from "@gameartcraft/contracts";
+
+const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
   typeof value === "function";
 
-export const loadCore = (directory: string) => {
+function hasMethods<const Name extends string>(
+  addon: object,
+  names: readonly Name[]
+): addon is Record<Name, (...args: unknown[]) => unknown> {
+  return names.every((name) => isCallable(Reflect.get(addon, name)));
+}
+
+const decode = (value: unknown): unknown => {
+  if (typeof value !== "string") {
+    throw new TypeError("Invalid core native result");
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    throw new TypeError("Invalid core native result");
+  }
+};
+
+const pngDataUrl = (bytes: unknown) =>
+  Buffer.isBuffer(bytes)
+    ? `data:image/png;base64,${bytes.toString("base64")}`
+    : null;
+
+const cleanupPreview = (result: unknown) => {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid native cleanup preview");
+  }
+  const metadata = cleanupPreviewMetadataResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in metadata) {
+    return metadata;
+  }
+  return cleanupPreviewResultSchema.parse({
+    Ok: { ...metadata.Ok, png: pngDataUrl(Reflect.get(result, "png")) },
+  });
+};
+
+function decodeBackgroundPreview(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid native background preview");
+  }
+  const metadata = backgroundImagePreviewMetadataResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in metadata) {
+    return metadata;
+  }
+  return backgroundImagePreviewResultSchema.parse({
+    Ok: { ...metadata.Ok, png: pngDataUrl(Reflect.get(result, "png")) },
+  });
+}
+
+function decodeInspectedPng(output: unknown): ReopenWrittenPngResult {
+  if (typeof output !== "object" || output === null || !("result" in output)) {
+    throw new TypeError("Invalid export inspection result");
+  }
+  const result = exportDimensionsResultSchema.parse(decode(output.result));
+  if ("Err" in result) {
+    return result;
+  }
+  const preview = pngDataUrl("png" in output ? output.png : null);
+  if (preview === null) {
+    throw new TypeError("Missing inspected PNG");
+  }
+  const matchesWrittenPng =
+    "matchesWrittenPng" in output && output.matchesWrittenPng === true;
+  return { Ok: { ...result.Ok, preview, matchesWrittenPng } };
+}
+
+export const loadCore = (directory: string, appData: string) => {
   let abi = "";
   if (process.platform === "win32") {
     abi = "-msvc";
@@ -18,12 +182,176 @@ export const loadCore = (directory: string) => {
   if (
     typeof addon !== "object" ||
     addon === null ||
-    !("coreVersion" in addon) ||
-    !isCallable(addon.coreVersion)
+    !hasMethods(addon, [
+      "initializeLogging",
+      "initializeLibrary",
+      "listGallery",
+      "saveAssetTags",
+      "galleryPreview",
+      "inspectLibraryRecord",
+      "coreVersion",
+      "diagnoseCodex",
+      "startCodexLogin",
+      "codexLoginStatus",
+      "cancelCodexLogin",
+      "currentCodexDiagnosis",
+      "clearCodexDiagnosis",
+      "codexEnabled",
+      "setCodexEnabled",
+      "candidatePreview",
+      "referencePreview",
+      "approvedRevisionPreview",
+      "cancelGenerationJob",
+      "generationUsageLimit",
+      "recheckGenerationUsageLimit",
+      "continueGenerationAfterLimit",
+      "initializeJobs",
+      "startGenerationJob",
+      "retryGenerationSlot",
+      "listGenerationJobs",
+      "importPng",
+      "inspectImportPng",
+      "approveCandidate",
+      "inspectExportPng",
+      "writeExportPng",
+      "openWrittenPng",
+      "listExports",
+      "getExportReceipt",
+      "applyPaletteLock",
+      "previewCleanup",
+      "undoCleanup",
+      "applyCleanup",
+      "listCleanupResults",
+      "previewColorVariant",
+      "applyColorVariant",
+      "listColorVariants",
+      "colorVariantPreview",
+      "inspectBackground",
+      "applyBackground",
+      "previewBackgroundCutout",
+      "previewAlphaThreshold",
+      "applyAlphaThreshold",
+      "listBackgroundResults",
+      "backgroundPreview",
+      "inspectPixelGrid",
+      "gridInputPreview",
+      "applyPixelGrid",
+      "previewPixelGrid",
+      "listPixelGridResults",
+      "pixelGridPreview",
+      "applyHdResize",
+      "hdResizePreview",
+      "applyIntegerScale",
+      "listIntegerScaleResults",
+      "integerScalePreview",
+
+      "listPaletteLockResults",
+      "paletteLockPreview",
+      "previewPaletteRemap",
+      "applyPaletteRemap",
+      "listPaletteRemapResults",
+      "paletteRemapPreview",
+      "savePalette",
+      "saveStyleProfile",
+      "getStyleProfile",
+      "listPalettes",
+      "listImports",
+      "importedSourcePreview",
+      "createProject",
+      "inspectProjectFolder",
+      "currentProject",
+      "openProject",
+      "closeProject",
+    ])
   ) {
     throw new Error("Invalid core addon");
   }
-  const { coreVersion } = addon;
+  try {
+    addon.initializeLogging(path.join(appData, "logs"));
+  } catch {
+    // Local work remains usable when the diagnostic directory is unavailable.
+    console.warn("Core logging unavailable");
+  }
+  addon.initializeJobs(path.join(appData, "jobs.sqlite3"));
+  addon.initializeLibrary(appData);
+  const {
+    generationUsageLimit,
+    recheckGenerationUsageLimit,
+    continueGenerationAfterLimit,
+    coreVersion,
+    startGenerationJob,
+    retryGenerationSlot,
+    candidatePreview,
+    referencePreview,
+    approvedRevisionPreview,
+    cancelGenerationJob,
+    listGenerationJobs,
+    currentCodexDiagnosis,
+    clearCodexDiagnosis,
+    codexEnabled,
+    setCodexEnabled,
+    diagnoseCodex,
+    startCodexLogin,
+    codexLoginStatus,
+    cancelCodexLogin,
+    importPng,
+    inspectImportPng,
+    approveCandidate,
+    inspectExportPng,
+    writeExportPng,
+    openWrittenPng,
+    listExports,
+    getExportReceipt,
+    applyPaletteLock,
+    previewCleanup,
+    undoCleanup,
+    applyCleanup,
+    listCleanupResults,
+    previewColorVariant,
+    applyColorVariant,
+    listColorVariants,
+    colorVariantPreview,
+    inspectBackground,
+    applyBackground,
+    previewBackgroundCutout,
+    previewAlphaThreshold,
+    applyAlphaThreshold,
+    listBackgroundResults,
+    backgroundPreview,
+    inspectPixelGrid,
+    gridInputPreview,
+    applyPixelGrid,
+    previewPixelGrid,
+    listPixelGridResults,
+    pixelGridPreview,
+    applyHdResize,
+    hdResizePreview,
+    applyIntegerScale,
+    listIntegerScaleResults,
+    integerScalePreview,
+
+    listPaletteLockResults,
+    paletteLockPreview,
+    previewPaletteRemap,
+    applyPaletteRemap,
+    listPaletteRemapResults,
+    paletteRemapPreview,
+    savePalette,
+    saveStyleProfile,
+    getStyleProfile,
+    listPalettes,
+    listImports,
+    listGallery,
+    saveAssetTags,
+    galleryPreview,
+    inspectLibraryRecord,
+    importedSourcePreview,
+    createProject,
+    inspectProjectFolder,
+    currentProject,
+    openProject,
+    closeProject,
+  } = addon;
   const version = (): string => {
     const result: unknown = coreVersion();
     if (typeof result !== "string") {
@@ -31,5 +359,450 @@ export const loadCore = (directory: string) => {
     }
     return result;
   };
-  return { coreVersion: version };
+  return {
+    async listGallery(input: GalleryListInput) {
+      return galleryListResultSchema.parse(
+        decode(await listGallery(JSON.stringify(input)))
+      );
+    },
+    async saveAssetTags(input: SaveAssetTagsInput) {
+      return saveAssetTagsResultSchema.parse(
+        decode(await saveAssetTags(JSON.stringify(input)))
+      );
+    },
+    async inspectLibraryRecord(input: LibraryRecordInput) {
+      return libraryRecordResultSchema.parse(
+        decode(await inspectLibraryRecord(JSON.stringify(input)))
+      );
+    },
+    async galleryPreview(input: GalleryPreviewInput) {
+      const result = await galleryPreview(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native Library preview");
+      }
+      const metadata = galleryPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "result"))
+      );
+      return "Err" in metadata
+        ? metadata
+        : galleryPreviewResultSchema.parse({
+            Ok: pngDataUrl(Reflect.get(result, "png")),
+          });
+    },
+    async previewCleanup(input: CleanupInput) {
+      return cleanupPreview(await previewCleanup(JSON.stringify(input)));
+    },
+    async undoCleanup(input: CleanupInput) {
+      return cleanupPreview(await undoCleanup(JSON.stringify(input)));
+    },
+    async applyCleanup(input: SaveCleanupInput) {
+      return cleanupResultSchema.parse(
+        decode(await applyCleanup(JSON.stringify(input)))
+      );
+    },
+    async listCleanupResults(input: ImportedSourceInput) {
+      return cleanupListResultSchema.parse(
+        decode(await listCleanupResults(JSON.stringify(input)))
+      );
+    },
+    async inspectBackground(input: ImportedSourceInput) {
+      return backgroundInspectionResultSchema.parse(
+        decode(await inspectBackground(JSON.stringify(input)))
+      );
+    },
+    async applyBackground(input: ApplyBackgroundInput) {
+      return backgroundResultSchema.parse(
+        decode(await applyBackground(JSON.stringify(input)))
+      );
+    },
+    async previewBackgroundCutout(input: ApplyBackgroundInput) {
+      return decodeBackgroundPreview(
+        await previewBackgroundCutout(JSON.stringify(input))
+      );
+    },
+    async previewColorVariant(input: ColorVariantInput) {
+      const result: unknown = await previewColorVariant(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native color variant preview");
+      }
+      const metadata = colorVariantPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return colorVariantPreviewResultSchema.parse({
+        Ok: {
+          ...metadata.Ok,
+          png: pngDataUrl(Reflect.get(result, "png")),
+          matchesPng: pngDataUrl(Reflect.get(result, "matchesPng")),
+        },
+      });
+    },
+    async applyColorVariant(input: SaveColorVariantInput) {
+      return colorVariantResultSchema.parse(
+        decode(await applyColorVariant(JSON.stringify(input)))
+      );
+    },
+    async listColorVariants(input: ImportedSourceInput) {
+      return colorVariantListResultSchema.parse(
+        decode(await listColorVariants(JSON.stringify(input)))
+      );
+    },
+    async colorVariantPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await colorVariantPreview(JSON.stringify(input)));
+    },
+    async previewAlphaThreshold(input: AlphaThresholdInput) {
+      return decodeBackgroundPreview(
+        await previewAlphaThreshold(JSON.stringify(input))
+      );
+    },
+    async applyAlphaThreshold(input: AlphaThresholdInput) {
+      return backgroundResultSchema.parse(
+        decode(await applyAlphaThreshold(JSON.stringify(input)))
+      );
+    },
+    async listBackgroundResults(input: ProjectAssetsInput) {
+      return backgroundListResultSchema.parse(
+        decode(await listBackgroundResults(JSON.stringify(input)))
+      );
+    },
+    async backgroundPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await backgroundPreview(JSON.stringify(input)));
+    },
+    async inspectPixelGrid(input: ImportedSourceInput) {
+      return pixelGridInspectionResultSchema.parse(
+        decode(await inspectPixelGrid(JSON.stringify(input)))
+      );
+    },
+    async gridInputPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await gridInputPreview(JSON.stringify(input)));
+    },
+    async previewPixelGrid(input: ApplyPixelGridInput) {
+      const result: unknown = await previewPixelGrid(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native grid preview");
+      }
+      const metadata = gridPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return gridPreviewResultSchema.parse({
+        Ok: {
+          ...metadata.Ok,
+          inputPng: pngDataUrl(Reflect.get(result, "inputPng")),
+          targetPng: pngDataUrl(Reflect.get(result, "targetPng")),
+        },
+      });
+    },
+    async applyPixelGrid(input: ApplyPixelGridInput) {
+      return pixelGridResultSchema.parse(
+        decode(await applyPixelGrid(JSON.stringify(input)))
+      );
+    },
+    async listPixelGridResults(input: ProjectAssetsInput) {
+      return pixelGridListResultSchema.parse(
+        decode(await listPixelGridResults(JSON.stringify(input)))
+      );
+    },
+    async applyHdResize(input: ApplyHdResizeInput) {
+      return hdResizeResultSchema.parse(
+        decode(await applyHdResize(JSON.stringify(input)))
+      );
+    },
+    async hdResizePreview(input: ImportedSourceInput) {
+      return pngDataUrl(await hdResizePreview(JSON.stringify(input)));
+    },
+    async applyIntegerScale(input: ApplyIntegerScaleInput) {
+      return integerScaleResultSchema.parse(
+        decode(await applyIntegerScale(JSON.stringify(input)))
+      );
+    },
+    async listIntegerScaleResults(input: ImportedSourceInput) {
+      return integerScaleListResultSchema.parse(
+        decode(await listIntegerScaleResults(JSON.stringify(input)))
+      );
+    },
+    async integerScalePreview(input: ImportedSourceInput) {
+      return pngDataUrl(await integerScalePreview(JSON.stringify(input)));
+    },
+    async pixelGridPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await pixelGridPreview(JSON.stringify(input)));
+    },
+    async previewPaletteRemap(input: PaletteRemapInput) {
+      const result: unknown = await previewPaletteRemap(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native palette remap preview");
+      }
+      const metadata = paletteRemapPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return paletteRemapPreviewResultSchema.parse({
+        Ok: {
+          ...metadata.Ok,
+          beforePng: pngDataUrl(Reflect.get(result, "beforePng")),
+          afterPng: pngDataUrl(Reflect.get(result, "afterPng")),
+        },
+      });
+    },
+    async applyPaletteRemap(input: ApplyPaletteRemapInput) {
+      return paletteRemapResultSchema.parse(
+        decode(await applyPaletteRemap(JSON.stringify(input)))
+      );
+    },
+    async listPaletteRemapResults(input: ProjectAssetsInput) {
+      return paletteRemapListResultSchema.parse(
+        decode(await listPaletteRemapResults(JSON.stringify(input)))
+      );
+    },
+    async paletteRemapPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await paletteRemapPreview(JSON.stringify(input)));
+    },
+    async applyPaletteLock(input: ApplyPaletteLockInput) {
+      return paletteLockResultSchema.parse(
+        decode(await applyPaletteLock(JSON.stringify(input)))
+      );
+    },
+    async listPaletteLockResults(input: ProjectAssetsInput) {
+      return paletteLockListResultSchema.parse(
+        decode(await listPaletteLockResults(JSON.stringify(input)))
+      );
+    },
+    async paletteLockPreview(input: ImportedSourceInput) {
+      return pngDataUrl(await paletteLockPreview(JSON.stringify(input)));
+    },
+    async saveStyleProfile(input: SaveStyleProfileInput) {
+      return saveStyleProfileResultSchema.parse(
+        decode(await saveStyleProfile(JSON.stringify(input)))
+      );
+    },
+    async getStyleProfile(input: GetStyleProfileInput) {
+      return getStyleProfileResultSchema.parse(
+        decode(await getStyleProfile(JSON.stringify(input)))
+      );
+    },
+    async savePalette(input: SavePaletteInput) {
+      return savePaletteResultSchema.parse(
+        decode(await savePalette(JSON.stringify(input)))
+      );
+    },
+    async listPalettes(input: ListPalettesInput) {
+      return listPalettesResultSchema.parse(
+        decode(await listPalettes(JSON.stringify(input)))
+      );
+    },
+    async inspectExportPng(
+      input: ProjectAssetsInput,
+      file: string
+    ): Promise<InspectPngResult> {
+      const result = decodeInspectedPng(
+        await inspectExportPng(JSON.stringify(input), file)
+      );
+      if ("Err" in result) {
+        return result;
+      }
+      const { width, height, preview } = result.Ok;
+      return { Ok: { width, height, preview } };
+    },
+    async openWrittenPng(input: ExportReceiptInput) {
+      return decodeInspectedPng(await openWrittenPng(JSON.stringify(input)));
+    },
+    async listExports(input: ListExportsInput) {
+      return exportHistoryResultSchema.parse(
+        decode(await listExports(JSON.stringify(input)))
+      );
+    },
+    async getExportReceipt(input: ExportReceiptInput) {
+      const result = exportReceiptResultSchema.parse(
+        decode(await getExportReceipt(JSON.stringify(input)))
+      );
+      return "Ok" in result ? result.Ok : null;
+    },
+    async writeExportPng(
+      input: WritePngInput,
+      file: string,
+      confirmedVersion: string | null
+    ) {
+      const output = await writeExportPng(
+        JSON.stringify(input),
+        file,
+        confirmedVersion
+      );
+      return writePngResultSchema.parse(decode(output));
+    },
+    async approveCandidate(input: ApprovalInput) {
+      return approvalResultSchema.parse(
+        decode(await approveCandidate(JSON.stringify(input)))
+      );
+    },
+    async inspectImport(
+      input: ProjectAssetsInput,
+      file: string,
+      selectionId: string
+    ): Promise<ImportInspectionResult> {
+      const output = await inspectImportPng(JSON.stringify(input), file);
+      if (
+        typeof output !== "object" ||
+        output === null ||
+        !("result" in output)
+      ) {
+        throw new TypeError("Invalid import inspection result");
+      }
+      const result = importMetadataResultSchema.parse(decode(output.result));
+      if ("Err" in result) {
+        return result;
+      }
+      const preview = pngDataUrl("png" in output ? output.png : null);
+      if (preview === null) {
+        throw new TypeError("Missing import preview");
+      }
+      return { Ok: { ...result.Ok, preview, file, selectionId } };
+    },
+    async inspectFolder(folder: string) {
+      return folderInspectionResultSchema.parse(
+        decode(await inspectProjectFolder(folder))
+      );
+    },
+    async importPng(
+      input: Omit<ConfirmImportInput, "selectionId">,
+      file: string,
+      expectedHash: string
+    ) {
+      return importResultSchema.parse(
+        decode(await importPng(JSON.stringify(input), file, expectedHash))
+      );
+    },
+    async listImports(input: ProjectAssetsInput) {
+      return importedCandidatesResultSchema.parse(
+        decode(await listImports(JSON.stringify(input)))
+      );
+    },
+    async importedSourcePreview(input: ImportedSourceInput) {
+      return pngDataUrl(await importedSourcePreview(JSON.stringify(input)));
+    },
+    async cancelJob(input: CancelJobInput) {
+      return jobResultSchema.parse(
+        decode(await cancelGenerationJob(input.projectId, input.jobId))
+      );
+    },
+    async usageLimit() {
+      return usageLimitResultSchema.parse(decode(await generationUsageLimit()));
+    },
+    async recheckUsageLimit() {
+      return usageLimitResultSchema.parse(
+        decode(await recheckGenerationUsageLimit())
+      );
+    },
+    async continueAfterLimit(projectId: string) {
+      return usageLimitResultSchema.parse(
+        decode(await continueGenerationAfterLimit(projectId))
+      );
+    },
+    async previewCandidate(input: CandidatePreviewInput) {
+      const bytes = await candidatePreview(
+        input.projectId,
+        input.jobId,
+        input.resultId,
+        input.original
+      );
+      return pngDataUrl(bytes);
+    },
+    async previewReference(input: ReferencePreviewInput) {
+      const bytes = await referencePreview(input.projectId, input.revisionId);
+      return pngDataUrl(bytes);
+    },
+    async previewApprovedRevision(input: ApprovedRevisionPreviewInput) {
+      const bytes = await approvedRevisionPreview(
+        input.projectId,
+        input.revisionId
+      );
+      return pngDataUrl(bytes);
+    },
+    async startJob(input: StartJob) {
+      return jobResultSchema.parse(
+        decode(await startGenerationJob(JSON.stringify(input)))
+      );
+    },
+    async retrySlot(input: RetrySlot) {
+      return jobResultSchema.parse(
+        decode(await retryGenerationSlot(JSON.stringify(input)))
+      );
+    },
+    async listJobs(projectId: string) {
+      return jobListResultSchema.parse(
+        decode(await listGenerationJobs(projectId))
+      );
+    },
+    codexEnabled() {
+      const enabled = codexEnabled();
+      if (typeof enabled !== "boolean") {
+        throw new TypeError("Invalid Codex enable state");
+      }
+      return enabled;
+    },
+    setCodexEnabled(value: boolean) {
+      const enabled = setCodexEnabled(value);
+      if (typeof enabled !== "boolean") {
+        throw new TypeError("Invalid Codex enable state");
+      }
+      return enabled;
+    },
+    currentDiagnosis() {
+      return codexDiagnosisSchema
+        .nullable()
+        .parse(decode(currentCodexDiagnosis()));
+    },
+    clearDiagnosis() {
+      clearCodexDiagnosis();
+    },
+    async createProject(folder: string, name: string) {
+      return projectResultSchema.parse(
+        decode(await createProject(folder, name))
+      );
+    },
+    async openProject(folder: string) {
+      return projectResultSchema.parse(decode(await openProject(folder)));
+    },
+    async closeProject() {
+      return projectCloseResultSchema.parse(decode(await closeProject()));
+    },
+    async currentProject() {
+      return currentProjectResultSchema.parse(decode(await currentProject()));
+    },
+    async startCodexLogin(executable: string | undefined) {
+      const result = decode(await startCodexLogin(executable));
+      if (
+        typeof result !== "object" ||
+        result === null ||
+        !("status" in result) ||
+        !("authUrl" in result) ||
+        (result.authUrl !== null && typeof result.authUrl !== "string")
+      ) {
+        throw new TypeError("Invalid Codex sign-in result");
+      }
+      return {
+        status: codexLoginStatusSchema.parse(result.status),
+        authUrl: result.authUrl,
+      };
+    },
+    codexLoginStatus() {
+      return codexLoginStatusSchema.parse(decode(codexLoginStatus()));
+    },
+    cancelCodexLogin() {
+      return codexLoginStatusSchema.parse(decode(cancelCodexLogin()));
+    },
+    coreVersion: version,
+    async diagnoseCodex(executable: string | undefined) {
+      const result: unknown = await diagnoseCodex(executable);
+      if (typeof result !== "string") {
+        throw new TypeError("Invalid Codex diagnostic result");
+      }
+      return codexDiagnosisSchema.parse(JSON.parse(result));
+    },
+  };
 };

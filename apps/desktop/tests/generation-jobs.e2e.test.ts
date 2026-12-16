@@ -2317,6 +2317,8 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
       name: "Export file preview",
     });
     await expect(opened).toBeVisible();
+    // The preview becomes visible before the first frame resizes its 1×1 canvas.
+    await expect(opened).toHaveJSProperty("width", 3840);
     const alpha = await opened.evaluate((element: HTMLCanvasElement) => {
       const ctx = element.getContext("2d");
       const at = (x: number, y: number) =>

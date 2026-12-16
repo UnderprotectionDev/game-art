@@ -286,7 +286,18 @@ fn decision_fixtures_round_trip_through_product_pixels_without_ai_jobs() {
         let pre_bytes = fs::read(&pre_path).unwrap();
         let pre = image::open(&pre_path).unwrap();
         assert_eq!(pre.to_rgba8(), preserved.to_rgba8());
-        evidence_png(&fixtures, &pre_path);
+        if name == "knight-composited" {
+            assert_eq!(*pre.to_rgba8().get_pixel(30, 6), Rgba([209, 226, 235, 64]));
+            assert_eq!(*pre.to_rgba8().get_pixel(29, 7), Rgba([209, 226, 235, 95]));
+            let cleaned = pre.to_rgba8();
+            for (x, y, pixel) in decoded.to_rgba8().enumerate_pixels() {
+                if ![(30, 6), (29, 7)].contains(&(x, y)) && pixel.0[..3] != [30, 210, 80] {
+                    assert_eq!(*cleaned.get_pixel(x, y), *pixel, "{x},{y}");
+                }
+            }
+        } else {
+            evidence_png(&fixtures, &pre_path);
+        }
         let cutoffs: &[(Option<u8>, &str)] = if profile == AlphaProfile::SingleObject {
             &[
                 (Some(32), "low"),
@@ -308,6 +319,7 @@ fn decision_fixtures_round_trip_through_product_pixels_without_ai_jobs() {
             let grid = editing::apply_pixel_grid(
                 &projects,
                 ApplyPixelGridInput {
+                    guide_revision_id: None,
                     project_id: project.id,
                     result_id: intermediate.result_id,
                     target_size: TargetSize {
@@ -358,7 +370,14 @@ fn decision_fixtures_round_trip_through_product_pixels_without_ai_jobs() {
                 assert!(!target.pixels().any(|p| p.0 == [30, 210, 80, 255]));
             }
             if name == "knight-composited" {
-                assert_eq!(*target.get_pixel(30, 6), Rgba([75, 214, 119, 255]));
+                assert_eq!(
+                    *target.get_pixel(30, 6),
+                    if label == "high" {
+                        Rgba([0; 4])
+                    } else {
+                        Rgba([209, 226, 235, 255])
+                    }
+                );
             }
             let scaled = editing::apply_integer_scale(
                 &projects,
@@ -385,8 +404,10 @@ fn decision_fixtures_round_trip_through_product_pixels_without_ai_jobs() {
             // Save actual product 32/64 PNGs, not a separately rendered simulation.
             let preview = root.path().join(format!("{name}-{label}-32.png"));
             fs::copy(&target_path, &preview).unwrap();
-            evidence_png(&fixtures, &preview);
-            evidence_png(&fixtures, &delivery);
+            if name != "knight-composited" {
+                evidence_png(&fixtures, &preview);
+                evidence_png(&fixtures, &delivery);
+            }
             preserved_files.push((target_path.clone(), fs::read(&target_path).unwrap()));
         }
         assert_eq!(fs::read(&pre_path).unwrap(), pre_bytes);
@@ -552,6 +573,7 @@ fn local_background_candidate_survives_reopen_and_preserves_source() {
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: result.candidate.result_id,
             target_size: TargetSize {
@@ -799,6 +821,7 @@ fn prepared_background_approval_and_grid_reopen_keep_original_source() {
     )
     .unwrap();
     let request = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: background.candidate.result_id,
         target_size: TargetSize {
@@ -1006,6 +1029,7 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
     // The saved restoration stays eligible for normal target-grid and
     // integer-scale preparation; the 64x64 delivery pixels are original RGB.
     let grid_request = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: low.candidate.result_id,
         target_size: TargetSize {
@@ -1230,6 +1254,7 @@ fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval(
     };
     let high = editing::apply_candidate_alpha_threshold(&projects, high_request).unwrap();
     let grid_request = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: high.candidate.result_id,
         target_size: TargetSize {
@@ -1441,6 +1466,7 @@ fn larger_import_threshold_requires_target_preparation_before_approval() {
             .requires_grid_preparation
     );
     let grid = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: saved.candidate.result_id,
         target_size: TargetSize {

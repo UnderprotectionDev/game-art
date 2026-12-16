@@ -20,4 +20,6 @@
 
 **Nihai entegrasyon doğrulaması (9 Aralık 2026, macOS arm64, `ff0d1d5` ürün kodu):** `bun run verify` (146 Vitest, 25 rapor testi, Rust workspace ve Clippy), `bun run knip`, `bun run workflow:lint`, yerel `pixel-regression` kapsamı (12 grid, 4 integer scale, 4 palette lock, 6 reference generation), `bun run package:smoke`, gizli `bun run test:packaged` (15 geçti, 1 dev-only atlandı) ve gizli `bun run test:electron` (16/16) geçti. Hosted CI veya imzalı dağıtım yapılmadı. Ticket kutuları yalnız yerel doğrulanan davranışlar için kapalıdır.
 
+**Silgi sonrası ölçekleme doğrulaması:** Grid'den sonra kaydedilen silgi sonucu tam sayı ölçeklemenin girdisidir. PNG teslim testi kilitli paletle hazırlanmış 32×32 görseli siler, 2× büyütür ve onaylar. Proje yeniden açılınca teslim PNG'sindeki saydam piksel dahil her 2×2 RGBA bloğu, silgi sonucuyla eşleşir. [Rust teslim testi](../../../../../crates/core/tests/png_export.rs) · [Paketli düzenleme testi](../../../../../apps/desktop/tests/correction-approval.e2e.test.ts)
+
 [Phase Specification](../spec.md)

@@ -35,8 +35,9 @@ const tools: Record<EditorTool, () => ReactNode> = {
 
 export type EditorWorkspaceProps = Omit<
   EditorEnv,
-  "store" | "hdDelivery" | "hdResizeResultId" | "hdSource"
+  "store" | "hd" | "hdDelivery" | "hdResizeResultId" | "hdSource"
 > & {
+  hd?: boolean;
   initialTool?: EditorTool;
 };
 
@@ -71,7 +72,8 @@ export function EditorWorkspace({
     last?.tool === "hd" || record.data?.steps[0].local?.operation === "hdResize"
       ? current
       : undefined;
-  const hd = !pixelGridApplied && (props.hd || hdDelivery !== undefined);
+  const hd =
+    !pixelGridApplied && (props.hd === true || hdDelivery !== undefined);
   const hdTarget =
     last?.tool === "hd" ? last.result : hdDelivery?.resize?.targetSize;
   const env = useMemo<EditorEnv>(

@@ -719,6 +719,7 @@ fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
     let grid = editing::apply_pixel_grid(
         &projects,
         editing::ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: approved.revision.result_id,
             target_size: TargetSize {

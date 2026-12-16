@@ -413,6 +413,15 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     const generate = page.getByRole("button", {
       name: /^Generate [1-4] candidates?$/u,
     });
+    const targetSizes = page.getByRole("group", { name: "Target Size" });
+    await targetSizes.getByRole("button", { name: "W×H" }).click();
+    await page.getByRole("spinbutton", { name: "Target width" }).fill("160");
+    await expect(page.getByRole("alert")).toContainText(
+      "Pixel art targets must be 1–128 pixels on each side."
+    );
+    await expect(generate).toBeDisabled();
+    await targetSizes.getByRole("button", { name: "32", exact: true }).click();
+    await expect(generate).toBeEnabled();
     await generate.focus();
     await generate.press("Enter");
     await expect(

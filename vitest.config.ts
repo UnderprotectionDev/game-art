@@ -23,6 +23,7 @@ export default defineConfig({
       },
     },
     include: [
+      "scripts/desktop-affected.test.ts",
       "scripts/packaging-dependencies.test.ts",
       "packages/**/*.test.{ts,tsx}",
       "apps/**/*.test.{ts,tsx}",

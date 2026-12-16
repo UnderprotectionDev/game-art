@@ -148,7 +148,6 @@ function RevisionEditorSurface({
       {...editorProps}
       input={revision}
       {...originProps(origin, "revision")}
-      hd={revision.width > 128 || revision.height > 128}
       onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
       renderApproval={(result, png, kind) =>
         kind === "variant" || parent.isSuccess ? (

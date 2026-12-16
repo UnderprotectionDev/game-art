@@ -49,7 +49,10 @@ impl BackgroundRecipe {
 
     pub(crate) fn from_record(local: &project_files::LocalGeneration) -> Option<Self> {
         if !Self::is_operation(local)
-            || local.algorithm_version != BACKGROUND_ALGORITHM_VERSION
+            || !matches!(
+                local.algorithm_version.as_str(),
+                "1" | BACKGROUND_ALGORITHM_VERSION
+            )
             || local.selection_id.is_some()
             || local.selection_sha256.is_some()
             || local.local_seed.is_some()

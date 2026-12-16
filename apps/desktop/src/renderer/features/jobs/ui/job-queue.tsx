@@ -47,7 +47,8 @@ export function JobQueue({
   editing,
 }: {
   jobs: JobsQueryUtils;
-  catalog?: Pick<CoreQueryUtils["library"], "list">;
+  catalog?: Pick<CoreQueryUtils["library"], "list"> &
+    Partial<Pick<CoreQueryUtils["library"], "record">>;
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectName?: string;
   projectId: string;
@@ -134,6 +135,7 @@ export function JobQueue({
         <GenerateForm
           editLaunch={editLaunch}
           jobs={jobs}
+          revisionRecord={catalog?.record}
           styles={styles}
           projectId={projectId}
           canGenerate={generationAllowed}

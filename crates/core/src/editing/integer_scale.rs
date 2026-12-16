@@ -158,7 +158,7 @@ impl IntegerScaleOperation {
         }
         let folder = &self.project.project.folder;
         let (candidate, image) =
-            project_files::read_corrected_candidate(folder, self.input.result_id, token)
+            project_files::read_scale_candidate(folder, self.input.result_id, token)
                 .map_err(|_| IntegerScaleError::ArtifactUnavailable)?;
         let settings = IntegerScaleRecipe {
             input_result_id: candidate.result_id,
@@ -204,12 +204,11 @@ impl IntegerScaleOperation {
             super::encode_verified_png(&output).map_err(|_| IntegerScaleError::WriteFailed)?;
         ensure_open(token)?;
         let candidate = project_files::publish_scaled_result(
-            folder,
+            &self.project,
             &candidate,
             &bytes,
             settings.to_record(),
             target,
-            token,
         )
         .map_err(|_| IntegerScaleError::WriteFailed)?;
         Ok(IntegerScaleResult {

@@ -27,13 +27,13 @@ export type EditorOrigin = Omit<EditorIdentity, "kind"> & {
 /** Grid settings an editor starts from, e.g. the grid reviewed in Jobs. */
 export type GridStart = Pick<
   ApplyPixelGridInput,
-  "targetSize" | "manualGrid" | "fit" | "paletteId"
+  "targetSize" | "manualGrid" | "fit" | "paletteId" | "guideRevisionId"
 >;
 
 export interface EditorEnv {
   editing: CoreQueryUtils["editing"];
   styles: Pick<CoreQueryUtils["styles"], "listPalettes">;
-  /** Imported PNG results; the core remaps palettes only for these. */
+  /** Imported PNG results eligible for Palette Lock. */
   assets: Pick<CoreQueryUtils["assets"], "listImports">;
   /** Result previews; listing rebuilds the catalog for results saved since. */
   catalog: Pick<CoreQueryUtils["library"], "preview" | "list" | "record">;

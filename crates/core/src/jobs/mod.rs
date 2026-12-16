@@ -275,6 +275,10 @@ impl GenerationJob {
             })
     }
 
+    fn can_retry_settings(&self) -> bool {
+        self.request.settings.is_none_or(GenerationSettings::valid)
+    }
+
     pub fn view(&self) -> GenerationJobView {
         GenerationJobView {
             id: self.id,
@@ -295,7 +299,7 @@ impl GenerationJob {
                     id: slot.id,
                     ordinal: slot.ordinal,
                     status: slot.status(),
-                    retry_eligible: slot.retry_eligible(),
+                    retry_eligible: self.can_retry_settings() && slot.retry_eligible(),
                     attempts: slot.attempts.clone(),
                 })
                 .collect(),

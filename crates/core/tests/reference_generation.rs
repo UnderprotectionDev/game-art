@@ -130,6 +130,7 @@ fn fresh_revision_can_be_referenced_and_its_pose_approved_as_an_independent_asse
     let candidate = first.slots[0].attempts[0].candidate.as_ref().unwrap();
     let preview = |candidate: &Candidate| {
         let request = ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: candidate.result_id,
             target_size: TargetSize {

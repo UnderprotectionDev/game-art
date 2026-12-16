@@ -287,8 +287,7 @@ function usePaletteTool() {
       networkMode: "always",
     })
   );
-  // The core reads lock and remap input from the imported PNG records only.
-  const remappable =
+  const lockable =
     imports.data?.some((entry) => entry.resultId === result.resultId) === true;
   const remapping = state.view === "remap" && palette !== undefined;
   const remapInput = {
@@ -374,7 +373,7 @@ function usePaletteTool() {
     palette,
     current,
     remapping,
-    remappable,
+    lockable,
     preview,
     remap,
     stats,
@@ -722,7 +721,7 @@ function AuditInspector({ c }: { c: PaletteController }) {
       <PaletteSection c={c}>
         <LockSwitch
           checked={state.lock}
-          disabled={pending || missing || !c.remappable}
+          disabled={pending || missing || !c.lockable}
           onChange={(next) => {
             set({ lock: next });
           }}
@@ -736,10 +735,9 @@ function AuditInspector({ c }: { c: PaletteController }) {
         ) : (
           <PaletteCheck c={c} />
         )}
-        {!missing && !c.remappable && (
+        {!missing && !c.lockable && (
           <Hint>
-            Palette Lock and remap read an imported PNG before other edits.
-            Choose a Grid palette for this Candidate.
+            Palette Lock is available on an imported PNG before other edits.
           </Hint>
         )}
         <SaveError c={c} />
@@ -755,7 +753,7 @@ function AuditInspector({ c }: { c: PaletteController }) {
             Show pixels
           </ActionButton>
           <ActionButton
-            disabled={missing || pending || !c.remappable}
+            disabled={missing || pending || !c.current.isSuccess}
             onClick={() => {
               set({ view: "remap", showPixels: false });
             }}
@@ -764,7 +762,7 @@ function AuditInspector({ c }: { c: PaletteController }) {
           </ActionButton>
           <ActionButton
             variant="secondary"
-            disabled={!state.lock || missing || pending || !c.remappable}
+            disabled={!state.lock || missing || pending || !c.lockable}
             onClick={c.handleSaveLock}
           >
             {c.applyLock.isPending ? "Saving…" : "Apply lock"}

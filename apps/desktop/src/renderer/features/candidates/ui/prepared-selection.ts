@@ -34,6 +34,7 @@ export function matchesCandidate(
     preview.source.sourceId === candidate.sourceId &&
     preview.settings.fit === request.fit &&
     preview.settings.alphaThreshold === request.alphaThreshold &&
+    preview.settings.guide?.revision.revisionId === request.guideRevisionId &&
     (request.paletteId === null ||
       request.paletteId === preview.settings.palette?.id) &&
     hashKey([preview.settings.manualGrid]) === hashKey([request.manualGrid])

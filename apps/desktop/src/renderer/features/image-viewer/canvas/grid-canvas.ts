@@ -47,6 +47,28 @@ export function wrapPhase(value: number, pitch: number) {
   return ((value % pitch) + pitch) % pitch;
 }
 
+/** Moving between displays can change DPR without resizing the window. */
+export function observeDevicePixelRatio(onChange: (dpr: number) => void) {
+  let dpr = window.devicePixelRatio;
+  let resolution = window.matchMedia?.(`(resolution: ${dpr}dppx)`);
+  const update = () => {
+    if (dpr === window.devicePixelRatio) {
+      return;
+    }
+    resolution?.removeEventListener("change", update);
+    dpr = window.devicePixelRatio;
+    resolution = window.matchMedia?.(`(resolution: ${dpr}dppx)`);
+    resolution?.addEventListener("change", update);
+    onChange(dpr);
+  };
+  resolution?.addEventListener("change", update);
+  window.addEventListener("resize", update);
+  return () => {
+    resolution?.removeEventListener("change", update);
+    window.removeEventListener("resize", update);
+  };
+}
+
 export function drawGrid(
   ctx: CanvasRenderingContext2D,
   overlay: GridOverlay | undefined,
@@ -238,24 +260,15 @@ export function connectImageCanvas(
   };
   const sourceSubscription = sourceStore.subscribe(loadSource);
 
-  // A display-scale transition can occur without a resize (moving a window
-  // between displays). Re-arm the resolution query at the new scale.
-  let resolution: MediaQueryList | undefined;
-  const watchScale = () => {
-    resolution?.removeEventListener("change", watchScale);
-    dpr = window.devicePixelRatio;
-    resolution = window.matchMedia?.(`(resolution: ${dpr}dppx)`);
-    resolution?.addEventListener("change", watchScale);
+  const stopObservingScale = observeDevicePixelRatio((scale) => {
+    dpr = scale;
     schedule();
-  };
+  });
   const onResize = () => {
-    if (dpr !== window.devicePixelRatio) {
-      watchScale();
-    } else if (view.get().zoom === "fit") {
+    if (view.get().zoom === "fit") {
       schedule();
     }
   };
-  watchScale();
   window.addEventListener("resize", onResize);
   const observer =
     typeof ResizeObserver === "undefined"
@@ -340,7 +353,7 @@ export function connectImageCanvas(
     sourceSubscription.unsubscribe();
     subscription.unsubscribe();
     gridSubscription?.unsubscribe();
-    resolution?.removeEventListener("change", watchScale);
+    stopObservingScale();
     window.removeEventListener("resize", onResize);
     observer?.disconnect();
     canvas.removeEventListener("pointerdown", pointerDown);

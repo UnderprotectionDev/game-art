@@ -26,6 +26,7 @@ fn integer_scale_repeats_every_corrected_rgba_pixel_without_changing_inputs() {
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -211,6 +212,7 @@ fn rectangular_grid_enlarges_transparent_and_partial_alpha_pixels_and_rejects_co
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -288,6 +290,7 @@ proptest! {
         let project = projects.create(&folder, "Scale property").unwrap();
         let source = assets::import_png(&projects, ProjectAssetsInput { project_id: project.id }, &external).unwrap();
         let corrected = editing::apply_pixel_grid(&projects, ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id, result_id: source.result_id,
             target_size: TargetSize { width, height },
             manual_grid: Some(PixelGrid { pitch_x: 1.0, pitch_y: 1.0, phase_x: 0.0, phase_y: 0.0 }),

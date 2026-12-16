@@ -29,6 +29,7 @@ fn soft_32_pixel_grid_is_corrected_from_the_immutable_source() {
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -53,6 +54,91 @@ fn soft_32_pixel_grid_is_corrected_from_the_immutable_source() {
     assert_ne!(result.candidate.result_id, source.result_id);
     assert_eq!(fs::read(folder.join(&source.image_path)).unwrap(), original);
     assert_eq!(fs::read(external).unwrap(), original);
+}
+
+#[test]
+fn an_explicit_approved_guide_is_pinned_and_used_only_with_supported_edges() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Grid guide").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let guide_path = root.path().join("guide.png");
+    RgbaImage::from_pixel(8, 8, Rgba([30, 40, 50, 255]))
+        .save(&guide_path)
+        .unwrap();
+    let guide = assets::import_png(&projects, scope, &guide_path).unwrap();
+    let target_size = TargetSize {
+        width: 8,
+        height: 8,
+    };
+    let input = ApplyPixelGridInput {
+        guide_revision_id: Some(guide.result_id),
+        project_id: project.id,
+        result_id: guide.result_id,
+        target_size,
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    assert!(matches!(
+        editing::preview_pixel_grid(&projects, input),
+        Err(PixelGridError::GuideUnavailable)
+    ));
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: guide.result_id,
+            expected_sha256: guide.sha256.clone(),
+            correction_parent: None,
+            prepared: None,
+            name: Some("Approved grid guide".into()),
+            operation_id: None,
+        },
+    )
+    .unwrap();
+
+    let output = root.path().join("source.png");
+    RgbaImage::from_fn(32, 32, |x, y| {
+        let value = if (x / 4 + y / 4) % 2 == 0 { 0 } else { 255 };
+        Rgba([value, value, value, 255])
+    })
+    .save(&output)
+    .unwrap();
+    let source = assets::import_png(&projects, scope, &output).unwrap();
+    let guided = ApplyPixelGridInput {
+        guide_revision_id: Some(approved.revision_id),
+        result_id: source.result_id,
+        ..input
+    };
+    let saved = editing::apply_pixel_grid(&projects, guided).unwrap();
+    let measured = saved.settings.detected_grid.unwrap();
+    assert_eq!((measured.pitch_x, measured.pitch_y), (4.0, 4.0));
+    let evidence = saved.settings.guide.as_ref().unwrap();
+    assert_eq!(evidence.revision.revision_id, approved.revision_id);
+    assert_eq!(evidence.revision.sha256, guide.sha256);
+    assert_eq!(evidence.logical_size, target_size);
+    let blank = editing::preview_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            result_id: guide.result_id,
+            ..guided
+        },
+    )
+    .unwrap();
+    assert!(blank.metadata.settings.detected_grid.is_none());
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert!(
+        editing::list_pixel_grid_results(&projects, scope)
+            .unwrap()
+            .contains(&saved)
+    );
 }
 
 #[test]
@@ -90,6 +176,7 @@ fn uncertain_source_can_be_adjusted_and_exported_at_exact_grid_sizes() {
         None
     );
     let input = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {
@@ -259,6 +346,7 @@ fn grid_preparation_optionally_applies_saved_palette_and_alpha_threshold() {
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -380,6 +468,7 @@ fn crop_warning_considers_the_original_visible_silhouette_not_only_sampled_cente
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -427,6 +516,7 @@ fn uncertain_area_sampling_weights_visible_colors_and_preserves_sixteen_bit_alph
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -502,6 +592,7 @@ fn grid_can_be_applied_to_a_saved_generation_source_without_using_a_provider() {
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source_id,
             target_size: TargetSize {
@@ -541,6 +632,7 @@ fn grid_can_be_applied_to_a_saved_generation_source_without_using_a_provider() {
     let preview = editing::preview_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source_id,
             target_size: TargetSize {
@@ -610,6 +702,7 @@ fn hd_generation_source_is_not_grid_corrected() {
         editing::apply_pixel_grid(
             &projects,
             ApplyPixelGridInput {
+                guide_revision_id: None,
                 project_id: project.id,
                 result_id: source_id,
                 target_size: TargetSize {
@@ -629,6 +722,7 @@ fn hd_generation_source_is_not_grid_corrected() {
         editing::preview_pixel_grid(
             &projects,
             ApplyPixelGridInput {
+                guide_revision_id: None,
                 project_id: project.id,
                 result_id: source_id,
                 target_size: TargetSize {
@@ -699,6 +793,7 @@ fn archived_real_candidates_are_prepared_locally_at_exact_target_sizes() {
         }
         for &size in sizes {
             let input = ApplyPixelGridInput {
+                guide_revision_id: None,
                 project_id: project.id,
                 result_id: source.result_id,
                 target_size: TargetSize {
@@ -765,6 +860,7 @@ fn trusted_grid_noninteger_fit_uses_only_cell_colors() {
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -819,6 +915,7 @@ fn reopen_rejects_grid_pitch_larger_than_original_source() {
     let corrected = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -873,6 +970,7 @@ fn fractional_manual_grid_samples_shifted_cells_and_reopens() {
     };
     let source = assets::import_png(&projects, scope, &external).unwrap();
     let input = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {
@@ -964,6 +1062,7 @@ fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source(
         std::path::Path::new("assets/knight/source.png")
     );
     let input = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: selected_id,
         target_size: TargetSize {
@@ -1228,6 +1327,7 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
             assert!(evidence.y.unwrap().confidence < 0.5);
         }
         let apply = ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {

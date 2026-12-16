@@ -2,7 +2,7 @@
 //! conservative proposal; its real-candidate calibration belongs to 12.03.
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput, ResultMetadata},
-    generation::{Grid, TargetSize},
+    generation::{Grid, RevisionReference, TargetSize},
     projects::{OwnedProject, Projects},
     storage::project_files,
     styles::{Palette, palette_for_project, validate_palette},
@@ -56,6 +56,8 @@ pub struct ApplyPixelGridInput {
     pub palette_id: Option<Uuid>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub alpha_threshold: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide_revision_id: Option<Uuid>,
 }
 
 /// Source evidence is distinct from the selected Candidate's result identity.
@@ -162,12 +164,21 @@ pub enum PixelGridError {
     ProcessingLimit,
     #[error("The saved palette is unavailable")]
     PaletteUnavailable,
+    #[error("The saved logical grid guide is unavailable")]
+    GuideUnavailable,
     #[error("HD artwork is not grid-corrected")]
     HdUnsupported,
     #[error("Alpha threshold for background Candidates must use the preserved PNG")]
     BackgroundThresholdUnsupported,
     #[error("Could not save the grid correction")]
     WriteFailed,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GridGuide {
+    pub revision: RevisionReference,
+    pub logical_size: TargetSize,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -185,11 +196,14 @@ pub struct PixelGridRecipe {
     pub palette: Option<Palette>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub alpha_threshold: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide: Option<GridGuide>,
 }
 
 impl PixelGridRecipe {
     const OPERATION: &str = "pixelGrid";
     const VERSION: &str = "2";
+    pub(crate) const REMAP_VERSION: &str = "3";
 
     pub(crate) fn is_operation(record: &project_files::LocalGeneration) -> bool {
         record.operation == Self::OPERATION
@@ -198,7 +212,7 @@ impl PixelGridRecipe {
     pub(crate) fn from_record(record: &project_files::LocalGeneration) -> Option<Self> {
         if !Self::is_operation(record)
             // V1 records retain their measured settings and verified PNG.
-            || !matches!(record.algorithm_version.as_str(), "1" | Self::VERSION)
+            || !matches!(record.algorithm_version.as_str(), "1" | Self::VERSION | Self::REMAP_VERSION)
             || record.selection_id.is_some()
             || record.selection_sha256.is_some()
             || record.local_seed.is_some()
@@ -206,12 +220,15 @@ impl PixelGridRecipe {
             return None;
         }
         let recipe: Self = serde_json::from_value(serde_json::json!(record.parameters)).ok()?;
-        (valid_target(recipe.target_size)
+        (valid_pixel_grid_target(recipe.target_size)
             && !recipe.input_result_id.is_nil()
             && recipe.valid_for(
                 project_files::MAX_PNG_DIMENSION,
                 project_files::MAX_PNG_DIMENSION,
             )
+            && recipe.guide.as_ref().is_none_or(|guide| {
+                valid_pixel_grid_target(guide.logical_size) && !guide.revision.revision_id.is_nil()
+            })
             && (!recipe.silhouette_cropped || recipe.fit == GridFit::Crop)
             && recipe.palette.as_ref().is_none_or(|palette| {
                 !palette.id.is_nil() && validate_palette(&palette.name, &palette.colors).is_ok()
@@ -241,7 +258,7 @@ impl PixelGridRecipe {
     }
 }
 
-fn valid_target(target: TargetSize) -> bool {
+pub(crate) fn valid_pixel_grid_target(target: TargetSize) -> bool {
     (1..=128).contains(&target.width) && (1..=128).contains(&target.height)
 }
 
@@ -273,6 +290,7 @@ struct LoadedGridSource {
     input_png: Vec<u8>,
     starting: Option<project_files::ApprovedGridStart>,
     mode: Grid,
+    uses_remap: bool,
 }
 
 pub struct GridSourceOperation {
@@ -346,6 +364,7 @@ impl GridSourceOperation {
                 None => saved.starting,
             },
             mode,
+            uses_remap: saved.uses_remap,
         })
     }
 
@@ -367,7 +386,13 @@ impl GridSourceOperation {
                 ..
             } = self.load()?;
             let starting_settings = starting.map(|start| start.settings);
-            let evidence = detect(&image, &self.project.cancellation)?;
+            let evidence = detect_with_guide(
+                &image,
+                starting_settings
+                    .as_ref()
+                    .and_then(|settings| settings.guide.as_ref()),
+                &self.project.cancellation,
+            )?;
             let inspection = GridInspection {
                 source,
                 preparation_input,
@@ -515,7 +540,7 @@ impl PixelGridOperation {
 
     fn prepare(&self, respect_generation_intent: bool) -> Result<GridPreview, PixelGridError> {
         let input = self.input;
-        if !valid_target(input.target_size) {
+        if !valid_pixel_grid_target(input.target_size) {
             return Err(PixelGridError::InvalidGrid);
         }
         let LoadedGridSource {
@@ -528,6 +553,7 @@ impl PixelGridOperation {
             input_png,
             starting,
             mode,
+            uses_remap,
         } = self.source.load()?;
         if input
             .manual_grid
@@ -539,23 +565,37 @@ impl PixelGridOperation {
             return Err(PixelGridError::BackgroundThresholdUnsupported);
         }
         let token = &self.source.project.cancellation;
+        let guide = input
+            .guide_revision_id
+            .map(|id| {
+                project_files::resolve_grid_guide(&self.source.project, id)
+                    .map_err(|_| PixelGridError::GuideUnavailable)
+            })
+            .transpose()?;
         // Re-grid against the immutable Source. Preserve the approved
         // measurement (including the intentional absence of a detected grid)
         // until the user changes the grid itself.
         let restored_grid = starting
             .as_ref()
             .map(|start| &start.settings)
-            .filter(|settings| settings.manual_grid == input.manual_grid);
+            .filter(|settings| {
+                settings.manual_grid == input.manual_grid && settings.guide == guide
+            });
         let detected_grid = if let Some(settings) = restored_grid {
             settings.detected_grid
-        } else if respect_generation_intent && mode == Grid::None && input.manual_grid.is_none() {
+        } else if respect_generation_intent
+            && mode == Grid::None
+            && input.manual_grid.is_none()
+            && guide.is_none()
+        {
             None
         } else {
-            detect(&image, token)?.trusted_grid()
+            detect_with_guide(&image, guide.as_ref(), token)?.trusted_grid()
         };
         let grid_detection_skipped = mode == Grid::None
             && input.manual_grid.is_none()
             && detected_grid.is_none()
+            && guide.is_none()
             && (restored_grid.is_some() || respect_generation_intent);
         let palette = match input.palette_id {
             Some(id) => Some(
@@ -572,6 +612,7 @@ impl PixelGridOperation {
             && start.settings.fit == input.fit
             && start.settings.palette == palette
             && start.settings.alpha_threshold == input.alpha_threshold
+            && start.settings.guide == guide
         {
             // Untouched settings preserve the approved image, even if a
             // historic grid algorithm differs from today's implementation.
@@ -631,9 +672,15 @@ impl PixelGridOperation {
             silhouette_cropped,
             palette,
             alpha_threshold: input.alpha_threshold,
+            guide,
         };
         Ok(GridPreview {
-            algorithm_version: PixelGridRecipe::VERSION.into(),
+            algorithm_version: if uses_remap {
+                PixelGridRecipe::REMAP_VERSION
+            } else {
+                PixelGridRecipe::VERSION
+            }
+            .into(),
             metadata: GridPreviewMetadata {
                 input_candidate: input_result,
                 source,
@@ -731,8 +778,9 @@ fn edge(a: Rgba<u16>, b: Rgba<u16>) -> u64 {
             .sum::<u64>()
 }
 
-fn detect(
+fn detect_with_guide(
     image: &Rgba16Image,
+    guide: Option<&GridGuide>,
     token: &CancellationToken,
 ) -> Result<GridDetectionEvidence, PixelGridError> {
     let (width, height) = image.dimensions();
@@ -750,9 +798,24 @@ fn detect(
             }
         }
     }
+    if let Some(guide) = guide {
+        let preferred =
+            |length, cells| (f64::from(length) * 4.0 / f64::from(cells)).round() as usize;
+        let mut guided = GridDetectionEvidence {
+            x: axis_grid(&x_edges, Some(preferred(width, guide.logical_size.width))),
+            y: axis_grid(&y_edges, Some(preferred(height, guide.logical_size.height))),
+            consistent_blocks: None,
+        };
+        if let Some(grid) = guided.supported_grid()
+            && consistent_blocks(image, grid, token)?
+        {
+            guided.consistent_blocks = Some(true);
+            return Ok(guided);
+        }
+    }
     let mut evidence = GridDetectionEvidence {
-        x: axis_grid(&x_edges),
-        y: axis_grid(&y_edges),
+        x: axis_grid(&x_edges, None),
+        y: axis_grid(&y_edges, None),
         consistent_blocks: None,
     };
     // Axis projections alone may match unrelated textures. Require similar
@@ -805,13 +868,16 @@ impl AxisSearch {
     }
 }
 
-fn axis_grid(edges: &[u64]) -> Option<GridAxisEvidence> {
+fn axis_grid(edges: &[u64], preferred_quarters: Option<usize>) -> Option<GridAxisEvidence> {
     let total = edges.iter().sum::<u64>() as f64;
     if total == 0.0 {
         return None;
     }
     let mut search = AxisSearch::default();
     for pitch in 2..=128.min(edges.len() / 3) {
+        if preferred_quarters.is_some_and(|preferred| pitch * 4 != preferred) {
+            continue;
+        }
         let mut phases = vec![0_u64; pitch];
         for (index, &energy) in edges.iter().enumerate() {
             phases[index % pitch] += energy;
@@ -860,6 +926,9 @@ fn axis_grid(edges: &[u64]) -> Option<GridAxisEvidence> {
     // relative to integer Source coordinates. Require repeated, distinct
     // boundaries and concentrated edge energy (not just a favorable phase).
     for pitch in 48..=512.min(edges.len() / 3 * 4) {
+        if preferred_quarters.is_some_and(|preferred| pitch != preferred) {
+            continue;
+        }
         let mut phases = vec![0_u64; pitch];
         for (index, &energy) in edges.iter().enumerate() {
             phases[index * 4 % pitch] += energy;
@@ -1111,7 +1180,7 @@ pub(super) fn alpha_target_preview(
     if settings.is_none() && (image.width(), image.height()) == (target.width, target.height) {
         return Ok(image);
     }
-    if !valid_target(target) {
+    if !valid_pixel_grid_target(target) {
         return Err(Error::ProcessingLimit);
     }
     let sixteen_bit = image.color().bytes_per_pixel() > image.color().channel_count();
@@ -1122,7 +1191,9 @@ pub(super) fn alpha_target_preview(
     };
     let grid = match settings {
         Some(settings) => settings.manual_grid.or(settings.detected_grid),
-        None => detect(&source, token).map_err(map_error)?.trusted_grid(),
+        None => detect_with_guide(&source, None, token)
+            .map_err(map_error)?
+            .trusted_grid(),
     };
     let sampled = grid
         .map(|grid| sample_cells(&source, grid, token))

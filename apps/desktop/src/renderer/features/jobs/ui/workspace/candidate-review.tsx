@@ -1,4 +1,7 @@
-import { applyPixelGridInputSchema } from "@gameartcraft/contracts";
+import {
+  applyPixelGridInputSchema,
+  targetSizeSchema,
+} from "@gameartcraft/contracts";
 import type {
   ApplyPixelGridInput,
   GenerationJob,
@@ -150,7 +153,7 @@ function ReviewFocus({
         {tools}
         <ReviewModes
           review={review}
-          canCompare={pixelTarget(job) !== undefined}
+          canCompare={targetSizeSchema.safeParse(pixelTarget(job)).success}
           openReview={(mode) => {
             openReview(mode);
           }}
@@ -1066,6 +1069,39 @@ function GridEditor({
   );
 }
 
+function GridPreviewStatus({
+  target,
+  query,
+}: {
+  target: ApplyPixelGridInput["targetSize"];
+  query: ReturnType<typeof usePreparedPreview>["query"];
+}) {
+  if (!targetSizeSchema.safeParse(target).success) {
+    return (
+      <p role="alert" className="jobs-stage-status">
+        Target size is unsupported. Choose a supported size in the Editor.
+      </p>
+    );
+  }
+  if (query.isError) {
+    return (
+      <p role="alert" className="jobs-stage-status">
+        Target preview unavailable or Candidate identity changed.
+        <Button
+          onClick={() => {
+            void query.refetch();
+          }}
+        >
+          Retry preview
+        </Button>
+      </p>
+    );
+  }
+  return (
+    <output className="jobs-stage-status">Preparing target preview…</output>
+  );
+}
+
 export function GridReview(props: ReviewProps) {
   const { ctx, job, slot } = props;
   const target = pixelTarget(job);
@@ -1082,22 +1118,7 @@ export function GridReview(props: ReviewProps) {
           title={`Review ${shortCandidateId(candidate)}`}
         >
           <div className="jobs-stage" data-matte="checker">
-            {query.isError ? (
-              <p role="alert" className="jobs-stage-status">
-                Target preview unavailable or Candidate identity changed.
-                <Button
-                  onClick={() => {
-                    void query.refetch();
-                  }}
-                >
-                  Retry preview
-                </Button>
-              </p>
-            ) : (
-              <output className="jobs-stage-status">
-                Preparing target preview…
-              </output>
-            )}
+            <GridPreviewStatus target={target} query={query} />
           </div>
         </ReviewFocus>
         <InspectorShell

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { jobSchema } from "@gameartcraft/contracts";
-import type { contract, Project } from "@gameartcraft/contracts";
+import { jobSchema, libraryRecordResultSchema } from "@gameartcraft/contracts";
+import type { contract, LibraryRecord, Project } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import correction from "../../../packages/contracts/tests/fixtures/correction-approval.json";
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
+import libraryExample from "../../../packages/contracts/tests/fixtures/library-record.json";
 import { GenerateForm } from "../src/renderer/features/generation/ui/forms/generate-form";
 
 type Client = ContractRouterClient<typeof contract>;
@@ -35,8 +36,13 @@ const generationRecords: Project["generationRecords"] = [
 function setup(
   start: Client["jobs"]["start"],
   records = generationRecords,
-  editLaunch?: { revisionId: string }
+  editLaunch?: { revisionId: string },
+  hdDelivery?: LibraryRecord["hdDelivery"]
 ) {
+  const record = libraryRecordResultSchema.parse({ Ok: libraryExample.detail });
+  if (!("Ok" in record)) {
+    throw new Error("Expected a Library Record fixture");
+  }
   const client = createTanstackQueryUtils({
     jobs: {
       start,
@@ -53,12 +59,19 @@ function setup(
         .fn<Client["styles"]["listPalettes"]>()
         .mockResolvedValue([]),
     },
+    library: {
+      record: vi.fn<Client["library"]["record"]>().mockResolvedValue({
+        ...record.Ok,
+        hdDelivery,
+      }),
+    },
   });
   const openJob = vi.fn<(jobId: string) => void>();
   render(
     <QueryClientProvider client={new QueryClient()}>
       <GenerateForm
         jobs={client.jobs}
+        revisionRecord={client.library.record}
         styles={client.styles}
         projectId={projectId}
         generationRecords={records}
@@ -99,6 +112,41 @@ async function draftEdit(user: ReturnType<typeof userEvent.setup>) {
 
 describe("AI prompt edit", () => {
   afterEach(cleanup);
+
+  it("keeps the approved HD size and leaves the pixel grid off when launched from Library", async () => {
+    const start = vi
+      .fn<Client["jobs"]["start"]>()
+      .mockImplementation(
+        async (request) => await Promise.resolve({ ...job, request })
+      );
+    const size = { width: 96, height: 64 };
+    setup(
+      start,
+      generationRecords.map((entry) => ({
+        ...entry,
+        revisionResult: { ...correction.approval.revision, ...size },
+      })),
+      { revisionId: correctionParent.revisionId },
+      { sourceSize: size, targetSize: size }
+    );
+    const user = userEvent.setup();
+    await user.type(
+      screen.getByRole("textbox", { name: "Prompt" }),
+      "Make the sword blue"
+    );
+    const submit = screen.getByRole("button", { name: "Generate 1 edit" });
+    await waitFor(() => {
+      expect(submit.hasAttribute("disabled")).toBeFalsy();
+    });
+    await user.click(submit);
+    await waitFor(() => {
+      expect(start.mock.calls[0]?.[0].settings).toMatchObject({
+        artType: "hd",
+        grid: "none",
+        targetSize: size,
+      });
+    });
+  });
 
   it("switches a previous source to the active Revision of the same Asset without losing the draft", async () => {
     const start = vi
@@ -158,6 +206,34 @@ describe("AI prompt edit", () => {
     });
   });
 
+  it("restores the unsent generation output and prompt after AI Edit", async () => {
+    setup(vi.fn<Client["jobs"]["start"]>(), generationRecords);
+    const user = userEvent.setup();
+    const size = screen.getByRole("button", { name: "128" });
+    await user.click(size);
+    const prompt = screen.getByRole("textbox", { name: "Prompt" });
+    await user.type(prompt, "Draw a knight");
+
+    await user.click(screen.getByRole("button", { name: "AI edit" }));
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Choose Source Revision" }),
+      correctionParent.revisionId
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Reading Source Revision settings…")
+      ).toBeNull();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Text only" }));
+    expect(
+      screen.getByRole("button", { name: "128" }).getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", { name: "Prompt" }).value
+    ).toBe("Draw a knight");
+  });
+
   it("releases the Library source once the user changes mode", async () => {
     setup(vi.fn<Client["jobs"]["start"]>(), generationRecords, {
       revisionId: correctionParent.revisionId,
@@ -172,12 +248,19 @@ describe("AI prompt edit", () => {
   });
 
   it("waits for a verified source and explicit keyboard submission", async () => {
+    const size = { width: 64, height: 64 };
     const start = vi
       .fn<Client["jobs"]["start"]>()
       .mockImplementation(
         async (request) => await Promise.resolve({ ...job, request })
       );
-    const openJob = setup(start);
+    const openJob = setup(
+      start,
+      generationRecords.map((entry) => ({
+        ...entry,
+        revisionResult: { ...correction.approval.revision, ...size },
+      }))
+    );
     const user = userEvent.setup();
     const { preview, submit } = await draftEdit(user);
     expect(preview.getAttribute("src")).toBe("data:image/png;base64,approved");
@@ -191,6 +274,7 @@ describe("AI prompt edit", () => {
       prompt: "Make the sword blue",
       candidateCount: 1,
       editRevisionId: correctionParent.revisionId,
+      settings: { artType: "pixelArt", targetSize: size },
     });
     review.focus();
     await user.keyboard("{Enter}");

@@ -23,6 +23,7 @@ fn selected_prepared_candidate_becomes_one_immutable_revision() {
     let candidate = assets::import_png(&projects, scope, &external).unwrap();
     let other = assets::import_png(&projects, scope, &external).unwrap();
     let request = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: candidate.result_id,
         target_size: TargetSize {
@@ -138,6 +139,7 @@ fn invalid_or_stale_candidates_and_failed_publication_do_not_approve_anything() 
     )
     .unwrap();
     let request = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: candidate.result_id,
         target_size: TargetSize {
@@ -221,6 +223,7 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -276,6 +279,7 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
     let replay = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: approved.revision.result_id,
             manual_grid: recipe.manual_grid,
@@ -341,6 +345,7 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
     )
     .unwrap();
     let request = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {
@@ -602,6 +607,7 @@ fn asset_names_are_required_kept_through_corrections_and_may_repeat() {
     let source = assets::import_png(&projects, scope, &external).unwrap();
     let second_source = assets::import_png(&projects, scope, &external).unwrap();
     let request = |result_id| ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id,
         target_size: TargetSize {

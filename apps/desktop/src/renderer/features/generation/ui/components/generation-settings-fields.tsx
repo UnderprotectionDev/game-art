@@ -1,4 +1,8 @@
-import { hdTargetSizeSchema } from "@gameartcraft/contracts";
+import {
+  hdTargetSizeSchema,
+  maxPixelGridTargetEdge,
+  targetSizeSchema,
+} from "@gameartcraft/contracts";
 import type { GenerationSettings } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Input } from "@gameartcraft/ui/components/input";
@@ -175,7 +179,7 @@ export function GenerationSettingsFields({
                   aria-label={`Target ${dimension}`}
                   type="number"
                   min={1}
-                  max={isPixelArt ? 4_294_967_295 : 16_384}
+                  max={isPixelArt ? maxPixelGridTargetEdge : 16_384}
                   step={1}
                   disabled={disabled}
                   value={
@@ -201,6 +205,12 @@ export function GenerationSettingsFields({
             <output aria-label="Target aspect ratio">{aspect}</output>
           </div>
         </ComposerRow>
+      )}
+      {isPixelArt && !targetSizeSchema.safeParse(targetSize).success && (
+        <p role="alert">
+          Pixel art targets must be 1–{maxPixelGridTargetEdge} pixels on each
+          side.
+        </p>
       )}
       {!isPixelArt && targetSize !== null && (
         <p className="composer-hd-target-note">

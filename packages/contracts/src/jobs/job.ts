@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { resultMetadataSchema } from "../assets/candidate";
 import { hdTargetSizeSchema } from "../editing/hd-resize";
+import { targetSizeSchema } from "../editing/pixel-grid";
 import { paletteSchema } from "../styles/palette";
 import { styleProfileSchema } from "../styles/style-profile";
 import { artTypeSchema } from "./art-type";
@@ -30,10 +31,13 @@ export type GenerationSettings = z.infer<typeof generationSettingsSchema>;
 
 const newGenerationSettingsSchema = generationSettingsSchema.refine(
   ({ artType, targetSize }) =>
-    artType !== "hd" ||
-    targetSize === null ||
-    hdTargetSizeSchema.safeParse(targetSize).success,
-  { message: "Enter an HD Target Size within the local PNG limit." }
+    artType === "pixelArt"
+      ? targetSizeSchema.safeParse(targetSize).success
+      : targetSize === null || hdTargetSizeSchema.safeParse(targetSize).success,
+  {
+    message:
+      "Enter a Target Size within the selected art type's local preparation limits.",
+  }
 );
 
 const startJobFields = z.strictObject({

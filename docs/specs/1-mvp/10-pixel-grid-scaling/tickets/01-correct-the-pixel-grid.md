@@ -6,7 +6,7 @@
 
 - [07.01 Single PNG Import](../../07-png-import/tickets/01-single-png-import.md) — yerel düzenlemeye alınmış PNG ve korunmuş kaynak.
 
-**Status:** completed for local acceptance — the approved-guide precedence in the spec and broader calibration are not implemented and remain open in 12.03
+**Status:** yerel kabul doğrulandı — onaylı kılavuz ve Remap sonrası Grid desteği mevcut
 
 - [x] Kenarları yumuşamış 32×32 hedefli adayda her grid hücresi tek bir renge indirilir ve sonuç 32×32 olarak okunur.
 - [x] Düzeltme yereldir ve çevrimdışı çalışır; Source değişmez.
@@ -26,7 +26,8 @@
 
 - 12 Rust `pixel_grid` testi geçti: önceki kabul senaryolarına ek olarak noninteger fit'te yeni RGB/alfa karışımı üretilmemesi, kaydırılmış kesirli hücre seçimi, palet hazırlanmış AI Candidate'ın gerçek result kimliği ile değişmez Source hash/yolu ayrımı ve Source boyutunu aşan tarifin yeniden açılışta reddi sınandı. Source descriptor ve seçilmiş Candidate ayrı tiplerdir; preview/scale/recovery aynı lineage ve gerçek Source ölçüsü denetimini kullanır. Native grid listesi Project lease'i aldıktan sonra mutex dışında çalışır.
 - Düzeltme doğrulaması: `bun run verify` (146 Vitest, 25 rapor testi, Rust workspace ve Clippy), `bun run package:smoke`, gizli `bun run test:packaged` (15 geçti, 1 dev-only atlandı), gizli hedef geliştirme Electron testi (1/1), `bun run knip` ve `bun run workflow:lint` geçti. RTL kesirli manuel isteğin gerçekten oRPC sözleşmesinden geçtiğini, Electron klavye ile 0.25 phase adımını ve tek canvas döngüsünü doğruladı. Yeni gerçek AI çağrısı, dağıtım veya foreground pencere açılışı yok.
-- **Açık — [12.03](../../12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md):** En az dört gerçek adayla eşik kalibrasyonu ve guide kullanılmış/kullanılmamış örneklerin karşılaştırılması. Mevcut `StartJob.reference_revision_id` / `ArtDirection.reference` ve `RevisionReference` genel onaylı referans kimliğini taşır; Generation Record yalnız `role: "reference"` saklar, `GenerationSettings.grid` ise Auto/None'dır. Onaylı logical-grid guide olarak açıkça işaretlenmiş bir ilişki yoktur. Keyfî onaylı referansı guide sayma veya referans ölçüsünü grid'e zorlama yapılmadı; guide önceliği, böyle bir ilişki açıkça tanımlandığında 12.03 deneyinde doğrulanmalıdır. Bu sınırlama ve nihai güven ölçütü henüz çözülmüş ürün kararı değildir.
+- [12.03](../../12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md) onaylı logical-grid guide bağlantısını, yerel öncelik kurallarını ve arşivlenmiş sağlayıcı kalibrasyonunu kaydeder.
+- Palet eşlemesinden sonra Grid son palet eşlemesinin piksellerini kullanır. Eşleme önceki Palette Lock’u yeniden uygulamaz. Önceden kaydedilen Grid tarifleri kendi sürümlerinin girdi geometrisini korur.
 
 **Nihai entegrasyon doğrulaması (9 Aralık 2026, macOS arm64, `ff0d1d5` ürün kodu):** `bun run verify` (146 Vitest, 25 rapor testi, Rust workspace ve Clippy), `bun run knip`, `bun run workflow:lint`, yerel `pixel-regression` kapsamı (12 grid, 4 integer scale, 4 palette lock, 6 reference generation), `bun run package:smoke`, gizli `bun run test:packaged` (15 geçti, 1 dev-only atlandı) ve gizli `bun run test:electron` (16/16) geçti. Hosted CI veya imzalı dağıtım yapılmadı. Ticket kutuları yalnız yerel doğrulanan davranışlar için kapalıdır.
 

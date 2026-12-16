@@ -56,6 +56,23 @@ fn one_request_creates_one_persistent_job_with_independent_slots() {
         palette_id: None,
         palette_lock: false,
     };
+    let mut oversized = input.clone();
+    oversized
+        .settings
+        .as_mut()
+        .unwrap()
+        .target_size
+        .as_mut()
+        .unwrap()
+        .width = 160;
+    assert_eq!(
+        jobs.start_with_provider(&projects, oversized, || {
+            panic!("oversized generation reached the provider")
+        }),
+        Err(JobError::InvalidRequest)
+    );
+    assert!(jobs.list(&projects).unwrap().is_empty());
+
     let first = jobs
         .start(&projects, input.clone(), provider.clone())
         .unwrap();
@@ -274,6 +291,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
         generation::TargetSize,
     };
     let request = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: retry.project_id,
         result_id: candidate.result_id,
         target_size: TargetSize {
@@ -1462,6 +1480,7 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
         let candidate = slot.attempts[0].candidate.as_ref().unwrap();
         let original = std::fs::read(folder.join(&candidate.image_path)).unwrap();
         let input = ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: candidate.result_id,
             target_size: TargetSize {
@@ -1658,6 +1677,7 @@ fn verified_referenced_candidate_can_be_approved_as_correction_after_incomplete_
     let candidate_record = std::fs::read(folder.join(&candidate.record_path)).unwrap();
     let candidate_png = std::fs::read(folder.join(&candidate.image_path)).unwrap();
     let request = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: candidate.result_id,
         target_size: TargetSize {

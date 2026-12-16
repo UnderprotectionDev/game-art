@@ -43,6 +43,7 @@ const applyManualGrid = async (
     pitch: readonly [string, string];
     phase: readonly [string, string];
     paletteId?: string;
+    guideRevisionId?: string;
   }
 ) => {
   await chooseTool(page, "Grid");
@@ -56,6 +57,11 @@ const applyManualGrid = async (
   await panel.getByLabel("Grid phase Y").fill(settings.phase[1]);
   if (settings.paletteId !== undefined) {
     await panel.getByLabel("Grid palette").selectOption(settings.paletteId);
+  }
+  if (settings.guideRevisionId !== undefined) {
+    await panel
+      .getByLabel("Logical grid guide")
+      .selectOption(settings.guideRevisionId);
   }
   const apply = panel.getByRole("button", { name: /^Apply /u });
   await expect(apply).toBeEnabled({ timeout: 20_000 });
@@ -128,7 +134,7 @@ async function launchCorrectionApp() {
   return { app, folder };
 }
 
-test("opens a large approved Revision at 1:1 in the image editor", async () => {
+async function checkLargeRevision(pixelArt: boolean) {
   const { app, folder } = await launchCorrectionApp();
   try {
     const page = await app.firstWindow();
@@ -147,23 +153,90 @@ test("opens a large approved Revision at 1:1 in the image editor", async () => {
     const create = page.getByRole("button", { name: "Create Project" });
     await expect(create).toBeEnabled();
     await create.press("Enter");
-    await app.evaluate(
-      ({ dialog }, path) => {
-        dialog.showOpenDialog = async () =>
-          await Promise.resolve({ canceled: false, filePaths: [path] });
-      },
-      resolve(import.meta.dirname, "fixtures/art-direction/knight.asset.png")
-    );
+    let importPath = fixture;
+    if (pixelArt) {
+      await page
+        .getByRole("tab", { name: "Art Direction", exact: true })
+        .click();
+      await createPalette(page, "Knight palette", ["#102030", "#ffa040"]);
+      await page.getByRole("tab", { name: "Library", exact: true }).click();
+    } else {
+      importPath = test.info().outputPath("wide.png");
+      const png = await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 5000;
+        canvas.height = 1000;
+        const context = canvas.getContext("2d");
+        if (!context) {
+          throw new Error("Missing Canvas 2D");
+        }
+        context.fillStyle = "#102030";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = "#ffa040";
+        context.fillRect(4999, 0, 1, 1);
+        return canvas.toDataURL("image/png").split(",")[1];
+      });
+      if (!png) {
+        throw new Error("Missing PNG");
+      }
+      writeFileSync(importPath, Buffer.from(png, "base64"));
+    }
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, importPath);
     // Import stays disabled until the Library catalog is ready.
-    await expect(
-      page.getByRole("button", { name: "Import PNG" }).first()
-    ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    const importPng = page.getByRole("button", { name: "Import PNG" }).first();
+    await expect(importPng).toBeEnabled();
+    await importPng.press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
-    // The imported original is the editor's input; approve it unedited.
+    if (pixelArt) {
+      const lineage = imageEditor(page)
+        .locator(".editor-tool-mount:not([hidden])")
+        .getByLabel("Lineage");
+      await applyManualGrid(page, {
+        width: "32",
+        height: "32",
+        pitch: ["4", "4"],
+        phase: ["0", "0"],
+      });
+      await chooseTool(page, "Palette");
+      await inspector(page)
+        .getByRole("combobox", { name: "Palette" })
+        .selectOption({ label: "Knight palette · 2 colors" });
+      await inspector(page)
+        .getByRole("button", { name: "Preview remap" })
+        .click();
+      await inspector(page)
+        .getByRole("button", { name: "Apply remap", exact: true })
+        .click();
+      await expect(lineage).toContainText("Remap · Knight palette · saved");
+      await applyManualGrid(page, {
+        width: "32",
+        height: "32",
+        pitch: ["1", "1"],
+        phase: ["0", "0"],
+      });
+      await chooseTool(page, "Eraser");
+      const canvas = imageEditor(page).getByRole("img", {
+        name: "Eraser draft canvas",
+      });
+      await expect(canvas).toHaveAttribute("data-interactive", "true");
+      await canvas.click();
+      await imageEditor(page)
+        .getByRole("button", { name: "Save as new Candidate" })
+        .click();
+      await expect(lineage).toContainText("stroke erased · saved");
+      await chooseTool(page, "Scale");
+      const panel = inspector(page);
+      const increase = panel.getByRole("button", { name: "Increase factor" });
+      for (let step = 0; step < 3; step += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- Each click updates the same scale factor.
+        await increase.click();
+      }
+      await panel.getByRole("button", { name: "Apply 5×" }).click();
+      await expect(lineage).toContainText("5× scale · saved");
+    }
     await imageEditor(page)
       .getByRole("button", { name: /^Approve C-/u })
       .press("Enter");
@@ -177,7 +250,10 @@ test("opens a large approved Revision at 1:1 in the image editor", async () => {
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
-    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await imageEditor(page)
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
     await page.getByRole("button", { name: /^All assets/u }).click();
     const revision = page
       .getByRole("article")
@@ -193,7 +269,7 @@ test("opens a large approved Revision at 1:1 in the image editor", async () => {
       viewer.getByRole("status", { name: "Editor status" })
     ).toContainText("Viewing approved Revision R1");
     await expect(viewer.getByLabel("Lineage")).toContainText(
-      "actual · 336×384"
+      pixelArt ? "actual · 160×160" : "actual · 5000×1000"
     );
     const starting = viewer.getByRole("img", { name: /\/ R1 result$/u });
     await expect(starting).toBeVisible();
@@ -205,11 +281,42 @@ test("opens a large approved Revision at 1:1 in the image editor", async () => {
     await expect(
       viewer.getByRole("status", { name: "Editor status" })
     ).toContainText("Actual size · 1:1");
-    await expect(starting).toHaveAttribute("width", "336");
-    await expect(starting).toHaveAttribute("height", "384");
+    await expect(starting).toHaveAttribute("width", pixelArt ? "160" : "5000");
+    await expect(starting).toHaveAttribute("height", pixelArt ? "160" : "1000");
+    if (!pixelArt) {
+      await expect
+        .poll(
+          async () =>
+            await starting.evaluate((canvas: HTMLCanvasElement) => ({
+              width: canvas.getBoundingClientRect().width * devicePixelRatio,
+              edge: [
+                ...(canvas.getContext("2d")?.getImageData(4999, 0, 1, 1).data ??
+                  []),
+              ],
+            }))
+        )
+        .toEqual({ width: 5000, edge: [255, 160, 64, 255] });
+    }
+    if (pixelArt) {
+      const tools = viewer.getByRole("toolbar", { name: "Editor tools" });
+      await expect(
+        tools.getByRole("button", { name: "Palette", exact: true })
+      ).toBeVisible();
+      await expect(
+        tools.getByRole("button", { name: "HD size", exact: true })
+      ).toHaveCount(0);
+    }
   } finally {
     await app.close();
   }
+}
+
+test("opens a large approved Revision at 1:1 in the image editor", async () => {
+  await checkLargeRevision(false);
+});
+
+test("remaps a grid Candidate, scales after cleanup, and reopens the pixel art Revision", async () => {
+  await checkLargeRevision(true);
 });
 
 test("offline correction keeps the earlier Revision active until approval succeeds", async () => {
@@ -385,6 +492,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       height: "64",
       pitch: ["4", "4"],
       phase: ["0", "0"],
+      guideRevisionId: revisionLabel.replace(/^Revision /u, ""),
     });
     const approve = editor.getByRole("button", { name: /^Approve C-/u });
     await approve.press("Enter");
@@ -408,6 +516,24 @@ test("offline correction keeps the earlier Revision active until approval succee
     await captureApproval(page, "correction-local");
     const pendingDirs = readdirSync(resolve(folder, "assets"));
     expect(pendingDirs).toHaveLength(beforeDirs.length + 2);
+    const latestGrid = await editor.getAttribute("data-result-id");
+    expect(latestGrid).toBeTruthy();
+    const guideRecord: unknown = JSON.parse(
+      readFileSync(
+        resolve(folder, "assets", latestGrid ?? "", "result.generation.json"),
+        "utf-8"
+      )
+    );
+    expect(guideRecord).toMatchObject({
+      local: {
+        parameters: {
+          guide: {
+            logicalSize: { width: 32, height: 32 },
+            revision: { revisionId: revisionLabel.replace(/^Revision /u, "") },
+          },
+        },
+      },
+    });
     await correction.getByRole("button", { name: "Cancel" }).press("Enter");
     await expect(
       revisionState(page, "Active Revision · read-only")

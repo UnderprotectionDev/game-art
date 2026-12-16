@@ -30,4 +30,6 @@
 - Son entegrasyon paketi `0d40b90` ile (gerçek quota çağrısı tekrarlanmadan) üç taşınabilir proje ve journal yeniden açıldı; UI'da 4/4, 1/1, 1/1 başarılı Candidate ile gerçek PNG önizlemeleri doğrulandı. Ayrı gerçek paketli 06.03 ilk iş denemesi bağlantı ekranında araç durumunun Unknown → Verified geçişini doğruladı; metin üretiminin paketli sahte sağlayıcı regresyonu da geçti.
 - Son entegrasyonda `bun run verify`, `bun run package:smoke`, `bun run test:packaged` (9 geçti, 1 dev-only atlandı), `bun run test:electron` (10 geçti), `bun run knip`, `bun run workflow:lint` geçti. Hosted CI ve imzalı dağıtım yapılmadı.
 
+**Pixel art hedef doğrulaması:** Yeni üretim ve AI Edit işleri, yerel grid’in desteklediği 1–128 piksel kenar aralığını form, sözleşme ve Rust iş kabulünde kullanır. Önceden kaydedilmiş daha büyük işler okunur. Bu işler için kaynak önizlemesi kullanılabilir ve hazırlama sınırı inceleme ekranında belirtilir.
+
 [Phase Specification](../spec.md)

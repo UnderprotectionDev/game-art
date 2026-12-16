@@ -1824,7 +1824,16 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await oldRevision
       .getByRole("button", { name: "Export PNG" })
       .press("Enter");
-    await expect(oldRevision.getByText("PNG exported")).toBeVisible();
+    const exportWorkspace = page.getByRole("region", { name: "PNG export" });
+    await exportWorkspace
+      .getByRole("button", { name: "Export PNG", exact: true })
+      .press("Enter");
+    await expect(
+      exportWorkspace.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    await exportWorkspace
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
     const delivered = readFileSync(delivery);
     const revisionDir = readdirSync(resolve(folder, "assets")).find(
       (directory) => directory.startsWith("revision-")
@@ -2017,26 +2026,24 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       name: "Asset detail",
       exact: true,
     });
-    await detail.getByText("Export receipts", { exact: true }).click();
-    const receipts = detail.getByRole("region", { name: "PNG export" });
-    await expect(
-      receipts.getByRole("button", { name: "Open written PNG" })
-    ).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Export receipts", exact: true })
+      .click();
+    const receipts = page.getByRole("region", { name: "PNG export" });
     await receipts
-      .getByRole("button", { name: "Open written PNG" })
+      .getByRole("button", { name: "Open current PNG" })
       .press("Enter");
-    const exportViewer = receipts.getByRole("group", {
+    const exportViewer = receipts.getByRole("region", {
       name: "Export file",
       exact: true,
     });
     await expect(
       exportViewer.getByRole("img", { name: "Export file preview" })
     ).toBeVisible();
-    await expect(
-      receipts.getByText(`Source Revision ${revisionId.slice(0, 8)}`, {
-        exact: true,
-      })
-    ).toBeVisible();
+    await expect(receipts.getByText(/R1 ← SRC-/u)).toBeVisible();
+    await receipts
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
     await detail
       .getByRole("navigation", { name: "Breadcrumb" })
       .getByRole("button", { name: "Library", exact: true })
@@ -2294,25 +2301,23 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await selection
       .getByRole("button", { name: /^Export PNG · R1…$/u })
       .click();
-    await expect(selection.getByText("PNG exported")).toBeVisible();
-    // The receipt in the Asset detail keeps Source and Target Size apart.
-    await assetTile.dblclick();
-    const detail = page.getByRole("region", {
-      name: "Asset detail",
-      exact: true,
-    });
-    await detail.getByText("Export receipts", { exact: true }).click();
-    const exportPanel = detail.getByRole("region", {
-      name: "PNG export",
-      exact: true,
-    });
-    await expect(exportPanel.getByText("Source Size 4 × 2 px")).toBeVisible();
-    await expect(exportPanel.getByText("3840 × 2160 px decoded")).toBeVisible();
-    await expect(exportPanel.getByText("Partial alpha verified")).toBeVisible();
+    const exportPanel = page.getByRole("region", { name: "PNG export" });
+    await exportPanel
+      .getByRole("button", { name: "Export PNG", exact: true })
+      .click();
     await expect(
-      exportPanel.getByText(/Palette Lock|Integer scaling/u)
-    ).toHaveCount(0);
-    await exportPanel.getByRole("button", { name: "Open written PNG" }).click();
+      exportPanel.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    await expect(
+      exportPanel
+        .locator(".export-facts")
+        .getByText("4 × 2 px", { exact: true })
+    ).toBeVisible();
+    await expect(
+      exportPanel.getByText("3840 × 2160 px · decoded")
+    ).toBeVisible();
+    await expect(exportPanel.getByText("Doesn’t apply")).toHaveCount(2);
+    await exportPanel.getByRole("button", { name: "Open PNG at 1:1" }).click();
     const opened = exportPanel.getByRole("img", {
       name: "Export file preview",
     });

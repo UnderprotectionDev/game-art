@@ -307,6 +307,8 @@ export {
   writePngInputSchema,
   writePngResultSchema,
   pngExportErrors,
+  exportDestinationSchema,
+  preparePngResultSchema,
   pngExportErrorSchema,
 } from "./exports/write-png";
 export type {
@@ -320,6 +322,9 @@ export type {
   WrittenPng,
   WritePngResult,
   ReopenWrittenPngResult,
+  ExportDestination,
+  PreparedPng,
+  PreparePngResult,
 } from "./exports/write-png";
 
 export {

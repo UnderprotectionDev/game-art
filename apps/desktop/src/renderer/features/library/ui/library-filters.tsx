@@ -4,12 +4,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@gameartcraft/ui/components/input-group";
-import { Kbd } from "@gameartcraft/ui/components/kbd";
-import {
-  useFormatForAria,
-  useFormatForDisplay,
-  useHotkey,
-} from "@tanstack/react-hotkeys";
+import { useFormatForAria, useHotkey } from "@tanstack/react-hotkeys";
 import { SearchIcon } from "lucide-react";
 import { useRef } from "react";
 
@@ -25,7 +20,6 @@ export function LibraryFilters({
   onSearch: (search: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const formatShortcut = useFormatForDisplay();
   const formatAriaShortcut = useFormatForAria();
   useHotkey(
     "Mod+K",
@@ -57,9 +51,6 @@ export function LibraryFilters({
           }
         }}
       />
-      <InputGroupAddon align="inline-end">
-        <Kbd aria-hidden="true">{formatShortcut("Mod+K")}</Kbd>
-      </InputGroupAddon>
     </InputGroup>
   );
 }

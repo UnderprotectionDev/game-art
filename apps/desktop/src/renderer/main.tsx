@@ -39,11 +39,10 @@ import type { EditorTool } from "./features/editor/store/editor-store";
 import { shortId } from "./features/editor/ui/workspace/editor-env";
 import { EditorWorkspace } from "./features/editor/ui/workspace/editor-workspace";
 import type { EditorWorkspaceProps } from "./features/editor/ui/workspace/editor-workspace";
+import type { ExportIntent } from "./features/exports/ui/export-data";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
-import {
-  RevisionExport,
-  RevisionExportBinding,
-} from "./features/exports/ui/revision-export";
+import { ExportWorkspace } from "./features/exports/ui/export-workspace";
+import { RevisionExportBinding } from "./features/exports/ui/revision-export-binding";
 import { sessionMessages } from "./features/generation/ui/components/generation-capabilities";
 import {
   allowsGeneration,
@@ -77,6 +76,7 @@ import "./features/styles/ui/art-direction.css";
 import "./features/generation/ui/generation-composer.css";
 import "./features/jobs/ui/workspace/jobs.css";
 import "./features/candidates/ui/approval.css";
+import "./features/exports/ui/export-workspace.css";
 
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
@@ -220,6 +220,10 @@ function OpenWorkspace({
 }) {
   const queries = useQueryClient();
   const catalog = useMemo(() => orpc.library, [orpc]);
+  const [exportRequest, setExportRequest] = useState<{
+    revisionId: string;
+    intent: ExportIntent;
+  }>();
   const [reviewRequest, setReviewRequest] = useState<{ jobId: string }>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
@@ -266,6 +270,18 @@ function OpenWorkspace({
     );
     onNavigate("library");
   };
+  const launchExport = (entry: RevisionEntry, intent: ExportIntent) => {
+    setExportRequest({ revisionId: entry.approvedRevision.revisionId, intent });
+  };
+  const requestedRevision = openProject.generationRecords
+    .filter(isRevisionEntry)
+    .find(
+      (entry) => entry.approvedRevision.revisionId === exportRequest?.revisionId
+    );
+  const showExport =
+    view === "library" &&
+    requestedRevision !== undefined &&
+    exportRequest !== undefined;
   const approvalActions: ApprovalActions = {
     renderSavedActions: (saved) => {
       const entry = openProject.generationRecords
@@ -305,18 +321,20 @@ function OpenWorkspace({
             >
               Edit locally
             </DialogClose>
-            <RevisionExport
-              compact
-              exports={orpc.exports}
-              revision={{
-                projectId: openProject.id,
-                revisionId: saved.revisionId,
-              }}
-              assetId={saved.assetId}
-              size={entry.revisionResult}
-              chooseDestination={chooseExportDestination}
-              showInFolder={showExportInFolder}
-            />
+            <DialogClose
+              render={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    openApproved(entry, false);
+                    launchExport(entry, "prepare");
+                  }}
+                />
+              }
+            >
+              Export PNG
+            </DialogClose>
           </div>
         </div>
       );
@@ -366,7 +384,27 @@ function OpenWorkspace({
   } satisfies Partial<EditorWorkspaceProps>;
   return (
     <div className="workspace-surfaces">
-      <div hidden={view !== "library"} className="library-surface">
+      {showExport && (
+        <ExportWorkspace
+          orpc={orpc}
+          project={openProject}
+          entry={requestedRevision}
+          intent={exportRequest.intent}
+          chooseDestination={chooseExportDestination}
+          showInFolder={showExportInFolder}
+          onBack={() => {
+            setExportRequest(undefined);
+          }}
+          onViewRevision={(entry) => {
+            setExportRequest(undefined);
+            openApproved(entry, false);
+          }}
+        />
+      )}
+      <div
+        hidden={view !== "library" || showExport}
+        className="library-surface"
+      >
         <PngImport
           revisionEditorRequest={revisionEditorRequest}
           onCloseRequestedRevisionEditor={() => {
@@ -420,20 +458,14 @@ function OpenWorkspace({
                 });
                 onNavigate("generate");
               }}
-              renderExport={(hdDelivery) => (
-                <RevisionExport
-                  key={entry.approvedRevision.revisionId}
-                  exports={orpc.exports}
-                  revision={{
-                    projectId: openProject.id,
-                    revisionId: entry.approvedRevision.revisionId,
+              renderExport={() => (
+                <Button
+                  onClick={() => {
+                    launchExport(entry, "prepare");
                   }}
-                  assetId={entry.approvedRevision.assetId}
-                  size={entry.revisionResult}
-                  hdDelivery={hdDelivery}
-                  chooseDestination={chooseExportDestination}
-                  showInFolder={showExportInFolder}
-                />
+                >
+                  Export PNG
+                </Button>
               )}
               approvedCandidateIds={approvedCandidateIds}
             />
@@ -461,20 +493,20 @@ function OpenWorkspace({
               setReviewRequest({ jobId });
               onNavigate("jobs");
             },
-            renderExport: ({ entry }, inline, label) => (
-              <RevisionExport
-                exports={orpc.exports}
-                compact={inline === true ? "primary" : false}
-                label={label}
-                revision={{
-                  projectId: openProject.id,
-                  revisionId: entry.approvedRevision.revisionId,
+            renderExport: (
+              { entry },
+              intent = "prepare",
+              label = "Export PNG"
+            ) => (
+              <Button
+                size="compact"
+                variant={intent === "history" ? "secondary" : "default"}
+                onClick={() => {
+                  launchExport(entry, intent);
                 }}
-                assetId={entry.approvedRevision.assetId}
-                size={entry.revisionResult}
-                chooseDestination={chooseExportDestination}
-                showInFolder={showExportInFolder}
-              />
+              >
+                {label}
+              </Button>
             ),
           }}
           exportInspection={

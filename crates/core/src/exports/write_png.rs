@@ -78,6 +78,19 @@ pub struct WrittenPng {
     pub path: PathBuf,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedPng {
+    source_size: ExportDimensions,
+    target_size: Option<ExportDimensions>,
+    actual_size: ExportDimensions,
+    hd: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hd_resize: Option<HdResizeRecipe>,
+    palette: Option<crate::styles::Palette>,
+    block_factor: Option<u32>,
+}
+
 pub struct PngExport {
     project: Arc<OwnedProject>,
     revision_id: Uuid,
@@ -98,6 +111,35 @@ pub fn prepare_png_export(
 }
 
 impl PngExport {
+    pub fn preparation(&self) -> Result<PreparedPng, PngExportError> {
+        let content = self.revision()?;
+        Ok(PreparedPng {
+            source_size: content.source_size,
+            target_size: content.target_size,
+            actual_size: content.approved_size,
+            hd: content.hd,
+            hd_resize: content.hd_resize,
+            palette: content.palette,
+            block_factor: content.scale.map(|(factor, _)| factor),
+        })
+    }
+
+    fn revision(&self) -> Result<project_files::ExportRevision, PngExportError> {
+        let token = &self.project.cancellation;
+        ensure_open(token)?;
+        let revision =
+            project_files::export_revision(&self.project.project, self.revision_id, token)
+                .map_err(|_| {
+                    if token.is_cancelled() {
+                        PngExportError::ProjectRequired
+                    } else {
+                        PngExportError::RevisionUnavailable
+                    }
+                })?;
+        ensure_open(token)?;
+        Ok(revision)
+    }
+
     pub fn run(
         self,
         path: &Path,
@@ -125,17 +167,7 @@ impl PngExport {
         let folder = &self.project.project.folder;
         let destination = external_destination(path, folder)?;
         check_destination(&destination, confirmed_version)?;
-        let content =
-            project_files::export_revision(&self.project.project, self.revision_id, token)
-                .map_err(|_| {
-                    if token.is_cancelled() {
-                        PngExportError::ProjectRequired
-                    } else {
-                        PngExportError::RevisionUnavailable
-                    }
-                })?;
-        ensure_open(token)?;
-
+        let content = self.revision()?;
         self.finish_write(content, &destination, confirmed_version)
     }
 

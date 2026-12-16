@@ -53,12 +53,14 @@ async function centerPixel(canvas: Locator) {
 }
 
 async function exportedPixels(revision: Locator) {
-  await revision.getByRole("button", { name: "Open written PNG" }).click();
-  const viewer = revision.getByRole("group", {
+  await revision.getByRole("button", { name: "Open PNG at 1:1" }).click();
+  const viewer = revision.getByRole("region", {
     name: "Export file",
     exact: true,
   });
-  await expect(viewer.getByText("Actual Size 64 × 64 px")).toBeVisible();
+  await expect(
+    revision.getByText(/decoded now · actual 64 × 64 px/u)
+  ).toBeVisible();
   const canvas = viewer.getByRole("img", { name: "Export file preview" });
   await expect(canvas).toHaveAttribute("width", "64");
   await expect(canvas).toHaveAttribute("height", "64");
@@ -302,21 +304,22 @@ test("opens an existing Project offline and delivers a locally edited PNG across
       name: "Asset detail",
       exact: true,
     });
-    const receipts = detail
-      .getByRole("complementary", { name: "Result inspector" })
-      .getByRole("region", { name: "PNG export" });
+    const receipts = page.getByRole("region", { name: "PNG export" });
     const openReceipts = async () => {
       await tile.dblclick();
-      await detail.getByText("Export receipts", { exact: true }).click();
+      await detail
+        .getByRole("button", { name: "Export receipts", exact: true })
+        .click();
       await expect(receipts).toBeVisible();
     };
     await page.getByRole("button", { name: "Library", exact: true }).click();
     await selectRevision();
     await choosePath(app, output);
     await revision.getByRole("button", { name: /^Export PNG · R1…$/u }).click();
-    await expect(revision.getByText("PNG exported")).toBeVisible();
-    await openReceipts();
-    await expect(receipts.getByText("PNG validated at export")).toBeVisible();
+    await receipts
+      .getByRole("button", { name: "Export PNG", exact: true })
+      .click();
+    await expect(receipts.getByText("Verified written PNG")).toBeVisible();
     const delivered = readFileSync(output);
     const expected = Array.from({ length: 64 * 64 }, (_, index) => {
       const x = index % 64;
@@ -326,8 +329,8 @@ test("opens an existing Project offline and delivers a locally edited PNG across
       return inSprite && !erased ? [0, 0, 128, 255] : [0, 0, 0, 0];
     }).flat();
     expect(await exportedPixels(receipts)).toEqual(expected);
-    await detail
-      .getByRole("navigation", { name: "Breadcrumb" })
+    await receipts
+      .getByRole("navigation", { name: "Export breadcrumb" })
       .getByRole("button", { name: "Library", exact: true })
       .click();
     await expectEmptyJournal(page);
@@ -339,9 +342,12 @@ test("opens an existing Project offline and delivers a locally edited PNG across
     await open();
     await selectRevision();
     await openReceipts();
-    await expect(receipts.getByText("PNG validated at export")).toBeVisible();
+    await expect(receipts.getByText("Verified written PNG")).toBeVisible();
     expect(await exportedPixels(receipts)).toEqual(expected);
     expect(readFileSync(output)).toEqual(delivered);
+    await receipts
+      .getByRole("button", { name: "Library", exact: true })
+      .click();
     await detail.getByRole("tab", { name: "Record", exact: true }).click();
     const record = page.getByRole("article", {
       name: "Generation Record",

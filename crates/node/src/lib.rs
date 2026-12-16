@@ -1312,6 +1312,32 @@ pub fn get_export_receipt(input: String) -> Result<AsyncTask<GetExportReceipt>> 
     Ok(AsyncTask::new(GetExportReceipt(input)))
 }
 
+pub struct PrepareExportPng(exports::WritePngInput);
+
+impl Task for PrepareExportPng {
+    type Output = std::result::Result<exports::PreparedPng, exports::PngExportError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_png_export(projects, self.0))?
+                .and_then(|export| export.preparation()),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("PNG export preparation encoding failed"))
+    }
+}
+
+#[napi]
+pub fn prepare_export_png(input: String) -> Result<AsyncTask<PrepareExportPng>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid PNG export preparation input"))?;
+    Ok(AsyncTask::new(PrepareExportPng(input)))
+}
+
 pub struct WriteExportPng {
     input: exports::WritePngInput,
     path: PathBuf,

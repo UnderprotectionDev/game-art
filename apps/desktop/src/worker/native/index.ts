@@ -46,6 +46,7 @@ import {
   importMetadataResultSchema,
   exportDimensionsResultSchema,
   writePngResultSchema,
+  preparePngResultSchema,
   exportHistoryResultSchema,
   exportReceiptResultSchema,
   importedCandidatesResultSchema,
@@ -214,6 +215,7 @@ export const loadCore = (directory: string, appData: string) => {
       "approveCandidate",
       "inspectExportPng",
       "writeExportPng",
+      "prepareExportPng",
       "openWrittenPng",
       "listExports",
       "getExportReceipt",
@@ -299,6 +301,7 @@ export const loadCore = (directory: string, appData: string) => {
     approveCandidate,
     inspectExportPng,
     writeExportPng,
+    prepareExportPng,
     openWrittenPng,
     listExports,
     getExportReceipt,
@@ -634,6 +637,11 @@ export const loadCore = (directory: string, appData: string) => {
         confirmedVersion
       );
       return writePngResultSchema.parse(decode(output));
+    },
+    async prepareExportPng(input: WritePngInput) {
+      return preparePngResultSchema.parse(
+        decode(await prepareExportPng(JSON.stringify(input)))
+      );
     },
     async approveCandidate(input: ApprovalInput) {
       return approvalResultSchema.parse(

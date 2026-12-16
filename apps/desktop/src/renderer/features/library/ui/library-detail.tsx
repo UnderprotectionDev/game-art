@@ -40,7 +40,7 @@ export interface LibraryDetailActions {
   onJob: (jobId: string) => void;
   renderExport: (
     item: RevisionItem,
-    inline?: boolean,
+    intent?: "prepare" | "history",
     label?: string
   ) => ReactNode;
 }
@@ -1130,12 +1130,11 @@ function ExportSummary({
           </p>
         )
       )}
-      {latest && item.kind === "revision" && actions && src !== undefined && (
-        <details className="library-export-details">
-          <summary>Export receipts</summary>
-          {actions.renderExport(item)}
-        </details>
-      )}
+      {latest &&
+        item.kind === "revision" &&
+        actions &&
+        src !== undefined &&
+        actions.renderExport(item, "history", "Export receipts")}
     </div>
   );
 }
@@ -1337,7 +1336,7 @@ function DetailHeaderActions({
       {ready &&
         actions?.renderExport(
           item,
-          true,
+          "prepare",
           `Export PNG · R${item.ordinal ?? 1}…`
         )}
     </>

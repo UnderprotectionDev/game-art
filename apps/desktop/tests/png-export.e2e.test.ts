@@ -80,21 +80,22 @@ async function approve(page: Page, review: Locator, name: string) {
 }
 
 async function readExport(article: Locator, size: number) {
-  await activate(article.getByRole("button", { name: "Open written PNG" }));
-  const viewer = article.getByRole("group", {
+  await activate(article.getByRole("button", { name: "Open PNG at 1:1" }));
+  const viewer = article.getByRole("region", {
     name: "Export file",
     exact: true,
   });
   await expect(
-    viewer.getByText(`Actual Size ${size} × ${size} px`)
+    article.getByText(
+      new RegExp(`decoded now · actual ${size} × ${size} px`, "u")
+    )
   ).toBeVisible();
   await expect(viewer.getByRole("button", { name: "1:1" })).toHaveAttribute(
     "aria-pressed",
     "true"
   );
-  await expect(article.getByText("Source Size: 128 × 128 px")).toBeVisible();
   await expect(
-    article.getByText(`Revision Target Size: ${size} × ${size} px`)
+    article.locator(".export-facts").getByText("128 × 128 px", { exact: true })
   ).toBeVisible();
   const canvas = viewer.getByRole("img", { name: "Export file preview" });
   await expect(canvas).toBeVisible();
@@ -238,15 +239,21 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         name: "Asset detail",
         exact: true,
       });
-      const receipts = detail
-        .getByRole("complementary", { name: "Result inspector" })
-        .getByRole("region", { name: "PNG export" });
+      const receipts = page.getByRole("region", { name: "PNG export" });
       const openReceipts = async (name: string) => {
         await page.getByRole("button", { name }).dblclick();
-        await detail.getByText("Export receipts", { exact: true }).click();
+        await detail
+          .getByRole("button", { name: "Export receipts", exact: true })
+          .click();
         await expect(receipts).toBeVisible();
       };
+      const closeExport = async () => {
+        await activate(
+          receipts.getByRole("button", { name: "Library", exact: true })
+        );
+      };
       const backToLibrary = async () => {
+        await closeExport();
         await activate(
           detail
             .getByRole("navigation", { name: "Breadcrumb" })
@@ -259,22 +266,31 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       expect(existsSync(output64)).toBe(false);
 
       await activate(page.getByRole("button", { name: asset32 }));
-      const exportPng = article.getByRole("button", {
-        name: /^Export PNG · R\d+…$/u,
+      const openExport = async () => {
+        await activate(
+          article.getByRole("button", { name: /^Export PNG · R\d+…$/u })
+        );
+        await expect(receipts).toBeVisible();
+      };
+      const exportPng = receipts.getByRole("button", {
+        name: "Export PNG",
+        exact: true,
       });
+      await openExport();
       writeFileSync(output32, "existing delivery");
       await chooseOutput(app, output32, 0);
       await cancelReplacement(app, exportPng);
       expect(readFileSync(output32, "utf-8")).toBe("existing delivery");
-      await expect(article.getByText("PNG exported")).toHaveCount(0);
+      await expect(
+        receipts.getByRole("heading", { name: "Decoded from disk" })
+      ).toHaveCount(0);
       await chooseOutput(app, output32, 1);
       await activate(exportPng);
-      await expect(article.getByText("PNG exported")).toBeVisible();
-      await openReceipts(asset32);
-      await expect(receipts.getByText("32 × 32 px decoded")).toBeVisible();
       await expect(
-        receipts.getByText("Saved Palette Lock verified")
+        receipts.getByRole("heading", { name: "Decoded from disk" })
       ).toBeVisible();
+      await expect(receipts.getByText("32 × 32 px · decoded")).toBeVisible();
+      await expect(receipts.getByText(/colours · 0 px outside/u)).toBeVisible();
       const thirtyTwo = await readExport(receipts, 32);
       const previous = readFileSync(output32);
       expect(thirtyTwo[3]).toBe(0);
@@ -285,21 +301,20 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         }
       }
       expect(visibleColors).toEqual(new Set(["19,43,91", "255,212,71"]));
-      await backToLibrary();
+      await closeExport();
 
       await activate(page.getByRole("button", { name: asset64 }));
+      await openExport();
       await chooseOutput(app, output64, 1);
       await activate(exportPng);
-      await expect(article.getByText("PNG exported")).toBeVisible();
-      await openReceipts(asset64);
-      await expect(receipts.getByText("64 × 64 px decoded")).toBeVisible();
       await expect(
-        receipts.getByText("2 × 2 RGBA blocks verified")
+        receipts.getByRole("heading", { name: "Decoded from disk" })
       ).toBeVisible();
-      await expect(receipts.getByText("Transparency verified")).toBeVisible();
+      await expect(receipts.getByText("64 × 64 px · decoded")).toBeVisible();
       await expect(
-        receipts.getByText("Saved Palette Lock verified")
+        receipts.getByText("1,024 of 1,024 2×2 blocks uniform")
       ).toBeVisible();
+      await expect(receipts.getByText(/colours · 0 px outside/u)).toBeVisible();
       const sixtyFour = await readExport(receipts, 64);
       const repeated = Array.from({ length: 64 * 64 }, (_, index) => {
         const offset =
@@ -309,16 +324,16 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       expect(sixtyFour).toEqual(repeated);
       expect(readFileSync(output32)).toEqual(previous);
       expect(readFileSync(source)).toEqual(readFileSync(sword));
-      await backToLibrary();
+      await closeExport();
       await openReceipts(asset32);
-      const firstExport = receipts.getByRole("region", { name: /^Export /u });
-      const firstLabel = await firstExport.getAttribute("aria-label");
-      const firstSource = await firstExport
-        .getByText(/^Source Revision /u)
+      const firstLabel = await receipts
+        .getByRole("button", { name: /^View receipt/u })
+        .getByText(/^E-/u)
         .textContent();
-      if (firstLabel === null || firstSource === null) {
+      if (firstLabel === null) {
         throw new Error("Missing first export receipt identity");
       }
+      await closeExport();
       await activate(
         detail.getByRole("button", { name: "Edit locally", exact: true })
       );
@@ -356,31 +371,37 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       // previous Revision of the Asset's new active R2.
       await expect(detail.getByText("2 Revisions · R2 active")).toBeVisible();
       await activate(detail.getByRole("button", { name: /^R2 · active/u }));
-      await detail.getByText("Export receipts", { exact: true }).click();
+      await detail
+        .getByRole("button", { name: "Export receipts", exact: true })
+        .click();
       expect(readFileSync(output32)).toEqual(previous);
       await expect(
-        receipts.getByText(/^Selected Revision .* · 64 × 64 px$/u)
+        receipts.getByRole("heading", { name: "Previous export" })
       ).toBeVisible();
       await expect(
-        receipts.getByText(firstSource, { exact: true })
+        receipts
+          .getByRole("region", { name: "Compare exports" })
+          .getByText("32 × 32 px", { exact: true })
       ).toBeVisible();
-      await expect(receipts.getByText("32 × 32 px decoded")).toBeVisible();
-
-      const reExport = receipts.getByRole("button", {
-        name: "Re-export to this path",
-      });
-      await chooseOutput(app, output32, 0);
-      await cancelReplacement(app, reExport);
-      expect(readFileSync(output32)).toEqual(previous);
-      await expect(receipts.getByText(/^Earlier exports/u)).toHaveCount(0);
-
-      await chooseOutput(app, output32, 1);
+      const reExport = receipts.getByRole("button", { name: "Re-export R2…" });
       await activate(reExport);
-      await expect(receipts.getByText("64 × 64 px decoded")).toBeVisible();
+      await expect(
+        receipts.getByRole("heading", { name: "Replace PNG", exact: true })
+      ).toBeVisible();
+      await activate(receipts.getByRole("button", { name: "Cancel" }));
+      expect(readFileSync(output32)).toEqual(previous);
+      await activate(reExport);
+      await activate(
+        receipts.getByRole("button", { name: "Replace knight-32.png" })
+      );
+      await expect(receipts.getByText("64 × 64 px · decoded")).toBeVisible();
       const replacement = readFileSync(output32);
       expect(replacement).not.toEqual(previous);
-      const latest = receipts.getByRole("region", { name: /^Export /u });
-      const latestLabel = await latest.getAttribute("aria-label");
+      const latestLabel = await receipts
+        .getByRole("button", { name: /^View receipt/u })
+        .first()
+        .getByText(/^E-/u)
+        .textContent();
       if (latestLabel === null || latestLabel === firstLabel) {
         throw new Error("Missing replacement export identity");
       }
@@ -409,31 +430,25 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await page.getByRole("button", { name: /^All assets/u }).click();
       await openReceipts(asset32);
       await expect(
-        receipts.getByRole("region", { name: latestLabel })
+        receipts.getByRole("button", { name: latestLabel })
       ).toBeVisible();
-      await receipts.getByText("Earlier exports (1)", { exact: true }).click();
-      const historical = receipts.getByRole("region", {
-        name: firstLabel,
-        exact: true,
-      });
-      await expect(
-        historical.getByText(firstSource, { exact: true })
-      ).toBeVisible();
-      await expect(
-        historical.getByText(`Replaced by ${latestLabel} at this path.`)
-      ).toBeVisible();
-      await expect(historical.getByText("32 × 32 px decoded")).toBeVisible();
       await activate(
-        historical.getByRole("button", { name: "Open written PNG" })
+        receipts.getByRole("button", {
+          name: firstLabel,
+        })
       );
       await expect(
-        historical.getByText("The file has changed since export.")
+        receipts.getByRole("heading", { name: "Historical receipt" })
+      ).toBeVisible();
+      await expect(receipts.getByText("32 × 32 px · decoded")).toBeVisible();
+      await activate(
+        receipts.getByRole("button", { name: "Open current PNG" })
+      );
+      await expect(
+        receipts.getByText(/The file has changed since export/u)
       ).toBeVisible();
       await expect(
-        historical.getByText("Actual Size 64 × 64 px")
-      ).toBeVisible();
-      await expect(
-        historical.getByText("Revision Target Size: Unknown")
+        receipts.getByText(/decoded now · actual 64 × 64 px/u)
       ).toBeVisible();
       expect(readFileSync(output32)).toEqual(replacement);
 

@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import type { contract, ExportHistoryEntry } from "@gameartcraft/contracts";
+import type {
+  contract,
+  ExportDestination,
+  ExportHistoryEntry,
+} from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -13,34 +17,38 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import fixture from "../../../packages/contracts/tests/fixtures/png-export.json";
-import { RevisionExport } from "../src/renderer/features/exports/ui/revision-export";
+import type { RevisionEntry } from "../src/renderer/features/candidates/ui/import-session";
+import { ExportWorkspace } from "../src/renderer/features/exports/ui/export-workspace";
 
-type Commands = ContractRouterClient<typeof contract>["exports"];
+type Commands = ContractRouterClient<typeof contract>;
+const png = "data:image/png;base64,ZmFrZQ==";
+
+function revision(id: string, active: boolean): RevisionEntry {
+  return {
+    resultId: id,
+    sourceId: fixture.result.revision.sourceId,
+    approvedRevision: { ...fixture.result.revision, revisionId: id },
+    imagePath: "revision.png",
+    recordPath: "record.json",
+    revisionResult: {
+      resultId: id,
+      sourceId: fixture.result.revision.sourceId,
+      sha256: fixture.result.revision.sha256,
+      ...fixture.result.actualSize,
+      imagePath: "revision.png",
+      recordPath: "record.json",
+      hasAlpha: true,
+    },
+    activeRevision: active,
+    assetName: "Knight",
+  };
+}
 
 function setup(
   history: ExportHistoryEntry[] = [],
   revisionId = fixture.input.revisionId
 ) {
   onlineManager.setOnline(false);
-  const chooseDestination = vi
-    .fn<() => Promise<string | null>>()
-    .mockResolvedValue(fixture.selectionId);
-  let receipts = history;
-  const list = vi
-    .fn<Commands["list"]>()
-    .mockImplementation(async () => await Promise.resolve(receipts));
-  const writePng = vi
-    .fn<Commands["writePng"]>()
-    .mockImplementation(async () => {
-      receipts = [{ receipt: fixture.result, replacedByExportId: null }];
-      return await Promise.resolve(fixture.result);
-    });
-  const openWrittenPng = vi.fn<Commands["openWrittenPng"]>().mockResolvedValue({
-    width: 32,
-    height: 32,
-    preview: "data:image/png;base64,ZmFrZQ==",
-    matchesWrittenPng: false,
-  });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- jsdom does not provide Canvas 2D.
     {
@@ -48,73 +56,131 @@ function setup(
       drawImage: vi.fn<() => void>(),
     } as unknown as CanvasRenderingContext2D
   );
-  vi.stubGlobal(
-    "Image",
-    class extends EventTarget {
-      readonly naturalWidth = 32;
-      readonly naturalHeight = 32;
-      private value = "";
-      get src() {
-        return this.value;
-      }
-      set src(value: string) {
-        this.value = value;
-        this.dispatchEvent(new Event("load"));
-      }
-    }
-  );
-  const exports = createTanstackQueryUtils({ list, writePng, openWrittenPng });
+  const chooseDestination = vi
+    .fn<() => Promise<ExportDestination | null>>()
+    .mockResolvedValue({
+      selectionId: fixture.selectionId,
+      path: fixture.result.path,
+      replacesExisting: history.length > 0,
+    });
+  let receipts = history;
+  const list = vi
+    .fn<Commands["exports"]["list"]>()
+    .mockImplementation(async () => await Promise.resolve(receipts));
+  const writePng = vi
+    .fn<Commands["exports"]["writePng"]>()
+    .mockImplementation(async () => {
+      receipts = [{ receipt: fixture.result, replacedByExportId: null }];
+      return await Promise.resolve(fixture.result);
+    });
+  const openWrittenPng = vi
+    .fn<Commands["exports"]["openWrittenPng"]>()
+    .mockResolvedValue({
+      width: 32,
+      height: 32,
+      preview: png,
+      matchesWrittenPng: false,
+    });
+  const preparePng = vi
+    .fn<Commands["exports"]["preparePng"]>()
+    .mockResolvedValue({
+      sourceSize: fixture.result.sourceSize,
+      targetSize: fixture.result.targetSize,
+      actualSize: fixture.result.actualSize,
+      hd: false,
+      palette: {
+        id: fixture.result.validation.paletteId,
+        name: "Knight palette",
+        colors: ["#132b5b"],
+      },
+      blockFactor: fixture.result.validation.blockFactor,
+    });
+  const approvedRevisionPreview = vi
+    .fn<Commands["assets"]["approvedRevisionPreview"]>()
+    .mockResolvedValue(png);
+  const entry = revision(revisionId, true);
+  const generationRecords =
+    revisionId === fixture.input.revisionId
+      ? [entry]
+      : [
+          revision(fixture.input.revisionId, false),
+          { ...entry, correctionParent: fixture.result.revision },
+        ];
+  const orpc = createTanstackQueryUtils({
+    exports: { list, writePng, openWrittenPng, preparePng },
+    assets: { approvedRevisionPreview },
+  });
   const user = userEvent.setup();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <RevisionExport
-        exports={exports}
-        revision={{ ...fixture.input, revisionId }}
-        assetId={fixture.historyInput.assetId}
-        size={fixture.result.actualSize}
+      <ExportWorkspace
+        orpc={orpc}
+        entry={entry}
+        intent={history.length > 0 ? "history" : "prepare"}
+        project={{
+          id: fixture.input.projectId,
+          name: "Test",
+          folder: "/project",
+          generationRecords,
+        }}
         showInFolder={async () => await Promise.resolve(true)}
         chooseDestination={chooseDestination}
+        onBack={() => {}}
+        onViewRevision={() => {}}
       />
     </QueryClientProvider>
   );
-  const button = screen.getByRole("button", { name: "Export PNG" });
-  return { user, button, chooseDestination, writePng, openWrittenPng };
+  return { user, chooseDestination, writePng, openWrittenPng };
 }
 
 describe("Approved Revision export", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
-    vi.unstubAllGlobals();
     onlineManager.setOnline(true);
   });
 
   it("writes on explicit keyboard action offline and distinguishes current bytes from the verified write", async () => {
-    const { user, button, writePng, openWrittenPng } = setup();
+    const { user, writePng, openWrittenPng } = setup();
+    const button = screen.getByRole("button", { name: "Export PNG" });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+    });
     expect(writePng).not.toHaveBeenCalled();
     button.focus();
     await user.keyboard("{Enter}");
-    await screen.findByText("PNG validated at export");
-    screen.getByText("64 × 64 px decoded");
-    screen.getByText("2 × 2 RGBA blocks verified");
-    expect(screen.getByText("Saved Palette Lock verified")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Open written PNG" }));
-    await screen.findByText("The file has changed since export.");
-    expect(screen.getByText("Actual Size 32 × 32 px")).toBeTruthy();
-    expect(screen.getByText("Revision Target Size: Unknown")).toBeTruthy();
+    await screen.findByRole("heading", { name: "Decoded from disk" });
+    screen.getByText("64 × 64 px · decoded");
+    screen.getByText("1,024 of 1,024 uniform");
+    screen.getByText("Saved Palette Lock verified");
+    await user.click(screen.getByRole("button", { name: "Open PNG at 1:1" }));
+    await screen.findByText(
+      "The file has changed since export. The receipt describes the earlier write."
+    );
+    await screen.findByText(/decoded now · actual 32 × 32 px/u);
+    expect(
+      screen.getByRole("button", { name: "1:1" }).getAttribute("aria-pressed")
+    ).toBe("true");
+    await user.click(screen.getByRole("button", { name: "Back to receipt" }));
     openWrittenPng.mockResolvedValueOnce({
       width: 64,
       height: 64,
-      preview: "data:image/png;base64,ZmFrZQ==",
+      preview: png,
       matchesWrittenPng: true,
     });
-    await user.click(screen.getByRole("button", { name: "Open written PNG" }));
-    await screen.findByText("Source Size: 128 × 128 px");
-    expect(screen.getByText("Revision Target Size: 64 × 64 px")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open PNG at 1:1" }));
+    await screen.findByText(
+      /Current bytes match E-[0-9A-F]{4}’s recorded hash/u
+    );
+    await screen.findByText(/decoded now · actual 64 × 64 px/u);
   });
 
-  it("shows no success for a cancelled save or a failed validation", async () => {
-    const { user, button, chooseDestination, writePng } = setup();
+  it("shows no receipt when the user cancels Save or verification fails", async () => {
+    const { user, chooseDestination, writePng } = setup();
+    const button = screen.getByRole("button", { name: "Export PNG" });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+    });
     chooseDestination.mockResolvedValueOnce(null);
     await user.click(button);
     await waitFor(() => {
@@ -124,60 +190,32 @@ describe("Approved Revision export", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     writePng.mockRejectedValueOnce(new ORPCError("VALIDATION_FAILED"));
     await user.click(button);
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(
+    await screen.findByRole("heading", { name: "Validation failed" });
+    expect(screen.getByRole("alert").textContent).toContain(
       "The PNG did not match the approved Revision."
     );
-    expect(screen.queryByText("PNG validated at export")).toBeNull();
+    expect(screen.queryByText("Verified written PNG")).toBeNull();
   });
 
-  it("loads a previous Revision receipt and preserves it when replacement is cancelled", async () => {
-    const selectedRevisionId = "4430e1c9-6d75-4e3c-92a9-6a7bbc85abfc";
-    const { user, chooseDestination, writePng, openWrittenPng } = setup(
+  it("stages a known path and preserves its receipt when replacement is cancelled", async () => {
+    const { user, chooseDestination, writePng } = setup(
       [{ receipt: fixture.result, replacedByExportId: null }],
-      selectedRevisionId
+      "4430e1c9-6d75-4e3c-92a9-6a7bbc85abfc"
     );
-    await screen.findByText(
-      `Source Revision ${fixture.input.revisionId.slice(0, 8)}`
+    const button = await screen.findByRole("button", { name: "Re-export R2…" });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+    });
+    await user.click(button);
+    await screen.findByRole("heading", { name: "Replace PNG" });
+    expect(chooseDestination).toHaveBeenCalledWith(
+      expect.objectContaining({ previousExportId: fixture.result.exportId })
     );
-    expect(
-      screen.getByText(
-        `Selected Revision ${selectedRevisionId.slice(0, 8)} · 64 × 64 px`
-      )
-    ).toBeTruthy();
-    chooseDestination.mockResolvedValueOnce(null);
-    const replace = screen.getByRole("button", {
-      name: "Re-export to this path",
-    });
-    replace.focus();
-    await user.keyboard("{Enter}");
-    expect(chooseDestination).toHaveBeenCalledWith({
-      ...fixture.input,
-      revisionId: selectedRevisionId,
-      previousExportId: fixture.result.exportId,
-    });
     expect(writePng).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Open written PNG" }));
-    await screen.findByText("The file has changed since export.");
-    expect(openWrittenPng).toHaveBeenCalledWith(
-      fixture.receiptInput,
-      expect.anything()
-    );
-    screen.getByText("Actual Size 32 × 32 px");
-  });
-
-  it("offers no re-export to a path another export has taken", async () => {
-    setup([
-      {
-        receipt: fixture.result,
-        replacedByExportId: fixture.replacedByExportId,
-      },
-    ]);
-    await screen.findByText(
-      `Replaced by Export ${fixture.replacedByExportId.slice(0, 8)} at this path.`
-    );
-    expect(
-      screen.queryByRole("button", { name: "Re-export to this path" })
-    ).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await screen.findByRole("heading", { name: "Previous export" });
+    expect(writePng).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /^View receipt/u }));
+    await screen.findByRole("heading", { name: "Decoded from disk" });
   });
 });

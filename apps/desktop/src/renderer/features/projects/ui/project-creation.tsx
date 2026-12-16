@@ -8,13 +8,8 @@ import {
   DropdownMenuTrigger,
 } from "@gameartcraft/ui/components/dropdown-menu";
 import { Input } from "@gameartcraft/ui/components/input";
-import { Kbd } from "@gameartcraft/ui/components/kbd";
 import { Tabs, TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
-import {
-  useFormatForAria,
-  useFormatForDisplay,
-  useHotkey,
-} from "@tanstack/react-hotkeys";
+import { useFormatForAria, useHotkey } from "@tanstack/react-hotkeys";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import {
@@ -253,7 +248,6 @@ function TitlebarTools({
 }) {
   const state = useSelector(library, (value) => value);
   const input = useRef<HTMLInputElement>(null);
-  const displayShortcut = useFormatForDisplay();
   const ariaShortcut = useFormatForAria();
   useHotkey(
     "Mod+K",
@@ -296,7 +290,6 @@ function TitlebarTools({
               library.actions.searchAll(event.target.value);
             }}
           />
-          <Kbd aria-hidden="true">{displayShortcut("Mod+K")}</Kbd>
         </form>
       </search>
     </div>

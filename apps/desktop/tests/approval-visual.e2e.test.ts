@@ -81,7 +81,11 @@ async function checkInspector(dialog: Locator) {
   await expect(dialog).toHaveCSS("position", "static");
 }
 
-async function exportFromReceipt(app: ElectronApplication, approval: Locator) {
+async function exportFromReceipt(
+  app: ElectronApplication,
+  page: Page,
+  approval: Locator
+) {
   const destination = test.info().outputPath("keeper.png");
   expect(existsSync(destination)).toBe(false);
   await app.evaluate(({ dialog }, path) => {
@@ -92,7 +96,16 @@ async function exportFromReceipt(app: ElectronApplication, approval: Locator) {
     .getByRole("img", { name: "Approved Revision" })
     .getAttribute("src");
   await approval.getByRole("button", { name: "Export PNG" }).click();
-  await expect(approval.getByText("PNG exported")).toBeVisible();
+  const exportPanel = page.getByRole("region", { name: "PNG export" });
+  await exportPanel
+    .getByRole("button", { name: "Export PNG", exact: true })
+    .click();
+  await expect(
+    exportPanel.getByRole("heading", { name: "Decoded from disk" })
+  ).toBeVisible();
+  await exportPanel
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   expect(readFileSync(destination)).toEqual(
     Buffer.from(preview?.split(",")[1] ?? "", "base64")
   );
@@ -307,7 +320,6 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
       readdirSync(assets).filter((item) => item.startsWith("revision-"))
     ).toHaveLength(1);
     await captureApproval(page, "new-saved");
-    await exportFromReceipt(app, approval);
     const referenceId = z
       .uuid()
       .parse(
@@ -315,7 +327,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
           .locator(".approval-receipt-revision")
           .getAttribute("title")
       );
-    await approval.getByRole("button", { name: "Open Asset" }).click();
+    await exportFromReceipt(app, page, approval);
     await expect(
       page.getByRole("article").filter({ hasText: "Active Revision" })
     ).toBeVisible();

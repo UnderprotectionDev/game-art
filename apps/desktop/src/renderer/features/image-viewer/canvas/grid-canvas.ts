@@ -9,7 +9,7 @@ const fitMaxCssWidth = 256;
 /** Longest magnified backing-store edge; 1:1 is never capped by it. */
 const maxRasterEdge = 2048;
 
-export type Zoom = "fit" | 1 | 2 | 4 | 8;
+export type Zoom = "fit" | number;
 export interface ViewSettings {
   zoom: Zoom;
   status: "loading" | "ready" | "error";
@@ -114,7 +114,8 @@ export function connectImageCanvas(
   overlay?: GridOverlay,
   attachInteraction?: AttachCanvasInteraction,
   fitMaxWidth = fitMaxCssWidth,
-  smooth = false
+  smooth = false,
+  viewport = canvas.parentElement
 ) {
   const ctx = canvas.getContext("2d");
   const setStatus = (
@@ -153,7 +154,7 @@ export function connectImageCanvas(
       return;
     }
     const { zoom, status } = view.get();
-    const availableWidth = canvas.parentElement?.clientWidth ?? 0;
+    const availableWidth = viewport?.clientWidth ?? 0;
     const fitWidth =
       availableWidth > 0 ? Math.min(fitLimit, availableWidth) : fitLimit;
     const shownScale =
@@ -274,8 +275,8 @@ export function connectImageCanvas(
     typeof ResizeObserver === "undefined"
       ? undefined
       : new ResizeObserver(onResize);
-  if (canvas.parentElement !== null) {
-    observer?.observe(canvas.parentElement);
+  if (viewport !== null) {
+    observer?.observe(viewport);
   }
 
   const pointerDown = (event: PointerEvent) => {

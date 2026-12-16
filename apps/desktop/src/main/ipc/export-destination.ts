@@ -2,6 +2,7 @@ import { lstat } from "node:fs/promises";
 import { basename } from "node:path";
 
 import type {
+  ExportDestination,
   ExportDestinationInput,
   ExportReceiptInput,
   WritePngInput,
@@ -53,7 +54,7 @@ export function createExportDestinationChooser(
   return async ({
     previousExportId,
     ...input
-  }: ExportDestinationInput): Promise<string | null> => {
+  }: ExportDestinationInput): Promise<ExportDestination | null> => {
     if (choosing) {
       return null;
     }
@@ -89,25 +90,15 @@ export function createExportDestinationChooser(
         file = previous.path;
       }
       const confirmedVersion = await fileVersion(file);
-      if (confirmedVersion !== null || previous !== null) {
-        const action = confirmedVersion === null ? "Write PNG" : "Replace PNG";
-        const lines = [
-          `Write Revision ${input.revisionId.slice(0, 8)} to ${file}.`,
-        ];
-        if (previous !== null) {
-          lines.unshift(
-            `Export ${previous.exportId.slice(0, 8)} recorded Revision ${previous.revision.revisionId.slice(0, 8)} at ${previous.actualSize.width} × ${previous.actualSize.height} px.`
-          );
-        }
+      // A known path is staged for the in-app replacement action. For other
+      // paths the native confirmation covers files outside the export history.
+      if (confirmedVersion !== null && previous === null) {
         const confirmation = await dialog.showMessageBox(window, {
           type: "warning",
-          title: action,
-          message:
-            confirmedVersion === null
-              ? `Write “${basename(file)}” to the previous path?`
-              : `Replace “${basename(file)}”?`,
-          detail: lines.join("\n"),
-          buttons: ["Cancel", action],
+          title: "Replace PNG",
+          message: `Replace “${basename(file)}”?`,
+          detail: `Write Revision ${input.revisionId.slice(0, 8)} to ${file}.`,
+          buttons: ["Cancel", "Replace PNG"],
           defaultId: 0,
           cancelId: 0,
           noLink: true,
@@ -119,7 +110,11 @@ export function createExportDestinationChooser(
       if (!(await bridge.selectExportDestination(id, file, confirmedVersion))) {
         throw new Error("Core export destination unavailable");
       }
-      return id;
+      return {
+        selectionId: id,
+        path: file,
+        replacesExisting: confirmedVersion !== null,
+      };
     } finally {
       choosing = false;
     }

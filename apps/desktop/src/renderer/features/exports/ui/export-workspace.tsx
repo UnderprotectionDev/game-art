@@ -1,0 +1,691 @@
+import { Button } from "@gameartcraft/ui/components/button";
+import { Spinner } from "@gameartcraft/ui/components/spinner";
+import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
+import { CheckIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { isRevisionEntry } from "../../candidates/ui/import-session";
+import type { RevisionEntry } from "../../candidates/ui/import-session";
+import { shortId } from "../../editor/ui/workspace/editor-env";
+import { sizeLabel } from "../../image-viewer/ui/hd-delivery-summary";
+import { assetDisplayName } from "../../library/ui/asset-name";
+import {
+  fileName,
+  orderRevisions,
+  revisionLabel,
+  timeLabel,
+} from "./export-data";
+import { ExportEvidence } from "./export-evidence";
+import { useExportFlow } from "./export-flow";
+import type { ExportFlow, WorkspaceProps } from "./export-flow";
+import { ComparisonLedger, ExportLedger } from "./export-ledger";
+import { useExportMedia } from "./export-media";
+import type { ExportMedia } from "./export-media";
+import { ExportPreview } from "./export-preview";
+import {
+  ComparisonRail,
+  ExportHistoryList,
+  formatLabel,
+  PrepareRail,
+  ReceiptRail,
+} from "./export-rail";
+import type { RailTone } from "./export-rail";
+
+interface SurfaceProps {
+  props: WorkspaceProps;
+  revisions: RevisionEntry[];
+  flow: ExportFlow;
+  media: ExportMedia;
+}
+type BenchProps = Omit<SurfaceProps, "props">;
+
+function Phases({
+  writing,
+  receipt,
+  verificationFailed,
+}: Pick<ExportFlow, "writing" | "receipt" | "verificationFailed">) {
+  const status = ["current", "waiting", "waiting"];
+  if (writing) {
+    status.splice(0, 2, "done", "writing");
+  } else if (receipt) {
+    status.fill("done");
+  } else if (verificationFailed) {
+    status.splice(0, 3, "done", "done", "failed");
+  }
+  return (
+    <ol className="export-phases" aria-label="Export progress">
+      {["Prepare", "Write", "Verify"].map((step, index) => {
+        const state = status[index];
+        let number: ReactNode = index + 1;
+        if (state === "done") {
+          number = <CheckIcon />;
+        } else if (state === "failed") {
+          number = "!";
+        }
+        return (
+          <li
+            key={step}
+            data-state={state}
+            aria-current={
+              state === "current" || state === "writing" ? "step" : undefined
+            }
+          >
+            <span aria-hidden="true">{number}</span>
+            {step}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function headingText({ props, revisions, flow, media }: SurfaceProps) {
+  const {
+    receipt,
+    replacementId,
+    comparison,
+    writing,
+    error,
+    verificationFailed,
+    path,
+  } = flow;
+  const { frame, revision, idLabel } = media;
+  const size = sizeLabel(frame.size);
+  if (flow.file.opened && receipt) {
+    return [
+      "Reopened PNG",
+      `${fileName(receipt.receipt.path)} · decoded now · actual ${size}`,
+    ];
+  }
+  if (receipt && replacementId !== null) {
+    return [
+      "Historical receipt",
+      `${idLabel ?? ""} · replaced by ${shortId("E", replacementId)} at the same path`,
+    ];
+  }
+  if (receipt) {
+    return [
+      "Decoded from disk",
+      `${fileName(receipt.receipt.path)} · read back ${timeLabel(receipt.receipt.exportedAt)}`,
+    ];
+  }
+  if (comparison) {
+    const previous = comparison.receipt;
+    const id = shortId("E", previous.exportId);
+    const previousRevision = revisionLabel(
+      revisions,
+      previous.revision.revisionId
+    );
+    if (flow.replacing) {
+      return [
+        "Replace PNG",
+        `${fileName(previous.path)} holds ${id} · ${previousRevision} · nothing written yet`,
+      ];
+    }
+    return [
+      "Previous export",
+      `${revision} ${props.entry.activeRevision === true ? "active" : "selected"} · ${id} still belongs to ${previousRevision}`,
+    ];
+  }
+  if (writing) {
+    return ["Writing PNG", `Prepared ${revision} · writing to selected path`];
+  }
+  if (error !== undefined) {
+    return [
+      verificationFailed ? "Validation failed" : "Export failed",
+      path === undefined
+        ? `Prepared ${revision}`
+        : `${fileName(path)}${verificationFailed ? " · PNG could not be verified" : ""}`,
+    ];
+  }
+  return [
+    "Export PNG",
+    `Prepared ${revision} · actual ${size} · nothing written yet`,
+  ];
+}
+
+function ExportHeading({ props, flow, media, revisions }: SurfaceProps) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  const [heading, summary] = headingText({ props, flow, media, revisions });
+  useEffect(() => {
+    if (heading !== undefined) {
+      ref.current?.focus({ preventScroll: true });
+    }
+  }, [heading]);
+  return (
+    <header className="export-heading">
+      <div>
+        <nav aria-label="Export breadcrumb">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={flow.busy}
+            onClick={props.onBack}
+          >
+            Library
+          </Button>
+          <span aria-hidden="true">›</span>
+          <span>{assetDisplayName(props.entry)}</span>
+          <span aria-hidden="true">›</span>
+          <span>
+            {shortId("A", props.entry.approvedRevision.assetId)}/
+            {media.revision}
+          </span>
+          <span aria-hidden="true">›</span>
+          {media.idLabel === undefined ? (
+            <span>{flow.comparison ? "Re-export" : "Export"}</span>
+          ) : (
+            <>
+              <span>Exports</span>
+              <span aria-hidden="true">›</span>
+              <span>{media.idLabel}</span>
+            </>
+          )}
+        </nav>
+        <div>
+          <h1 ref={ref} tabIndex={-1}>
+            {heading}
+          </h1>
+          <p aria-live="polite">{summary}</p>
+        </div>
+      </div>
+      <Phases
+        writing={flow.writing}
+        receipt={flow.receipt}
+        verificationFailed={flow.verificationFailed}
+      />
+    </header>
+  );
+}
+
+function Ledger({ revisions, flow, media }: BenchProps) {
+  if (flow.comparison) {
+    return (
+      <ComparisonLedger
+        previous={flow.comparison.receipt}
+        preparation={media.preparation}
+        previousPreparation={media.baseline.preparation}
+        before={revisionLabel(
+          revisions,
+          flow.comparison.receipt.revision.revisionId
+        )}
+        after={media.revision}
+        replacing={flow.replacing}
+        active={revisions.some(
+          (entry) =>
+            entry.activeRevision === true &&
+            revisionLabel(revisions, entry.approvedRevision.revisionId) ===
+              media.revision
+        )}
+      />
+    );
+  }
+  return (
+    <ExportLedger
+      preparation={media.recorded}
+      receipt={flow.receipt?.receipt}
+      facts={media.ledgerFacts}
+      writing={flow.writing}
+      verificationFailed={flow.verificationFailed}
+      historical={flow.replacementId !== null}
+      reopened={flow.file.opened !== undefined}
+      showRecordedLenses={flow.file.opened === undefined || media.matches}
+      onLens={(lens) => {
+        flow.setLens(lens);
+      }}
+    />
+  );
+}
+
+function ExportBench({ props, flow, media, revisions }: SurfaceProps) {
+  const { frame, baseline } = media;
+  const reopened = flow.file.opened !== undefined;
+  const comparing = flow.comparison !== undefined;
+  const historical = flow.replacementId !== null;
+  const previous = comparing ? baseline.frame : undefined;
+  return (
+    <div className="export-bench">
+      <ExportHeading
+        props={props}
+        flow={flow}
+        media={media}
+        revisions={revisions}
+      />
+      {flow.history.isError && (
+        <p className="export-feedback" role="alert">
+          Could not load export receipts.{" "}
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              void flow.history.refetch();
+            }}
+          >
+            Retry
+          </Button>
+        </p>
+      )}
+      {media.problem && !reopened && (
+        <p className="export-feedback" role="alert">
+          The approved Revision preview or preparation is unavailable.
+        </p>
+      )}
+      <div className="export-inspection">
+        <ExportPreview
+          key={`${frame.identity}-${media.idLabel ?? ""}-${comparing}-${reopened}-${frame.hd}`}
+          frame={frame}
+          previous={previous}
+          reopened={reopened}
+          historical={historical}
+          lens={media.lens}
+          onLens={(lens) => {
+            flow.setLens(lens);
+          }}
+          blockFactor={media.blockFactor}
+          palette={media.palette}
+          footer={media.footer}
+        />
+        <ExportEvidence
+          frame={frame}
+          previous={previous}
+          historicalReplacement={
+            !reopened && historical ? baseline.frame : undefined
+          }
+          matches={media.matches}
+          recorded={flow.receipt !== undefined}
+          reopened={reopened}
+          exportLabel={media.idLabel}
+          revision={media.revision}
+          preparation={media.preparation}
+          onLens={(lens) => {
+            flow.setLens(lens);
+          }}
+        />
+      </div>
+      <Ledger revisions={revisions} flow={flow} media={media} />
+    </div>
+  );
+}
+
+function pathStatus(flow: ExportFlow, format: string): [string, RailTone?] {
+  if (flow.writing) {
+    return [
+      `Writing ${flow.path === undefined ? "PNG" : fileName(flow.path)} · please wait`,
+      "data",
+    ];
+  }
+  if (flow.error !== undefined) {
+    return [
+      `${flow.verificationFailed ? "Validation failed" : "Export failed"} · retry or choose another path`,
+      "danger",
+    ];
+  }
+  if (flow.destination) {
+    return flow.destination.replacesExisting
+      ? ["Existing file · replacement selected", "warning"]
+      : [`New file · ${format}`, "success"];
+  }
+  return ["PNG · native Save dialog"];
+}
+
+function RailDetails({
+  props,
+  revisions,
+  flow,
+  media,
+  onRevision,
+}: SurfaceProps & { onRevision: (id: string) => void }) {
+  const { receipt, comparison } = flow;
+  const path = (receipt ?? comparison)?.receipt.path;
+  const draft = comparison && {
+    description: `${media.revision} · ${sizeLabel(props.entry.revisionResult)}`,
+    time: flow.replacing ? "on replace" : "Not written",
+  };
+  let currentTone: RailTone = "success";
+  if (comparison) {
+    currentTone = flow.replacing ? "warning" : "info";
+  }
+  const [status, tone] = pathStatus(flow, formatLabel(media.frame));
+  const history = path !== undefined && (
+    <ExportHistoryList
+      history={flow.receipts}
+      path={path}
+      selectedId={receipt?.receipt.exportId}
+      revisions={revisions}
+      draft={draft}
+      currentTone={currentTone}
+      onSelect={(id) => {
+        flow.navigate({ kind: "receipt", exportId: id });
+      }}
+    />
+  );
+  if (receipt) {
+    return (
+      <ReceiptRail
+        entry={receipt}
+        frame={media.frame}
+        history={history}
+        revision={media.revision}
+        reopened={flow.file.opened !== undefined}
+        matchesBytes={flow.file.opened?.matchesWrittenPng === true}
+        replacementId={flow.replacementId}
+      />
+    );
+  }
+  if (comparison) {
+    return (
+      <ComparisonRail
+        previous={comparison.receipt}
+        revision={media.revision}
+        previousRevision={revisionLabel(
+          revisions,
+          comparison.receipt.revision.revisionId
+        )}
+        active={props.entry.activeRevision === true}
+        replacing={flow.replacing}
+        destinationExists={flow.destination?.replacesExisting === true}
+        history={history}
+      />
+    );
+  }
+  return (
+    <PrepareRail
+      entry={props.entry}
+      name={assetDisplayName(props.entry)}
+      frame={media.frame}
+      preparation={media.preparation}
+      revision={media.revision}
+      revisions={revisions}
+      onRevision={onRevision}
+      destination={flow.path}
+      pathStatus={status}
+      pathTone={tone}
+      writing={flow.writing}
+      error={flow.error}
+      verificationFailed={flow.verificationFailed}
+      busy={flow.busy}
+      onChoose={() => {
+        flow.selectPath({ action: "choose" });
+      }}
+      onRetry={media.problem ? media.retry : undefined}
+    />
+  );
+}
+
+function ReceiptActions({
+  props,
+  flow,
+  media,
+}: Omit<SurfaceProps, "revisions">) {
+  const { file, replacementId, surface } = flow;
+  let primary = replacementId === null ? "Open PNG at 1:1" : "Open current PNG";
+  if (file.opened) {
+    primary =
+      surface.kind === "history" &&
+      flow.receipt?.receipt.revision.revisionId !==
+        props.entry.approvedRevision.revisionId
+        ? "Back to previous export"
+        : "Back to receipt";
+  } else if (file.reading) {
+    primary = "Reading exported PNG…";
+  }
+  const preserved =
+    replacementId !== null && !file.opened ? media.entry : undefined;
+  return (
+    <>
+      <Button
+        disabled={file.reading}
+        onClick={file.opened ? flow.returnToReceipt : flow.openFile}
+      >
+        {primary}
+      </Button>
+      {preserved ? (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            props.onViewRevision(preserved);
+          }}
+        >
+          View preserved {media.revision}
+        </Button>
+      ) : (
+        <Button
+          variant="secondary"
+          disabled={file.revealing}
+          onClick={() => {
+            file.reveal();
+          }}
+        >
+          Show in Finder
+        </Button>
+      )}
+    </>
+  );
+}
+
+function ComparisonActions({
+  props,
+  flow,
+  media,
+}: Omit<SurfaceProps, "revisions">) {
+  const { comparison, destination } = flow;
+  if (!comparison) {
+    return null;
+  }
+  const previous = comparison.receipt;
+  if (flow.replacing && destination) {
+    return (
+      <>
+        <Button
+          disabled={flow.busy || !media.ready}
+          onClick={() => {
+            flow.save();
+          }}
+        >
+          {destination.replacesExisting ? "Replace" : "Write"}{" "}
+          {fileName(destination.path)}
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={flow.busy}
+          onClick={() => {
+            flow.selectPath({ action: "choose" });
+          }}
+        >
+          Save as new file…
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={flow.busy}
+          onClick={() => {
+            flow.navigate({ kind: "history" });
+          }}
+        >
+          Cancel
+        </Button>
+        <p>
+          One confirmation. Cancel leaves {fileName(previous.path)} untouched.
+        </p>
+      </>
+    );
+  }
+  const reexport = () => {
+    if (comparison.replacedByExportId === null) {
+      flow.selectPath({
+        action: "previous",
+        previousExportId: previous.exportId,
+      });
+    } else {
+      flow.navigate({ kind: "prepare" });
+    }
+  };
+  return (
+    <>
+      <Button disabled={flow.busy || !media.ready} onClick={reexport}>
+        Re-export {media.revision}…
+      </Button>
+      <Button
+        variant="secondary"
+        disabled={flow.file.reading || flow.busy}
+        onClick={() => {
+          flow.openFile();
+        }}
+      >
+        Open current PNG
+      </Button>
+      <Button variant="secondary" disabled={flow.busy} onClick={props.onBack}>
+        Back to asset
+      </Button>
+      <p>Choose a destination and confirm before replacing an existing file.</p>
+    </>
+  );
+}
+
+function PrepareActions({
+  props,
+  flow,
+  media,
+}: Omit<SurfaceProps, "revisions">) {
+  const disabled = flow.busy || !media.ready || flow.history.isPending;
+  const shortcut = useShortcutHint("mod+enter");
+  useShortcut(disabled ? null : "mod+enter", flow.save, {
+    description: "Export PNG",
+  });
+  const label = flow.error === undefined ? "Export PNG" : "Retry export";
+  let note =
+    "Writes one file, then decodes it from disk and fills the verification ledger.";
+  if (flow.writing) {
+    note =
+      "Writing the PNG. Validation will begin once the file is written. Keep the project open.";
+  } else if (flow.error !== undefined) {
+    note =
+      "Retry opens the Save dialog, writes again and verifies the newly written bytes.";
+  }
+  return (
+    <>
+      <p>{note}</p>
+      <Button
+        aria-keyshortcuts={shortcut.ariaKeyshortcuts}
+        aria-busy={flow.writing}
+        disabled={disabled}
+        onClick={() => {
+          flow.save();
+        }}
+      >
+        {flow.writing ? (
+          <>
+            <Spinner />
+            Writing PNG…
+          </>
+        ) : (
+          label
+        )}
+      </Button>
+      <Button variant="secondary" disabled={flow.busy} onClick={props.onBack}>
+        Cancel
+      </Button>
+    </>
+  );
+}
+
+function ExportActions({
+  props,
+  flow,
+  media,
+}: Omit<SurfaceProps, "revisions">) {
+  let actions = <PrepareActions props={props} flow={flow} media={media} />;
+  if (flow.receipt) {
+    actions = <ReceiptActions props={props} flow={flow} media={media} />;
+  } else if (flow.comparison) {
+    actions = <ComparisonActions props={props} flow={flow} media={media} />;
+  }
+  return (
+    <div className="export-actions">
+      {flow.file.reopenError !== undefined && (
+        <p role="alert">{flow.file.reopenError}</p>
+      )}
+      {flow.file.revealFailed && (
+        <p role="alert">Could not show the PNG at this path.</p>
+      )}
+      {flow.comparison && flow.error !== undefined && (
+        <p role="alert">{flow.error}</p>
+      )}
+      {actions}
+    </div>
+  );
+}
+
+function SelectedExport({
+  revisions,
+  onRevision,
+  ...props
+}: WorkspaceProps & {
+  revisions: RevisionEntry[];
+  onRevision: (id: string) => void;
+}) {
+  const flow = useExportFlow(props);
+  const media = useExportMedia(props, revisions, flow);
+  return (
+    <section className="export-workspace" aria-label="PNG export">
+      <ExportBench
+        props={props}
+        flow={flow}
+        media={media}
+        revisions={revisions}
+      />
+      <aside className="export-rail" aria-label="PNG delivery">
+        <div className="export-rail-details">
+          <RailDetails
+            props={props}
+            flow={flow}
+            media={media}
+            revisions={revisions}
+            onRevision={onRevision}
+          />
+        </div>
+        <ExportActions props={props} flow={flow} media={media} />
+      </aside>
+    </section>
+  );
+}
+
+export function ExportWorkspace({
+  orpc,
+  project,
+  entry,
+  ...props
+}: WorkspaceProps) {
+  const revisions = orderRevisions(
+    project.generationRecords
+      .filter(isRevisionEntry)
+      .filter(
+        ({ approvedRevision }) =>
+          approvedRevision.assetId === entry.approvedRevision.assetId
+      )
+  );
+  const [revisionId, setRevisionId] = useState(
+    entry.approvedRevision.revisionId
+  );
+  const selected =
+    revisions.find(
+      ({ approvedRevision }) => approvedRevision.revisionId === revisionId
+    ) ?? entry;
+  return (
+    <SelectedExport
+      key={selected.approvedRevision.revisionId}
+      orpc={orpc}
+      project={project}
+      entry={selected}
+      revisions={revisions}
+      onRevision={setRevisionId}
+      {...props}
+      intent={
+        selected.approvedRevision.revisionId ===
+        entry.approvedRevision.revisionId
+          ? props.intent
+          : "prepare"
+      }
+    />
+  );
+}

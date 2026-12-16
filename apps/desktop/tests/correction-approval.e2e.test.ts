@@ -185,7 +185,10 @@ async function checkLargeRevision(pixelArt: boolean) {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, importPath);
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    // Import stays disabled until the Library catalog is ready.
+    const importPng = page.getByRole("button", { name: "Import PNG" }).first();
+    await expect(importPng).toBeEnabled();
+    await importPng.press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     if (pixelArt) {
       const lineage = imageEditor(page)
@@ -255,7 +258,10 @@ async function checkLargeRevision(pixelArt: boolean) {
     const revision = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
-    await revision.getByRole("button", { name: "Edit locally" }).press("Enter");
+    const revisionEdit = revision.getByRole("button", { name: "Edit locally" });
+    // The inspector enables local editing once the saved image has loaded.
+    await expect(revisionEdit).toBeEnabled();
+    await revisionEdit.press("Enter");
     // The approved Revision opens read-only in the image editor; 1:1 shows
     // its native pixels without changing the output size.
     const viewer = imageEditor(page);
@@ -340,7 +346,14 @@ test("offline correction keeps the earlier Revision active until approval succee
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, fixture);
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    // Import stays disabled until the Library catalog is ready.
+    await expect(
+      page.getByRole("button", { name: "Import PNG" }).first()
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Import PNG" })
+      .first()
+      .press("Enter");
     await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
     await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
@@ -399,7 +412,10 @@ test("offline correction keeps the earlier Revision active until approval succee
       .getAttribute("src");
     const expected = await decodePixels(page, previousPng);
     const beforeDirs = readdirSync(resolve(folder, "assets"));
-    await first.getByRole("button", { name: "Edit locally" }).press("Enter");
+    const firstEdit = first.getByRole("button", { name: "Edit locally" });
+    // The inspector enables local editing once the saved image has loaded.
+    await expect(firstEdit).toBeEnabled();
+    await firstEdit.press("Enter");
     // The approved Revision opens read-only; its native pixels are shown at
     // 1:1 before any local edit starts a new Candidate.
     const editor = imageEditor(page);

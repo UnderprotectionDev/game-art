@@ -25,6 +25,11 @@ const fixture = resolve(
   "../../../crates/core/tests/fixtures/populated-project"
 );
 
+/** The UI's short identity, e.g. "C-7777". */
+function shortId(prefix: string, id: string) {
+  return `${prefix}-${id.slice(0, 4).toUpperCase()}`;
+}
+
 function writeVariantProject(folder: string) {
   const [approved, candidate] = examples.detail.steps;
   const [reference] = examples.detail.generation.sentReferences;
@@ -225,13 +230,20 @@ test("reopens an approved variant's saved AI Record and verified reference offli
     await expect(gallery.getByRole("button", { name: /^Asset /u })).toHaveCount(
       1
     );
-    await gallery
-      .getByRole("button", { name: "Asset ffffffff" })
-      .press("Enter");
-    await inspector.getByRole("tab", { name: "Preview" }).focus();
+    // Enter selects the tile; the inspector's lineage strip opens the Record.
+    const variantTile = gallery.getByRole("button", { name: "Asset ffffffff" });
+    await variantTile.press("Enter");
+    await inspector.getByRole("button", { name: /Record$/u }).press("Enter");
+    const detail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
+    });
+    await detail.getByRole("tab", { name: "Preview" }).press("Enter");
+    await detail.getByRole("tab", { name: "Preview" }).focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
-    const record = inspector.getByRole("tabpanel", { name: "Record" });
+    const record = detail.getByRole("tabpanel", { name: "Record" });
+    await record.getByText("Show full prompt").click();
     await expect(
       record.getByText(savedAi.generation.prompt, { exact: true })
     ).toBeVisible();
@@ -239,7 +251,7 @@ test("reopens an approved variant's saved AI Record and verified reference offli
       record
         .getByRole("table", { name: "Generation settings" })
         .getByRole("row", { name: /^Target size/iu })
-    ).toContainText(/"width":32/u);
+    ).toContainText("32 × 32 px");
     await expect(
       record.getByText("Verified PNG", { exact: true })
     ).toBeVisible();
@@ -247,21 +259,30 @@ test("reopens an approved variant's saved AI Record and verified reference offli
     await expect(
       record.getByText("Unknown", { exact: true }).first()
     ).toBeVisible();
+    // Lineage steps show short IDs; the full chain stays one button each.
+    const lineage = record.getByRole("region", { name: "Lineage" });
+    const candidateStep = lineage.getByRole("button", {
+      name: new RegExp(shortId("C", candidate.result.resultId), "u"),
+    });
+    await expect(candidateStep).toBeVisible();
     await expect(
-      record.getByText(savedAi.imagePath, { exact: true })
+      lineage.getByRole("button", {
+        name: new RegExp(
+          `${shortId("A", approved.revision?.assetId ?? "")} / ${shortId("R", approved.revision?.revisionId ?? "")}`,
+          "u"
+        ),
+      })
+    ).toBeVisible();
+    await candidateStep.press("Enter");
+    await expect(
+      lineage.getByRole("img", {
+        name: `${shortId("C", candidate.result.resultId)} preview`,
+      })
     ).toBeVisible();
     await expect(
-      record.getByText(candidate.result.resultId, { exact: true })
+      record.getByRole("table", { name: "Saved color mappings" })
     ).toBeVisible();
-    await expect(
-      record.getByText(approved.revision?.revisionId ?? "", { exact: true })
-    ).toBeVisible();
-    await record
-      .getByRole("button", { name: "Preview Local Candidate" })
-      .press("Enter");
-    await expect(
-      record.getByRole("img", { name: "Saved Local Candidate preview" })
-    ).toBeVisible();
+    await record.getByText("Reference evidence").click();
     await expect(
       record.getByText(reference.assetId, { exact: true })
     ).toHaveCount(2);
@@ -281,11 +302,15 @@ test("reopens an approved variant's saved AI Record and verified reference offli
       )
       .toBe(2);
 
-    await record
-      .getByRole("button", { name: "Preview original Source" })
-      .press("Enter");
+    const sourceStep = lineage.getByRole("button", {
+      name: /Original Source · preserved/u,
+    });
+    await sourceStep.press("Enter");
     await expect(
-      record.getByRole("img", { name: "Original Source preview" })
+      lineage.getByRole("img", { name: "Original Source preview" })
+    ).toBeVisible();
+    await expect(
+      record.getByText(savedAi.imagePath, { exact: true }).first()
     ).toBeVisible();
 
     const accessibility = await new AxeBuilder({ page })
@@ -297,40 +322,51 @@ test("reopens an approved variant's saved AI Record and verified reference offli
     for (const { path, bytes } of retained) {
       expect(readFileSync(resolve(moved, path))).toEqual(bytes);
     }
-    await inspector.getByRole("tab", { name: "Preview" }).press("Enter");
+    await detail.getByRole("tab", { name: "Preview" }).press("Enter");
     // Returning to Record must mount a fresh panel that reads the moved files.
     await expect(record).toHaveCount(0);
     rmSync(resolve(moved, imagePath));
     rmSync(resolve(moved, savedAi.imagePath));
     rmSync(resolve(moved, candidate.result.imagePath));
-    await inspector.getByRole("tab", { name: "Record" }).press("Enter");
+    await detail.getByRole("tab", { name: "Record" }).press("Enter");
     await expect(
-      record.getByText("Selected result preview unavailable.")
-    ).toBeVisible();
+      record.getByText(
+        `${shortId("A", approved.revision?.assetId ?? "")} / ${shortId("R", approved.revision?.revisionId ?? "")} preview unavailable.`
+      )
+    ).toBeAttached();
+    await expect(
+      record.getByText("Original Source preview unavailable.")
+    ).toBeAttached();
+    await expect(
+      record.getByText(
+        `${shortId("C", candidate.result.resultId)} preview unavailable.`
+      )
+    ).toBeAttached();
+    await record.getByText("Show full prompt").click();
     await expect(
       record.getByText(savedAi.generation.prompt, { exact: true })
     ).toBeVisible();
-    await record
-      .getByRole("button", { name: "Preview original Source" })
-      .press("Enter");
-    await expect(
-      record.getByText("Original Source preview unavailable.")
-    ).toBeVisible();
-    await record
-      .getByRole("button", { name: "Preview Local Candidate" })
-      .press("Enter");
-    await expect(
-      record.getByText("Saved Local Candidate preview unavailable.")
-    ).toBeVisible();
 
+    await detail
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("button", { name: "Library", exact: true })
+      .click();
+    await expect(detail).toBeHidden();
+    await expect(variantTile).toBeFocused();
     await search.fill("");
+    await expect(search).toHaveValue("");
     await page
       .getByRole("button", { name: /^Asset aaaaaaaa$/u })
       .press("Enter");
-    await inspector.getByRole("tab", { name: "Record" }).press("Enter");
-    await expect(record.getByText("Imported copy · Selected")).toBeVisible();
+    await inspector.getByRole("button", { name: /Record$/u }).press("Enter");
     await expect(
-      record.getByRole("heading", { name: "AI generation" })
+      record.getByRole("heading", { name: "Local import · preserved source" })
+    ).toBeVisible();
+    await expect(
+      record.getByText("No AI generation was involved")
+    ).toBeVisible();
+    await expect(
+      record.getByRole("heading", { name: /AI generation$/u })
     ).toHaveCount(0);
     expect(existsSync(marker)).toBe(false);
     const window = await reopened.browserWindow(page);

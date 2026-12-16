@@ -133,7 +133,7 @@ test("opens an existing Project offline and delivers a locally edited PNG across
       await choosePath(app, folder);
       await page.getByRole("button", { name: "Open Project" }).press("Enter");
       await expect(
-        page.getByRole("button", { name: "Import PNG" })
+        page.getByRole("button", { name: "Import PNG" }).first()
       ).toBeVisible();
     };
     await open();
@@ -146,7 +146,14 @@ test("opens an existing Project offline and delivers a locally edited PNG across
     await expectEmptyJournal(page);
 
     await choosePath(app, external);
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    // Import stays disabled until the Library catalog is ready.
+    await expect(
+      page.getByRole("button", { name: "Import PNG" }).first()
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Import PNG" })
+      .first()
+      .press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     const editor = page.getByRole("region", { name: "Image editor" });
     await expect(editor).toBeVisible();
@@ -279,19 +286,37 @@ test("opens an existing Project offline and delivers a locally edited PNG across
       .click();
     await expect(final).toBeHidden();
 
-    const revision = page.getByRole("article", { name: /^Revision /u });
+    const revision = page
+      .getByRole("complementary", { name: "Selected result" })
+      .getByRole("article", { name: /^Revision /u });
+    const tile = page.getByRole("button", { name: finalName, exact: true });
     const selectRevision = async () => {
       await page.getByRole("button", { name: /^All assets \d+$/u }).click();
-      await page.getByRole("button", { name: finalName, exact: true }).click();
+      await tile.click();
       await expect(
         revision.getByRole("img", { name: "Approved Revision preview" })
       ).toBeVisible();
     };
+    // Export receipts, with their validation, live in the Asset detail.
+    const detail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
+    });
+    const receipts = detail
+      .getByRole("complementary", { name: "Result inspector" })
+      .getByRole("region", { name: "PNG export" });
+    const openReceipts = async () => {
+      await tile.dblclick();
+      await detail.getByText("Export receipts", { exact: true }).click();
+      await expect(receipts).toBeVisible();
+    };
     await page.getByRole("button", { name: "Library", exact: true }).click();
     await selectRevision();
     await choosePath(app, output);
-    await revision.getByRole("button", { name: "Export PNG" }).click();
-    await expect(revision.getByText("PNG validated at export")).toBeVisible();
+    await revision.getByRole("button", { name: /^Export PNG · R1…$/u }).click();
+    await expect(revision.getByText("PNG exported")).toBeVisible();
+    await openReceipts();
+    await expect(receipts.getByText("PNG validated at export")).toBeVisible();
     const delivered = readFileSync(output);
     const expected = Array.from({ length: 64 * 64 }, (_, index) => {
       const x = index % 64;
@@ -300,7 +325,11 @@ test("opens an existing Project offline and delivers a locally edited PNG across
       const erased = x >= 32 && x < 34 && y >= 32 && y < 34;
       return inSprite && !erased ? [0, 0, 128, 255] : [0, 0, 0, 0];
     }).flat();
-    expect(await exportedPixels(revision)).toEqual(expected);
+    expect(await exportedPixels(receipts)).toEqual(expected);
+    await detail
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("button", { name: "Library", exact: true })
+      .click();
     await expectEmptyJournal(page);
     await page.getByRole("button", { name: "Project switcher" }).click();
     await page.getByRole("menuitem", { name: "Close Project" }).click();
@@ -309,16 +338,17 @@ test("opens an existing Project offline and delivers a locally edited PNG across
     ).toBeVisible();
     await open();
     await selectRevision();
-    await expect(revision.getByText("PNG validated at export")).toBeVisible();
-    expect(await exportedPixels(revision)).toEqual(expected);
+    await openReceipts();
+    await expect(receipts.getByText("PNG validated at export")).toBeVisible();
+    expect(await exportedPixels(receipts)).toEqual(expected);
     expect(readFileSync(output)).toEqual(delivered);
-    await page.getByRole("tab", { name: "Record", exact: true }).click();
+    await detail.getByRole("tab", { name: "Record", exact: true }).click();
     const record = page.getByRole("article", {
       name: "Generation Record",
       exact: true,
     });
     await record
-      .getByRole("button", { name: "Preview original Source" })
+      .getByRole("button", { name: /Original Source · preserved/u })
       .click();
     const sourcePreview = record.getByRole("img", {
       name: "Original Source preview",
@@ -333,14 +363,15 @@ test("opens an existing Project offline and delivers a locally edited PNG across
           ])
       )
       .toEqual([128, 128]);
-    await record.getByText("File details", { exact: true }).click();
     await expect(
       record.getByText(createHash("sha256").update(sourceBytes).digest("hex"), {
         exact: true,
       })
     ).toBeVisible();
     await expect(
-      record.getByRole("definition").filter({ hasText: /^Alpha threshold$/u })
+      record
+        .getByRole("region", { name: "Lineage" })
+        .getByRole("button", { name: /Alpha threshold/u })
     ).toBeVisible();
     await expectEmptyJournal(page);
     expect(existsSync(marker)).toBe(false);

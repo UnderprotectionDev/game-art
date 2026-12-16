@@ -8,7 +8,13 @@ import {
   DropdownMenuTrigger,
 } from "@gameartcraft/ui/components/dropdown-menu";
 import { Input } from "@gameartcraft/ui/components/input";
+import { Kbd } from "@gameartcraft/ui/components/kbd";
 import { Tabs, TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
+import {
+  useFormatForAria,
+  useFormatForDisplay,
+  useHotkey,
+} from "@tanstack/react-hotkeys";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import {
@@ -193,6 +199,7 @@ function JobActivity({
       className="workbench-activity"
       data-review={review && !attention}
       data-attention={attention}
+      data-idle={job === undefined}
       title={
         job === undefined ? undefined : `${job.request.prompt} · ${summary}`
       }
@@ -234,6 +241,7 @@ function TitlebarTools({
   jobQueries,
   library,
   onNavigate,
+  view,
   reviewCount,
 }: {
   jobs: GenerationJob[];
@@ -241,8 +249,22 @@ function TitlebarTools({
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
   library: LibraryStore;
   onNavigate: (view: WorkspaceView) => void;
+  view: WorkspaceView;
 }) {
-  const search = useSelector(library, (state) => state.search);
+  const state = useSelector(library, (value) => value);
+  const input = useRef<HTMLInputElement>(null);
+  const displayShortcut = useFormatForDisplay();
+  const ariaShortcut = useFormatForAria();
+  useHotkey(
+    "Mod+K",
+    () => {
+      input.current?.focus();
+    },
+    {
+      enabled: view !== "library" || state.detail !== undefined,
+      ignoreInputs: true,
+    }
+  );
   return (
     <div className="workbench-titlebar-tools">
       <JobActivity
@@ -265,13 +287,16 @@ function TitlebarTools({
           <Search size={14} aria-hidden="true" />
           <Input
             aria-label="Search assets"
+            aria-keyshortcuts={ariaShortcut("Mod+K")}
+            ref={input}
             placeholder="Search assets…"
             maxLength={MAX_LIBRARY_SEARCH_LENGTH}
-            value={search}
+            value={state.search}
             onChange={(event) => {
               library.actions.searchAll(event.target.value);
             }}
           />
+          <Kbd aria-hidden="true">{displayShortcut("Mod+K")}</Kbd>
         </form>
       </search>
     </div>
@@ -441,6 +466,7 @@ function ProjectTitlebar({
       {workspaceOpen && (
         <TitlebarTools
           jobs={row}
+          view={view}
           reviewCount={reviewCount}
           jobQueries={jobs}
           library={library}

@@ -85,7 +85,14 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       first,
       resolve(fixture, "assets/knight/source.png")
     );
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    // Import stays disabled until the Library catalog is ready.
+    await expect(
+      page.getByRole("button", { name: "Import PNG" }).first()
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Import PNG" })
+      .first()
+      .press("Enter");
     await page.getByRole("button", { name: "HD", exact: true }).click();
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await page
@@ -100,14 +107,15 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     const selection = page.getByRole("complementary", {
       name: "Selected result",
     });
-    await selection
-      .getByRole("button", { name: "Edit locally" })
-      .press("Enter");
+    const openEditor = selection.getByRole("button", {
+      name: "Open in Editor",
+    });
+    // The inspector enables the editor once the saved image has loaded.
+    await expect(openEditor).toBeEnabled();
+    await openEditor.press("Enter");
     // The imported original is the editor's input; approve it unedited.
-    await page
-      .getByRole("region", { name: "Image editor" })
-      .getByRole("button", { name: /^Approve C-/u })
-      .press("Enter");
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await editor.getByRole("button", { name: /^Approve C-/u }).press("Enter");
     const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
     await dialog.getByLabel("Asset name").fill("Asset test");
     await dialog
@@ -118,7 +126,12 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
-    await page
+    await expect(dialog).toBeHidden();
+    await expect(
+      editor.getByRole("button", { name: "Approved", exact: true })
+    ).toBeFocused();
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
       .getByRole("button", { name: "Library", exact: true })
       .press("Enter");
     await expect(
@@ -185,11 +198,48 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       page.getByRole("button", { name: /^Candidates 2$/u })
     ).toBeVisible();
 
+    const browser = await reopened.browserWindow(page);
+    await browser.evaluate((appWindow: BrowserWindow) => {
+      appWindow.setContentSize(1100, 900);
+    });
+    await page
+      .getByRole("button", { name: "List", exact: true })
+      .press("Enter");
+    const listed = page.getByRole("toolbar", { name: "Library results" });
+    const asset = listed.getByRole("button", {
+      name: /^Asset test/u,
+    });
+    await expect(asset).toBeVisible();
+    await expect(
+      page.getByRole("complementary", { name: "Selected result" })
+    ).toBeHidden();
+    await asset.focus();
+    await page.keyboard.press("Enter");
+    const detail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
+    });
+    await expect(
+      detail.getByRole("img", { name: "Approved Revision preview" }).first()
+    ).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
+    await expect(asset).toBeFocused();
+    await browser.evaluate((appWindow: BrowserWindow) => {
+      appWindow.setContentSize(1440, 900);
+    });
+    await page
+      .getByRole("button", { name: "Shelves", exact: true })
+      .press("Enter");
+
     // Remove a local result after a strictly valid open. Other rows and
     // previews still work and the invalid PNG is never shown as a success.
     rmSync(resolve(moved, "assets/knight/candidate.png"));
     await page.getByRole("button", { name: /^Candidates 2$/u }).press("Enter");
-    const pending = page.getByRole("region", { name: /^Candidates 2$/u });
+    const pending = page.getByRole("region", {
+      name: /^Awaiting approval 2$/u,
+    });
     const ai = pending.getByRole("button", { name: "AI Candidate 33333333" });
     await expect(ai.locator("img")).toBeVisible();
     await expect(
@@ -204,9 +254,9 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     await expect(
       inspector.getByRole("img", { name: "Saved Candidate preview" })
     ).toBeVisible();
-    await inspector.getByText("Source details", { exact: true }).click();
+    // The rebuilt catalog still reads the portable Record's lineage.
     await expect(
-      inspector.getByText("assets/knight/source.generation.json")
+      inspector.getByRole("button", { name: /^SRC-2222 › C-3333\s*Record$/u })
     ).toBeVisible();
     expect(readFileSync(catalog).subarray(0, 15).toString()).toBe(
       "SQLite format 3"
@@ -214,7 +264,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     const search = page.getByRole("textbox", { name: "Filter library" });
     await search.fill("does not exist");
     await expect(
-      page.getByRole("heading", { name: "No matching results" })
+      page.getByRole("heading", { name: "No matching Candidates" })
     ).toBeVisible();
     await search.fill("tiny knight icon");
     await expect(pending.getByRole("button")).toHaveCount(2);

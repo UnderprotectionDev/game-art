@@ -48,7 +48,10 @@ export function EditorWorkspace({
   ...props
 }: EditorWorkspaceProps) {
   const store = useCreateStore(
-    initialEditorState(initialTool, props.identity.kind === "revision")
+    initialEditorState(
+      initialTool,
+      props.identity.kind === "revision" && initialTool !== "variant"
+    )
   );
   const tool = useSelector(store, (state) => state.tool);
   const visited = useSelector(store, (state) => state.visited);

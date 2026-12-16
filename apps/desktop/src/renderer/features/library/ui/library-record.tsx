@@ -1,3 +1,4 @@
+import { colorVariantInputSchema } from "@gameartcraft/contracts";
 import type { LibraryRecord } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
@@ -14,19 +15,15 @@ import {
   TableHeader,
   TableRow,
 } from "@gameartcraft/ui/components/table";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@gameartcraft/ui/components/tabs";
 import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment } from "react";
-import type { ReactNode } from "react";
+import { ArrowRightIcon, FileWarningIcon } from "lucide-react";
+import { Fragment, useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { dims, shortId } from "../../editor/ui/workspace/editor-env";
 import { useGalleryPreview } from "./gallery-preview";
+import { LibraryCard } from "./library-card";
 
 type Catalog = CoreQueryUtils["library"];
 type Step = LibraryRecord["steps"][number];
@@ -35,6 +32,11 @@ type Reference = NonNullable<Generation["sentReferences"]>[number];
 interface ProjectProps {
   catalog: Catalog;
   projectId: string;
+}
+
+/** Long hashes read as a short head…tail pair; the full value stays in the title. */
+function shortSha(sha: string) {
+  return sha.length > 16 ? `${sha.slice(0, 6)}…${sha.slice(-6)}` : sha;
 }
 
 function label(value: string) {
@@ -48,20 +50,62 @@ function formatValue(value: unknown, fallback = "Not recorded") {
   if (value === null || value === undefined) {
     return fallback;
   }
-  return typeof value === "string" ? value : JSON.stringify(value);
+  if (typeof value === "string") {
+    return value;
+  }
+  if (
+    typeof value === "object" &&
+    "width" in value &&
+    "height" in value &&
+    typeof value.width === "number" &&
+    typeof value.height === "number"
+  ) {
+    return `${value.width} × ${value.height} px`;
+  }
+  return JSON.stringify(value);
+}
+
+/** Keeps long recorded parameters readable; the exact value stays in the title. */
+function summarizeValue(value: unknown): { text: string; full?: string } {
+  if (Array.isArray(value)) {
+    return {
+      text: `${value.length} recorded ${value.length === 1 ? "entry" : "entries"}`,
+      full: JSON.stringify(value),
+    };
+  }
+  if (typeof value === "string" && /^[0-9a-f]{64}$/iu.test(value)) {
+    return { text: shortSha(value), full: value };
+  }
+  if (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f-]{27}$/iu.test(value)
+  ) {
+    return { text: `${value.slice(0, 8)}…`, full: value };
+  }
+  const text = formatValue(value);
+  return text.length > 96
+    ? { text: `${text.slice(0, 93)}…`, full: text }
+    : { text };
 }
 function RecordFields({
   fields,
+  compact = false,
 }: {
+  compact?: boolean;
   fields: readonly (readonly [string, string | number | null | undefined])[];
 }) {
   return (
-    <dl className="library-details">
+    <dl className="library-details" data-compact={compact}>
       {fields.map(([name, value]) =>
         value === null || value === undefined ? null : (
           <Fragment key={name}>
             <dt>{name}</dt>
-            <dd className="whitespace-pre-wrap">{value}</dd>
+            <dd
+              title={compact ? String(value) : undefined}
+              className="whitespace-pre-wrap"
+            >
+              {value}
+            </dd>
           </Fragment>
         )
       )}
@@ -175,41 +219,31 @@ function GenerationSettings({ generation }: { generation: Generation }) {
     ...Object.keys(sentSettings),
     ...Object.keys(actualSettings),
   ]);
-  return (
-    <details className="space-y-2" open>
-      <summary className="cursor-pointer font-semibold">
-        Generation settings
-      </summary>
-      {fields.size > 0 ? (
-        <Table
-          aria-label="Generation settings"
-          className="text-caption table-fixed [&_td]:px-1 [&_td]:wrap-anywhere [&_td]:whitespace-normal [&_th]:px-1 [&_th]:wrap-anywhere [&_th]:whitespace-normal"
-        >
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">Setting</TableHead>
-              <TableHead scope="col">Asked</TableHead>
-              <TableHead scope="col">Sent</TableHead>
-              <TableHead scope="col">Verified</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {[...fields].map((field) => (
-              <TableRow key={field}>
-                <TableHead scope="row">{label(field)}</TableHead>
-                <TableCell>{formatValue(requestedSettings[field])}</TableCell>
-                <TableCell>{formatValue(sentSettings[field])}</TableCell>
-                <TableCell>
-                  {formatValue(actualSettings[field], "Unknown")}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ) : (
-        <p>No settings recorded.</p>
-      )}
-    </details>
+  return fields.size > 0 ? (
+    <Table aria-label="Generation settings">
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">Setting</TableHead>
+          <TableHead scope="col">Asked</TableHead>
+          <TableHead scope="col">Sent</TableHead>
+          <TableHead scope="col">Verified</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {[...fields].map((field) => (
+          <TableRow key={field}>
+            <TableHead scope="row">{label(field)}</TableHead>
+            <TableCell>{formatValue(requestedSettings[field])}</TableCell>
+            <TableCell>{formatValue(sentSettings[field])}</TableCell>
+            <TableCell>
+              {formatValue(actualSettings[field], "Unknown")}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  ) : (
+    <p>No settings recorded.</p>
   );
 }
 
@@ -225,7 +259,7 @@ function ReferenceGroup({
   const sent = name === "Sent references";
   return (
     <div className="space-y-1">
-      <h5 className="font-semibold">{name}</h5>
+      <h4 className="font-semibold">{name}</h4>
       {references === null && <p>{sent ? "Not recorded" : "Not verified"}</p>}
       {references?.length === 0 && (
         <p>{sent ? "None sent" : "None reported by provider"}</p>
@@ -416,11 +450,557 @@ function RecordContent({
   );
 }
 
-function RecordPanel({
+interface RecordActions {
+  onJob?: (jobId: string) => void;
+  onRelated?: (revisionId: string) => void;
+  onShowFolder?: () => void;
+  onPreview?: () => void;
+  relatedRevisionIds?: string[];
+}
+
+function lineageLabel(step: Step) {
+  if (step.revision) {
+    return `${shortId("A", step.revision.assetId)} / ${shortId("R", step.revision.revisionId)}`;
+  }
+  return shortId("C", step.result.resultId);
+}
+
+function LineageThumbnail({
   catalog,
   projectId,
   resultId,
-}: ProjectProps & { resultId: string }) {
+  artifact,
+  alt,
+}: RecordPreviewProps) {
+  const preview = useGalleryPreview(catalog, projectId, resultId, artifact);
+  return (
+    <span className="record-step-thumbnail">
+      {preview.isSuccess ? <img src={preview.data} alt={alt} /> : null}
+      {preview.isError ? (
+        <>
+          <FileWarningIcon aria-hidden="true" />
+          <span className="sr-only">{alt} unavailable.</span>
+        </>
+      ) : null}
+    </span>
+  );
+}
+
+function lineageStepTitle(step: Step) {
+  if (step.revision) {
+    return "Approved Revision";
+  }
+  if (step.local) {
+    return label(step.local.operation);
+  }
+  return step.kind === "ai" ? "AI Candidate" : "Imported PNG";
+}
+
+function RecordLineage({
+  detail,
+  projectId,
+  catalog,
+  selection,
+  onSelect,
+}: ProjectProps & {
+  detail: LibraryRecord;
+  selection: string;
+  onSelect: (value: string) => void;
+}) {
+  return (
+    <section className="record-lineage" aria-label="Lineage">
+      <div className="record-lineage-run">
+        <Button
+          variant="ghost"
+          size={null}
+          className="record-step"
+          aria-pressed={selection === "source"}
+          onClick={() => {
+            onSelect("source");
+          }}
+        >
+          <LineageThumbnail
+            catalog={catalog}
+            projectId={projectId}
+            resultId={detail.steps[0].result.resultId}
+            artifact="source"
+            alt="Original Source preview"
+          />
+          <strong>{shortId("SRC", detail.source.sourceId)}</strong>
+          <span>Original Source · preserved</span>
+        </Button>
+        {detail.steps.toReversed().map((step) => (
+          <Fragment key={step.result.resultId}>
+            <ArrowRightIcon className="record-step-arrow" aria-hidden="true" />
+            <Button
+              variant="ghost"
+              size={null}
+              className="record-step"
+              aria-pressed={selection === step.result.resultId}
+              onClick={() => {
+                onSelect(step.result.resultId);
+              }}
+            >
+              <LineageThumbnail
+                catalog={catalog}
+                projectId={projectId}
+                resultId={step.result.resultId}
+                alt={`${lineageLabel(step)} preview`}
+              />
+              <strong>{lineageLabel(step)}</strong>
+              <span>
+                {lineageStepTitle(step)}
+                {step.revision === null && step.kind === "import"
+                  ? " · approval pending"
+                  : ""}
+              </span>
+            </Button>
+          </Fragment>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function rgbLabel(rgb: readonly number[]) {
+  return `#${rgb.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function savedMappings(local: NonNullable<Step["local"]>) {
+  if (local.operation === "colorVariant") {
+    const parsed = colorVariantInputSchema.shape.mappings.safeParse(
+      local.parameters.mappings
+    );
+    return parsed.success
+      ? parsed.data.map(
+          ({ source, target }) => [rgbLabel(source), rgbLabel(target)] as const
+        )
+      : [];
+  }
+  const { mapping } = local.parameters;
+  if (
+    local.operation !== "palette-map" ||
+    mapping === null ||
+    typeof mapping !== "object" ||
+    Array.isArray(mapping)
+  ) {
+    return [];
+  }
+  const hex = /^#[0-9a-f]{6}$/iu;
+  return Object.entries(mapping).flatMap(([from, to]) =>
+    typeof to === "string" && hex.test(from) && hex.test(to)
+      ? [[from, to] as const]
+      : []
+  );
+}
+
+function ColorMappings({ local }: { local: NonNullable<Step["local"]> }) {
+  const pairs = savedMappings(local);
+  if (pairs.length === 0) {
+    return null;
+  }
+  return (
+    <Table aria-label="Saved color mappings">
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">From</TableHead>
+          <TableHead scope="col">To</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {pairs.map(([from, to]) => (
+          <TableRow key={from}>
+            <TableCell>
+              <span
+                className="record-color-chip"
+                style={{ backgroundColor: from }}
+              />
+              {from}
+            </TableCell>
+            <TableCell>
+              <span
+                className="record-color-chip"
+                style={{ backgroundColor: to }}
+              />
+              {to}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function LocalRecordDetails({
+  step,
+  detail,
+}: {
+  step: Step;
+  detail: LibraryRecord;
+}) {
+  const { local } = step;
+  const values = local
+    ? [
+        ["Operation", label(local.operation)],
+        ["Algorithm version", local.algorithmVersion],
+        ["Local Seed", local.localSeed ?? "Not recorded"],
+        ["Selection ID", local.selectionId ?? "Not recorded"],
+        [
+          "Selection SHA-256",
+          local.selectionSha256 === null
+            ? "Not recorded"
+            : shortSha(local.selectionSha256),
+        ],
+        ...Object.entries(local.parameters).map(([key, value]) => [
+          label(key),
+          summarizeValue(value).text,
+          summarizeValue(value).full,
+        ]),
+      ]
+    : [
+        ["Original Source", detail.source.imagePath],
+        ["Preserved copy", step.result.imagePath],
+        ["Operation", "PNG import"],
+        [
+          "Actual / Target",
+          `${dims(step.result)}${step.result.hasAlpha ? " alpha" : ""} / ${step.targetSize ? dims(step.targetSize) : "Not recorded"}`,
+        ],
+        ["Source SHA-256", shortSha(detail.source.sha256)],
+        ["Output SHA-256", shortSha(step.result.sha256)],
+        ["Record schema", `v${step.schemaVersion}`],
+      ];
+  return (
+    <section className="record-settings-section">
+      <h2>
+        {local
+          ? `${lineageLabel(step)} · ${label(local.operation)}`
+          : "Local import · preserved source"}
+      </h2>
+      {local !== null && <ColorMappings local={local} />}
+      <Table aria-label={local ? "Local operation details" : "Import details"}>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Field</TableHead>
+            <TableHead scope="col">Value</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {values.map(([name, value, full]) => (
+            <TableRow key={name}>
+              <TableHead scope="row">{name}</TableHead>
+              <TableCell title={full}>{value}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  );
+}
+
+function hasUnknownSettings(generation: Generation) {
+  const fields = Object.keys({
+    ...generation.requestedSettings,
+    ...generation.sentSettings,
+    ...generation.actualSettings,
+  });
+  return fields.some((field) => {
+    const value = generation.actualSettings[field];
+    return value === undefined || value === null;
+  });
+}
+
+function generationEvidence(generation: Generation | null) {
+  if (generation === null) {
+    return [];
+  }
+  return [
+    ["Provider", generation.provider],
+    ["Binary", generation.binaryVersion],
+    ["Protocol", generation.protocolVersion],
+    ["Thread ID", generation.threadId ?? "Not recorded"],
+    ["Turn ID", generation.turnId ?? "Not recorded"],
+    ["Tool ID", generation.toolId ?? "Not recorded"],
+    ["Artifact", "Verified PNG"],
+    ["Turn", label(generation.turnStatus ?? "Unknown")],
+    ["Failure reason", generation.errorReason],
+  ] as const;
+}
+
+function RecordEvidence({
+  detail,
+  step,
+  catalog,
+  projectId,
+  onJob,
+  onShowFolder,
+}: ProjectProps &
+  Pick<RecordActions, "onJob" | "onShowFolder"> & {
+    detail: LibraryRecord;
+    step: Step;
+  }) {
+  const { generation, source } = detail;
+  const [original] = detail.steps;
+  const unknown = generation !== null && hasUnknownSettings(generation);
+  return (
+    <LibraryCard
+      title="Record"
+      status={
+        generation ? "stored with project" : "local · stored with project"
+      }
+    >
+      {generation && (
+        <div className="library-card-section">
+          <h3>What was sent</h3>
+          <RecordFields
+            fields={[
+              ["Job", shortId("J", generation.jobId)],
+              ["Prompt", `saved · ${generation.prompt.length} chars`],
+            ]}
+          />
+          <details className="record-prompt">
+            <summary>Show full prompt</summary>
+            <p>{generation.prompt}</p>
+          </details>
+          <details>
+            <summary>Reference evidence</summary>
+            <ReferenceGroup
+              name="Sent references"
+              references={generation.sentReferences}
+              catalog={catalog}
+              projectId={projectId}
+            />
+            <ReferenceGroup
+              name="Used references"
+              references={generation.usedReferences}
+              catalog={catalog}
+              projectId={projectId}
+            />
+          </details>
+        </div>
+      )}
+      <div className="library-card-section">
+        <h3>{generation ? "Technical evidence" : "Identity"}</h3>
+        <RecordFields
+          compact
+          fields={[
+            ["Source", shortId("SRC", source.sourceId)],
+            ["Result", lineageLabel(step)],
+            ["Record schema", `v${step.schemaVersion}`],
+            ["Source SHA-256", shortSha(source.sha256)],
+            ["Output SHA-256", shortSha(step.result.sha256)],
+            ...generationEvidence(generation),
+            ["Approval", original.revision ? "Approved" : "Pending"],
+          ]}
+        />
+        {unknown && (
+          <p className="record-unknown">
+            Some settings are unknown. The saved record did not verify these
+            values.
+          </p>
+        )}
+      </div>
+      {(onJob !== undefined || onShowFolder !== undefined) && (
+        <div className="library-card-section library-card-actions">
+          {generation && onJob !== undefined && (
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => {
+                onJob(generation.jobId);
+              }}
+            >
+              Open Jobs
+            </Button>
+          )}
+          {onShowFolder && (
+            <Button variant="secondary" size="compact" onClick={onShowFolder}>
+              Show in Finder
+            </Button>
+          )}
+        </div>
+      )}
+    </LibraryCard>
+  );
+}
+
+function SelectedRecordStep({
+  detail,
+  step,
+  selection,
+}: {
+  detail: LibraryRecord;
+  step: Step;
+  selection: string;
+}) {
+  const { generation } = detail;
+  if (selection === "source") {
+    return (
+      <section className="record-settings-section">
+        <h2>Original Source</h2>
+        <RecordFields
+          fields={[
+            ["Source ID", detail.source.sourceId],
+            ["Image", detail.source.imagePath],
+            ["SHA-256", detail.source.sha256],
+          ]}
+        />
+      </section>
+    );
+  }
+  if (step.local !== null || generation === null) {
+    return <LocalRecordDetails step={step} detail={detail} />;
+  }
+  return (
+    <section className="record-settings-section">
+      <h2>{lineageLabel(step)} · AI generation</h2>
+      <GenerationSettings generation={generation} />
+    </section>
+  );
+}
+
+function ExpandedRecord({
+  detail,
+  catalog,
+  projectId,
+  onRelated,
+  relatedRevisionIds,
+  ...actions
+}: ProjectProps & RecordActions & { detail: LibraryRecord }) {
+  const [result] = detail.steps;
+  const { generation } = detail;
+  const initialStep =
+    detail.steps.find(
+      (entry) => entry.local?.operation !== "approveCandidate"
+    ) ?? result;
+  const [selection, setSelection] = useState(
+    generation?.resultId ?? initialStep.result.resultId
+  );
+  const step =
+    detail.steps.find((candidate) => candidate.result.resultId === selection) ??
+    result;
+  const parent = result.correctionParent ?? detail.editSource;
+  const related = [
+    ...(parent
+      ? [
+          {
+            revisionId: parent.revisionId,
+            text: `Parent Revision · ${shortId("R", parent.revisionId)}`,
+          },
+        ]
+      : []),
+    ...(generation?.sentReferences ?? []).flatMap(({ revisionId }) =>
+      revisionId === null
+        ? []
+        : [{ revisionId, text: `Reference · ${shortId("R", revisionId)}` }]
+    ),
+  ];
+  return (
+    <div className="library-detail-grid library-record-expanded">
+      <article className="library-record-main" aria-label="Generation Record">
+        <RecordLineage
+          detail={detail}
+          catalog={catalog}
+          projectId={projectId}
+          selection={selection}
+          onSelect={setSelection}
+        />
+        <SelectedRecordStep detail={detail} step={step} selection={selection} />
+        {result.revision !== null && (
+          <section className="record-file">
+            <h2>
+              {lineageLabel(result)} · Identity and file{" "}
+              <small>record schema v{result.schemaVersion}</small>
+            </h2>
+            <dl>
+              <div>
+                <dt>Image</dt>
+                <dd>{result.result.imagePath}</dd>
+              </div>
+              <div>
+                <dt>Actual · Target</dt>
+                <dd>
+                  {dims(result.result)} ·{" "}
+                  {result.targetSize ? dims(result.targetSize) : "Not recorded"}
+                </dd>
+              </div>
+              <div>
+                <dt>Output SHA-256</dt>
+                <dd title={result.result.sha256}>
+                  {shortSha(result.result.sha256)}
+                </dd>
+              </div>
+              <div>
+                <dt>Record</dt>
+                <dd title={result.result.recordPath}>
+                  {result.result.recordPath.split(/[\\/]/u).at(-1)}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        )}
+        {related.length > 0 && (
+          <section className="record-related">
+            <h2>Related</h2>
+            <div>
+              {[
+                ...new Map(
+                  related.map((link) => [link.revisionId, link])
+                ).values(),
+              ].map((link) => (
+                <Button
+                  key={link.revisionId}
+                  variant="secondary"
+                  size="compact"
+                  disabled={
+                    relatedRevisionIds?.includes(link.revisionId) !== true
+                  }
+                  onClick={() => {
+                    onRelated?.(link.revisionId);
+                  }}
+                >
+                  {link.text} <ArrowRightIcon />
+                </Button>
+              ))}
+            </div>
+          </section>
+        )}
+        {generation && generation.turnStatus !== "completed" && (
+          <p className="record-unknown">
+            The artifact was verified. The AI turn status is{" "}
+            {label(generation.turnStatus ?? "Unknown").toLowerCase()}. Approval
+            is separate from the AI turn.
+          </p>
+        )}
+        {!generation && (
+          <div className="record-local-note">
+            <strong>No AI generation was involved</strong>
+            <p>
+              The imported file and its recorded project copy remain available
+              offline.
+            </p>
+          </div>
+        )}
+      </article>
+      <aside className="library-detail-aside" aria-label="Record inspector">
+        <RecordEvidence
+          detail={detail}
+          step={step}
+          catalog={catalog}
+          projectId={projectId}
+          {...actions}
+        />
+      </aside>
+    </div>
+  );
+}
+
+export function RecordPanel({
+  catalog,
+  projectId,
+  resultId,
+  expanded = false,
+  ...actions
+}: ProjectProps & RecordActions & { resultId: string; expanded?: boolean }) {
   const query = useQuery(
     catalog.record.queryOptions({
       input: { projectId, resultId },
@@ -428,6 +1008,90 @@ function RecordPanel({
       retry: false,
     })
   );
+  if (expanded) {
+    if (query.isFetchedAfterMount && query.isSuccess) {
+      return (
+        <ExpandedRecord
+          detail={query.data}
+          catalog={catalog}
+          projectId={projectId}
+          {...actions}
+        />
+      );
+    }
+    return (
+      <div className="library-detail-grid library-record-expanded">
+        <div className="library-detail-stage library-record-error">
+          {query.isFetchedAfterMount && query.isError ? (
+            <div className="library-image-error" role="alert">
+              <FileWarningIcon aria-hidden="true" />
+              <h2>Generation Record unavailable</h2>
+              <p>
+                Could not verify the Generation Record. Check the saved project
+                files.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={query.isFetching}
+                  onClick={() => {
+                    void query.refetch();
+                  }}
+                >
+                  Retry record
+                </Button>
+                {actions.onShowFolder && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      actions.onShowFolder?.();
+                    }}
+                  >
+                    Show project in Finder
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <output>Loading Generation Record…</output>
+          )}
+        </div>
+        <aside aria-label="Record inspector">
+          <LibraryCard
+            title="Record"
+            status={query.isError ? "invalid" : "loading"}
+          >
+            <div className="library-card-section space-y-3">
+              <RecordFields
+                fields={[
+                  ["Result ID", resultId],
+                  [
+                    "Status",
+                    query.isError
+                      ? "Record could not be read"
+                      : "Reading saved record",
+                  ],
+                ]}
+              />
+              {actions.onPreview && (
+                <Button
+                  className="w-full"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    actions.onPreview?.();
+                  }}
+                >
+                  Open image
+                </Button>
+              )}
+            </div>
+          </LibraryCard>
+        </aside>
+      </div>
+    );
+  }
   return (
     <article
       aria-label="Generation Record"
@@ -465,31 +1129,5 @@ function RecordPanel({
         />
       )}
     </article>
-  );
-}
-
-export function LibraryDetailTabs({
-  children,
-  catalog,
-  projectId,
-  resultId,
-}: ProjectProps & { children: ReactNode; resultId: string }) {
-  return (
-    <Tabs defaultValue="preview">
-      <TabsList aria-label="Result details">
-        <TabsTrigger value="preview">Preview</TabsTrigger>
-        <TabsTrigger value="record">Record</TabsTrigger>
-      </TabsList>
-      <TabsContent value="preview" keepMounted>
-        {children}
-      </TabsContent>
-      <TabsContent value="record">
-        <RecordPanel
-          catalog={catalog}
-          projectId={projectId}
-          resultId={resultId}
-        />
-      </TabsContent>
-    </Tabs>
   );
 }

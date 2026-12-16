@@ -109,7 +109,14 @@ test("offline grid correction and integer scale preserve the Source and remount 
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, fixture);
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    // Import stays disabled until the Library catalog is ready.
+    await expect(
+      page.getByRole("button", { name: "Import PNG" }).first()
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Import PNG" })
+      .first()
+      .press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     const editor = page.getByRole("region", { name: "Image editor" });
     const tool = async (name: string) => {
@@ -474,7 +481,9 @@ test("offline grid correction and integer scale preserve the Source and remount 
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     // Both local results survive the reopen next to the untouched Source.
     await expect(page.getByTitle(/3 saved results recovered/u)).toBeVisible();
-    const candidates = page.getByRole("region", { name: "Candidates 3" });
+    const candidates = page.getByRole("region", {
+      name: "Awaiting approval 3",
+    });
     await expect(
       candidates.getByRole("button", { name: /^Local Candidate /u })
     ).toHaveCount(2);
@@ -489,7 +498,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
     };
     await showCandidate(resultDirectory, "32 × 32 px");
     await showCandidate(scaledDirectory, "64 × 64 px");
-    await selected.getByRole("button", { name: "Edit locally" }).click();
+    await selected.getByRole("button", { name: "Open in Editor" }).click();
     await expect(editor).toBeVisible();
     await expect(
       editor.getByRole("img", { name: /^C-\w{4} result$/u })

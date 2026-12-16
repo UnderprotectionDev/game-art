@@ -88,10 +88,12 @@ describe("Library tags", () => {
       </QueryClientProvider>
     );
 
-    const editor = await screen.findByRole("button", { name: "Edit tags" });
+    const editor = await screen.findByRole("button", { name: /Edit tags$/u });
     editor.focus();
     await user.keyboard("{Enter}");
-    const first = await screen.findByRole("dialog", { name: "Edit tags" });
+    const first = await screen.findByRole("dialog", {
+      name: "Edit Asset tags",
+    });
     await user.type(
       within(first).getByRole("textbox", { name: "New tag" }),
       "Discard me{Enter}"
@@ -101,7 +103,9 @@ describe("Library tags", () => {
     expect(document.activeElement).toBe(editor);
 
     await user.keyboard("{Enter}");
-    const retry = await screen.findByRole("dialog", { name: "Edit tags" });
+    const retry = await screen.findByRole("dialog", {
+      name: "Edit Asset tags",
+    });
     expect(
       within(retry).queryByRole("button", { name: "Remove tag Discard me" })
     ).toBeNull();
@@ -117,7 +121,7 @@ describe("Library tags", () => {
       within(retry).getByRole("button", { name: "Remove tag Knight" })
     ).toBeTruthy();
 
-    within(retry).getByRole("button", { name: "Save tags" }).focus();
+    within(retry).getByRole("button", { name: "Retry save" }).focus();
     await user.keyboard("{Enter}");
     const inspector = screen.getByRole("complementary", {
       name: "Selected result",

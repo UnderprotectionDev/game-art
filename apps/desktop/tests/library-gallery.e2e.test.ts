@@ -114,10 +114,8 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     await expect(openEditor).toBeEnabled();
     await openEditor.press("Enter");
     // The imported original is the editor's input; approve it unedited.
-    await page
-      .getByRole("region", { name: "Image editor" })
-      .getByRole("button", { name: /^Approve C-/u })
-      .press("Enter");
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await editor.getByRole("button", { name: /^Approve C-/u }).press("Enter");
     const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
     await dialog.getByLabel("Asset name").fill("Asset test");
     await dialog
@@ -128,7 +126,12 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .press("Enter");
-    await page
+    await expect(dialog).toBeHidden();
+    await expect(
+      editor.getByRole("button", { name: "Approved", exact: true })
+    ).toBeFocused();
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
       .getByRole("button", { name: "Library", exact: true })
       .press("Enter");
     await expect(

@@ -631,7 +631,10 @@ function requestedCount(count: number) {
 function useLaunchPin(launch: ComposerProps["editLaunch"]) {
   const [released, setReleased] = useState<typeof launch>();
   return {
-    revisionId: launch === released ? undefined : launch?.revisionId,
+    revisionId:
+      launch === released || launch?.mode === "reference"
+        ? undefined
+        : launch?.revisionId,
     handleRelease: () => {
       setReleased(launch);
     },

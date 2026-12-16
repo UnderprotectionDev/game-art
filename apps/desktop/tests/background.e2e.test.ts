@@ -97,7 +97,14 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, fixture);
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    // Import stays disabled until the Library catalog is ready.
+    await expect(
+      page.getByRole("button", { name: "Import PNG" }).first()
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Import PNG" })
+      .first()
+      .press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
     await tool(page, "Cutout");
@@ -225,7 +232,7 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
       .click();
     await page
       .getByRole("complementary", { name: "Selected result" })
-      .getByRole("button", { name: "Edit locally" })
+      .getByRole("button", { name: "Open in Editor" })
       .click();
     await expect(editor(page)).toBeVisible();
     await tool(page, "Alpha");
@@ -308,7 +315,14 @@ test("offline threshold restores the knight tip and approves a new Revision with
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, nativeFixture);
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    // Import stays disabled until the Library catalog is ready.
+    await expect(
+      page.getByRole("button", { name: "Import PNG" }).first()
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Import PNG" })
+      .first()
+      .press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
     await tool(page, "Alpha");
@@ -412,7 +426,10 @@ test("offline threshold restores the knight tip and approves a new Revision with
       .getByRole("button", { name: "Library" })
       .click();
     await page.getByRole("button", { name: /^All assets/u }).click();
-    const first = page
+    const selection = page.getByRole("complementary", {
+      name: "Selected result",
+    });
+    const first = selection
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
     await expect(first).toHaveCount(1);
@@ -424,7 +441,9 @@ test("offline threshold restores the knight tip and approves a new Revision with
       name: identity,
       exact: true,
     });
-    const asset = await firstRevision.getByText(/^Asset /u).textContent();
+    // The inspector title names the Asset: "Asset test · A-XXXX".
+    const assetTitle = selection.getByRole("heading", { level: 2 });
+    const asset = await assetTitle.textContent();
     const firstPng = await firstRevision
       .getByRole("img", { name: "Approved Revision preview" })
       .getAttribute("src");
@@ -498,10 +517,11 @@ test("offline threshold restores the knight tip and approves a new Revision with
     await firstRevision
       .getByRole("button", { name: "View active Revision" })
       .click();
-    const activeRevision = page
+    const activeRevision = selection
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
-    await expect(activeRevision).toContainText(asset ?? "Missing Asset");
+    await expect(activeRevision).toHaveCount(1);
+    await expect(assetTitle).toHaveText(asset ?? "Missing Asset");
     await activeRevision.getByRole("button", { name: "Edit locally" }).click();
     await expect(editor(page)).toBeVisible();
     await editor(page).getByRole("button", { name: "Edit locally" }).click();

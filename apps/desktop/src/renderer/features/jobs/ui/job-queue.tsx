@@ -57,7 +57,7 @@ export function JobQueue({
   openConnection?: () => void;
   openComposer?: () => void;
   reviewRequest?: { jobId: string };
-  editLaunch?: { revisionId: string };
+  editLaunch?: { revisionId: string; mode?: "reference" };
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
   renderCandidateTools?: RenderCandidateTools;

@@ -99,7 +99,14 @@ test("an offline imported PNG uses a reopened named palette and publishes a lock
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, fixture);
     await page.getByRole("tab", { name: "Library", exact: true }).click();
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    // Import stays disabled until the Library catalog is ready.
+    await expect(
+      page.getByRole("button", { name: "Import PNG" }).first()
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Import PNG" })
+      .first()
+      .press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
     const [sourceId] = readdirSync(resolve(folder, "assets"));
@@ -123,7 +130,10 @@ test("an offline imported PNG uses a reopened named palette and publishes a lock
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await page.getByRole("button", { name: "Edit locally" }).click();
+    await page
+      .getByRole("complementary", { name: "Selected result" })
+      .getByRole("button", { name: "Open in Editor" })
+      .click();
     await tool(page, "Palette");
     const select = inspector(page).getByRole("combobox", { name: "Palette" });
     const lock = inspector(page).getByRole("switch", { name: /Palette Lock/u });
@@ -206,7 +216,10 @@ test("an offline imported PNG uses a reopened named palette and publishes a lock
     ).toBeVisible();
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
-    await page.getByRole("button", { name: "Edit locally" }).click();
+    await page
+      .getByRole("complementary", { name: "Selected result" })
+      .getByRole("button", { name: "Open in Editor" })
+      .click();
     await tool(page, "Palette");
     await expect(
       inspector(page).getByRole("combobox", { name: "Palette" })

@@ -16,7 +16,7 @@ import {
 import { ORPCError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { XIcon } from "lucide-react";
+import { CircleSlashIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { RefObject } from "react";
 
@@ -30,16 +30,11 @@ function hasTag(tags: string[], tag: string) {
   return tags.some((saved) => saved.toLowerCase() === tag.toLowerCase());
 }
 
-export function AssetTagList({ tags }: { tags?: string[] | null }) {
-  return tags && tags.length > 0 ? (
-    <span className="flex flex-wrap gap-1">
-      {tags.map((tag) => (
-        <Badge className="max-w-full truncate" key={tag} variant="outline">
-          {tag}
-        </Badge>
-      ))}
-    </span>
-  ) : null;
+function saveLabel(saving: boolean, failed: boolean) {
+  if (saving) {
+    return "Saving tags…";
+  }
+  return failed ? "Retry save" : "Save tags";
 }
 
 function AssetTagForm({
@@ -65,6 +60,11 @@ function AssetTagForm({
         pending && !hasTag(value.tags, pending)
           ? [...value.tags, pending]
           : value.tags;
+      // A pending draft joins the list, so a failed save keeps it visible.
+      if (next !== value.tags) {
+        form.setFieldValue("tags", next);
+        form.setFieldValue("draft", "");
+      }
       const validated = tagsSchema.safeParse(next);
       if (validated.success) {
         await onSave(validated.data);
@@ -89,6 +89,7 @@ function AssetTagForm({
   const message = Object.entries(saveAssetTagsErrors).find(
     ([key]) => key === code
   )?.[1].message;
+  const failed = error !== null && error !== undefined;
   return (
     <form
       className="flex flex-col gap-3"
@@ -100,11 +101,15 @@ function AssetTagForm({
       {values.tags.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {values.tags.map((tag, index) => (
-            <Badge className="max-w-full gap-1" key={tag} variant="outline">
+            <Badge
+              className="library-tag-token max-w-full gap-1"
+              key={tag}
+              variant="outline"
+            >
               <span className="truncate">{tag}</span>
               <Button
                 type="button"
-                size="icon-sm"
+                size={null}
                 variant="ghost"
                 aria-label={`Remove tag ${tag}`}
                 disabled={saving}
@@ -118,46 +123,54 @@ function AssetTagForm({
           ))}
         </div>
       )}
-      <div className="flex gap-2">
-        <Input
-          aria-label="New tag"
-          aria-invalid={draft.length > 0 && !validTag}
-          ref={inputRef}
-          placeholder="New tag"
-          maxLength={MAX_ASSET_TAG_LENGTH}
-          value={values.draft}
-          disabled={saving || atLimit}
-          onChange={(event) => {
-            form.setFieldValue("draft", event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              if (!event.nativeEvent.isComposing) {
-                add();
+      {!failed && (
+        <div className="flex">
+          <Input
+            aria-label="New tag"
+            aria-invalid={draft.length > 0 && !validTag}
+            ref={inputRef}
+            placeholder="New tag"
+            maxLength={MAX_ASSET_TAG_LENGTH}
+            value={values.draft}
+            disabled={saving || atLimit}
+            onChange={(event) => {
+              form.setFieldValue("draft", event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                if (!event.nativeEvent.isComposing) {
+                  add();
+                }
               }
-            }
-          }}
-        />
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={saving || atLimit || !validTag}
-          onClick={add}
-        >
-          Add
-        </Button>
-      </div>
+            }}
+          />
+        </div>
+      )}
+      {!failed && (
+        <p className="library-tag-hint">Enter to add · Esc to close</p>
+      )}
       {atLimit && (
         <p className="text-caption">Maximum {MAX_ASSET_TAGS} tags per Asset.</p>
       )}
-      {error !== null && error !== undefined && (
-        <p role="alert">{message ?? "Could not save tags. Try again."}</p>
+      {failed && (
+        <div className="library-tag-error" role="alert">
+          <CircleSlashIcon aria-hidden="true" />
+          <div>
+            <strong>Tags could not be saved</strong>
+            <p>
+              {message ?? "Could not save tags. Try again."} The original tags
+              are unchanged; your edits are retained.
+            </p>
+            {typeof code === "string" && <code>{code}</code>}
+          </div>
+        </div>
       )}
       <div className="flex justify-end gap-2">
         <Button
           type="button"
-          variant="ghost"
+          variant="secondary"
+          size="compact"
           disabled={saving}
           onClick={onCancel}
         >
@@ -165,9 +178,10 @@ function AssetTagForm({
         </Button>
         <Button
           type="submit"
+          size="compact"
           disabled={saving || (draft.length > 0 && !validTag)}
         >
-          {saving ? "Saving tags…" : "Save tags"}
+          {saveLabel(saving, failed)}
         </Button>
       </div>
     </form>
@@ -179,11 +193,16 @@ export function AssetTagEditor({
   projectId,
   assetId,
   tags = emptyTags,
+  inline = false,
+  subtitle,
 }: {
   catalog: CoreQueryUtils["library"];
   projectId: string;
   assetId: string;
   tags?: string[] | null;
+  inline?: boolean;
+  /** Names the Asset whose Revisions share these tags. */
+  subtitle?: string;
 }) {
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -202,9 +221,17 @@ export function AssetTagEditor({
     return <output>Tags unavailable. Check the project files.</output>;
   }
   return (
-    <section aria-label="Asset tags" className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-label font-medium">Tags</h3>
+    <section
+      aria-label="Asset tags"
+      className={inline ? "library-inline-tags" : "library-inspector-tags"}
+    >
+      {!inline && <h3 className="library-inspector-heading">Tags</h3>}
+      <div className="library-tag-row">
+        {tags.map((tag) => (
+          <span key={tag} className="library-tag-chip">
+            {tag}
+          </span>
+        ))}
         <Popover
           open={open}
           onOpenChange={(next, event) => {
@@ -218,13 +245,28 @@ export function AssetTagEditor({
             setOpen(next);
           }}
         >
+          {/* The name starts with the visible label for speech input. */}
           <PopoverTrigger
-            render={<Button type="button" variant="secondary" size="sm" />}
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size={null}
+                className="library-tag-add"
+              />
+            }
           >
-            Edit tags
+            + Tag<span className="sr-only"> · Edit tags</span>
           </PopoverTrigger>
-          <PopoverContent initialFocus={inputRef}>
-            <PopoverTitle>Edit tags</PopoverTitle>
+          <PopoverContent
+            className="library-tag-popover"
+            align="start"
+            initialFocus={inputRef}
+          >
+            <PopoverTitle>Edit Asset tags</PopoverTitle>
+            {subtitle !== undefined && (
+              <p className="library-tag-subtitle">{subtitle}</p>
+            )}
             {open && (
               <AssetTagForm
                 tags={tags}
@@ -247,7 +289,6 @@ export function AssetTagEditor({
           </PopoverContent>
         </Popover>
       </div>
-      <AssetTagList tags={tags} />
     </section>
   );
 }

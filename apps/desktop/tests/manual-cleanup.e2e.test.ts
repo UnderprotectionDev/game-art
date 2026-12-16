@@ -93,8 +93,9 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await page.getByRole("textbox", { name: "Project name" }).fill("Cleanup");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
     await page.getByRole("button", { name: "Create Project" }).click();
-    const importPng = page.getByRole("button", { name: "Import PNG" });
-    await expect(importPng).toBeVisible();
+    const importPng = page.getByRole("button", { name: "Import PNG" }).first();
+    // Import stays disabled until the Library catalog is ready.
+    await expect(importPng).toBeEnabled();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -419,8 +420,9 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       .fill("Large cleanup");
     await page.getByRole("button", { name: "Choose folder" }).press("Enter");
     await page.getByRole("button", { name: "Create Project" }).click();
-    const importPng = page.getByRole("button", { name: "Import PNG" });
-    await expect(importPng).toBeVisible();
+    const importPng = page.getByRole("button", { name: "Import PNG" }).first();
+    // Import stays disabled until the Library catalog is ready.
+    await expect(importPng).toBeEnabled();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

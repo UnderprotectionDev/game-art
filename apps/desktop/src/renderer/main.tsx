@@ -35,6 +35,7 @@ import {
 import type { EditorSelection } from "./features/candidates/ui/import-session";
 import { PngImport } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
+import type { EditorTool } from "./features/editor/store/editor-store";
 import { shortId } from "./features/editor/ui/workspace/editor-env";
 import { EditorWorkspace } from "./features/editor/ui/workspace/editor-workspace";
 import type { EditorWorkspaceProps } from "./features/editor/ui/workspace/editor-workspace";
@@ -69,6 +70,8 @@ import {
 import "@ui-sdk/core/layer.css";
 import "@gameartcraft/ui/styles.css";
 import "./workbench.css";
+import "./features/library/ui/library.css";
+import "./features/library/ui/library-gallery.css";
 import "./features/ai-connection/ui/connection.css";
 import "./features/styles/ui/art-direction.css";
 import "./features/generation/ui/generation-composer.css";
@@ -116,6 +119,7 @@ function RevisionEditorSurface({
   entry,
   origin,
   editorProps,
+  initialTool,
   onAiEdit,
   approvalActions,
 }: {
@@ -129,6 +133,7 @@ function RevisionEditorSurface({
     EditorWorkspaceProps,
     "input" | "identity" | "onBack" | "hd" | "renderApproval"
   >;
+  initialTool?: EditorTool;
   onAiEdit: () => void;
   approvalActions: ApprovalActions;
 }) {
@@ -147,6 +152,7 @@ function RevisionEditorSurface({
       key={identity.revisionId}
       {...editorProps}
       input={revision}
+      initialTool={initialTool}
       {...originProps(origin, "revision")}
       hd={revision.width > 128 || revision.height > 128}
       onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
@@ -218,6 +224,7 @@ function OpenWorkspace({
   const [reviewRequest, setReviewRequest] = useState<{ jobId: string }>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
+    mode?: "reference";
   }>();
   const [revisionEditorRequest, setRevisionEditorRequest] = useState<{
     editor: EditorSelection;
@@ -244,6 +251,7 @@ function OpenWorkspace({
       tag: undefined,
       pinned: undefined,
       selectedId: entry.revisionResult.resultId,
+      detail: undefined,
     }));
     setRevisionEditorRequest(
       edit
@@ -379,15 +387,16 @@ function OpenWorkspace({
           }}
           showFolder={showProjectFolder}
           renderCandidateApproval={(candidate, png) =>
-            renderSavedApproval(candidate, png, undefined, "Review original")
+            renderSavedApproval(candidate, png, undefined, "Review candidate")
           }
           approvedCandidateIds={approvedCandidateIds}
-          renderRevisionEditor={(entry, origin) => (
+          renderRevisionEditor={(entry, origin, initialTool) => (
             <RevisionEditorSurface
               orpc={orpc}
               project={openProject}
               entry={entry}
               origin={origin}
+              initialTool={initialTool}
               editorProps={editorProps}
               approvalActions={approvalActions}
               onAiEdit={() => {
@@ -430,6 +439,45 @@ function OpenWorkspace({
               approvedCandidateIds={approvedCandidateIds}
             />
           )}
+          onGenerate={() => {
+            onNavigate("generate");
+          }}
+          onJobs={() => {
+            onNavigate("jobs");
+          }}
+          detailActions={{
+            exports: orpc.exports,
+            editing: orpc.editing,
+            aiUnavailableReason: aiEditUnavailableReason,
+            onConnection: openConnection,
+            onAiEdit: (revisionId) => {
+              setEditLaunch({ revisionId });
+              onNavigate("generate");
+            },
+            onReference: (revisionId) => {
+              setEditLaunch({ revisionId, mode: "reference" });
+              onNavigate("generate");
+            },
+            onJob: (jobId) => {
+              setReviewRequest({ jobId });
+              onNavigate("jobs");
+            },
+            renderExport: ({ entry }, inline, label) => (
+              <RevisionExport
+                exports={orpc.exports}
+                compact={inline === true ? "primary" : false}
+                label={label}
+                revision={{
+                  projectId: openProject.id,
+                  revisionId: entry.approvedRevision.revisionId,
+                }}
+                assetId={entry.approvedRevision.assetId}
+                size={entry.revisionResult}
+                chooseDestination={chooseExportDestination}
+                showInFolder={showExportInFolder}
+              />
+            ),
+          }}
           exportInspection={
             <ExportInspection
               exports={orpc.exports}

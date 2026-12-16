@@ -18,10 +18,12 @@ export type LibraryItem =
       candidate: Candidate;
       name: string;
       tags?: string[] | null;
+      ordinal?: number;
     };
 
 export interface LibraryState {
   selectedId?: string;
+  detail?: { resultId: string; tab?: "record" };
   pinned?: LibraryItem;
   filter?: string;
   search: string;
@@ -29,14 +31,14 @@ export interface LibraryState {
   /** Bumped by navigation to a Library result so an open editor can yield. */
   browseVersion: number;
   zoom: number | "fit";
-  layout: "shelves" | "crates" | "list";
+  layout: "shelves" | "list";
 }
 
 export function createLibraryStore() {
   const initial: LibraryState = {
     search: "",
     browseVersion: 0,
-    zoom: 3,
+    zoom: "fit",
     layout: "shelves",
   };
   return createStore(initial, ({ setState }) => ({
@@ -44,6 +46,7 @@ export function createLibraryStore() {
       setState((state) => ({
         ...state,
         browseVersion: state.browseVersion + 1,
+        detail: undefined,
       }));
     },
     searchAll: (search: string) => {

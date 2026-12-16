@@ -32,7 +32,7 @@ export interface DraftProps {
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   generationRecords: Project["generationRecords"];
-  editLaunch?: { revisionId: string };
+  editLaunch?: { revisionId: string; mode?: "reference" };
 }
 
 export const promptLimit = 8192;
@@ -273,8 +273,12 @@ export function useGenerationForm({
   });
   useEffect(() => {
     if (editLaunch) {
-      form.setFieldValue("editRevisionId", editLaunch.revisionId);
-      form.setFieldValue("mode", "edit");
+      const mode = editLaunch.mode ?? "edit";
+      form.setFieldValue(
+        mode === "edit" ? "editRevisionId" : "referenceRevisionId",
+        editLaunch.revisionId
+      );
+      form.setFieldValue("mode", mode);
     }
   }, [editLaunch, form]);
   const draft = useSelector(form.store, (state) => state.values);

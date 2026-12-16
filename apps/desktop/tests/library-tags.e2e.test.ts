@@ -41,7 +41,14 @@ async function approveImport(
   filename: string
 ) {
   await choosePath(app, resolve(fixture, "assets/knight", filename));
-  await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+  const importPng = page
+    .getByRole("button", {
+      name: "Import PNG",
+      exact: true,
+    })
+    .first();
+  await expect(importPng).toBeEnabled();
+  await importPng.press("Enter");
   await page.getByRole("button", { name: "HD", exact: true }).click();
   await page.getByRole("button", { name: "Import and edit" }).press("Enter");
   // The imported original is the editor's input; approve it unedited.
@@ -58,10 +65,11 @@ async function approveImport(
   await dialog
     .getByRole("button", { name: "Close", exact: true })
     .last()
-    .press("Enter");
-  await page
-    .getByRole("button", { name: "Library", exact: true })
-    .press("Enter");
+    .click();
+  await expect(dialog).toBeHidden();
+  const editor = page.getByRole("region", { name: "Image editor" });
+  await editor.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(editor).toBeHidden();
 }
 
 function approvedTiles(page: Page) {
@@ -122,18 +130,12 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     await approveImport(first, page, "source.png");
     await page.getByRole("button", { name: /^All assets 2$/u }).press("Enter");
     await expect(approvedTiles(page)).toHaveCount(2);
-    const tagFilter = page.getByRole("combobox", { name: "Filter by tag" });
-    await expect(tagFilter).toBeEnabled();
-    await tagFilter.click();
-    await expect(
-      page.getByRole("option", { name: "No saved tags yet" })
-    ).toBeVisible();
-    await page.keyboard.press("Escape");
-    const accessibility = await new AxeBuilder({ page })
-      .setLegacyMode(true)
-      .include('[aria-label="Filter by tag"]')
-      .analyze();
-    expect(accessibility.violations).toEqual([]);
+    const shelves = page.getByRole("navigation", { name: "Shelves" });
+    // Without saved tags the sidebar offers no tag shelves.
+    await expect(shelves).toHaveCount(0);
+    const tagShelf = shelves.getByRole("button", {
+      name: new RegExp(`^${knightTag} \\d+$`, "u"),
+    });
     await page
       .getByRole("button", { name: "List", exact: true })
       .press("Enter");
@@ -145,16 +147,23 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     await newest.press("ArrowDown");
     await expect(knight).toBeFocused();
     await knight.press("Enter");
-
-    const inspector = page.getByRole("complementary", {
-      name: "Selected result",
+    const detail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
     });
-    await inspector.getByRole("button", { name: "Edit tags" }).press("Enter");
-    const editor = page.getByRole("dialog", { name: "Edit tags" });
+    await expect(detail).toBeVisible();
+    await detail.getByRole("button", { name: "Edit tags" }).click();
+    const editor = page.getByRole("dialog", { name: "Edit Asset tags" });
     const input = editor.getByRole("textbox", { name: "New tag" });
     await input.fill(knightTag);
     await editor.getByRole("button", { name: "Save tags" }).click();
-    await expect(inspector.getByText(knightTag)).toBeVisible();
+    await expect(
+      detail.getByRole("region", { name: "Asset tags" }).getByText(knightTag)
+    ).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
+    await expect(knight).toBeFocused();
 
     const search = page.getByRole("textbox", { name: "Filter library" });
     await page.keyboard.press("ControlOrMeta+k");
@@ -163,20 +172,24 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     await expect(approvedTiles(page)).toHaveCount(1);
     await expect(approvedTiles(page)).toHaveAttribute("aria-pressed", "true");
     await expect(approvedTiles(page)).toHaveAttribute("title", knightId ?? "");
-    await page
-      .getByRole("combobox", { name: "Filter by tag" })
-      .selectOption(knightTag);
+    const accessibility = await new AxeBuilder({ page })
+      .setLegacyMode(true)
+      .include('[aria-label="Shelves"]')
+      .analyze();
+    expect(accessibility.violations).toEqual([]);
+    await tagShelf.press("Enter");
+    await expect(tagShelf).toHaveAttribute("aria-pressed", "true");
     await search.fill("missing");
     await expect(
-      page.getByRole("heading", { name: "No matching results" })
+      page.getByRole("heading", { name: "No matching Assets" })
     ).toBeVisible();
     await expect(
-      inspector.getByRole("button", { name: "Edit tags" })
-    ).toHaveCount(0);
+      page.getByRole("complementary", { name: "Selected result" })
+    ).toBeHidden();
     await page.getByRole("button", { name: "Clear filters" }).press("Enter");
     await expect(approvedTiles(page)).toHaveCount(2);
 
-    await tagFilter.selectOption(knightTag);
+    await tagShelf.press("Enter");
     await expect(approvedTiles(page)).toHaveCount(1);
     await page.getByRole("tab", { name: "Art Direction" }).click();
     const workspaceSearch = page.getByRole("textbox", {
@@ -189,7 +202,7 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
       "true"
     );
     await expect(search).toHaveValue("kNiGh");
-    await expect(tagFilter).toHaveValue("");
+    await expect(tagShelf).toHaveAttribute("aria-pressed", "false");
     await expect(approvedTiles(page)).toHaveCount(1);
     await expect(approvedTiles(page)).toHaveAttribute("title", knightId ?? "");
 
@@ -208,17 +221,17 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
   try {
     const page = await openOffline(reopened, moved);
     await expect(approvedTiles(page)).toHaveCount(2);
-    await page.getByRole("combobox", { name: "Filter by tag" }).click();
-    const tagOption = page.getByRole("option", {
-      name: knightTag,
-      exact: true,
-    });
+    const tagOption = page
+      .getByRole("navigation", { name: "Shelves" })
+      .getByRole("button", { name: `${knightTag} 1`, exact: true });
     await expect(tagOption).toBeVisible();
+    // A long tag stays on one line in its shelf row (truncated, not wrapped).
     expect(
-      await tagOption.evaluate((option) => {
-        const label = document.createRange();
-        label.selectNodeContents(option);
-        return label.getClientRects().length;
+      await tagOption.locator("span").evaluate((name) => {
+        const lineHeight = Number(
+          getComputedStyle(name).lineHeight.replace("px", "")
+        );
+        return Math.round(name.scrollHeight / lineHeight);
       })
     ).toBe(1);
     await tagOption.click();

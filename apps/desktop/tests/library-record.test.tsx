@@ -9,7 +9,13 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -71,6 +77,16 @@ function openLibrary(
   );
 }
 
+/** The Record lives in the Asset detail, opened from the inspector. */
+async function openRecord() {
+  const inspector = await screen.findByRole("complementary", {
+    name: "Selected result",
+  });
+  fireEvent.click(
+    await within(inspector).findByRole("button", { name: /Record$/u })
+  );
+}
+
 describe("Library Record inspector", () => {
   afterEach(() => {
     cleanup();
@@ -81,6 +97,7 @@ describe("Library Record inspector", () => {
     onlineManager.setOnline(false);
     openLibrary(vi.fn<Client["library"]["record"]>().mockResolvedValue(detail));
     const user = userEvent.setup();
+    await openRecord();
     const preview = await screen.findByRole("tab", { name: "Preview" });
     preview.focus();
     await user.keyboard("{ArrowRight}{Enter}");
@@ -93,10 +110,14 @@ describe("Library Record inspector", () => {
         (text) => within(panel).getByText(text).textContent
       )
     ).toStrictEqual(["Verified PNG", "Failed", "Approved", "Not verified"]);
+    await user.click(
+      within(panel).getByRole("button", {
+        name: /Original Source · preserved/u,
+      })
+    );
     expect(within(panel).getByText("assets/knight/source.png")).toBeTruthy();
-    expect(
-      within(panel).getByText("77777777-7777-4777-8777-777777777777")
-    ).toBeTruthy();
+    // The local step is shown by its short Candidate id.
+    expect(within(panel).getAllByText("C-7777")).not.toHaveLength(0);
     await user.click(
       within(panel).getByRole("button", { name: "Preview sent reference" })
     );
@@ -119,14 +140,15 @@ describe("Library Record inspector", () => {
         })
     );
     const user = userEvent.setup();
+    await openRecord();
     await user.click(await screen.findByRole("tab", { name: "Record" }));
     const panel = within(screen.getByRole("tabpanel", { name: "Record" }));
     await expect(
-      panel.findByText("Selected result preview unavailable.")
-    ).resolves.toBeTruthy();
+      panel.findAllByText(/^C-\w+ preview unavailable\.$/u)
+    ).resolves.not.toHaveLength(0);
     expect(panel.getByText("Fixture: a tiny knight icon")).toBeTruthy();
     await user.click(
-      panel.getByRole("button", { name: "Preview original Source" })
+      panel.getByRole("button", { name: /Original Source · preserved/u })
     );
     await expect(
       panel.findByRole("img", { name: "Original Source preview" })
@@ -146,13 +168,17 @@ describe("Library Record inspector", () => {
         .mockRejectedValue(new ORPCError("RECORD_INVALID"))
     );
     const user = userEvent.setup();
+    await openRecord();
     await user.click(await screen.findByRole("tab", { name: "Record" }));
     await expect(
       screen.findByText(/Could not verify the Generation Record/u)
     ).resolves.toBeTruthy();
     await user.click(screen.getByRole("tab", { name: "Preview" }));
     expect(
-      screen.getByRole("img", { name: "Approved Revision preview" })
-    ).toBeTruthy();
+      within(screen.getByRole("tabpanel", { name: "Preview" })).getAllByRole(
+        "img",
+        { name: "Approved Revision preview" }
+      )
+    ).not.toHaveLength(0);
   });
 });

@@ -31,14 +31,14 @@ import type { ExportFrame } from "./export-preview";
 export type RailTone = "success" | "data" | "danger" | "warning" | "info";
 type Fact = [name: string, content: ReactNode, emphasis?: boolean];
 
-export function clockLabel(timestamp: string) {
+function clockLabel(timestamp: string) {
   return new Date(timestamp).toLocaleTimeString("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
   });
 }
 
-export function receiptTime(timestamp: string, now = new Date()) {
+function receiptTime(timestamp: string, now = new Date()) {
   const date = new Date(timestamp);
   const clock = clockLabel(timestamp);
   if (date.toDateString() === now.toDateString()) {

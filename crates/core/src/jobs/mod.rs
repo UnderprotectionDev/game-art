@@ -228,6 +228,13 @@ pub struct GenerationJobView {
     pub persistence_failure: Option<PersistenceFailure>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuitImpact {
+    pub project_name: Option<String>,
+    pub active_job_ids: Option<Vec<Uuid>>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CandidateSlotView {
@@ -929,6 +936,22 @@ impl Jobs {
         };
         self.reconcile(projects)?;
         self.journal.list(project)
+    }
+
+    /// Closing depends on the open session and job state, even when portable
+    /// Project files can no longer be read.
+    pub fn quit_impact(&self, projects: &Projects) -> QuitImpact {
+        let project_name = projects.current().map(|project| project.name.clone());
+        let active_job_ids = self.list(projects).ok().map(|jobs| {
+            jobs.iter()
+                .filter(|job| self.view(job).can_cancel)
+                .map(|job| job.id)
+                .collect()
+        });
+        QuitImpact {
+            project_name,
+            active_job_ids,
+        }
     }
 
     /// List for a caller that names the Project it expects to be open.

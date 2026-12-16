@@ -58,6 +58,9 @@ export const galleryErrors = {
       "Could not read the Library catalog. Check local storage and retry.",
   },
   FILTER_INVALID: { message: "Enter a valid Library filter." },
+  MEDIA_MISSING: { message: "The saved PNG could not be found." },
+  MEDIA_INVALID: { message: "The saved PNG could not be verified." },
+  MEDIA_DECODE_FAILED: { message: "The saved PNG could not be decoded." },
   ARTIFACT_UNAVAILABLE: {
     message: "Preview unavailable. Check the saved project files.",
   },
@@ -68,9 +71,20 @@ const galleryErrorSchema = z.enum([
   "CATALOG_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
   "FILTER_INVALID",
+  "MEDIA_MISSING",
+  "MEDIA_INVALID",
+  "MEDIA_DECODE_FAILED",
 ]);
 const pngSchema = z.string().startsWith("data:image/png;base64,");
 const galleryErrorResultSchema = z.strictObject({ Err: galleryErrorSchema });
+
+export const catalogNeedsRebuildResultSchema = z.union([
+  z.strictObject({ Ok: z.boolean() }),
+  galleryErrorResultSchema,
+]);
+export type CatalogNeedsRebuildResult = z.infer<
+  typeof catalogNeedsRebuildResultSchema
+>;
 
 export const galleryListResultSchema = z.union([
   z.strictObject({ Ok: gallerySchema }),
@@ -88,6 +102,10 @@ export type GalleryListResult = z.infer<typeof galleryListResultSchema>;
 export type GalleryPreviewResult = z.infer<typeof galleryPreviewResultSchema>;
 
 export const libraryContract = {
+  catalogNeedsRebuild: oc
+    .errors(galleryErrors)
+    .input(galleryListInputSchema.pick({ projectId: true }))
+    .output(z.boolean()),
   list: oc
     .errors(galleryErrors)
     .input(galleryListInputSchema)

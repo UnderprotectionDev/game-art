@@ -67,6 +67,7 @@ export interface PngImportProps {
   approvedCandidateIds?: ReadonlySet<string>;
   project?: Project;
   catalog: CoreQueryUtils["library"];
+  jobs?: Pick<CoreQueryUtils["jobs"], "list">;
   active?: boolean;
   renderRevision?: (
     entry: RevisionEntry,

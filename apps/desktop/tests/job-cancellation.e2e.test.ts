@@ -10,7 +10,9 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { test, expect, _electron as electron } from "@playwright/test";
+import type { BrowserWindow } from "electron";
 
+import { captureApproval } from "./approval-evidence";
 import {
   inSequence,
   jobStatus,
@@ -152,6 +154,19 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     const cancel = page.getByRole("button", { name: "Cancel job" });
     await cancel.focus();
     await cancel.press("Enter");
+    const confirmation = page.getByRole("alertdialog", { name: /^Cancel J-/u });
+    await expect(
+      confirmation.getByRole("button", { name: "Keep running" })
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(cancel).toBeFocused();
+    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("1");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(
+      confirmation.getByRole("button", { name: /^Cancel J-/u })
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(jobStatus(page, "Knight")).toHaveText("cancelled");
     await expect(slotFacts(page)).toContainText(/Checked · /u);
     await expect(slotFacts(page)).not.toContainText("Still open");
@@ -227,6 +242,34 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
 
     await startSingleSlot("Quit with live turn");
     await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
+
+    const appWindow = await desktopApp.browserWindow(page);
+    await appWindow.evaluate((window: BrowserWindow) => {
+      window.setContentSize(1440, 900);
+    });
+    const quitDialog = page.getByRole("alertdialog", {
+      name: "Quit GameArtCraft?",
+    });
+    await desktopApp.evaluate(({ app }) => {
+      app.quit();
+    });
+    await expect(
+      quitDialog.getByRole("button", { name: "Keep working" })
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(quitDialog).toBeHidden();
+    await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
+
+    await appWindow.evaluate((window: BrowserWindow) => {
+      window.close();
+    });
+    await expect(quitDialog).toContainText(/J-[0-9A-F]+ is still active/u);
+    await captureApproval(page, "10.3-application-quit");
+    const closed = desktopApp.waitForEvent("close");
+    await quitDialog
+      .getByRole("button", { name: "Stop jobs and quit" })
+      .click();
+    await closed;
   } finally {
     await desktopApp.close();
   }

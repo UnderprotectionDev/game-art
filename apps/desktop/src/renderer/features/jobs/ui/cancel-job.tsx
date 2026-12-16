@@ -1,11 +1,46 @@
+import type { GenerationJob } from "@gameartcraft/contracts";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@gameartcraft/ui/components/alert-dialog";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { jobTitle, shortJobId, slotNames } from "./job-view-model";
 
-export function useCancelJob(jobs: CoreQueryUtils["jobs"], projectId: string) {
+function cancellationImpact(job: GenerationJob) {
+  const running = job.slots.filter(
+    (slot) =>
+      slot.status === "running" || slot.status === "candidateAwaitingTurn"
+  );
+  const name = jobTitle(job);
+  const target = slotNames(running);
+  return running.length > 0
+    ? `${name} stops waiting for the open ${running.length === 1 ? "turn" : "turns"} on ${target}.`
+    : `${name} stops before sending any remaining requests.`;
+}
+
+export function CancelJob({
+  jobs,
+  projectId,
+  job,
+}: {
+  jobs: CoreQueryUtils["jobs"];
+  projectId: string;
+  job: GenerationJob;
+}) {
   const queries = useQueryClient();
-  return useMutation(
+  const [open, setOpen] = useState(false);
+  const cancel = useMutation(
     jobs.cancel.mutationOptions({
       networkMode: "always",
       onSuccess: async () => {
@@ -15,38 +50,50 @@ export function useCancelJob(jobs: CoreQueryUtils["jobs"], projectId: string) {
       },
     })
   );
-}
-
-export function CancelJob({
-  jobs,
-  projectId,
-  jobId,
-  requested,
-  compact = false,
-}: {
-  jobs: CoreQueryUtils["jobs"];
-  projectId: string;
-  jobId: string;
-  requested: boolean;
-  compact?: boolean;
-}) {
-  const cancel = useCancelJob(jobs, projectId);
+  const requested = cancel.isPending || job.cancelRequested;
+  const id = shortJobId(job);
   return (
     <>
-      <Button
-        variant="secondary"
-        size={compact ? "compact" : "default"}
-        disabled={cancel.isPending || requested}
-        onClick={() => {
-          cancel.mutate({ projectId, jobId });
-        }}
-      >
-        {cancel.isPending || requested
-          ? "Cancellation requested…"
-          : "Cancel job"}
-      </Button>
+      {job.canCancel && (
+        <AlertDialog open={open && !requested} onOpenChange={setOpen}>
+          <AlertDialogTrigger
+            render={
+              <Button
+                type="button"
+                variant="secondary"
+                size="compact"
+                className="jobs-cancel"
+                disabled={requested}
+                focusableWhenDisabled
+              />
+            }
+          >
+            {requested ? "Cancelling…" : "Cancel job"}
+          </AlertDialogTrigger>
+          <AlertDialogContent className="max-h-[calc(100%-2rem)] overflow-auto overscroll-contain">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Cancel {id}?</AlertDialogTitle>
+              <AlertDialogDescription className="wrap-anywhere">
+                {cancellationImpact(job)} Checked PNGs stay as Candidates. Your
+                approved Assets are unchanged.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-wrap">
+              <AlertDialogCancel>Keep running</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setOpen(false);
+                  cancel.mutate({ projectId, jobId: job.id });
+                }}
+              >
+                Cancel {id}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
       {cancel.isError && (
-        <p role="alert">Could not confirm cancellation. Retry.</p>
+        <p role="alert">Could not confirm cancellation for {id}. Retry.</p>
       )}
     </>
   );

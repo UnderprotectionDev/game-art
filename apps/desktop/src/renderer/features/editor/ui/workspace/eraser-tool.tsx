@@ -10,12 +10,22 @@ import type {
   CleanupPoint,
   CleanupPreview,
 } from "@gameartcraft/contracts";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@gameartcraft/ui/components/alert-dialog";
 import { Button } from "@gameartcraft/ui/components/button";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
-import { useCallback, useEffect, useId, useMemo } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useMemo } from "react";
 
 import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
 import { connectCleanupStroke } from "../../canvas/cleanup-stroke";
@@ -415,7 +425,7 @@ interface Identity {
 }
 
 function useEraserMutations(draft: Store<Draft>) {
-  const { editing } = useEditorEnv();
+  const { editing, store, onBack } = useEditorEnv();
   const addStep = useAddStep();
   const undo = useMutation(
     editing.undoCleanup.mutationOptions({
@@ -441,11 +451,18 @@ function useEraserMutations(draft: Store<Draft>) {
       gcTime: 0,
       onSuccess: (saved) => {
         const count = draft.get().strokes.length;
+        const leaving = store.get().leaveRequested === true;
+        if (leaving) {
+          store.setState((state) => ({ ...state, leaveRequested: false }));
+        }
         addStep({
           tool: "eraser",
           label: `${plural(count, "stroke")} erased`,
           result: saved,
         });
+        if (leaving) {
+          onBack();
+        }
       },
     })
   );
@@ -825,18 +842,20 @@ function offlineNotice(online: boolean) {
   );
 }
 
-function EraserActions({
+function renderEraserActions({
+  strokes,
   disabled,
   canSave,
   onDiscard,
   onSave,
 }: {
+  strokes: number;
   disabled: boolean;
   canSave: boolean;
   onDiscard: () => void;
   onSave: () => void;
 }) {
-  return (
+  return strokes === 0 ? undefined : (
     <>
       <ActionButton variant="quiet" disabled={disabled} onClick={onDiscard}>
         Discard draft
@@ -845,6 +864,98 @@ function EraserActions({
         Save as new Candidate
       </ActionButton>
     </>
+  );
+}
+
+function LeaveEraserDraft({
+  result,
+  strokes,
+  erased,
+  locked,
+  saving,
+  failed,
+  canSave,
+  onSave,
+}: {
+  result: Candidate;
+  strokes: number;
+  erased?: number;
+  locked: boolean;
+  saving: boolean;
+  failed: boolean;
+  canSave: boolean;
+  onSave: () => void;
+}) {
+  const { store, onBack, identity } = useEditorEnv();
+  const requested = useSelector(
+    store,
+    (state) => state.leaveRequested === true
+  );
+  const dismiss = () => {
+    store.setState((state) => ({ ...state, leaveRequested: false }));
+  };
+  const handleLeave = () => {
+    dismiss();
+    onBack();
+  };
+  const leaveIfClear = useEffectEvent(handleLeave);
+  useEffect(() => {
+    if (requested && strokes === 0 && !locked) {
+      leaveIfClear();
+    }
+  }, [requested, strokes, locked]);
+  const label =
+    identity.kind === "revision" && store.get().steps.length === 0
+      ? identity.inputLabel
+      : shortId("C", result.resultId);
+  return (
+    <AlertDialog
+      open={requested && strokes > 0}
+      onOpenChange={(open, event) => {
+        if (!open && saving) {
+          event.cancel();
+        } else if (!open) {
+          dismiss();
+        }
+      }}
+    >
+      <AlertDialogContent className="w-[480px]">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The draft on {label} ({plural(strokes, "stroke")}
+            {erased === undefined ? "" : `, ${erased} px erased`}) is unsaved.{" "}
+            {shortId("SRC", result.sourceId)} and {label} stay unchanged.
+          </AlertDialogDescription>
+          {failed && (
+            <p className="text-workbench-danger-soft" role="alert">
+              Could not save the draft. Your strokes are still available.
+            </p>
+          )}
+        </AlertDialogHeader>
+        <AlertDialogFooter className="grid grid-cols-[112px_118px_minmax(0,1fr)]">
+          <AlertDialogCancel className="min-w-0 px-2" disabled={saving}>
+            Keep editing
+          </AlertDialogCancel>
+          <AlertDialogAction
+            className="min-w-0 px-2"
+            disabled={locked}
+            onClick={handleLeave}
+          >
+            Discard draft
+          </AlertDialogAction>
+          <AlertDialogAction
+            className="min-w-0 px-2"
+            variant="default"
+            disabled={!canSave}
+            aria-busy={saving}
+            onClick={onSave}
+          >
+            {saving ? "Saving…" : "Save as new Candidate"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -944,71 +1055,83 @@ export function EraserTool() {
     },
   };
 
-  const actions =
-    strokes.length > 0 ? (
-      <EraserActions
-        disabled={locked || dragging}
-        canSave={canSave}
-        onDiscard={() => {
-          resetVerify();
-          resetUndo();
-          resetApply();
-          draft.setState((previous) => ({
-            ...previous,
-            strokes: [],
-            redo: [],
-            preview: null,
-            previewState: "idle",
-            full: false,
-          }));
-        }}
-        onSave={() => {
-          if (current === null) {
-            return;
-          }
-          resetVerify();
-          resetUndo();
-          apply.mutate({
-            input: { ...identity, strokes },
-            expectedSha256: current.sha256,
-          });
-        }}
-      />
-    ) : undefined;
+  const handleSave = () => {
+    if (!canSave || current === null) {
+      return;
+    }
+    resetVerify();
+    resetUndo();
+    apply.mutate({
+      input: { ...identity, strokes },
+      expectedSha256: current.sha256,
+    });
+  };
+  const handleDiscard = () => {
+    resetVerify();
+    resetUndo();
+    resetApply();
+    draft.setState((previous) => ({
+      ...previous,
+      strokes: [],
+      redo: [],
+      preview: null,
+      previewState: "idle",
+      full: false,
+    }));
+  };
+  const actions = renderEraserActions({
+    strokes: strokes.length,
+    disabled: locked || dragging,
+    canSave,
+    onDiscard: handleDiscard,
+    onSave: handleSave,
+  });
 
   return (
-    <EditorFrame
-      tool="eraser"
-      status={status}
-      before={eraserBeforePane(before, result, env.hd)}
-      after={eraserAfterPane({
-        current,
-        initial,
-        result,
-        strokes: strokes.length,
-        env,
-        canvas: {
-          attach,
-          onFrame,
-          interactive: !readOnly && !locked && !failed,
-        },
-      })}
-      dockHint={`${brush} px`}
-      draft={draftChip(strokes.length)}
-      actions={actions}
-      inspector={
-        <EraserInspector
-          draft={draft}
-          options={options}
-          disabled={readOnly || locked || dragging}
-          error={error}
-          erased={erased}
-          initial={initial}
-          resetVerify={resetVerify}
-        />
-      }
-      notice={offlineNotice(env.online)}
-      trueSize={eraserTrueSize(current, strokes.length, result, env.hd)}
-    />
+    <>
+      <LeaveEraserDraft
+        result={result}
+        strokes={strokes.length}
+        erased={erased?.total}
+        locked={locked || dragging}
+        saving={apply.isPending}
+        failed={apply.isError}
+        canSave={canSave}
+        onSave={handleSave}
+      />
+      <EditorFrame
+        tool="eraser"
+        status={status}
+        before={eraserBeforePane(before, result, env.hd)}
+        after={eraserAfterPane({
+          current,
+          initial,
+          result,
+          strokes: strokes.length,
+          env,
+          canvas: {
+            attach,
+            onFrame,
+            interactive: !readOnly && !locked && !failed,
+          },
+        })}
+        dockHint={`${brush} px`}
+        draft={draftChip(strokes.length)}
+        actions={actions}
+        inspector={
+          <EraserInspector
+            draft={draft}
+            options={options}
+            disabled={readOnly || locked || dragging}
+            error={error}
+            erased={erased}
+            initial={initial}
+            resetVerify={resetVerify}
+          />
+        }
+        notice={offlineNotice(env.online)}
+        trueSize={eraserTrueSize(current, strokes.length, result, env.hd)}
+      />
+    </>
   );
 }

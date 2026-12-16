@@ -37,6 +37,7 @@ import {
   listPalettesResultSchema,
   codexLoginStatusSchema,
   jobResultSchema,
+  catalogNeedsRebuildResultSchema,
   galleryListResultSchema,
   saveAssetTagsResultSchema,
   galleryPreviewMetadataResultSchema,
@@ -56,6 +57,7 @@ import {
   folderInspectionResultSchema,
   projectCloseResultSchema,
   currentProjectResultSchema,
+  quitImpactSchema,
 } from "@gameartcraft/contracts";
 import type {
   CleanupInput,
@@ -186,6 +188,7 @@ export const loadCore = (directory: string, appData: string) => {
     !hasMethods(addon, [
       "initializeLogging",
       "initializeLibrary",
+      "catalogNeedsRebuild",
       "listGallery",
       "saveAssetTags",
       "galleryPreview",
@@ -210,6 +213,7 @@ export const loadCore = (directory: string, appData: string) => {
       "startGenerationJob",
       "retryGenerationSlot",
       "listGenerationJobs",
+      "inspectQuitImpact",
       "importPng",
       "inspectImportPng",
       "approveCandidate",
@@ -288,6 +292,7 @@ export const loadCore = (directory: string, appData: string) => {
     approvedRevisionPreview,
     cancelGenerationJob,
     listGenerationJobs,
+    inspectQuitImpact,
     currentCodexDiagnosis,
     clearCodexDiagnosis,
     codexEnabled,
@@ -344,6 +349,7 @@ export const loadCore = (directory: string, appData: string) => {
     getStyleProfile,
     listPalettes,
     listImports,
+    catalogNeedsRebuild,
     listGallery,
     saveAssetTags,
     galleryPreview,
@@ -363,6 +369,11 @@ export const loadCore = (directory: string, appData: string) => {
     return result;
   };
   return {
+    async catalogNeedsRebuild(input: Pick<GalleryListInput, "projectId">) {
+      return catalogNeedsRebuildResultSchema.parse(
+        decode(await catalogNeedsRebuild(JSON.stringify(input)))
+      );
+    },
     async listGallery(input: GalleryListInput) {
       return galleryListResultSchema.parse(
         decode(await listGallery(JSON.stringify(input)))
@@ -745,6 +756,9 @@ export const loadCore = (directory: string, appData: string) => {
       return jobListResultSchema.parse(
         decode(await listGenerationJobs(projectId))
       );
+    },
+    async quitImpact() {
+      return quitImpactSchema.parse(decode(await inspectQuitImpact()));
     },
     codexEnabled() {
       const enabled = codexEnabled();

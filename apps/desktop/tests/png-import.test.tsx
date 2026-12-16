@@ -144,6 +144,9 @@ function setup(initial: Candidate[] = []) {
           catalog={
             createTanstackQueryUtils({
               library: {
+                catalogNeedsRebuild: vi
+                  .fn<Client["library"]["catalogNeedsRebuild"]>()
+                  .mockResolvedValue(false),
                 list: listGallery,
                 preview: importedSourcePreview,
                 saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),

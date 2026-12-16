@@ -893,6 +893,11 @@ describe("Job Queue", () => {
     button.focus();
     expect(document.activeElement).toBe(button);
     fireEvent.click(button);
+    const confirmation = await screen.findByRole("alertdialog");
+    expect(cancel).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(confirmation).getByRole("button", { name: /^Cancel J-/u })
+    );
     await screen.findByRole("button", { name: "Cancelling…" });
     expect(cancel).toHaveBeenCalledWith(examples.cancel, expect.anything());
     expect(screen.getAllByText(/C-5555/u).length).toBeGreaterThan(0);

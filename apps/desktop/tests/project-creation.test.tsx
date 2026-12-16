@@ -156,6 +156,10 @@ describe("Create project", () => {
       "A saved generation record or image is invalid."
     );
     fireEvent.click(screen.getByRole("button", { name: "Close Project" }));
+    await screen.findByRole("alertdialog");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Stop jobs and close" })
+    );
     await waitFor(() => {
       expect(close).toHaveBeenCalledOnce();
     });

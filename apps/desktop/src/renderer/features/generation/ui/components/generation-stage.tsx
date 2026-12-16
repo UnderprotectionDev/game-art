@@ -325,13 +325,7 @@ function JobStageHeader({
         {unknown && " · Outcome unknown"}
       </output>
       {job.canCancel && (
-        <CancelJob
-          jobs={jobs}
-          projectId={projectId}
-          jobId={job.id}
-          requested={job.cancelRequested}
-          compact
-        />
+        <CancelJob jobs={jobs} projectId={projectId} job={job} key={job.id} />
       )}
       {!checking && (
         <Button

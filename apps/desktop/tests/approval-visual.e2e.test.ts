@@ -274,6 +274,14 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     await setWindow(app, page, 1440);
 
     await openApproval(page);
+    await approval.getByLabel("Asset name").fill("   ");
+    await approval
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    await expect(approval.getByLabel("Asset name")).toBeFocused();
+    await expect(approval.getByLabel("Asset name")).toHaveValue("   ");
+    await expect(approval.getByText("Enter an Asset name.")).toBeVisible();
+    await captureApproval(page, "10.2-validation");
     const dirs = readdirSync(assets);
     chmodSync(root, 0o555);
     try {

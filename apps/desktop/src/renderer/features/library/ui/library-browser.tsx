@@ -11,7 +11,7 @@ import {
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
 import { ORPCError } from "@orpc/client";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import {
@@ -79,6 +79,7 @@ type LibraryBrowserProps = Pick<
   PngImportProps,
   | "assets"
   | "catalog"
+  | "jobs"
   | "active"
   | "projectId"
   | "approvedCandidateIds"
@@ -432,10 +433,11 @@ function toolbarSummary(
   pending: number,
   layout: LibraryState["layout"],
   zoom: LibraryState["zoom"],
-  matches?: { count: number; filters: number }
+  matches?: { count: number; filters: number },
+  rebuilding = false
 ) {
   if (!ready) {
-    return "Opening saved catalog…";
+    return rebuilding ? "Rebuilding local catalog" : "Opening saved catalog…";
   }
   if (filter === "candidates") {
     return `${pending} awaiting review`;
@@ -471,11 +473,13 @@ function LibraryToolbar({
   enabled,
   filter,
   matches,
+  rebuilding,
 }: Pick<LibraryState, "layout" | "zoom"> &
   Pick<LibraryBrowserProps, "pending" | "chooser"> & {
     heading?: string;
     /** Set while a search or tag narrows the approved Assets. */
     matches?: { count: number; filters: number };
+    rebuilding: boolean;
     approvedCount: number;
     candidateCount: number;
     searchFilters: ReactNode;
@@ -497,7 +501,8 @@ function LibraryToolbar({
             candidateCount,
             layout,
             zoom,
-            matches
+            matches,
+            rebuilding
           )}
         </p>
       </div>
@@ -709,10 +714,22 @@ function useLibraryGallery(
   if (filter !== "inspect" && (text.length > 0 || assetTag !== undefined)) {
     input.filter = { text, tag: assetTag };
   }
+  const probe = useQuery(
+    catalog.catalogNeedsRebuild.queryOptions({
+      input: { projectId },
+      enabled: browsing && filter !== "inspect",
+      retry: false,
+      networkMode: "always",
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    })
+  );
+  const probing =
+    probe.isPending || (probe.isFetching && !probe.isFetchedAfterMount);
   const gallery = useQuery(
     catalog.list.queryOptions({
       input,
-      enabled: browsing,
+      enabled: browsing && (filter === "inspect" || !probing),
       retry: false,
       networkMode: "always",
       placeholderData: keepPreviousData,
@@ -722,6 +739,7 @@ function useLibraryGallery(
   return {
     gallery,
     ready,
+    rebuilding: probe.data === true && !probing && gallery.isPending && !ready,
     saved: ready && gallery.isSuccess ? gallery.data : undefined,
   };
 }
@@ -762,7 +780,7 @@ function LibraryEmpty({
     return (
       <output className="library-empty">
         <h2>Opening your Library</h2>
-        <p>Reading the saved project catalog. This is not a rebuild.</p>
+        <p>Reading the saved project catalog.</p>
         <span className="library-empty-progress" aria-hidden="true" />
         <small>Loading · please wait</small>
       </output>
@@ -829,7 +847,7 @@ function useLibraryBrowser({
   const update = (next: Partial<LibraryState>) => {
     library.setState((current) => ({ ...current, ...next }));
   };
-  const { gallery, ready, saved } = useLibraryGallery(
+  const { gallery, ready, rebuilding, saved } = useLibraryGallery(
     catalog,
     projectId,
     browsing,
@@ -858,6 +876,7 @@ function useLibraryBrowser({
     browsing,
     gallery,
     ready,
+    rebuilding,
     saved,
     inspecting,
     assetScope,
@@ -1027,6 +1046,59 @@ function ActiveFilters({
   );
 }
 
+function CatalogRecovery({
+  jobs,
+  projectId,
+}: {
+  jobs: LibraryBrowserProps["jobs"];
+  projectId: string;
+}) {
+  const journal = useQuery(
+    jobs
+      ? jobs.list.queryOptions({
+          input: { projectId },
+          retry: false,
+          networkMode: "always",
+        })
+      : { queryKey: ["catalog-recovery", "no-journal"], queryFn: skipToken }
+  );
+  let detail = "Reading the reconciled job journal";
+  let status = "reading";
+  if (journal.isError) {
+    detail = "Could not read the job journal";
+    status = "unavailable";
+  } else if (journal.isSuccess) {
+    const count = journal.data.length;
+    detail = `Checked ${count} ${count === 1 ? "job" : "jobs"} against the journal`;
+    status = "reconciled";
+  }
+  return (
+    <section
+      className="library-empty library-catalog-recovery"
+      aria-live="polite"
+    >
+      <h2>Rebuilding the catalog</h2>
+      <p>
+        Reading your project records from disk. Your images, Sources and
+        approved Revisions remain on disk.
+      </p>
+      <small>Local recovery · uses no AI requests</small>
+      <dl>
+        <div>
+          <dt>Catalog</dt>
+          <dd>Reading records from disk</dd>
+          <dd data-stage="active">rebuilding</dd>
+        </div>
+        <div>
+          <dt>Jobs</dt>
+          <dd>{detail}</dd>
+          <dd data-stage={status}>{status}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 function GalleryContents({
   model,
   props,
@@ -1036,6 +1108,7 @@ function GalleryContents({
 }) {
   const {
     catalog,
+    jobs,
     projectId,
     pending,
     chooser,
@@ -1047,6 +1120,7 @@ function GalleryContents({
     browsing,
     inspecting,
     ready,
+    rebuilding,
     filter,
     filtered,
     assetScope,
@@ -1094,6 +1168,7 @@ function GalleryContents({
           />
         }
         enabled={ready && !gallery.isError}
+        rebuilding={rebuilding}
         filter={filter}
         matches={
           filtered
@@ -1119,7 +1194,14 @@ function GalleryContents({
         onClearTag={handleClearTag}
         onClear={handleClear}
       />
-      {browsing && !ready && !inspecting && <LibraryEmpty loading />}
+      {browsing &&
+        !ready &&
+        !inspecting &&
+        (rebuilding ? (
+          <CatalogRecovery jobs={jobs} projectId={projectId} />
+        ) : (
+          <LibraryEmpty loading />
+        ))}
       {inspecting && exportInspection}
       {!inspecting && ready && saved && (
         <GalleryResults

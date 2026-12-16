@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { shortId } from "../../editor/ui/workspace/editor-env";
+import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import type { LibraryItem, LibraryState } from "./library-state";
 
@@ -56,15 +57,15 @@ function CandidateTileDetails({
 }
 
 function tileImageContent(
-  missing: boolean,
+  issue: string | undefined,
   src: string | undefined,
   style: CSSProperties | undefined
 ) {
-  if (missing) {
+  if (issue !== undefined) {
     return (
       <span className="library-tile-missing-box" aria-hidden="true">
-        <b>!</b>
-        Missing
+        <b aria-hidden="true">!</b>
+        {issue}
       </span>
     );
   }
@@ -76,12 +77,12 @@ function tileImageContent(
 
 function TileImage({
   src,
-  missing,
+  issue,
   pixel,
   style,
 }: {
   src?: string;
-  missing: boolean;
+  issue?: string;
   pixel: boolean;
   style?: CSSProperties;
 }) {
@@ -89,10 +90,10 @@ function TileImage({
     <span
       className="library-tile-image"
       data-pixel={pixel}
-      data-scaled={style !== undefined}
-      style={style}
+      data-scaled={issue === undefined && style !== undefined}
+      style={issue === undefined ? style : undefined}
     >
-      {tileImageContent(missing, src, style)}
+      {tileImageContent(issue, src, style)}
     </span>
   );
 }
@@ -136,7 +137,10 @@ function Tile({
   const { candidate } = item;
   const { resultId, width, height } = candidate;
   const preview = useGalleryPreview(catalog, projectId, resultId);
-  const missing = preview.isFetchedAfterMount && preview.isError;
+  const issue =
+    preview.isFetchedAfterMount && preview.isError
+      ? galleryMediaIssue(preview.error).tile
+      : undefined;
   const revision = item.kind === "revision";
   const list = layout === "list";
   const pixel = itemIsPixelArt(item);
@@ -157,7 +161,7 @@ function Tile({
   const thumbnail = (
     <TileImage
       src={preview.isFetchedAfterMount ? preview.data : undefined}
-      missing={missing}
+      issue={issue}
       pixel={pixel}
       style={style}
     />
@@ -197,7 +201,7 @@ function Tile({
             <small>
               {id}
               {selected ? " · selected" : ""}
-              {missing ? " · Preview unavailable" : ""}
+              {issue === undefined ? "" : " · Preview unavailable"}
             </small>
           </span>
         </span>
@@ -225,7 +229,9 @@ function Tile({
           <small>R{item.ordinal}</small>
         )}
       </span>
-      {missing && <span className="sr-only"> · Preview unavailable</span>}
+      {issue !== undefined && (
+        <span className="sr-only"> · Preview unavailable</span>
+      )}
       {!revision && <CandidateTileDetails item={item} />}
     </Button>
   );

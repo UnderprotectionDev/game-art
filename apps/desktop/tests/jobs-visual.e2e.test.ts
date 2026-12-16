@@ -9,6 +9,7 @@ import type { Page } from "@playwright/test";
 import { fakeCodexProvider as provider } from "./fake-codex";
 
 const paper = process.env.GAC_PAPER_EVIDENCE_DIR;
+const paperSprites = process.env.GAC_APPROVAL_PAPER_ASSETS;
 const fixtures = resolve(
   import.meta.dirname,
   "../../../crates/core/tests/fixtures"
@@ -27,7 +28,9 @@ const shot = async (page: Page, name: string) => {
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
-  await page.waitForTimeout(150);
+  if (!name.startsWith("10.")) {
+    await page.waitForTimeout(150);
+  }
   // The shell itself never scrolls; columns own their scroll.
   expect(
     await page.evaluate(() => ({
@@ -93,13 +96,18 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
   );
   env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
-  const launch = async () =>
-    await electron.launch({
-      env,
-      executablePath: electronPath,
-      args: [desktop, userDataArg],
-    });
-  let app = await launch();
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+          args: [userDataArg],
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
   const plan = (n: number, mode: string, png?: string) => {
     writeFileSync(resolve(home, `plan-${n}`), mode);
     if (png !== undefined) {
@@ -110,7 +118,7 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     writeFileSync(resolve(home, `release-${n}`), "");
   };
   try {
-    let page = await app.firstWindow();
+    const page = await app.firstWindow();
     await page.getByRole("button", { name: "AI Connection →" }).click();
     await expect(
       page.getByText(/verified with your first generation/u)
@@ -122,6 +130,10 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     }, root);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Your Library starts here" })
+    ).toBeVisible();
+    await shot(page, "10.1-empty");
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Your next asset starts here" })
@@ -135,6 +147,8 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     await row(page, "Glowshroom cluster").click();
     await expect(tray(page, 2)).toContainText("Drawing…");
     await page.getByRole("button", { name: "Cancel job" }).click();
+    const cancelDialog = page.getByRole("alertdialog", { name: /^Cancel J-/u });
+    await cancelDialog.getByRole("button", { name: /^Cancel J-/u }).click();
     await expect(status(page, "Glowshroom cluster")).toHaveText(/cancelled/u);
 
     // J-B · Mimic chest: two clean Candidates; one is approved.
@@ -212,8 +226,32 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
       timeout: 20_000,
     });
     await shot(page, "05.3-grid-uncertain");
-    await page.getByLabel("Pitch X").fill("39");
-    await shot(page, "05.3-grid-updating");
+    const gridWorker = await app.evaluate(
+      ({ app: electronApp }) =>
+        electronApp
+          .getAppMetrics()
+          .find((metric) => metric.name === "GameArtCraft Core")?.pid
+    );
+    if (gridWorker === undefined) {
+      throw new Error("Core worker unavailable");
+    }
+    process.kill(gridWorker, "SIGSTOP");
+    try {
+      await page.getByLabel("Pitch X").fill("39");
+      await expect(
+        page.locator(".jobs-grid-prepared-status [data-slot=spinner]")
+      ).toBeVisible();
+      await expect(page.getByText("Updating prepared preview")).toBeVisible();
+      await expect(
+        page.getByText(/Previous preview · Local preview/u)
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: /^Approve C-.* with this grid$/u })
+      ).toBeDisabled();
+      await shot(page, "10.2-preview");
+    } finally {
+      process.kill(gridWorker, "SIGCONT");
+    }
     await expect(page.getByText("up to date")).toBeVisible({
       timeout: 20_000,
     });
@@ -285,8 +323,20 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     await page.getByRole("button", { name: "Pixel art", exact: true }).click();
 
     // J-E · Elixir bottles: usage limit after S2, continue, then cancel.
-    plan(16, "ok", sprites.c);
-    plan(17, "quota", sprites.gem);
+    plan(
+      16,
+      "ok",
+      paperSprites === undefined
+        ? sprites.c
+        : resolve(paperSprites, "elixir-orange.png")
+    );
+    plan(
+      17,
+      "quota",
+      paperSprites === undefined
+        ? sprites.gem
+        : resolve(paperSprites, "elixir-purple.png")
+    );
     await generate(page, "Elixir bottles, item set", 4);
     await expect(status(page, "Elixir bottles")).toHaveText("2 waiting", {
       timeout: 30_000,
@@ -318,7 +368,34 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
       .poll(() => readFileSync(resolve(home, "count"), "utf-8"))
       .toBe("19");
     writeFileSync(resolve(home, "slow-interrupt"), "");
-    await page.getByRole("button", { name: "Cancel job" }).click();
+    const cancel = page.getByRole("button", { name: "Cancel job" });
+    await cancel.click();
+    await shot(page, "10.3-cancel");
+    await cancelDialog
+      .getByRole("button", { name: "Keep running" })
+      .press("Escape");
+    await expect(cancel).toBeFocused();
+    await shot(page, "10.5-focus-returned");
+    const switcher = page.getByRole("button", { name: "Project switcher" });
+    await switcher.press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    const closeDialog = page.getByRole("alertdialog", {
+      name: "Close Ormancı Platformer?",
+    });
+    await expect(
+      closeDialog.getByRole("button", { name: "Keep project open" })
+    ).toBeFocused();
+    await shot(page, "10.3-close-project");
+    await page.keyboard.press("Escape");
+    await expect(switcher).toBeFocused();
+    await cancel.press("Enter");
+    await expect(
+      cancelDialog.getByRole("button", { name: "Keep running" })
+    ).toBeFocused();
+    await shot(page, "10.5-dialog-focus");
+    await cancelDialog
+      .getByRole("button", { name: /^Cancel J-/u })
+      .press("Enter");
     await expect(status(page, "Elixir bottles")).toHaveText("Stopping");
     await tray(page, 2).click();
     await shot(page, "05.4-cancelling");
@@ -329,15 +406,27 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
       page.getByRole("heading", { name: "Overview", exact: true })
     ).toBeVisible();
     await shot(page, "05.1-overview");
+    await row(page, "Elixir bottles").click();
+    await tray(page, 2).click();
+    await expect(
+      page.getByRole("img", { name: "Prepared candidate" })
+    ).toBeVisible();
 
-    // A restart while Elixir S4 is still in flight leaves its outcome unknown.
-    await app.close();
-    app = await launch();
-    page = await app.firstWindow();
-    await app.evaluate(({ dialog }, path) => {
-      dialog.showOpenDialog = async () =>
-        await Promise.resolve({ canceled: false, filePaths: [path] });
-    }, root);
+    // Crash the worker while the job is still in flight. The renderer keeps
+    // the old frame visible until the replacement worker answers.
+    await app.evaluate(({ app: electronApp }) => {
+      const worker = electronApp
+        .getAppMetrics()
+        .find((metric) => metric.name === "GameArtCraft Core");
+      if (worker === undefined) {
+        throw new Error("Core worker unavailable");
+      }
+      process.kill(worker.pid, "SIGKILL");
+    });
+    await expect(
+      page.getByText("Reconnecting to the local worker")
+    ).toBeVisible();
+    await shot(page, "10.4-worker-reconnecting");
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
@@ -346,6 +435,24 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     });
     await row(page, "Elixir bottles").click();
     await shot(page, "05.4-recovery-restart");
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("19");
+
+    rmSync(resolve(home, "slow-interrupt"));
+    plan(20, "pending");
+    await generate(page, "Close confirmation fixture", 1);
+    await row(page, "Close confirmation fixture").click();
+    await expect(tray(page, 1)).toContainText("Drawing…");
+    await expect
+      .poll(() => readFileSync(resolve(home, "count"), "utf-8"))
+      .toBe("20");
+    await switcher.press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await closeDialog
+      .getByRole("button", { name: "Stop jobs and close" })
+      .press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Open Project" })
+    ).toBeEnabled();
   } finally {
     await app.close();
   }

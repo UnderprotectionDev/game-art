@@ -79,6 +79,9 @@ describe("Library gallery", () => {
           vi.fn<Client["assets"]["importedSourcePreview"]>(),
       },
       library: {
+        catalogNeedsRebuild: vi
+          .fn<Client["library"]["catalogNeedsRebuild"]>()
+          .mockResolvedValue(false),
         saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
         record: vi.fn<Client["library"]["record"]>(),
         list: vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
@@ -154,6 +157,9 @@ describe("Library gallery", () => {
           .mockResolvedValue(png),
       },
       library: {
+        catalogNeedsRebuild: vi
+          .fn<Client["library"]["catalogNeedsRebuild"]>()
+          .mockResolvedValue(false),
         saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
         record: vi.fn<Client["library"]["record"]>(),
         list,

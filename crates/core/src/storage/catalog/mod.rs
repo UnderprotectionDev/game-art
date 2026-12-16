@@ -1,7 +1,7 @@
 //! Device-local, disposable index. Each transaction replaces one folder's
 //! projection of a Project. A copied Project can share its ID with the original.
 use crate::projects::Project;
-use rusqlite::{Connection, ErrorCode, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use rusqlite_migration::{M, Migrations};
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
@@ -46,6 +46,16 @@ impl Catalog {
         self.0.join(format!("{}.sqlite3", project.id))
     }
 
+    pub(crate) fn needs_rebuild(&self, project: &Project) -> Result<bool, Error> {
+        Ok(
+            match catalog_health(&self.path(project), OpenFlags::SQLITE_OPEN_READ_ONLY)? {
+                CatalogHealth::Missing => !project.generation_records.is_empty(),
+                CatalogHealth::Healthy => false,
+                CatalogHealth::Corrupt => true,
+            },
+        )
+    }
+
     pub(crate) fn refresh<'a, T: Serialize + DeserializeOwned>(
         &self,
         project: &Project,
@@ -56,10 +66,16 @@ impl Catalog {
         let path = self.path(project);
         let lock = recovery_lock(&path)?;
         lock.lock()?;
+        // Recheck while holding the writer lock in case another process repaired it.
+        if matches!(
+            catalog_health(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?,
+            CatalogHealth::Corrupt
+        ) {
+            rebuild_catalog(project, &path)?;
+        }
         match Self::refresh_once(project, &path, rows, search) {
             Err(error) if is_corrupt(error.as_ref()) => {
-                reset_corrupt_catalog(&path)?;
-                tracing::warn!(project_id = %project.id, "Rebuilding a corrupt Library catalog");
+                rebuild_catalog(project, &path)?;
                 Self::refresh_once(project, &path, rows, search)
             }
             result => result,
@@ -161,6 +177,33 @@ impl Catalog {
     }
 }
 
+enum CatalogHealth {
+    Missing,
+    Healthy,
+    Corrupt,
+}
+
+fn catalog_health(path: &Path, flags: OpenFlags) -> Result<CatalogHealth, Error> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => {}
+        Ok(_) => return Err("Catalog is not a regular file".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(CatalogHealth::Missing);
+        }
+        Err(error) => return Err(error.into()),
+    }
+    let check = Connection::open_with_flags(path, flags).and_then(|connection| {
+        connection.busy_timeout(Duration::from_secs(5))?;
+        connection.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0))
+    });
+    match check {
+        Ok(result) if result == "ok" => Ok(CatalogHealth::Healthy),
+        Ok(_) => Ok(CatalogHealth::Corrupt),
+        Err(error) if is_corrupt(&error) => Ok(CatalogHealth::Corrupt),
+        Err(error) => Err(error.into()),
+    }
+}
+
 // A copied Project can share this database with another process. SQLite
 // protects open transactions; this lock also protects the file replacement.
 fn recovery_lock(path: &Path) -> std::io::Result<File> {
@@ -182,7 +225,7 @@ fn is_corrupt(error: &(dyn std::error::Error + 'static)) -> bool {
     error.source().is_some_and(is_corrupt)
 }
 
-fn reset_corrupt_catalog(path: &Path) -> Result<(), Error> {
+fn rebuild_catalog(project: &Project, path: &Path) -> Result<(), Error> {
     // Honor permissions and never reset through a link or a non-regular file.
     if !fs::symlink_metadata(path)?.is_file() {
         return Err("Catalog is not a regular file".into());
@@ -206,5 +249,6 @@ fn reset_corrupt_catalog(path: &Path) -> Result<(), Error> {
         }
     }
     fs::remove_file(path)?;
+    tracing::warn!(project_id = %project.id, "Rebuilding a corrupt Library catalog");
     Ok(())
 }

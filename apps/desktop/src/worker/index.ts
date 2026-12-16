@@ -381,6 +381,8 @@ const handler = new RPCHandler(
       },
     },
     {
+      catalogNeedsRebuild: async (input) =>
+        await core.catalogNeedsRebuild(input),
       list: async (input) => await core.listGallery(input),
       saveAssetTags: async (input) => await core.saveAssetTags(input),
       preview: async (input) => await core.galleryPreview(input),
@@ -423,6 +425,19 @@ process.parentPort.on("message", (event) => {
     return;
   }
   if (shuttingDown) {
+    return;
+  }
+  if (message === "shutdown:impact") {
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        reply?.postMessage(await core.quitImpact(), []);
+      } catch {
+        reply?.postMessage(null, []);
+      } finally {
+        reply?.close();
+      }
+    })();
     return;
   }
   if (message === "project:current-folder") {

@@ -357,7 +357,9 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
             : "Checking write ownership…"}
         </output>
         <p className="text-workbench-muted-text text-data">
-          Library opens when this folder is ready.
+          {open.isPending
+            ? "The local job journal is checked before the Library opens."
+            : "Library opens when this folder is ready."}
         </p>
       </>
     );

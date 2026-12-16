@@ -13,7 +13,9 @@ import { resolve } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
+import { z } from "zod";
 
+import { captureApproval } from "./approval-evidence";
 import { createPalette, onlyPaletteId } from "./art-direction-helpers";
 
 const sword = resolve(
@@ -204,7 +206,13 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         .selectOption(onlyPaletteId(folder));
       await activate(panel.getByRole("button", { name: "Apply grid" }));
       await expect(lineage).toContainText("grid 32×32 · saved");
+      const gridId = z
+        .uuid()
+        .parse(await workspace.getAttribute("data-result-id"));
       const asset32 = await approve(page, approveCurrent, "Knight 32");
+      await expect(
+        workspace.getByRole("button", { name: "Approved", exact: true })
+      ).toBeFocused();
       await activate(tools.getByRole("button", { name: "Scale", exact: true }));
       await activate(panel.getByRole("button", { name: "Apply 2×" }));
       await expect(lineage).toContainText("2× scale · saved");
@@ -262,6 +270,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       };
       const output32 = resolve(root, "knight-32.png");
       const output64 = resolve(root, "knight-64.png");
+      const invalidOutput = resolve(root, "bad-target.png");
       expect(existsSync(output32)).toBe(false);
       expect(existsSync(output64)).toBe(false);
 
@@ -276,6 +285,32 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         name: "Export PNG",
         exact: true,
       });
+      await openExport();
+      const gridRecipe = resolve(
+        folder,
+        "assets",
+        gridId,
+        "result.generation.json"
+      );
+      const savedGrid = readFileSync(gridRecipe, "utf-8");
+      const paletteColor = /#132b5b/iu;
+      expect(savedGrid).toMatch(paletteColor);
+      writeFileSync(gridRecipe, savedGrid.replace(paletteColor, "#FF0000"));
+      try {
+        await chooseOutput(app, invalidOutput, 1);
+        await activate(exportPng);
+        await expect(
+          receipts.getByText("PNG validation failed", { exact: true })
+        ).toBeVisible();
+        await expect(
+          receipts.getByRole("button", { name: "Copy diagnostic" })
+        ).toBeEnabled();
+        expect(existsSync(invalidOutput)).toBe(false);
+        await captureApproval(page, "10.5-export-error");
+      } finally {
+        writeFileSync(gridRecipe, savedGrid);
+      }
+      await closeExport();
       await openExport();
       writeFileSync(output32, "existing delivery");
       await chooseOutput(app, output32, 0);

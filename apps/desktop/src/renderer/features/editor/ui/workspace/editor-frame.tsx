@@ -209,6 +209,13 @@ function IdentityBar({
 }) {
   const env = useEditorEnv();
   const { identity, input, store, onBack } = env;
+  const handleBack = () => {
+    if (store.get().visited.includes("eraser")) {
+      store.setState((state) => ({ ...state, leaveRequested: true }));
+    } else {
+      onBack();
+    }
+  };
   const steps = useSelector(store, (state) => state.steps);
   const readOnly = useSelector(store, (state) => state.readOnly);
   const result = steps.at(-1)?.result ?? input;
@@ -223,7 +230,7 @@ function IdentityBar({
             variant="ghost"
             className="editor-breadcrumb-root"
             title={`Back to ${root ?? ""}`}
-            onClick={onBack}
+            onClick={handleBack}
           >
             <BackIcon />
             {root}

@@ -2,7 +2,7 @@ mod library_record;
 pub(crate) use library_record::{library_record, library_source_preview};
 
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
-use crate::library::{CandidateOrigin, GalleryCandidate, GalleryRecord};
+use crate::library::{CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord};
 use crate::{
     assets::{
         Approval, Candidate, ImportError, LocalInput, LocalInputStep, LocalOperation,
@@ -35,7 +35,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
-    io::{Cursor, Write},
+    io::{self, Cursor, Write},
     path::{Component, Path, PathBuf},
 };
 use time::OffsetDateTime;
@@ -325,21 +325,28 @@ fn valid_relative_path(relative: &Path) -> bool {
 
 /// Only regular files within the canonical project root can be recovered.
 fn project_file(folder: &Path, relative: &Path) -> Result<PathBuf, ProjectError> {
+    checked_project_file(folder, relative).map_err(record_error)
+}
+
+fn checked_project_file(folder: &Path, relative: &Path) -> io::Result<PathBuf> {
     if !valid_relative_path(relative) {
-        return Err(ProjectError::RecordInvalid);
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid project path",
+        ));
     }
     let mut path = folder.to_path_buf();
     for part in relative.components() {
         path.push(part);
-        if fs::symlink_metadata(&path)
-            .map_err(record_error)?
-            .is_symlink()
-        {
-            return Err(ProjectError::RecordInvalid);
+        if fs::symlink_metadata(&path)?.is_symlink() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "symbolic link"));
         }
     }
-    if !path.is_file() {
-        return Err(ProjectError::RecordInvalid);
+    if !fs::metadata(&path)?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "not a regular file",
+        ));
     }
     Ok(path)
 }
@@ -1057,20 +1064,30 @@ pub(crate) fn gallery_preview(
     folder: &Path,
     record_path: &Path,
     result_id: Uuid,
-) -> Result<Vec<u8>, ProjectError> {
+) -> Result<Vec<u8>, GalleryError> {
     if !record_path.starts_with("assets") {
-        return Err(ProjectError::RecordInvalid);
+        return Err(GalleryError::RecordInvalid);
     }
-    let record = read_record_metadata(folder, &project_file(folder, record_path)?)?;
+    let record = project_file(folder, record_path)
+        .and_then(|path| read_record_metadata(folder, &path))
+        .map_err(|_| GalleryError::RecordInvalid)?;
     if record.result_id != result_id {
-        return Err(ProjectError::RecordInvalid);
+        return Err(GalleryError::RecordInvalid);
     }
     let candidate = result_metadata(&record);
-    let path = project_file(folder, &candidate.image_path)?;
-    let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
-    let image = DynamicImage::from_decoder(verified_candidate_decoder(&candidate, &bytes)?)
-        .map_err(record_error)?;
-    encode_preview(image)
+    let bytes = checked_project_file(folder, &candidate.image_path)
+        .and_then(|path| read_bounded(&path, MAX_PNG_BYTES))
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound => GalleryError::MediaMissing,
+            io::ErrorKind::InvalidData => GalleryError::MediaInvalid,
+            _ => GalleryError::ArtifactUnavailable,
+        })?;
+    let decoder = bounded_png_decoder(&bytes).map_err(|_| GalleryError::MediaDecodeFailed)?;
+    if !matches_candidate_png(&candidate, &bytes, &decoder) {
+        return Err(GalleryError::MediaInvalid);
+    }
+    let image = DynamicImage::from_decoder(decoder).map_err(|_| GalleryError::MediaDecodeFailed)?;
+    encode_preview(image).map_err(|_| GalleryError::ArtifactUnavailable)
 }
 
 fn imported_candidate(record: GenerationRecord) -> Option<Candidate> {
@@ -1148,13 +1165,16 @@ pub(crate) fn verified_candidate_decoder<'a>(
     bytes: &'a [u8],
 ) -> Result<PngDecoder<Cursor<&'a [u8]>>, ProjectError> {
     let decoder = bounded_png_decoder(bytes)?;
-    if decoder.dimensions() != (candidate.width, candidate.height)
-        || decoder.color_type().has_alpha() != candidate.has_alpha
-        || png_hash(bytes) != candidate.sha256
-    {
+    if !matches_candidate_png(candidate, bytes, &decoder) {
         return Err(ProjectError::RecordInvalid);
     }
     Ok(decoder)
+}
+
+fn matches_candidate_png(candidate: &Candidate, bytes: &[u8], decoder: &impl ImageDecoder) -> bool {
+    decoder.dimensions() == (candidate.width, candidate.height)
+        && decoder.color_type().has_alpha() == candidate.has_alpha
+        && png_hash(bytes) == candidate.sha256
 }
 
 pub(crate) fn imported_source_preview(

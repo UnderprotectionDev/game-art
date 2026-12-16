@@ -73,6 +73,7 @@ import type {
   PreparePngResult,
   WritePngInput,
   ImportedCandidatesResult,
+  CatalogNeedsRebuildResult,
   GalleryListInput,
   GalleryListResult,
   SaveAssetTagsInput,
@@ -234,6 +235,9 @@ export function createRouter(
     ) => Promise<ReopenWrittenPngResult>;
   },
   library: {
+    catalogNeedsRebuild: (
+      input: Pick<GalleryListInput, "projectId">
+    ) => Promise<CatalogNeedsRebuildResult>;
     list: (input: GalleryListInput) => Promise<GalleryListResult>;
     saveAssetTags: (input: SaveAssetTagsInput) => Promise<SaveAssetTagsResult>;
     preview: (input: GalleryPreviewInput) => Promise<GalleryPreviewResult>;
@@ -615,6 +619,15 @@ export function createRouter(
       ),
     },
     library: {
+      catalogNeedsRebuild: os.library.catalogNeedsRebuild.handler(
+        async ({ input, errors }) => {
+          const result = await library.catalogNeedsRebuild(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       list: os.library.list.handler(async ({ input, errors }) => {
         const result = await library.list(input);
         if ("Err" in result) {

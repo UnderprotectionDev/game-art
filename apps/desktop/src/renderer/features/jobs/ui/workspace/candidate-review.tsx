@@ -10,6 +10,7 @@ import type {
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Input } from "@gameartcraft/ui/components/input";
+import { Spinner } from "@gameartcraft/ui/components/spinner";
 import { Toggle } from "@gameartcraft/ui/components/toggle";
 import {
   ToggleGroup,
@@ -832,36 +833,116 @@ function GridPreparedSection({
   target,
   ready,
   status,
+  identity,
+  updating,
   data,
 }: {
   target: Target;
   ready: boolean;
   status: string;
+  identity: string;
+  updating: boolean;
   data: GridPreview | undefined;
 }) {
   return (
     <section className="jobs-inspector-section" aria-label="Prepared">
       <h4>
         Prepared · {target.width} × {target.height}
-        <output data-tone={ready ? "success" : "selection"}>{status}</output>
+        <output data-tone={ready ? "success" : "selection"}>
+          {ready ? status : "Stale"}
+        </output>
       </h4>
-      {data !== undefined && (
-        <div className="jobs-actual jobs-actual-inline" data-stale={!ready}>
-          {[1, 3].map((scale) => (
-            <figure key={scale}>
-              <ActualPreview src={data.targetPng} {...target} scale={scale} />
-              <figcaption>{scale === 1 ? "1:1" : `${scale}×`}</figcaption>
-            </figure>
-          ))}
-        </div>
-      )}
-      {data?.settings.silhouetteCropped === true && (
+      <div className="jobs-grid-prepared" data-stale={!ready}>
+        {data !== undefined && (
+          <div className="jobs-actual jobs-actual-inline" data-stale={!ready}>
+            {[1, 3].map((scale) => (
+              <figure key={scale}>
+                <ActualPreview src={data.targetPng} {...target} scale={scale} />
+                <figcaption>{scale === 1 ? "1:1" : `${scale}×`}</figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+        {!ready && (
+          <div className="jobs-grid-prepared-status">
+            {updating && (
+              <Spinner className="mx-auto mb-1" aria-hidden="true" />
+            )}
+            <strong>{status}</strong>
+            <small>
+              {identity}
+              {data && " · Previous preview"} · Local preview
+            </small>
+          </div>
+        )}
+      </div>
+      {ready && data?.settings.silhouetteCropped === true && (
         <p role="alert" className="jobs-inspector-text" data-tone="warning">
           Visible silhouette cropped — review required.
         </p>
       )}
     </section>
   );
+}
+
+function gridPreviewStatus(ready: boolean, valid: boolean, failed: boolean) {
+  if (ready) {
+    return "up to date";
+  }
+  if (!valid) {
+    return "Check grid values";
+  }
+  return failed ? "Preview failed" : "Updating prepared preview";
+}
+
+function useGridPreviewDraft({
+  ctx,
+  initial,
+  initialRequest,
+  request,
+  requestKey,
+}: {
+  ctx: JobsContext;
+  initial: GridPreview;
+  initialRequest: ApplyPixelGridInput;
+  request?: ApplyPixelGridInput;
+  requestKey: string;
+}) {
+  const draft = useCreateStore({
+    request: initialRequest,
+    lastPreview: initial,
+  });
+  const commit = useEffectEvent((key: string) => {
+    if (request !== undefined && key === requestKey) {
+      draft.setState((state) => ({ ...state, request }));
+    }
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      commit(requestKey);
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [requestKey]);
+  const { request: committed, lastPreview } = useSelector(draft);
+  const query = useQuery(
+    preparedOptions(ctx, committed, initial.inputCandidate)
+  );
+  const verified =
+    query.isSuccess && !query.isFetching && hashKey([committed]) === requestKey
+      ? query.data
+      : undefined;
+  useEffect(() => {
+    if (verified !== undefined) {
+      draft.setState((state) =>
+        state.lastPreview === verified
+          ? state
+          : { ...state, lastPreview: verified }
+      );
+    }
+  }, [draft, verified]);
+  return { committed, query, verified, lastPreview };
 }
 
 function GridEditor({
@@ -911,36 +992,22 @@ function GridEditor({
   });
   const request = valid && parsed.success ? parsed.data : undefined;
   const requestKey = request === undefined ? "invalid" : hashKey([request]);
-  // Edits commit to a local preview after a short pause; nothing is saved.
-  const committedStore = useCreateStore({ request: initialRequest });
-  // The serialized key is the request's identity; the event reads the latest.
-  const commitRequest = useEffectEvent((key: string) => {
-    if (request !== undefined && key === requestKey) {
-      committedStore.setState(() => ({ request }));
-    }
+  const { committed, query, verified, lastPreview } = useGridPreviewDraft({
+    ctx,
+    initial,
+    initialRequest,
+    request,
+    requestKey,
   });
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      commitRequest(requestKey);
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [requestKey]);
-  const committed = useSelector(committedStore, (state) => state.request);
-  const query = useQuery(
-    preparedOptions(ctx, committed, initial.inputCandidate)
-  );
-  const ready =
-    query.isSuccess && !query.isFetching && hashKey([committed]) === requestKey;
+  const ready = verified !== undefined;
   useRememberPreview(
     ctx,
     candidate.resultId,
     committed,
-    ready ? query.data.targetSha256 : undefined
+    verified?.targetSha256
   );
-  const selection: PreparedSelection | undefined = ready
-    ? { request: committed, preview: query.data }
+  const selection: PreparedSelection | undefined = verified
+    ? { request: committed, preview: verified }
     : undefined;
   const display = 384;
   const sourceWidth = Math.min(
@@ -955,12 +1022,7 @@ function GridEditor({
     }
     store.setState((state) => ({ ...state, ...value }));
   };
-  let status = "Updating…";
-  if (ready) {
-    status = "up to date";
-  } else if (query.isError) {
-    status = "Preview failed";
-  }
+  const status = gridPreviewStatus(ready, request !== undefined, query.isError);
   const label = `Approve ${shortCandidateId(candidate)} with this grid`;
   return (
     <>
@@ -1053,7 +1115,9 @@ function GridEditor({
           target={target}
           ready={ready}
           status={status}
-          data={query.isSuccess ? query.data : undefined}
+          identity={shortCandidateId(candidate)}
+          updating={query.isFetching}
+          data={verified ?? lastPreview}
         />
         {query.isError && (
           <Button

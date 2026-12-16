@@ -309,6 +309,39 @@ function lockLabel(preparation: PreparedPng, revision: string) {
   return preparation.hd ? "Off · HD artwork" : "Off";
 }
 
+function ExportDiagnostic({
+  revisionId,
+  error,
+}: {
+  revisionId: string;
+  error: string;
+}) {
+  const [message, setMessage] = useState<string>();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`Revision ${revisionId} · ${error}`);
+      setMessage("Diagnostic copied.");
+    } catch {
+      setMessage("Could not copy diagnostic.");
+    }
+  };
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <code title={revisionId}>{shortId("R", revisionId)}</code>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          void copy();
+        }}
+      >
+        Copy diagnostic
+      </Button>
+      {message !== undefined && <output>{message}</output>}
+    </div>
+  );
+}
+
 function ReceiptPreview({
   entry,
   revision,
@@ -343,6 +376,11 @@ function ReceiptPreview({
             ? `No Export receipt was issued. ${revision} is unchanged. ${error}`
             : `${error} No Export receipt was issued.`}
         </RailNote>
+        <ExportDiagnostic
+          key={`${approvedRevision.revisionId}/${error}`}
+          revisionId={approvedRevision.revisionId}
+          error={error}
+        />
       </section>
     );
   }

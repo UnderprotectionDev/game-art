@@ -149,13 +149,18 @@ export function CancellingBanner({
       `${slotNames(counts.candidates)} ${counts.candidates.length === 1 ? "stays" : "stay"} usable.`
     );
   }
-  if (counts.running.length > 0) {
-    parts.push(`${slotNames(counts.running)} is stopping;`);
+  const stopping = job.slots.filter(
+    (slot) =>
+      slot.status === "running" || slot.status === "candidateAwaitingTurn"
+  );
+  if (stopping.length > 0) {
+    parts.push(
+      `${slotNames(stopping)} ${stopping.length === 1 ? "is" : "are"} stopping.`
+    );
   }
-  const unsent = [...counts.waiting, ...counts.cancelled];
-  if (unsent.length === 0 && parts.length > 0) {
-    parts.push(parts.pop()?.replace(/;$/u, ".") ?? "");
-  }
+  const unsent = [...counts.waiting, ...counts.cancelled].filter(
+    (slot) => slot.attempts.length === 0
+  );
   if (unsent.length > 0) {
     parts.push(
       `${slotNames(unsent)} ${unsent.length === 1 ? "was" : "were"} not sent.`

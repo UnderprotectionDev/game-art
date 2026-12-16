@@ -1,9 +1,11 @@
 import { ASSET_NAME_MAX_LENGTH } from "@gameartcraft/contracts";
 import { Input } from "@gameartcraft/ui/components/input";
 import { useId } from "react";
+import type { Ref } from "react";
 
 export interface AssetNameFieldProps {
   value: string;
+  inputRef?: Ref<HTMLInputElement>;
   onChange: (value: string) => void;
   disabled: boolean;
   /** Shown after an approval attempt without a name. */
@@ -15,6 +17,7 @@ export interface AssetNameFieldProps {
 /** Paper 07.4 · Field · Asset name: required, duplicates are allowed. */
 export function AssetNameField({
   value,
+  inputRef,
   onChange,
   disabled,
   missing,
@@ -36,6 +39,7 @@ export function AssetNameField({
       <label htmlFor={id}>Asset name</label>
       <Input
         id={id}
+        ref={inputRef}
         value={value}
         maxLength={ASSET_NAME_MAX_LENGTH}
         placeholder="e.g. Lantern keeper"

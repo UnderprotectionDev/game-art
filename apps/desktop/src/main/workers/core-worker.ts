@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import {
+  quitImpactSchema,
   workerShutdownResultSchema,
   writtenPngSchema,
 } from "@gameartcraft/contracts";
@@ -18,6 +19,7 @@ import { installCodexLoginBrowser } from "../ipc/codex-login";
 export const createCoreWorker = () => {
   let stopping = false;
   let restart: (() => void) | undefined;
+  let disconnect: (() => void) | undefined;
   let restartTimer: ReturnType<typeof setTimeout> | undefined;
   let worker: UtilityProcess;
   let selectedExecutable: string | undefined;
@@ -54,6 +56,7 @@ export const createCoreWorker = () => {
     child.once("exit", (code) => {
       if (!stopping) {
         console.warn("Core worker exited", { code });
+        disconnect?.();
         restartTimer = setTimeout(() => {
           start();
           restart?.();
@@ -70,18 +73,25 @@ export const createCoreWorker = () => {
     }
     const { port1, port2 } = new MessageChannelMain();
     const { promise, resolve } = Promise.withResolvers<unknown>();
-    const timer = setTimeout(() => {
-      port1.close();
+    const unavailable = () => {
       resolve(null);
-    }, 5000);
+    };
+    const timer = setTimeout(unavailable, 5000);
+    port1.once("close", unavailable);
     port1.once("message", (event) => {
-      clearTimeout(timer);
-      port1.close();
       resolve(event.data);
     });
     port1.start();
-    worker.postMessage(message, [port2]);
-    return await promise;
+    try {
+      worker.postMessage(message, [port2]);
+      return await promise;
+    } catch {
+      port2.close();
+      return null;
+    } finally {
+      clearTimeout(timer);
+      port1.close();
+    }
   };
   const select = async (
     selection:
@@ -95,6 +105,15 @@ export const createCoreWorker = () => {
   };
   return {
     currentFolder,
+    async quitImpact() {
+      const result = quitImpactSchema.safeParse(await ask("shutdown:impact"));
+      return result.success
+        ? result.data
+        : { projectName: null, activeJobIds: null };
+    },
+    onDisconnect(listener: () => void) {
+      disconnect = listener;
+    },
     async selectCodexExecutable(executable: string): Promise<boolean> {
       selectedExecutable = executable;
       return await select({ type: "codex:select", executable });

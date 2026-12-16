@@ -364,7 +364,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [filePath] });
     }, images.potion);
-    await page.getByRole("button", { name: "Import PNG" }).click();
+    await page.getByRole("button", { name: "Import PNG" }).first().click();
     await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
     await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
     await page.getByRole("button", { name: "Import and edit" }).click();

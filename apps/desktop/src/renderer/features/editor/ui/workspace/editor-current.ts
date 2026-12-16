@@ -2,6 +2,7 @@ import type { Candidate } from "@gameartcraft/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 
+import type { CoreQueryUtils } from "../../../../ipc/client";
 import { decodeStraightPixels } from "../../canvas/pick-color";
 import { pixelStats } from "../../canvas/pixel-stats";
 import type { EditorStep } from "../../store/editor-store";
@@ -39,11 +40,24 @@ function pngSize(dataUrl: string) {
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
-export function useResultImage(result: Candidate) {
-  const { catalog, editing, projectId, hdResizeResultId } = useEditorEnv();
+export function useSavedResultImage(
+  result: Candidate,
+  {
+    catalog,
+    editing,
+    projectId,
+    hdResizeResultId,
+  }: {
+    catalog: Pick<CoreQueryUtils["library"], "list" | "preview">;
+    editing?: CoreQueryUtils["editing"];
+    projectId: string;
+    hdResizeResultId?: string;
+  },
+  enabled = true
+) {
   const client = useQueryClient();
   const input = { projectId, resultId: result.resultId };
-  const native = editing.previewCleanup.queryOptions({
+  const native = editing?.previewCleanup.queryOptions({
     input: { ...input, strokes: [] },
     retry: false,
     networkMode: "always",
@@ -52,8 +66,9 @@ export function useResultImage(result: Candidate) {
     input,
     retry: false,
     networkMode: "always",
+    enabled,
   });
-  const gridInput = editing.gridInputPreview.queryOptions({
+  const gridInput = editing?.gridInputPreview.queryOptions({
     input,
     retry: false,
     networkMode: "always",
@@ -63,6 +78,9 @@ export function useResultImage(result: Candidate) {
   // A raw AI result that still needs grid preparation has no cleanup
   // preview; its grid input is the same full-size image.
   const fetchGridInput = async () => {
+    if (gridInput === undefined) {
+      throw new Error("Grid preview unavailable");
+    }
     const png = await client.query({ ...gridInput, staleTime: 0 });
     const size = pngSize(png);
     if (size?.width !== result.width || size.height !== result.height) {
@@ -70,18 +88,19 @@ export function useResultImage(result: Candidate) {
     }
     return png;
   };
-  const exact = editing.hdResizePreview.queryOptions({
+  const exact = editing?.hdResizePreview.queryOptions({
     input,
     retry: false,
     networkMode: "always",
   });
-  return useQuery(
-    hdResizeResultId === result.resultId
-      ? exact
+  const options =
+    native === undefined
+      ? bounded
       : {
           queryKey: [...native.queryKey, "editor-image"],
+          enabled,
           retry: false,
-          networkMode: "always",
+          networkMode: "always" as const,
           queryFn: async () => {
             try {
               const preview = await client.query({
@@ -111,8 +130,17 @@ export function useResultImage(result: Candidate) {
               }
             }
           },
-        }
+        };
+  return useQuery<string>(
+    hdResizeResultId === result.resultId && exact
+      ? { ...exact, enabled }
+      : options
   );
+}
+
+export function useResultImage(result: Candidate) {
+  const env = useEditorEnv();
+  return useSavedResultImage(result, env);
 }
 
 /** The Source (or the preparation input a prepared result was made from)

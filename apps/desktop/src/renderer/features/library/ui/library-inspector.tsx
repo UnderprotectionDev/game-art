@@ -1,0 +1,723 @@
+import type { Candidate, LibraryRecord } from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronRightIcon } from "lucide-react";
+import { useState } from "react";
+import type { ReactNode } from "react";
+
+import type { CoreQueryUtils } from "../../../ipc/client";
+import { useSavedResultImage } from "../../editor/ui/workspace/editor-current";
+import { shortId } from "../../editor/ui/workspace/editor-env";
+import { AssetTagEditor } from "./asset-tags";
+import { useGalleryPreview } from "./gallery-preview";
+import { itemIsPixelArt } from "./gallery-shelf";
+import type { LibraryDetailActions } from "./library-detail";
+import type { LibraryItem } from "./library-state";
+
+type Catalog = CoreQueryUtils["library"];
+type RevisionItem = Extract<LibraryItem, { kind: "revision" }>;
+
+function px(size: { width: number; height: number }) {
+  return `${size.width} × ${size.height} px`;
+}
+
+/** The largest whole scale that still leaves room for the 1:1 inset. */
+function previewScale(size: { width: number; height: number }) {
+  return Math.min(4, Math.floor(Math.min(150 / size.width, 140 / size.height)));
+}
+
+function InspectorHead({
+  kind,
+  chip,
+  tone,
+  title,
+  status,
+}: {
+  kind: string;
+  chip: string;
+  tone: "warning" | "success" | "review" | "muted" | "danger";
+  title: string;
+  status?: string;
+}) {
+  return (
+    <header className="library-inspector-head">
+      <div>
+        <p data-kind={kind}>{kind}</p>
+        <span className="library-inspector-chip" data-tone={tone}>
+          <i aria-hidden="true" />
+          {chip}
+        </span>
+      </div>
+      <h2>{title}</h2>
+      {status !== undefined && <span className="sr-only">{status}</span>}
+    </header>
+  );
+}
+
+function InspectorPreview({
+  item,
+  src,
+  missing,
+}: {
+  item: LibraryItem;
+  src?: string;
+  missing: boolean;
+}) {
+  const { width, height } = item.candidate;
+  const pixel = itemIsPixelArt(item);
+  const scale = pixel ? previewScale(item.candidate) : 0;
+  const levels: (number | "fit")[] = ["fit", 1];
+  if (scale >= 2) {
+    levels.push(scale);
+  }
+  const [zoom, setZoom] = useState<number | "fit">(levels.at(-1) ?? "fit");
+  const style =
+    zoom === "fit" ? undefined : { width: width * zoom, height: height * zoom };
+  return (
+    <fieldset
+      className="library-inspector-preview m-0 min-w-0 p-0"
+      aria-label="Selected result preview"
+    >
+      {src === undefined ? (
+        <span
+          className="library-inspector-preview-empty"
+          data-missing={missing}
+        >
+          {missing ? (
+            <>
+              <strong>Image unavailable</strong>
+              <code>MEDIA_MISSING</code>
+            </>
+          ) : (
+            "Reading saved image…"
+          )}
+        </span>
+      ) : (
+        <>
+          <span className="library-inspector-stage">
+            <img
+              src={src}
+              alt={
+                item.kind === "revision"
+                  ? "Approved Revision preview"
+                  : "Saved Candidate preview"
+              }
+              data-pixel={pixel}
+              data-fit={zoom === "fit"}
+              style={style}
+            />
+          </span>
+          <span className="library-inspector-inset" aria-hidden="true">
+            <img src={src} alt="" data-pixel={pixel} />
+            <small>1:1</small>
+          </span>
+          <span className="library-inspector-zoom" aria-label="Preview zoom">
+            {levels.map((level) => (
+              <Button
+                key={level}
+                variant="ghost"
+                size={null}
+                aria-pressed={zoom === level}
+                onClick={() => {
+                  setZoom(level);
+                }}
+              >
+                {level === "fit" ? "Fit" : `${level}×`}
+              </Button>
+            ))}
+          </span>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+function revisionChipStatus(missing: boolean, exportId: string | undefined) {
+  if (missing) {
+    return "media missing";
+  }
+  return exportId === undefined ? "not exported" : shortId("E", exportId);
+}
+
+function RevisionChip({
+  item,
+  catalog,
+  projectId,
+  current,
+  exportId,
+  onClick,
+}: {
+  item: RevisionItem;
+  catalog: Catalog;
+  projectId: string;
+  current: boolean;
+  exportId?: string;
+  onClick: () => void;
+}) {
+  const preview = useGalleryPreview(
+    catalog,
+    projectId,
+    item.candidate.resultId
+  );
+  const active = item.entry.activeRevision === true;
+  const missing = preview.isFetchedAfterMount && preview.isError;
+  return (
+    <Button
+      variant="ghost"
+      size={null}
+      aria-pressed={current}
+      onClick={onClick}
+    >
+      {preview.isSuccess ? (
+        <img alt="" src={preview.data} data-pixel={itemIsPixelArt(item)} />
+      ) : (
+        <span className="library-inspector-thumb" data-missing={missing}>
+          {missing && "!"}
+        </span>
+      )}
+      <span>
+        <strong>
+          R{item.ordinal ?? 1}
+          {active && " · active"}
+        </strong>
+        <small>{revisionChipStatus(missing, exportId)}</small>
+      </span>
+    </Button>
+  );
+}
+
+function DetailRow({
+  label,
+  children,
+  mono = true,
+  tone,
+}: {
+  label: string;
+  children: ReactNode;
+  mono?: boolean;
+  tone?: "muted" | "success";
+}) {
+  return (
+    <div data-mono={mono} data-tone={tone}>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function madeWith(
+  record: LibraryRecord | undefined,
+  item: RevisionItem,
+  revisions: RevisionItem[]
+) {
+  const step =
+    record?.steps.find(
+      (entry) => entry.result.resultId === item.candidate.resultId
+    ) ?? record?.steps.at(-1);
+  const parent = item.entry.correctionParent;
+  let label = "Imported PNG";
+  if (step?.kind === "ai") {
+    label = "AI generation";
+  } else if (step?.kind === "local") {
+    label = parent ? "Local fix" : "Local edit";
+  } else if (step === undefined) {
+    return null;
+  }
+  if (!parent) {
+    return label;
+  }
+  const source = revisions.find(
+    (entry) => entry.entry.approvedRevision.revisionId === parent.revisionId
+  );
+  return `${label} · from ${source ? `R${source.ordinal ?? 1}` : shortId("R", parent.revisionId)}`;
+}
+
+function Lineage({
+  record,
+  candidate,
+  onRecord,
+}: {
+  record?: LibraryRecord;
+  candidate: Candidate;
+  onRecord: () => void;
+}) {
+  const steps = record?.steps.map((step) => shortId("C", step.result.resultId));
+  const path = [
+    shortId("SRC", record?.source.sourceId ?? candidate.sourceId),
+    ...(steps ?? [shortId("C", candidate.resultId)]),
+  ];
+  return (
+    <Button
+      variant="ghost"
+      size={null}
+      className="library-inspector-lineage"
+      onClick={onRecord}
+    >
+      <ChevronRightIcon aria-hidden="true" />
+      {/* The strip keeps the Source and the two latest steps; the Record
+          shows the full chain. */}
+      <span title={path.join(" › ")}>
+        {[path[0], ...path.slice(1).slice(-2)].join(" › ")}
+      </span>
+      <small>Record</small>
+    </Button>
+  );
+}
+
+function useInspectorData(
+  item: LibraryItem,
+  catalog: Catalog,
+  projectId: string,
+  actions?: LibraryDetailActions
+) {
+  const { candidate } = item;
+  const pixel = itemIsPixelArt(item);
+  const record = useQuery(
+    catalog.record.queryOptions({
+      input: { projectId, resultId: candidate.resultId },
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const hdResizeResultId =
+    record.data?.steps[0].local?.operation === "hdResize"
+      ? candidate.resultId
+      : undefined;
+  const preview = useSavedResultImage(candidate, {
+    catalog,
+    projectId,
+    editing: pixel ? undefined : actions?.editing,
+    hdResizeResultId,
+  });
+  const assetId =
+    item.kind === "revision" ? item.entry.approvedRevision.assetId : undefined;
+  const history = useQuery(
+    actions && assetId !== undefined
+      ? actions.exports.list.queryOptions({
+          input: { projectId, assetId },
+          networkMode: "always",
+          retry: false,
+        })
+      : {
+          queryKey: ["library-inspector", "no-export-history"],
+          enabled: false,
+        }
+  );
+  return {
+    record: record.data,
+    src:
+      preview.isFetchedAfterMount && preview.isSuccess
+        ? preview.data
+        : undefined,
+    missing: preview.isFetchedAfterMount && preview.isError,
+    retry: () => {
+      void preview.refetch();
+    },
+    exports: history.data ?? [],
+  };
+}
+
+export interface InspectorActions {
+  onRecord: () => void;
+  onRevision: (item: LibraryItem) => void;
+  onEdit: () => void;
+  renderApproval?: (candidate: Candidate, png: string) => ReactNode;
+  /** Read-only tools for a previous Revision (view active, saved variants). */
+  renderPrevious?: () => ReactNode;
+  approved: boolean;
+  awaitingTarget: boolean;
+  /** Shows the project folder, where a missing image can be restored. */
+  onReveal?: () => void;
+}
+
+function assetTone(missing: boolean, exported: boolean) {
+  if (missing) {
+    return "danger";
+  }
+  return exported ? "success" : "warning";
+}
+
+function AssetDetails({
+  item,
+  revisions,
+  data,
+  onRecord,
+}: {
+  item: RevisionItem;
+  revisions: RevisionItem[];
+  data: ReturnType<typeof useInspectorData>;
+  onRecord: () => void;
+}) {
+  const latest = data.exports.at(0);
+  const latestRevision = revisions.find(
+    (entry) =>
+      entry.entry.approvedRevision.revisionId ===
+      latest?.receipt.revision.revisionId
+  );
+  const made = madeWith(data.record, item, revisions);
+  return (
+    <section className="library-inspector-details">
+      <h3 className="library-inspector-heading">Details</h3>
+      <dl>
+        <DetailRow label={data.missing ? "Saved actual" : "Actual"}>
+          {px(item.candidate)}
+        </DetailRow>
+        {made !== null && <DetailRow label="Made with">{made}</DetailRow>}
+        <DetailRow label="Last export" tone="muted">
+          {latest
+            ? [
+                latestRevision ? `R${latestRevision.ordinal ?? 1}` : null,
+                shortId("E", latest.receipt.exportId),
+                latest.receipt.path.split(/[\\/]/u).at(-1),
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : "Not exported"}
+        </DetailRow>
+      </dl>
+      <Lineage
+        record={data.record}
+        candidate={item.candidate}
+        onRecord={onRecord}
+      />
+    </section>
+  );
+}
+
+function AssetFooter({
+  item,
+  data,
+  actions,
+  handlers,
+  active,
+  ordinal,
+}: {
+  item: RevisionItem;
+  data: ReturnType<typeof useInspectorData>;
+  actions?: LibraryDetailActions;
+  handlers: InspectorActions;
+  active: boolean;
+  ordinal: string;
+}) {
+  const { revisionId } = item.entry.approvedRevision;
+  const aiReason = actions?.aiUnavailableReason;
+  const handleRetry = () => {
+    data.retry();
+  };
+  const handleReveal = () => {
+    handlers.onReveal?.();
+  };
+  const handleRecord = () => {
+    handlers.onRecord();
+  };
+  const handleEdit = () => {
+    handlers.onEdit();
+  };
+  if (data.missing) {
+    return (
+      <footer className="library-inspector-footer">
+        <Button onClick={handleRetry}>Retry image</Button>
+        <div>
+          {handlers.onReveal && (
+            <Button variant="quiet" onClick={handleReveal}>
+              Show in Finder
+            </Button>
+          )}
+          <Button variant="quiet" onClick={handleRecord}>
+            Open Record
+          </Button>
+        </div>
+      </footer>
+    );
+  }
+  return (
+    <footer className="library-inspector-footer">
+      {actions && data.src !== undefined ? (
+        actions.renderExport(item, true, `Export PNG · ${ordinal}…`)
+      ) : (
+        <Button disabled>Export PNG · {ordinal}…</Button>
+      )}
+      <div>
+        <Button
+          variant="quiet"
+          disabled={!active || data.src === undefined}
+          onClick={handleEdit}
+        >
+          Edit locally
+        </Button>
+        <Button
+          variant="quiet"
+          disabled={!active || data.src === undefined || aiReason !== undefined}
+          title={aiReason}
+          onClick={() => {
+            actions?.onAiEdit(revisionId);
+          }}
+        >
+          AI edit…
+        </Button>
+      </div>
+    </footer>
+  );
+}
+
+function AssetInspector({
+  item,
+  revisions,
+  catalog,
+  projectId,
+  actions,
+  handlers,
+}: {
+  item: RevisionItem;
+  revisions: RevisionItem[];
+  catalog: Catalog;
+  projectId: string;
+  actions?: LibraryDetailActions;
+  handlers: InspectorActions;
+}) {
+  const data = useInspectorData(item, catalog, projectId, actions);
+  const { revisionId, assetId } = item.entry.approvedRevision;
+  const ordinal = `R${item.ordinal ?? 1}`;
+  const exportOf = (id: string) =>
+    data.exports.find((entry) => entry.receipt.revision.revisionId === id)
+      ?.receipt.exportId;
+  const exported = exportOf(revisionId) !== undefined;
+  const active = item.entry.activeRevision === true;
+  const handleRecord = () => {
+    handlers.onRecord();
+  };
+  const head = (
+    <InspectorHead
+      kind="Asset"
+      chip={
+        data.missing
+          ? "Media missing"
+          : `${ordinal} ${exported ? "exported" : "not exported"}`
+      }
+      tone={assetTone(data.missing, exported)}
+      title={`${item.name} · ${shortId("A", assetId)}`}
+      status={active ? "Active Revision" : "Previous Revision"}
+    />
+  );
+  if (!active && handlers.renderPrevious) {
+    // Previous Revisions keep their read-only recovery tools.
+    return (
+      <div className="library-inspector-body">
+        {head}
+        {handlers.renderPrevious()}
+      </div>
+    );
+  }
+  return (
+    <article
+      className="library-inspector-asset"
+      aria-label={`Revision ${revisionId}`}
+    >
+      <div className="library-inspector-body">
+        {head}
+        <InspectorPreview item={item} src={data.src} missing={data.missing} />
+        <section className="library-inspector-revisions">
+          <h3 className="library-inspector-heading">
+            Revisions
+            <small>{revisions.length} · newest first</small>
+          </h3>
+          <div>
+            {revisions.map((entry) => (
+              <RevisionChip
+                key={entry.candidate.resultId}
+                item={entry}
+                catalog={catalog}
+                projectId={projectId}
+                current={entry.candidate.resultId === item.candidate.resultId}
+                exportId={exportOf(entry.entry.approvedRevision.revisionId)}
+                onClick={() => {
+                  handlers.onRevision(entry);
+                }}
+              />
+            ))}
+          </div>
+        </section>
+        <AssetDetails
+          item={item}
+          revisions={revisions}
+          data={data}
+          onRecord={handleRecord}
+        />
+        <AssetTagEditor
+          catalog={catalog}
+          projectId={projectId}
+          assetId={assetId}
+          tags={item.tags}
+          subtitle={`${shortId("A", assetId)} · ${item.name} · across Revisions`}
+        />
+      </div>
+      <AssetFooter
+        item={item}
+        data={data}
+        actions={actions}
+        handlers={handlers}
+        active={active}
+        ordinal={ordinal}
+      />
+    </article>
+  );
+}
+
+function candidateOrigin(item: Exclude<LibraryItem, { kind: "revision" }>) {
+  if (item.kind === "import") {
+    return "Imported PNG";
+  }
+  return item.saved.origin === "ai" ? "AI generation" : "Local edit";
+}
+
+function CandidateInspector({
+  item,
+  catalog,
+  projectId,
+  actions,
+  handlers,
+}: {
+  item: Exclude<LibraryItem, { kind: "revision" }>;
+  catalog: Catalog;
+  projectId: string;
+  actions?: LibraryDetailActions;
+  handlers: InspectorActions;
+}) {
+  const data = useInspectorData(item, catalog, projectId, actions);
+  const { candidate } = item;
+  const target =
+    data.record?.steps[0].targetSize ??
+    (item.kind === "saved" ? item.saved.targetSize : undefined);
+  const sourceOnly = item.kind === "saved" && item.saved.sourceOnly === true;
+  // Stays mounted after approval: the open dialog shows its saved result and
+  // the trigger then reads Approved.
+  const canApprove =
+    !sourceOnly && !handlers.awaitingTarget && data.src !== undefined;
+  const handleRecord = () => {
+    handlers.onRecord();
+  };
+  const handleEdit = () => {
+    handlers.onEdit();
+  };
+  return (
+    <>
+      <div className="library-inspector-body">
+        <InspectorHead
+          kind="Candidate"
+          chip={handlers.approved ? "Approved" : "Approval pending"}
+          tone={handlers.approved ? "success" : "review"}
+          title={`${item.name} · ${shortId("C", candidate.resultId)}`}
+        />
+        <InspectorPreview item={item} src={data.src} missing={data.missing} />
+        <section className="library-inspector-details">
+          <h3 className="library-inspector-heading">Details</h3>
+          <dl>
+            <DetailRow label="Source">
+              {shortId("SRC", candidate.sourceId)}
+            </DetailRow>
+            <DetailRow label="Origin" mono={false}>
+              {candidateOrigin(item)}
+            </DetailRow>
+            {target && <DetailRow label="Target">{px(target)}</DetailRow>}
+            <DetailRow label={data.missing ? "Saved actual" : "Actual"}>
+              {px(candidate)}
+              {candidate.hasAlpha && " · alpha"}
+            </DetailRow>
+            {item.kind === "import" && (
+              <DetailRow label="Source copy" tone="success">
+                Preserved
+              </DetailRow>
+            )}
+          </dl>
+          <Lineage
+            record={data.record}
+            candidate={candidate}
+            onRecord={handleRecord}
+          />
+        </section>
+        <p className="library-inspector-note">
+          {handlers.approved
+            ? "Approved as a new Revision"
+            : "No Asset or Revision yet"}
+        </p>
+        {handlers.awaitingTarget && (
+          <p className="library-inspector-note">
+            Apply the selected Target Size before approving the prepared
+            Candidate.
+          </p>
+        )}
+      </div>
+      <footer className="library-inspector-footer">
+        {canApprove && data.src !== undefined ? (
+          handlers.renderApproval?.(candidate, data.src)
+        ) : (
+          <Button disabled>Review candidate</Button>
+        )}
+        <div>
+          <Button
+            variant="quiet"
+            disabled={data.src === undefined && !data.missing}
+            onClick={handleEdit}
+          >
+            Open in Editor
+          </Button>
+        </div>
+      </footer>
+    </>
+  );
+}
+
+export function LibraryInspector({
+  item,
+  revisions,
+  catalog,
+  projectId,
+  actions,
+  handlers,
+  onInteract,
+}: {
+  item?: LibraryItem;
+  revisions: RevisionItem[];
+  catalog: Catalog;
+  projectId: string;
+  actions?: LibraryDetailActions;
+  handlers: InspectorActions;
+  onInteract: () => void;
+}) {
+  return (
+    <aside className="library-inspector" aria-label="Selected result">
+      {item ? (
+        <div
+          className="library-inspector-content"
+          key={item.candidate.resultId}
+          // Approval removes the Candidate from its shelf. Pin it first, so the
+          // open dialog and its result stay mounted.
+          onClickCapture={onInteract}
+        >
+          {item.kind === "revision" ? (
+            <AssetInspector
+              item={item}
+              revisions={revisions}
+              catalog={catalog}
+              projectId={projectId}
+              actions={actions}
+              handlers={handlers}
+            />
+          ) : (
+            <CandidateInspector
+              item={item}
+              catalog={catalog}
+              projectId={projectId}
+              actions={actions}
+              handlers={handlers}
+            />
+          )}
+        </div>
+      ) : (
+        <p className="library-inspector-empty">
+          Select a result to inspect its image and Source details.
+        </p>
+      )}
+    </aside>
+  );
+}

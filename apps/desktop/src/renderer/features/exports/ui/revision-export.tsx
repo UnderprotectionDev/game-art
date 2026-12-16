@@ -211,6 +211,7 @@ export function RevisionExport({
   chooseDestination,
   showInFolder,
   compact = false,
+  label = "Export PNG",
 }: {
   exports: ExportQueries;
   revision: WritePngInput;
@@ -219,7 +220,8 @@ export function RevisionExport({
   hdDelivery?: HdDelivery;
   chooseDestination: (input: ExportDestinationInput) => Promise<string | null>;
   showInFolder: (input: ExportReceiptInput) => Promise<boolean>;
-  compact?: boolean;
+  compact?: boolean | "primary";
+  label?: string;
 }) {
   const queries = useQueryClient();
   const history = useQuery(
@@ -259,13 +261,13 @@ export function RevisionExport({
   const exportButton = (
     <Button
       className="w-full"
-      variant={compact ? "secondary" : "default"}
+      variant={compact === true ? "secondary" : "default"}
       disabled={busy}
       onClick={() => {
         chooser.mutate(undefined);
       }}
     >
-      Export PNG
+      {label}
     </Button>
   );
   const feedback = (
@@ -283,7 +285,7 @@ export function RevisionExport({
       )}
     </>
   );
-  if (compact) {
+  if (compact !== false) {
     return (
       <div className="approval-export">
         {exportButton}

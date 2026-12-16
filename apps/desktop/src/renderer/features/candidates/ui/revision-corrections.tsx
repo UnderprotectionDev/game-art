@@ -8,6 +8,7 @@ import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { SavedVariants } from "../../editor/ui/color-variant";
+import { shortId } from "../../editor/ui/workspace/editor-env";
 import { hdDeliveryOf } from "../../image-viewer/ui/hd-delivery-summary";
 import type { HdDelivery } from "../../image-viewer/ui/hd-delivery-summary";
 import { findApprovedRevision } from "./approved-revision";
@@ -98,18 +99,29 @@ export function RevisionCorrection({
   return (
     <article
       aria-label={`Revision ${identity.revisionId}`}
-      className="border-workbench-divider rounded-card space-y-3 border p-3"
+      className="library-revision-preview"
     >
-      <Badge variant={entry.activeRevision === true ? "success" : "default"}>
+      {preview.isFetchedAfterMount && preview.isError && (
+        <div className="library-inspector-recovery" role="alert">
+          <p>Approved Revision preview unavailable.</p>
+          <Button
+            size="sm"
+            onClick={() => {
+              void preview.refetch();
+            }}
+          >
+            Retry image
+          </Button>
+        </div>
+      )}
+      <Badge
+        className="library-revision-status"
+        variant={entry.activeRevision === true ? "success" : "default"}
+      >
         {entry.activeRevision === true
           ? "Active Revision"
           : "Previous Revision"}
       </Badge>
-      <p className="font-mono break-all">Asset {identity.assetId}</p>
-      <p className="font-mono break-all">Revision {identity.revisionId}</p>
-      {preview.isFetchedAfterMount && preview.isError && (
-        <p role="alert">Approved Revision preview unavailable.</p>
-      )}
       {entry.activeRevision !== true && onViewActive && (
         <Button className="w-full" variant="secondary" onClick={onViewActive}>
           View active Revision
@@ -117,19 +129,44 @@ export function RevisionCorrection({
       )}
       {preview.isFetchedAfterMount && preview.isSuccess && (
         <>
-          <PreviewWell
-            src={preview.data}
-            alt="Approved Revision preview"
-            pixelated={
-              hdDelivery === undefined &&
-              revision.width <= 128 &&
-              revision.height <= 128
-            }
-            showTransparency
-          />
-          <p>
-            {revision.width} × {revision.height} px
-          </p>
+          <div className="library-inspector-preview">
+            <PreviewWell
+              src={preview.data}
+              alt="Approved Revision preview"
+              pixelated={
+                hdDelivery === undefined &&
+                revision.width <= 128 &&
+                revision.height <= 128
+              }
+              showTransparency
+            />
+            {revision.width <= 64 && revision.height <= 64 && (
+              <span className="library-inspector-inset">
+                <img
+                  src={preview.data}
+                  alt=""
+                  width={revision.width}
+                  height={revision.height}
+                />
+                <small>1:1</small>
+              </span>
+            )}
+          </div>
+          <div className="library-inspector-facts">
+            <h3>Details</h3>
+            <dl className="library-details">
+              <dt>Actual</dt>
+              <dd>
+                {revision.width} × {revision.height} px
+              </dd>
+              <dt>Asset</dt>
+              <dd title={identity.assetId}>{shortId("A", identity.assetId)}</dd>
+              <dt>Revision</dt>
+              <dd title={identity.revisionId}>
+                {shortId("R", identity.revisionId)}
+              </dd>
+            </dl>
+          </div>
           {renderExport?.(hdDelivery)}
           {onAiEdit && entry.activeRevision === true && (
             <AiEditAction

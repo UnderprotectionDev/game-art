@@ -1548,7 +1548,9 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     await page
       .getByRole("button", { name: "Asset 81ca6336", exact: true })
       .click();
-    const aiEdit = page.getByRole("button", { name: "AI Edit", exact: true });
+    const aiEdit = page
+      .getByRole("complementary", { name: "Selected result" })
+      .getByRole("button", { name: "AI edit…", exact: true });
     await aiEdit.press("Enter");
     await expect(
       page.getByRole("region", { name: "Source Revision" })
@@ -1568,9 +1570,9 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     await expect(aiEdit).toBeDisabled();
     await expect(
       page
-        .getByText("Offline. Generation and AI Edit require a connection.", {
-          exact: true,
-        })
+        .locator(
+          '[title="Offline. Generation and AI Edit require a connection."]'
+        )
         .filter({ visible: true })
     ).toBeVisible();
     await aiEdit.press("Enter");
@@ -1756,7 +1758,14 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       .click();
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await chooseInput(fixture);
-    await page.getByRole("button", { name: "Import PNG" }).press("Enter");
+    // Import stays disabled until the Library catalog is ready.
+    await expect(
+      page.getByRole("button", { name: "Import PNG" }).first()
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Import PNG" })
+      .first()
+      .press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     // The imported Source opens in the editor; approving its unedited input
     // replaces the old "Review original" action.
@@ -1806,9 +1815,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await oldRevision
       .getByRole("button", { name: "Export PNG" })
       .press("Enter");
-    await expect(
-      oldRevision.getByText("PNG validated at export")
-    ).toBeVisible();
+    await expect(oldRevision.getByText("PNG exported")).toBeVisible();
     const delivered = readFileSync(delivery);
     const revisionDir = readdirSync(resolve(folder, "assets")).find(
       (directory) => directory.startsWith("revision-")
@@ -1844,7 +1851,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       .getByRole("tab", { name: "Library", exact: true })
       .press("Enter");
     await oldRevision
-      .getByRole("button", { name: "AI Edit", exact: true })
+      .getByRole("button", { name: "AI edit…", exact: true })
       .press("Enter");
     const source = page.getByRole("region", {
       name: "Source Revision",
@@ -1989,22 +1996,27 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       name: `Revision ${currentId}`,
     });
     await page.getByRole("button", { name: /^All assets/u }).click();
-    await page
-      .getByRole("button", {
-        name: "Asset test",
-        exact: true,
-      })
-      .press("Enter");
+    // The tile names the Asset and its active R2.
+    const assetTile = page.getByRole("button", { name: /^Asset test R2$/u });
+    await assetTile.press("Enter");
     await expect(
       current.getByText("Active Revision", { exact: true })
-    ).toBeVisible();
+    ).toBeAttached();
+    // The previous Revision's export receipt stays in the Asset detail.
+    await assetTile.dblclick();
+    const detail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
+    });
+    await detail.getByText("Export receipts", { exact: true }).click();
+    const receipts = detail.getByRole("region", { name: "PNG export" });
     await expect(
-      current.getByRole("button", { name: "Open written PNG" })
+      receipts.getByRole("button", { name: "Open written PNG" })
     ).toBeVisible();
-    await current
+    await receipts
       .getByRole("button", { name: "Open written PNG" })
       .press("Enter");
-    const exportViewer = current.getByRole("group", {
+    const exportViewer = receipts.getByRole("group", {
       name: "Export file",
       exact: true,
     });
@@ -2012,16 +2024,20 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       exportViewer.getByRole("img", { name: "Export file preview" })
     ).toBeVisible();
     await expect(
-      current.getByText(`Source Revision ${revisionId.slice(0, 8)}`, {
+      receipts.getByText(`Source Revision ${revisionId.slice(0, 8)}`, {
         exact: true,
       })
     ).toBeVisible();
+    await detail
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
     await page.getByRole("button", { name: /^Previous revisions/u }).click();
     await expect(
       oldRevision.getByText("Previous Revision", { exact: true })
     ).toBeVisible();
     await expect(
-      oldRevision.getByRole("button", { name: "AI Edit", exact: true })
+      oldRevision.getByRole("button", { name: /^AI edit/iu })
     ).toHaveCount(0);
     await expect(
       oldRevision.getByRole("img", { name: "Approved Revision preview" })
@@ -2252,24 +2268,36 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: /^All assets/u }).click();
-    await page
-      .getByRole("button", {
-        name: "Asset test",
-        exact: true,
-      })
-      .click();
+    const assetTile = page.getByRole("button", {
+      name: "Asset test",
+      exact: true,
+    });
+    await assetTile.click();
 
     const path = test.info().outputPath("delivered.png");
     await app.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () =>
         await Promise.resolve({ canceled: false, filePath });
     }, path);
-    const exportPanel = page.getByRole("region", {
+    const selection = page.getByRole("complementary", {
+      name: "Selected result",
+    });
+    await selection
+      .getByRole("button", { name: /^Export PNG · R1…$/u })
+      .click();
+    await expect(selection.getByText("PNG exported")).toBeVisible();
+    // The receipt in the Asset detail keeps Source and Target Size apart.
+    await assetTile.dblclick();
+    const detail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
+    });
+    await detail.getByText("Export receipts", { exact: true }).click();
+    const exportPanel = detail.getByRole("region", {
       name: "PNG export",
       exact: true,
     });
     await expect(exportPanel.getByText("Source Size 4 × 2 px")).toBeVisible();
-    await exportPanel.getByRole("button", { name: "Export PNG" }).click();
     await expect(exportPanel.getByText("3840 × 2160 px decoded")).toBeVisible();
     await expect(exportPanel.getByText("Partial alpha verified")).toBeVisible();
     await expect(

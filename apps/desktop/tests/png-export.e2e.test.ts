@@ -172,7 +172,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await createPalette(page, "Knight palette", ["#132B5B", "#FFD447"]);
       await page.getByRole("tab", { name: "Library", exact: true }).click();
       await pickInput(app, source);
-      await activate(page.getByRole("button", { name: "Import PNG" }));
+      await activate(page.getByRole("button", { name: "Import PNG" }).first());
       await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
       await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
       await activate(page.getByRole("button", { name: "Import and edit" }));
@@ -225,31 +225,57 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         page,
         page
           .getByRole("complementary", { name: "Selected result" })
-          .getByRole("button", { name: "Review original" }),
+          .getByRole("button", { name: "Review candidate" }),
         "Knight 64"
       );
       await page.getByRole("button", { name: /^All assets/u }).click();
 
-      const article = page.getByRole("article", { name: /^Revision /u });
+      const article = page
+        .getByRole("complementary", { name: "Selected result" })
+        .getByRole("article", { name: /^Revision /u });
+      // Export receipts and their validation live in the Asset detail.
+      const detail = page.getByRole("region", {
+        name: "Asset detail",
+        exact: true,
+      });
+      const receipts = detail
+        .getByRole("complementary", { name: "Result inspector" })
+        .getByRole("region", { name: "PNG export" });
+      const openReceipts = async (name: string) => {
+        await page.getByRole("button", { name }).dblclick();
+        await detail.getByText("Export receipts", { exact: true }).click();
+        await expect(receipts).toBeVisible();
+      };
+      const backToLibrary = async () => {
+        await activate(
+          detail
+            .getByRole("navigation", { name: "Breadcrumb" })
+            .getByRole("button", { name: "Library", exact: true })
+        );
+      };
       const output32 = resolve(root, "knight-32.png");
       const output64 = resolve(root, "knight-64.png");
       expect(existsSync(output32)).toBe(false);
       expect(existsSync(output64)).toBe(false);
 
-      await activate(page.getByRole("button", { name: asset32, exact: true }));
-      const exportPng = article.getByRole("button", { name: "Export PNG" });
+      await activate(page.getByRole("button", { name: asset32 }));
+      const exportPng = article.getByRole("button", {
+        name: /^Export PNG · R\d+…$/u,
+      });
       writeFileSync(output32, "existing delivery");
       await chooseOutput(app, output32, 0);
       await cancelReplacement(app, exportPng);
       expect(readFileSync(output32, "utf-8")).toBe("existing delivery");
-      await expect(article.getByText("PNG validated at export")).toHaveCount(0);
+      await expect(article.getByText("PNG exported")).toHaveCount(0);
       await chooseOutput(app, output32, 1);
       await activate(exportPng);
-      await expect(article.getByText("32 × 32 px decoded")).toBeVisible();
+      await expect(article.getByText("PNG exported")).toBeVisible();
+      await openReceipts(asset32);
+      await expect(receipts.getByText("32 × 32 px decoded")).toBeVisible();
       await expect(
-        article.getByText("Saved Palette Lock verified")
+        receipts.getByText("Saved Palette Lock verified")
       ).toBeVisible();
-      const thirtyTwo = await readExport(article, 32);
+      const thirtyTwo = await readExport(receipts, 32);
       const previous = readFileSync(output32);
       expect(thirtyTwo[3]).toBe(0);
       const visibleColors = new Set<string>();
@@ -259,19 +285,22 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         }
       }
       expect(visibleColors).toEqual(new Set(["19,43,91", "255,212,71"]));
+      await backToLibrary();
 
-      await activate(page.getByRole("button", { name: asset64, exact: true }));
+      await activate(page.getByRole("button", { name: asset64 }));
       await chooseOutput(app, output64, 1);
       await activate(exportPng);
-      await expect(article.getByText("64 × 64 px decoded")).toBeVisible();
+      await expect(article.getByText("PNG exported")).toBeVisible();
+      await openReceipts(asset64);
+      await expect(receipts.getByText("64 × 64 px decoded")).toBeVisible();
       await expect(
-        article.getByText("2 × 2 RGBA blocks verified")
+        receipts.getByText("2 × 2 RGBA blocks verified")
       ).toBeVisible();
-      await expect(article.getByText("Transparency verified")).toBeVisible();
+      await expect(receipts.getByText("Transparency verified")).toBeVisible();
       await expect(
-        article.getByText("Saved Palette Lock verified")
+        receipts.getByText("Saved Palette Lock verified")
       ).toBeVisible();
-      const sixtyFour = await readExport(article, 64);
+      const sixtyFour = await readExport(receipts, 64);
       const repeated = Array.from({ length: 64 * 64 }, (_, index) => {
         const offset =
           (Math.floor(index / 128) * 32 + Math.floor((index % 64) / 2)) * 4;
@@ -280,8 +309,9 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       expect(sixtyFour).toEqual(repeated);
       expect(readFileSync(output32)).toEqual(previous);
       expect(readFileSync(source)).toEqual(readFileSync(sword));
-      await activate(page.getByRole("button", { name: asset32, exact: true }));
-      const firstExport = article.getByRole("region", { name: /^Export /u });
+      await backToLibrary();
+      await openReceipts(asset32);
+      const firstExport = receipts.getByRole("region", { name: /^Export /u });
       const firstLabel = await firstExport.getAttribute("aria-label");
       const firstSource = await firstExport
         .getByText(/^Source Revision /u)
@@ -289,7 +319,9 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       if (firstLabel === null || firstSource === null) {
         throw new Error("Missing first export receipt identity");
       }
-      await activate(article.getByRole("button", { name: "Edit locally" }));
+      await activate(
+        detail.getByRole("button", { name: "Edit locally", exact: true })
+      );
       // The Revision opens read-only; local editing starts a new Candidate.
       await activate(
         workspace.getByRole("button", { name: "Edit locally", exact: true })
@@ -320,47 +352,52 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
           .getByRole("navigation", { name: "Editor location" })
           .getByRole("button", { name: "Library" })
       );
-      // Leaving the editor shows the Asset's new active Revision; the edited
-      // one is kept as a previous Revision.
-      await expect(
-        page.getByRole("button", { name: /^Previous revisions 1/u })
-      ).toBeVisible();
-      await expect(
-        page
-          .getByRole("complementary", { name: "Selected result" })
-          .getByRole("heading", { name: asset32 })
-      ).toBeVisible();
-      await expect(
-        article.getByText("Active Revision", { exact: true })
-      ).toBeVisible();
+      // Leaving the editor returns to the edited R1, which is kept as a
+      // previous Revision of the Asset's new active R2.
+      await expect(detail.getByText("2 Revisions · R2 active")).toBeVisible();
+      await activate(detail.getByRole("button", { name: /^R2 · active/u }));
+      await detail.getByText("Export receipts", { exact: true }).click();
       expect(readFileSync(output32)).toEqual(previous);
       await expect(
-        article.getByText(/^Selected Revision .* · 64 × 64 px$/u)
+        receipts.getByText(/^Selected Revision .* · 64 × 64 px$/u)
       ).toBeVisible();
       await expect(
-        article.getByText(firstSource, { exact: true })
+        receipts.getByText(firstSource, { exact: true })
       ).toBeVisible();
-      await expect(article.getByText("32 × 32 px decoded")).toBeVisible();
+      await expect(receipts.getByText("32 × 32 px decoded")).toBeVisible();
 
-      const reExport = article.getByRole("button", {
+      const reExport = receipts.getByRole("button", {
         name: "Re-export to this path",
       });
       await chooseOutput(app, output32, 0);
       await cancelReplacement(app, reExport);
       expect(readFileSync(output32)).toEqual(previous);
-      await expect(article.getByText(/^Earlier exports/u)).toHaveCount(0);
+      await expect(receipts.getByText(/^Earlier exports/u)).toHaveCount(0);
 
       await chooseOutput(app, output32, 1);
       await activate(reExport);
-      await expect(article.getByText("64 × 64 px decoded")).toBeVisible();
+      await expect(receipts.getByText("64 × 64 px decoded")).toBeVisible();
       const replacement = readFileSync(output32);
       expect(replacement).not.toEqual(previous);
-      const latest = article.getByRole("region", { name: /^Export /u });
+      const latest = receipts.getByRole("region", { name: /^Export /u });
       const latestLabel = await latest.getAttribute("aria-label");
       if (latestLabel === null || latestLabel === firstLabel) {
         throw new Error("Missing replacement export identity");
       }
-      await readExport(article, 64);
+      await readExport(receipts, 64);
+      await backToLibrary();
+      await expect(
+        page.getByRole("button", { name: /^Previous revisions 1/u })
+      ).toBeVisible();
+      await activate(page.getByRole("button", { name: asset32 }));
+      await expect(
+        page
+          .getByRole("complementary", { name: "Selected result" })
+          .getByRole("heading", { name: new RegExp(`^${asset32} · A-`, "u") })
+      ).toBeVisible();
+      await expect(
+        article.getByRole("button", { name: /^R2 · active/u })
+      ).toHaveAttribute("aria-pressed", "true");
 
       await activate(page.getByRole("button", { name: "Project switcher" }));
       await activate(page.getByRole("menuitem", { name: "Close Project" }));
@@ -370,12 +407,12 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await pickInput(app, folder);
       await activate(page.getByRole("button", { name: "Open Project" }));
       await page.getByRole("button", { name: /^All assets/u }).click();
-      await activate(page.getByRole("button", { name: asset32, exact: true }));
+      await openReceipts(asset32);
       await expect(
-        article.getByRole("region", { name: latestLabel })
+        receipts.getByRole("region", { name: latestLabel })
       ).toBeVisible();
-      await article.getByText("Earlier exports (1)", { exact: true }).click();
-      const historical = article.getByRole("region", {
+      await receipts.getByText("Earlier exports (1)", { exact: true }).click();
+      const historical = receipts.getByRole("region", {
         name: firstLabel,
         exact: true,
       });

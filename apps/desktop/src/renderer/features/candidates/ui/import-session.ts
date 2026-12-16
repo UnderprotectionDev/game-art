@@ -2,7 +2,9 @@ import type { Candidate, Gallery, Project } from "@gameartcraft/contracts";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import type { EditorTool } from "../../editor/store/editor-store";
 import type { EditorOrigin } from "../../editor/ui/workspace/editor-env";
+import type { LibraryDetailActions } from "../../library/ui/library-detail";
 import type { ImportEditorSettings } from "./import-confirmation";
 
 export type AssetsQueryUtils = Pick<
@@ -73,16 +75,21 @@ export interface PngImportProps {
   ) => ReactNode;
   renderRevisionEditor?: (
     entry: RevisionEntry,
-    origin: EditorOrigin
+    origin: EditorOrigin,
+    initialTool?: EditorTool
   ) => ReactNode;
   showFolder?: () => Promise<boolean>;
   exportInspection?: ReactNode;
+  detailActions?: LibraryDetailActions;
+  onGenerate?: () => void;
+  onJobs?: () => void;
 }
 
 export interface EditorSelection {
   candidate: Candidate;
   settings?: ImportEditorSettings;
   revisionId?: string;
+  initialTool?: EditorTool;
   savedCandidate?: Gallery["candidates"][number];
   name: string;
 }

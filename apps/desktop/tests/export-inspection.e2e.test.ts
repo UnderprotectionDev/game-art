@@ -157,7 +157,9 @@ test("reopens current delivery PNG at actual size without creating an imported C
     await expect(page.getByRole("alert")).toContainText("Choose a valid PNG");
     await expect(viewer).toHaveCount(0);
     await activate(page.getByRole("button", { name: /^All assets/u }));
-    await expect(page.getByText("No results to show.")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Your Library starts here" })
+    ).toBeVisible();
     expect(existsSync(resolve(folder, "assets"))).toBeFalsy();
     expect(readFileSync(resolve(folder, "gameartcraft.json"))).toEqual(
       manifest

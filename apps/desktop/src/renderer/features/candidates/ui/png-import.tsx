@@ -28,6 +28,9 @@ export function PngImport({
   renderRevisionEditor,
   showFolder,
   exportInspection,
+  detailActions,
+  onGenerate,
+  onJobs,
   library,
   revisionEditorRequest,
   onCloseRequestedRevisionEditor,
@@ -129,6 +132,7 @@ export function PngImport({
       library.setState((state) => ({
         ...state,
         selectedId: candidate.resultId,
+        detail: undefined,
         filter: "candidates",
         search: "",
       }));
@@ -213,6 +217,9 @@ export function PngImport({
       renderRevision={renderRevision}
       renderCandidateApproval={renderCandidateApproval}
       exportInspection={exportInspection}
+      detailActions={detailActions}
+      onGenerate={onGenerate}
+      onJobs={onJobs}
       showFolder={showFolder}
       library={library}
       sessionImports={sessionImports}

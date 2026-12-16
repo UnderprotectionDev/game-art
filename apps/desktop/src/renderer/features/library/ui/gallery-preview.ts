@@ -6,13 +6,15 @@ export function useGalleryPreview(
   catalog: CoreQueryUtils["library"],
   projectId: string,
   resultId: string,
-  artifact?: "source"
+  artifact?: "source",
+  enabled = true
 ) {
   return useQuery(
     catalog.preview.queryOptions({
       input: artifact
         ? { projectId, resultId, artifact }
         : { projectId, resultId },
+      enabled,
       retry: false,
       networkMode: "always",
     })

@@ -114,7 +114,7 @@ describe("Library gallery", () => {
     const pendingNav = screen.getByRole("button", { name: /^Candidates 1/u });
     pendingNav.focus();
     await user.keyboard("{Enter}");
-    const shelf = screen.getByRole("region", { name: /^Candidates/u });
+    const shelf = screen.getByRole("region", { name: /^Awaiting approval/u });
     const candidateTile = await within(shelf).findByRole("button", {
       name: /AI Candidate 33333333.*Preview unavailable/u,
     });
@@ -125,9 +125,7 @@ describe("Library gallery", () => {
     const inspector = screen.getByRole("complementary", {
       name: "Selected result",
     });
-    expect(
-      within(inspector).getByText(/Saved Candidate preview unavailable/u)
-    ).toBeTruthy();
+    expect(within(inspector).getByText("Image unavailable")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: /^All assets 1/u }));
     await expect(
@@ -192,8 +190,12 @@ describe("Library gallery", () => {
     rerender(view(new Set([candidate.resultId])));
     await queries.invalidateQueries();
     await waitFor(() => {
-      expect(screen.queryByRole("region", { name: /^Candidates/u })).toBeNull();
+      expect(
+        screen.queryByRole("region", { name: /^Awaiting approval/u })
+      ).toBeNull();
     });
-    expect(within(inspector).getByText("Approved as Revision")).toBeTruthy();
+    expect(
+      within(inspector).getByText("Approved as a new Revision")
+    ).toBeTruthy();
   });
 });

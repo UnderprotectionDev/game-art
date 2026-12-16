@@ -15,6 +15,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -68,6 +69,20 @@ function ApprovingFeature(
       )}
     />
   );
+}
+
+async function importButton() {
+  // The empty Library repeats the toolbar action; the toolbar comes first.
+  const [button] = await screen.findAllByRole<HTMLButtonElement>("button", {
+    name: "Import PNG",
+  });
+  if (button === undefined) {
+    throw new Error("Import PNG is required");
+  }
+  await waitFor(() => {
+    expect(button.disabled).toBeFalsy();
+  });
+  return button;
 }
 
 function setup(initial: Candidate[] = []) {
@@ -165,7 +180,7 @@ describe("Import PNG", () => {
   it("previews without writing, confirms the selected PNG offline and opens the same candidate", async () => {
     onlineManager.setOnline(false);
     const { importPng } = setup();
-    fireEvent.click(await screen.findByRole("button", { name: "Import PNG" }));
+    fireEvent.click(await importButton());
     await screen.findByRole("img", { name: "Selected PNG preview" });
     expect(importPng).not.toHaveBeenCalled();
     expect(screen.getByText(file)).toBeTruthy();
@@ -211,44 +226,40 @@ describe("Import PNG", () => {
   it("shows recovered imports offline without selecting the external file", async () => {
     onlineManager.setOnline(false);
     setup([examples.candidate]);
-    await screen.findByRole("img", { name: "Imported source preview" });
-    expect(screen.getByText("Pending approval")).toBeTruthy();
-    expect(screen.getByText(examples.candidate.imagePath)).toBeTruthy();
+    await screen.findByRole("img", { name: "Saved Candidate preview" });
+    expect(screen.getAllByText("Approval pending")).not.toHaveLength(0);
   });
 
   it("does not show cached Candidates while reopening a project with the same identity", async () => {
     const { listGallery, mounted, renderFeature } = setup([examples.candidate]);
-    await screen.findByRole("img", { name: "Imported source preview" });
+    await screen.findByRole("img", { name: "Saved Candidate preview" });
     mounted.unmount();
 
     const next = Promise.withResolvers<Gallery>();
     listGallery.mockReturnValueOnce(next.promise);
     renderFeature();
-    expect(screen.queryByText("Pending approval")).toBeNull();
+    expect(screen.queryByText("Approval pending")).toBeNull();
     next.resolve(galleryFor([]));
-    await screen.findByText("No results to show.");
+    await screen.findByText("Your Library starts here");
   });
 
   it("does not create a Candidate on chooser cancellation, invalid PNG, or preview cancellation", async () => {
     const { choose, inspectImport, importPng, discardImport } = setup();
     choose.mockResolvedValueOnce(null);
     inspectImport.mockRejectedValueOnce(new ORPCError("INVALID_PNG"));
-    const button = await screen.findByRole<HTMLButtonElement>("button", {
-      name: "Import PNG",
-    });
-    fireEvent.click(button);
+    fireEvent.click(await importButton());
     await waitFor(() => {
-      expect(button.disabled).toBeFalsy();
+      expect(choose).toHaveBeenCalledOnce();
     });
     expect(importPng).not.toHaveBeenCalled();
-    fireEvent.click(button);
+    fireEvent.click(await importButton());
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Choose a valid PNG.");
     expect(importPng).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Choose PNG…" }));
     await screen.findByRole("img", { name: "Selected PNG preview" });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await screen.findByRole("button", { name: "Import PNG" });
+    await importButton();
     expect(discardImport).toHaveBeenCalledOnce();
     expect(importPng).not.toHaveBeenCalled();
   });
@@ -257,7 +268,7 @@ describe("Import PNG", () => {
     const user = userEvent.setup();
     const { importPng, inspectImport } = setup();
     importPng.mockRejectedValueOnce(new ORPCError("FILE_CHANGED"));
-    const button = await screen.findByRole("button", { name: "Import PNG" });
+    const button = await importButton();
     button.focus();
     await user.keyboard("{Enter}");
     await screen.findByRole("img", { name: "Selected PNG preview" });
@@ -287,7 +298,7 @@ describe("Import PNG", () => {
 
   it("passes the selected pixel-art target to the Editor without resizing the imported Source", async () => {
     const { tools } = setup();
-    fireEvent.click(await screen.findByRole("button", { name: "Import PNG" }));
+    fireEvent.click(await importButton());
     await screen.findByRole("img", { name: "Selected PNG preview" });
     fireEvent.change(screen.getByLabelText("Target width"), {
       target: { value: "64" },
@@ -322,22 +333,25 @@ describe("Import PNG", () => {
       screen.queryByRole("button", { name: /Source aaaaaaaa/u })
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
-    const newest = await screen.findByRole("button", { name: "fern.png" });
+    const newest = await screen.findByRole("button", { name: /^fern\.png/u });
     const olderTile = screen.getByRole("button", { name: /Source aaaaaaaa/u });
     const tiles = screen.getAllByRole("button", {
       name: /fern.png|Source aaaaaaaa/u,
     });
     expect(tiles).toStrictEqual([newest, olderTile]);
     fireEvent.click(olderTile);
+    await waitFor(() => {
+      expect(olderTile.getAttribute("aria-pressed")).toBe("true");
+    });
     fireEvent.click(
-      await screen.findByRole("button", { name: "Edit locally" })
+      await screen.findByRole("button", { name: "Open in Editor" })
     );
     expect(tools.mock.lastCall?.[0]).toStrictEqual(older);
   });
 
   it("opens HD at the original dimensions and forwards the mode for background editing", async () => {
     const { tools, importPng } = setup();
-    fireEvent.click(await screen.findByRole("button", { name: "Import PNG" }));
+    fireEvent.click(await importButton());
     await screen.findByRole("img", { name: "Selected PNG preview" });
     fireEvent.change(screen.getByLabelText("Target width"), {
       target: { value: "32" },
@@ -366,16 +380,16 @@ describe("Import PNG", () => {
     });
     review.focus();
     await user.keyboard("{Enter}");
-    await screen.findByText("Approved as Revision");
+    await screen.findByText("Approved as a new Revision");
     expect(
-      screen.getByRole("button", { name: "Review original" })
+      screen.getByRole("complementary", { name: "Selected result" })
     ).toBeTruthy();
   });
 
   it("finds a session import by its file name, which the catalog does not hold", async () => {
     const user = userEvent.setup();
     setup();
-    await user.click(await screen.findByRole("button", { name: "Import PNG" }));
+    await user.click(await importButton());
     await user.click(
       await screen.findByRole("button", { name: "Import and edit" })
     );
@@ -394,16 +408,19 @@ describe("Import PNG", () => {
     setup([{ ...examples.candidate, width: 64, height: 48 }]);
     const tile = await screen.findByRole("button", { name: /^Source /u });
     await waitFor(() => {
-      expect(tile.querySelector("img")?.style.width).toBe("192px");
+      expect(tile.querySelector("img")?.style.width).toBe("");
     });
-    fireEvent.click(screen.getByRole("button", { name: "2×" }));
+    const zoom = screen.getByRole("group", { name: "Library zoom" });
+    fireEvent.click(within(zoom).getByRole("button", { name: "3×" }));
+    expect(tile.querySelector("img")?.style.width).toBe("192px");
+    fireEvent.click(within(zoom).getByRole("button", { name: "2×" }));
     expect(tile.querySelector("img")?.style.width).toBe("128px");
     expect(tile.querySelector("img")?.style.height).toBe("96px");
   });
 
   it("does not offer approval of the original from Library while a Target Size is pending", async () => {
     setup();
-    fireEvent.click(await screen.findByRole("button", { name: "Import PNG" }));
+    fireEvent.click(await importButton());
     await screen.findByRole("img", { name: "Selected PNG preview" });
     fireEvent.change(screen.getByLabelText("Target width"), {
       target: { value: "64" },

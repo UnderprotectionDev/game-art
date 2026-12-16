@@ -38,16 +38,20 @@ export function RevisionEditor({
   const label = `${shortId("A", assetId)} / R${ordinal}`;
   return (
     <div className="library-editor-surface">
-      {renderRevisionEditor?.(entry, {
-        breadcrumb: `Library › ${editor.name} › Revision R${ordinal}`,
-        title: `${editor.name} · ${label}`,
-        subtitle:
-          entry.activeRevision === true
-            ? "Active Revision · read-only"
-            : "Previous Revision · read-only",
-        inputLabel: label,
-        onBack,
-      })}
+      {renderRevisionEditor?.(
+        entry,
+        {
+          breadcrumb: `Library › ${editor.name} › Revision R${ordinal}`,
+          title: `${editor.name} · ${label}`,
+          subtitle:
+            entry.activeRevision === true
+              ? "Active Revision · read-only"
+              : "Previous Revision · read-only",
+          inputLabel: label,
+          onBack,
+        },
+        editor.initialTool
+      )}
     </div>
   );
 }

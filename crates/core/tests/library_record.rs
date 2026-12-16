@@ -179,7 +179,7 @@ fn inspects_an_approved_local_result_and_its_ai_reference_after_moving_the_proje
     fs::copy(moved.join("assets/knight/source.png"), &selected_file).unwrap();
     assert_eq!(
         library.preview(&projects, input),
-        Err(GalleryError::ArtifactUnavailable)
+        Err(GalleryError::MediaInvalid)
     );
     fs::remove_file(&selected_file).unwrap();
     fs::remove_file(moved.join("assets/knight/source.png")).unwrap();
@@ -191,7 +191,7 @@ fn inspects_an_approved_local_result_and_its_ai_reference_after_moving_the_proje
     );
     assert_eq!(
         library.preview(&projects, input),
-        Err(GalleryError::ArtifactUnavailable)
+        Err(GalleryError::MediaMissing)
     );
 
     // A contradictory approval sidecar must still fail with the media absent.

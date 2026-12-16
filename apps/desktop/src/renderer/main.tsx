@@ -4,18 +4,27 @@ import type {
   CodexDiagnosis,
 } from "@gameartcraft/contracts";
 import { targetSizeSchema } from "@gameartcraft/contracts";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@gameartcraft/ui/components/alert";
 import { Button } from "@gameartcraft/ui/components/button";
-import { Card, CardContent } from "@gameartcraft/ui/components/card";
-import { DialogClose } from "@gameartcraft/ui/components/dialog";
-import { Spinner } from "@gameartcraft/ui/components/spinner";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@gameartcraft/ui/components/dialog";
 import {
   onlineManager,
   QueryClient,
   QueryClientProvider,
-  skipToken,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { RefreshCwIcon } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -53,6 +62,7 @@ import { assetDisplayName } from "./features/library/ui/asset-name";
 import type { LibraryStore } from "./features/library/ui/library-state";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import type { WorkspaceView } from "./features/projects/ui/project-creation";
+import { QuitConfirmation } from "./features/projects/ui/quit-confirmation";
 import { ArtDirection } from "./features/styles/ui/art-direction";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
@@ -413,6 +423,7 @@ function OpenWorkspace({
           library={library}
           assets={orpc.assets}
           catalog={catalog}
+          jobs={orpc.jobs}
           active={view === "library"}
           project={openProject}
           projectId={openProject.id}
@@ -695,9 +706,11 @@ function OpenWorkspace({
 function ProjectWorkspace({
   orpc,
   version,
+  reconnecting,
 }: {
   orpc: CoreQueryUtils;
   version?: { appVersion: string; coreVersion: string };
+  reconnecting: boolean;
 }) {
   const connection = useConnection(orpc.codex, chooseCodexExecutable);
   const usage = useQuery(
@@ -721,6 +734,7 @@ function ProjectWorkspace({
       chooseFolder={chooseProjectFolder}
       codexStatus={codexStatus}
       version={version}
+      reconnecting={reconnecting}
       renderConnection={(project, backLabel, onBack) => (
         <ConnectionDiagnostics
           state={connection}
@@ -749,53 +763,147 @@ function ProjectWorkspace({
   );
 }
 
-function App() {
-  const [orpc, setOrpc] = useState<CoreQueryUtils>();
-  useEffect(
-    () =>
-      subscribeToCore((next) => {
-        setOrpc(() => next);
-      }),
-    []
-  );
+interface ReadyCore {
+  orpc: CoreQueryUtils;
+  version: { appVersion: string; coreVersion: string };
+}
 
-  const { data: version, isError } = useQuery(
-    orpc
-      ? orpc.version.queryOptions({ retry: false, networkMode: "always" })
-      : { queryKey: ["core", "connecting"], queryFn: skipToken }
-  );
-  let message = "Connecting to core…";
-  if (isError) {
-    message = "Core unavailable";
+function CoreConnectionNotice({
+  reconnecting,
+  failed,
+}: {
+  reconnecting: boolean;
+  failed: boolean;
+}) {
+  let title = "Connecting to core…";
+  if (failed) {
+    title = "Local worker unavailable";
+  } else if (reconnecting) {
+    title = "Reconnecting to the local worker";
   }
   return (
+    <Dialog open disablePointerDismissal>
+      <DialogContent
+        className="core-connection"
+        data-reconnecting={reconnecting}
+        showCloseButton={false}
+        overlayClassName="bg-transparent"
+        finalFocus={false}
+      >
+        <Alert role={failed ? "alert" : "status"} variant="info">
+          <RefreshCwIcon aria-hidden="true" />
+          <AlertTitle>
+            <DialogTitle>{title}</DialogTitle>
+          </AlertTitle>
+          {reconnecting && (
+            <AlertDescription>
+              <DialogDescription>
+                Showing the last verified state. Saving, approval and new AI
+                requests wait.
+              </DialogDescription>
+            </AlertDescription>
+          )}
+        </Alert>
+        {reconnecting && (
+          <section
+            className="core-recovery-details"
+            aria-label="Waits for the worker"
+          >
+            <header>
+              <h2>Reconnecting</h2>
+              <span>Writes paused</span>
+            </header>
+            <dl>
+              <div>
+                <dt>Save and approve</dt>
+                <dd>Available once the project is read again</dd>
+              </div>
+              <div>
+                <dt>New AI requests</dt>
+                <dd>Wait for the worker</dd>
+              </div>
+            </dl>
+          </section>
+        )}
+        <Button
+          size="compact"
+          variant={reconnecting ? "default" : "secondary"}
+          onClick={() => {
+            window.postMessage("core:connect", "*");
+          }}
+        >
+          {reconnecting ? "Reconnect now" : "Retry connection"}
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function App() {
+  const [ready, setReady] = useState<ReadyCore>();
+  const [connection, setConnection] = useState<
+    "connecting" | "ready" | "failed"
+  >("connecting");
+  useEffect(() => {
+    let generation = 0;
+    const unsubscribe = subscribeToCore((orpc) => {
+      generation += 1;
+      const active = generation;
+      setConnection("connecting");
+      if (!orpc) {
+        return;
+      }
+      const checkConnection = async () => {
+        try {
+          const [version] = await Promise.all([
+            queryClient.query(
+              orpc.version.queryOptions({ retry: false, networkMode: "always" })
+            ),
+            queryClient.query(
+              orpc.projects.current.queryOptions({
+                retry: false,
+                networkMode: "always",
+              })
+            ),
+          ]);
+          if (active === generation) {
+            setReady({ orpc, version });
+            setConnection("ready");
+          }
+        } catch {
+          if (active === generation) {
+            setConnection("failed");
+          }
+        }
+      };
+      void checkConnection();
+    });
+    return () => {
+      generation += 1;
+      unsubscribe();
+    };
+  }, []);
+
+  const connecting = connection !== "ready";
+  return (
     <main className="app-root">
-      {!version && (
-        <Card className="m-3">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3">
-            <output className="flex items-center gap-2">
-              {!isError && <Spinner aria-hidden="true" />}
-              {message}
-            </output>
-            <Button
-              variant="secondary"
-              size="compact"
-              onClick={() => {
-                window.postMessage("core:connect", "*");
-              }}
-            >
-              Retry connection
-            </Button>
-          </CardContent>
-        </Card>
+      {ready && (
+        <div className="core-workspace" inert={connecting}>
+          <ProjectWorkspace
+            key={ready.orpc.projects.current.queryOptions().queryKey.join("/")}
+            orpc={ready.orpc}
+            version={ready.version}
+            reconnecting={connecting}
+          />
+        </div>
       )}
-      {orpc && version && (
-        <ProjectWorkspace
-          key={orpc.projects.current.queryOptions().queryKey.join("/")}
-          orpc={orpc}
-          version={version}
+      {connecting && (
+        <CoreConnectionNotice
+          reconnecting={ready !== undefined}
+          failed={connection === "failed"}
         />
       )}
+      <QuitConfirmation />
     </main>
   );
 }

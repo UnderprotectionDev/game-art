@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   cpSync,
   existsSync,
@@ -10,10 +12,13 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication } from "@playwright/test";
 import type { BrowserWindow } from "electron";
+
+import { captureApproval } from "./approval-evidence";
 
 const desktop = resolve(import.meta.dirname, "..");
 const fixture = resolve(
@@ -71,12 +76,29 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
         : { env, executablePath: electronPath, args: [desktop, userDataArg] }
     );
 
+  const catalog = resolve(
+    userData,
+    "catalog",
+    "11111111-1111-4111-8111-111111111111.sqlite3"
+  );
   const first = await launch();
   try {
     const page = await first.firstWindow();
     await page.context().setOffline(true);
     await selectFolderOrPng(first, folder);
-    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    mkdirSync(resolve(userData, "catalog"), { recursive: true });
+    const database = new DatabaseSync(catalog);
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      await page.getByRole("button", { name: "Open Project" }).press("Enter");
+      await expect(
+        page.getByRole("heading", { name: "Opening your Library" })
+      ).toBeVisible();
+      await captureApproval(page, "10.1-loading");
+    } finally {
+      database.exec("ROLLBACK");
+      database.close();
+    }
     await expect(
       page.getByRole("button", { name: /^Candidates 2$/u })
     ).toBeVisible();
@@ -166,11 +188,6 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     `assets/${revisionDirectory}/result.png`,
     `assets/${revisionDirectory}/result.generation.json`,
   ].map((path) => ({ path, bytes: readFileSync(resolve(folder, path)) }));
-  const catalog = resolve(
-    userData,
-    "catalog",
-    "11111111-1111-4111-8111-111111111111.sqlite3"
-  );
   writeFileSync(catalog, "not a SQLite database");
   renameSync(folder, moved);
 
@@ -179,7 +196,45 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     const page = await reopened.firstWindow();
     await page.context().setOffline(true);
     await selectFolderOrPng(reopened, moved);
-    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    const window = await reopened.browserWindow(page);
+    await window.evaluate((appWindow: BrowserWindow) => {
+      appWindow.setContentSize(1440, 900);
+    });
+    const lock = spawn(
+      "/usr/bin/lockf",
+      [
+        "-k",
+        catalog.replace(/\.sqlite3$/u, ".lock"),
+        "/bin/sh",
+        "-c",
+        "printf ready; /bin/cat >/dev/null",
+      ],
+      { stdio: ["pipe", "pipe", "inherit"] }
+    );
+    const released = once(lock, "close");
+    try {
+      await Promise.race([
+        once(lock.stdout, "data"),
+        released.then(() => {
+          throw new Error("Catalog recovery lock was not acquired");
+        }),
+      ]);
+      await page.getByRole("button", { name: "Open Project" }).press("Enter");
+      await expect(
+        page.getByRole("heading", { name: "Rebuilding the catalog" })
+      ).toBeVisible();
+      await expect(
+        page.getByText("Reading records from disk", { exact: true })
+      ).toBeVisible();
+      await expect(page.getByText("reconciled", { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Import PNG" }).first()
+      ).toBeDisabled();
+      await captureApproval(page, "10.4-catalog-rebuilding");
+    } finally {
+      lock.stdin.end();
+      await released;
+    }
     const approved = page.getByRole("region", { name: /^Approved assets/u });
     await expect(
       approved.getByRole("button", { name: /^Asset /u })
@@ -194,6 +249,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
           )
       )
       .toBe(2);
+    await captureApproval(page, "10.4-library-after-rebuild");
     await expect(
       page.getByRole("button", { name: /^Candidates 2$/u })
     ).toBeVisible();
@@ -233,6 +289,76 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       .getByRole("button", { name: "Shelves", exact: true })
       .press("Enter");
 
+    const selectedAsset = page.getByRole("complementary", {
+      name: "Selected result",
+    });
+    const tile = approved.getByRole("button", { name: /^Asset test/u });
+    await tile.dblclick();
+    await detail.getByRole("button", { name: "Edit tags" }).click();
+    const tags = page.getByRole("dialog", { name: "Edit Asset tags" });
+    await tags.getByRole("textbox", { name: "New tag" }).fill("Characters");
+    await tags.getByRole("button", { name: "Save tags" }).click();
+    await expect(
+      detail.getByRole("region", { name: "Asset tags" }).getByText("Characters")
+    ).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
+    await page
+      .getByRole("navigation", { name: "Shelves" })
+      .getByRole("button", { name: "Characters 1" })
+      .click();
+    const search = page.getByRole("textbox", { name: "Filter library" });
+    await search.fill("dragon");
+    await expect(
+      page.getByRole("heading", { name: "No matching Assets" })
+    ).toBeVisible();
+    await captureApproval(page, "10.1-no-results");
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await expect(search).toHaveValue("");
+    await search.fill("dragon");
+    await expect(
+      page.getByRole("heading", { name: "No matching Assets" })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(
+      selectedAsset.getByRole("img", { name: "Approved Revision preview" })
+    ).toBeVisible();
+    const revisionPng = resolve(
+      moved,
+      `assets/${revisionDirectory}/result.png`
+    );
+    const revisionBytes = readFileSync(revisionPng);
+    await tile.dblclick();
+    await expect(
+      detail.getByRole("button", { name: /AI Connection/u })
+    ).toBeVisible();
+    await captureApproval(page, "10.5-ai-unavailable");
+    await detail
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
+    rmSync(revisionPng);
+    await tile.dblclick();
+    await expect(detail.getByText("MEDIA_MISSING")).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
+    await expect(selectedAsset.getByText("MEDIA_MISSING")).toBeVisible();
+    await captureApproval(page, "10.1-media-missing");
+    writeFileSync(revisionPng, "not a PNG");
+    await selectedAsset
+      .getByRole("button", { name: "Retry image" })
+      .press("Enter");
+    await expect(selectedAsset.getByText("MEDIA_DECODE_FAILED")).toBeVisible();
+    await captureApproval(page, "10.1-media-invalid");
+    writeFileSync(revisionPng, revisionBytes);
+    await selectedAsset
+      .getByRole("button", { name: "Retry image" })
+      .press("Enter");
+    await expect(
+      selectedAsset.getByRole("img", { name: "Approved Revision preview" })
+    ).toBeVisible();
+
     // Remove a local result after a strictly valid open. Other rows and
     // previews still work and the invalid PNG is never shown as a success.
     rmSync(resolve(moved, "assets/knight/candidate.png"));
@@ -261,7 +387,6 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     expect(readFileSync(catalog).subarray(0, 15).toString()).toBe(
       "SQLite format 3"
     );
-    const search = page.getByRole("textbox", { name: "Filter library" });
     await search.fill("does not exist");
     await expect(
       page.getByRole("heading", { name: "No matching Candidates" })
@@ -275,7 +400,6 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       expect(readFileSync(resolve(moved, path))).toEqual(bytes);
     }
     expect(existsSync(providerMarker)).toBe(false);
-    const window = await reopened.browserWindow(page);
     expect(
       await window.evaluate((appWindow: BrowserWindow) => ({
         visible: appWindow.isVisible(),

@@ -57,6 +57,9 @@ function openLibrary(
       importedSourcePreview: vi.fn<Client["assets"]["importedSourcePreview"]>(),
     },
     library: {
+      catalogNeedsRebuild: vi
+        .fn<Client["library"]["catalogNeedsRebuild"]>()
+        .mockResolvedValue(false),
       list: vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
       preview,
       record,

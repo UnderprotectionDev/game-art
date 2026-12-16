@@ -960,6 +960,38 @@
   font-size: 14px;
   font-weight: 600;
 }
+.jobs-grid-prepared {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 155px;
+  padding: 12px;
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-card);
+  background: var(--color-workbench-preview);
+}
+
+.jobs-grid-prepared-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 5px;
+  padding: 12px;
+  background: color-mix(
+    in srgb,
+    var(--color-workbench-preview) 75%,
+    transparent
+  );
+  color: var(--color-workbench-text);
+  text-align: center;
+}
+
+.jobs-grid-prepared-status small {
+  color: var(--color-workbench-faint-text);
+  font: 11px/16px var(--font-mono);
+}
+
 .jobs-actual-inline {
   align-items: flex-end;
 }

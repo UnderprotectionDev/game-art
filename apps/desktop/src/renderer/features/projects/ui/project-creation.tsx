@@ -1,5 +1,15 @@
 import { MAX_LIBRARY_SEARCH_LENGTH } from "@gameartcraft/contracts";
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@gameartcraft/ui/components/alert-dialog";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   DropdownMenu,
@@ -21,11 +31,12 @@ import {
   LogOutIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { ConnectionStatus } from "../../ai-connection/ui/connection-status";
 import { useOnline } from "../../ai-connection/ui/use-online";
+import { shortJobId } from "../../jobs/ui/job-view-model";
 import { useProjectLibraryStore } from "../../library/ui/library-state";
 import type { LibraryStore } from "../../library/ui/library-state";
 import {
@@ -55,6 +66,7 @@ interface Props {
     close: () => void
   ) => ReactNode;
   version?: { appVersion: string; coreVersion: string };
+  reconnecting?: boolean;
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
   renderWorkspace?: (
     project: Project,
@@ -333,52 +345,109 @@ function projectJobIndicators(
   };
 }
 
-function ProjectTitlebar({
+function CloseProjectDialog({
+  project,
+  jobs,
+  focus,
+  onDismiss,
+  onClose,
+}: {
+  project: Project | null;
+  jobs?: GenerationJob[] | null;
+  focus: RefObject<HTMLButtonElement | null>;
+  onDismiss: () => void;
+  onClose: () => void;
+}) {
+  const handleClose = () => {
+    onDismiss();
+    onClose();
+  };
+  const activeSummary =
+    jobs === null
+      ? "The current job status could not be verified."
+      : `${jobs?.map(shortJobId).join(", ")} ${jobs?.length === 1 ? "is still active." : "are still active."}`;
+  return (
+    <AlertDialog
+      open={jobs !== undefined}
+      onOpenChange={(open) => {
+        if (!open) {
+          onDismiss();
+        }
+      }}
+    >
+      <AlertDialogContent finalFocus={focus}>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="wrap-anywhere">
+            Close {project?.name ?? "current project"}?
+          </AlertDialogTitle>
+          <AlertDialogDescription className="wrap-anywhere">
+            {activeSummary} Closing stops any active jobs. Checked PNGs stay.
+            Unfinished requests are checked against the job journal when you
+            reopen. They are never sent again automatically.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="flex-wrap">
+          <AlertDialogCancel className="px-4">
+            Keep project open
+          </AlertDialogCancel>
+          <AlertDialogAction className="px-4" onClick={handleClose}>
+            Stop jobs and close
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function ProjectSwitcher({
   project,
   busy,
   unavailable,
-  hasWorkspace,
-  view,
   launcher,
+  readActiveJobs,
   onClose,
-  onNavigate,
-  jobs,
-  library,
 }: {
   project: Project | null;
   busy: boolean;
   unavailable: boolean;
-  hasWorkspace: boolean;
-  view: WorkspaceView;
   launcher: ReturnType<typeof useProjectLauncher>;
+  readActiveJobs: () => Promise<GenerationJob[] | null>;
   onClose: () => void;
-  onNavigate: (view: WorkspaceView) => void;
-  jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
-  library: LibraryStore;
 }) {
-  const listing = useQuery(
-    jobs && project
-      ? jobs.list.queryOptions({
-          input: { projectId: project.id },
-          networkMode: "always",
-          retry: false,
-          refetchInterval: 500,
-        })
-      : { queryKey: ["project-titlebar", "no-jobs"], queryFn: skipToken }
-  );
-  const { row, reviewCount, badge } = projectJobIndicators(
-    listing.data ?? [],
-    project,
-    view
-  );
-  const workspaceOpen = project !== null && hasWorkspace;
+  const switcher = useRef<HTMLButtonElement>(null);
+  const [jobsToStop, setJobsToStop] = useState<GenerationJob[] | null>();
+  const closeCheck = useMutation({
+    networkMode: "always",
+    mutationFn: readActiveJobs,
+    onSuccess: (active) => {
+      if (active === null || active.length > 0) {
+        setJobsToStop(active);
+      } else {
+        onClose();
+      }
+    },
+  });
+  const dismissClose = () => {
+    setJobsToStop(undefined);
+  };
+  const handleClose = () => {
+    closeCheck.mutate();
+  };
   return (
-    <header
-      className="workbench-titlebar"
-      data-open-project={workspaceOpen ? "true" : undefined}
-    >
+    <>
       <DropdownMenu>
-        <DropdownMenuTrigger className="project-switcher" disabled={busy}>
+        <DropdownMenuTrigger
+          ref={switcher}
+          className="project-switcher"
+          render={
+            <Button
+              variant="ghost"
+              size={null}
+              disabled={busy || closeCheck.isPending}
+              focusableWhenDisabled
+            />
+          }
+        >
           <span className="project-folder-icon">
             {project ? (
               <span className="project-pixel-icon" aria-hidden="true" />
@@ -415,17 +484,86 @@ function ProjectTitlebar({
             </>
           )}
           {(project !== null || unavailable) && (
-            <DropdownMenuItem
-              onClick={() => {
-                onClose();
-              }}
-            >
+            <DropdownMenuItem onClick={handleClose}>
               <LogOutIcon />
               Close Project
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      <CloseProjectDialog
+        project={project}
+        jobs={jobsToStop}
+        focus={switcher}
+        onDismiss={dismissClose}
+        onClose={onClose}
+      />
+    </>
+  );
+}
+
+function ProjectTitlebar({
+  project,
+  busy,
+  unavailable,
+  hasWorkspace,
+  view,
+  launcher,
+  onClose,
+  onNavigate,
+  jobs,
+  library,
+}: {
+  project: Project | null;
+  busy: boolean;
+  unavailable: boolean;
+  hasWorkspace: boolean;
+  view: WorkspaceView;
+  launcher: ReturnType<typeof useProjectLauncher>;
+  onClose: () => void;
+  onNavigate: (view: WorkspaceView) => void;
+  jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
+  library: LibraryStore;
+}) {
+  const listing = useQuery(
+    jobs && project
+      ? jobs.list.queryOptions({
+          input: { projectId: project.id },
+          networkMode: "always",
+          retry: false,
+          refetchInterval: 500,
+        })
+      : { queryKey: ["project-titlebar", "no-jobs"], queryFn: skipToken }
+  );
+  const readActiveJobs = async () => {
+    if (!project) {
+      return unavailable ? null : [];
+    }
+    if (!jobs) {
+      return [];
+    }
+    const latest = await listing.refetch();
+    return latest.isSuccess ? titlebarJobs(latest.data).activeJobs : null;
+  };
+  const { row, reviewCount, badge } = projectJobIndicators(
+    listing.data ?? [],
+    project,
+    view
+  );
+  const workspaceOpen = project !== null && hasWorkspace;
+  return (
+    <header
+      className="workbench-titlebar"
+      data-open-project={workspaceOpen ? "true" : undefined}
+    >
+      <ProjectSwitcher
+        project={project}
+        busy={busy}
+        unavailable={unavailable}
+        launcher={launcher}
+        readActiveJobs={readActiveJobs}
+        onClose={onClose}
+      />
       {workspaceOpen && (
         <Tabs
           className="workbench-navigation"
@@ -478,6 +616,7 @@ function StatusBar({
   version,
   blocked,
   closing,
+  reconnecting,
 }: {
   project: Project | null;
   status: string;
@@ -486,10 +625,11 @@ function StatusBar({
   version?: Props["version"];
   blocked: boolean;
   closing: boolean;
+  reconnecting: boolean;
 }) {
   let projectTone = project && !closing ? "success" : "";
-  if (blocked) {
-    projectTone = "warning";
+  if (blocked || reconnecting) {
+    projectTone = reconnecting ? "data" : "warning";
   }
 
   return (
@@ -497,7 +637,7 @@ function StatusBar({
       <output
         className="workbench-status-item"
         title={
-          project
+          project && !reconnecting
             ? `${project.generationRecords.length} saved ${project.generationRecords.length === 1 ? "result" : "results"} recovered. This app holds write ownership of this project folder.`
             : undefined
         }
@@ -583,6 +723,48 @@ function projectOpening(launcher: ReturnType<typeof useProjectLauncher>) {
   );
 }
 
+function ProjectReadFailure({
+  project,
+  error,
+  closing,
+  onRetry,
+  onClose,
+}: {
+  project: Project | null;
+  error: unknown;
+  closing: boolean;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const errorClose = useRef<HTMLButtonElement>(null);
+  const [confirmErrorClose, setConfirmErrorClose] = useState(false);
+  return (
+    <div role="alert" className="space-y-3 p-6">
+      <p>{projectError(error, "Project state unavailable.")}</p>
+      <Button onClick={onRetry}>Retry</Button>{" "}
+      <Button
+        ref={errorClose}
+        variant="secondary"
+        disabled={closing}
+        onClick={() => {
+          setConfirmErrorClose(true);
+        }}
+      >
+        Close Project
+      </Button>
+      <CloseProjectDialog
+        project={project}
+        jobs={confirmErrorClose ? null : undefined}
+        focus={errorClose}
+        onDismiss={() => {
+          setConfirmErrorClose(false);
+        }}
+        onClose={onClose}
+      />
+    </div>
+  );
+}
+
 export function ProjectCreation({
   projects,
   chooseFolder,
@@ -591,6 +773,7 @@ export function ProjectCreation({
   version,
   renderWorkspace,
   jobs,
+  reconnecting = false,
 }: Props) {
   const current = useQuery(
     projects.current.queryOptions({ retry: false, networkMode: "always" })
@@ -621,6 +804,9 @@ export function ProjectCreation({
       },
     })
   );
+  const handleClose = () => {
+    close.mutate();
+  };
   const opening = projectOpening(launcher);
   const busy = close.isPending || launcher.pending || current.isPending;
   const status = localStatus(
@@ -648,9 +834,7 @@ export function ProjectCreation({
         )}
         view={view}
         launcher={launcher}
-        onClose={() => {
-          close.mutate();
-        }}
+        onClose={handleClose}
         onNavigate={setView}
         jobs={jobs}
         library={library}
@@ -660,25 +844,15 @@ export function ProjectCreation({
           <output className="p-6">Checking project…</output>
         )}
         {current.isError && (
-          <div role="alert" className="space-y-3 p-6">
-            <p>{projectError(current.error, "Project state unavailable.")}</p>
-            <Button
-              onClick={() => {
-                void current.refetch();
-              }}
-            >
-              Retry
-            </Button>{" "}
-            <Button
-              variant="secondary"
-              disabled={close.isPending}
-              onClick={() => {
-                close.mutate();
-              }}
-            >
-              Close Project
-            </Button>
-          </div>
+          <ProjectReadFailure
+            project={project}
+            error={current.error}
+            closing={close.isPending}
+            onClose={handleClose}
+            onRetry={() => {
+              void current.refetch();
+            }}
+          />
         )}
         {close.isError && (
           <div role="alert" className="border-workbench-divider border-b p-3">
@@ -732,7 +906,8 @@ export function ProjectCreation({
       )}
       <StatusBar
         project={project}
-        status={status}
+        status={reconnecting ? "Reconnecting" : status}
+        reconnecting={reconnecting}
         codex={codex}
         connection={
           renderConnection === undefined ? undefined : toggleConnection

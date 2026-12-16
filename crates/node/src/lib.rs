@@ -236,7 +236,7 @@ pub fn close_project() -> AsyncTask<CloseProject> {
 }
 
 use gameartcraft_core::jobs::{
-    GenerationJobView, JobError, Jobs, RetrySlot, StartJob, UsageLimitStatus,
+    GenerationJobView, JobError, Jobs, QuitImpact, RetrySlot, StartJob, UsageLimitStatus,
 };
 
 static JOURNAL_PATH: OnceLock<PathBuf> = OnceLock::new();
@@ -334,6 +334,28 @@ impl Task for ListGenerationJobs {
 #[napi]
 pub fn list_generation_jobs(project_id: String) -> AsyncTask<ListGenerationJobs> {
     AsyncTask::new(ListGenerationJobs { project_id })
+}
+
+pub struct InspectQuitImpact;
+
+impl Task for InspectQuitImpact {
+    type Output = QuitImpact;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let jobs = jobs().map_err(|_| Error::from_reason("Job journal unavailable"))?;
+        with_projects(|projects| jobs.quit_impact(projects))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Quit impact encoding failed"))
+    }
+}
+
+#[napi]
+pub fn inspect_quit_impact() -> AsyncTask<InspectQuitImpact> {
+    AsyncTask::new(InspectQuitImpact)
 }
 
 pub struct CandidatePreview {
@@ -652,6 +674,33 @@ fn library() -> Result<&'static Library> {
     LIBRARY
         .get()
         .ok_or_else(|| Error::from_reason("Library configuration unavailable"))
+}
+
+pub struct CatalogNeedsRebuild(ProjectAssetsInput);
+
+impl Task for CatalogNeedsRebuild {
+    type Output = std::result::Result<bool, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.catalog_needs_rebuild(library)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Catalog recovery status encoding failed"))
+    }
+}
+
+#[napi]
+pub fn catalog_needs_rebuild(input: String) -> Result<AsyncTask<CatalogNeedsRebuild>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid catalog recovery input"))?;
+    Ok(AsyncTask::new(CatalogNeedsRebuild(input)))
 }
 
 pub struct ListGallery(GalleryListInput);

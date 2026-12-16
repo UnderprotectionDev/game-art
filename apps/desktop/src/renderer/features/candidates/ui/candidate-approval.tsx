@@ -670,6 +670,7 @@ function ApprovalFooter({
 export function CandidateApproval(props: CandidateApprovalProps) {
   const outlet = useContext(ApprovalPlacement);
   const heading = useRef<HTMLHeadingElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const { action, description } = approvalIntent(props);
   const label = shortId("C", props.candidate.resultId);
@@ -684,6 +685,9 @@ export function CandidateApproval(props: CandidateApprovalProps) {
         assetNameSchema.safeParse(value.name).success
           ? undefined
           : "Enter an Asset name.",
+    },
+    onSubmitInvalid: () => {
+      nameInput.current?.focus();
     },
     onSubmit: ({ value, meta }) => {
       state.handleApprove(meta.separate, value.name.trim());
@@ -709,6 +713,7 @@ export function CandidateApproval(props: CandidateApprovalProps) {
     named || props.allowSeparate !== false ? (
       <AssetNameField
         value={name}
+        inputRef={nameInput}
         disabled={state.pending}
         missing={missing && trimmed === ""}
         duplicateOf={

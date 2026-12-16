@@ -7,6 +7,12 @@ import { contextBridge, ipcRenderer } from "electron";
 ipcRenderer.on("core:port", (event) => {
   window.postMessage("core:port", "*", event.ports);
 });
+ipcRenderer.on("core:disconnected", () => {
+  window.postMessage("core:disconnected", "*");
+});
+ipcRenderer.on("app:confirm-quit", (event, impact: unknown) => {
+  window.postMessage({ type: "app:confirm-quit", impact }, "*", event.ports);
+});
 window.addEventListener("message", (event) => {
   if (event.source === window && event.data === "core:connect") {
     ipcRenderer.send("core:connect");

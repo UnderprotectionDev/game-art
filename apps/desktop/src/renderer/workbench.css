@@ -980,3 +980,142 @@ body,
 .workbench-activity[data-attention="true"] .workbench-activity-count {
   color: var(--color-workbench-danger-soft);
 }
+
+.core-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.core-connection {
+  position: fixed;
+  z-index: 60;
+  top: 64px;
+  right: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  width: auto;
+  max-width: none;
+  padding: 8px;
+  translate: none;
+  animation: none;
+  background: var(--color-workbench-background);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}
+
+.core-connection[data-reconnecting="true"] {
+  left: min(19vw, 290px);
+}
+
+.core-connection [data-slot="alert"] > svg {
+  background: var(--color-workbench-data);
+}
+
+.core-recovery-details {
+  display: none;
+}
+
+.workbench-statusbar .status-dot.data {
+  background: var(--color-workbench-data);
+}
+
+@media (min-width: 1280px) {
+  body:has(
+      .generation-workspace:not([hidden])
+        .composer-workspace[data-view="jobs"]
+        .jobs-inspector
+    )
+    .core-connection[data-reconnecting="true"] {
+    top: 68px;
+    right: 364px;
+    left: 288px;
+    padding: 0;
+  }
+
+  body:has(
+      .generation-workspace:not([hidden])
+        .composer-workspace[data-view="jobs"]
+        .jobs-inspector
+    )
+    .core-connection[data-reconnecting="true"]
+    > button {
+    position: fixed;
+    right: 20px;
+    bottom: 48px;
+    width: 300px;
+    height: 44px;
+  }
+
+  body:has(
+      .generation-workspace:not([hidden])
+        .composer-workspace[data-view="jobs"]
+        .jobs-inspector
+    )
+    .core-recovery-details {
+    position: fixed;
+    top: 52px;
+    right: 0;
+    display: block;
+    width: 340px;
+    padding: 14px 20px;
+    background: var(--color-workbench-strip);
+    border-left: 1px solid var(--color-pixel-edge);
+  }
+
+  body:has(.core-recovery-details) .jobs-inspector {
+    padding-top: 176px;
+  }
+
+  body:has(.core-recovery-details) .jobs-inspector-actions {
+    visibility: hidden;
+  }
+
+  .core-recovery-details header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .core-recovery-details h2 {
+    font: 600 16px/20px var(--font-heading);
+  }
+
+  .core-recovery-details header span {
+    padding: 4px 8px;
+    border-radius: var(--radius-tag);
+    color: var(--color-workbench-warning);
+    background: color-mix(
+      in srgb,
+      var(--color-workbench-warning) 14%,
+      transparent
+    );
+    font-size: 12px;
+  }
+
+  .core-recovery-details dl {
+    display: grid;
+    gap: 8px;
+  }
+
+  .core-recovery-details dl > div {
+    padding: 8px 10px;
+    border: 1px solid var(--color-workbench-border);
+    border-radius: var(--radius-card);
+  }
+
+  .core-recovery-details dt {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .core-recovery-details dd {
+    color: var(--color-workbench-faint-text);
+    font-size: 12px;
+  }
+}

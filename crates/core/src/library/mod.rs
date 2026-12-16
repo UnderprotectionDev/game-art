@@ -31,6 +31,12 @@ pub enum GalleryError {
     CatalogUnavailable,
     #[error("The saved result preview is unavailable")]
     ArtifactUnavailable,
+    #[error("The saved PNG could not be found")]
+    MediaMissing,
+    #[error("The saved PNG could not be verified")]
+    MediaInvalid,
+    #[error("The saved PNG could not be decoded")]
+    MediaDecodeFailed,
     #[error("Choose an approved Asset before editing tags")]
     AssetRequired,
     #[error("Enter valid Asset tags")]
@@ -288,6 +294,16 @@ impl Library {
 pub struct OpenGallery(Arc<OwnedProject>);
 
 impl OpenGallery {
+    pub fn catalog_needs_rebuild(self, library: &Library) -> Result<bool, GalleryError> {
+        self.ensure_open()?;
+        let status = library
+            .catalog
+            .needs_rebuild(&self.0.project)
+            .map_err(|_| GalleryError::CatalogUnavailable);
+        self.ensure_open()?;
+        status
+    }
+
     pub fn list(self, library: &Library) -> Result<Gallery, GalleryError> {
         self.browse(library, None)
     }
@@ -439,10 +455,7 @@ impl OpenGallery {
             .record_path(project, result_id)
             .map_err(|_| GalleryError::CatalogUnavailable)
             .and_then(|path| path.ok_or(GalleryError::ArtifactUnavailable))
-            .and_then(|path| {
-                project_files::gallery_preview(&project.folder, &path, result_id)
-                    .map_err(|_| GalleryError::ArtifactUnavailable)
-            });
+            .and_then(|path| project_files::gallery_preview(&project.folder, &path, result_id));
         self.ensure_open()?;
         preview.inspect_err(|error| {
             tracing::warn!(project_id = %project.id, %result_id, ?error, "Library preview failed");

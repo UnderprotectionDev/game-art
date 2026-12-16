@@ -12,6 +12,8 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { captureApproval } from "./approval-evidence";
+
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel.
 const potion = Buffer.from(
@@ -181,10 +183,35 @@ test("offline eraser groups a drag into one undo and saves a correction without 
         .toEqual([[0, 0, 0, 0], [0, 0, 0, 0], ...originalPixels.slice(2)]);
     };
     await drag();
+    const leave = page.getByRole("alertdialog", {
+      name: "Leave without saving?",
+    });
+    await back(page);
+    await expect(
+      leave.getByRole("button", { name: "Keep editing" })
+    ).toBeFocused();
+    await captureApproval(page, "10.3-leave-unsaved");
+    await page.keyboard.press("Escape");
+    await expect(leave).toBeHidden();
+    await expect(strokes("1 stroke")).toBeVisible();
     // Another tool hides the draft without discarding it.
     await tool(page, "Grid");
     await expect(canvas).toBeHidden();
+    await back(page);
+    await expect(leave).toBeVisible();
+    await leave.getByRole("button", { name: "Keep editing" }).press("Enter");
     await tool(page, "Eraser");
+    await expect(strokes("1 stroke")).toBeVisible();
+    await back(page);
+    await leave.getByRole("button", { name: "Discard draft" }).press("Enter");
+    await expect(leave).toBeHidden();
+    await expect(editor(page)).toBeHidden();
+    expect(readdirSync(assetDir)).toEqual(previous);
+    await page.getByRole("button", { name: "Edit locally" }).click();
+    await editor(page).getByRole("button", { name: "Edit locally" }).click();
+    await tool(page, "Eraser");
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
+    await drag();
     await expect(strokes("1 stroke")).toBeVisible();
     await expect
       .poll(pixels)
@@ -663,6 +690,19 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
     await expect
       .poll(pixels)
       .toEqual([...Array.from({ length: 900 }, () => 0), 255]);
+    const savedBefore = readdirSync(resolve(folder, "assets"));
+    await back(page);
+    const leave = page.getByRole("alertdialog", {
+      name: "Leave without saving?",
+    });
+    await leave
+      .getByRole("button", { name: "Save as new Candidate" })
+      .press("Enter");
+    await expect(leave).toBeHidden();
+    await expect(editor(page)).toBeHidden();
+    await expect
+      .poll(() => readdirSync(resolve(folder, "assets")).length)
+      .toBe(savedBefore.length + 1);
     expect(readFileSync(external)).toEqual(Buffer.from(png, "base64"));
   } finally {
     await app.close();

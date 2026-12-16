@@ -24,6 +24,7 @@ import {
 } from "../../editor/ui/workspace/editor-current";
 import { dims, shortId } from "../../editor/ui/workspace/editor-env";
 import { AssetTagEditor } from "./asset-tags";
+import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
 import { LibraryCard } from "./library-card";
@@ -115,7 +116,8 @@ function PreviewBody({
   zoom,
   comparison,
   loading,
-  missing,
+  issue,
+  retrying,
   target,
   exportOf,
   notice,
@@ -131,7 +133,8 @@ function PreviewBody({
   target?: { width: number; height: number } | null;
   comparison?: { item: LibraryItem; src: string };
   loading: boolean;
-  missing: boolean;
+  issue?: ReturnType<typeof galleryMediaIssue>;
+  retrying: boolean;
   onRetry: () => void;
   onShowFolder?: () => void;
   onRecord: () => void;
@@ -151,7 +154,7 @@ function PreviewBody({
               ? `${shortId("A", item.entry.approvedRevision.assetId)}/R${item.ordinal ?? 1}`
               : undefined,
             target ? `target ${dims(target)}` : undefined,
-            `${missing ? "saved actual" : "actual"} ${dims(item.candidate)}`,
+            `${issue ? "saved actual" : "actual"} ${dims(item.candidate)}`,
             zoom === "fit" ? "Fit" : `${zoom}×`,
           ]
             .filter(Boolean)
@@ -159,17 +162,22 @@ function PreviewBody({
         </div>
       )}
       {loading && <output>Reading saved image…</output>}
-      {missing && (
+      {issue && (
         <div className="library-image-error" role="alert">
           <ImageOffIcon aria-hidden="true" />
-          <h2>Image could not be opened</h2>
-          <p>
-            The saved image is missing or unreadable. Other Revisions and the
-            Generation Record are still available.
+          <h2>{issue.title}</h2>
+          <p className="wrap-anywhere">
+            <code>{issue.code}</code> · {item.candidate.imagePath}
           </p>
+          <p>Other Revisions and the Generation Record are still available.</p>
           <div className="flex flex-wrap justify-center gap-2">
-            <Button size="sm" onClick={onRetry}>
-              Retry image
+            <Button
+              size="sm"
+              disabled={retrying}
+              focusableWhenDisabled
+              onClick={onRetry}
+            >
+              {retrying ? "Reading image…" : "Retry image"}
             </Button>
             {onShowFolder && (
               <Button variant="secondary" size="sm" onClick={onShowFolder}>
@@ -758,6 +766,10 @@ function useDetailMedia(props: DetailProps) {
         ? preview.data
         : undefined,
     missing: preview.isFetchedAfterMount && preview.isError,
+    issue:
+      preview.isFetchedAfterMount && preview.isError
+        ? galleryMediaIssue(preview.error)
+        : undefined,
     pixel,
     target,
   };
@@ -1190,7 +1202,7 @@ function DetailInspector({
         <TrueSize item={item} src={src} comparison={pair} />
       )}
       {missing && (
-        <LibraryCard title="Recovery" status="media missing">
+        <LibraryCard title="Recovery" status={media.issue?.status}>
           <div className="library-card-section space-y-2">
             <p>The saved identity and Generation Record are retained.</p>
             <Button variant="secondary" size="sm" onClick={onRecord}>
@@ -1254,13 +1266,14 @@ function DetailPreview({
             zoom={zoom}
             comparison={comparing ? pair : undefined}
             loading={!preview.isFetchedAfterMount}
-            missing={missing}
+            issue={media.issue}
+            retrying={preview.isFetching}
             target={media.target}
             exportOf={media.exportOf}
             notice={
               aiReason !== undefined && active ? (
                 <div className="library-ai-notice" title={aiReason}>
-                  <strong>AI actions need a connection.</strong>
+                  <strong>{aiReason}</strong>
                   <Button
                     size="compact"
                     variant="secondary"

@@ -9,16 +9,21 @@ export type CoreQueryUtils = RouterUtils<ContractRouterClient<typeof contract>>;
 
 // Each port gets its own key prefix, so a reconnected worker never reuses
 // cached results from the previous connection.
-export function subscribeToCore(listener: (orpc: CoreQueryUtils) => void) {
+export function subscribeToCore(
+  listener: (orpc: CoreQueryUtils | undefined) => void
+) {
   let currentPort: MessagePort | undefined;
   let connection = 0;
   const receive = (event: MessageEvent) => {
+    if (event.source !== window) {
+      return;
+    }
+    if (event.data === "core:disconnected") {
+      listener(undefined);
+      return;
+    }
     const [port] = event.ports;
-    if (
-      event.source !== window ||
-      event.data !== "core:port" ||
-      port === undefined
-    ) {
+    if (event.data !== "core:port" || port === undefined) {
       return;
     }
     currentPort?.close();

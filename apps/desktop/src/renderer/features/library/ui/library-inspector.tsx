@@ -9,6 +9,7 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import { useSavedResultImage } from "../../editor/ui/workspace/editor-current";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { AssetTagEditor } from "./asset-tags";
+import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
 import type { LibraryDetailActions } from "./library-detail";
@@ -57,11 +58,13 @@ function InspectorHead({
 function InspectorPreview({
   item,
   src,
-  missing,
+  issue,
+  reading,
 }: {
   item: LibraryItem;
   src?: string;
-  missing: boolean;
+  issue?: ReturnType<typeof galleryMediaIssue>;
+  reading: boolean;
 }) {
   const { width, height } = item.candidate;
   const pixel = itemIsPixelArt(item);
@@ -79,19 +82,25 @@ function InspectorPreview({
       aria-label="Selected result preview"
     >
       {src === undefined ? (
-        <span
+        <output
           className="library-inspector-preview-empty"
-          data-missing={missing}
+          data-missing={issue !== undefined}
         >
-          {missing ? (
-            <>
-              <strong>Image unavailable</strong>
-              <code>MEDIA_MISSING</code>
-            </>
-          ) : (
+          {reading || !issue ? (
             "Reading saved image…"
+          ) : (
+            <>
+              <strong>{issue.title}</strong>
+              <code>{issue.code}</code>
+              <small
+                className="max-w-full truncate"
+                title={item.candidate.imagePath}
+              >
+                {item.candidate.imagePath}
+              </small>
+            </>
           )}
-        </span>
+        </output>
       ) : (
         <>
           <span className="library-inspector-stage">
@@ -303,13 +312,16 @@ function useInspectorData(
           enabled: false,
         }
   );
+  const missing = preview.isFetchedAfterMount && preview.isError;
   return {
     record: record.data,
     src:
       preview.isFetchedAfterMount && preview.isSuccess
         ? preview.data
         : undefined,
-    missing: preview.isFetchedAfterMount && preview.isError,
+    missing,
+    reading: preview.isFetching,
+    issue: missing ? galleryMediaIssue(preview.error) : undefined,
     retry: () => {
       void preview.refetch();
     },
@@ -416,7 +428,13 @@ function AssetFooter({
   if (data.missing) {
     return (
       <footer className="library-inspector-footer">
-        <Button onClick={handleRetry}>Retry image</Button>
+        <Button
+          onClick={handleRetry}
+          disabled={data.reading}
+          focusableWhenDisabled
+        >
+          {data.reading ? "Reading image…" : "Retry image"}
+        </Button>
         <div>
           {handlers.onReveal && (
             <Button variant="quiet" onClick={handleReveal}>
@@ -490,9 +508,8 @@ function AssetInspector({
     <InspectorHead
       kind="Asset"
       chip={
-        data.missing
-          ? "Media missing"
-          : `${ordinal} ${exported ? "exported" : "not exported"}`
+        data.issue?.status ??
+        `${ordinal} ${exported ? "exported" : "not exported"}`
       }
       tone={assetTone(data.missing, exported)}
       title={`${item.name} · ${shortId("A", assetId)}`}
@@ -515,7 +532,12 @@ function AssetInspector({
     >
       <div className="library-inspector-body">
         {head}
-        <InspectorPreview item={item} src={data.src} missing={data.missing} />
+        <InspectorPreview
+          item={item}
+          src={data.src}
+          issue={data.issue}
+          reading={data.reading}
+        />
         <section className="library-inspector-revisions">
           <h3 className="library-inspector-heading">
             Revisions
@@ -570,6 +592,45 @@ function candidateOrigin(item: Exclude<LibraryItem, { kind: "revision" }>) {
   return item.saved.origin === "ai" ? "AI generation" : "Local edit";
 }
 
+function CandidateReviewAction({
+  data,
+  canApprove,
+  candidate,
+  renderApproval,
+}: {
+  data: ReturnType<typeof useInspectorData>;
+  canApprove: boolean;
+  candidate: Candidate;
+  renderApproval: InspectorActions["renderApproval"];
+}): ReactNode {
+  if (data.missing) {
+    const handleRetry = () => {
+      data.retry();
+    };
+    return (
+      <Button
+        onClick={handleRetry}
+        disabled={data.reading}
+        focusableWhenDisabled
+      >
+        {data.reading ? "Reading image…" : "Retry image"}
+      </Button>
+    );
+  }
+  return canApprove && data.src !== undefined ? (
+    renderApproval?.(candidate, data.src)
+  ) : (
+    <Button disabled>Review candidate</Button>
+  );
+}
+
+function candidateInspectorTone(approved: boolean, missing: boolean) {
+  if (missing) {
+    return "danger";
+  }
+  return approved ? "success" : "review";
+}
+
 function CandidateInspector({
   item,
   catalog,
@@ -604,11 +665,19 @@ function CandidateInspector({
       <div className="library-inspector-body">
         <InspectorHead
           kind="Candidate"
-          chip={handlers.approved ? "Approved" : "Approval pending"}
-          tone={handlers.approved ? "success" : "review"}
+          chip={
+            data.issue?.status ??
+            (handlers.approved ? "Approved" : "Approval pending")
+          }
+          tone={candidateInspectorTone(handlers.approved, data.missing)}
           title={`${item.name} · ${shortId("C", candidate.resultId)}`}
         />
-        <InspectorPreview item={item} src={data.src} missing={data.missing} />
+        <InspectorPreview
+          item={item}
+          src={data.src}
+          issue={data.issue}
+          reading={data.reading}
+        />
         <section className="library-inspector-details">
           <h3 className="library-inspector-heading">Details</h3>
           <dl>
@@ -648,11 +717,12 @@ function CandidateInspector({
         )}
       </div>
       <footer className="library-inspector-footer">
-        {canApprove && data.src !== undefined ? (
-          handlers.renderApproval?.(candidate, data.src)
-        ) : (
-          <Button disabled>Review candidate</Button>
-        )}
+        <CandidateReviewAction
+          data={data}
+          canApprove={canApprove}
+          candidate={candidate}
+          renderApproval={handlers.renderApproval}
+        />
         <div>
           <Button
             variant="quiet"

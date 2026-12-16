@@ -23,6 +23,7 @@ export function PngImport({
   approvedCandidateIds,
   project,
   catalog,
+  jobs,
   active = true,
   renderRevision,
   renderRevisionEditor,
@@ -211,6 +212,7 @@ export function PngImport({
     <LibraryBrowser
       assets={assets}
       catalog={catalog}
+      jobs={jobs}
       active={active}
       projectId={projectId}
       approvedCandidateIds={approvedCandidateIds}

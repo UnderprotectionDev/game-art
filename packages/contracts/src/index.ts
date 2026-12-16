@@ -207,6 +207,7 @@ export type {
 } from "./editing/integer-scale";
 
 export {
+  catalogNeedsRebuildResultSchema,
   gallerySchema,
   galleryErrors,
   galleryPreviewInputSchema,
@@ -215,6 +216,7 @@ export {
   galleryPreviewResultSchema,
 } from "./library/gallery";
 export type {
+  CatalogNeedsRebuildResult,
   Gallery,
   GalleryListResult,
   GalleryPreviewInput,
@@ -424,3 +426,6 @@ export type {
   CleanupResult,
   CleanupListResult,
 } from "./editing/manual-cleanup";
+
+export { quitImpactSchema } from "./system/quit";
+export type { QuitImpact } from "./system/quit";

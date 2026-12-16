@@ -164,7 +164,7 @@ fn isolates_missing_media_in_the_gallery_and_rejects_the_same_project_on_reopen(
                 result_id: SAVED_LOCAL,
             }
         ),
-        Err(GalleryError::ArtifactUnavailable)
+        Err(GalleryError::MediaMissing)
     );
     assert!(
         library
@@ -692,7 +692,15 @@ fn rebuilds_only_a_corrupt_catalog_when_browsing_a_reopened_project() {
     let project_id = projects.open(&folder).unwrap().id;
     let input = ProjectAssetsInput { project_id };
     let library = Library::new(&device);
+    let needs_rebuild = |projects: &Projects| {
+        library
+            .prepare(projects, project_id)
+            .unwrap()
+            .catalog_needs_rebuild(&library)
+    };
+    assert_eq!(needs_rebuild(&projects), Ok(true));
     let original = library.list(&projects, input).unwrap();
+    assert_eq!(needs_rebuild(&projects), Ok(false));
     let path = device.join(format!("catalog/{project_id}.sqlite3"));
     let journal = device.join("jobs.sqlite3");
     fs::write(&journal, b"unrelated journal fixture").unwrap();
@@ -702,11 +710,14 @@ fn rebuilds_only_a_corrupt_catalog_when_browsing_a_reopened_project() {
     fs::write(&path, b"not a SQLite database").unwrap();
     projects.open(&folder).unwrap();
 
+    assert_eq!(needs_rebuild(&projects), Ok(true));
     assert_eq!(library.list(&projects, input).unwrap(), original);
+    assert_eq!(needs_rebuild(&projects), Ok(false));
     // Leave a valid SQLite header and corrupt the first b-tree page.
     let mut corrupt = fs::read(&path).unwrap();
     corrupt[100] = 0;
     fs::write(&path, corrupt).unwrap();
+    assert_eq!(needs_rebuild(&projects), Ok(true));
     assert_eq!(library.list(&projects, input).unwrap(), original);
     assert_eq!(fs::read(&sidecar).unwrap(), portable);
     assert_eq!(fs::read(&journal).unwrap(), b"unrelated journal fixture");

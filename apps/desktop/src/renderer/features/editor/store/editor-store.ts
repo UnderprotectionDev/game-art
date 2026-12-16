@@ -30,6 +30,7 @@ export interface EditorState {
   compare: CompareMode;
   zoom: StageZoom;
   steps: readonly EditorStep[];
+  leaveRequested?: boolean;
   /** An approved Revision opens as a viewer until local editing starts. */
   readOnly: boolean;
   /** Background of the True size wells. */

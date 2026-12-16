@@ -4,7 +4,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import type { Store } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
-import { useCancelJob } from "../cancel-job";
+import { CancelJob } from "../cancel-job";
 import {
   artTypeLabel,
   latestAttempt,
@@ -120,33 +120,6 @@ function headerCounts(counts: JobCounts, job: GenerationJob, paused: boolean) {
     parts.push(`${counts.waiting.length} ${paused ? "waiting" : "queued"}`);
   }
   return parts;
-}
-
-function CancelAction({ ctx, job }: { ctx: JobsContext; job: GenerationJob }) {
-  const cancel = useCancelJob(ctx.jobs, ctx.projectId);
-  if (!job.canCancel) {
-    return null;
-  }
-  const requested = cancel.isPending || job.cancelRequested;
-  return (
-    <>
-      <Button
-        type="button"
-        variant="secondary"
-        size="compact"
-        className="jobs-cancel"
-        disabled={requested}
-        onClick={() => {
-          cancel.mutate({ projectId: ctx.projectId, jobId: job.id });
-        }}
-      >
-        {requested ? "Cancelling…" : "Cancel job"}
-      </Button>
-      {cancel.isError && (
-        <p role="alert">Could not confirm cancellation. Retry.</p>
-      )}
-    </>
-  );
 }
 
 function jobMeta(job: GenerationJob) {
@@ -315,7 +288,13 @@ function ContextSection({
   }
   const rows =
     context === "cancel"
-      ? job.slots.filter((slot) => !slotCandidate(slot))
+      ? job.slots.filter(
+          (slot) =>
+            slot.status === "running" ||
+            slot.status === "candidateAwaitingTurn" ||
+            slot.status === "waiting" ||
+            slot.status === "cancelled"
+        )
       : counts.waiting;
   return (
     <section
@@ -332,14 +311,22 @@ function ContextSection({
       </h4>
       <ol className="jobs-context-list">
         {rows.map((slot) => {
-          const stopping = slot.status === "running";
+          const stopping =
+            slot.status === "running" ||
+            slot.status === "candidateAwaitingTurn";
           let title = `${slotName(slot)} · waiting · not sent`;
           let text = "No AI request used so far";
-          if (context === "cancel") {
-            title = `${slotName(slot)} · ${stopping ? "stopping" : "cancelled"}`;
-            text = stopping
-              ? "Request sent · awaiting result"
-              : "Not sent · no request used";
+          if (context === "cancel" && stopping) {
+            title = `${slotName(slot)} · stopping`;
+            text = slotCandidate(slot)
+              ? "Checked PNG kept · waiting for turn"
+              : "Waiting for the active attempt";
+          } else if (context === "cancel" && slot.status === "cancelled") {
+            title = `${slotName(slot)} · cancelled`;
+            text =
+              slot.attempts.length === 0
+                ? "Not sent · no request used"
+                : "Attempt ended without a verified PNG";
           }
           return (
             <ContextRow
@@ -589,7 +576,12 @@ export function JobDetail(
             {counts.candidates.length === 1 ? "PNG" : "PNGs"}
             {parts.map((part) => ` · ${part}`).join("")}
           </p>
-          <CancelAction ctx={ctx} job={job} />
+          <CancelJob
+            key={job.id}
+            jobs={ctx.jobs}
+            projectId={ctx.projectId}
+            job={job}
+          />
         </FocusHeader>
         <PersistenceAlert job={job} />
         <JobStage

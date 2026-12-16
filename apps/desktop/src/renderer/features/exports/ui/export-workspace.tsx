@@ -548,9 +548,11 @@ function PrepareActions({
   media,
 }: Omit<SurfaceProps, "revisions">) {
   const disabled = flow.busy || !media.ready || flow.history.isPending;
+  const saveButton = useRef<HTMLButtonElement>(null);
   const shortcut = useShortcutHint("mod+enter");
   useShortcut(disabled ? null : "mod+enter", flow.save, {
     description: "Export PNG",
+    when: () => saveButton.current?.closest("[inert], [hidden]") === null,
   });
   const label = flow.error === undefined ? "Export PNG" : "Retry export";
   let note =
@@ -566,6 +568,7 @@ function PrepareActions({
     <>
       <p>{note}</p>
       <Button
+        ref={saveButton}
         aria-keyshortcuts={shortcut.ariaKeyshortcuts}
         aria-busy={flow.writing}
         disabled={disabled}

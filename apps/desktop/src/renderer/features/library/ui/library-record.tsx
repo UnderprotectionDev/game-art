@@ -15,17 +15,10 @@ import {
   TableHeader,
   TableRow,
 } from "@gameartcraft/ui/components/table";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@gameartcraft/ui/components/tabs";
 import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightIcon, FileWarningIcon } from "lucide-react";
 import { Fragment, useState } from "react";
-import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { dims, shortId } from "../../editor/ui/workspace/editor-env";
@@ -1136,31 +1129,5 @@ export function RecordPanel({
         />
       )}
     </article>
-  );
-}
-
-export function LibraryDetailTabs({
-  children,
-  catalog,
-  projectId,
-  resultId,
-}: ProjectProps & { children: ReactNode; resultId: string }) {
-  return (
-    <Tabs defaultValue="preview">
-      <TabsList aria-label="Result details">
-        <TabsTrigger value="preview">Preview</TabsTrigger>
-        <TabsTrigger value="record">Record</TabsTrigger>
-      </TabsList>
-      <TabsContent value="preview" keepMounted>
-        {children}
-      </TabsContent>
-      <TabsContent value="record">
-        <RecordPanel
-          catalog={catalog}
-          projectId={projectId}
-          resultId={resultId}
-        />
-      </TabsContent>
-    </Tabs>
   );
 }

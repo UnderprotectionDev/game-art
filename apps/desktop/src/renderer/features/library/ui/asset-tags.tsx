@@ -30,18 +30,6 @@ function hasTag(tags: string[], tag: string) {
   return tags.some((saved) => saved.toLowerCase() === tag.toLowerCase());
 }
 
-export function AssetTagList({ tags }: { tags?: string[] | null }) {
-  return tags && tags.length > 0 ? (
-    <span className="flex flex-wrap gap-1">
-      {tags.map((tag) => (
-        <Badge className="max-w-full truncate" key={tag} variant="outline">
-          {tag}
-        </Badge>
-      ))}
-    </span>
-  ) : null;
-}
-
 function saveLabel(saving: boolean, failed: boolean) {
   if (saving) {
     return "Saving tags…";

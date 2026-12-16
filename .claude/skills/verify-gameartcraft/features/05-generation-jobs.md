@@ -1,0 +1,21 @@
+# Background Generation Jobs and Retries
+
+Spec [05-generation-jobs](../../../../docs/specs/1-mvp/05-generation-jobs/spec.md) · Journey [generation.verify.ts](../journeys/generation.verify.ts)
+
+## Sub-features
+
+- Background progress and numbered slots for a four-Candidate job.
+- Retry of one failed slot in the same job.
+- Cancellation that preserves completed Candidates after the project reopens.
+
+## How to get to it (user POV)
+
+Submit **Generate 4 candidates** and open **Jobs**. While a slot is drawing, switch to **Art Direction** and use the activity button to return to the job. Select a failed **Slot 4** and choose **Retry S4 · 1 new AI request**. For an active job, use **Cancel job** and confirm in the job dialog.
+
+## Driving it with Playwright (verify-gameartcraft)
+
+Launch with fake Codex. Hold request 2 with `plan(2, "pending")` to capture progress, then release it and fail request 4. Check **Attempt 2** in the slot inspector and compare the three earlier `assets/<id>/source.png` and `source.generation.json` files before and after retry. In a fresh job, cancel during request 2 and reopen the project to verify the first Candidate, cancelled status and unsent slots.
+
+## Gotchas
+
+A slot can show **Drawing…** before fake Codex receives the request. Poll `codex-home/count` before releasing or cancelling it.

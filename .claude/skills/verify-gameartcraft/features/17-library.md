@@ -1,0 +1,21 @@
+# Library and Generation History
+
+Spec folder `docs/specs/1-mvp/17-library/` · Journey `journeys/library.verify.ts`
+
+## Sub-features
+
+- Browse pending Candidates and approved Assets after reopening.
+- Search by Asset name and filter by a saved tag.
+- Read the approved Asset's prompt, settings and preserved Source.
+
+## How to get to it (user POV)
+
+In **Library**, switch between **Candidates** and **All assets**. Double-click the approved Asset and use **Edit tags**. After reopening, use **Filter library** and select the tag under **Shelves**. Open the Asset's **Record** tab, select **Show full prompt** and expand **Original Source · preserved**.
+
+## Driving it with Playwright (verify-gameartcraft)
+
+Start with the populated-project fixture and fake Codex. Generate a knight, apply the 32 × 32 grid and approve it. Save the **Characters** tag and close and reopen the project. Verify that `assets/revision-<id>/result.png`, its `result.generation.json` and the Source referenced in the Record match their stored hashes and remain byte-identical through reopen.
+
+## Gotchas
+
+Use the Asset name to search the Library. Use **Show full prompt** after opening the Record.

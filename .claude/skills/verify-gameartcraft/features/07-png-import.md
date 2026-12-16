@@ -1,0 +1,21 @@
+# Single PNG import
+
+Spec [07-png-import](../../../../docs/specs/1-mvp/07-png-import/spec.md) · Journey [import.verify.ts](../journeys/import.verify.ts).
+
+## Sub-features
+
+- Preview one external PNG before importing it.
+- Preserve the original while creating a project Source and an approval-pending Candidate.
+- Recover and edit the same Candidate after moving the external PNG.
+
+## How to get to it (user POV)
+
+In **Library**, choose **Import PNG**, pick a file, and select **Import and edit**. To recover the result, close the Project with the **Project switcher**, move the original PNG, and use **Open Project**. Select the Candidate and choose **Open in Editor**.
+
+## Driving it with Playwright (verify-gameartcraft)
+
+Use `pickPath` for the file and project folder. **Selected PNG preview** appears before `assets/` exists. After confirmation, compare the external bytes with `assets/<id>/source.png` and verify `source.generation.json` records an import. The same Candidate ID and **Approval pending** appear after reopening offline.
+
+## Gotchas
+
+The external file picker only prepares a preview. Wait for **Import and edit** to open **Image editor** before reading the saved files.

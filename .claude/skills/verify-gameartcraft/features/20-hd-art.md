@@ -1,0 +1,21 @@
+# HD artwork preparation
+
+Spec folder `docs/specs/1-mvp/20-hd-art/` · Journey `journeys/hd-art.verify.ts`.
+
+## Sub-features
+
+- Generate HD art with the style profile off and preserve native gradated alpha.
+- Clean up with the eraser, prepare a 4K delivery, and verify its exported dimensions and transparency.
+
+## How to get to it (user POV)
+
+In **Generate**, choose **HD** and **4K** with the style profile off. Review the completed Candidate and **Open in Editor**. Use **Alpha**, **Preserve native alpha** and **Eraser**. In **HD size**, review **Source Size**, **Target Size** and **Actual Size**, then select **Cover** and **Prepare HD delivery**. Approve and use **Export PNG** from the Library.
+
+## Driving it with Playwright (verify-gameartcraft)
+
+- Generate a pixel-art job with a locked palette first, then verify switching to HD clears the lock and the HD editor omits the pixel-art grid tools.
+- Confirm the editor shows 4 × 2 source and 3840 × 2160 target separately. Inspect the `hdResize` record in `assets/<candidate-id>/result.generation.json`, reopen the export at **1:1**, and decode `red-cape-4k.png` for full dimensions and transparent and partially transparent pixels.
+
+## Gotchas
+
+The fake provider returns the 4 × 2 fixture regardless of the target. **Prepare HD delivery** resizes it locally, and **Cover** crops to the target aspect ratio.

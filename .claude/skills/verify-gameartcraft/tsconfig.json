@@ -1,0 +1,8 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "bun"],
+    "paths": { "electron": ["../../../apps/desktop/node_modules/electron"] }
+  },
+  "include": ["*.ts", "journeys/*.ts"]
+}

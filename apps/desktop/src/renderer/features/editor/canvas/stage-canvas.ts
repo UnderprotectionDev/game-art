@@ -1,6 +1,10 @@
 import type { Store } from "@tanstack/store";
 
-import { drawGrid, wrapPhase } from "../../image-viewer/canvas/grid-canvas";
+import {
+  drawGrid,
+  observeDevicePixelRatio,
+  wrapPhase,
+} from "../../image-viewer/canvas/grid-canvas";
 import type {
   AttachCanvasInteraction,
   GridOverlay,
@@ -88,13 +92,16 @@ export function connectStageCanvas(
     const shown = cssScale();
     const deviceScale = shown * dpr;
     const longest = Math.max(source.width, source.height);
-    const raster =
-      deviceScale <= 1 || smooth
-        ? Math.min(deviceScale, maxRasterEdge / longest)
-        : Math.max(
-            1,
-            Math.min(deviceScale, Math.floor(maxRasterEdge / longest))
-          );
+    let raster = 1;
+    if (presentation.get().scale !== "actual") {
+      raster =
+        deviceScale <= 1 || smooth
+          ? Math.min(deviceScale, maxRasterEdge / longest)
+          : Math.max(
+              1,
+              Math.min(deviceScale, Math.floor(maxRasterEdge / longest))
+            );
+    }
     const width = Math.max(1, Math.round(source.width * raster));
     const height = Math.max(1, Math.round(source.height * raster));
     if (canvas.width !== width || canvas.height !== height) {
@@ -319,13 +326,11 @@ export function connectStageCanvas(
     onProbe?.(null);
   };
 
-  const watchScale = () => {
-    dpr = window.devicePixelRatio;
+  const stopObservingScale = observeDevicePixelRatio((scale) => {
+    dpr = scale;
     schedule();
-  };
-  const resolution = window.matchMedia?.("(resolution: 1dppx)");
-  resolution?.addEventListener("change", watchScale);
-  window.addEventListener("resize", watchScale);
+  });
+  window.addEventListener("resize", schedule);
   const sourceSubscription = sourceStore.subscribe(loadSource);
   const presentationSubscription = presentation.subscribe(schedule);
   const gridSubscription = overlay?.store.subscribe(schedule);
@@ -348,8 +353,8 @@ export function connectStageCanvas(
     sourceSubscription.unsubscribe();
     presentationSubscription.unsubscribe();
     gridSubscription?.unsubscribe();
-    resolution?.removeEventListener("change", watchScale);
-    window.removeEventListener("resize", watchScale);
+    stopObservingScale();
+    window.removeEventListener("resize", schedule);
     canvas.removeEventListener("pointerdown", pointerDown);
     canvas.removeEventListener("pointermove", pointerMove);
     canvas.removeEventListener("pointerleave", pointerLeave);

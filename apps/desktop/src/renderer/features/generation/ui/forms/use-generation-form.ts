@@ -1,17 +1,25 @@
 import type {
   GenerationJob,
   GenerationSettings,
+  LibraryRecord,
   Palette,
   Project,
   StartJob,
   StyleProfile,
 } from "@gameartcraft/contracts";
 import {
+  hdTargetSizeSchema,
   startJobDraftSchema,
   startJobInputSchema,
+  targetSizeSchema,
 } from "@gameartcraft/contracts";
 import { useForm, useSelector } from "@tanstack/react-form";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
@@ -29,6 +37,7 @@ export type Mode = "text" | "reference" | "edit";
 
 export interface DraftProps {
   jobs: Pick<CoreQueryUtils["jobs"], "start" | "list" | "referencePreview">;
+  revisionRecord?: CoreQueryUtils["library"]["record"];
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   generationRecords: Project["generationRecords"];
@@ -36,43 +45,60 @@ export interface DraftProps {
 }
 
 export const promptLimit = 8192;
-export type Draft = Omit<StartJob, "requestId" | "projectId"> & {
-  mode: Mode;
+type DirectionDraft = Pick<
+  StartJob,
+  "settings" | "styleProfileId" | "paletteId" | "paletteLock"
+> & {
   customTarget: boolean;
   customProfileTarget: boolean;
-  // The independent settings survive switching a profile on and off.
   profileSettings: GenerationSettings;
 };
+export type Draft = Omit<
+  StartJob,
+  "requestId" | "projectId" | keyof DirectionDraft
+> & {
+  mode: Mode;
+  direction: DirectionDraft;
+  editDirection: DirectionDraft;
+  editSettingsFor?: string;
+};
+
+export function directionField(mode: Mode) {
+  return mode === "edit" ? "editDirection" : "direction";
+}
+
 const defaultSettings: GenerationSettings = {
   artType: "pixelArt",
   targetSize: { ...pixelArtTargetSize },
   grid: "auto",
   transparentBackground: true,
 };
-const defaultValues: Draft = {
-  mode: "text",
+const defaultDirection: DirectionDraft = {
   customTarget: false,
   customProfileTarget: false,
-  prompt: "",
-  candidateCount: 4,
   settings: defaultSettings,
   profileSettings: defaultSettings,
+};
+const defaultValues: Draft = {
+  mode: "text",
+  prompt: "",
+  candidateCount: 4,
+  direction: defaultDirection,
+  editDirection: defaultDirection,
 };
 
 function jobInput(draft: Draft) {
   const {
     mode,
     editRevisionId,
-    customTarget: _customTarget,
-    customProfileTarget: _customProfileTarget,
-    profileSettings,
-    settings,
-    styleProfileId,
-    paletteId,
-    paletteLock,
+    editSettingsFor: _editSettingsFor,
+    direction: _direction,
+    editDirection: _editDirection,
     referenceRevisionId,
     ...fields
   } = draft;
+  const { profileSettings, settings, styleProfileId, paletteId, paletteLock } =
+    draft[directionField(mode)];
   return {
     ...fields,
     ...(mode === "edit" ? { candidateCount: 1, editRevisionId } : {}),
@@ -190,8 +216,36 @@ export interface ComposerDraftState {
   pending: boolean;
 }
 
+function revisionOutput(
+  record: LibraryRecord,
+  result: NonNullable<Project["generationRecords"][number]["revisionResult"]>
+): GenerationSettings {
+  const size = { width: result.width, height: result.height };
+  if (record.hdDelivery !== undefined) {
+    return {
+      artType: "hd",
+      targetSize: hdTargetSizeSchema.safeParse(size).data ?? null,
+      grid: "none",
+      transparentBackground: result.hasAlpha,
+    };
+  }
+  // Large pixel-art deliveries can have a smaller saved logical grid.
+  const logicalSize = record.steps.find(
+    (step) => step.local?.operation === "pixelGrid"
+  );
+  return {
+    ...defaultSettings,
+    targetSize:
+      targetSizeSchema.safeParse(size).data ??
+      targetSizeSchema.safeParse(logicalSize?.targetSize).data ??
+      defaultSettings.targetSize,
+    transparentBackground: result.hasAlpha,
+  };
+}
+
 export function useGenerationForm({
   jobs,
+  revisionRecord,
   styles,
   projectId,
   generationRecords,
@@ -231,11 +285,12 @@ export function useGenerationForm({
         !selection.valid ||
         (value.mode !== "text" && selection.revisionId === undefined) ||
         (value.mode === "edit" &&
-          !generationRecords.some(
-            (entry) =>
-              entry.activeRevision === true &&
-              entry.approvedRevision?.revisionId === value.editRevisionId
-          ))
+          (value.editSettingsFor !== value.editRevisionId ||
+            !generationRecords.some(
+              (entry) =>
+                entry.activeRevision === true &&
+                entry.approvedRevision?.revisionId === value.editRevisionId
+            )))
       ) {
         return;
       }
@@ -282,13 +337,54 @@ export function useGenerationForm({
     }
   }, [editLaunch, form]);
   const draft = useSelector(form.store, (state) => state.values);
+  const editRevisionId =
+    draft.mode === "edit" ? draft.editRevisionId : undefined;
+  const editResult =
+    editRevisionId === undefined
+      ? undefined
+      : generationRecords.find(
+          (entry) => entry.approvedRevision?.revisionId === editRevisionId
+        )?.revisionResult;
+  const record = useQuery(
+    editResult && revisionRecord
+      ? revisionRecord.queryOptions({
+          input: { projectId, resultId: editResult.resultId },
+          networkMode: "always",
+          retry: false,
+        })
+      : { queryKey: ["edit-revision-record"], queryFn: skipToken }
+  );
+  useEffect(() => {
+    if (editResult && record.data && draft.editSettingsFor !== editRevisionId) {
+      form.setFieldValue("editDirection", {
+        ...defaultDirection,
+        settings: revisionOutput(record.data, editResult),
+      });
+      form.setFieldValue("editSettingsFor", editRevisionId);
+    }
+  }, [draft.editSettingsFor, editResult, editRevisionId, form, record.data]);
+  const editSettingsPending =
+    editResult !== undefined && draft.editSettingsFor !== editRevisionId;
   const selection = resolveSelection(
     jobInput(draft),
     savedProfile,
     palettes,
     generationRecords
   );
-  return { form, start, draft, selection, savedProfile, readFailed, palettes };
+  return {
+    form,
+    start,
+    draft,
+    selection,
+    savedProfile,
+    readFailed,
+    palettes,
+    editSettingsPending,
+    editSettingsError:
+      editSettingsPending && (record.isError || revisionRecord === undefined),
+    retryEditSettings:
+      revisionRecord === undefined ? undefined : record.refetch,
+  };
 }
 
 export type Form = ReturnType<typeof useGenerationForm>["form"];
@@ -312,7 +408,8 @@ export function useComposerReference(
   { jobs, projectId, generationRecords }: DraftProps,
   draft: Draft,
   selection: ComposerSelection,
-  savedProfile: StyleProfile | null
+  savedProfile: StyleProfile | null,
+  editSettingsPending: boolean
 ) {
   const edit = draft.mode === "edit";
   const revisionId = edit ? draft.editRevisionId : selection.revisionId;
@@ -333,6 +430,7 @@ export function useComposerReference(
   );
   const referenceReady = preview.isSuccess && preview.fetchStatus === "idle";
   const ready =
+    !editSettingsPending &&
     selection.valid &&
     (revisionId === undefined
       ? draft.mode === "text"
@@ -358,10 +456,11 @@ export function matchesSubmittedDraft(draft: Draft, job: GenerationJob) {
     projectId: job.request.projectId,
     requestId: job.request.requestId,
   });
+  const submitted = startJobInputSchema.safeParse(job.request);
   return (
     input.success &&
-    JSON.stringify(input.data) ===
-      JSON.stringify(startJobInputSchema.parse(job.request))
+    submitted.success &&
+    JSON.stringify(input.data) === JSON.stringify(submitted.data)
   );
 }
 

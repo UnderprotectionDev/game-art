@@ -2,7 +2,10 @@
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
-    editing::{self, ApplyIntegerScaleInput, ApplyPixelGridInput, GridFit},
+    editing::{
+        self, ApplyIntegerScaleInput, ApplyPixelGridInput, CleanupInput, CleanupPoint, GridFit,
+        SaveCleanupInput,
+    },
     exports::{self, ExportDimensions, WritePngInput},
     generation::TargetSize,
     projects::Projects,
@@ -18,7 +21,7 @@ fn export_contract_fixture() -> serde_json::Value {
 }
 
 #[test]
-fn exports_approved_32_and_64_pngs_with_the_recorded_palette_and_exact_rgba() {
+fn exports_approved_grid_and_scaled_cleanup_with_the_recorded_palette_and_exact_rgba() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");
     fs::create_dir(&folder).unwrap();
@@ -44,6 +47,7 @@ fn exports_approved_32_and_64_pngs_with_the_recorded_palette_and_exact_rgba() {
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: candidate.result_id,
             target_size: TargetSize {
@@ -58,11 +62,25 @@ fn exports_approved_32_and_64_pngs_with_the_recorded_palette_and_exact_rgba() {
     )
     .unwrap()
     .candidate;
+    let stroke = CleanupInput {
+        project_id: project.id,
+        result_id: grid.result_id,
+        strokes: vec![vec![vec![CleanupPoint { x: 0, y: 0 }]].into()],
+    };
+    let preview = editing::preview_cleanup(&projects, stroke.clone()).unwrap();
+    let cleaned = editing::apply_cleanup(
+        &projects,
+        SaveCleanupInput {
+            input: stroke,
+            expected_sha256: preview.metadata.sha256,
+        },
+    )
+    .unwrap();
     let scaled = editing::apply_integer_scale(
         &projects,
         ApplyIntegerScaleInput {
             project_id: project.id,
-            result_id: grid.result_id,
+            result_id: cleaned.result_id,
             factor: 2,
         },
     )
@@ -71,6 +89,11 @@ fn exports_approved_32_and_64_pngs_with_the_recorded_palette_and_exact_rgba() {
     let grid_png = image::open(folder.join(&grid.image_path))
         .unwrap()
         .into_rgba8();
+    let cleaned_png = image::open(folder.join(&cleaned.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_ne!(grid_png.get_pixel(0, 0), cleaned_png.get_pixel(0, 0));
+    assert_eq!(cleaned_png.get_pixel(0, 0)[3], 0);
     let approved = [grid, scaled].map(|candidate| {
         assets::approve(
             &projects,
@@ -98,7 +121,9 @@ fn exports_approved_32_and_64_pngs_with_the_recorded_palette_and_exact_rgba() {
     )
     .unwrap();
 
-    for (factor, approval) in (1..=2).zip(approved) {
+    projects.close();
+    projects.open(&folder).unwrap();
+    for ((factor, approval), input_png) in (1..=2).zip(approved).zip([grid_png, cleaned_png]) {
         let size = 32 * factor;
         let path = root.path().join(format!("knight-{size}.png"));
         let input = WritePngInput {
@@ -128,7 +153,7 @@ fn exports_approved_32_and_64_pngs_with_the_recorded_palette_and_exact_rgba() {
         let actual = image::load_from_memory(&reopened.png).unwrap().into_rgba8();
         assert_eq!(actual.dimensions(), (size, size));
         for (x, y, pixel) in actual.enumerate_pixels() {
-            assert_eq!(pixel, grid_png.get_pixel(x / factor, y / factor));
+            assert_eq!(pixel, input_png.get_pixel(x / factor, y / factor));
             if pixel[3] != 0 {
                 assert!(matches!(pixel.0[..3], [230, 40, 30] | [19, 43, 91]));
             }
@@ -334,6 +359,7 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: candidate.result_id,
             target_size: TargetSize {
@@ -383,6 +409,7 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
     let correction = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            guide_revision_id: None,
             project_id: project.id,
             result_id: r1.revision.result_id,
             target_size: TargetSize {

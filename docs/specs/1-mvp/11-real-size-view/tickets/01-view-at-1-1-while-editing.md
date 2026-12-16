@@ -24,4 +24,8 @@ Red-green Rust testleri 320×96 Source ve Palette Lock sonucu, 320×320 scale so
 
 **Onaylı Revision düzenleme (12 Aralık 2026, `660b4f7`):** Pixel grid editörü, onaylı Revision'ın başlangıç görüntüsünü küçültülmüş önizleme yerine gerçek ölçülü PNG'den (`approvedRevisionPreview`) açar; paketli testte 1:1 doğrulandı.
 
+**Ekran ölçeği regresyonu:** Editör ve ortak görüntüleyici medya sorgusunu güncel DPR üzerinden yeniden kurar. Paketli test pencere boyutu değişmeden 2 → 1,5 → 1,25 geçişlerini simüle eder ve 1:1 boyutu doğrular. Fiziksel ekran kabulü açık. [Paketli grid testi](../../../../../apps/desktop/tests/pixel-grid.e2e.test.ts)
+
+**Geniş PNG regresyonu:** Paketli editörde 5000×1000 Revision, 1:1 görünümünde 5000×1000 piksel çizim tamponu ve sağ kenardaki özgün pikseliyle sınanır. Fiziksel ekran kabulü açık.
+
 [Phase Specification](../spec.md)

@@ -24,18 +24,19 @@ pub(crate) use records::{
     list_palette_remap_results, list_scale_results, load_approval_candidate, mark_preparation,
     origin_art_type, png_hash, prepare_approval_content, publish_approved_revision,
     publish_background_result, publish_candidate, publish_grid_result, publish_local_result,
-    publish_prepared_candidate, publish_scaled_result, publish_threshold_result,
-    read_corrected_candidate, read_palette_lock_result, read_palette_remap_result, read_png_pixels,
-    read_provider_artifact, recover, recover_candidate, reference_preview, resolve_reference,
-    scale_result_preview, validate_effective_input, verified_candidate_decoder,
+    publish_palette_remap, publish_prepared_candidate, publish_scaled_result,
+    publish_threshold_result, read_palette_lock_result, read_palette_remap_result, read_png_pixels,
+    read_provider_artifact, read_scale_candidate, recover, recover_candidate, reference_preview,
+    resolve_grid_guide, resolve_reference, scale_result_preview, validate_effective_input,
+    verified_candidate_decoder,
 };
 pub(crate) use records::{
     ExportRevision, approved_at_current_size, export_revision, hd_resize_input, hd_resize_preview,
     library_record, library_source_preview, publish_hd_resize,
 };
 pub(crate) use records::{
-    cleanup_input, color_variant_input, color_variant_saved_png, list_cleanup_results,
-    list_color_variants, publish_cleanup, publish_color_variant,
+    color_variant_input, color_variant_saved_png, list_cleanup_results, list_color_variants,
+    prepared_edit_input, publish_cleanup, publish_color_variant,
 };
 use serde::{Deserialize, Serialize};
 use std::{

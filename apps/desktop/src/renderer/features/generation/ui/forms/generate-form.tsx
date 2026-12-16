@@ -39,6 +39,7 @@ import {
 import type { generationAvailability } from "../generation-availability";
 import {
   acceptedJob,
+  directionField,
   matchesSubmittedDraft,
   promptLimit,
   settingsForProfile,
@@ -378,15 +379,13 @@ function ComposerPrompt({
   );
 }
 
-function clearPixelPaletteOnHdTransition(
-  form: Form,
-  from: Draft["settings"]["artType"],
-  to: Draft["settings"]["artType"]
+function paletteOnArtTypeChange(
+  from: Draft["direction"]["settings"]["artType"],
+  to: Draft["direction"]["settings"]["artType"]
 ) {
-  if (from === "pixelArt" && to === "hd") {
-    form.setFieldValue("paletteId", undefined);
-    form.setFieldValue("paletteLock", undefined);
-  }
+  return from === "pixelArt" && to === "hd"
+    ? { paletteId: undefined, paletteLock: undefined }
+    : {};
 }
 
 function ComposerOutput({
@@ -394,34 +393,59 @@ function ComposerOutput({
   draft,
   profile,
   disabled,
+  editSettingsPending,
+  editSettingsError,
+  retryEditSettings,
 }: {
   form: Form;
   draft: Draft;
   profile: StyleProfile | null;
   disabled: boolean;
+  editSettingsPending: boolean;
+  editSettingsError: boolean;
+  retryEditSettings?: () => Promise<unknown>;
 }) {
   const settingsField = profile ? "profileSettings" : "settings";
   const customField = profile ? "customProfileTarget" : "customTarget";
-  const settings = draft[settingsField];
+  const direction = directionField(draft.mode);
+  const settings = draft[direction][settingsField];
   const count = draft.candidateCount;
   return (
     <section className="composer-section">
       <h3>Output</h3>
+      {editSettingsPending &&
+        (editSettingsError ? (
+          <div>
+            <p role="alert">Could not read the Source Revision settings.</p>
+            {retryEditSettings && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  void retryEditSettings();
+                }}
+              >
+                Retry loading settings
+              </Button>
+            )}
+          </div>
+        ) : (
+          <output>Reading Source Revision settings…</output>
+        ))}
       <GenerationSettingsFields
         settings={settings}
         onChange={(value) => {
-          clearPixelPaletteOnHdTransition(
-            form,
-            settings.artType,
-            value.artType
-          );
-          form.setFieldValue(settingsField, value);
+          form.setFieldValue(direction, (previous) => ({
+            ...previous,
+            ...paletteOnArtTypeChange(settings.artType, value.artType),
+            [settingsField]: value,
+          }));
         }}
         disabled={disabled}
         fixedArtType={Boolean(profile)}
-        custom={draft[customField]}
+        custom={draft[direction][customField]}
         onCustomChange={(value) => {
-          form.setFieldValue(customField, value);
+          form.setFieldValue(`${direction}.${customField}`, value);
         }}
       />
       {draft.mode !== "edit" && (
@@ -454,7 +478,9 @@ function ComposerPalette({
   disabled: boolean;
 }) {
   const profilePalette = selection.profile?.paletteId ?? null;
-  const settings = selection.profile ? draft.profileSettings : draft.settings;
+  const direction = directionField(draft.mode);
+  const values = draft[direction];
+  const settings = selection.profile ? values.profileSettings : values.settings;
   return (
     <>
       {palettes.length > 0 &&
@@ -465,14 +491,14 @@ function ComposerPalette({
             <NativeSelect
               id="generation-palette"
               aria-label="Independent Palette (optional)"
-              value={draft.paletteId ?? ""}
+              value={values.paletteId ?? ""}
               disabled={disabled}
               onChange={(event) => {
                 const id = event.target.value || undefined;
                 if (id === undefined) {
-                  form.setFieldValue("paletteLock", undefined);
+                  form.setFieldValue(`${direction}.paletteLock`, undefined);
                 }
-                form.setFieldValue("paletteId", id);
+                form.setFieldValue(`${direction}.paletteId`, id);
               }}
             >
               <NativeSelectOption value="">
@@ -515,7 +541,7 @@ function ComposerPalette({
               selection.palette === undefined
             }
             onCheckedChange={(checked) => {
-              form.setFieldValue("paletteLock", checked);
+              form.setFieldValue(`${direction}.paletteLock`, checked);
             }}
           />
         </div>
@@ -542,7 +568,9 @@ function ComposerDirection({
   disabled: boolean;
 }) {
   const { profile } = selection;
-  const settings = profile ? draft.profileSettings : draft.settings;
+  const direction = directionField(draft.mode);
+  const values = draft[direction];
+  const settings = profile ? values.profileSettings : values.settings;
   return (
     <section className="composer-section composer-direction">
       <h3>Art direction</h3>
@@ -552,27 +580,27 @@ function ComposerDirection({
         <NativeSelect
           id="generation-style-profile"
           aria-label="Style Profile for this job"
-          value={draft.styleProfileId ?? ""}
+          value={values.styleProfileId ?? ""}
           onChange={(event) => {
             const id = event.target.value || undefined;
             const nextProfile = id === savedProfile?.id ? savedProfile : null;
-            clearPixelPaletteOnHdTransition(
-              form,
-              settings.artType,
-              nextProfile?.artType ?? draft.settings.artType
-            );
-            if (nextProfile) {
-              form.setFieldValue(
-                "profileSettings",
-                settingsForProfile(draft.settings, nextProfile.artType)
-              );
-              form.setFieldValue(
-                "customProfileTarget",
-                draft.settings.artType === nextProfile.artType &&
-                  draft.customTarget
-              );
-            }
-            form.setFieldValue("styleProfileId", id);
+            form.setFieldValue(direction, (previous) => ({
+              ...previous,
+              ...paletteOnArtTypeChange(
+                settings.artType,
+                nextProfile?.artType ?? values.settings.artType
+              ),
+              ...(nextProfile && {
+                profileSettings: settingsForProfile(
+                  values.settings,
+                  nextProfile.artType
+                ),
+                customProfileTarget:
+                  values.settings.artType === nextProfile.artType &&
+                  values.customTarget,
+              }),
+              styleProfileId: id,
+            }));
           }}
           disabled={disabled}
         >
@@ -653,17 +681,30 @@ export function GenerateForm(props: ComposerProps) {
     usageError,
     editLaunch,
   } = props;
-  const { form, draft, selection, start, savedProfile, readFailed, palettes } =
-    useGenerationForm(props);
+  const {
+    form,
+    draft,
+    selection,
+    start,
+    savedProfile,
+    readFailed,
+    palettes,
+    editSettingsPending,
+    editSettingsError,
+    retryEditSettings,
+  } = useGenerationForm(props);
   const { reference, ready } = useComposerReference(
     props,
     draft,
     selection,
-    savedProfile
+    savedProfile,
+    editSettingsPending
   );
+  const outputDisabled = start.isPending || editSettingsPending;
   const launchPin = useLaunchPin(editLaunch);
   const settingsField = selection.profile ? "profileSettings" : "settings";
-  const settings = draft[settingsField];
+  const direction = directionField(draft.mode);
+  const settings = draft[direction][settingsField];
   const edit = draft.mode === "edit";
   const prompt = draft.prompt.trim();
   const count = edit ? 1 : requestedCount(draft.candidateCount);
@@ -706,7 +747,9 @@ export function GenerateForm(props: ComposerProps) {
             records={generationRecords}
             disabled={start.isPending}
             pinnedEditRevisionId={launchPin.revisionId}
-            onModeChange={launchPin.handleRelease}
+            onModeChange={() => {
+              launchPin.handleRelease();
+            }}
           />
           <ComposerPrompt
             form={form}
@@ -717,7 +760,10 @@ export function GenerateForm(props: ComposerProps) {
             form={form}
             draft={draft}
             profile={selection.profile}
-            disabled={start.isPending}
+            disabled={outputDisabled}
+            editSettingsPending={editSettingsPending}
+            editSettingsError={editSettingsError}
+            retryEditSettings={retryEditSettings}
           />
           <ComposerDirection
             form={form}
@@ -726,7 +772,7 @@ export function GenerateForm(props: ComposerProps) {
             savedProfile={savedProfile}
             palettes={palettes}
             readFailed={readFailed}
-            disabled={start.isPending}
+            disabled={outputDisabled}
           />
         </div>
         <div className="composer-submit">
@@ -747,9 +793,12 @@ export function GenerateForm(props: ComposerProps) {
                 edit={edit}
                 palette={selection.palette?.name}
                 paletteLock={selection.paletteLock}
-                disabled={start.isPending}
+                disabled={outputDisabled}
                 onGridChange={(grid) => {
-                  form.setFieldValue(settingsField, { ...settings, grid });
+                  form.setFieldValue(`${direction}.${settingsField}`, {
+                    ...settings,
+                    grid,
+                  });
                 }}
               />
             </SubmitSummary>

@@ -54,6 +54,7 @@ interface TargetDraft {
   fit: Fit;
   /** Saved palette locked in the same step; "" keeps colors. */
   paletteId: string;
+  guideRevisionId: string;
 }
 
 const presets: readonly (readonly [TargetPreset, string])[] = [
@@ -79,6 +80,7 @@ function initialTarget(
     height: String(height),
     fit: start?.fit ?? "pad",
     paletteId: start?.paletteId ?? "",
+    guideRevisionId: start?.guideRevisionId ?? "",
   };
 }
 
@@ -129,6 +131,7 @@ function gridStart(
           fit: recipe.fit,
           // No new palette: the input keeps its inherited lock.
           paletteId: null,
+          guideRevisionId: recipe.guide?.revision.revisionId,
         })
   );
 }
@@ -155,6 +158,7 @@ function useGridRequest(
     fit: draft.fit,
     paletteId: draft.paletteId === "" ? null : draft.paletteId,
     alphaThreshold: null,
+    guideRevisionId: draft.guideRevisionId || undefined,
   });
   const valid =
     parsed.success &&
@@ -750,6 +754,82 @@ function inspectorHeader(
   };
 }
 
+function GridGuideSection({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (revisionId: string) => void;
+  disabled: boolean;
+}) {
+  const id = useId();
+  const { catalog, projectId } = useEditorEnv();
+  const revisions = useQuery(
+    catalog.list.queryOptions({
+      input: { projectId },
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  const entries = [
+    ...(revisions.data?.approved ?? []),
+    ...(revisions.data?.previous ?? []),
+  ];
+  if (entries.length === 0 && value === "") {
+    return null;
+  }
+  return (
+    <InspectorSection>
+      <label htmlFor={id}>Logical grid guide</label>
+      <NativeSelect
+        id={id}
+        value={value}
+        disabled={disabled || !revisions.isSuccess}
+        onChange={(event) => {
+          onChange(event.currentTarget.value);
+        }}
+      >
+        <NativeSelectOption value="">Automatic detection</NativeSelectOption>
+        {entries.map((entry) => (
+          <NativeSelectOption
+            key={entry.approvedRevision.revisionId}
+            value={entry.approvedRevision.revisionId}
+          >
+            {entry.assetName ?? "Approved Revision"} ·{" "}
+            {shortId("R", entry.approvedRevision.revisionId)} ·{" "}
+            {dims(entry.revisionResult)}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </InspectorSection>
+  );
+}
+
+function useGridOverlay(
+  grid: Store<GridSettings>,
+  detected: PixelGridInspection["detectedGrid"]
+) {
+  const pitchX = detected?.pitchX;
+  const pitchY = detected?.pitchY;
+  const phaseX = detected?.phaseX;
+  const phaseY = detected?.phaseY;
+  // Keep the canvas controller attached when a new preview measures the same grid.
+  return useMemo(
+    () => ({
+      store: grid,
+      detectedGrid:
+        pitchX === undefined ||
+        pitchY === undefined ||
+        phaseX === undefined ||
+        phaseY === undefined
+          ? null
+          : { pitchX, pitchY, phaseX, phaseY },
+    }),
+    [grid, pitchX, pitchY, phaseX, phaseY]
+  );
+}
+
 function GridEditor({
   inspection,
   png,
@@ -780,12 +860,13 @@ function GridEditor({
     })
   );
   const input = inspection.preparationInput ?? inspection.source;
-  const { detectedGrid: detected } = inspection;
-  // A new overlay object would reconnect the canvas controller each render.
-  const overlay = useMemo(
-    () => ({ store: grid, detectedGrid: detected }),
-    [grid, detected]
-  );
+  const detected =
+    draft.guideRevisionId !== "" &&
+    preview.isSuccess &&
+    !preview.isPlaceholderData
+      ? preview.data.settings.detectedGrid
+      : inspection.detectedGrid;
+  const overlay = useGridOverlay(grid, detected);
   const targetSize = {
     width: numericValue(draft.width),
     height: numericValue(draft.height),
@@ -813,7 +894,11 @@ function GridEditor({
   const crop = data?.settings.silhouetteCropped === true;
   const pending = request !== undefined && preview.isFetching;
   const canApply =
-    request !== undefined && data !== undefined && !pending && !apply.isPending;
+    request !== undefined &&
+    preview.isSuccess &&
+    !preview.isPlaceholderData &&
+    !pending &&
+    !apply.isPending;
   return (
     <EditorFrame
       tool="grid"
@@ -863,6 +948,13 @@ function GridEditor({
             settings={settings}
             uncertain={uncertain}
             onEdit={edit}
+          />
+          <GridGuideSection
+            value={draft.guideRevisionId}
+            disabled={apply.isPending}
+            onChange={(guideRevisionId) => {
+              setTarget({ guideRevisionId });
+            }}
           />
           <PaletteSection
             value={draft.paletteId}

@@ -7,7 +7,7 @@
 - [06.02 Generate Multiple Candidates from Text](../../06-generation/tickets/02-generate-multiple-candidates-from-text.md) — gerçek Codex yolundan gelen örnek adaylar.
 - [10.01 Correct the Pixel Grid](../../10-pixel-grid-scaling/tickets/01-correct-the-pixel-grid.md) — otomatik grid düzeltmesi.
 
-**Status:** calibration complete — local archived real-Candidate evidence; explicit approved logical-grid guide linkage remains open
+**Status:** kalibrasyon ve yerel Grid kılavuzu doğrulandı, gerçek sağlayıcıyla bütünleşik kabul açık
 
 - [x] Codex yolundan gelen en az 4 adaylık örnek sette otomatik tespitin bulduğu piksel ölçüsü ve kayma, elle belirlenen doğru değerlerle karşılaştırılıp kaydedilir.
 - [x] Yumuşak kenarlı adaylarda hedef ölçü önizlemesinin güvenilirliği değerlendirilir; 4 adayın önizlemesinin yeni AI işi açmadan hazırlandığı doğrulanır.
@@ -51,7 +51,7 @@ Rust `editing` görünür, premultiplied RGBA kenar enerjisini her eksende ayrı
 
 Kalibrasyonda bir hata bulundu: iki yumuşatılmış siluet sınırı, komşu binler iki ayrı sınır sayıldığında yanlış güvenilir grid üretebiliyordu. Önce başarısız olan regresyon (64×64 tek dikdörtgen; eski 16×16 pitch/12 phase), ayrı fiziksel sınırların sayımıyla düzeldi. Rust `inspect_pixel_grid_with_evidence` aynı ürün tespitini ölçümle birlikte verir; `inspect_pixel_grid` ve `apply_pixel_grid` aynı kararı kullanır. IPC/Zod, renderer state, native binding ve yeni bağımlılık yok; v2 algoritma sürümü yeni yerel kayda yazılır, v1 PNG/tarifler yeniden açılabilir. `image/png`, Project lease, immutable Source, Serde sürümlü tarif, mevcut SHA-256 ve SQLite journal Tech Stack sahipliğinde kalır. Sonraki 12.01/12.02 güven kararını yeniden hesaplamadan kullanır; yalnız seçili Candidate'ın manuel ayarını uygular.
 
-**Guide önceliği sınırı:** Öncelik ancak açıkça onaylı logical-grid guide ilişkisi olduğunda uygulanabilir; genel Reference veya yalnız hedef ölçü guide değildir. Arşivdeki karşılaştırma gerçek gönderilmiş guide'ı kanıtlar, fakat mevcut ürünün Generation Record/StartJob şemasında bu ilişki yoktur (10.01 notu). Bu ticket ölçüt ve karşılaştırma kararını tamamlar; üründe onaylı guide ilişkisinin tanımlanması/taşınması ve onunla öncelikli tespit yolunun gerçek kabulü açık kalır. Mevcut renderer, core veya Generation Record'a uydurma guide rolü eklenmedi.
+**Guide önceliği.** Kullanıcı Grid aracında Project içinden açıkça onaylı bir Revision seçer. Rust PNG ve kimliği doğrular. Onaylı Grid tarifinin mantıksal ölçüsü, tarif yoksa desteklenen Revision ölçüsü kullanılır. Kaynak üzerinde bu ölçüden türeyen pitch iki eksende güven ve blok tutarlılığını geçerse öne alınır. Aksi durumda genel tespit çalışır, elle verilen pitch ve phase son sözü söyler. Grid tarifi Revision kimliğini ve mantıksal ölçüyü saklar. Arşivlenmiş gerçek AI karşılaştırması ve yerel kılavuz doğrulaması ayrı kanıtlardır. [Rust regresyonu](../../../../../crates/core/tests/pixel_grid.rs)
 
 ### Doğrulama
 

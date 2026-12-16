@@ -13,7 +13,7 @@ type Rgba16Image = ImageBuffer<Rgba<u16>, Vec<u16>>;
 const MAX_PIXELS: u64 = 8 * 1024 * 1024;
 
 /// Version persisted by callers with local background and cutoff settings.
-pub const BACKGROUND_ALGORITHM_VERSION: &str = "1";
+pub const BACKGROUND_ALGORITHM_VERSION: &str = "2";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -152,7 +152,11 @@ pub fn prepare_background(
         }) {
             return Err(BackgroundError::AmbiguousBackground);
         }
+        let flat_border = border(&image).all(|(x, y)| image.get_pixel(x, y).0[..3] == color);
         remove_border(&mut image, color, tolerance, token)?;
+        if flat_border {
+            refine_composited_edges(&mut image, color, token)?;
+        }
     }
     if profile == AlphaProfile::SingleObject {
         single_object(&mut image, false, token)?;
@@ -217,6 +221,93 @@ fn remove_border(
         return Err(BackgroundError::AmbiguousBackground);
     }
     Ok(())
+}
+
+/// Estimate straight color and coverage only when a short ray into the
+/// foreground supports the same matte-to-foreground color mixture.
+fn refine_composited_edges(
+    image: &mut Rgba16Image,
+    matte: [u16; 3],
+    token: &CancellationToken,
+) -> Result<(), BackgroundError> {
+    let (width, height) = image.dimensions();
+    let mut edits = Vec::new();
+    for y in 0..height {
+        check(token)?;
+        for x in 0..width {
+            if let Some(pixel) = estimate_edge_pixel(image, x, y, matte) {
+                edits.push((x, y, pixel));
+            }
+        }
+    }
+    for (x, y, pixel) in edits {
+        image.put_pixel(x, y, pixel);
+    }
+    Ok(())
+}
+
+fn estimate_edge_pixel(image: &Rgba16Image, x: u32, y: u32, matte: [u16; 3]) -> Option<Rgba<u16>> {
+    let center = image.get_pixel(x, y);
+    if center[3] == 0 || x == 0 || y == 0 || x + 1 == image.width() || y + 1 == image.height() {
+        return None;
+    }
+    if [
+        image.get_pixel(x - 1, y),
+        image.get_pixel(x + 1, y),
+        image.get_pixel(x, y - 1),
+        image.get_pixel(x, y + 1),
+    ]
+    .iter()
+    .all(|pixel| pixel[3] != 0)
+    {
+        return None;
+    }
+    let mut estimate = None;
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let toward = |steps| {
+                image.get_pixel_checked(
+                    x.checked_add_signed(dx * steps)?,
+                    y.checked_add_signed(dy * steps)?,
+                )
+            };
+            if let (Some(near), Some(far)) = (toward(1), toward(2))
+                && far[3] != 0
+                && near[3] != 0
+                && let Some(alpha) = matte_coverage(center, far, matte)
+                && (0.08..=0.75).contains(&alpha)
+                && matte_coverage(near, far, matte).is_some_and(|inner| inner >= alpha + 0.04)
+            {
+                let candidate = Rgba([
+                    far[0],
+                    far[1],
+                    far[2],
+                    (alpha * f64::from(u16::MAX)).round() as u16,
+                ]);
+                if estimate.is_some_and(|previous| previous != candidate) {
+                    return None;
+                }
+                estimate = Some(candidate);
+            }
+        }
+    }
+    estimate
+}
+
+fn matte_coverage(pixel: &Rgba<u16>, foreground: &Rgba<u16>, matte: [u16; 3]) -> Option<f64> {
+    let delta = matte.map(f64::from);
+    let direction = std::array::from_fn::<_, 3, _>(|i| f64::from(foreground[i]) - delta[i]);
+    let norm = direction.iter().map(|value| value * value).sum::<f64>();
+    if norm < f64::from(32 * 257).powi(2) {
+        return None;
+    }
+    let alpha = (0..3)
+        .map(|i| (f64::from(pixel[i]) - delta[i]) * direction[i])
+        .sum::<f64>()
+        / norm;
+    ((0.0..=1.0).contains(&alpha)
+        && (0..3).all(|i| (f64::from(pixel[i]) - delta[i] - alpha * direction[i]).abs() <= 257.0))
+    .then_some(alpha)
 }
 
 /// Recompute from the preserved pre-threshold image, never from a previous

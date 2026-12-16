@@ -70,6 +70,7 @@ function restoredRequest(
     manualGrid: recipe?.manualGrid ?? null,
     fit: recipe?.fit ?? "pad",
     alphaThreshold: recipe?.alphaThreshold ?? null,
+    guideRevisionId: recipe?.guide?.revision.revisionId,
   };
 }
 

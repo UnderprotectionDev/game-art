@@ -161,6 +161,7 @@ export {
   pixelGridResultSchema,
   pixelGridSchema,
   targetSizeSchema,
+  maxPixelGridTargetEdge,
   pixelGridListResultSchema,
 } from "./editing/pixel-grid";
 export type {

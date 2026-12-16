@@ -28,4 +28,8 @@
 - macOS arm64'te `bun run verify`, `bun run package:smoke` ve arka planda `bun run test:packaged --workers=2` geçti. Paketli koşuda 31 test geçti ve geliştirme ortamına özgü bir test atlandı.
 - Composer'da önceki Revision seçiliyse **Use active Revision** aynı Asset'in aktif Revision'ına geçer ve prompt'u korur. Kaynak seçici aktif ve önceki Revision'ları etiketler. RTL ve arka plandaki paketli şövalye testi, açık gönderime kadar yeni sağlayıcı çağrısı oluşmadığını doğruladı.
 
+**Revizyondan açılan taslak:** Başlangıç sanat türü ve hedef ölçü seçilen Revision'ın Library Record'undan hazırlanır. Kaynak değiştiğinde gönderim yeni kayıt yüklenene kadar bekler. Yerel Composer testi HD'de grid kapalı gönderimi ve 64×64 pixel art hedefinin korunmasını sınar. Gerçek sağlayıcı kabulü açık. [Composer testi](../../../../../apps/desktop/tests/prompt-edit.test.tsx)
+
+**Form taslağı regresyonu:** AI Edit kendi çıktı ve sanat yönü ayarlarını kullanır. Ortak prompt ile normal üretimin gönderilmemiş hedef, Style Profile ve Palette alanları formda korunur. Renderer testi AI Edit sonrasında önceki 128×128 hedefe ve prompt’a dönüşü sınar.
+
 [Phase Specification](../spec.md)

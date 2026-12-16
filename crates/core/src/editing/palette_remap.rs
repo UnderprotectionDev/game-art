@@ -106,9 +106,12 @@ impl PaletteRemapOperation {
         let palette = palette_for_project(&self.project.project, self.input.palette_id)
             .map_err(|_| PaletteRemapError::PaletteUnavailable)?
             .ok_or(PaletteRemapError::PaletteUnavailable)?;
-        let (source, original) =
-            project_files::imported_bytes(&self.project.project.folder, self.input.result_id)
-                .map_err(|_| PaletteRemapError::ArtifactUnavailable)?;
+        let (source, original) = project_files::prepared_edit_input(
+            &self.project.project.folder,
+            self.input.result_id,
+            cancellation,
+        )
+        .map_err(|_| PaletteRemapError::ArtifactUnavailable)?;
         let decoder = project_files::verified_candidate_decoder(&source, &original)
             .map_err(|_| PaletteRemapError::ArtifactUnavailable)?;
         let after = lock_png(decoder, &palette, cancellation)?;
@@ -145,19 +148,15 @@ impl PaletteRemapOperation {
                 input_result_id: source.result_id,
                 palette,
             };
-            let candidate = project_files::publish_local_result(
-                &self.project,
-                &source,
-                &after,
-                recipe.to_record(),
-            )
-            .map_err(|_| {
-                if self.project.cancellation.is_cancelled() {
-                    PaletteRemapError::ProjectRequired
-                } else {
-                    PaletteRemapError::WriteFailed
-                }
-            })?;
+            let candidate =
+                project_files::publish_palette_remap(&self.project, &source, &after, &recipe)
+                    .map_err(|_| {
+                        if self.project.cancellation.is_cancelled() {
+                            PaletteRemapError::ProjectRequired
+                        } else {
+                            PaletteRemapError::WriteFailed
+                        }
+                    })?;
             Ok(PaletteRemapResult {
                 candidate,
                 input_result_id: recipe.input_result_id,
@@ -210,7 +209,7 @@ impl PaletteRemapRecipe {
         Some(recipe)
     }
 
-    fn to_record(&self) -> project_files::LocalGeneration {
+    pub(crate) fn to_record(&self) -> project_files::LocalGeneration {
         project_files::LocalGeneration {
             selection_id: None,
             selection_sha256: None,

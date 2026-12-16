@@ -1,3 +1,4 @@
+import { targetSizeSchema } from "@gameartcraft/contracts";
 import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import type { Store } from "@tanstack/react-store";
@@ -117,6 +118,34 @@ function ActualSizes({
   );
 }
 
+function candidateStageStatus(
+  prepared: boolean,
+  unsupported: boolean,
+  failed: boolean
+) {
+  if (prepared && unsupported) {
+    return (
+      <p role="alert" className="jobs-stage-status">
+        Target size is unsupported. Choose Source to inspect the saved image.
+      </p>
+    );
+  }
+  if (failed) {
+    return (
+      <p role="alert" className="jobs-stage-status">
+        {prepared
+          ? "Prepared preview unavailable. Choose Source to inspect the saved image."
+          : "Candidate preview unavailable."}
+      </p>
+    );
+  }
+  return (
+    <output className="jobs-stage-status">
+      {prepared ? "Preparing target preview…" : "Loading candidate…"}
+    </output>
+  );
+}
+
 function CandidateStage({
   ctx,
   job,
@@ -142,21 +171,12 @@ function CandidateStage({
   );
   const zoom = view.zoom ?? (target ? fittingZoom(target, 400, pixelZooms) : 1);
   const src = prepared ? preview?.targetPng : source.data;
-  const failed = prepared ? query.isError : source.isError;
-  let image: ReactNode = (
-    <output className="jobs-stage-status">
-      {prepared ? "Preparing target preview…" : "Loading candidate…"}
-    </output>
+  let image: ReactNode = candidateStageStatus(
+    prepared,
+    !targetSizeSchema.safeParse(target).success,
+    prepared ? query.isError : source.isError
   );
-  if (failed) {
-    image = (
-      <p role="alert" className="jobs-stage-status">
-        {prepared
-          ? "Prepared preview unavailable. Choose Source to inspect the saved image."
-          : "Candidate preview unavailable."}
-      </p>
-    );
-  } else if (src !== undefined && prepared) {
+  if (src !== undefined && prepared && !query.isError) {
     image =
       zoom === 1 ? (
         <ImageViewer
@@ -178,7 +198,7 @@ function CandidateStage({
           height={target.height * zoom}
         />
       );
-  } else if (src !== undefined) {
+  } else if (src !== undefined && !prepared && !source.isError) {
     image = (
       <img
         className="jobs-stage-image"
@@ -208,7 +228,7 @@ function CandidateStage({
           ))}
         </Toolbar>
       )}
-      {prepared && preview !== undefined && target !== undefined && (
+      {prepared && preview !== undefined && (
         <ActualSizes
           src={preview.targetPng}
           width={target.width}

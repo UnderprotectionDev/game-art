@@ -31,4 +31,6 @@ Daha önce **Review candidates** ile açılan iş, doğrudan **Jobs** sekmesine 
 
 Jobs kartı içerik yüksekliğini korur ve çalışma alanı kaydırmayı üstlenir. 1155 × 797 pencereyle yapılan paketli regresyonda, arka plan sonucu geldikten sonra fare tekerleği **Manual cleanup** düğmesini görünür alana getirdi ve **Page Down** çalışma alanını kaydırdı.
 
+**Revision'ı tekrar düzenleme:** Library'den açılan Revision'ın araçları kayıtlı HD hazırlama bilgisine göre seçilir. Paketli test 160×160'a büyütülmüş pixel art'ı tekrar açıp pixel art araçlarının kullanılabilirliğini doğrular. [Paketli düzenleme testi](../../../../../apps/desktop/tests/correction-approval.e2e.test.ts)
+
 [Phase Specification](../spec.md)

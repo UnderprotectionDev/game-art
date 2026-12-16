@@ -231,9 +231,8 @@ test("reopens an approved variant's saved AI Record and verified reference offli
       1
     );
     // Enter selects the tile; the inspector's lineage strip opens the Record.
-    await gallery
-      .getByRole("button", { name: "Asset ffffffff" })
-      .press("Enter");
+    const variantTile = gallery.getByRole("button", { name: "Asset ffffffff" });
+    await variantTile.press("Enter");
     await inspector.getByRole("button", { name: /Record$/u }).press("Enter");
     const detail = page.getByRole("region", {
       name: "Asset detail",
@@ -353,6 +352,7 @@ test("reopens an approved variant's saved AI Record and verified reference offli
       .getByRole("button", { name: "Library", exact: true })
       .click();
     await expect(detail).toBeHidden();
+    await expect(variantTile).toBeFocused();
     await search.fill("");
     await expect(search).toHaveValue("");
     await page

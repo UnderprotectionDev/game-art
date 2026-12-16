@@ -562,6 +562,38 @@ fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_c
         expected
     );
 
+    let regridded = editing::apply_pixel_grid(
+        &projects,
+        editing::ApplyPixelGridInput {
+            guide_revision_id: None,
+            project_id: project.id,
+            result_id: result.candidate.result_id,
+            target_size: gameartcraft_core::generation::TargetSize {
+                width: result.candidate.width,
+                height: result.candidate.height,
+            },
+            manual_grid: Some(editing::PixelGrid {
+                pitch_x: 1.0,
+                pitch_y: 1.0,
+                phase_x: 0.0,
+                phase_y: 0.0,
+            }),
+            fit: editing::GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    let pixels = image::open(folder.join(&regridded.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(pixels.into_raw()[..12], expected[..12]);
+    assert_eq!(
+        regridded.settings.input_result_id,
+        result.candidate.result_id
+    );
+    assert_eq!(regridded.candidate.source_id, source.source_id);
+
     // Exercise a portable v1 fixture with distinct timestamps, including
     // a legacy record without createdAt. Assign times opposite to UUID
     // path order so the expected result never depends on random UUIDs.

@@ -345,8 +345,11 @@ impl CleanupOperation {
     fn compute(&self, undo: bool) -> Result<(Candidate, CleanupPreview), CleanupError> {
         self.check()?;
         let token = &self.project.cancellation;
-        let result =
-            project_files::cleanup_input(&self.project.project.folder, self.input.result_id, token);
+        let result = project_files::prepared_edit_input(
+            &self.project.project.folder,
+            self.input.result_id,
+            token,
+        );
         self.check()?;
         let (candidate, original) = result.map_err(|_| CleanupError::ArtifactUnavailable)?;
         let (width, height) = (candidate.width, candidate.height);

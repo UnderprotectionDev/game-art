@@ -56,6 +56,37 @@ test("offline grid correction and integer scale preserve the Source and remount 
   );
   try {
     const page = await app.firstWindow();
+    await page.evaluate(() => {
+      // CDP can override devicePixelRatio without notifying resolution queries.
+      // Simulate the browser's notification for the queries the canvas armed.
+      const matchMedia = window.matchMedia.bind(window);
+      const resolutions = new Map<
+        MediaQueryList,
+        { dpr: number; matches: boolean }
+      >();
+      window.matchMedia = (query) => {
+        const media = matchMedia(query);
+        const dpr = Number(
+          /^\(resolution: (?<dpr>[\d.]+)dppx\)$/u.exec(query)?.groups?.dpr
+        );
+        if (Number.isFinite(dpr)) {
+          resolutions.set(media, {
+            dpr,
+            matches: dpr === window.devicePixelRatio,
+          });
+        }
+        return media;
+      };
+      window.addEventListener("test:resolution-change", () => {
+        for (const [media, previous] of resolutions) {
+          const matches = previous.dpr === window.devicePixelRatio;
+          if (matches !== previous.matches) {
+            previous.matches = matches;
+            media.dispatchEvent(new Event("change"));
+          }
+        }
+      });
+    });
     await page
       .getByRole("button", { name: "Create project", exact: true })
       .click();
@@ -220,19 +251,48 @@ test("offline grid correction and integer scale preserve the Source and remount 
     expect(imageMatches).toBe(true);
     // Chromium emulation checks the display-scale observer without claiming
     // physical Retina or multi-monitor verification.
-    const actualDpr = await page.evaluate(() => window.devicePixelRatio);
-    const emulatedDpr = actualDpr === 2 ? 1 : 2;
     const cdp = await page.context().newCDPSession(page);
-    try {
+    const emulateDpr = async (deviceScaleFactor: number) => {
       await cdp.send("Emulation.setDeviceMetricsOverride", {
         width: 0,
         height: 0,
-        deviceScaleFactor: emulatedDpr,
+        deviceScaleFactor,
         mobile: false,
       });
       await expect
         .poll(async () => await page.evaluate(() => window.devicePixelRatio))
-        .toBe(emulatedDpr);
+        .toBe(deviceScaleFactor);
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event("test:resolution-change"));
+      });
+    };
+    try {
+      await emulateDpr(2);
+      await expect
+        .poll(
+          async () =>
+            await canvas.evaluate((node) => node.getBoundingClientRect().width)
+        )
+        .toBeCloseTo(64, 1);
+      await page.evaluate(() => {
+        // Moving between displays can change DPR without changing window geometry.
+        const blocker = new AbortController();
+        window.addEventListener(
+          "resize",
+          (event) => {
+            event.stopImmediatePropagation();
+          },
+          { capture: true, signal: blocker.signal }
+        );
+        window.addEventListener(
+          "test:restore-resize",
+          () => {
+            blocker.abort();
+          },
+          { once: true }
+        );
+      });
+      await emulateDpr(1.5);
       await expect
         .poll(
           async () =>
@@ -240,13 +300,23 @@ test("offline grid correction and integer scale preserve the Source and remount 
               (element) => element.getBoundingClientRect().width
             )
         )
-        .toBeCloseTo(128 / emulatedDpr, 1);
+        .toBeCloseTo(128 / 1.5, 1);
+      await emulateDpr(1.25);
+      await expect
+        .poll(
+          async () =>
+            await canvas.evaluate((node) => node.getBoundingClientRect().width)
+        )
+        .toBeCloseTo(128 / 1.25, 1);
       await expect(editor.getByRole("button", { name: "1:1" })).toHaveAttribute(
         "aria-pressed",
         "true"
       );
       await expect(canvas).toHaveAttribute("width", "128");
     } finally {
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("test:restore-resize"))
+      );
       await cdp.send("Emulation.clearDeviceMetricsOverride");
       await cdp.detach();
     }

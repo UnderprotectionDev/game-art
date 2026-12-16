@@ -6,11 +6,13 @@ import {
   importedSourceInputSchema,
   projectAssetsInputSchema,
 } from "../assets/import-png";
+import { approvedRevisionSchema } from "../projects/project";
 import { paletteSchema } from "../styles/palette";
 
+export const maxPixelGridTargetEdge = 128;
 export const targetSizeSchema = z.strictObject({
-  width: z.number().int().min(1).max(128),
-  height: z.number().int().min(1).max(128),
+  width: z.number().int().min(1).max(maxPixelGridTargetEdge),
+  height: z.number().int().min(1).max(maxPixelGridTargetEdge),
 });
 export const pixelGridSchema = z
   .strictObject({
@@ -28,6 +30,7 @@ export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   fit: fitSchema,
   paletteId: z.uuid().nullable(),
   alphaThreshold: thresholdSchema,
+  guideRevisionId: z.uuid().optional(),
 });
 const sourceSchema = resultMetadataSchema.omit({
   resultId: true,
@@ -42,6 +45,12 @@ const recipeSchema = z.strictObject({
   silhouetteCropped: z.boolean(),
   palette: paletteSchema.nullable(),
   alphaThreshold: thresholdSchema,
+  guide: z
+    .strictObject({
+      revision: approvedRevisionSchema,
+      logicalSize: targetSizeSchema,
+    })
+    .optional(),
 });
 const inspectionSchema = z.strictObject({
   source: sourceSchema,
@@ -100,11 +109,16 @@ export const pixelGridErrorSchema = z.enum([
   "INVALID_GRID",
   "PROCESSING_LIMIT",
   "PALETTE_UNAVAILABLE",
+  "GUIDE_UNAVAILABLE",
   "HD_UNSUPPORTED",
   "BACKGROUND_THRESHOLD_UNSUPPORTED",
   "WRITE_FAILED",
 ]);
 export const pixelGridErrors = {
+  GUIDE_UNAVAILABLE: {
+    message:
+      "Choose an approved pixel-art Revision with a supported logical size.",
+  },
   PROJECT_REQUIRED: { message: "Open the project first." },
   ARTIFACT_UNAVAILABLE: {
     message:

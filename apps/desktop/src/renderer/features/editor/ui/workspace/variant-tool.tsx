@@ -7,9 +7,8 @@ import type { Candidate, ColorVariantInput } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Switch } from "@gameartcraft/ui/components/switch";
 import { ORPCError } from "@orpc/client";
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCreateStore, useSelector } from "@tanstack/react-store";
-import type { Store } from "@tanstack/react-store";
 import {
   ColorPicker,
   ColorPickerArea,
@@ -52,7 +51,7 @@ interface Mapping {
 }
 
 interface VariantDraft {
-  mappings: readonly Mapping[];
+  mappings: Mapping[];
   scope: "every" | "area";
   /** Rectangle in input pixels; the painted area of the variant. */
   mask: { x: string; y: string; width: string; height: string };
@@ -170,7 +169,7 @@ function ArrowGlyph() {
 /** Click picks an input color for a new mapping; in Painted area a drag
  * draws the rectangle the variant is limited to. */
 function usePickInteraction(
-  draft: Store<VariantDraft>,
+  form: VariantForm,
   src: string | undefined,
   size: { width: number; height: number },
   onPick: (color: string) => void
@@ -212,17 +211,17 @@ function usePickInteraction(
         a: { x: number; y: number },
         b: { x: number; y: number }
       ) => {
+        if (form.state.isSubmitting) {
+          return;
+        }
         const x = Math.min(a.x, b.x);
         const y = Math.min(a.y, b.y);
-        draft.setState((state) => ({
-          ...state,
-          mask: {
-            x: String(x),
-            y: String(y),
-            width: String(Math.abs(a.x - b.x) + 1),
-            height: String(Math.abs(a.y - b.y) + 1),
-          },
-        }));
+        form.setFieldValue("mask", {
+          x: String(x),
+          y: String(y),
+          width: String(Math.abs(a.x - b.x) + 1),
+          height: String(Math.abs(a.y - b.y) + 1),
+        });
       };
       const down = (event: PointerEvent) => {
         const point = at(event);
@@ -248,7 +247,7 @@ function usePickInteraction(
         if (point.x !== drag.x || point.y !== drag.y) {
           drag.moved = true;
         }
-        if (drag.moved && draft.get().scope === "area") {
+        if (drag.moved && form.getFieldValue("scope") === "area") {
           setMask(drag, point);
         }
       };
@@ -274,12 +273,12 @@ function usePickInteraction(
       canvas.addEventListener("pointermove", move);
       canvas.addEventListener("pointerup", up);
       canvas.addEventListener("pointercancel", cancel);
-      const subscription = draft.subscribe(() => {
+      const subscription = form.store.subscribe(() => {
         redraw();
       });
       return {
         draw: (ctx) => {
-          const state = draft.get();
+          const state = form.state.values;
           if (state.scope !== "area") {
             return;
           }
@@ -324,7 +323,7 @@ function usePickInteraction(
         },
       };
     },
-    [draft, src, width, height, onPick]
+    [form, src, width, height, onPick]
   );
 }
 
@@ -382,15 +381,15 @@ function TargetPicker({
 }
 
 function MaskFields({
-  draft,
+  form,
   disabled,
   invalid,
 }: {
-  draft: Store<VariantDraft>;
+  form: VariantForm;
   disabled: boolean;
   invalid: boolean;
 }) {
-  const mask = useSelector(draft, (state) => state.mask);
+  const mask = useSelector(form.store, (state) => state.values.mask);
   return (
     <div className="editor-variant-mask">
       {(["x", "y", "width", "height"] as const).map((key) => (
@@ -403,10 +402,7 @@ function MaskFields({
           invalid={invalid}
           disabled={disabled}
           onChange={(value) => {
-            draft.setState((state) => ({
-              ...state,
-              mask: { ...state.mask, [key]: value },
-            }));
+            form.setFieldValue(`mask.${key}`, value);
           }}
         />
       ))}
@@ -486,6 +482,28 @@ function seedIsInvalid(state: VariantDraft) {
   );
 }
 
+interface VariantSubmission {
+  input: ColorVariantInput;
+  expectedSha256: string;
+}
+
+function useVariantForm(
+  result: Candidate,
+  submit: (metadata: VariantSubmission) => Promise<void>
+) {
+  return useForm({
+    defaultValues: initialDraft(result),
+    onSubmitMeta: null as VariantSubmission | null,
+    onSubmit: async ({ meta }) => {
+      if (meta) {
+        await submit(meta);
+      }
+    },
+  });
+}
+
+type VariantForm = ReturnType<typeof useVariantForm>;
+
 function useVariantTool() {
   const env = useEditorEnv();
   const { editing, projectId } = env;
@@ -499,8 +517,23 @@ function useVariantTool() {
   const addStep = useAddStep();
   const cache = useQueryClient();
   const session = useId();
-  const draft = useCreateStore<VariantDraft>(initialDraft(result));
-  const state = useSelector(draft);
+  const apply = useMutation(
+    editing.applyColorVariant.mutationOptions({
+      retry: false,
+      networkMode: "always",
+      onSuccess: async (candidate) => {
+        form.reset(initialDraft(candidate));
+        addStep({ tool: "variant", label: "Color variant", result: candidate });
+        await cache.invalidateQueries({
+          queryKey: editing.listColorVariants.key(),
+        });
+      },
+    })
+  );
+  const form = useVariantForm(result, async (metadata) => {
+    await apply.mutateAsync(metadata).catch(() => null);
+  });
+  const state = useSelector(form.store, (snapshot) => snapshot.values);
   const current = useResultImage(result);
   const input = request(state, projectId, result);
   const placeholder: ColorVariantInput = {
@@ -523,19 +556,6 @@ function useVariantTool() {
     ...previewOptions,
     queryKey: [...previewOptions.queryKey, session],
   });
-  const apply = useMutation(
-    editing.applyColorVariant.mutationOptions({
-      retry: false,
-      networkMode: "always",
-      onSuccess: async (candidate) => {
-        addStep({ tool: "variant", label: "Color variant", result: candidate });
-        draft.setState(() => initialDraft(candidate));
-        await cache.invalidateQueries({
-          queryKey: editing.listColorVariants.key(),
-        });
-      },
-    })
-  );
   const stale =
     apply.error instanceof ORPCError && apply.error.code === "STALE_PREVIEW";
   const ready =
@@ -546,27 +566,25 @@ function useVariantTool() {
     !preview.isFetching;
   const onPick = useCallback(
     (color: string) => {
-      draft.setState((previous) =>
-        previous.mappings.some((mapping) => mapping.source === color) ||
-        previous.mappings.length >= maxMappings
-          ? previous
-          : {
-              ...previous,
-              mappings: [
-                ...previous.mappings,
-                {
-                  id:
-                    Math.max(-1, ...previous.mappings.map(({ id }) => id)) + 1,
-                  source: color,
-                  target: color,
-                },
-              ],
-            }
-      );
+      if (form.state.isSubmitting) {
+        return;
+      }
+      const mappings = form.getFieldValue("mappings");
+      if (
+        mappings.length >= maxMappings ||
+        mappings.some((item) => item.source === color)
+      ) {
+        return;
+      }
+      form.pushFieldValue("mappings", {
+        id: Math.max(-1, ...mappings.map(({ id }) => id)) + 1,
+        source: color,
+        target: color,
+      });
     },
-    [draft]
+    [form]
   );
-  const attach = usePickInteraction(draft, current.data, result, onPick);
+  const attach = usePickInteraction(form, current.data, result, onPick);
   const stats = usePixelStats(current.data).data;
   const maskInvalid = maskIsInvalid(state, result);
   // Input pixels each mapping's source matches, inside the painted area
@@ -586,10 +604,6 @@ function useVariantTool() {
           (sum, { all, inside }) => sum + all - inside,
           0
         );
-  const update = (recipe: (previous: VariantDraft) => VariantDraft) => {
-    apply.reset();
-    draft.setState(recipe);
-  };
   return {
     env,
     result,
@@ -604,7 +618,7 @@ function useVariantTool() {
             height: previousResult.height,
           }
         : undefined,
-    draft,
+    form,
     state,
     current,
     input,
@@ -619,14 +633,14 @@ function useVariantTool() {
     pending: apply.isPending,
     count: state.mappings.length,
     resultLabel: shortId("C", result.resultId),
-    update,
     handleSave: () => {
       if (ready && !apply.isPending) {
-        apply.mutate({ input, expectedSha256: preview.data.sha256 });
+        void form.handleSubmit({ input, expectedSha256: preview.data.sha256 });
       }
     },
     handleDiscard: () => {
-      update(() => initialDraft(result));
+      apply.reset();
+      form.reset(initialDraft(result));
     },
     handlePreview: () => {
       apply.reset();
@@ -784,17 +798,15 @@ function variantStatus(c: VariantController): StageStatus {
       label: "Remove last mapping",
       disabled: false,
       onClick: () => {
-        c.update((previous) => ({
-          ...previous,
-          mappings: previous.mappings.slice(0, -1),
-        }));
+        c.apply.reset();
+        void c.form.removeFieldValue("mappings", c.count - 1);
       },
     },
   };
 }
 
 function Mappings({ c }: { c: VariantController }) {
-  const { state, pending, update, variant, matches } = c;
+  const { state, form, pending, variant, matches } = c;
   return (
     <InspectorSection label="FROM → TO" rule="none" aside="pixels">
       {c.count > 0 && (
@@ -813,12 +825,11 @@ function Mappings({ c }: { c: VariantController }) {
                 index={index}
                 disabled={pending}
                 onCommit={(color) => {
-                  update((previous) => ({
-                    ...previous,
-                    mappings: previous.mappings.map((item) =>
-                      item.id === mapping.id ? { ...item, target: color } : item
-                    ),
-                  }));
+                  c.apply.reset();
+                  void form.replaceFieldValue("mappings", index, {
+                    ...mapping,
+                    target: color,
+                  });
                 }}
               />
               <span className="editor-variant-count">
@@ -833,12 +844,8 @@ function Mappings({ c }: { c: VariantController }) {
                 aria-label={`Remove mapping ${mapping.source}`}
                 disabled={pending}
                 onClick={() => {
-                  update((previous) => ({
-                    ...previous,
-                    mappings: previous.mappings.filter(
-                      (item) => item.id !== mapping.id
-                    ),
-                  }));
+                  c.apply.reset();
+                  void form.removeFieldValue("mappings", index);
                 }}
               >
                 ×
@@ -881,12 +888,13 @@ function Scope({ c }: { c: VariantController }) {
           ["area", "Painted area"],
         ]}
         onChange={(scope) => {
-          c.update((previous) => ({ ...previous, scope }));
+          c.apply.reset();
+          c.form.setFieldValue("scope", scope);
         }}
       />
       {c.state.scope === "area" && (
         <>
-          <MaskFields draft={c.draft} disabled={c.pending} invalid={invalid} />
+          <MaskFields form={c.form} disabled={c.pending} invalid={invalid} />
           {c.outsideArea !== undefined && c.count > 0 ? (
             <Hint>
               {px(c.outsideArea)} outside the painted area are unchanged.
@@ -903,7 +911,7 @@ function Scope({ c }: { c: VariantController }) {
 }
 
 function Material({ c }: { c: VariantController }) {
-  const { state, pending, update } = c;
+  const { state, form, pending } = c;
   const invalid = seedIsInvalid(state);
   return (
     <InspectorSection>
@@ -911,7 +919,8 @@ function Material({ c }: { c: VariantController }) {
         checked={state.material}
         disabled={pending}
         onChange={(material) => {
-          update((previous) => ({ ...previous, material }));
+          c.apply.reset();
+          form.setFieldValue("material", material);
         }}
       />
       {state.material && (
@@ -925,7 +934,8 @@ function Material({ c }: { c: VariantController }) {
             invalid={invalid}
             disabled={pending}
             onChange={(materialId) => {
-              update((previous) => ({ ...previous, materialId }));
+              c.apply.reset();
+              form.setFieldValue("materialId", materialId);
             }}
           />
           <WellField
@@ -937,7 +947,8 @@ function Material({ c }: { c: VariantController }) {
             invalid={invalid}
             disabled={pending}
             onChange={(seed) => {
-              update((previous) => ({ ...previous, seed }));
+              c.apply.reset();
+              form.setFieldValue("seed", seed);
             }}
           />
           <Hint tone={invalid ? "danger" : undefined}>

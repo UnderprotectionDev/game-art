@@ -239,6 +239,7 @@ fn approval_consumes_only_its_preparations_and_keeps_previous_revisions_browsabl
     let library = Library::new(&root.path().join("device"));
     let source = assets::import_png(&projects, input, &external).unwrap();
     let grid = ApplyPixelGridInput {
+        guide_revision_id: None,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {

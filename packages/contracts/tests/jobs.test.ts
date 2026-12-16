@@ -123,6 +123,29 @@ describe("Generation Job contract", () => {
     }
   });
 
+  it("rejects oversized pixel art requests while preserving existing jobs", () => {
+    const request = {
+      ...examples.input,
+      settings: {
+        ...examples.input.settings,
+        targetSize: { width: 160, height: 128 },
+      },
+    };
+    expect(startJobInputSchema.safeParse(request).success).toBeFalsy();
+    expect(
+      jobSchema.safeParse({ ...examples.job, request }).success
+    ).toBeTruthy();
+    expect(
+      startJobInputSchema.safeParse({
+        ...request,
+        settings: {
+          ...request.settings,
+          targetSize: { width: 128, height: 128 },
+        },
+      }).success
+    ).toBeTruthy();
+  });
+
   it("represents absent settings on legacy jobs without inventing defaults", () => {
     expect(
       jobSchema.safeParse({

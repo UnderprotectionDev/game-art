@@ -1,0 +1,21 @@
+# AI prompt edit
+
+Spec folder `docs/specs/1-mvp/19-ai-prompt-edit/` · Journey `journeys/prompt-edit.verify.ts`.
+
+## Sub-features
+
+- Use the active approved Revision as an AI edit reference.
+- Review a separate Candidate and verify the previous Revision and export are preserved while approval is pending.
+
+## How to get to it (user POV)
+
+Select an approved Asset in **Library** and choose **AI edit…**. Verify **Source Revision**, fill **Prompt**, and choose **Generate 1 edit**. Open the job in **Jobs** and choose **Review C-…**.
+
+## Driving it with Playwright (verify-gameartcraft)
+
+- Launch with fake Codex and return a deterministic blue-sword PNG for the prompt. Export the original Revision before submitting the edit.
+- Confirm the new Candidate can be reviewed. Its `assets/<source-id>/source.png` matches the fake output and `source.generation.json` records the prompt, output hash and reference Revision. Compare the original Revision and earlier delivery byte for byte.
+
+## Gotchas
+
+Wait for **1/1 done** before opening the Candidate. This run proves the app's local workflow with the fake provider. The real-provider visual acceptance remains in ticket 21.03.

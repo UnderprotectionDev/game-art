@@ -1,0 +1,281 @@
+import {
+  copyFileSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { resolve } from "node:path";
+
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import { activate, launchApp } from "../harness";
+import type { Session } from "../harness";
+
+const knight = resolve(
+  import.meta.dirname,
+  "../../../../crates/core/tests/fixtures/background-transparency/knight-opaque.png"
+);
+// The 3 × 2 RGBA fixture from manual-cleanup.e2e.test.ts.
+const potion = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAHElEQVR4nGNoYGD4z8nB/h9IMzCAOAeA1H8gDQBbRgfUh2QZIwAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+const editor = (page: Page) =>
+  page.getByRole("region", { name: "Image editor" });
+const active = (page: Page) =>
+  editor(page).locator(".editor-tool-mount:not([hidden])");
+const tool = (page: Page, name: string) =>
+  editor(page)
+    .getByRole("toolbar", { name: "Editor tools" })
+    .getByRole("button", { name, exact: true });
+
+async function importPng(s: Session, title: string, path: string) {
+  const { page } = s;
+  await s.pickPath(s.projectFolder);
+  await page
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await page.getByRole("textbox", { name: "Project name" }).fill(title);
+  await activate(page.getByRole("button", { name: "Choose folder" }));
+  await activate(page.getByRole("button", { name: "Create Project" }));
+  await s.pickPath(path);
+  await activate(page.getByRole("button", { name: "Import PNG" }).first());
+  await activate(page.getByRole("button", { name: "Import and edit" }));
+  await expect(editor(page)).toBeVisible();
+}
+
+function savedCandidate(assets: string, previous: string[]) {
+  const candidate = readdirSync(assets).find(
+    (entry) => !previous.includes(entry)
+  );
+  if (candidate === undefined) {
+    throw new Error("Missing new Candidate");
+  }
+  return candidate;
+}
+
+async function pngPixels(page: Page, path: string, points: [number, number][]) {
+  return await page.evaluate(
+    async ({ png, coordinates }) => {
+      const bitmap = await createImageBitmap(
+        new Blob(
+          [Uint8Array.from(atob(png), (byte) => byte.codePointAt(0) ?? 0)],
+          {
+            type: "image/png",
+          }
+        )
+      );
+      const context = new OffscreenCanvas(
+        bitmap.width,
+        bitmap.height
+      ).getContext("2d");
+      if (!context) {
+        throw new Error("PNG decode canvas unavailable");
+      }
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return coordinates.map(([x, y]) => [
+        ...context.getImageData(x, y, 1, 1).data,
+      ]);
+    },
+    { png: readFileSync(path).toString("base64"), coordinates: points }
+  );
+}
+
+test("chroma-key removes the sampled background and writes transparent PNG pixels", async () => {
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    await importPng(s, "Knight cutout", knight);
+    const assets = resolve(s.projectFolder, "assets");
+    const [sourceId] = readdirSync(assets);
+    if (sourceId === undefined) {
+      throw new Error("Missing imported Source");
+    }
+    const source = resolve(assets, sourceId, "source.png");
+    const sourceRecord = resolve(assets, sourceId, "source.generation.json");
+    const original = readFileSync(sourceRecord);
+
+    await tool(page, "Cutout").click();
+    const before = active(page).locator(".editor-pane[data-role='Before']");
+    await expect(before.locator(".editor-pane-label")).toContainText("opaque");
+    await s.capture("opaque-source");
+    await before.locator("canvas").click({ position: { x: 1, y: 1 } });
+    await expect(
+      active(page).getByRole("textbox", { name: "Background color (hex)" })
+    ).toHaveValue("1ED250");
+    const after = active(page).locator(
+      ".editor-pane[data-role='After'] canvas"
+    );
+    await expect
+      .poll(
+        async () =>
+          await after.evaluate(
+            (canvas: HTMLCanvasElement) =>
+              canvas.getContext("2d")?.getImageData(0, 0, 1, 1).data[3]
+          )
+      )
+      .toBe(0);
+    expect(readdirSync(assets)).toEqual([sourceId]);
+    await s.capture("chroma-key-preview");
+
+    await active(page).getByRole("button", { name: "Apply cutout" }).click();
+    await expect(
+      active(page).getByRole("status", { name: "Editor status" })
+    ).toContainText(/Cutout applied · C-/u);
+    await s.capture("cutout-saved");
+    const candidate = savedCandidate(assets, [sourceId]);
+    const result = resolve(assets, candidate, "result.png");
+    expect(
+      await pngPixels(page, result, [
+        [0, 0],
+        [15, 15],
+        [30, 6],
+      ])
+    ).toEqual([
+      [0, 0, 0, 0],
+      [146, 175, 192, 255],
+      [209, 226, 235, 255],
+    ]);
+    expect(
+      readFileSync(resolve(assets, candidate, "pre-threshold.png"))
+    ).toEqual(readFileSync(result));
+    expect(readFileSync(source)).toEqual(readFileSync(knight));
+    expect(readFileSync(sourceRecord)).toEqual(original);
+    copyFileSync(result, test.info().outputPath("cutout.png"));
+    s.note(
+      `Preview wrote no Candidate. assets/${candidate}/result.png decodes with alpha 0 for the background and alpha 255 for the knight and sword tip. Pre-threshold PNG matches, and Source PNG and record are unchanged.`
+    );
+  } finally {
+    await s.close();
+  }
+});
+
+test("eraser undo restores the draft and saving makes a Candidate without changing the approved Revision", async () => {
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    const external = resolve(s.root, "red-potion.png");
+    writeFileSync(external, potion);
+    await importPng(s, "Potion cleanup", external);
+    const workspace = editor(page);
+    await activate(workspace.getByRole("button", { name: /^Approve C-/u }));
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Red potion");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await s.capture("original-approved");
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await expect(approval).toBeHidden();
+
+    const assets = resolve(s.projectFolder, "assets");
+    const previous = readdirSync(assets);
+    const revision = previous.find((entry) => entry.startsWith("revision-"));
+    const source = previous.find((entry) => !entry.startsWith("revision-"));
+    if (revision === undefined || source === undefined) {
+      throw new Error("Missing approved Revision or imported Source");
+    }
+    const approvedPng = resolve(assets, revision, "result.png");
+    const approvedRecord = resolve(assets, revision, "result.generation.json");
+    const previousRecord = readFileSync(approvedRecord);
+
+    await workspace
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page.getByRole("button", { name: "Edit locally" }).click();
+    await workspace.getByRole("button", { name: "Edit locally" }).click();
+    await tool(page, "Eraser").click();
+    const canvas = active(page).getByRole("img", {
+      name: "Eraser draft canvas",
+    });
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
+    const firstPixel = async () =>
+      await canvas.evaluate((element: HTMLCanvasElement) => [
+        ...(element
+          .getContext("2d")
+          ?.getImageData(
+            Math.floor(element.width / 6),
+            Math.floor(element.height / 4),
+            1,
+            1
+          ).data ?? []),
+      ]);
+    await expect
+      .poll(async () => {
+        const pixel = await firstPixel();
+        return pixel[3];
+      })
+      .toBe(255);
+    const originalPixel = await firstPixel();
+    await active(page).getByRole("button", { name: "1 px" }).click();
+    const box = await canvas.boundingBox();
+    if (box === null) {
+      throw new Error("Missing eraser canvas");
+    }
+    const erase = async () => {
+      await page.mouse.click(box.x + box.width / 6, box.y + box.height / 4);
+      await expect(
+        active(page).getByText("1 stroke", { exact: true })
+      ).toBeVisible();
+      await expect.poll(firstPixel).toEqual([0, 0, 0, 0]);
+    };
+    await erase();
+    await s.capture("edge-pixel-erased");
+    await active(page).getByRole("button", { name: "Undo stroke" }).click();
+    await expect(
+      active(page).getByText("0 strokes", { exact: true })
+    ).toBeVisible();
+    await expect.poll(firstPixel).toEqual(originalPixel);
+    expect(readdirSync(assets)).toEqual(previous);
+    await s.capture("undo-restored-pixel");
+
+    await erase();
+    await workspace
+      .getByRole("button", { name: "Save as new Candidate" })
+      .click();
+    await expect(active(page).getByLabel("Lineage")).toContainText(
+      "1 stroke erased · saved"
+    );
+    const candidate = savedCandidate(assets, previous);
+    await expect(workspace).toHaveAttribute("data-result-id", candidate);
+    await s.capture("cleanup-candidate-saved");
+
+    const result = resolve(assets, candidate, "result.png");
+    expect(await pngPixels(page, result, [[0, 0]])).toEqual([[0, 0, 0, 0]]);
+    expect(
+      JSON.parse(
+        readFileSync(
+          resolve(assets, candidate, "result.generation.json"),
+          "utf-8"
+        )
+      )
+    ).toMatchObject({
+      generation: null,
+      lineage: [revision.slice("revision-".length)],
+      local: { operation: "manualCleanup" },
+    });
+    expect(readFileSync(approvedPng)).toEqual(potion);
+    expect(readFileSync(approvedRecord)).toEqual(previousRecord);
+    expect(readFileSync(resolve(assets, source, "source.png"))).toEqual(potion);
+    expect(
+      readdirSync(assets).filter((entry) => entry.startsWith("revision-"))
+    ).toEqual([revision]);
+    copyFileSync(result, test.info().outputPath("cleanup.png"));
+    s.note(
+      `Undo restored the opaque pixel without writing a Candidate. assets/${candidate}/result.png contains the erased pixel, and the manualCleanup record links to the original Revision. Source and sole approved Revision remain byte-identical.`
+    );
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Your next asset starts here" })
+    ).toBeVisible();
+    await s.capture("jobs-empty");
+  } finally {
+    await s.close();
+  }
+});

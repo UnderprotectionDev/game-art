@@ -1,0 +1,20 @@
+# AI Candidate Generation
+
+Spec [06-generation](../../../../docs/specs/1-mvp/06-generation/spec.md) · Journey [generation.verify.ts](../journeys/generation.verify.ts)
+
+## Sub-features
+
+- Text prompt, pixel art Target Size and Candidate count.
+- A Source and versioned Generation Record for each Candidate.
+
+## How to get to it (user POV)
+
+Open **Generate** in a writable project. Fill **Prompt**, choose **32** under **Target Size**, set **Candidate count (1–4)** to four and choose **Generate 4 candidates**. Open the corresponding **Jobs** row and look for **4/4 done**.
+
+## Driving it with Playwright (verify-gameartcraft)
+
+Use `launchApp({ codex: "fake" })`. Check four separate turns and four `assets/<id>/source.png` files with adjacent `source.generation.json` files. Assert the source bytes and SHA-256, plus the recorded prompt, requested size, count and turn identifiers.
+
+## Gotchas
+
+Target Size describes the local output. The fake provider returns its fixture at the fixture's original dimensions.

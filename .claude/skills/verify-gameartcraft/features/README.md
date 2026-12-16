@@ -1,0 +1,27 @@
+# Feature map: MVP 1
+
+One file per spec area in `docs/specs/1-mvp/`. Each says what the feature is from the user's side, how to reach it, how a journey drives it, and what proves it works. A proof of a change covers every entry point its file lists, not only the convenient one.
+
+| Spec area | Feature file | Journey |
+| --- | --- | --- |
+| 03 Codex connection | [03-codex-connection.md](03-codex-connection.md) | `journeys/connection.verify.ts` |
+| 04 Projects | [04-projects.md](04-projects.md) | `journeys/projects.verify.ts` |
+| 05 Generation jobs | [05-generation-jobs.md](05-generation-jobs.md) | `journeys/generation.verify.ts` |
+| 06 Generation | [06-generation.md](06-generation.md) | `journeys/generation.verify.ts` |
+| 07 PNG import | [07-png-import.md](07-png-import.md) | `journeys/import.verify.ts` |
+| 08 Palette lock | [08-palette-lock.md](08-palette-lock.md) | `journeys/art-direction.verify.ts` |
+| 09 Style profile | [09-style-profile.md](09-style-profile.md) | `journeys/art-direction.verify.ts` |
+| 10 Pixel grid and scaling | [10-pixel-grid-scaling.md](10-pixel-grid-scaling.md) | `journeys/grid-and-real-size.verify.ts` |
+| 11 Real-size view | [11-real-size-view.md](11-real-size-view.md) | `journeys/grid-and-real-size.verify.ts` |
+| 12 Target-size candidate review | [12-target-size-candidate-review.md](12-target-size-candidate-review.md) | `journeys/candidate-review.verify.ts` |
+| 13 Candidate approval | [13-candidate-approval.md](13-candidate-approval.md) | `journeys/approval.verify.ts` |
+| 14 Background transparency | [14-background-transparency.md](14-background-transparency.md) | `journeys/transparency-and-cleanup.verify.ts` |
+| 15 Palette colour tools | [15-palette-color-tools.md](15-palette-color-tools.md) | `journeys/color-tools.verify.ts` |
+| 16 Manual cleanup | [16-manual-cleanup.md](16-manual-cleanup.md) | `journeys/transparency-and-cleanup.verify.ts` |
+| 17 Library | [17-library.md](17-library.md) | `journeys/library.verify.ts` |
+| 18 PNG export | [18-png-export.md](18-png-export.md) | `journeys/png-export.verify.ts` |
+| 19 AI prompt edit | [19-ai-prompt-edit.md](19-ai-prompt-edit.md) | `journeys/prompt-edit.verify.ts` |
+| 20 HD art | [20-hd-art.md](20-hd-art.md) | `journeys/hd-art.verify.ts` |
+| 21 Offline local work | [21-offline-local-work.md](21-offline-local-work.md) | `journeys/offline.verify.ts` |
+
+AI-backed areas (05, 06, 09, 12, 19) run against the fake Codex app-server (`launchApp({ codex: "fake" })`), never a real account. Real-provider acceptance stays with the spec's own tickets.

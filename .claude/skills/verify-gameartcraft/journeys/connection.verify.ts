@@ -1,0 +1,91 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { expect, test } from "@playwright/test";
+
+import { activate, launchApp } from "../harness";
+
+test("diagnose a missing Codex executable, select the fake CLI and verify the image tool", async () => {
+  const s = await launchApp({ codex: "fake" });
+  try {
+    const { page } = s;
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Create project", exact: true })
+    );
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Connection check");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+
+    const entry = page.getByRole("button", { name: "AI Connection →" });
+    await activate(entry);
+    const connection = page.getByRole("region", {
+      name: "AI Connection",
+      exact: true,
+    });
+    const status = connection.getByRole("region", { name: "Codex connection" });
+    await expect(
+      status.getByText("Verify on first job", { exact: true })
+    ).toBeVisible();
+    await s.capture("first-job-verification-pending");
+
+    const choose = connection.getByRole("button", {
+      name: "Choose Codex executable",
+      exact: true,
+    });
+    await s.pickPath(resolve(s.root, "missing-codex"));
+    await activate(choose);
+    await expect(status.getByText("Not found", { exact: true })).toBeVisible();
+    await expect(
+      status.getByRole("button", { name: "Choose Codex executable…" })
+    ).toBeEnabled();
+    await s.capture("missing-executable-remediation");
+
+    const executable = resolve(s.root, "bin/codex");
+    await s.pickPath(executable);
+    await activate(
+      status.getByRole("button", { name: "Choose Codex executable…" })
+    );
+    await expect(
+      status.getByText("Verify on first job", { exact: true })
+    ).toBeVisible();
+    const diagnostics = connection.getByRole("region", {
+      name: "Connection details",
+    });
+    await expect(diagnostics.getByText(/0\.174\.0/u).first()).toBeVisible();
+    await s.capture("selected-cli-diagnosed");
+
+    await activate(connection.getByRole("button", { name: "Back to Library" }));
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByLabel("Candidate count (1–4)").fill("1");
+    await page.getByLabel("Prompt", { exact: true }).fill("A tiny knight icon");
+    const generate = page.getByRole("button", {
+      name: "Generate 1 candidate",
+      exact: true,
+    });
+    await expect(generate).toBeEnabled();
+    await s.capture("first-generation-ready");
+    await activate(generate);
+    await activate(page.getByRole("button", { name: "Review candidates" }));
+    await expect(
+      page.getByRole("region", { name: "Job detail" })
+    ).toBeVisible();
+    await expect(
+      page.getByText("1/1 done", { exact: true }).first()
+    ).toBeVisible();
+    await activate(entry);
+    await expect(
+      connection.getByText(/Image tool verified in a turn/u)
+    ).toBeVisible();
+    await s.capture("image-tool-verified");
+
+    expect(readFileSync(resolve(s.root, "codex-home/count"), "utf-8")).toBe(
+      "1"
+    );
+    s.note("The isolated fake Codex recorded exactly one submitted turn.");
+  } finally {
+    await s.close();
+  }
+});

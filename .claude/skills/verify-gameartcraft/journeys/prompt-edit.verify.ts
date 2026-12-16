@@ -1,0 +1,240 @@
+import { createHash } from "node:crypto";
+import {
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { resolve } from "node:path";
+
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import {
+  approveButton,
+  jobStatus,
+  openJob,
+  reviewedResultId,
+  reviewSelected,
+} from "../../../../apps/desktop/tests/jobs-ui-helpers";
+import { activate, launchApp } from "../harness";
+
+const knight = resolve(
+  import.meta.dirname,
+  "../../../../crates/core/tests/fixtures/target-review/sword-tip-kept.png"
+);
+
+const sha256 = (bytes: Buffer) =>
+  createHash("sha256").update(bytes).digest("hex");
+
+async function fakeBlueSword(page: Page) {
+  // The fake Codex returns this deterministic recolor of the test fixture.
+  const result = await page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("Fixture canvas unavailable");
+    }
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    let changed = 0;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const [r, g, b, a] = pixels.data.subarray(i, i + 4);
+      if (r === 255 && g === 240 && b === 0 && a === 255) {
+        pixels.data.set([0, 80, 255, 255], i);
+        changed += 1;
+      }
+    }
+    context.putImageData(pixels, 0, 0);
+    return { dataUrl: canvas.toDataURL("image/png"), changed };
+  }, readFileSync(knight).toString("base64"));
+  expect(result.changed).toBeGreaterThan(0);
+  return Buffer.from(
+    result.dataUrl.replace(/^data:image\/png;base64,/u, ""),
+    "base64"
+  );
+}
+
+test("AI edit makes a separate reviewable Candidate from an approved Revision", async () => {
+  const s = await launchApp({ codex: "fake" });
+  try {
+    const { page } = s;
+    const edited = await fakeBlueSword(page);
+    const fixture = resolve(s.root, "fake-blue-sword.png");
+    writeFileSync(fixture, edited);
+    s.plan(1, "ok", fixture);
+    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await expect(
+      page.getByText(/verified with your first generation/u)
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await s.pickPath(s.projectFolder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Knight prompt edit");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await s.pickPath(knight);
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    const workspace = page.getByRole("region", { name: "Image editor" });
+    await activate(workspace.getByRole("button", { name: /^Approve C-/u }));
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Knight");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    const revisionId = await approval
+      .locator(".approval-receipt-revision")
+      .getAttribute("title");
+    const assetId = await approval
+      .locator(".approval-receipt-asset")
+      .getAttribute("title");
+    if (revisionId === null || assetId === null) {
+      throw new Error("Missing original approval identity");
+    }
+    await s.capture("knight-approved");
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await expect(approval).toBeHidden();
+
+    const assets = resolve(s.projectFolder, "assets");
+    const savedRevision = readdirSync(assets).find((entry) =>
+      entry.startsWith("revision-")
+    );
+    if (savedRevision === undefined) {
+      throw new Error("Missing saved Revision");
+    }
+    const revisionDir = resolve(assets, savedRevision);
+    const originalPng = resolve(revisionDir, "result.png");
+    const originalRecord = resolve(revisionDir, "result.generation.json");
+    const original = readFileSync(originalPng);
+    const record = readFileSync(originalRecord);
+    expect(JSON.parse(record.toString("utf-8"))).toMatchObject({
+      assetId,
+      revisionId,
+    });
+    await workspace
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page.getByRole("button", { name: "Knight", exact: true }).click();
+    const revision = page.getByRole("article", {
+      name: `Revision ${revisionId}`,
+    });
+    const delivery = resolve(s.root, "delivered-knight.png");
+    await s.saveTo(delivery);
+    await activate(
+      revision.getByRole("button", { name: /^Export PNG · R1…$/u })
+    );
+    const exportPanel = page.getByRole("region", { name: "PNG export" });
+    await activate(
+      exportPanel.getByRole("button", { name: "Export PNG", exact: true })
+    );
+    await expect(
+      exportPanel.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    const delivered = readFileSync(delivery);
+    await s.capture("original-png-delivered");
+    await activate(
+      exportPanel.getByRole("button", { name: "Library", exact: true })
+    );
+
+    await activate(
+      revision.getByRole("button", { name: "AI edit…", exact: true })
+    );
+    const source = page.getByRole("region", { name: "Source Revision" });
+    await expect(source.getByText(revisionId, { exact: true })).toBeVisible();
+    await expect(
+      source.getByRole("img", { name: "Selected approved Revision" })
+    ).toHaveAttribute(
+      "src",
+      `data:image/png;base64,${original.toString("base64")}`
+    );
+    const prompt = "Make the sword blue";
+    await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
+    await s.capture("edit-composer-with-source-revision");
+    const previous = readdirSync(assets);
+    await activate(page.getByRole("button", { name: "Generate 1 edit" }));
+    await openJob(page, prompt);
+    await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
+    await s.capture("edit-job-completed");
+    await reviewSelected(page);
+    const candidate = await reviewedResultId(page);
+    expect(previous).not.toContain(candidate);
+    await expect(approveButton(page)).toBeEnabled();
+    await s.capture("blue-sword-candidate-review");
+
+    const generatedSource = readdirSync(assets).find((entry) => {
+      const png = resolve(assets, entry, "source.png");
+      return (
+        !previous.includes(entry) &&
+        existsSync(png) &&
+        readFileSync(png).equals(edited)
+      );
+    });
+    if (generatedSource === undefined) {
+      throw new Error("Missing saved fake Codex output");
+    }
+    const result = resolve(assets, generatedSource, "source.png");
+    const sourceRecord = resolve(
+      assets,
+      generatedSource,
+      "source.generation.json"
+    );
+    const resultRecord = resolve(assets, candidate, "result.generation.json");
+    const reviewRecord = existsSync(resultRecord) ? resultRecord : sourceRecord;
+    expect(JSON.parse(readFileSync(reviewRecord, "utf-8"))).toMatchObject({
+      resultId: candidate,
+      sourcePath: `assets/${generatedSource}/source.png`,
+      sourceSha256: sha256(edited),
+      assetId: null,
+      revisionId: null,
+    });
+    expect(readFileSync(result)).toEqual(edited);
+    expect(JSON.parse(readFileSync(sourceRecord, "utf-8"))).toMatchObject({
+      assetId: null,
+      revisionId: null,
+      sha256: sha256(edited),
+      lineage: [revisionId],
+      generation: {
+        prompt,
+        references: [
+          {
+            role: "editSource",
+            assetId,
+            revisionId,
+            sourceVersion: revisionId,
+            sha256: sha256(original),
+          },
+        ],
+        sentReferences: [
+          { role: "editSource", revisionId, sha256: sha256(original) },
+        ],
+      },
+    });
+    expect(readFileSync(originalPng)).toEqual(original);
+    expect(readFileSync(originalRecord)).toEqual(record);
+    expect(readFileSync(delivery)).toEqual(delivered);
+    expect(
+      readdirSync(assets).filter((entry) => entry.startsWith("revision-"))
+    ).toEqual([savedRevision]);
+    copyFileSync(result, test.info().outputPath("blue-sword-candidate.png"));
+    copyFileSync(delivery, test.info().outputPath("original-delivery.png"));
+    s.note(
+      `Candidate ${candidate} links to assets/${generatedSource}/source.png, which matches the fake provider fixture and its SHA-256. The Generation Record links the prompt and sent reference hash to Revision ${revisionId}. The existing export, Revision PNG and Revision record stayed byte-identical while the Candidate awaited approval.`
+    );
+  } finally {
+    await s.close();
+  }
+});

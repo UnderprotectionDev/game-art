@@ -1,0 +1,185 @@
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+
+import { _electron as electron, expect, test } from "@playwright/test";
+import type { ElectronApplication, Locator, Page } from "@playwright/test";
+import type { BrowserWindow } from "electron";
+
+import { fakeCodexProvider } from "../../../apps/desktop/tests/fake-codex";
+
+const repo = resolve(import.meta.dirname, "../../..");
+const desktop = resolve(repo, "apps/desktop");
+const packagedBinary = resolve(
+  desktop,
+  "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+);
+
+export interface LaunchOptions {
+  /**
+   * `offline` (default): a Codex CLI that always fails, so AI is unavailable.
+   * `fake`: the e2e fake app-server; steer each generation with `plan()`.
+   * Neither touches the user's real Codex account.
+   */
+  codex?: "offline" | "fake";
+  /** Default PNG the fake returns when a request has no `plan()` image. */
+  fakeImage?: string;
+}
+
+export interface Session {
+  app: ElectronApplication;
+  page: Page;
+  /** Scratch root for this run. Removed by `close()`. */
+  root: string;
+  /** Empty folder the journey can pick as a project location. */
+  projectFolder: string;
+  /** Next native open dialog returns `path`. */
+  pickPath: (path: string) => Promise<void>;
+  /** Next native save dialog returns `path`; a replace prompt answers `button`. */
+  saveTo: (path: string, button?: number) => Promise<void>;
+  /** Screenshot of the whole window, kept as evidence. */
+  capture: (label: string) => Promise<string>;
+  /** One line in `notes.md`, next to the screenshots. */
+  note: (line: string) => void;
+  /**
+   * Fake Codex only: request `n` (1-based, in send order) ends with `mode`
+   * (`ok`, `fail`, `missing`, `cutoff`, `hold`, `pending`, `quota`, `unknown`)
+   * and returns `png`. `release(n)` ends a `hold` or `pending` request.
+   */
+  plan: (n: number, mode: string, png?: string) => void;
+  release: (n: number) => void;
+  close: () => Promise<void>;
+}
+
+/** Focus and press Enter, the way the app's keyboard path is exercised. */
+export async function activate(button: Locator) {
+  await expect(button).toBeEnabled();
+  await button.focus();
+  await button.press("Enter");
+}
+
+const defaultFakeImage = resolve(
+  repo,
+  "crates/core/tests/fixtures/target-review/sword-tip-kept.png"
+);
+
+export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
+  const codex = options.codex ?? "offline";
+  const root = mkdtempSync(resolve(tmpdir(), "gac-verify-"));
+  const projectFolder = resolve(root, "project");
+  const bin = resolve(root, "bin");
+  const home = resolve(root, "codex-home");
+  mkdirSync(projectFolder);
+  mkdirSync(bin);
+  mkdirSync(home);
+  writeFileSync(
+    resolve(bin, "codex"),
+    codex === "fake"
+      ? fakeCodexProvider(home, options.fakeImage ?? defaultFakeImage)
+      : "#!/bin/sh\nexit 1\n",
+    { mode: 0o755 }
+  );
+
+  // T3 and other Electron-hosted shells export ELECTRON_RUN_AS_NODE, which
+  // turns the Electron binary into plain Node.
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.CODEX_HOME = home;
+  const userData = `--user-data-dir=${resolve(root, "user-data")}`;
+
+  const electronPath: unknown = createRequire(resolve(desktop, "package.json"))(
+    "electron"
+  );
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const app = await electron.launch(
+    process.env.GAC_VERIFY_PACKAGED === "1"
+      ? { env, args: [userData], executablePath: packagedBinary }
+      : { env, args: [desktop, userData], executablePath: electronPath }
+  );
+  const page = await app.firstWindow();
+  if (codex === "offline") {
+    await page.context().setOffline(true);
+  }
+
+  // Ready means the start screen is usable, not only that a window exists.
+  await expect(
+    page.getByRole("button", { name: "Create project", exact: true })
+  ).toBeVisible();
+  if (process.env.GAC_BACKGROUND_TEST === "1") {
+    const window = await app.browserWindow(page);
+    const hidden = await window.evaluate(
+      (native: BrowserWindow) => !native.isVisible() && !native.isFocused()
+    );
+    expect(hidden, "background test mode must keep the window hidden").toBe(
+      true
+    );
+  }
+
+  const notes = test.info().outputPath("notes.md");
+  let step = 0;
+  return {
+    app,
+    page,
+    root,
+    projectFolder,
+    pickPath: async (path) => {
+      await app.evaluate(({ dialog }, filePath) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({ canceled: false, filePaths: [filePath] });
+      }, path);
+    },
+    saveTo: async (path, button = 1) => {
+      await app.evaluate(
+        ({ dialog }, { filePath, response }) => {
+          dialog.showSaveDialog = async () =>
+            await Promise.resolve({ canceled: false, filePath });
+          dialog.showMessageBox = async () =>
+            await Promise.resolve({ response, checkboxChecked: false });
+        },
+        { filePath: path, response: button }
+      );
+    },
+    capture: async (label) => {
+      step += 1;
+      const path = test
+        .info()
+        .outputPath(`${String(step).padStart(2, "0")}-${label}.png`);
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path, animations: "disabled", caret: "hide" });
+      return path;
+    },
+    note: (line) => {
+      appendFileSync(notes, `- ${line}\n`);
+    },
+    plan: (n, mode, png) => {
+      writeFileSync(resolve(home, `plan-${n}`), mode);
+      if (png !== undefined) {
+        writeFileSync(resolve(home, `png-${n}`), png);
+      }
+    },
+    release: (n) => {
+      writeFileSync(resolve(home, `release-${n}`), "yes");
+    },
+    close: async () => {
+      // Close only the instance this session started, then its scratch root.
+      // Evidence lives in the Playwright output folder and is kept.
+      await app.close().catch(() => null);
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}

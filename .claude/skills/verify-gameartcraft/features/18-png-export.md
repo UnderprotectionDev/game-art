@@ -1,0 +1,27 @@
+# PNG export
+
+Spec: `docs/specs/1-mvp/18-png-export/`. Journey: `journeys/png-export.verify.ts`.
+
+## Sub-features
+
+- Export one approved Revision to a PNG file chosen in a native save dialog.
+- Read-back: the written file is decoded from disk and checked for size, alpha, pixel grid, palette and aspect.
+- Replace prompt when the target file exists; cancelling keeps the old file.
+- Export receipts per Asset, each bound to the Revision it came from.
+
+## How to get to it (user POV)
+
+Library → **All assets** → select the Asset → in **Selected result**, the Revision article → **Export PNG · R1…** → the **PNG export** region → **Export PNG** → choose a file.
+
+## Driving it with Playwright (verify-gameartcraft)
+
+- Precondition in the journey: a project, a saved palette, an imported PNG gridded to 32 × 32 with that palette, approved as "Knight 32".
+- `s.saveTo(output)` before pressing **Export PNG**; `saveTo(output, 0)` answers the replace prompt with cancel.
+- Proof on screen: heading **Decoded from disk**, text `32 × 32 px · decoded`, and the **Verified written PNG** table rows passing.
+- Proof on disk: the file exists only after export, starts with the PNG signature, and its IHDR says 32 × 32 (`pngSize`). The journey copies it into the evidence folder as `knight-32.png`.
+
+## Gotchas
+
+- The Export PNG button label carries the Revision number and an ellipsis (`Export PNG · R1…`); match it with a regex.
+- The export is validated against the project's palette files. Editing `assets/<id>/result.generation.json` by hand makes validation fail on purpose (the e2e test does this); a journey must not.
+- Exported files live outside the project folder by design; the export record lists only writes made from GameArtCraft, the folder is not watched.

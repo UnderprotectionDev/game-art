@@ -1,0 +1,20 @@
+# Candidate Comparison at Target Size
+
+Spec [12-target-size-candidate-review](../../../../docs/specs/1-mvp/12-target-size-candidate-review/spec.md) · Journey [candidate-review.verify.ts](../journeys/candidate-review.verify.ts)
+
+## Sub-features
+
+- Original Source and 32 × 32 prepared Candidate shown side by side with 1:1 and enlarged previews.
+- **Grid uncertain** marking, manual pixel pitch and phase, and preview handoff to approval.
+
+## How to get to it (user POV)
+
+Open a job, select a ready slot, then choose **Review C-…** and **Compare**. Select the card marked **Grid uncertain** and choose **Adjust grid**. Change **Pitch X/Y** and **Phase X/Y** and wait for **up to date**. Check **Compare** again, then return to **Single** and choose **Approve C-… with this grid** to see the selected preview in the approval dialog.
+
+## Driving it with Playwright (verify-gameartcraft)
+
+Give fake Codex the two sword fixtures, the uncertain draft and a clean grid fixture. Inspect the **Source / Prepared** region. Check dimensions and decoded pixels, then confirm only the selected prepared view changes and approval displays its exact pixels.
+
+## Gotchas
+
+The comparison and grid adjustments are temporary. Check that `assets/<id>/source.png`, `source.generation.json` and the fake request count stay unchanged through the approval preview.

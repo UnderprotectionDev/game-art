@@ -1,0 +1,70 @@
+---
+name: verify-gameartcraft
+description: Drive the real GameArtCraft Electron desktop app the way a user does (create a project, import or generate art, edit, approve, export) and keep screenshots, notes and written files as proof. Use to prove an MVP 1 desktop change works end to end, after unit and e2e tests pass, or when a subagent claims a UI change is done.
+---
+
+# Verify GameArtCraft
+
+This skill proves desktop behaviour on the compiled Electron app, not on components. Every journey launches its own hidden instance with its own user data and project folder, drives it through the UI with Playwright, checks what landed on disk, and keeps the evidence. It never touches the user's real Codex account or projects.
+
+All commands run from the repo root: `/Volumes/SSD/projects/game-art-craft` (or the worktree root).
+
+## 1. Doctor
+
+```sh
+bun .claude/skills/verify-gameartcraft/doctor.ts
+```
+
+`doctor: ok` means the Electron binary, native addon and desktop build exist and are newer than their sources. Any other line names the fix, usually `bun run build:desktop`. Run doctor first, and again whenever a journey fails in a way that looks unrelated to your change: a stale build shows old UI.
+
+## 2. Launch and drive
+
+```sh
+unset ELECTRON_RUN_AS_NODE
+GAC_VERIFY_RUN=<label> bunx playwright test -c .claude/skills/verify-gameartcraft/playwright.config.ts [journeys/<file>.verify.ts]
+```
+
+- Without a file it runs every journey. Name the journeys for the feature you changed; the [feature map](features/README.md) says which file covers which spec area.
+- `ELECTRON_RUN_AS_NODE` is exported by T3 and other Electron shells and turns Electron into Node; the harness strips it, unset it anyway.
+- Windows stay hidden and never take focus (`GAC_BACKGROUND_TEST=1`, set by the config). Use `GAC_SHOW_TEST_WINDOWS=1` only when the user asks to watch.
+- Packaged app instead of the dev build: `bun run package:smoke` once, then add `GAC_VERIFY_PACKAGED=1`.
+- Ready means usable: `launchApp()` waits for the start screen's **Create project** button and asserts the window is hidden and unfocused in background mode.
+
+Instances are independent (temp user-data and project folders), so two runs can go side by side. Playwright runs journeys one at a time inside a run.
+
+## 3. Write a journey
+
+Put new journeys in `journeys/<area>.verify.ts`. Start from [`journeys/png-export.verify.ts`](journeys/png-export.verify.ts) and the API in [`harness.ts`](harness.ts):
+
+| Call | Use |
+| --- | --- |
+| `launchApp({ codex })` | `codex: "offline"` (default) makes Codex unavailable. `"fake"` starts the e2e fake app-server; steer request `n` with `plan(n, mode, png)` and `release(n)` |
+| `pickPath(path)` / `saveTo(path, button)` | answer the next native open / save dialog (and the replace prompt) |
+| `activate(locator)` | focus and press Enter, the keyboard path the app supports |
+| `capture(label)` / `note(line)` | numbered screenshot / line in `notes.md`, both kept as evidence |
+| `projectFolder`, `root` | empty project folder, and scratch space removed on `close()` |
+
+`bun run format:check` and `bun run lint` cover these files; the root typecheck does not, so also run `bunx tsc -p .claude/skills/verify-gameartcraft`.
+
+Selectors: use roles and accessible names (`getByRole("button", { name: "Import PNG" })`). The e2e tests in `apps/desktop/tests/*.e2e.test.ts` already use the current names; copy from them.
+
+## 4. Evidence and proof standard
+
+Evidence goes to `test-results/verify-gameartcraft/<GAC_VERIFY_RUN>/<test>/`: numbered screenshots, `notes.md`, copies of files the journey wrote (the scratch root is deleted), and Playwright's failure trace. A new run never erases an older run's folder.
+
+A proof:
+
+- drives the real user path through the UI; no IPC calls, internal setters or test-only endpoints. Native dialogs are answered only through `pickPath`/`saveTo`;
+- captures the action and the resulting state, not only the last screen;
+- checks side effects on disk next to the screen: project files, sidecar JSON, exported PNG bytes (`pngSize` in the export journey reads the IHDR), originals left untouched;
+- uses AI only through `codex: "fake"`.
+
+When the app does not do what the spec says, the journey keeps failing and the gap goes into that feature's **Gotchas**. Never weaken a journey to make it pass.
+
+## 5. Cleanup
+
+`close()` closes only the Electron instance its session started and deletes that session's scratch root. Evidence stays. If a run was killed mid-way, remove leftovers with `rm -rf "${TMPDIR:-/tmp}"/gac-verify-*`; never kill Electron or GameArtCraft by process name, the user may have their own instance open.
+
+## 6. Keep the map honest
+
+Each spec area of `docs/specs/1-mvp/` has a file in [`features/`](features/README.md). When a change adds or renames a user-facing control, update the journey and the feature file in the same change. Run `/pstack:maintain-verification-skill` to re-check the map against the app.

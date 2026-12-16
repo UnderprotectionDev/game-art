@@ -5,6 +5,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      macos_image:
+        description: Standard arm64 image for the macOS job
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
       packaged_workers:
         description: Playwright workers for the packaged macOS suite
         type: choice
@@ -136,7 +141,7 @@ jobs:
   package-smoke:
     needs: changes
     name: macOS quality and package smoke
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_image == 'macos-26' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 30
     env:
       # Omit debug symbols while keeping test assertions and overflow checks.

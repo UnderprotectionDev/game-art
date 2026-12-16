@@ -433,7 +433,7 @@ function AssetFooter({
   return (
     <footer className="library-inspector-footer">
       {actions && data.src !== undefined ? (
-        actions.renderExport(item, true, `Export PNG · ${ordinal}…`)
+        actions.renderExport(item, "prepare", `Export PNG · ${ordinal}…`)
       ) : (
         <Button disabled>Export PNG · {ordinal}…</Button>
       )}

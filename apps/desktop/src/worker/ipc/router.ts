@@ -70,6 +70,8 @@ import type {
   ExportReceiptInput,
   WritePngResult,
   ReopenWrittenPngResult,
+  PreparePngResult,
+  WritePngInput,
   ImportedCandidatesResult,
   GalleryListInput,
   GalleryListResult,
@@ -225,6 +227,7 @@ export function createRouter(
   exports: {
     inspectPng: (input: ProjectAssetsInput) => Promise<InspectPngResult>;
     writePng: (input: WritePngRequest) => Promise<WritePngResult>;
+    preparePng: (input: WritePngInput) => Promise<PreparePngResult>;
     list: (input: ListExportsInput) => Promise<ExportHistoryResult>;
     openWrittenPng: (
       input: ExportReceiptInput
@@ -249,6 +252,13 @@ export function createRouter(
       }),
       writePng: os.exports.writePng.handler(async ({ input, errors }) => {
         const result = await exports.writePng(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      preparePng: os.exports.preparePng.handler(async ({ input, errors }) => {
+        const result = await exports.preparePng(input);
         if ("Err" in result) {
           throw errors[result.Err]();
         }

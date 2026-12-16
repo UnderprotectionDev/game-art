@@ -37,6 +37,7 @@ interface ImageViewerProps {
   showTransparency?: boolean;
   canvasOnly?: boolean;
   fitMaxWidth?: number;
+  fitViewport?: string;
   viewStore?: Store<ViewSettings>;
   attachInteraction?: AttachCanvasInteraction;
   interactive?: boolean;
@@ -166,6 +167,7 @@ function ImageViewerCanvas({
   showTransparency,
   canvasOnly = false,
   fitMaxWidth,
+  fitViewport,
   attachInteraction,
   interactive = false,
   frameVersion,
@@ -200,7 +202,10 @@ function ImageViewerCanvas({
           : { store: gridStore, detectedGrid },
         attachInteraction,
         fitMaxWidth,
-        smooth
+        smooth,
+        fitViewport === undefined
+          ? undefined
+          : canvas.closest<HTMLElement>(fitViewport)
       );
     },
     [
@@ -210,6 +215,7 @@ function ImageViewerCanvas({
       detectedGrid,
       attachInteraction,
       fitMaxWidth,
+      fitViewport,
       smooth,
     ]
   );

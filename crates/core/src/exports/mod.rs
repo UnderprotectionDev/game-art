@@ -111,6 +111,6 @@ pub use history::{
 
 mod write_png;
 pub use write_png::{
-    ExportAlpha, ExportValidation, PngExport, PngExportError, WritePngInput, WrittenPng,
-    prepare_png_export,
+    ExportAlpha, ExportValidation, PngExport, PngExportError, PreparedPng, WritePngInput,
+    WrittenPng, prepare_png_export,
 };

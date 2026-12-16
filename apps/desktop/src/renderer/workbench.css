@@ -767,7 +767,7 @@ body,
 .workbench-titlebar[data-open-project="true"]
   .workbench-navigation
   [data-active] {
-  font-weight: 700;
+  font-weight: 600;
 }
 .workbench-titlebar-tools {
   display: flex;
@@ -789,7 +789,7 @@ body,
     inset 0 -1px 0 var(--color-workbench-well-light);
 }
 .workbench-activity {
-  width: 246px;
+  width: 206px;
   border-radius: 18px;
   padding: 3px 10px 3px 4px;
   font-size: 13px;

@@ -4070,6 +4070,7 @@ pub(crate) struct ExportRevision {
     pub(crate) bytes: Vec<u8>,
     pub(crate) palette: Option<Palette>,
     pub(crate) scale: Option<(u32, DynamicImage)>,
+    pub(crate) hd: bool,
     pub(crate) hd_resize: Option<HdResizeRecipe>,
 }
 
@@ -4143,6 +4144,7 @@ pub(crate) fn export_revision(
         bytes,
         palette,
         scale,
+        hd: delivery.is_some(),
         hd_resize,
     })
 }

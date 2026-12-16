@@ -4,6 +4,7 @@ import { z } from "zod";
 import { projectAssetsInputSchema } from "../assets/import-png";
 import { hdResizeRecipeSchema } from "../editing/hd-resize";
 import { approvedRevisionSchema } from "../projects/project";
+import { paletteSchema } from "../styles/palette";
 import {
   exportDimensionsSchema,
   exportInspectionErrors,
@@ -29,6 +30,12 @@ export const listExportsInputSchema = projectAssetsInputSchema.extend({
 
 export const exportDestinationInputSchema = writePngInputSchema.extend({
   previousExportId: z.uuid().optional(),
+});
+
+export const exportDestinationSchema = z.strictObject({
+  selectionId: z.uuid(),
+  path: z.string().min(1),
+  replacesExisting: z.boolean(),
 });
 
 export const writtenPngSchema = z.strictObject({
@@ -104,6 +111,19 @@ export const writePngResultSchema = z.union([
   z.strictObject({ Ok: writtenPngSchema }),
   z.strictObject({ Err: pngExportErrorSchema }),
 ]);
+const preparedPngSchema = z.strictObject({
+  sourceSize: exportDimensionsSchema,
+  targetSize: exportDimensionsSchema.nullable(),
+  actualSize: exportDimensionsSchema,
+  hd: z.boolean(),
+  hdResize: hdResizeRecipeSchema.optional(),
+  palette: paletteSchema.nullable(),
+  blockFactor: writtenPngSchema.shape.validation.shape.blockFactor,
+});
+export const preparePngResultSchema = z.union([
+  z.strictObject({ Ok: preparedPngSchema }),
+  z.strictObject({ Err: pngExportErrorSchema }),
+]);
 export const exportHistoryErrors = {
   PROJECT_REQUIRED: {
     message: "Open the project before viewing export receipts.",
@@ -128,6 +148,9 @@ export const exportReceiptResultSchema = z.union([
 export type ExportDestinationInput = z.infer<
   typeof exportDestinationInputSchema
 >;
+export type ExportDestination = z.infer<typeof exportDestinationSchema>;
+export type PreparedPng = z.infer<typeof preparedPngSchema>;
+export type PreparePngResult = z.infer<typeof preparePngResultSchema>;
 export type ExportReceiptInput = z.infer<typeof exportReceiptInputSchema>;
 export type ListExportsInput = z.infer<typeof listExportsInputSchema>;
 export type ExportHistoryResult = z.infer<typeof exportHistoryResultSchema>;
@@ -141,6 +164,10 @@ export type ReopenWrittenPngResult =
   | { Err: z.infer<typeof exportInspectionErrorSchema> };
 
 export const writePngContract = {
+  preparePng: oc
+    .errors(pngExportErrors)
+    .input(writePngInputSchema)
+    .output(preparedPngSchema),
   writePng: oc
     .errors(pngExportErrors)
     .input(writePngRequestSchema)

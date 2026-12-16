@@ -5,6 +5,7 @@ import {
   exportReceiptInputSchema,
 } from "@gameartcraft/contracts";
 import type {
+  ExportDestination,
   ExportDestinationInput,
   ExportReceiptInput,
   WrittenPng,
@@ -23,7 +24,7 @@ export function installConnection(
   currentFolder: () => Promise<string | null>,
   chooseExportDestination: (
     input: ExportDestinationInput
-  ) => Promise<string | null>,
+  ) => Promise<ExportDestination | null>,
   getExportReceipt: (input: ExportReceiptInput) => Promise<WrittenPng | null>
 ) {
   const sendPort = () => {

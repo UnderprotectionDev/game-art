@@ -364,6 +364,11 @@ const handler = new RPCHandler(
             await core.writeExportPng(revision, file, version)
         );
       },
+      async preparePng(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.prepareExportPng(input);
+      },
       async list(input) {
         return shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

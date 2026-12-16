@@ -1,3 +1,4 @@
+import { exportDestinationSchema } from "@gameartcraft/contracts";
 import type {
   ExportDestinationInput,
   ExportReceiptInput,
@@ -8,7 +9,7 @@ declare global {
     gameArtCraftDesktop: {
       chooseExportDestination: (
         input: ExportDestinationInput
-      ) => Promise<string | null>;
+      ) => Promise<unknown>;
       showExportInFolder: (input: ExportReceiptInput) => Promise<boolean>;
       chooseExportPng: () => Promise<string | null>;
       chooseImportPng: () => Promise<string | null>;
@@ -32,7 +33,9 @@ export async function chooseImportPng() {
 }
 
 export async function chooseExportDestination(input: ExportDestinationInput) {
-  return await window.gameArtCraftDesktop.chooseExportDestination(input);
+  const result =
+    await window.gameArtCraftDesktop.chooseExportDestination(input);
+  return result === null ? null : exportDestinationSchema.parse(result);
 }
 
 export async function showExportInFolder(input: ExportReceiptInput) {

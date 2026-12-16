@@ -35,7 +35,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      package: ${{ steps.filter.outputs.package }}
+      # Only an explicit negative match can skip the runner.
+      package: ${{ steps.filter.outputs.package != 'false' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true }}
       job-recovery: ${{ steps.filter.outputs.job-recovery }}
       pixel-regression: ${{ steps.filter.outputs.pixel-regression }}
     steps:
@@ -74,9 +75,22 @@ jobs:
               - 'rust-toolchain.toml'
               - '.github/workflows/ci.yml'
             package:
-              - 'apps/desktop/**'
+              # Desktop build inputs, process boundaries and pixel engines.
+              - 'apps/desktop/*'
+              - 'apps/desktop/!(src|tests)/**'
+              - 'apps/desktop/src/*'
+              - 'apps/desktop/src/!(renderer)/**'
+              - 'apps/desktop/src/renderer/ipc/**'
+              - 'apps/desktop/src/renderer/{main.tsx,index.html,tsconfig.json}'
+              - 'apps/desktop/src/renderer/features/*/{canvas,store}/**'
+              - 'apps/desktop/src/renderer/features/editor/ui/workspace/stage-canvas.tsx'
+              # Keep Electron scenarios, helpers and fixtures. Vitest owns unit tests.
+              - 'apps/desktop/tests/**/*.e2e.test.ts'
+              - 'apps/desktop/tests/**/!(*.test.ts|*.test.tsx)'
               - 'crates/**'
-              - 'packages/**'
+              - '.cargo/**'
+              - 'packages/contracts/**'
+              - 'packages/ui/{package.json,tsconfig.json}'
               - '.node-version'
               - 'tsconfig.base.json'
               - 'Cargo.*'
@@ -129,6 +143,9 @@ jobs:
       # The coverage job builds and tests the web app on Linux.
       - if: runner.os == 'Windows'
         run: bun run build:web
+      # Validate the renderer bundle even when this PR needs no macOS runner.
+      - if: runner.os == 'Linux'
+        run: bun --filter @gameartcraft/desktop build
       - if: runner.os == 'Linux'
         run: bun run build:storybook
       - if: runner.os == 'Linux'
@@ -140,13 +157,13 @@ jobs:
     steps: *quality-steps
   package-smoke:
     needs: changes
+    if: needs.changes.outputs.package == 'true'
     name: macOS quality and package smoke
     runs-on: ${{ inputs.macos_image == 'macos-26' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 30
     env:
       # Omit debug symbols while keeping test assertions and overflow checks.
       CARGO_PROFILE_DEV_DEBUG: "0"
-      RUN_PACKAGE: ${{ needs.changes.outputs.package == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -176,20 +193,14 @@ jobs:
           bun test scripts/check-report.test.ts
       - name: Run Rust workspace tests including macOS pixel regressions
         run: cargo test --workspace --locked
-      # Packaging links the same workspace through its native release build.
-      - if: env.RUN_PACKAGE != 'true'
-        run: cargo build --workspace --locked
-      - if: env.RUN_PACKAGE == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
           key: electron-${{ runner.os }}-${{ runner.arch }}-45.5.0-${{ hashFiles('bun.lock') }}
-      - if: env.RUN_PACKAGE == 'true'
-        run: node apps/desktop/node_modules/electron/install.js
-      - if: env.RUN_PACKAGE == 'true'
-        name: Validate patched node-gyp header download and checksum
+      - run: node apps/desktop/node_modules/electron/install.js
+      - name: Validate patched node-gyp header download and checksum
         run: |
           set -euo pipefail
           scratch="$(mktemp -d)"
@@ -197,19 +208,16 @@ jobs:
           version="$(cat .node-version)"
           node apps/desktop/node_modules/node-gyp/bin/node-gyp.js install --target="$version" --devdir="$scratch"
           test -s "$scratch/$version/include/node/node.h"
-      - if: env.RUN_PACKAGE == 'true'
-        run: bun run package:smoke
+      - run: bun run package:smoke
       # Each scenario owns its user data, project, fake CLI and Electron app.
-      - if: env.RUN_PACKAGE == 'true' && inputs.packaged_workers == 'compare'
+      - if: inputs.packaged_workers == 'compare'
         name: Measure packaged Electron baseline (2 workers)
         run: bun run test:packaged --workers=2
-      - if: env.RUN_PACKAGE == 'true'
-        name: Test packaged Electron app
+      - name: Test packaged Electron app
         env:
           WORKERS: ${{ (inputs.packaged_workers == '3' || inputs.packaged_workers == 'compare') && '3' || '2' }}
         run: bun run test:packaged --workers="$WORKERS"
-      - if: env.RUN_PACKAGE == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-macos-smoke
           path: apps/desktop/dist/mac-arm64/GameArtCraft.app
@@ -313,7 +321,6 @@ jobs:
     name: pixel-regression (ubuntu-latest)
     needs: changes
     if: needs.changes.outputs.pixel-regression == 'true' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true
-    # ci-pass also requires package-smoke, which runs the full suite on macOS.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -352,6 +359,7 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           PACKAGE: ${{ needs.package-smoke.result }}
+          PACKAGE_REQUIRED: ${{ needs.changes.outputs.package }}
           QUALITY: ${{ needs.quality.result }}
           AUDIT: ${{ needs.audit.result }}
           COVERAGE: ${{ needs.coverage.result }}
@@ -381,4 +389,7 @@ jobs:
           else
             test "$PIXEL_REGRESSION" = skipped || test "$PIXEL_REGRESSION" = success
           fi
-          test "$PACKAGE" = success
+          case "$PACKAGE_REQUIRED:$PACKAGE" in
+            true:success|false:skipped) ;;
+            *) echo "Unexpected package-smoke result: $PACKAGE (required=$PACKAGE_REQUIRED)" >&2; exit 1 ;;
+          esac

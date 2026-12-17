@@ -149,14 +149,17 @@ test("offline eraser groups a drag into one undo and saves a correction without 
         if (!ctx) {
           throw new Error("No drawing surface");
         }
-        return Array.from({ length: 6 }, (_, i) => [
-          ...ctx.getImageData(
-            Math.floor((((i % 3) + 0.5) * element.width) / 3),
-            Math.floor(((Math.floor(i / 3) + 0.5) * element.height) / 2),
-            1,
-            1
-          ).data,
-        ]);
+        if (ctx.isContextLost()) {
+          throw new Error("Eraser canvas lost its drawing context");
+        }
+        const { width, height } = element;
+        const { data } = ctx.getImageData(0, 0, width, height);
+        return Array.from({ length: 6 }, (_, i) => {
+          const x = Math.floor((((i % 3) + 0.5) * width) / 3);
+          const y = Math.floor(((Math.floor(i / 3) + 0.5) * height) / 2);
+          const offset = (y * width + x) * 4;
+          return [...data.subarray(offset, offset + 4)];
+        });
       });
     await expect(canvas).toHaveAttribute("data-interactive", "true");
     const originalPixels = await pixels();
@@ -217,6 +220,9 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       .poll(pixels)
       .toEqual([[0, 0, 0, 0], [0, 0, 0, 0], ...originalPixels.slice(2)]);
     const undo = active(page).getByRole("button", { name: "Undo stroke" });
+    const apply = editor(page).getByRole("button", {
+      name: "Save as new Candidate",
+    });
     await expect(undo).toBeEnabled();
     await undo.click();
     await expect(strokes("0 strokes")).toBeVisible();
@@ -241,13 +247,47 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     const right = bounds.x + (bounds.width * 5) / 6;
     const topPixel = bounds.y + bounds.height / 4;
     const outside = bounds.y - 8;
+    const pointer = await canvas.evaluateHandle(
+      (element: HTMLCanvasElement) => {
+        const position = { x: -1, y: -1 };
+        const move = (event: PointerEvent) => {
+          if (element.hasPointerCapture(event.pointerId)) {
+            position.x = event.clientX;
+            position.y = event.clientY;
+          }
+        };
+        element.addEventListener("pointermove", move);
+        element.addEventListener(
+          "lostpointercapture",
+          () => {
+            element.removeEventListener("pointermove", move);
+          },
+          { once: true }
+        );
+        return position;
+      }
+    );
+    const moveCapturedPointer = async (x: number, y: number) => {
+      await page.mouse.move(x, y);
+      await expect
+        .poll(async () => {
+          const position = await pointer.jsonValue();
+          return Math.hypot(position.x - x, position.y - y);
+        })
+        .toBeLessThan(1);
+    };
     await page.mouse.move(left, topPixel);
     await page.mouse.down();
-    await page.mouse.move(left, outside);
-    await page.mouse.move(right, outside);
-    await page.mouse.move(right, topPixel);
+    await moveCapturedPointer(left, outside);
+    await moveCapturedPointer(right, outside);
+    await moveCapturedPointer(right, topPixel);
     await page.mouse.up();
+    await pointer.dispose();
     await expect(strokes("1 stroke")).toBeVisible();
+    await expect(
+      inspector(page).getByRole("list", { name: "Draft strokes" })
+    ).toContainText("1 px");
+    await expect(apply).toBeEnabled();
     await expect
       .poll(pixels)
       .toEqual([
@@ -262,9 +302,6 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await expect.poll(pixels).toEqual(originalPixels);
 
     await drag();
-    const apply = editor(page).getByRole("button", {
-      name: "Save as new Candidate",
-    });
     await expect(apply).toBeEnabled();
     await apply.click();
     await expect(active(page).locator(".editor-lineage")).toContainText(

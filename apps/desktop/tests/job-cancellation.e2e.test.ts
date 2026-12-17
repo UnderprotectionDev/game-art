@@ -62,16 +62,29 @@ lines.on("line", line => {
         return;
       }
       if (fs.existsSync(path.join(home,"cancel-timeout"))) break;
-      const artifact = path.join(home,"generated_images",threadId,"image.png");
-      fs.mkdirSync(path.dirname(artifact),{recursive:true});
-      const corrupt = fs.existsSync(path.join(home,"corrupt"));
-      if (corrupt) fs.writeFileSync(artifact,"not a PNG");
-      else fs.copyFileSync(png,artifact);
-      send({method:"item/started",params:{threadId,turnId,item:{type:"imageGeneration",id:"image",status:"in_progress"}}});
-      const completed = {method:"item/completed",params:{threadId,turnId,item:{type:"imageGeneration",id:"image",status:"completed",savedPath:artifact}}};
-      send(completed);
-      send(completed);
-      if (corrupt) send({method:"turn/completed",params:{threadId,turn:{id:turnId,status:"completed",error:null}}});
+      const publish = () => {
+        const artifact = path.join(home,"generated_images",threadId,"image.png");
+        fs.mkdirSync(path.dirname(artifact),{recursive:true});
+        const corrupt = fs.existsSync(path.join(home,"corrupt"));
+        if (corrupt) fs.writeFileSync(artifact,"not a PNG");
+        else fs.copyFileSync(png,artifact);
+        send({method:"item/started",params:{threadId,turnId,item:{type:"imageGeneration",id:"image",status:"in_progress"}}});
+        const completed = {method:"item/completed",params:{threadId,turnId,item:{type:"imageGeneration",id:"image",status:"completed",savedPath:artifact}}};
+        send(completed);
+        send(completed);
+        if (corrupt) send({method:"turn/completed",params:{threadId,turn:{id:turnId,status:"completed",error:null}}});
+      };
+      const holdPng = path.join(home,"hold-png");
+      if (fs.existsSync(holdPng)) {
+        const timer = setInterval(() => {
+          if (fs.existsSync(holdPng)) return;
+          clearInterval(timer);
+          publish();
+        }, 25);
+        lines.once("close", () => clearInterval(timer));
+      } else {
+        publish();
+      }
       break;
     }
     case "turn/interrupt":
@@ -114,6 +127,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
   );
   env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
   const userData = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const holdPng = resolve(home, "hold-png");
   const launch = async () =>
     await electron.launch(
       process.env.PACKAGED_SMOKE === "1"
@@ -128,6 +142,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
         : { env, executablePath: electronPath, args: [desktop, userData] }
     );
   const desktopApp = await launch();
+  const appProcess = desktopApp.process();
   try {
     const page = await desktopApp.firstWindow();
     await page.getByRole("button", { name: "AI Connection →" }).click();
@@ -148,12 +163,17 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page.getByLabel("Prompt", { exact: true }).fill("Knight");
+    writeFileSync(holdPng, "yes");
     await page
       .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
       .click();
     await openJob(page, "Knight");
     await slotCard(page, 1).click();
-    await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
+    await expect(slotFacts(page)).toContainText("Still open");
+    const factsBehindDialog = page.getByRole("list", {
+      name: "Slot facts",
+      includeHidden: true,
+    });
     const cancel = page.getByRole("button", { name: "Cancel job" });
     await cancel.focus();
     await cancel.press("Enter");
@@ -169,6 +189,10 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     await expect(
       confirmation.getByRole("button", { name: /^Cancel J-/u })
     ).toBeFocused();
+    // The checked PNG starts a five-second grace period. Release it once
+    // the confirmation is ready, after completing the keyboard checks.
+    rmSync(holdPng);
+    await expect(factsBehindDialog).toContainText(/Checked · .*Still open/u);
     await page.keyboard.press("Enter");
     await expect(jobStatus(page, "Knight")).toHaveText("cancelled");
     await expect(slotFacts(page)).toContainText(/Checked · /u);
@@ -264,8 +288,9 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     );
     rmSync(resolve(home, "cancel-timeout"));
 
+    writeFileSync(holdPng, "yes");
     await startSingleSlot("Quit with live turn");
-    await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
+    await expect(slotFacts(page)).toContainText("Still open");
 
     const appWindow = await desktopApp.browserWindow(page);
     await appWindow.evaluate((window: BrowserWindow) => {
@@ -282,20 +307,26 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     ).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(quitDialog).toBeHidden();
-    await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
+    await expect(slotFacts(page)).toContainText("Still open");
 
     await appWindow.evaluate((window: BrowserWindow) => {
       window.close();
     });
     await expect(quitDialog).toContainText(/J-[0-9A-F]+ is still active/u);
     await captureApproval(page, "10.3-application-quit");
+    rmSync(holdPng);
+    await expect(factsBehindDialog).toContainText(/Checked · .*Still open/u);
     const closed = desktopApp.waitForEvent("close");
     await quitDialog
       .getByRole("button", { name: "Stop jobs and quit" })
       .click();
     await closed;
   } finally {
-    await desktopApp.close();
+    // Success already awaited the real quit. On failure, a pending quit
+    // confirmation would also block Playwright's graceful close.
+    if (appProcess.exitCode === null && appProcess.signalCode === null) {
+      appProcess.kill("SIGKILL");
+    }
   }
   expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("6");
   expect(readFileSync(resolve(home, "interrupts"), "utf-8")).toBe(

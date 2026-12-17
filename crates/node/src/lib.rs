@@ -317,15 +317,17 @@ impl Task for ListGenerationJobs {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
-            let project_id = self
-                .project_id
-                .parse()
-                .map_err(|_| JobError::InvalidRequest)?;
-            let jobs = jobs()?;
-            jobs.list_project(projects, project_id)
-                .map(|list| list.iter().map(|job| jobs.view(job)).collect())
-        })
+        let Ok(project_id) = self.project_id.parse() else {
+            return Ok(Err(JobError::InvalidRequest));
+        };
+        let jobs = match jobs() {
+            Ok(jobs) => jobs,
+            Err(error) => return Ok(Err(error)),
+        };
+        let listing = with_projects(|projects| jobs.prepare_list_project(projects, project_id))?;
+        Ok(listing
+            .and_then(|listing| listing.run())
+            .map(|list| list.iter().map(|job| jobs.view(job)).collect()))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output).map_err(|_| Error::from_reason("Job list encoding failed"))

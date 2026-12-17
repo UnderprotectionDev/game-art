@@ -12,6 +12,7 @@ import {
   allowsGeneration,
   generationAvailability,
 } from "../../generation/ui/generation-availability";
+import { jobListOptions, usageLimitOptions } from "./job-queries";
 import { UsageLimitNotice } from "./usage-limit-notice";
 import { JobsWorkspace } from "./workspace/jobs-workspace";
 import type {
@@ -67,23 +68,10 @@ export function JobQueue({
   const online = useOnline();
   const availability = generationAvailability(diagnosis, online);
   const canGenerate = allowsGeneration(diagnosis, online);
-  const usage = useQuery(
-    jobs.usageLimit.queryOptions({
-      networkMode: "always",
-      retry: false,
-      refetchInterval: 500,
-    })
-  );
+  const usage = useQuery(usageLimitOptions(jobs));
   const generationAllowed =
     canGenerate && usage.data?.state === "available" && !usage.isError;
-  const listing = useQuery(
-    jobs.list.queryOptions({
-      input: { projectId },
-      networkMode: "always",
-      retry: false,
-      refetchInterval: 500,
-    })
-  );
+  const listing = useQuery(jobListOptions(jobs, projectId));
   const jobList = listing.data ?? [];
   const reviewJob = openJob ?? ignoreOpenJob;
   const reviewed = useCreateStore<ReviewedRequests>({});

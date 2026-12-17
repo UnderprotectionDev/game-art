@@ -14,7 +14,12 @@ import {
 import { Toggle } from "@gameartcraft/ui/components/toggle";
 import { ToggleGroup } from "@gameartcraft/ui/components/toggle-group";
 import { ORPCError } from "@orpc/client";
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  skipToken,
+  useMutation,
+  useQuery,
+} from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
 import { useId, useMemo } from "react";
@@ -43,6 +48,7 @@ import {
 } from "./inspector-kit";
 import type { Tone } from "./inspector-kit";
 import { PitchIcon } from "./tool-icons";
+import { useSettledPreviewInput } from "./use-settled-preview-input";
 
 type Fit = ApplyPixelGridInput["fit"];
 type TargetPreset = "16" | "32" | "64" | "128" | "custom";
@@ -136,20 +142,18 @@ function gridStart(
   );
 }
 
-function useGridRequest(
+function gridRequest(
+  projectId: string,
+  resultId: string,
   inspection: PixelGridInspection,
-  grid: Store<GridSettings>,
-  target: Store<TargetDraft>
+  settings: GridSettings,
+  draft: TargetDraft
 ) {
-  const { projectId } = useEditorEnv();
-  const result = useGridBase();
-  const settings = useSelector(grid);
-  const draft = useSelector(target);
   const input = inspection.preparationInput ?? inspection.source;
   const manual = manualGrid(settings);
   const parsed = applyPixelGridInputSchema.safeParse({
     projectId,
-    resultId: result.resultId,
+    resultId,
     targetSize: {
       width: numericValue(draft.width),
       height: numericValue(draft.height),
@@ -167,27 +171,23 @@ function useGridRequest(
 }
 
 function useGridPreview(request: ApplyPixelGridInput | undefined) {
-  const { editing } = useEditorEnv();
+  const {
+    editing: { previewPixelGrid },
+  } = useEditorEnv();
   return useQuery({
-    ...editing.previewPixelGrid.queryOptions({
-      input: request ?? skipInput,
+    ...previewPixelGrid.queryOptions({
+      input: request ?? skipToken,
       retry: false,
       networkMode: "always",
     }),
-    enabled: request !== undefined,
+    // Native decoding cannot be aborted. Keep its fetch status until it settles.
+    queryFn:
+      request === undefined
+        ? skipToken
+        : async () => await previewPixelGrid.call(request),
     placeholderData: keepPreviousData,
   });
 }
-
-const skipInput: ApplyPixelGridInput = {
-  projectId: "",
-  resultId: "",
-  targetSize: { width: 1, height: 1 },
-  manualGrid: null,
-  fit: "pad",
-  paletteId: null,
-  alphaThreshold: null,
-};
 
 function FramingCard({
   fit,
@@ -289,24 +289,26 @@ function gridBadge(
 
 function previewMessage(
   request: ApplyPixelGridInput | undefined,
-  preview: GridPreview
+  error: unknown
 ) {
   if (request === undefined) {
     return "Enter a valid target, pitch and phase.";
   }
-  if (preview.isError) {
-    return gridMessage(preview.error, "Grid preview unavailable.");
+  if (error !== null) {
+    return gridMessage(error, "Grid preview unavailable.");
   }
   return "Preparing preview…";
 }
 
 function gridAfterPane({
   preview,
+  previewError,
   request,
   targetSize,
   targetValid,
 }: {
   preview: GridPreview;
+  previewError: unknown;
   request: ApplyPixelGridInput | undefined;
   targetSize: Size;
   targetValid: boolean;
@@ -316,8 +318,8 @@ function gridAfterPane({
     return {
       role: "After",
       caption: ["Preview", targetValid ? dims(targetSize) : "—"],
-      message: previewMessage(request, preview),
-      alert: request === undefined || preview.isError,
+      message: previewMessage(request, previewError),
+      alert: request === undefined || previewError !== null,
     };
   }
   return {
@@ -664,11 +666,15 @@ function PaletteSection({
 function ValidationNotice({
   request,
   preview,
+  previewError,
+  pending,
   crop,
   framing,
 }: {
   request: ApplyPixelGridInput | undefined;
   preview: GridPreview;
+  previewError: unknown;
+  pending: boolean;
   crop: boolean;
   framing: boolean;
 }) {
@@ -683,14 +689,14 @@ function ValidationNotice({
       </Notice>
     );
   }
-  if (preview.isError) {
+  if (previewError !== null) {
     return (
       <Notice tone="danger" title="Preview unavailable" role="alert">
-        {gridMessage(preview.error, "Could not preview the grid.")}
+        {gridMessage(previewError, "Could not preview the grid.")}
       </Notice>
     );
   }
-  if (data === undefined) {
+  if (pending || data === undefined) {
     return <Notice tone="muted" title="Preparing preview" />;
   }
   if (crop) {
@@ -845,8 +851,17 @@ function GridEditor({
   const target = useCreateStore(initialTarget(env.target, start));
   const settings = useSelector(grid);
   const draft = useSelector(target);
-  const request = useGridRequest(inspection, grid, target);
-  const preview = useGridPreview(request);
+  const { projectId } = env;
+  const { resultId } = result;
+  const request = useMemo(
+    () => gridRequest(projectId, resultId, inspection, settings, draft),
+    [projectId, resultId, inspection, settings, draft]
+  );
+  const settled = useSettledPreviewInput(
+    request,
+    env.editing.previewPixelGrid.key({ type: "query" })
+  );
+  const preview = useGridPreview(settled);
   const apply = useMutation(
     env.editing.applyPixelGrid.mutationOptions({
       networkMode: "always",
@@ -892,7 +907,8 @@ function GridEditor({
   );
   const { data } = preview;
   const crop = data?.settings.silhouetteCropped === true;
-  const pending = request !== undefined && preview.isFetching;
+  const previewError = request === settled ? preview.error : null;
+  const pending = request !== settled || preview.isFetching;
   const canApply =
     request !== undefined &&
     preview.isSuccess &&
@@ -919,7 +935,13 @@ function GridEditor({
         overlay,
         manual,
       })}
-      after={gridAfterPane({ preview, request, targetSize, targetValid })}
+      after={gridAfterPane({
+        preview,
+        previewError,
+        request,
+        targetSize,
+        targetValid,
+      })}
       dockHint={
         pitchInvalid(settings.pitchX)
           ? undefined
@@ -940,7 +962,7 @@ function GridEditor({
           {framing && (
             <FramingSection
               fit={draft.fit}
-              request={request}
+              request={settled}
               onTarget={setTarget}
             />
           )}
@@ -968,6 +990,8 @@ function GridEditor({
             <ValidationNotice
               request={request}
               preview={preview}
+              previewError={previewError}
+              pending={pending}
               crop={crop}
               framing={framing}
             />

@@ -15,18 +15,24 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };
-use tokio::time::{Instant, timeout_at};
+use tokio::{
+    sync::Notify,
+    time::{Instant, timeout_at},
+};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 /// The active diagnosis snapshot, never persisted account information.
 #[derive(Default, Clone)]
 pub struct Connection {
     state: Arc<Mutex<ConnectionState>>,
+    diagnosis_changed: Arc<Notify>,
 }
 
 #[derive(Default)]
 struct ConnectionState {
     epoch: u64,
+    diagnosing: bool,
     disabled: bool,
     /// Counts switch-offs, so work queued before one stays withdrawn.
     disables: u64,
@@ -45,6 +51,8 @@ impl Connection {
         if state.disabled == enabled {
             state.disabled = !enabled;
             state.epoch = state.epoch.wrapping_add(1);
+            state.diagnosing = false;
+            self.diagnosis_changed.notify_waiters();
             // Preserve evidence for attempts already running while disabled, but
             // never reuse an old diagnosis on enable.
             if enabled {
@@ -73,6 +81,8 @@ impl Connection {
         let mut state = self.state.lock().unwrap();
         state.epoch = state.epoch.wrapping_add(1);
         state.diagnosis = None;
+        state.diagnosing = false;
+        self.diagnosis_changed.notify_waiters();
     }
 
     pub fn diagnose(&self, selected: Option<&Path>) -> std::io::Result<Diagnosis> {
@@ -91,21 +101,26 @@ impl Connection {
             }
             state.epoch = state.epoch.wrapping_add(1);
             state.diagnosis = None;
+            state.diagnosing = true;
             state.epoch
         };
-        let diagnosis = diagnose_blocking(selected)?;
+        let diagnosis = diagnose_blocking(selected);
         let mut state = self.state.lock().unwrap();
-        if state.epoch == epoch {
-            if let (Some(jobs), Some(reading @ RateLimitReading::Exhausted { .. })) =
-                (jobs, diagnosis.observed_limit)
-            {
-                // A positive diagnostic observation can pause submissions, but
-                // reopening still requires the job owner's full scoped read.
-                jobs.observe_diagnostic_limit(reading)
-                    .map_err(std::io::Error::other)?;
-            }
-            state.diagnosis = Some(diagnosis.clone());
+        if state.epoch != epoch {
+            return diagnosis;
         }
+        state.diagnosing = false;
+        self.diagnosis_changed.notify_waiters();
+        let diagnosis = diagnosis?;
+        if let (Some(jobs), Some(reading @ RateLimitReading::Exhausted { .. })) =
+            (jobs, diagnosis.observed_limit)
+        {
+            // A positive diagnostic observation can pause submissions, but
+            // reopening still requires the job owner's full scoped read.
+            jobs.observe_diagnostic_limit(reading)
+                .map_err(std::io::Error::other)?;
+        }
+        state.diagnosis = Some(diagnosis.clone());
         Ok(diagnosis)
     }
 
@@ -151,25 +166,31 @@ impl Connection {
         &self,
         timing: ProviderTiming,
     ) -> Result<Arc<dyn GenerationProvider>, JobError> {
-        let diagnosis = self
-            .current()
-            .filter(|diagnosis| {
-                diagnosis.status == DiagnosisStatus::ChatgptSession
-                    && diagnosis.image_generation_capability == Some(true)
-                    && diagnosis.image_tool_status != ImageToolStatus::Unavailable
-            })
+        let state = self.state.lock().unwrap();
+        let diagnosis = state
+            .diagnosis
+            .as_ref()
+            .filter(|diagnosis| !state.disabled && allows_generation(diagnosis))
             .ok_or(JobError::ProviderUnavailable)?;
-        let executable = diagnosis.executable.ok_or(JobError::ProviderUnavailable)?;
-        let disables = self.state.lock().unwrap().disables;
+        let executable = diagnosis
+            .executable
+            .clone()
+            .ok_or(JobError::ProviderUnavailable)?;
         Ok(Arc::new(CodexProvider {
             connection: self.clone(),
-            disables,
+            disables: state.disables,
             diagnostic_id: diagnosis.diagnostic_id,
             account_identity: diagnosis.account_identity,
             executable,
             timing,
         }))
     }
+}
+
+fn allows_generation(diagnosis: &Diagnosis) -> bool {
+    diagnosis.status == DiagnosisStatus::ChatgptSession
+        && diagnosis.image_generation_capability == Some(true)
+        && diagnosis.image_tool_status != ImageToolStatus::Unavailable
 }
 
 use super::timing::{CleanupAction, ProviderTiming};
@@ -212,22 +233,20 @@ impl GenerationProvider for CodexProvider {
     }
 
     fn read_rate_limits(&self) -> Option<RateLimitReading> {
-        self.read_rate_limits_with_cancellation(&tokio_util::sync::CancellationToken::new())
+        self.read_rate_limits_with_cancellation(&CancellationToken::new())
     }
 
     fn read_rate_limits_with_cancellation(
         &self,
-        cancellation: &tokio_util::sync::CancellationToken,
+        cancellation: &CancellationToken,
     ) -> Option<RateLimitReading> {
         if cancellation.is_cancelled() {
             return None;
         }
-        if self.connection.current()?.diagnostic_id != self.diagnostic_id {
-            return None;
-        }
         let runtime = generation_runtime()?;
         runtime.block_on(async {
-            let mut server = AppServer::start(&self.executable).ok()?;
+            let provider = self.for_submission(cancellation).await?;
+            let mut server = AppServer::start(&provider.executable).ok()?;
             server.generation_notifications = Some(VecDeque::new());
             let checked = tokio::select! {
                 biased;
@@ -248,7 +267,7 @@ impl GenerationProvider for CodexProvider {
                 if !state
                     .diagnosis
                     .as_ref()
-                    .is_some_and(|diagnosis| diagnosis.diagnostic_id == self.diagnostic_id)
+                    .is_some_and(|diagnosis| diagnosis.diagnostic_id == provider.diagnostic_id)
                 {
                     None
                 } else {
@@ -290,7 +309,7 @@ impl GenerationProvider for CodexProvider {
             } else {
                 None
             };
-            server.finish(self.diagnostic_id).await;
+            server.finish(provider.diagnostic_id).await;
             reading
         })
     }
@@ -308,20 +327,51 @@ impl GenerationProvider for CodexProvider {
         if request.cancellation.is_cancelled() {
             return TerminalOutcome::Cancelled;
         }
-        if !self.connection.current().is_some_and(|diagnosis| {
-            diagnosis.diagnostic_id == self.diagnostic_id
-                && diagnosis.image_tool_status != ImageToolStatus::Unavailable
-        }) {
-            return TerminalOutcome::Failed;
-        }
         let Some(runtime) = generation_runtime() else {
             return TerminalOutcome::Failed;
         };
-        runtime.block_on(self.run(request, observe))
+        runtime.block_on(async {
+            match self.for_submission(&request.cancellation).await {
+                Some(provider) => provider.run(request, observe).await,
+                None if request.cancellation.is_cancelled() => TerminalOutcome::Cancelled,
+                None => TerminalOutcome::Failed,
+            }
+        })
     }
 }
 
 impl CodexProvider {
+    async fn for_submission(&self, cancellation: &CancellationToken) -> Option<Self> {
+        loop {
+            let changed = self.connection.diagnosis_changed.notified();
+            {
+                let state = self.connection.state.lock().unwrap();
+                if state.disabled || state.disables != self.disables {
+                    return None;
+                }
+                if !state.diagnosing {
+                    let diagnosis = state.diagnosis.as_ref().filter(|diagnosis| {
+                        allows_generation(diagnosis)
+                            && diagnosis.account_identity == self.account_identity
+                    })?;
+                    return Some(Self {
+                        connection: self.connection.clone(),
+                        disables: self.disables,
+                        diagnostic_id: diagnosis.diagnostic_id,
+                        account_identity: self.account_identity,
+                        executable: diagnosis.executable.clone()?,
+                        timing: self.timing,
+                    });
+                }
+            }
+            tokio::select! {
+                biased;
+                () = cancellation.cancelled() => return None,
+                () = changed => {}
+            }
+        }
+    }
+
     fn quota_update(&self, params: &Value) -> Option<RateLimitReading> {
         let mut state = self.connection.state.lock().unwrap();
         let diagnosis = state.diagnosis.as_mut()?;
@@ -449,6 +499,9 @@ impl CodexProvider {
         // never interpreted as a local file path or a command by GameArtCraft.
         if request.cancellation.is_cancelled() {
             return TerminalOutcome::Cancelled;
+        }
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
         }
         let turn = tokio::select! {
             biased;

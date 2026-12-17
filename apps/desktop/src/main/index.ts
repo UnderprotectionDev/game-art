@@ -1,7 +1,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, Menu } from "electron";
 
 import { installConnection } from "./ipc/connection";
 import { createExportDestinationChooser } from "./ipc/export-destination";
@@ -27,6 +27,7 @@ const start = async () => {
       : {}),
     webPreferences: {
       backgroundThrottling: !backgroundTest,
+      devTools: !app.isPackaged,
       preload: path.join(app.getAppPath(), "out/preload/index.cjs"),
       sandbox: true,
       contextIsolation: true,
@@ -78,6 +79,15 @@ const run = async () => {
       app.setActivationPolicy("accessory");
     }
     await app.whenReady();
+    if (app.isPackaged) {
+      Menu.setApplicationMenu(
+        Menu.buildFromTemplate([
+          { role: process.platform === "darwin" ? "appMenu" : "fileMenu" },
+          { role: "editMenu" },
+          { role: "windowMenu" },
+        ])
+      );
+    }
     await start();
   } catch (error) {
     console.error("Desktop startup failed", error);

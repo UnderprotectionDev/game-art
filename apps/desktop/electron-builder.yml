@@ -1,6 +1,15 @@
 appId: com.gameartcraft.desktop
 productName: GameArtCraft
 asar: true
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableCookieEncryption: true
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+  # The macOS smoke build skips Developer ID signing after the binary is patched.
+  resetAdHocDarwinSignature: true
 npmRebuild: false
 files:
   - out/**

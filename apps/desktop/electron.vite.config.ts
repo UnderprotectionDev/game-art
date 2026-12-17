@@ -27,7 +27,22 @@ export default defineConfig({
   },
   renderer: {
     root: "src/renderer",
-    plugins: [react(), tailwind()],
+    plugins: [
+      react(),
+      tailwind(),
+      {
+        name: "gameartcraft-dev-csp",
+        apply: "serve",
+        transformIndexHtml(html) {
+          return html
+            .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
+            .replace(
+              "connect-src 'self'",
+              "connect-src 'self' ws://localhost:*"
+            );
+        },
+      },
+    ],
     resolve: {
       dedupe: [
         "react",

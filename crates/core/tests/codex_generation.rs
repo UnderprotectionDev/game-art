@@ -233,8 +233,9 @@ read -r line
     fs::write(root.path().join("release"), "").unwrap();
 
     // Wait for the FIFO worker to finish persisting its results before reading
-    // the journal that also serves its writes.
-    let drained = jobs.wait_for_project(project_id, Duration::from_secs(10));
+    // the journal that also serves its writes. Under CPU throttling, four
+    // serial slots can take over 13 seconds after the fixture is released.
+    let drained = jobs.wait_for_project(project_id, Duration::from_secs(20));
     let statuses: Vec<_> = jobs.list(&projects).unwrap()[0]
         .slots
         .iter()

@@ -1335,16 +1335,17 @@ pub fn list_exports(input: String) -> Result<AsyncTask<ListExports>> {
     Ok(AsyncTask::new(ListExports(input)))
 }
 
-pub struct GetExportReceipt(exports::ExportReceiptInput);
+pub struct GetExportReceipt(exports::ExportReceiptInput, bool);
 
 impl Task for GetExportReceipt {
-    type Output = std::result::Result<Option<exports::WrittenPng>, exports::ExportHistoryError>;
+    type Output =
+        std::result::Result<Option<exports::ExportReceiptDestination>, exports::ExportHistoryError>;
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| exports::prepare_export_history(projects, self.0.project_id))?
-                .and_then(|history| history.destination_receipt(self.0.export_id)),
+                .and_then(|history| history.destination_receipt(self.0.export_id, self.1)),
         )
     }
 
@@ -1355,10 +1356,13 @@ impl Task for GetExportReceipt {
 }
 
 #[napi]
-pub fn get_export_receipt(input: String) -> Result<AsyncTask<GetExportReceipt>> {
+pub fn get_export_receipt(
+    input: String,
+    verify_replacement: bool,
+) -> Result<AsyncTask<GetExportReceipt>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid export receipt input"))?;
-    Ok(AsyncTask::new(GetExportReceipt(input)))
+    Ok(AsyncTask::new(GetExportReceipt(input, verify_replacement)))
 }
 
 pub struct PrepareExportPng(exports::WritePngInput);

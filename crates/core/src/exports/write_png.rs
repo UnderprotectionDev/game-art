@@ -9,7 +9,7 @@ use image::{DynamicImage, ImageBuffer, Pixel};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, Metadata},
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -363,6 +363,44 @@ fn check_destination(path: &Path, confirmed_version: Option<&str>) -> Result<(),
         }
         Err(_) => Err(PngExportError::InvalidDestination),
     }
+}
+
+pub(super) fn verified_destination_version(
+    path: &Path,
+    identity: project_files::PublicationIdentity,
+    sha256: &str,
+) -> Option<String> {
+    let metadata = fs::symlink_metadata(path).ok()?;
+    let size = metadata.len();
+    if !metadata.is_file()
+        || size > project_files::MAX_PNG_BYTES
+        || !project_files::PublicationIdentity::of(&metadata)
+            .is_some_and(|current| identity.matches_file(current))
+    {
+        return None;
+    }
+    let version = file_version(&metadata)?;
+    let file = File::open(path).ok()?;
+    let unchanged = || {
+        file.metadata()
+            .ok()
+            .and_then(|current| file_version(&current))
+            .as_deref()
+            == Some(version.as_str())
+    };
+    if !unchanged() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    (&file).take(size + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 != size
+        || !unchanged()
+        || project_files::png_hash(&bytes) != sha256
+        || project_files::bounded_png_decoder(&bytes).is_err()
+    {
+        return None;
+    }
+    Some(version)
 }
 
 // Electron Main captures the same version from lstat before asking to replace.

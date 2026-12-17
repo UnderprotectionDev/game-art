@@ -120,7 +120,7 @@ function headingText({ props, revisions, flow, media }: SurfaceProps) {
     if (flow.replacing) {
       return [
         "Replace PNG",
-        `${fileName(previous.path)} holds ${id} · ${previousRevision} · nothing written yet`,
+        `Previous delivery ${id} · ${previousRevision} · nothing written yet`,
       ];
     }
     return [
@@ -477,6 +477,7 @@ function ComparisonActions({
   if (flow.replacing && destination) {
     return (
       <>
+        <p className="export-replacement-path">{destination.path}</p>
         <Button
           disabled={flow.busy || !media.ready}
           onClick={() => {
@@ -504,9 +505,6 @@ function ComparisonActions({
         >
           Cancel
         </Button>
-        <p>
-          One confirmation. Cancel leaves {fileName(previous.path)} untouched.
-        </p>
       </>
     );
   }

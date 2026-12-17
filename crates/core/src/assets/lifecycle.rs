@@ -5,7 +5,7 @@ use crate::{
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, MutexGuard},
 };
 use uuid::Uuid;
 
@@ -88,6 +88,8 @@ pub(crate) fn approved_entries(
 /// not an active pointer: the durable chain is always read and validated.
 pub(crate) struct KnownApprovals(Mutex<HashMap<Uuid, RevisionReference>>);
 
+pub(crate) struct KnownRevisions<'a>(MutexGuard<'a, HashMap<Uuid, RevisionReference>>);
+
 impl KnownApprovals {
     pub(crate) fn new(entries: &[GenerationRecordEntry]) -> Self {
         Self(Mutex::new(
@@ -104,8 +106,10 @@ impl KnownApprovals {
         folder: &Path,
         cancellation: &tokio_util::sync::CancellationToken,
     ) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
-        self.read_with(|| Ok(((), approved_entries(folder, cancellation)?)))
-            .map(|(_, entries)| entries)
+        let known = self.lock()?;
+        let entries = approved_entries(folder, cancellation)?;
+        known.validate(entries.iter())?;
+        Ok(entries)
     }
 
     pub(crate) fn is_active(
@@ -120,24 +124,11 @@ impl KnownApprovals {
         }))
     }
 
-    pub(crate) fn read_with<T>(
-        &self,
-        read: impl FnOnce() -> Result<(T, Vec<GenerationRecordEntry>), ProjectError>,
-    ) -> Result<(T, Vec<GenerationRecordEntry>), ProjectError> {
-        let known = self.0.lock().map_err(|_| ProjectError::RecordInvalid)?;
-        let (data, entries) = read()?;
-        let revisions: HashMap<_, _> = entries
-            .iter()
-            .filter_map(|entry| entry.approved_revision.as_ref())
-            .map(|revision| (revision.revision_id, revision))
-            .collect();
-        if known
-            .iter()
-            .any(|(id, identity)| revisions.get(id) != Some(&identity))
-        {
-            return Err(ProjectError::RecordInvalid);
-        }
-        Ok((data, entries))
+    pub(crate) fn lock(&self) -> Result<KnownRevisions<'_>, ProjectError> {
+        self.0
+            .lock()
+            .map(KnownRevisions)
+            .map_err(|_| ProjectError::RecordInvalid)
     }
 
     pub(crate) fn remember(&self, approval: &super::Approval) -> Result<(), ProjectError> {
@@ -153,6 +144,26 @@ impl KnownApprovals {
                     sha256: approval.revision.sha256.clone(),
                 },
             );
+        Ok(())
+    }
+}
+
+impl KnownRevisions<'_> {
+    pub(crate) fn validate<'a>(
+        &self,
+        entries: impl Iterator<Item = &'a GenerationRecordEntry>,
+    ) -> Result<(), ProjectError> {
+        let revisions: HashMap<_, _> = entries
+            .filter_map(|entry| entry.approved_revision.as_ref())
+            .map(|revision| (revision.revision_id, revision))
+            .collect();
+        if self
+            .0
+            .iter()
+            .any(|(id, identity)| revisions.get(id) != Some(&identity))
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
         Ok(())
     }
 }

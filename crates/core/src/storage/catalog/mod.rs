@@ -1,5 +1,6 @@
-//! Device-local, disposable index. Each transaction replaces one folder's
+//! Device-local, disposable index. Each refresh replaces one folder's
 //! projection of a Project. A copied Project can share its ID with the original.
+use super::file_version::FileVersion;
 use crate::projects::Project;
 use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use rusqlite_migration::{M, Migrations};
@@ -7,12 +8,28 @@ use serde::{Serialize, de::DeserializeOwned};
 use std::{
     fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
+    sync::Mutex,
     time::Duration,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub(crate) struct Catalog(PathBuf);
+pub(crate) struct Catalog {
+    directory: PathBuf,
+    checked: Mutex<Option<CheckedCatalog>>,
+}
+
+struct CheckedCatalog {
+    path: PathBuf,
+    version: FileVersion,
+    health: CatalogHealth,
+}
+
+const MIGRATIONS: &[M<'_>] = &[
+    M::up(include_str!("migrations/001-gallery.sql")),
+    M::up(include_str!("migrations/002-gallery-search.sql")),
+    M::up(include_str!("migrations/003-gallery-projections.sql")),
+];
 
 pub(crate) struct Row<'a, T> {
     pub result_id: Uuid,
@@ -39,16 +56,19 @@ pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
 
 impl Catalog {
     pub(crate) fn new(app_data: &Path) -> Self {
-        Self(app_data.join("catalog"))
+        Self {
+            directory: app_data.join("catalog"),
+            checked: Mutex::new(None),
+        }
     }
 
     fn path(&self, project: &Project) -> PathBuf {
-        self.0.join(format!("{}.sqlite3", project.id))
+        self.directory.join(format!("{}.sqlite3", project.id))
     }
 
     pub(crate) fn needs_rebuild(&self, project: &Project) -> Result<bool, Error> {
         Ok(
-            match catalog_health(&self.path(project), OpenFlags::SQLITE_OPEN_READ_ONLY)? {
+            match self.health(&self.path(project), OpenFlags::SQLITE_OPEN_READ_ONLY)? {
                 CatalogHealth::Missing => !project.generation_records.is_empty(),
                 CatalogHealth::Healthy => false,
                 CatalogHealth::Corrupt => true,
@@ -56,48 +76,147 @@ impl Catalog {
         )
     }
 
-    pub(crate) fn refresh<'a, T: Serialize + DeserializeOwned>(
+    fn health(&self, path: &Path, flags: OpenFlags) -> Result<CatalogHealth, Error> {
+        let version = match fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.is_file() => FileVersion::of(&metadata),
+            Ok(_) => return Err("Catalog is not a regular file".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(CatalogHealth::Missing);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let mut checked = self
+            .checked
+            .lock()
+            .map_err(|_| "Catalog health unavailable")?;
+        if let Some(cached) = checked.as_ref()
+            && cached.path == path
+            && Some(&cached.version) == version.as_ref()
+        {
+            return Ok(cached.health);
+        }
+        let health = check_catalog(path, flags)?;
+        *checked = version.map(|version| CheckedCatalog {
+            path: path.to_owned(),
+            version,
+            health,
+        });
+        Ok(health)
+    }
+
+    pub(crate) fn load<T: DeserializeOwned, Metadata: DeserializeOwned>(
         &self,
         project: &Project,
-        rows: &[Row<'a, T>],
+        fingerprint: &[u8],
         search: Option<Search<'_>>,
-    ) -> Result<Projection<T>, Error> {
-        fs::create_dir_all(&self.0)?;
+    ) -> Result<Option<(Projection<T>, Metadata)>, Error> {
         let path = self.path(project);
-        let lock = recovery_lock(&path)?;
-        lock.lock()?;
-        // Recheck while holding the writer lock in case another process repaired it.
-        if matches!(
-            catalog_health(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?,
-            CatalogHealth::Corrupt
+        let lock = match recovery_lock(&path) {
+            Ok(lock) => lock,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        lock.lock_shared()?;
+        if !matches!(
+            self.health(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?,
+            CatalogHealth::Healthy
         ) {
-            rebuild_catalog(project, &path)?;
+            return Ok(None);
         }
-        match Self::refresh_once(project, &path, rows, search) {
-            Err(error) if is_corrupt(error.as_ref()) => {
-                rebuild_catalog(project, &path)?;
-                Self::refresh_once(project, &path, rows, search)
+        match Self::load_once(project, &path, fingerprint, search) {
+            Err(error)
+                if is_corrupt(error.as_ref())
+                    || error.is::<serde_json::Error>()
+                    || error.is::<uuid::Error>()
+                    || error
+                        .downcast_ref::<rusqlite::Error>()
+                        .is_some_and(|error| {
+                            error.sqlite_error_code() == Some(ErrorCode::ReadOnly)
+                        }) =>
+            {
+                Ok(None)
             }
             result => result,
         }
     }
 
-    fn refresh_once<T: Serialize + DeserializeOwned>(
+    fn load_once<T: DeserializeOwned, Metadata: DeserializeOwned>(
+        project: &Project,
+        path: &Path,
+        fingerprint: &[u8],
+        search: Option<Search<'_>>,
+    ) -> Result<Option<(Projection<T>, Metadata)>, Error> {
+        let mut connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        connection.busy_timeout(Duration::from_secs(5))?;
+        let transaction = connection.transaction()?;
+        let version: i64 =
+            transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if usize::try_from(version).ok() != Some(MIGRATIONS.len()) {
+            return Ok(None);
+        }
+        let folder = project.folder.to_str().ok_or("Invalid Project folder")?;
+        let metadata: Option<String> = transaction
+            .query_row(
+                "SELECT metadata FROM projections WHERE folder = ?1 AND fingerprint = ?2",
+                params![folder, fingerprint],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(metadata) = metadata else {
+            return Ok(None);
+        };
+        let projection = Self::projection(&transaction, folder, search)?;
+        transaction.commit()?;
+        Ok(Some((projection, serde_json::from_str(&metadata)?)))
+    }
+
+    pub(crate) fn refresh<T: Serialize + DeserializeOwned, Metadata: Serialize>(
+        &self,
+        project: &Project,
+        rows: &[Row<'_, T>],
+        snapshot: Option<(&[u8], &Metadata)>,
+        search: Option<Search<'_>>,
+    ) -> Result<Projection<T>, Error> {
+        fs::create_dir_all(&self.directory)?;
+        let path = self.path(project);
+        let lock = recovery_lock(&path)?;
+        lock.lock()?;
+        // Recheck while holding the writer lock in case another process repaired it.
+        if matches!(
+            self.health(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?,
+            CatalogHealth::Corrupt
+        ) {
+            rebuild_catalog(project, &path)?;
+        }
+        match Self::refresh_once(project, &path, rows, snapshot, search) {
+            Err(error) if is_corrupt(error.as_ref()) => {
+                rebuild_catalog(project, &path)?;
+                Self::refresh_once(project, &path, rows, snapshot, search)
+            }
+            result => result,
+        }
+    }
+
+    fn refresh_once<T: Serialize + DeserializeOwned, Metadata: Serialize>(
         project: &Project,
         path: &Path,
         rows: &[Row<'_, T>],
+        snapshot: Option<(&[u8], &Metadata)>,
         search: Option<Search<'_>>,
     ) -> Result<Projection<T>, Error> {
         let mut connection = Connection::open(path)?;
         connection.busy_timeout(Duration::from_secs(5))?;
-        Migrations::new(vec![
-            M::up(include_str!("migrations/001-gallery.sql")),
-            M::up(include_str!("migrations/002-gallery-search.sql")),
-        ])
-        .to_latest(&mut connection)?;
+        Migrations::from_slice(MIGRATIONS).to_latest(&mut connection)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let folder = project.folder.to_str().ok_or("Invalid Project folder")?;
         transaction.execute("DELETE FROM results WHERE folder = ?1", [folder])?;
+        transaction.execute("DELETE FROM projections WHERE folder = ?1", [folder])?;
+        if let Some((fingerprint, metadata)) = snapshot {
+            transaction.execute(
+                "INSERT INTO projections (folder, fingerprint, metadata) VALUES (?1, ?2, ?3)",
+                params![folder, fingerprint, serde_json::to_string(metadata)?],
+            )?;
+        }
         {
             let mut insert = transaction.prepare_cached(
                 "INSERT INTO results
@@ -118,8 +237,18 @@ impl Catalog {
                 ])?;
             }
         }
+        let projection = Self::projection(&transaction, folder, search)?;
+        transaction.commit()?;
+        Ok(projection)
+    }
+
+    fn projection<T: DeserializeOwned>(
+        connection: &Connection,
+        folder: &str,
+        search: Option<Search<'_>>,
+    ) -> Result<Projection<T>, Error> {
         let indexed = {
-            let mut list = transaction.prepare_cached(
+            let mut list = connection.prepare_cached(
                 "SELECT summary FROM results WHERE folder = ?1 AND section IS NOT NULL
                 ORDER BY published_seconds DESC, published_nanos DESC, record_path",
             )?;
@@ -131,7 +260,7 @@ impl Catalog {
             indexed
         };
         let matched_results = if let Some(Search { text, tag }) = search {
-            let mut matching = transaction.prepare_cached(
+            let mut matching = connection.prepare_cached(
                 "SELECT result_id FROM results
                  WHERE folder = ?1 AND search_text IS NOT NULL
                  AND (?2 IS NULL OR instr(search_text, ?2) > 0)
@@ -147,7 +276,6 @@ impl Catalog {
         } else {
             None
         };
-        transaction.commit()?;
         Ok(Projection {
             results: indexed,
             matched_results,
@@ -177,21 +305,14 @@ impl Catalog {
     }
 }
 
+#[derive(Clone, Copy)]
 enum CatalogHealth {
     Missing,
     Healthy,
     Corrupt,
 }
 
-fn catalog_health(path: &Path, flags: OpenFlags) -> Result<CatalogHealth, Error> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.is_file() => {}
-        Ok(_) => return Err("Catalog is not a regular file".into()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(CatalogHealth::Missing);
-        }
-        Err(error) => return Err(error.into()),
-    }
+fn check_catalog(path: &Path, flags: OpenFlags) -> Result<CatalogHealth, Error> {
     let check = Connection::open_with_flags(path, flags).and_then(|connection| {
         connection.busy_timeout(Duration::from_secs(5))?;
         connection.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0))

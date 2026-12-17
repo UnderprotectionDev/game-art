@@ -9,7 +9,9 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -64,7 +66,62 @@ const gallery: Gallery = {
 describe("Library gallery", () => {
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     onlineManager.setOnline(true);
+  });
+
+  it("queries Library once after a burst of search input", async () => {
+    const list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery);
+    const client = createTanstackQueryUtils({
+      assets: {
+        importPng: vi.fn<Client["assets"]["importPng"]>(),
+        inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
+        discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+        importedSourcePreview:
+          vi.fn<Client["assets"]["importedSourcePreview"]>(),
+      },
+      library: {
+        catalogNeedsRebuild: vi
+          .fn<Client["library"]["catalogNeedsRebuild"]>()
+          .mockResolvedValue(false),
+        saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
+        record: vi.fn<Client["library"]["record"]>(),
+        list,
+        preview: vi.fn<Client["library"]["preview"]>().mockResolvedValue(png),
+      },
+    });
+    const { projectId } = examples.input;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PngImport
+          library={createLibraryStore()}
+          assets={client.assets}
+          catalog={client.library}
+          projectId={projectId}
+          choosePng={async () => await Promise.resolve(null)}
+        />
+      </QueryClientProvider>
+    );
+    await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
+    const search = screen.getByRole("textbox", { name: "Filter library" });
+    list.mockClear();
+    vi.useFakeTimers();
+
+    for (const value of ["k", "kn", "knight"]) {
+      fireEvent.change(search, { target: { value } });
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+    }
+    expect(list).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(list).toHaveBeenCalledOnce();
+    expect(list.mock.calls[0]?.[0]).toMatchObject({
+      projectId,
+      filter: { text: "knight" },
+    });
   });
 
   it("opens the approved and pending shelves offline and isolates a missing Candidate preview", async () => {

@@ -23,7 +23,7 @@ import {
   UploadIcon,
   XIcon,
 } from "lucide-react";
-import { useDeferredValue } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -707,7 +707,16 @@ function useLibraryGallery(
   browsing: boolean,
   { filter, search, tag }: Pick<LibraryState, "filter" | "search" | "tag">
 ) {
-  const text = useDeferredValue(search.trim());
+  const searchText = search.trim();
+  const [text, setText] = useState(searchText);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setText(searchText);
+    }, 180);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [searchText]);
   const input: GalleryListInput = { projectId };
   const assetTag =
     filter === undefined || usesAssetFilter(filter) ? tag : undefined;
@@ -738,6 +747,7 @@ function useLibraryGallery(
   const ready = gallery.isFetchedAfterMount || gallery.isPlaceholderData;
   return {
     gallery,
+    text,
     ready,
     rebuilding: probe.data === true && !probing && gallery.isPending && !ready,
     saved: ready && gallery.isSuccess ? gallery.data : undefined,
@@ -847,22 +857,26 @@ function useLibraryBrowser({
   const update = (next: Partial<LibraryState>) => {
     library.setState((current) => ({ ...current, ...next }));
   };
-  const { gallery, ready, rebuilding, saved } = useLibraryGallery(
+  const { gallery, ready, rebuilding, saved, text } = useLibraryGallery(
     catalog,
     projectId,
     browsing,
     state
   );
-  const view = galleryView(saved, sessionImports, state, approvedCandidateIds);
-  const { detail, pinned, search, tag } = state;
+  const view = galleryView(
+    saved,
+    sessionImports,
+    { ...state, search: text },
+    approvedCandidateIds
+  );
+  const { detail, pinned, tag } = state;
   const inspecting =
     view.filter === "inspect" && exportInspection !== undefined;
   const assetScope = usesAssetFilter(view.filter);
   const opened =
     view.items.find((item) => item.candidate.resultId === detail?.resultId) ??
     (pinned?.candidate.resultId === detail?.resultId ? pinned : undefined);
-  const filtered =
-    search.trim().length > 0 || (assetScope && tag !== undefined);
+  const filtered = text.length > 0 || (assetScope && tag !== undefined);
   const open = (item: LibraryItem, tab?: "record") => {
     update({
       detail: { resultId: item.candidate.resultId, tab },
@@ -878,6 +892,7 @@ function useLibraryBrowser({
     ready,
     rebuilding,
     saved,
+    text,
     inspecting,
     assetScope,
     opened,
@@ -926,7 +941,7 @@ function GalleryResults({
     return (
       <LibraryEmpty
         filtered={filtered}
-        search={model.state.search}
+        search={model.text}
         tag={usesAssetFilter(filter) ? model.state.tag : undefined}
         noun={filter === "candidates" ? "Candidates" : "Assets"}
         onClear={onClear}

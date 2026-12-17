@@ -1,7 +1,7 @@
 mod library_record;
 pub(crate) use library_record::{library_record, library_source_preview};
 
-use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
+use super::{MAX_JSON_BYTES, check_schema_version, read_bounded, relative_path};
 use crate::library::{CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord};
 use crate::{
     assets::{
@@ -36,7 +36,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{self, Cursor, Write},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -265,6 +265,7 @@ struct GenerationRecord {
     schema_version: u32,
     result_id: Uuid,
     source_id: Uuid,
+    #[serde(with = "relative_path")]
     source_path: PathBuf,
     source_sha256: String,
     asset_id: Option<Uuid>,
@@ -276,6 +277,7 @@ struct GenerationRecord {
     asset_name: Option<String>,
     linked_sources: Vec<Uuid>,
     lineage: Vec<Uuid>,
+    #[serde(with = "relative_path")]
     image_path: PathBuf,
     width: u32,
     height: u32,
@@ -315,21 +317,13 @@ fn record_error<T>(_: T) -> ProjectError {
     ProjectError::RecordInvalid
 }
 
-fn valid_relative_path(relative: &Path) -> bool {
-    !relative.as_os_str().is_empty()
-        && relative
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-        && relative.to_str().is_some_and(|path| !path.contains('\\'))
-}
-
 /// Only regular files within the canonical project root can be recovered.
 fn project_file(folder: &Path, relative: &Path) -> Result<PathBuf, ProjectError> {
     checked_project_file(folder, relative).map_err(record_error)
 }
 
 fn checked_project_file(folder: &Path, relative: &Path) -> io::Result<PathBuf> {
-    if !valid_relative_path(relative) {
+    if !relative_path::is_valid(relative) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "invalid project path",
@@ -583,8 +577,6 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
         || !palette_remap_valid
         || record.result_id.is_nil()
         || record.source_id.is_nil()
-        || !valid_relative_path(&record.image_path)
-        || !valid_relative_path(&record.source_path)
         || !valid_png_hash(&record.sha256)
         || !valid_png_hash(&record.source_sha256)
         || !(1..=MAX_PNG_DIMENSION).contains(&record.width)
@@ -753,7 +745,9 @@ impl RecordMedia {
     ) -> Result<(), ProjectError> {
         match self {
             Self::Required => read_png(folder, relative, hash, expected, None, cancellation),
-            Self::SavedMetadata if valid_relative_path(relative) && valid_png_hash(hash) => Ok(()),
+            Self::SavedMetadata if relative_path::is_valid(relative) && valid_png_hash(hash) => {
+                Ok(())
+            }
             Self::SavedMetadata => Err(ProjectError::RecordInvalid),
         }
     }

@@ -1,12 +1,156 @@
 #![cfg(unix)]
 
 use gameartcraft_core::{
-    assets::{self, ImportError, ImportedSourceInput, ProjectAssetsInput},
+    assets::{
+        self, ApprovalInput, Candidate, ConfirmImportInput, ImportError, ImportedSourceInput,
+        ProjectAssetsInput,
+    },
+    editing::{
+        self, ApplyPaletteLockInput, ApplyPixelGridInput, GridFit, PaletteLockError, PixelGridError,
+    },
+    generation::{ArtType, TargetSize},
     projects::Projects,
+    styles::{self, SavePaletteInput},
 };
 use std::fs;
 
 const PNG: &[u8] = include_bytes!("fixtures/populated-project/assets/knight/source.png");
+
+fn import_hd_png(
+    projects: &Projects,
+    input: ProjectAssetsInput,
+    path: &std::path::Path,
+) -> Candidate {
+    fs::write(path, PNG).unwrap();
+    let preview = assets::inspect_import_png(projects, input, path).unwrap();
+    assets::import_confirmed_png(
+        projects,
+        ConfirmImportInput {
+            project_id: input.project_id,
+            art_type: Some(ArtType::Hd),
+        },
+        path,
+        &preview.metadata.sha256,
+    )
+    .unwrap()
+}
+
+#[test]
+fn hd_import_and_approved_revision_reject_pixel_grid() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "HD import").unwrap();
+    let source = import_hd_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &root.path().join("source.png"),
+    );
+    let revision = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            expected_sha256: source.sha256,
+            correction_parent: None,
+            prepared: None,
+            name: Some("Knight".into()),
+            operation_id: None,
+        },
+    )
+    .unwrap();
+
+    let errors = [source.result_id, revision.revision.result_id].map(|result_id| {
+        let input = ApplyPixelGridInput {
+            guide_revision_id: None,
+            project_id: project.id,
+            result_id,
+            target_size: TargetSize {
+                width: 1,
+                height: 1,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        };
+        (
+            editing::inspect_pixel_grid(
+                &projects,
+                ImportedSourceInput {
+                    project_id: project.id,
+                    result_id,
+                },
+            )
+            .err(),
+            editing::apply_pixel_grid(&projects, input).err(),
+        )
+    });
+    assert_eq!(
+        errors,
+        [(
+            Some(PixelGridError::HdUnsupported),
+            Some(PixelGridError::HdUnsupported)
+        ); 2]
+    );
+    assert!(
+        editing::list_pixel_grid_results(
+            &projects,
+            ProjectAssetsInput {
+                project_id: project.id
+            }
+        )
+        .unwrap()
+        .is_empty()
+    );
+}
+
+#[test]
+fn hd_import_rejects_palette_lock() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "HD import").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = import_hd_png(&projects, scope, &root.path().join("source.png"));
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id: project.id,
+            name: "Black".into(),
+            colors: vec!["#000000".into()],
+        },
+    )
+    .unwrap();
+
+    for palette_id in [Some(palette.id), None] {
+        assert_eq!(
+            editing::apply_palette_lock(
+                &projects,
+                ApplyPaletteLockInput {
+                    project_id: project.id,
+                    result_id: source.result_id,
+                    palette_id,
+                },
+            )
+            .err(),
+            Some(PaletteLockError::ArtifactUnavailable),
+        );
+    }
+    assert!(
+        editing::list_palette_lock_results(&projects, scope)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(fs::read(folder.join(&source.image_path)).unwrap(), PNG);
+}
 
 #[test]
 fn imports_a_png_without_a_provider_and_recovers_the_same_immutable_source() {

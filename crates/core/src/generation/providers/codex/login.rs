@@ -144,7 +144,7 @@ async fn lifecycle(
     cancellation: CancellationToken,
     ready: mpsc::SyncSender<String>,
 ) -> LoginStatus {
-    if server.initialize().await.is_err() {
+    if server.initialize(false).await.is_err() {
         return LoginStatus::Failed;
     }
     match server.account().await {

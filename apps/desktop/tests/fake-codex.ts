@@ -55,11 +55,17 @@ lines.on("line", line => {
     case "account/rateLimits/read":
       response(request.id, {rateLimits: {limitId: "codex", primary: quota()}});
       break;
+    case "config/read":
+      response(request.id, {config: {}});
+      break;
     case "thread/start":
       number = (Number(read("count") ?? "0")) + 1;
       threadId = "thread-" + number;
       turnId = "turn-" + number;
-      response(request.id, {thread: {id: threadId}});
+      response(request.id, {thread: {id: threadId, environments: []}});
+      break;
+    case "mcpServerStatus/list":
+      response(request.id, {data: [], nextCursor: null});
       break;
     case "turn/start": {
       fs.writeFileSync(file("count"), String(number));

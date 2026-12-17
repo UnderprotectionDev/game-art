@@ -457,9 +457,10 @@ impl AppServer {
         }).await.map_err(|_| RpcFailure::Timeout)?
     }
 
-    async fn initialize(&mut self) -> Result<(), DiagnosisStatus> {
+    async fn initialize(&mut self, experimental_api: bool) -> Result<(), DiagnosisStatus> {
         let response = self.request("initialize", json!({
-            "clientInfo":{"name":"gameartcraft","title":"GameArtCraft","version":env!("CARGO_PKG_VERSION")}
+            "clientInfo":{"name":"gameartcraft","title":"GameArtCraft","version":env!("CARGO_PKG_VERSION")},
+            "capabilities":{"experimentalApi":experimental_api}
         })).await.map_err(|error| failure_status(error, DiagnosisStatus::InitializeFailed))?;
         if response.get("protocolVersion").is_some()
             || !response["codexHome"]
@@ -549,15 +550,19 @@ impl AppServer {
         })
     }
 
-    async fn check(&mut self) -> Result<(DiagnosisStatus, Option<bool>), DiagnosisStatus> {
-        self.check_connection(false).await
+    async fn check(
+        &mut self,
+        experimental_api: bool,
+    ) -> Result<(DiagnosisStatus, Option<bool>), DiagnosisStatus> {
+        self.check_connection(false, experimental_api).await
     }
 
     async fn check_connection(
         &mut self,
         diagnostic: bool,
+        experimental_api: bool,
     ) -> Result<(DiagnosisStatus, Option<bool>), DiagnosisStatus> {
-        self.initialize().await?;
+        self.initialize(experimental_api).await?;
         let account = self.account().await?;
         if diagnostic {
             // Notifications preceding the correlated account/read response do
@@ -668,7 +673,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                 result.version = version;
                 match AppServer::start(path) {
                     Ok(mut server) => {
-                        let mut status = match server.check_connection(true).await {
+                        let mut status = match server.check_connection(true, false).await {
                             Ok((status, image_generation)) => {
                                 result.account_identity = server.account_identity;
                                 result.image_generation_capability = image_generation;

@@ -12,6 +12,7 @@ use crate::{
     storage::{
         catalog,
         project_files::{self, GalleryRecordFiles, GalleryRecords},
+        thumbnails::ThumbnailCache,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -231,6 +232,7 @@ fn saved_prompt<'a>(
 
 pub struct Library {
     catalog: catalog::Catalog,
+    thumbnails: ThumbnailCache,
     // Serialize a refresh from projection through commit within this process
     // so an older concurrent snapshot cannot replace a newer one.
     refresh: Mutex<()>,
@@ -240,6 +242,7 @@ impl Library {
     pub fn new(app_data: &Path) -> Self {
         Self {
             catalog: catalog::Catalog::new(app_data),
+            thumbnails: ThumbnailCache::new(app_data),
             refresh: Mutex::new(()),
         }
     }
@@ -503,7 +506,14 @@ impl OpenGallery {
             .record_path(project, result_id)
             .map_err(|_| GalleryError::CatalogUnavailable)
             .and_then(|path| path.ok_or(GalleryError::ArtifactUnavailable))
-            .and_then(|path| project_files::gallery_preview(&project.folder, &path, result_id));
+            .and_then(|path| {
+                project_files::gallery_preview(
+                    &project.folder,
+                    &path,
+                    result_id,
+                    &library.thumbnails,
+                )
+            });
         self.ensure_open()?;
         preview.inspect_err(|error| {
             tracing::warn!(project_id = %project.id, %result_id, ?error, "Library preview failed");

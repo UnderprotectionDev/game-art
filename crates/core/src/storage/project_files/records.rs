@@ -3,6 +3,7 @@ pub(crate) use library_record::{library_record, library_source_preview};
 
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::library::{CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord};
+use crate::storage::thumbnails::ThumbnailCache;
 use crate::{
     assets::{
         Approval, Candidate, ImportError, LocalInput, LocalInputStep, LocalOperation,
@@ -1129,6 +1130,7 @@ pub(crate) fn gallery_preview(
     folder: &Path,
     record_path: &Path,
     result_id: Uuid,
+    thumbnails: &ThumbnailCache,
 ) -> Result<Vec<u8>, GalleryError> {
     if !record_path.starts_with("assets") {
         return Err(GalleryError::RecordInvalid);
@@ -1151,8 +1153,13 @@ pub(crate) fn gallery_preview(
     if !matches_candidate_png(&candidate, &bytes, &decoder) {
         return Err(GalleryError::MediaInvalid);
     }
+    if let Some(preview) = thumbnails.read(&candidate.sha256, PREVIEW_DIMENSION) {
+        return Ok(preview);
+    }
     let image = DynamicImage::from_decoder(decoder).map_err(|_| GalleryError::MediaDecodeFailed)?;
-    encode_preview(image).map_err(|_| GalleryError::ArtifactUnavailable)
+    let preview = encode_preview(image).map_err(|_| GalleryError::ArtifactUnavailable)?;
+    thumbnails.write(&candidate.sha256, PREVIEW_DIMENSION, &preview);
+    Ok(preview)
 }
 
 fn imported_candidate(record: GenerationRecord) -> Option<Candidate> {

@@ -17,7 +17,7 @@ export default defineConfig({
     server: {
       deps: {
         inline: [
-          /@tanstack\/react-(?:query|form|store|hotkeys)/u,
+          /@tanstack\/react-(?:query|form|store|hotkeys|virtual)/u,
           /@ui-sdk\/react/u,
         ],
       },

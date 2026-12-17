@@ -75,11 +75,17 @@ lines.on("line", line => {
     case "account/rateLimits/read":
       response(request.id,{rateLimits:{limitId:"codex",primary:fs.existsSync(path.join(home,"quota"))?{usedPercent:100,resetsAt:1900000000}:{usedPercent:0}}});
       break;
+    case "config/read":
+      response(request.id, {config: {}});
+      break;
     case "thread/start":
       number = fs.existsSync(path.join(home,"count")) ? Number(fs.readFileSync(path.join(home,"count"),"utf-8"))+1 : 1;
       threadId = "thread-"+number;
       turnId = "turn-"+number;
-      response(request.id,{thread:{id:threadId}});
+      response(request.id,{thread:{id:threadId,environments:[]}});
+      break;
+    case "mcpServerStatus/list":
+      response(request.id, {data: [], nextCursor: null});
       break;
     case "turn/start": {
       fs.writeFileSync(path.join(home,"count"),String(number));

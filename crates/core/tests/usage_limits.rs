@@ -215,8 +215,13 @@ while read -r line; do
         quota='{"limitId":"codex","primary":{"usedPercent":0}}'
       fi
       printf '{"id":%s,"result":{"rateLimits":%s}}\n' "$id" "$quota";;
+    *'"method":"config/read"'*)
+      printf '{"id":%s,"result":{"config":{}}}\n' "$id";;
     *'"method":"thread/start"'*)
-      printf '{"id":%s,"result":{"thread":{"id":"thread"}}}\n' "$id";;
+      printf '%s\n' "$line" > "$home/thread-request.json"
+      printf '{"id":%s,"result":{"thread":{"id":"thread","environments":[]}}}\n' "$id";;
+    *'"method":"mcpServerStatus/list"'*)
+      printf '{"id":%s,"result":{"data":[],"nextCursor":null}}\n' "$id";;
     *'"method":"turn/start"'*)
       printf '%s\n' turn >> "$home/submissions"
       if [ -f "$home/rejection" ]; then
@@ -331,6 +336,16 @@ done
             true
         });
         assert_eq!(outcome, TerminalOutcome::Completed);
+        let thread: serde_json::Value =
+            serde_json::from_slice(&fs::read(home.path().join("thread-request.json")).unwrap())
+                .unwrap();
+        assert_eq!(thread["params"]["environments"], serde_json::json!([]));
+        assert!(
+            thread["params"]["developerInstructions"]
+                .as_str()
+                .unwrap()
+                .contains("num_last_images_to_include to 1")
+        );
         assert_eq!(
             fs::read(home.path().join("generated_images/thread/image.png")).unwrap(),
             generated

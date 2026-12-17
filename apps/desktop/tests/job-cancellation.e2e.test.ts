@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -128,6 +129,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
   env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
   const userData = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const holdPng = resolve(home, "hold-png");
+  const requestCountPath = resolve(home, "requests");
   const launch = async () =>
     await electron.launch(
       process.env.PACKAGED_SMOKE === "1"
@@ -170,6 +172,14 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     await openJob(page, "Knight");
     await slotCard(page, 1).click();
     await expect(slotFacts(page)).toContainText("Still open");
+    // The slot can show an open attempt before turn/start reaches the provider.
+    await expect
+      .poll(() =>
+        existsSync(requestCountPath)
+          ? readFileSync(requestCountPath, "utf-8")
+          : ""
+      )
+      .toBe("1");
     const factsBehindDialog = page.getByRole("list", {
       name: "Slot facts",
       includeHidden: true,
@@ -178,13 +188,16 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     await cancel.focus();
     await cancel.press("Enter");
     const confirmation = page.getByRole("alertdialog", { name: /^Cancel J-/u });
-    await expect(
-      confirmation.getByRole("button", { name: "Keep running" })
-    ).toBeFocused();
+    const keepRunning = confirmation.getByRole("button", {
+      name: "Keep running",
+    });
+    await expect(keepRunning).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(cancel).toBeFocused();
-    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("1");
+    expect(readFileSync(requestCountPath, "utf-8")).toBe("1");
     await page.keyboard.press("Enter");
+    // Base UI sets the dialog's initial focus on the next animation frame.
+    await expect(keepRunning).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(
       confirmation.getByRole("button", { name: /^Cancel J-/u })
@@ -201,7 +214,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
       await slotCard(page, ordinal).click();
       await expect(slotFacts(page)).toContainText("Not sent");
     });
-    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("1");
+    expect(readFileSync(requestCountPath, "utf-8")).toBe("1");
     expect(readFileSync(resolve(home, "interrupts"), "utf-8")).toBe(
       "interrupt\n"
     );
@@ -213,7 +226,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     await slotCard(page, 1).click();
     await expect(slotFacts(page)).toContainText(/Checked · /u);
     await expect(slotCard(page, 1).locator("img")).toBeVisible();
-    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("1");
+    expect(readFileSync(requestCountPath, "utf-8")).toBe("1");
     const startSingleSlot = async (prompt: string) => {
       await page.getByRole("tab", { name: "Generate", exact: true }).click();
       await page.getByLabel("Prompt", { exact: true }).fill(prompt);
@@ -232,7 +245,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     await expect(slotFacts(page)).toContainText("Timed out", {
       timeout: 20_000,
     });
-    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("2");
+    expect(readFileSync(requestCountPath, "utf-8")).toBe("2");
     expect(readFileSync(resolve(home, "interrupts"), "utf-8")).toBe(
       "interrupt\ninterrupt\n"
     );
@@ -269,9 +282,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
 
     writeFileSync(resolve(home, "cancel-timeout"), "yes");
     await startSingleSlot("Cancel without a terminal");
-    await expect
-      .poll(() => readFileSync(resolve(home, "requests"), "utf-8"))
-      .toBe("5");
+    await expect.poll(() => readFileSync(requestCountPath, "utf-8")).toBe("5");
     await expect(slotFacts(page)).toContainText("Still open");
     await cancel.press("Enter");
     await expect(confirmation).toBeVisible();
@@ -328,7 +339,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
       appProcess.kill("SIGKILL");
     }
   }
-  expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("6");
+  expect(readFileSync(requestCountPath, "utf-8")).toBe("6");
   expect(readFileSync(resolve(home, "interrupts"), "utf-8")).toBe(
     "interrupt\ninterrupt\ninterrupt\ninterrupt\n"
   );
@@ -382,7 +393,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
       "cancelled"
     );
     expect(sourceHashes()).toEqual(savedSources);
-    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("6");
+    expect(readFileSync(requestCountPath, "utf-8")).toBe("6");
   } finally {
     await reopened.close();
   }

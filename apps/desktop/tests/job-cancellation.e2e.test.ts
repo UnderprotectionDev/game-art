@@ -61,6 +61,7 @@ lines.on("line", line => {
         process.stdin.destroy();
         return;
       }
+      if (fs.existsSync(path.join(home,"cancel-timeout"))) break;
       const artifact = path.join(home,"generated_images",threadId,"image.png");
       fs.mkdirSync(path.dirname(artifact),{recursive:true});
       const corrupt = fs.existsSync(path.join(home,"corrupt"));
@@ -76,7 +77,7 @@ lines.on("line", line => {
     case "turn/interrupt":
       fs.appendFileSync(path.join(home,"interrupts"),"interrupt\\n");
       response({});
-      if (!fs.existsSync(path.join(home,"stall"))) send({method:"turn/completed",params:{threadId,turn:{id:turnId,status:"interrupted",error:null}}});
+      if (!fs.existsSync(path.join(home,"stall")) && !fs.existsSync(path.join(home,"cancel-timeout"))) send({method:"turn/completed",params:{threadId,turn:{id:turnId,status:"interrupted",error:null}}});
       break;
   }
 });
@@ -84,7 +85,7 @@ lines.on("line", line => {
 }
 
 test("cancellation, timeout and shutdown preserve only checked PNGs without replaying requests", async () => {
-  test.setTimeout(45_000);
+  test.setTimeout(60_000);
 
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
@@ -242,6 +243,27 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     await expect(jobStatus(page, "Lost turn fixture")).toHaveText("S1 unknown");
     rmSync(resolve(home, "lost-turn"));
 
+    writeFileSync(resolve(home, "cancel-timeout"), "yes");
+    await startSingleSlot("Cancel without a terminal");
+    await expect
+      .poll(() => readFileSync(resolve(home, "requests"), "utf-8"))
+      .toBe("5");
+    await expect(slotFacts(page)).toContainText("Still open");
+    await cancel.press("Enter");
+    await expect(confirmation).toBeVisible();
+    await confirmation
+      .getByRole("button", { name: /^Cancel J-/u })
+      .press("Enter");
+    await expect(jobStatus(page, "Cancel without a terminal")).toHaveText(
+      "cancelled",
+      { timeout: 15_000 }
+    );
+    await expect(slotFacts(page)).toContainText("Timed out");
+    await expect(page.getByRole("button", { name: /^Retry S/u })).toHaveCount(
+      0
+    );
+    rmSync(resolve(home, "cancel-timeout"));
+
     await startSingleSlot("Quit with live turn");
     await expect(slotFacts(page)).toContainText(/Checked · .*Still open/u);
 
@@ -275,9 +297,9 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
   } finally {
     await desktopApp.close();
   }
-  expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("5");
+  expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("6");
   expect(readFileSync(resolve(home, "interrupts"), "utf-8")).toBe(
-    "interrupt\ninterrupt\ninterrupt\n"
+    "interrupt\ninterrupt\ninterrupt\ninterrupt\n"
   );
   const assets = resolve(folder, "assets");
   const sourceHashes = () =>
@@ -324,8 +346,12 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     );
     await openJob(page, "Lost turn fixture");
     await expect(jobStatus(page, "Lost turn fixture")).toHaveText("S1 unknown");
+    await openJob(page, "Cancel without a terminal");
+    await expect(jobStatus(page, "Cancel without a terminal")).toHaveText(
+      "cancelled"
+    );
     expect(sourceHashes()).toEqual(savedSources);
-    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("5");
+    expect(readFileSync(resolve(home, "requests"), "utf-8")).toBe("6");
   } finally {
     await reopened.close();
   }

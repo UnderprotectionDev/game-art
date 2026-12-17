@@ -1800,12 +1800,21 @@ pub(crate) fn list_background_results(
     Ok(newest_first(results))
 }
 
-/// Resolve an imported or generated Candidate's immutable Source, including
-/// the raw PNG retained when generated palette preparation created a result.
+fn is_palette_lock_candidate(record: &GenerationRecord) -> bool {
+    record.asset_id.is_none()
+        && record
+            .local
+            .as_ref()
+            .is_some_and(PaletteLockRecipe::is_operation)
+}
+
+/// Resolve a Grid input. Palette Lock Candidates use the preserved Source
+/// pixels with their saved palette inherited through lineage.
 fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectError> {
     let record = record_by_id(folder, id)?;
     if (!matches!(record.kind, RecordKind::Import | RecordKind::Ai)
         && approved_revision(&record).is_none()
+        && !is_palette_lock_candidate(&record)
         && !is_grid_preparation(&record, true))
         || record
             .generation
@@ -1816,6 +1825,7 @@ fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, Projec
     {
         return Err(ProjectError::RecordInvalid);
     }
+    validate_palette_lock_lineage(folder, &record)?;
     Ok(record)
 }
 
@@ -1857,8 +1867,11 @@ pub(crate) fn grid_source_mode(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<Grid>, ProjectError> {
     let record = grid_input_record(folder, id)?;
-    // Follow only known local approval lineage to retain the original art type.
     let (origin, _) = grid_origin(folder, &record, cancellation, true)?;
+    // Older projects can contain a Palette Lock Candidate from an HD import.
+    if is_palette_lock_candidate(&record) && origin.art_type() == Some(ArtType::Hd) {
+        return Ok(None);
+    }
     let Some(ai) = origin.generation else {
         return Ok(Some(Grid::Auto));
     };

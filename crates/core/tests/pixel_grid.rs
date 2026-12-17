@@ -1087,6 +1087,21 @@ fn saved_palette_lock_candidate_can_be_gridded_from_its_immutable_source() {
     assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 3);
     let replay = editing::preview_pixel_grid(&projects, input).unwrap();
     assert_eq!(replay.target_png, output);
+
+    // Model an older project that saved a Palette Lock Candidate from an HD import.
+    let source_record_path = folder.join(&source.record_path);
+    let mut source_record: serde_json::Value =
+        serde_json::from_slice(&fs::read(&source_record_path).unwrap()).unwrap();
+    source_record["artType"] = serde_json::json!("hd");
+    fs::write(
+        source_record_path,
+        serde_json::to_vec(&source_record).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        editing::preview_pixel_grid(&projects, input).err(),
+        Some(PixelGridError::HdUnsupported)
+    );
 }
 
 #[test]

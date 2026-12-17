@@ -96,10 +96,6 @@ async function createProjectPalette(s: Session) {
 }
 
 test("a saved palette survives reopening and its lock carries into the grid result", async () => {
-  // Known product gap: Grid rejects an unapproved Palette Lock Candidate
-  // (grid_input_record in crates/core/src/storage/project_files/records.rs).
-  // Expected to fail until that is fixed; Playwright flags it once it passes.
-  test.fail();
   const s = await launchApp();
   try {
     const { page, projectFolder } = s;
@@ -183,15 +179,7 @@ test("a saved palette survives reopening and its lock carries into the grid resu
     await expect(
       dock.getByRole("button", { name: "Grid", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
-    await expect
-      .poll(async () => {
-        const ready = await panel.getByLabel("Grid palette").isVisible();
-        const unavailable = await active
-          .getByRole("button", { name: "Retry grid detection" })
-          .isVisible();
-        return ready || unavailable;
-      })
-      .toBe(true);
+    await expect(panel.getByLabel("Grid palette")).toBeVisible();
     await s.capture("grid-opened-from-locked-candidate");
     await expect(
       panel.getByLabel("Grid palette").locator("option:checked")
@@ -220,6 +208,7 @@ test("a saved palette survives reopening and its lock carries into the grid resu
         readFileSync(resolve(gridDir, "result.generation.json"), "utf-8")
       )
     ).toMatchObject({
+      lineage: [lockedId],
       local: {
         operation: "pixelGrid",
         parameters: {

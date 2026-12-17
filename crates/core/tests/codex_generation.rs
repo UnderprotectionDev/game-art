@@ -77,6 +77,120 @@ read -r line
     assert!(connection.provider().is_err());
 }
 
+#[test]
+fn usable_recheck_keeps_queued_slots_submitting() {
+    let root = tempfile::tempdir().unwrap();
+    let executable = root.path().join("codex");
+    let turns = root.path().join("turns");
+    fs::write(
+        root.path().join("fixture.png"),
+        include_bytes!("fixtures/target-review/sword-tip-kept.png"),
+    )
+    .unwrap();
+    fs::write(
+        &executable,
+        r#"#!/bin/sh
+if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
+home=${0%/*}
+read -r line
+printf '{"id":1,"result":{"codexHome":"%s","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}\n' "$home"
+read -r line
+read -r line
+echo '{"id":2,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","email":null,"planType":"pro"}}}'
+read -r line
+echo '{"id":3,"result":{"imageGeneration":true,"webSearch":true}}'
+read -r line || exit
+case "$line" in
+    *'"method":"account/rateLimits/read"'*) echo '{"id":4,"result":{}}'; read -r line; exit ;;
+    *'"method":"thread/start"'*) ;;
+    *) exit 1 ;;
+esac
+echo '{"id":4,"result":{"thread":{"id":"thread"}}}'
+read -r line || exit
+case "$line" in *'"method":"turn/start"'*) ;; *) exit 1 ;; esac
+echo '{"id":5,"result":{"turn":{"id":"turn","status":"inProgress"}}}'
+echo 'turn/start' >> "$home/turns"
+while [ ! -f "$home/release" ]; do
+    [ -d "$home" ] || exit
+    sleep 0.01
+done
+mkdir -p "$home/generated_images/thread"
+artifact="$home/generated_images/thread/image.png"
+cp "$home/fixture.png" "$artifact"
+echo '{"method":"item/started","params":{"threadId":"thread","turnId":"turn","item":{"id":"image","type":"imageGeneration","status":"in_progress"}}}'
+printf '{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"image","type":"imageGeneration","status":"completed","savedPath":"%s"}}}\n' "$artifact"
+echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"completed","error":null}}}'
+read -r line
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let connection = Connection::default();
+    let initial = connection.diagnose(Some(&executable)).unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    jobs.start(
+        &projects,
+        StartJob {
+            project_id: projects.current().unwrap().id,
+            request_id: Uuid::new_v4(),
+            prompt: "Knight".into(),
+            candidate_count: 4,
+            settings: Some(Default::default()),
+            reference_revision_id: None,
+            edit_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
+        },
+        connection.provider().unwrap(),
+    )
+    .unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !matches!(fs::read_to_string(&turns).as_deref(), Ok("turn/start\n")) {
+        assert!(Instant::now() < deadline, "first turn was not submitted");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let rechecked = connection
+        .diagnose_with_jobs(Some(&executable), Some(&jobs))
+        .unwrap();
+    assert_ne!(rechecked.diagnostic_id, initial.diagnostic_id);
+    assert_eq!(rechecked.image_tool_status, ImageToolStatus::Unknown);
+    fs::write(root.path().join("release"), "").unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let statuses = loop {
+        let statuses: Vec<_> = jobs.list(&projects).unwrap()[0]
+            .slots
+            .iter()
+            .map(|slot| slot.status())
+            .collect();
+        if statuses
+            .iter()
+            .all(|status| matches!(status, SlotStatus::Succeeded | SlotStatus::Failed))
+        {
+            break statuses;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "slots did not finish: {statuses:?}"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    let submitted = fs::read_to_string(turns).unwrap().lines().count();
+    assert_eq!(
+        statuses,
+        [SlotStatus::Succeeded; 4],
+        "{submitted} turns submitted"
+    );
+    assert_eq!(submitted, 4);
+}
+
 /// Explicitly opt in to spending image-generation quota. Each test creates a
 /// fresh retained evidence directory; normal CI never executes these tests.
 /// GAC_TEST_CODEX=/absolute/path/to/codex GAC_TEST_REAL_GENERATION=1 \

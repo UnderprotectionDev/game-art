@@ -183,17 +183,20 @@ impl CandidateSlot {
             (true, Some(TerminalOutcome::Completed)) => SlotStatus::Succeeded,
             (true, Some(_)) => SlotStatus::CandidateTurnIncomplete,
             (false, None) => SlotStatus::Running,
-            (false, Some(TerminalOutcome::Unknown | TerminalOutcome::Timeout)) => {
-                SlotStatus::Unknown
+            (false, Some(TerminalOutcome::Interrupted | TerminalOutcome::Timeout))
+                if attempt.cleanup_reason == Some(CleanupReason::Cancellation) =>
+            {
+                SlotStatus::Cancelled
             }
             (false, Some(TerminalOutcome::Interrupted))
                 if attempt.cleanup_reason == Some(CleanupReason::Timeout) =>
             {
                 SlotStatus::Unknown
             }
-            (false, Some(TerminalOutcome::Cancelled | TerminalOutcome::Interrupted)) => {
-                SlotStatus::Cancelled
+            (false, Some(TerminalOutcome::Unknown | TerminalOutcome::Timeout)) => {
+                SlotStatus::Unknown
             }
+            (false, Some(TerminalOutcome::Cancelled)) => SlotStatus::Cancelled,
             (false, Some(_)) => SlotStatus::Failed,
         }
     }

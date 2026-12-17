@@ -122,14 +122,14 @@ test("generates four Candidates and saves each Source with its Generation Record
   }
 });
 
-test("shows background progress and retries only the failed slot in the same job", async () => {
+test("shows background progress and retries only the provider-interrupted slot", async () => {
   const s = await launchApp({ codex: "fake", fakeImage: png });
   try {
     const { page } = s;
     const prompt = "Firefly keeper";
     const count = resolve(s.root, "codex-home/count");
     s.plan(2, "pending");
-    s.plan(4, "fail");
+    s.plan(4, "interrupted");
     await generate(s, prompt);
     await openJob(page, prompt);
     await expect(slotCard(page, 2)).toContainText("Drawing…");
@@ -145,8 +145,11 @@ test("shows background progress and retries only the failed slot in the same job
     s.release(2);
     await expect(jobStatus(page, prompt)).toHaveText("S4 failed");
     await slotCard(page, 4).click();
-    await expect(slotFacts(page)).toContainText("Failed");
-    await s.capture("three-ready-one-failed");
+    await expect(slotFacts(page)).toContainText("Cut off");
+    await expect(
+      page.getByText("Turn interrupted", { exact: true })
+    ).toBeVisible();
+    await s.capture("three-ready-one-interrupted");
     const before = savedSources(s.projectFolder);
     expect(before).toHaveLength(3);
     expect(readFileSync(count, "utf-8")).toBe("4");

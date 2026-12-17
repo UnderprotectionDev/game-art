@@ -83,6 +83,9 @@ lines.on("line", line => {
           case "missing":
             terminal("completed", null);
             break;
+          case "interrupted":
+            terminal("interrupted", null);
+            break;
           case "cutoff":
             image();
             terminal("interrupted", null);

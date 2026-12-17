@@ -326,8 +326,34 @@ fn isolates_missing_media_in_the_gallery_and_rejects_the_same_project_on_reopen(
     let input = ProjectAssetsInput {
         project_id: project.id,
     };
-    let library = Library::new(&root.path().join("device"));
+    let app_data = root.path().join("device");
+    let library = Library::new(&app_data);
     let original = library.list(&projects, input).unwrap();
+    let preview_input = GalleryPreviewInput {
+        project_id: project.id,
+        result_id: SAVED_LOCAL,
+    };
+    let preview = library.preview(&projects, preview_input).unwrap();
+    let cache = app_data.join("catalog/thumbnails");
+    let entry = fs::read_dir(&cache)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "bin"))
+        .unwrap();
+    let stored = fs::read(&entry).unwrap();
+    assert!(stored.ends_with(&preview));
+    let reopened_cache = Library::new(&app_data);
+    assert_eq!(
+        reopened_cache.preview(&projects, preview_input).unwrap(),
+        preview
+    );
+    fs::write(&entry, b"interrupted thumbnail").unwrap();
+    assert_eq!(
+        reopened_cache.preview(&projects, preview_input).unwrap(),
+        preview
+    );
+    assert_eq!(fs::read(&entry).unwrap(), stored);
+
     fs::remove_file(folder.join("assets/knight/candidate.png")).unwrap();
     assert_eq!(library.list(&projects, input).unwrap(), original);
     assert_eq!(

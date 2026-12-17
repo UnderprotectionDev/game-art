@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
   cpSync,
@@ -19,6 +20,7 @@ import type { ElectronApplication } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 
 import { captureApproval } from "./approval-evidence";
+import { offlineCodexEnvironment } from "./offline-codex-environment";
 
 const desktop = resolve(import.meta.dirname, "..");
 const fixture = resolve(
@@ -408,5 +410,101 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     ).toEqual({ visible: false, focused: false });
   } finally {
     await reopened.close();
+  }
+});
+
+test("keeps large Shelves and List viewport-sized and restores keyboard focus", async () => {
+  test.setTimeout(60_000);
+
+  const approvedFixture = resolve(fixture, "../approved-knight");
+  const folder = test.info().outputPath("large-project");
+  const recordTemplate = readFileSync(
+    resolve(approvedFixture, "assets/knight/revision.generation.json"),
+    "utf-8"
+  );
+  mkdirSync(folder, { recursive: true });
+  cpSync(
+    resolve(approvedFixture, "gameartcraft.json"),
+    resolve(folder, "gameartcraft.json")
+  );
+  for (let index = 0; index < 120; index += 1) {
+    const relative = `assets/knight-${String(index).padStart(3, "0")}`;
+    const directory = resolve(folder, relative);
+    const record = recordTemplate
+      .replaceAll("assets/knight/", `${relative}/`)
+      .replaceAll(/"[a-f\d-]{36}"/gu, () => `"${randomUUID()}"`);
+    mkdirSync(directory, { recursive: true });
+    cpSync(
+      resolve(approvedFixture, "assets/knight/revision.png"),
+      resolve(directory, "revision.png")
+    );
+    writeFileSync(resolve(directory, "revision.generation.json"), record);
+  }
+
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path is unavailable");
+  }
+  const env = offlineCodexEnvironment(test.info().outputPath("codex"));
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    await page.context().setOffline(true);
+    await selectFolderOrPng(app, folder);
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    const approved = page.getByRole("region", { name: "Approved assets 120" });
+    const tiles = approved.getByRole("button", { name: /^Asset /u });
+    const more = approved.getByRole("button", { name: /^Show \d+ more$/u });
+    await expect(more).toBeVisible();
+    expect(await tiles.count()).toBeLessThan(20);
+    await more.press("Enter");
+    await expect(more).toBeHidden();
+    await expect(
+      approved.getByRole("button", { name: "All 120 ›" })
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(await tiles.count()).toBeLessThan(120);
+
+    await page
+      .getByRole("button", { name: "List", exact: true })
+      .press("Enter");
+    const list = page.getByRole("toolbar", { name: "Library results" });
+    const rows = list.getByRole("button", { name: /^Asset /u });
+    await rows.first().press("End");
+    const last = list.getByRole("button", { pressed: true });
+    await expect(last).toBeFocused();
+    const lastId = await last.getAttribute("title");
+    expect(await rows.count()).toBeLessThan(30);
+    await last.press("ArrowUp");
+    await expect(last).toBeFocused();
+    await expect(last).not.toHaveAttribute("title", lastId ?? "");
+    await last.press("ArrowDown");
+    await expect(last).toHaveAttribute("title", lastId ?? "");
+    await last.press("Enter");
+    const detail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
+    });
+    await expect(detail).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
+    await expect(last).toBeFocused();
+    await last.press("Home");
+    await expect(last).toBeFocused();
+    await expect(last).not.toHaveAttribute("title", lastId ?? "");
+  } finally {
+    await app.close();
   }
 });

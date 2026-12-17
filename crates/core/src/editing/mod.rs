@@ -20,6 +20,7 @@ pub use pixel_grid::*;
 
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
+    generation::ArtType,
     projects::{OwnedProject, Project, Projects},
     storage::project_files,
     styles::{Palette, palette_for_project, validate_palette},
@@ -141,6 +142,11 @@ impl PaletteLockOperation {
                     .ok_or(PaletteLockError::PaletteUnavailable)
             })
             .transpose()?;
+        let art_type = project_files::origin_art_type(folder, self.input.result_id, cancellation);
+        ensure_open(cancellation)?;
+        if art_type.map_err(|_| PaletteLockError::ArtifactUnavailable)? == Some(ArtType::Hd) {
+            return Err(PaletteLockError::ArtifactUnavailable);
+        }
         let (source, original) = project_files::imported_bytes(folder, self.input.result_id)
             .map_err(|_| PaletteLockError::ArtifactUnavailable)?;
         let decoder = project_files::verified_candidate_decoder(&source, &original)

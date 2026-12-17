@@ -607,7 +607,7 @@ fn a_16_bit_portrait_covers_4k_without_allocating_the_off_canvas_artwork() {
 
 #[cfg(unix)]
 #[test]
-fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
+fn imported_hd_artwork_keeps_its_identity_after_approval_and_cleanup() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");
     fs::create_dir(&folder).unwrap();
@@ -697,7 +697,7 @@ fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
         },
     )
     .unwrap();
-    assets::approve(
+    let cleaned_revision = assets::approve(
         &projects,
         ApprovalInput {
             project_id: project.id,
@@ -715,23 +715,6 @@ fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
         },
     )
     .unwrap();
-
-    let grid = editing::apply_pixel_grid(
-        &projects,
-        editing::ApplyPixelGridInput {
-            guide_revision_id: None,
-            project_id: project.id,
-            result_id: approved.revision.result_id,
-            target_size: TargetSize {
-                width: 16,
-                height: 16,
-            },
-            manual_grid: None,
-            fit: editing::GridFit::Pad,
-            palette_id: None,
-            alpha_threshold: None,
-        },
-    )
-    .unwrap();
-    assert!(hd_delivery(grid.candidate.result_id).is_none());
+    let delivery = hd_delivery(cleaned_revision.revision.result_id).unwrap();
+    assert_eq!((delivery.source_size, delivery.target_size), (size, size));
 }

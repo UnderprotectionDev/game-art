@@ -1784,8 +1784,8 @@ fn grid_origin(
 }
 
 /// `None` means HD, which has no pixel grid. `Some(Grid::None)` preserves
-/// explicit no-grid generation intent in review; older records and imports
-/// default to `Some(Grid::Auto)`.
+/// explicit no-grid generation intent in review. Other records without a grid
+/// setting default to `Some(Grid::Auto)`.
 pub(crate) fn grid_source_mode(
     folder: &Path,
     id: Uuid,
@@ -1794,15 +1794,13 @@ pub(crate) fn grid_source_mode(
     let record = grid_input_record(folder, id)?;
     // Follow only known local approval lineage to retain the original art type.
     let (origin, _) = grid_origin(folder, &record, cancellation, true)?;
-    let Some(ai) = origin.generation else {
-        return Ok(Some(Grid::Auto));
-    };
-    if ai.art_type() == Some(ArtType::Hd) {
+    if origin.art_type() == Some(ArtType::Hd) {
         return Ok(None);
     }
-    let grid = ai
-        .requested_settings
-        .get("grid")
+    let grid = origin
+        .generation
+        .as_ref()
+        .and_then(|ai| ai.requested_settings.get("grid"))
         .and_then(|value| Grid::deserialize(value).ok());
     Ok(Some(grid.unwrap_or(Grid::Auto)))
 }

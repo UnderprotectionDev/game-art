@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -19,7 +20,7 @@ const fixture = resolve(
   "../../../crates/core/tests/fixtures/populated-project"
 );
 
-test("close and reopen a populated project from a moved folder", async () => {
+async function launchDesktop() {
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
@@ -40,7 +41,7 @@ test("close and reopen a populated project from a moved folder", async () => {
   );
   env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
-  const desktopApp = await electron.launch(
+  return await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
       ? {
           env,
@@ -52,6 +53,10 @@ test("close and reopen a populated project from a moved folder", async () => {
         }
       : { env, executablePath: electronPath, args: [desktop, userDataArg] }
   );
+}
+
+test("close and reopen a populated project from a moved folder", async () => {
+  const desktopApp = await launchDesktop();
   const folder = test.info().outputPath("art");
   cpSync(fixture, folder, { recursive: true });
   try {
@@ -174,6 +179,52 @@ test("close and reopen a populated project from a moved folder", async () => {
       lineage: ["33333333-3333-4333-8333-333333333333"],
       local: { operation: "palette-map", algorithmVersion: "1" },
     });
+    const accessibility = await new AxeBuilder({ page })
+      .setLegacyMode(true)
+      .analyze();
+    expect(accessibility.violations).toEqual([]);
+  } finally {
+    await desktopApp.close();
+  }
+});
+
+test("open a project with a missing Source and list what was left out", async () => {
+  const desktopApp = await launchDesktop();
+  const folder = test.info().outputPath("damaged-art");
+  cpSync(fixture, folder, { recursive: true });
+  rmSync(resolve(folder, "assets/knight/source.png"));
+  const files = [
+    "gameartcraft.json",
+    "assets/knight/source.generation.json",
+    "assets/knight/candidate.png",
+    "assets/knight/candidate.generation.json",
+  ];
+  try {
+    const page = await desktopApp.firstWindow();
+    await desktopApp.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () =>
+        await Promise.resolve({ canceled: false, filePaths: [path] });
+    }, folder);
+    const open = page.getByRole("button", { name: "Open Project" });
+    await expect(open).toBeEnabled();
+    await open.press("Enter");
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    const notice = page.getByRole("status").filter({
+      hasText: "2 records couldn't be read",
+    });
+    await expect(notice).toBeVisible();
+    await notice.getByRole("button", { name: "Show files" }).press("Enter");
+    const list = page.getByRole("list", { name: "Damaged records" });
+    await expect(list.getByRole("listitem")).toHaveText([
+      "assets/knight/candidate.generation.jsonBuilt from a damaged record",
+      "assets/knight/source.generation.jsonImage file is missing",
+    ]);
+    for (const path of files) {
+      expect(readFileSync(resolve(folder, path))).toEqual(
+        readFileSync(resolve(fixture, path))
+      );
+    }
+    expect(existsSync(resolve(folder, "assets/knight/source.png"))).toBe(false);
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .analyze();

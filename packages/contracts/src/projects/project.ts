@@ -25,11 +25,26 @@ export const generationRecordEntrySchema = z.strictObject({
   /** Display name of the Asset; absent for Assets approved before names. */
   assetName: z.string().min(1).optional(),
 });
+/** A record left out at open; its files stay unchanged in the folder. */
+const damagedRecordSchema = z.strictObject({
+  resultId: z.uuid().optional(),
+  kind: z.enum(["source", "candidate", "revision"]),
+  recordPath: z.string().min(1),
+  reason: z.enum([
+    "missingImage",
+    "imageMismatch",
+    "invalidRecord",
+    "brokenLineage",
+    "invalidApproval",
+  ]),
+});
+export type DamagedRecord = z.infer<typeof damagedRecordSchema>;
 export const projectSchema = z.strictObject({
   id: z.uuid(),
   name: z.string().min(1),
   folder: z.string().min(1),
   generationRecords: z.array(generationRecordEntrySchema),
+  damagedRecords: z.array(damagedRecordSchema).min(1).optional(),
 });
 export type Project = z.infer<typeof projectSchema>;
 export const projectErrorSchema = z.enum([

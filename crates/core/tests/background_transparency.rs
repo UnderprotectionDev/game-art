@@ -614,8 +614,22 @@ fn local_background_candidate_survives_reopen_and_preserves_source() {
     );
     assert!(jobs.list(&projects).unwrap().is_empty());
     projects.close();
+    // A damaged preserved artifact leaves only that result out of the Project.
     fs::write(folder.join(&result.settings.preserved_path), b"invalid").unwrap();
-    assert!(projects.open(&folder).is_err());
+    let reopened = projects.open(&folder).unwrap();
+    assert!(reopened.damaged_records.iter().any(|record| {
+        record.result_id == Some(result.candidate.result_id)
+            && record.reason == gameartcraft_core::projects::DamageReason::BrokenLineage
+    }));
+    assert!(
+        editing::list_background_results(&projects, scope)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        fs::read(folder.join(&result.settings.preserved_path)).unwrap(),
+        b"invalid"
+    );
 }
 
 #[test]
@@ -1193,10 +1207,21 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
             .len(),
         result_count
     );
-    // Recovery rejects a missing or damaged preserved threshold artifact.
+    // Recovery leaves out a result whose preserved threshold artifact is damaged.
     projects.close();
     fs::write(folder.join(&low.settings.preserved_path), b"broken").unwrap();
-    assert!(projects.open(&folder).is_err());
+    let reopened = projects.open(&folder).unwrap();
+    assert!(
+        reopened
+            .damaged_records
+            .iter()
+            .any(|record| record.result_id == Some(low.candidate.result_id))
+    );
+    assert!(
+        !editing::list_background_results(&projects, scope)
+            .unwrap()
+            .contains(&low)
+    );
 }
 
 #[test]

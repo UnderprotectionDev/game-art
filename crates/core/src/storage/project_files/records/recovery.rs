@@ -1,0 +1,308 @@
+//! Open-time recovery. A damaged Generation Record and everything that
+//! depends on it leave the usable set; no project file is changed. Only
+//! damage that makes the whole folder untrustworthy stops the open.
+
+use super::{
+    GenerationRecord, MAX_JSON_BYTES, PngProblem, RecordMedia, check_png, is_revision_record,
+    read_bounded, read_record, read_record_metadata, record_entries, record_entry, record_palette,
+    relative_path, superseded_preparation, validate_record_lineage,
+};
+use crate::projects::{
+    DamageReason, DamagedRecord, DamagedRecordKind, GenerationRecordEntry, ProjectError,
+};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+    sync::{LazyLock, Mutex, MutexGuard, PoisonError},
+};
+use uuid::Uuid;
+
+pub(crate) struct Recovery {
+    /// Usable records with their active Revisions marked.
+    pub(crate) entries: Vec<GenerationRecordEntry>,
+    pub(crate) damaged: Vec<DamagedRecord>,
+}
+
+pub(crate) fn recover(folder: &Path) -> Result<Recovery, ProjectError> {
+    let mut damage = Damage::default();
+    let mut parsed = Vec::new();
+    for (path, kind) in record_entries(folder)? {
+        if kind.is_symlink() || fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_symlink()) {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let relative = path
+            .strip_prefix(folder)
+            .map_err(|_| ProjectError::RecordInvalid)?
+            .to_path_buf();
+        let record = if kind.is_file() {
+            read_record_metadata(folder, &path)
+        } else {
+            Err(ProjectError::RecordInvalid)
+        };
+        match record {
+            Ok(record) => parsed.push((relative, record)),
+            Err(ProjectError::UnsupportedVersion) => return Err(ProjectError::UnsupportedVersion),
+            Err(_) => damage.unreadable(&path, relative)?,
+        }
+    }
+
+    let mut ids = HashSet::new();
+    let mut source_hashes = HashMap::new();
+    for (_, record) in &parsed {
+        let hash = source_hashes
+            .entry(record.source_id)
+            .or_insert(&record.source_sha256);
+        if !ids.insert(record.result_id) || **hash != record.source_sha256 {
+            return Err(ProjectError::RecordInvalid);
+        }
+    }
+
+    let cancellation = tokio_util::sync::CancellationToken::new();
+    let mut usable = Vec::new();
+    for (relative, record) in parsed {
+        match check_record(folder, &record, &cancellation)? {
+            Some(reason) => damage.add(relative, &record, reason),
+            None => usable.push((relative, record)),
+        }
+    }
+    damage.spread(&mut usable);
+
+    let mut entries = Vec::new();
+    for (relative, record) in usable {
+        match superseded_preparation(folder, &record, read_record) {
+            Ok(true) => {}
+            Ok(false) => entries.push(record_entry(&record)),
+            Err(_) => damage.add(relative, &record, DamageReason::BrokenLineage),
+        }
+    }
+    entries.sort_by(|a, b| a.record_path.cmp(&b.record_path));
+    crate::assets::mark_active_revisions(&mut entries)?;
+    let mut damaged = damage.records;
+    damaged.sort_by(|a, b| a.record_path.cmp(&b.record_path));
+    Ok(Recovery { entries, damaged })
+}
+
+/// The record's own files and lineage, in the order a reader would hit them.
+/// A link or a path outside the project is not damage but an unsafe folder.
+fn check_record(
+    folder: &Path,
+    record: &GenerationRecord,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Option<DamageReason>, ProjectError> {
+    let own = check_png(
+        folder,
+        &record.image_path,
+        &record.sha256,
+        Some((record.width, record.height, record.has_alpha)),
+        record_palette(record).as_ref(),
+        cancellation,
+    );
+    let source = if record.source_path == record.image_path {
+        Ok(())
+    } else {
+        check_png(
+            folder,
+            &record.source_path,
+            &record.source_sha256,
+            None,
+            None,
+            cancellation,
+        )
+    };
+    let reason = match (own, source) {
+        (Err(PngProblem::Unsafe), _) | (_, Err(PngProblem::Unsafe)) => {
+            return Err(ProjectError::RecordInvalid);
+        }
+        (Err(PngProblem::Missing), _) => Some(DamageReason::MissingImage),
+        (Err(PngProblem::Invalid), _) => Some(DamageReason::ImageMismatch),
+        (Ok(()), Err(_)) => Some(DamageReason::BrokenLineage),
+        (Ok(()), Ok(())) => {
+            let lineage =
+                validate_record_lineage(folder, record, cancellation, RecordMedia::Required);
+            let preparation = superseded_preparation(folder, record, read_record);
+            (lineage.is_err() || preparation.is_err()).then_some(DamageReason::BrokenLineage)
+        }
+    };
+    Ok(reason)
+}
+
+#[derive(Default)]
+struct Damage {
+    records: Vec<DamagedRecord>,
+    result_ids: HashSet<Uuid>,
+    record_paths: HashSet<PathBuf>,
+    revision_ids: HashSet<Uuid>,
+    assets: HashSet<Uuid>,
+    /// A Revision record too damaged to name its Asset hides which Asset
+    /// lost a Revision, so no active Revision can be trusted.
+    unknown_asset: bool,
+}
+
+impl Damage {
+    fn add(&mut self, relative: PathBuf, record: &GenerationRecord, reason: DamageReason) {
+        let kind = if record.asset_id.is_some() || is_revision_record(&relative) {
+            DamagedRecordKind::Revision
+        } else if record.source_path == record.image_path {
+            DamagedRecordKind::Source
+        } else {
+            DamagedRecordKind::Candidate
+        };
+        self.result_ids.insert(record.result_id);
+        self.revision_ids.extend(record.revision_id);
+        self.assets.extend(record.asset_id);
+        self.push(Some(record.result_id), kind, relative, reason);
+    }
+
+    /// Salvage identities from a record that failed validation, so its
+    /// dependents and Asset can still be found.
+    fn unreadable(&mut self, path: &Path, relative: PathBuf) -> Result<(), ProjectError> {
+        let hint = read_bounded(path, MAX_JSON_BYTES)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+        let field = |name| hint.as_ref().and_then(|value| value.get(name));
+        let id = |name| {
+            field(name)
+                .and_then(serde_json::Value::as_str)
+                .and_then(|id| Uuid::parse_str(id).ok())
+        };
+        let unsafe_path = ["sourcePath", "imagePath"].into_iter().any(|name| {
+            field(name)
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|path| {
+                    path.contains('\\') || !relative_path::is_valid(Path::new(path))
+                })
+        });
+        if unsafe_path {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let directory_id = relative
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str()?.strip_prefix("revision-"))
+            .and_then(|id| Uuid::parse_str(id).ok());
+        let result_id = id("resultId").or(directory_id);
+        let asset_id = id("assetId");
+        let kind = if asset_id.is_some() || is_revision_record(&relative) {
+            match asset_id {
+                Some(asset_id) => {
+                    self.assets.insert(asset_id);
+                }
+                None => self.unknown_asset = true,
+            }
+            self.revision_ids.extend(id("revisionId"));
+            DamagedRecordKind::Revision
+        } else if relative
+            .file_name()
+            .is_some_and(|name| name == "source.generation.json")
+        {
+            DamagedRecordKind::Source
+        } else {
+            DamagedRecordKind::Candidate
+        };
+        self.result_ids.extend(result_id);
+        self.push(result_id, kind, relative, DamageReason::InvalidRecord);
+        Ok(())
+    }
+
+    fn push(
+        &mut self,
+        result_id: Option<Uuid>,
+        kind: DamagedRecordKind,
+        record_path: PathBuf,
+        reason: DamageReason,
+    ) {
+        self.record_paths.insert(record_path.clone());
+        self.records.push(DamagedRecord {
+            result_id,
+            kind,
+            record_path,
+            reason,
+        });
+    }
+
+    /// Exclude, until nothing changes, every record built on damaged
+    /// lineage and every Revision of an Asset whose chain is no longer whole.
+    fn spread(&mut self, usable: &mut Vec<(PathBuf, GenerationRecord)>) {
+        loop {
+            let entries: Vec<_> = usable
+                .iter()
+                .map(|(_, record)| record_entry(record))
+                .collect();
+            let untrusted = crate::assets::untrusted_assets(&entries);
+            let before = usable.len();
+            for (relative, record) in std::mem::take(usable) {
+                match self.dependent_reason(&record, &untrusted) {
+                    Some(reason) => self.add(relative, &record, reason),
+                    None => usable.push((relative, record)),
+                }
+            }
+            if usable.len() == before {
+                return;
+            }
+        }
+    }
+
+    fn dependent_reason(
+        &self,
+        record: &GenerationRecord,
+        untrusted: &HashSet<Uuid>,
+    ) -> Option<DamageReason> {
+        let approval_damaged = record.asset_id.is_some_and(|asset_id| {
+            self.unknown_asset || self.assets.contains(&asset_id) || untrusted.contains(&asset_id)
+        });
+        let lineage_damaged = record.lineage.iter().any(|id| self.result_ids.contains(id))
+            || (record.source_path != record.image_path
+                && self
+                    .record_paths
+                    .contains(&record.source_path.with_extension("generation.json")))
+            || record
+                .correction_parent
+                .as_ref()
+                .is_some_and(|parent| self.revision_ids.contains(&parent.revision_id));
+        if approval_damaged {
+            Some(DamageReason::InvalidApproval)
+        } else if lineage_damaged {
+            Some(DamageReason::BrokenLineage)
+        } else {
+            None
+        }
+    }
+}
+
+static QUARANTINED: LazyLock<Mutex<HashMap<PathBuf, HashSet<PathBuf>>>> =
+    LazyLock::new(Mutex::default);
+
+fn quarantined() -> MutexGuard<'static, HashMap<PathBuf, HashSet<PathBuf>>> {
+    QUARANTINED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Hides the records found damaged at open from every scan of the owned
+/// folder, so no read, edit, approval or export can start from them. The OS
+/// lock allows one owner per folder, so the folder names the session.
+pub(crate) struct Quarantine(PathBuf);
+
+impl Quarantine {
+    pub(crate) fn hold(folder: &Path, damaged: &[DamagedRecord]) -> Self {
+        if !damaged.is_empty() {
+            let paths = damaged
+                .iter()
+                .map(|record| folder.join(&record.record_path))
+                .collect();
+            quarantined().insert(folder.to_path_buf(), paths);
+        }
+        Self(folder.to_path_buf())
+    }
+}
+
+impl Drop for Quarantine {
+    fn drop(&mut self) {
+        quarantined().remove(&self.0);
+    }
+}
+
+pub(super) fn exclude_quarantined(folder: &Path, records: &mut Vec<(PathBuf, fs::FileType)>) {
+    if let Some(paths) = quarantined().get(folder) {
+        records.retain(|(path, _)| !paths.contains(path));
+    }
+}

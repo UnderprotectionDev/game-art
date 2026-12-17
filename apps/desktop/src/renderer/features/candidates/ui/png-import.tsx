@@ -225,6 +225,7 @@ export function PngImport({
       showFolder={showFolder}
       library={library}
       sessionImports={sessionImports}
+      damagedRecords={project?.damagedRecords}
       pending={pending}
       chooser={chooser}
       reveal={reveal}

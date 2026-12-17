@@ -1,7 +1,33 @@
 #![cfg(unix)]
 
-use gameartcraft_core::projects::{ProjectError, Projects};
-use std::fs;
+use gameartcraft_core::projects::{DamageReason, ProjectError, Projects};
+use std::{fs, path::Path};
+
+/// Damaged records left out at open, as (record path, reason).
+fn damaged(projects: &mut Projects, folder: &Path) -> Vec<(String, DamageReason)> {
+    let project = projects.open(folder).unwrap();
+    projects.close();
+    project
+        .damaged_records
+        .into_iter()
+        .map(|record| (record.record_path.display().to_string(), record.reason))
+        .collect()
+}
+
+const SOURCE: &str = "assets/knight/source.generation.json";
+const CANDIDATE: &str = "assets/knight/candidate.generation.json";
+
+fn candidate_only(reason: DamageReason) -> Vec<(String, DamageReason)> {
+    vec![(CANDIDATE.into(), reason)]
+}
+
+/// An unreadable Source record hides the Candidate built on its PNG too.
+fn source_and_candidate() -> Vec<(String, DamageReason)> {
+    vec![
+        (CANDIDATE.into(), DamageReason::BrokenLineage),
+        (SOURCE.into(), DamageReason::InvalidRecord),
+    ]
+}
 
 #[test]
 fn closes_and_reopens_a_project_with_the_same_identity_after_moving_it() {
@@ -132,8 +158,9 @@ fn rejects_missing_invalid_and_future_manifests_without_replacing_them() {
     );
 }
 
+// A newer record version stops the open; an unreadable result is left out.
 #[test]
-fn rejects_unreadable_results_and_unknown_record_versions_without_repairing_files() {
+fn rejects_unknown_record_versions_and_leaves_out_unreadable_results_without_repairing_files() {
     let folder = tempfile::tempdir().unwrap();
     let fixture = copy_populated_project(folder.path());
     let record = folder
@@ -153,11 +180,13 @@ fn rejects_unreadable_results_and_unknown_record_versions_without_repairing_file
     assert_eq!(fs::read(&record).unwrap(), new);
     fs::write(&record, original).unwrap();
     fs::write(&png, b"corrupted PNG").unwrap();
+    let project = projects.open(folder.path()).unwrap();
+    assert_eq!(project.generation_records.len(), 1);
+    projects.close();
     assert_eq!(
-        projects.open(folder.path()),
-        Err(ProjectError::RecordInvalid)
+        damaged(&mut projects, folder.path()),
+        candidate_only(DamageReason::ImageMismatch)
     );
-    assert!(projects.current().is_none());
     assert_eq!(fs::read(&png).unwrap(), b"corrupted PNG");
     fs::copy(fixture.join("assets/knight/candidate.png"), &png).unwrap();
     assert_eq!(
@@ -170,8 +199,10 @@ fn rejects_unreadable_results_and_unknown_record_versions_without_repairing_file
     );
 }
 
+// A path outside the project makes the folder untrustworthy; an unknown
+// field only damages that record.
 #[test]
-fn rejects_project_external_source_paths_and_unknown_record_fields() {
+fn rejects_project_external_source_paths_and_leaves_out_unknown_record_fields() {
     let folder = tempfile::tempdir().unwrap();
     let fixture = copy_populated_project(folder.path());
     let path = folder.path().join("assets/knight/source.generation.json");
@@ -190,16 +221,17 @@ fn rejects_project_external_source_paths_and_unknown_record_fields() {
     );
     let mut record: serde_json::Value = serde_json::from_slice(&original).unwrap();
     record["unrecognized"] = true.into();
-    fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+    let unknown = serde_json::to_vec(&record).unwrap();
+    fs::write(&path, &unknown).unwrap();
     assert_eq!(
-        projects.open(folder.path()),
-        Err(ProjectError::RecordInvalid)
+        damaged(&mut projects, folder.path()),
+        source_and_candidate()
     );
-    assert!(projects.current().is_none());
+    assert_eq!(fs::read(&path).unwrap(), unknown);
 }
 
 #[test]
-fn rejects_unverified_actual_settings_in_a_portable_codex_record() {
+fn leaves_out_unverified_actual_settings_in_a_portable_codex_record() {
     let folder = tempfile::tempdir().unwrap();
     copy_populated_project(folder.path());
     let path = folder.path().join("assets/knight/source.generation.json");
@@ -213,14 +245,14 @@ fn rejects_unverified_actual_settings_in_a_portable_codex_record() {
     let modified = serde_json::to_vec(&record).unwrap();
     fs::write(&path, &modified).unwrap();
     assert_eq!(
-        projects.open(folder.path()),
-        Err(ProjectError::RecordInvalid)
+        damaged(&mut projects, folder.path()),
+        source_and_candidate()
     );
     assert_eq!(fs::read(&path).unwrap(), modified);
 }
 
 #[test]
-fn a_verified_png_can_reopen_with_an_incomplete_turn_but_rejects_inconsistent_status() {
+fn a_verified_png_can_reopen_with_an_incomplete_turn_but_leaves_out_inconsistent_status() {
     use serde_json::{Value, json};
 
     let folder = tempfile::tempdir().unwrap();
@@ -248,8 +280,8 @@ fn a_verified_png_can_reopen_with_an_incomplete_turn_but_rejects_inconsistent_st
         let invalid = serde_json::to_vec(&record).unwrap();
         fs::write(&path, &invalid).unwrap();
         assert_eq!(
-            projects.open(folder.path()),
-            Err(ProjectError::RecordInvalid),
+            damaged(&mut projects, folder.path()),
+            source_and_candidate(),
             "turn status: {status}"
         );
         assert_eq!(fs::read(&path).unwrap(), invalid);
@@ -314,8 +346,9 @@ fn creates_with_existing_valid_records_and_recovers_the_same_results_on_open() {
     }
 }
 
+// Create and Open agree: an invalid existing record is left out, not fatal.
 #[test]
-fn invalid_existing_record_prevents_creation_without_publishing_a_manifest() {
+fn creation_leaves_out_an_invalid_existing_record_without_changing_it() {
     let folder = tempfile::tempdir().unwrap();
     copy_populated_project(folder.path());
     fs::remove_file(folder.path().join("gameartcraft.json")).unwrap();
@@ -324,12 +357,13 @@ fn invalid_existing_record_prevents_creation_without_publishing_a_manifest() {
         .join("assets/knight/candidate.generation.json");
     fs::write(&path, b"invalid record").unwrap();
     let mut projects = Projects::default();
+    let created = projects.create(folder.path(), "Existing assets").unwrap();
+    assert_eq!(created.generation_records.len(), 1);
+    projects.close();
     assert_eq!(
-        projects.create(folder.path(), "Existing assets"),
-        Err(ProjectError::RecordInvalid)
+        damaged(&mut projects, folder.path()),
+        candidate_only(DamageReason::InvalidRecord)
     );
-    assert!(projects.current().is_none());
-    assert!(!folder.path().join("gameartcraft.json").exists());
     assert_eq!(fs::read(path).unwrap(), b"invalid record");
 }
 
@@ -354,7 +388,7 @@ fn readable_but_nonwritable_folder_cannot_be_opened_as_writer() {
 }
 
 #[test]
-fn rejects_oversized_generation_record_even_when_json_is_valid() {
+fn leaves_out_oversized_generation_record_even_when_json_is_valid() {
     let folder = tempfile::tempdir().unwrap();
     copy_populated_project(folder.path());
     let path = folder
@@ -365,15 +399,14 @@ fn rejects_oversized_generation_record_even_when_json_is_valid() {
     fs::write(&path, &bytes).unwrap();
     let mut projects = Projects::default();
     assert_eq!(
-        projects.open(folder.path()),
-        Err(ProjectError::RecordInvalid)
+        damaged(&mut projects, folder.path()),
+        candidate_only(DamageReason::InvalidRecord)
     );
-    assert!(projects.current().is_none());
     assert_eq!(fs::read(&path).unwrap(), bytes);
 }
 
 #[test]
-fn rejects_a_valid_png_whose_dimensions_exceed_the_recovery_limit() {
+fn leaves_out_a_valid_png_whose_dimensions_exceed_the_recovery_limit() {
     use sha2::{Digest, Sha256};
     let folder = tempfile::tempdir().unwrap();
     copy_populated_project(folder.path());
@@ -395,9 +428,8 @@ fn rejects_a_valid_png_whose_dimensions_exceed_the_recovery_limit() {
     fs::write(&record_path, serde_json::to_vec(&record).unwrap()).unwrap();
     let mut projects = Projects::default();
     assert_eq!(
-        projects.open(folder.path()),
-        Err(ProjectError::RecordInvalid)
+        damaged(&mut projects, folder.path()),
+        candidate_only(DamageReason::InvalidRecord)
     );
-    assert!(projects.current().is_none());
     assert_eq!(fs::read(&png).unwrap(), bytes);
 }

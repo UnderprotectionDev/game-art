@@ -521,7 +521,8 @@ fn object_reference_uses_subject_neutral_generation_and_preserves_reference_evid
             .unwrap()
     );
 
-    // A matching usedReferences assertion must follow reported evidence.
+    // A record contradicting its reported evidence is left out at open.
+    let result_id: Uuid = record["resultId"].as_str().unwrap().parse().unwrap();
     for observed in [
         Value::Null,
         json!([]),
@@ -531,20 +532,20 @@ fn object_reference_uses_subject_neutral_generation_and_preserves_reference_evid
         let mut contradictory = record.clone();
         contradictory["generation"]["observedInputImages"] = observed;
         fs::write(&path, serde_json::to_vec(&contradictory).unwrap()).unwrap();
-        assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+        assert_left_out(&mut projects, &folder, result_id);
     }
     for used in [Value::Null, json!([])] {
         let mut contradictory = record.clone();
         contradictory["generation"]["usedReferences"] = used;
         fs::write(&path, serde_json::to_vec(&contradictory).unwrap()).unwrap();
-        assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+        assert_left_out(&mut projects, &folder, result_id);
     }
     let mut contradictory = record.clone();
     let generation_fields = contradictory["generation"].as_object_mut().unwrap();
     generation_fields.remove("sentReferences");
     generation_fields.remove("observedInputImages");
     fs::write(&path, serde_json::to_vec(&contradictory).unwrap()).unwrap();
-    assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+    assert_left_out(&mut projects, &folder, result_id);
 
     fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
     projects.open(&folder).unwrap();
@@ -992,7 +993,7 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
         Err(JobError::ArtifactUnavailable)
     );
     projects.close();
-    assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+    assert_left_out(&mut projects, &folder, locked.result_id);
     fs::write(&record_path, &record_bytes).unwrap();
     fs::write(&result_path, &source_bytes).unwrap();
     let mut wrong_pixels = on_record.clone();
@@ -1007,7 +1008,7 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
         serde_json::to_vec_pretty(&wrong_pixels).unwrap(),
     )
     .unwrap();
-    assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+    assert_left_out(&mut projects, &folder, locked.result_id);
     fs::write(&result_path, result_bytes).unwrap();
     fs::write(&record_path, record_bytes).unwrap();
     projects.open(&folder).unwrap();
@@ -1271,4 +1272,24 @@ fn oversized_effective_profile_is_rejected_before_provider_admission() {
         Err(JobError::InputTooLarge)
     );
     assert!(jobs.list(&projects).unwrap().is_empty());
+}
+
+/// The open succeeds and leaves only the damaged result out of the Project.
+fn assert_left_out(projects: &mut Projects, folder: &std::path::Path, result_id: Uuid) {
+    let project = projects.open(folder).unwrap();
+    projects.close();
+    assert!(
+        project
+            .damaged_records
+            .iter()
+            .any(|record| record.result_id == Some(result_id)),
+        "{:?}",
+        project.damaged_records
+    );
+    assert!(
+        project
+            .generation_records
+            .iter()
+            .all(|entry| entry.result_id != result_id)
+    );
 }

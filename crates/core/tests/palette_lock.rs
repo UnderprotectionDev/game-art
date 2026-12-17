@@ -189,8 +189,8 @@ fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
         shared_fixture["preview"]["error"]
     );
     fs::write(&png_path, result_bytes).unwrap();
-    // Invalid recipe versions, shape and lineage are recovery errors, not
-    // silently omitted results.
+    // Invalid recipe versions, shape and lineage are reported as damaged
+    // results at open, never silently omitted or repaired.
     for invalid in [
         ("algorithmVersion", serde_json::json!("unknown")),
         (
@@ -206,10 +206,7 @@ fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
         invalid_record["local"][invalid.0] = invalid.1;
         fs::write(&record_path, serde_json::to_vec(&invalid_record).unwrap()).unwrap();
         projects.close();
-        assert_eq!(
-            projects.open(&folder),
-            Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
-        );
+        assert_left_out(&mut projects, &folder, result.candidate.result_id);
     }
     // Two mutually consistent but fabricated lineage fields still cannot
     // substitute for the actual imported Candidate.
@@ -218,9 +215,26 @@ fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
     invalid_record["local"]["parameters"]["inputResultId"] = serde_json::json!(fabricated_id);
     invalid_record["lineage"] = serde_json::json!([fabricated_id]);
     fs::write(&record_path, serde_json::to_vec(&invalid_record).unwrap()).unwrap();
-    assert_eq!(
-        projects.open(&folder),
-        Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
+    assert_left_out(&mut projects, &folder, result.candidate.result_id);
+}
+
+/// The open succeeds and leaves only the damaged result out of the Project.
+fn assert_left_out(projects: &mut Projects, folder: &std::path::Path, result_id: Uuid) {
+    let project = projects.open(folder).unwrap();
+    projects.close();
+    assert!(
+        project
+            .damaged_records
+            .iter()
+            .any(|record| record.result_id == Some(result_id)),
+        "{:?}",
+        project.damaged_records
+    );
+    assert!(
+        project
+            .generation_records
+            .iter()
+            .all(|entry| entry.result_id != result_id)
     );
 }
 

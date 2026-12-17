@@ -28,4 +28,6 @@
 
 **Nihai entegrasyon:** [12.02 doğrulama kaydı](02-adjust-an-uncertain-grid-manually.md#nihai-entegrasyon-doğrulaması-10-aralık-2026) düzeltilmiş son ürün koduyla bu ticket'ın testlerini de kapsar.
 
+**Kanıt güncellemesi (17 Aralık 2026):** Yukarıda anılan renderer RTL testi (`apps/desktop/tests/candidate-comparison.test.tsx`) `89cbe524` ile silindi. Hedef ölçü inceleme davranışını şimdi [`generation-jobs.e2e.test.ts`](../../../../../apps/desktop/tests/generation-jobs.e2e.test.ts) (dört-slot offline inceleme, 1:1 ve 4× nearest), [`prepared-selection.test.ts`](../../../../../apps/desktop/tests/prepared-selection.test.ts) (hazırlanmış önizlemenin exact Candidate ve isteğe bağlanması) ve [`generation_jobs.rs`](../../../../../crates/core/tests/generation_jobs.rs) kanıtlar. Klavye seçimi, loading ve typed retry için renderer düzeyinde ayrı test yok.
+
 [Phase Specification](../spec.md)

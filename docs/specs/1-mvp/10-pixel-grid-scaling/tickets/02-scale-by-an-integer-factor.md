@@ -22,4 +22,6 @@
 
 **Silgi sonrası ölçekleme doğrulaması:** Grid'den sonra kaydedilen silgi sonucu tam sayı ölçeklemenin girdisidir. PNG teslim testi kilitli paletle hazırlanmış 32×32 görseli siler, 2× büyütür ve onaylar. Proje yeniden açılınca teslim PNG'sindeki saydam piksel dahil her 2×2 RGBA bloğu, silgi sonucuyla eşleşir. [Rust teslim testi](../../../../../crates/core/tests/png_export.rs) · [Paketli düzenleme testi](../../../../../apps/desktop/tests/correction-approval.e2e.test.ts)
 
+**Kanıt güncellemesi (17 Aralık 2026):** `020faac3` editörü birleşik çalışma alanına taşırken integer scale RTL kapsamını taşıyan `apps/desktop/tests/pixel-grid.test.tsx` dosyasını sildi. Yukarıdaki RTL kanıtı (geçersiz çarpan, hata/tekrar) artık bir testle desteklenmiyor. Kriterleri şimdi [`pixel-grid.e2e.test.ts`](../../../../../apps/desktop/tests/pixel-grid.e2e.test.ts) (offline grid düzeltmesi ve integer scale), [`correction-approval.e2e.test.ts`](../../../../../apps/desktop/tests/correction-approval.e2e.test.ts) (cleanup sonrası ölçekleme ve Revision onayı) ve [`integer_scale.rs`](../../../../../crates/core/tests/integer_scale.rs) kanıtlar.
+
 [Phase Specification](../spec.md)

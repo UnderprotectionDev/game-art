@@ -4475,3 +4475,70 @@ fn effective_palette_lock<'a>(
                 .and_then(AiGeneration::locked_palette)
         })
 }
+
+#[cfg(test)]
+mod record_path_tests {
+    use super::*;
+
+    const SAVED_RECORD: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/populated-project/assets/knight/candidate.generation.json"
+    ));
+
+    #[test]
+    fn serializes_generation_record_paths_from_components() {
+        let mut record: GenerationRecord = serde_json::from_str(SAVED_RECORD).unwrap();
+        record.source_path = PathBuf::from("assets//").join("knight").join("source.png");
+        record.image_path = PathBuf::from("assets").join("knight").join("candidate.png");
+
+        let json = serde_json::to_value(&record).unwrap();
+        assert_eq!(json["sourcePath"], "assets/knight/source.png");
+        assert_eq!(json["imagePath"], "assets/knight/candidate.png");
+
+        let restored: GenerationRecord = serde_json::from_value(json).unwrap();
+        assert_eq!(restored.source_path, record.source_path);
+        assert_eq!(restored.image_path, record.image_path);
+    }
+
+    #[test]
+    fn rejects_invalid_stored_generation_record_paths() {
+        for field in ["sourcePath", "imagePath"] {
+            for invalid in [
+                r"assets\knight\source.png",
+                "assets/../source.png",
+                "/assets/knight/source.png",
+                "C:/assets/knight/source.png",
+                "assets/C:source.png",
+            ] {
+                let mut json: serde_json::Value = serde_json::from_str(SAVED_RECORD).unwrap();
+                json[field] = serde_json::json!(invalid);
+                assert!(
+                    serde_json::from_value::<GenerationRecord>(json).is_err(),
+                    "accepted {field} = {invalid:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn serializes_preserved_path_in_the_background_recipe() {
+        let record: GenerationRecord = serde_json::from_str(SAVED_RECORD).unwrap();
+        let recipe = BackgroundRecipe {
+            input_result_id: record.result_id,
+            method: crate::editing::BackgroundMethod::Auto,
+            profile: crate::editing::AlphaProfile::SingleObject,
+            preserved_path: PathBuf::from("assets//")
+                .join("knight")
+                .join("pre-threshold.png"),
+            preserved_sha256: record.source_sha256,
+            threshold: None,
+        };
+
+        let local = recipe.to_record();
+        assert_eq!(
+            local.parameters["preservedPath"],
+            "assets/knight/pre-threshold.png"
+        );
+        assert_eq!(BackgroundRecipe::from_record(&local), Some(recipe));
+    }
+}

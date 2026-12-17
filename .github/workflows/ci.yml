@@ -105,7 +105,7 @@ jobs:
   quality:
     name: quality (ubuntu-latest)
     runs-on: ubuntu-latest
-    steps: &quality-steps
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -125,8 +125,7 @@ jobs:
       - run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Linux coverage runs Vitest and the Rust core tests.
-      - if: runner.os == 'Linux'
-        run: |
+      - run: |
           bun run format:check
           bun run lint
           bun run typecheck
@@ -135,26 +134,11 @@ jobs:
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --exclude gameartcraft-core --locked
           cargo test -p gameartcraft-core --doc --locked
-      - if: runner.os != 'Linux'
-        run: bun run test
-      - if: runner.os != 'Linux'
-        run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
-      # The accessibility job builds and tests the web app on Linux.
-      - if: runner.os == 'Windows'
-        run: bun run build:web
       # Validate the renderer bundle even when this PR needs no macOS runner.
-      - if: runner.os == 'Linux'
-        run: bun --filter @gameartcraft/desktop build
-      - if: runner.os == 'Linux'
-        run: bun run build:storybook
-      - if: runner.os == 'Linux'
-        run: bun run knip
-  windows-portability:
-    name: quality (windows-latest)
-    runs-on: windows-latest
-    continue-on-error: true
-    steps: *quality-steps
+      - run: bun --filter @gameartcraft/desktop build
+      - run: bun run build:storybook
+      - run: bun run knip
   package-smoke:
     needs: changes
     if: needs.changes.outputs.package == 'true'

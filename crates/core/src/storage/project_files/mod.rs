@@ -9,6 +9,7 @@ pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_p
 
 mod palettes;
 mod records;
+pub(crate) mod relative_path;
 pub(crate) use palettes::{list_palettes, save_palette};
 
 use crate::projects::{GenerationRecordEntry, ProjectError};

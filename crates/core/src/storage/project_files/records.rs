@@ -1,7 +1,7 @@
 mod library_record;
 pub(crate) use library_record::{library_record, library_source_preview};
 
-use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
+use super::{MAX_JSON_BYTES, check_schema_version, read_bounded, relative_path};
 use crate::library::{CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord};
 use crate::{
     assets::{
@@ -36,7 +36,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{self, Cursor, Write},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -265,6 +265,7 @@ struct GenerationRecord {
     schema_version: u32,
     result_id: Uuid,
     source_id: Uuid,
+    #[serde(with = "relative_path")]
     source_path: PathBuf,
     source_sha256: String,
     asset_id: Option<Uuid>,
@@ -276,6 +277,7 @@ struct GenerationRecord {
     asset_name: Option<String>,
     linked_sources: Vec<Uuid>,
     lineage: Vec<Uuid>,
+    #[serde(with = "relative_path")]
     image_path: PathBuf,
     width: u32,
     height: u32,
@@ -315,21 +317,13 @@ fn record_error<T>(_: T) -> ProjectError {
     ProjectError::RecordInvalid
 }
 
-fn valid_relative_path(relative: &Path) -> bool {
-    !relative.as_os_str().is_empty()
-        && relative
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-        && relative.to_str().is_some_and(|path| !path.contains('\\'))
-}
-
 /// Only regular files within the canonical project root can be recovered.
 fn project_file(folder: &Path, relative: &Path) -> Result<PathBuf, ProjectError> {
     checked_project_file(folder, relative).map_err(record_error)
 }
 
 fn checked_project_file(folder: &Path, relative: &Path) -> io::Result<PathBuf> {
-    if !valid_relative_path(relative) {
+    if !relative_path::is_valid(relative) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "invalid project path",
@@ -583,8 +577,6 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
         || !palette_remap_valid
         || record.result_id.is_nil()
         || record.source_id.is_nil()
-        || !valid_relative_path(&record.image_path)
-        || !valid_relative_path(&record.source_path)
         || !valid_png_hash(&record.sha256)
         || !valid_png_hash(&record.source_sha256)
         || !(1..=MAX_PNG_DIMENSION).contains(&record.width)
@@ -753,7 +745,9 @@ impl RecordMedia {
     ) -> Result<(), ProjectError> {
         match self {
             Self::Required => read_png(folder, relative, hash, expected, None, cancellation),
-            Self::SavedMetadata if valid_relative_path(relative) && valid_png_hash(hash) => Ok(()),
+            Self::SavedMetadata if relative_path::is_valid(relative) && valid_png_hash(hash) => {
+                Ok(())
+            }
             Self::SavedMetadata => Err(ProjectError::RecordInvalid),
         }
     }
@@ -1800,12 +1794,21 @@ pub(crate) fn list_background_results(
     Ok(newest_first(results))
 }
 
-/// Resolve an imported or generated Candidate's immutable Source, including
-/// the raw PNG retained when generated palette preparation created a result.
+fn is_palette_lock_candidate(record: &GenerationRecord) -> bool {
+    record.asset_id.is_none()
+        && record
+            .local
+            .as_ref()
+            .is_some_and(PaletteLockRecipe::is_operation)
+}
+
+/// Resolve a Grid input. Palette Lock Candidates use the preserved Source
+/// pixels with their saved palette inherited through lineage.
 fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectError> {
     let record = record_by_id(folder, id)?;
     if (!matches!(record.kind, RecordKind::Import | RecordKind::Ai)
         && approved_revision(&record).is_none()
+        && !is_palette_lock_candidate(&record)
         && !is_grid_preparation(&record, true))
         || record
             .generation
@@ -1816,6 +1819,7 @@ fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, Projec
     {
         return Err(ProjectError::RecordInvalid);
     }
+    validate_palette_lock_lineage(folder, &record)?;
     Ok(record)
 }
 
@@ -1857,8 +1861,11 @@ pub(crate) fn grid_source_mode(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<Grid>, ProjectError> {
     let record = grid_input_record(folder, id)?;
-    // Follow only known local approval lineage to retain the original art type.
     let (origin, _) = grid_origin(folder, &record, cancellation, true)?;
+    // Older projects can contain a Palette Lock Candidate from an HD import.
+    if is_palette_lock_candidate(&record) && origin.art_type() == Some(ArtType::Hd) {
+        return Ok(None);
+    }
     let Some(ai) = origin.generation else {
         return Ok(Some(Grid::Auto));
     };
@@ -4474,4 +4481,71 @@ fn effective_palette_lock<'a>(
                 .as_ref()
                 .and_then(AiGeneration::locked_palette)
         })
+}
+
+#[cfg(test)]
+mod record_path_tests {
+    use super::*;
+
+    const SAVED_RECORD: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/populated-project/assets/knight/candidate.generation.json"
+    ));
+
+    #[test]
+    fn serializes_generation_record_paths_from_components() {
+        let mut record: GenerationRecord = serde_json::from_str(SAVED_RECORD).unwrap();
+        record.source_path = PathBuf::from("assets//").join("knight").join("source.png");
+        record.image_path = PathBuf::from("assets").join("knight").join("candidate.png");
+
+        let json = serde_json::to_value(&record).unwrap();
+        assert_eq!(json["sourcePath"], "assets/knight/source.png");
+        assert_eq!(json["imagePath"], "assets/knight/candidate.png");
+
+        let restored: GenerationRecord = serde_json::from_value(json).unwrap();
+        assert_eq!(restored.source_path, record.source_path);
+        assert_eq!(restored.image_path, record.image_path);
+    }
+
+    #[test]
+    fn rejects_invalid_stored_generation_record_paths() {
+        for field in ["sourcePath", "imagePath"] {
+            for invalid in [
+                r"assets\knight\source.png",
+                "assets/../source.png",
+                "/assets/knight/source.png",
+                "C:/assets/knight/source.png",
+                "assets/C:source.png",
+            ] {
+                let mut json: serde_json::Value = serde_json::from_str(SAVED_RECORD).unwrap();
+                json[field] = serde_json::json!(invalid);
+                assert!(
+                    serde_json::from_value::<GenerationRecord>(json).is_err(),
+                    "accepted {field} = {invalid:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn serializes_preserved_path_in_the_background_recipe() {
+        let record: GenerationRecord = serde_json::from_str(SAVED_RECORD).unwrap();
+        let recipe = BackgroundRecipe {
+            input_result_id: record.result_id,
+            method: crate::editing::BackgroundMethod::Auto,
+            profile: crate::editing::AlphaProfile::SingleObject,
+            preserved_path: PathBuf::from("assets//")
+                .join("knight")
+                .join("pre-threshold.png"),
+            preserved_sha256: record.source_sha256,
+            threshold: None,
+        };
+
+        let local = recipe.to_record();
+        assert_eq!(
+            local.parameters["preservedPath"],
+            "assets/knight/pre-threshold.png"
+        );
+        assert_eq!(BackgroundRecipe::from_record(&local), Some(recipe));
+    }
 }

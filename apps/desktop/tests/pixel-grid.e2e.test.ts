@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { setTimeout } from "node:timers/promises";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
@@ -17,6 +18,8 @@ const fixture = resolve(
 );
 
 test("offline grid correction and integer scale preserve the Source and remount one canvas controller", async () => {
+  test.setTimeout(45_000);
+
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
@@ -56,6 +59,51 @@ test("offline grid correction and integer scale preserve the Source and remount 
   );
   try {
     const page = await app.firstWindow();
+    // Count oRPC requests at the renderer-to-worker boundary. Each of these
+    // routes delegates once to the native addon.
+    const routes = {
+      "/jobs/list": "jobsList",
+      "/jobs/usageLimit": "usageLimit",
+      "/codex/currentDiagnosis": "currentDiagnosis",
+      "/editing/previewPixelGrid": "previewPixelGrid",
+    };
+    await page.evaluate((routeNames) => {
+      const names = new Map(Object.entries(routeNames));
+      // oxlint-disable-next-line typescript/unbound-method -- Preserve the port receiver below.
+      const original = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = new Proxy(original, {
+        apply(target, receiver: MessagePort, args: unknown[]) {
+          const [message] = args;
+          if (typeof message === "string") {
+            const path = /"u":"(?<path>\/[^"]+)"/u.exec(message)?.groups?.path;
+            const name = path === undefined ? undefined : names.get(path);
+            if (name !== undefined) {
+              const { dataset } = document.documentElement;
+              dataset[name] = String(Number(dataset[name] ?? 0) + 1);
+            }
+          }
+          Reflect.apply(target, receiver, args);
+        },
+      });
+    }, routes);
+    const resetCounts = async () => {
+      await page.evaluate((names) => {
+        for (const name of names) {
+          document.documentElement.dataset[name] = "0";
+        }
+      }, Object.values(routes));
+    };
+    const readCounts = async () =>
+      await page.evaluate(
+        (names) =>
+          Object.fromEntries(
+            names.map((name) => [
+              name,
+              Number(document.documentElement.dataset[name] ?? 0),
+            ])
+          ),
+        Object.values(routes)
+      );
     await page.evaluate(() => {
       // CDP can override devicePixelRatio without notifying resolution queries.
       // Simulate the browser's notification for the queries the canvas armed.
@@ -105,6 +153,20 @@ test("offline grid correction and integer scale preserve the Source and remount 
     const create = page.getByRole("button", { name: "Create Project" });
     await expect(create).toBeEnabled();
     await create.press("Enter");
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await expect(page.getByText("No jobs yet", { exact: true })).toBeVisible();
+    await expect
+      .poll(async () => {
+        const counts = await readCounts();
+        return counts.jobsList;
+      })
+      .toBeGreaterThan(0);
+    // Let the first job, usage, and connection observations finish mounting.
+    await setTimeout(1000);
+    await resetCounts();
+    await setTimeout(10_000);
+    const idleCounts = await readCounts();
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -249,6 +311,73 @@ test("offline grid correction and integer scale preserve the Source and remount 
       [...original]
     );
     expect(imageMatches).toBe(true);
+    await phase.fill("0.25");
+    const applyPreview = inspector.getByRole("button", {
+      name: /^Apply (?:grid|[\d.]+)$/u,
+    });
+    await expect(applyPreview).toBeEnabled();
+    const rect = await canvas.boundingBox();
+    if (rect === null) {
+      throw new Error("Source grid overlay unavailable");
+    }
+    await canvas.evaluate((element) => {
+      element.addEventListener(
+        "pointerdown",
+        (event) => {
+          if (
+            element instanceof HTMLCanvasElement &&
+            event instanceof PointerEvent
+          ) {
+            element.dataset.dragPointer = String(event.pointerId);
+          }
+        },
+        { once: true }
+      );
+    });
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.mouse.down();
+    await resetCounts();
+    await canvas.evaluate(async (element) => {
+      if (!(element instanceof HTMLCanvasElement)) {
+        throw new TypeError("Expected an image canvas");
+      }
+      const bounds = element.getBoundingClientRect();
+      const complete = Promise.withResolvers<boolean>();
+      let step = 0;
+      const timer = window.setInterval(() => {
+        step += 1;
+        element.dispatchEvent(
+          new PointerEvent("pointermove", {
+            pointerId: Number(element.dataset.dragPointer),
+            clientX: bounds.x + bounds.width / 2 + (step * bounds.width) / 512,
+            clientY: bounds.y + bounds.height / 2,
+          })
+        );
+        if (step === 60) {
+          window.clearInterval(timer);
+          complete.resolve(true);
+        }
+      }, 1000 / 60);
+      await complete.promise;
+    });
+    await expect(phase).not.toHaveValue("0.25");
+    await page.mouse.up();
+    await expect(applyPreview).toBeEnabled();
+    const dragCounts = await readCounts();
+
+    await test.info().attach("worker-requests", {
+      body: JSON.stringify({ idleCounts, dragCounts }, null, 2),
+      contentType: "application/json",
+    });
+
+    expect(idleCounts).toMatchObject({
+      jobsList: 0,
+      usageLimit: 0,
+      currentDiagnosis: 0,
+    });
+    expect(dragCounts.previewPixelGrid).toBe(1);
+
+    await inspector.getByRole("button", { name: "Reset" }).click();
     // Chromium emulation checks the display-scale observer without claiming
     // physical Retina or multi-monitor verification.
     const cdp = await page.context().newCDPSession(page);

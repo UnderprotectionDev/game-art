@@ -2,6 +2,7 @@ import type {
   Candidate,
   Project,
   CodexDiagnosis,
+  UsageLimit,
 } from "@gameartcraft/contracts";
 import { targetSizeSchema } from "@gameartcraft/contracts";
 import {
@@ -57,6 +58,12 @@ import {
   allowsGeneration,
   generationAvailability,
 } from "./features/generation/ui/generation-availability";
+import {
+  hasActiveJobs,
+  idleJobPollMs,
+  jobListOptions,
+  usageLimitOptions,
+} from "./features/jobs/ui/job-queries";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { assetDisplayName } from "./features/library/ui/asset-name";
 import type { LibraryStore } from "./features/library/ui/library-state";
@@ -712,14 +719,48 @@ function ProjectWorkspace({
   version?: { appVersion: string; coreVersion: string };
   reconnecting: boolean;
 }) {
-  const connection = useConnection(orpc.codex, chooseCodexExecutable);
-  const usage = useQuery(
-    orpc.jobs.usageLimit.queryOptions({
+  const queries = useQueryClient();
+  const { data: projectId } = useQuery(
+    orpc.projects.current.queryOptions({
       retry: false,
       networkMode: "always",
-      refetchInterval: 500,
+      select: (project) => project?.id ?? null,
     })
   );
+  const usageOptions = usageLimitOptions(orpc.jobs);
+  const readUsage = () =>
+    queries.getQueryData<UsageLimit>(usageOptions.queryKey);
+  // The titlebar, Jobs, and Style Profile subscribe to this same query.
+  const { data: journal } = useQuery({
+    ...jobListOptions(orpc.jobs, projectId ?? undefined),
+    staleTime: 0,
+    refetchInterval: (query) =>
+      hasActiveJobs(query.state.data, readUsage()) ? 500 : idleJobPollMs,
+  });
+  const activeJobs = hasActiveJobs(journal, readUsage());
+  const connection = useConnection(
+    orpc.codex,
+    chooseCodexExecutable,
+    activeJobs
+  );
+  const { checkedAt, refreshObservation } = connection;
+  const usage = useQuery({
+    ...usageOptions,
+    refetchInterval: activeJobs || connection.checking ? 500 : idleJobPollMs,
+  });
+  const { refetch: refreshUsage } = usage;
+  // A job can finish before the first progress poll. Refresh the associated
+  // observations even if the first journal response is already terminal.
+  useEffect(() => {
+    if (journal !== undefined && journal.length > 0) {
+      void refreshObservation({ cancelRefetch: false });
+    }
+  }, [journal, refreshObservation]);
+  useEffect(() => {
+    if (checkedAt !== 0 || (journal !== undefined && journal.length > 0)) {
+      void refreshUsage({ cancelRefetch: false });
+    }
+  }, [checkedAt, journal, refreshUsage]);
   const { checked } = connection;
   const usageStatus = usage.isError ? undefined : usage.data;
   const codexStatus = connectionStatus(connection, usageStatus);

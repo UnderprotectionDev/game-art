@@ -560,6 +560,24 @@ struct QueuedJob {
     retry: Option<RetrySlot>,
 }
 
+pub struct ProjectJobList<'a> {
+    jobs: &'a Jobs,
+    project: Arc<OwnedProject>,
+}
+
+impl ProjectJobList<'_> {
+    pub fn run(self) -> Result<Vec<GenerationJob>, JobError> {
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        let result = self.jobs.list_owned(&self.project);
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        result
+    }
+}
+
 /// Retain ownership while verifying and decoding a Candidate without holding
 /// the native Projects mutex. A closed project cancels the preview.
 pub struct CandidatePreview {
@@ -768,6 +786,10 @@ impl Jobs {
     /// Recover once per acquired Project session, before any new submission.
     pub fn reconcile(&self, projects: &Projects) -> Result<(), JobError> {
         let project = projects.lease().ok_or(JobError::ProjectRequired)?;
+        self.reconcile_owned(&project)
+    }
+
+    fn reconcile_owned(&self, project: &OwnedProject) -> Result<(), JobError> {
         let mut recovered = project.recovered_jobs.lock().unwrap();
         if !*recovered {
             recovery::reconcile(
@@ -932,11 +954,15 @@ impl Jobs {
     }
 
     pub fn list(&self, projects: &Projects) -> Result<Vec<GenerationJob>, JobError> {
-        let Some(project) = projects.current() else {
+        let Some(project) = projects.lease() else {
             return Ok(Vec::new());
         };
-        self.reconcile(projects)?;
-        self.journal.list(project)
+        self.list_owned(&project)
+    }
+
+    fn list_owned(&self, project: &OwnedProject) -> Result<Vec<GenerationJob>, JobError> {
+        self.reconcile_owned(project)?;
+        self.journal.list(&project.project)
     }
 
     /// Closing depends on the open session and job state, even when portable
@@ -961,13 +987,23 @@ impl Jobs {
         projects: &Projects,
         project_id: Uuid,
     ) -> Result<Vec<GenerationJob>, JobError> {
-        if projects
-            .current()
-            .is_none_or(|project| project.id != project_id)
-        {
-            return Err(JobError::ProjectRequired);
-        }
-        self.list(projects)
+        self.prepare_list_project(projects, project_id)?.run()
+    }
+
+    /// Validate and lease the open Project before reading its journal.
+    pub fn prepare_list_project(
+        &self,
+        projects: &Projects,
+        project_id: Uuid,
+    ) -> Result<ProjectJobList<'_>, JobError> {
+        let project = projects
+            .lease()
+            .filter(|owned| owned.project.id == project_id)
+            .ok_or(JobError::ProjectRequired)?;
+        Ok(ProjectJobList {
+            jobs: self,
+            project,
+        })
     }
 
     pub fn preview(

@@ -1,8 +1,15 @@
 import type { Candidate } from "@gameartcraft/contracts";
 import { Slider } from "@gameartcraft/ui/components/slider";
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useMemo } from "react";
 
 import { clearedBelow } from "../../canvas/pixel-stats";
 import type { PixelStats } from "../../canvas/pixel-stats";
@@ -27,6 +34,7 @@ import {
   Notice,
   WellField,
 } from "./inspector-kit";
+import { useSettledPreviewInput } from "./use-settled-preview-input";
 
 const UNAVAILABLE = "Alpha threshold preview unavailable.";
 const DEFAULT_THRESHOLD = 128;
@@ -639,7 +647,11 @@ function previewPane(
   }
   return {
     role: "After",
-    caption: ["preview", `cutoff ${threshold ?? "—"}`, "not applied"],
+    caption: [
+      "preview",
+      ...(threshold === null ? [] : [`cutoff ${threshold}`]),
+      "not applied",
+    ],
     canvasLabel: "Alpha threshold preview",
     src: preview.png,
     width: preview.width,
@@ -663,19 +675,28 @@ function Threshold({ input, initial }: { input: Candidate; initial: number }) {
   const threshold = parseThreshold(value);
   const png = useResultImage(input);
   const stats = usePixelStats(png.data);
-  const preview = useQuery(
-    editing.previewAlphaThreshold.queryOptions({
-      input: {
-        projectId,
-        resultId: input.resultId,
-        threshold: threshold ?? initial,
-      },
-      enabled: threshold !== null,
+  const { resultId } = input;
+  const request = useMemo(
+    () => (threshold === null ? undefined : { projectId, resultId, threshold }),
+    [projectId, resultId, threshold]
+  );
+  const { previewAlphaThreshold } = editing;
+  const settled = useSettledPreviewInput(
+    request,
+    previewAlphaThreshold.key({ type: "query" })
+  );
+  const preview = useQuery({
+    ...previewAlphaThreshold.queryOptions({
+      input: settled ?? skipToken,
       retry: false,
       networkMode: "always",
-      placeholderData: (previous) => previous,
-    })
-  );
+    }),
+    queryFn:
+      settled === undefined
+        ? skipToken
+        : async () => await previewAlphaThreshold.call(settled),
+    placeholderData: keepPreviousData,
+  });
   const apply = useMutation(
     editing.applyAlphaThreshold.mutationOptions({
       networkMode: "always",
@@ -698,11 +719,15 @@ function Threshold({ input, initial }: { input: Candidate; initial: number }) {
     draft.setState(() => ({ value: next }));
     apply.reset();
   };
-  const blocked = thresholdNotice(preview.error);
+  const waiting = request !== settled;
+  const previewError = waiting ? null : preview.error;
+  const blocked = thresholdNotice(previewError);
   const shown = blocked === null ? preview.data : undefined;
   const ready =
     threshold !== null &&
+    !waiting &&
     preview.isSuccess &&
+    !preview.isPlaceholderData &&
     !preview.isFetching &&
     !apply.isPending;
   return (
@@ -711,7 +736,7 @@ function Threshold({ input, initial }: { input: Candidate; initial: number }) {
       status={thresholdStatus({
         blocked,
         threshold,
-        fetching: preview.isFetching,
+        fetching: waiting || preview.isFetching,
         pending: apply.isPending,
         error: apply.error,
         cleared:
@@ -729,9 +754,9 @@ function Threshold({ input, initial }: { input: Candidate; initial: number }) {
       after={previewPane(
         input,
         shown,
-        threshold,
-        previewMessage(blocked, preview.error, threshold),
-        preview.isError,
+        preview.isPlaceholderData ? null : (settled?.threshold ?? null),
+        previewMessage(blocked, previewError, threshold),
+        previewError !== null,
         hd
       )}
       dockHint={threshold === null ? "—" : String(threshold)}
@@ -743,7 +768,7 @@ function Threshold({ input, initial }: { input: Candidate; initial: number }) {
           initial={initial}
           preview={shown}
           stats={stats.data}
-          previewError={blocked === null ? preview.error : null}
+          previewError={blocked === null ? previewError : null}
           applyError={apply.error}
           pending={apply.isPending}
           ready={ready}

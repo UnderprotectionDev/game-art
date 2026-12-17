@@ -391,7 +391,11 @@ test("offline threshold restores the knight tip and approves a new Revision with
     await expect
       .poll(tip)
       .toEqual({ width: 32, height: 32, rgba: [209, 226, 235, 255] });
-    await cutoff.fill("128");
+    await cutoff.fill("127");
+    await inspector(page)
+      .getByRole("slider", { name: "Alpha cutoff slider" })
+      .press("ArrowRight");
+    await expect(cutoff).toHaveValue("128");
     await expect
       .poll(tip)
       .toEqual({ width: 32, height: 32, rgba: [0, 0, 0, 0] });

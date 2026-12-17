@@ -33,6 +33,7 @@ pub struct BackgroundRecipe {
     pub input_result_id: Uuid,
     pub method: BackgroundMethod,
     pub profile: AlphaProfile,
+    #[serde(with = "project_files::relative_path")]
     pub preserved_path: PathBuf,
     pub preserved_sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

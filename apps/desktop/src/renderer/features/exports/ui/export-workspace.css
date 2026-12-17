@@ -1597,6 +1597,10 @@
   font-size: 12px;
   line-height: 17px;
 }
+.export-replacement-path {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+}
 .export-actions p:last-child {
   text-align: center;
   line-height: 16px;

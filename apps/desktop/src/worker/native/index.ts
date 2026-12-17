@@ -631,9 +631,12 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await listExports(JSON.stringify(input)))
       );
     },
-    async getExportReceipt(input: ExportReceiptInput) {
+    async getExportReceipt(
+      input: ExportReceiptInput,
+      verifyReplacement: boolean
+    ) {
       const result = exportReceiptResultSchema.parse(
-        decode(await getExportReceipt(JSON.stringify(input)))
+        decode(await getExportReceipt(JSON.stringify(input), verifyReplacement))
       );
       return "Ok" in result ? result.Ok : null;
     },

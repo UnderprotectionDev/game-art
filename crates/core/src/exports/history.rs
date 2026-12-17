@@ -34,6 +34,13 @@ pub struct ExportHistoryEntry {
     pub replaced_by_export_id: Option<Uuid>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportReceiptDestination {
+    path: PathBuf,
+    verified_version: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ExportHistoryError {
@@ -130,10 +137,29 @@ impl ExportHistory {
     pub fn destination_receipt(
         &self,
         export_id: Uuid,
-    ) -> Result<Option<WrittenPng>, ExportHistoryError> {
-        Ok(self
-            .receipt(export_id)?
-            .filter(|receipt| self.external_path(&receipt.path).is_some()))
+        verify_replacement: bool,
+    ) -> Result<Option<ExportReceiptDestination>, ExportHistoryError> {
+        let Some(record) = self.access(|records| records.get(export_id))? else {
+            return Ok(None);
+        };
+        let Some(path) = self.external_path(&record.receipt.path) else {
+            return Ok(None);
+        };
+        let verified_version = if verify_replacement {
+            record.identity.and_then(|identity| {
+                super::write_png::verified_destination_version(
+                    &path,
+                    identity,
+                    &record.receipt.revision.sha256,
+                )
+            })
+        } else {
+            None
+        };
+        Ok(Some(ExportReceiptDestination {
+            path,
+            verified_version,
+        }))
     }
 
     pub fn open(&self, export_id: Uuid) -> Result<(InspectedPng, bool), ExportInspectionError> {

@@ -8,7 +8,7 @@ import type {
   ExportDestination,
   ExportDestinationInput,
   ExportReceiptInput,
-  WrittenPng,
+  ExportReceiptDestination,
 } from "@gameartcraft/contracts";
 import { dialog, ipcMain, MessageChannelMain, shell } from "electron";
 import type { BrowserWindow, MessagePortMain } from "electron";
@@ -25,7 +25,9 @@ export function installConnection(
   chooseExportDestination: (
     input: ExportDestinationInput
   ) => Promise<ExportDestination | null>,
-  getExportReceipt: (input: ExportReceiptInput) => Promise<WrittenPng | null>
+  getExportReceipt: (
+    input: ExportReceiptInput
+  ) => Promise<ExportReceiptDestination | null>
 ) {
   const sendPort = () => {
     if (window.isDestroyed() || window.webContents.getURL() !== url) {

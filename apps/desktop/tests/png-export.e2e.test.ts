@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -13,6 +14,7 @@ import { resolve } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
+import type { BaseWindow, MessageBoxOptions } from "electron";
 import { z } from "zod";
 
 import { captureApproval } from "./approval-evidence";
@@ -47,8 +49,15 @@ async function chooseOutput(
       dialog.showSaveDialog = async () =>
         await Promise.resolve({ canceled: false, filePath });
       process.env.GAC_TEST_CONFIRMED = "0";
-      dialog.showMessageBox = async () => {
+      process.env.GAC_TEST_REPLACE_DETAIL = "";
+      dialog.showMessageBox = async (
+        windowOrOptions: BaseWindow | MessageBoxOptions,
+        options?: MessageBoxOptions
+      ) => {
+        const settings = options ?? windowOrOptions;
         process.env.GAC_TEST_CONFIRMED = "1";
+        process.env.GAC_TEST_REPLACE_DETAIL =
+          "detail" in settings ? (settings.detail ?? "") : "";
         return await Promise.resolve({
           response: confirmation,
           checkboxChecked: false,
@@ -419,10 +428,28 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
           .getByText("32 × 32 px", { exact: true })
       ).toBeVisible();
       const reExport = receipts.getByRole("button", { name: "Re-export R2…" });
+      const destination = realpathSync(output32);
+      const changed = Buffer.alloc(previous.length);
+      writeFileSync(output32, changed);
+      await chooseOutput(app, output32, 0);
+      await cancelReplacement(app, reExport);
+      expect(
+        await app.evaluate(() => process.env.GAC_TEST_REPLACE_DETAIL)
+      ).toContain(destination);
+      expect(readFileSync(output32)).toEqual(changed);
+      writeFileSync(output32, previous);
+
+      await chooseOutput(app, output32, 0);
       await activate(reExport);
       await expect(
         receipts.getByRole("heading", { name: "Replace PNG", exact: true })
       ).toBeVisible();
+      await expect(
+        receipts.getByText(destination, { exact: true })
+      ).toBeVisible();
+      expect(await app.evaluate(() => process.env.GAC_TEST_CONFIRMED)).toBe(
+        "0"
+      );
       await activate(receipts.getByRole("button", { name: "Cancel" }));
       expect(readFileSync(output32)).toEqual(previous);
       await activate(reExport);

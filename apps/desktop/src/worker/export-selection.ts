@@ -6,7 +6,7 @@ import {
 } from "@gameartcraft/contracts";
 import type {
   ExportReceiptInput,
-  WrittenPng,
+  ExportReceiptDestination,
   WritePngInput,
   WritePngResult,
   WritePngRequest,
@@ -33,7 +33,10 @@ function matchesSelection(expected: WritePngRequest, actual: WritePngRequest) {
 
 export function createExportSelection(
   hasOpenProject: (projectId: string) => Promise<boolean>,
-  getReceipt: (input: ExportReceiptInput) => Promise<WrittenPng | null>
+  getReceipt: (
+    input: ExportReceiptInput,
+    verifyReplacement: boolean
+  ) => Promise<ExportReceiptDestination | null>
 ) {
   let reservation: Reservation | undefined;
   let session = 0;
@@ -56,7 +59,11 @@ export function createExportSelection(
     // This bridge accepts messages only from Main's private parent port.
     receive(
       message: unknown
-    ): Promise<string | WrittenPng | null> | boolean | null | undefined {
+    ):
+      | Promise<string | ExportReceiptDestination | null>
+      | boolean
+      | null
+      | undefined {
       if (
         typeof message !== "object" ||
         message === null ||
@@ -77,7 +84,12 @@ export function createExportSelection(
         const input = exportReceiptInputSchema.safeParse(
           "input" in message ? message.input : null
         );
-        return input.success ? getReceipt(input.data) : null;
+        return input.success
+          ? getReceipt(
+              input.data,
+              Reflect.get(message, "verifyReplacement") === true
+            )
+          : null;
       }
       if (message.type !== "export:destination") {
         return undefined;

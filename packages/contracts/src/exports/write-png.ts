@@ -140,8 +140,12 @@ export const exportHistoryResultSchema = z.union([
   z.strictObject({ Ok: exportHistorySchema }),
   z.strictObject({ Err: exportHistoryErrorSchema }),
 ]);
+export const exportReceiptDestinationSchema = z.strictObject({
+  path: z.string().min(1),
+  verifiedVersion: z.string().min(1).nullable(),
+});
 export const exportReceiptResultSchema = z.union([
-  z.strictObject({ Ok: writtenPngSchema.nullable() }),
+  z.strictObject({ Ok: exportReceiptDestinationSchema.nullable() }),
   z.strictObject({ Err: exportHistoryErrorSchema }),
 ]);
 
@@ -149,6 +153,9 @@ export type ExportDestinationInput = z.infer<
   typeof exportDestinationInputSchema
 >;
 export type ExportDestination = z.infer<typeof exportDestinationSchema>;
+export type ExportReceiptDestination = z.infer<
+  typeof exportReceiptDestinationSchema
+>;
 export type PreparedPng = z.infer<typeof preparedPngSchema>;
 export type PreparePngResult = z.infer<typeof preparePngResultSchema>;
 export type ExportReceiptInput = z.infer<typeof exportReceiptInputSchema>;

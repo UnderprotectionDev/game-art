@@ -34,12 +34,10 @@ export default defineConfig({
         name: "gameartcraft-dev-csp",
         apply: "serve",
         transformIndexHtml(html) {
-          return html
-            .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
-            .replace(
-              "connect-src 'self'",
-              "connect-src 'self' ws://localhost:*"
-            );
+          return html.replace(
+            "connect-src 'self'",
+            "connect-src 'self' ws://localhost:*"
+          );
         },
       },
     ],

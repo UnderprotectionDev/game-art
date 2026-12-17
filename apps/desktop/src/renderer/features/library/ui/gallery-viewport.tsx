@@ -18,6 +18,35 @@ export interface TileRow {
   measured?: boolean;
 }
 
+function observeGallery(
+  element: HTMLDivElement | null | undefined,
+  scroll: HTMLDivElement | null | undefined,
+  measure: (body: HTMLDivElement, scroller: HTMLDivElement) => void
+): (() => void) | undefined {
+  if (!element || !scroll || typeof ResizeObserver === "undefined") {
+    return undefined;
+  }
+  const observer = new ResizeObserver(() => {
+    measure(element, scroll);
+  });
+  // The sticky toolbar and active filter row can move the result origin.
+  const observeChildren = () => {
+    observer.disconnect();
+    observer.observe(scroll);
+    observer.observe(element);
+    for (const child of scroll.children) {
+      observer.observe(child);
+    }
+  };
+  observeChildren();
+  const children = new MutationObserver(observeChildren);
+  children.observe(scroll, { childList: true });
+  return () => {
+    observer.disconnect();
+    children.disconnect();
+  };
+}
+
 function useGalleryViewport() {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [geometry, setGeometry] = useState({ width: 0, margin: 0 });
@@ -51,30 +80,10 @@ function useGalleryViewport() {
     [measure]
   );
 
-  useLayoutEffect((): (() => void) | undefined => {
-    if (!element || !scroll || typeof ResizeObserver === "undefined") {
-      return undefined;
-    }
-    const observer = new ResizeObserver(() => {
-      measure(element, scroll);
-    });
-    // The sticky toolbar and active filter row can move the result origin.
-    const observeChildren = () => {
-      observer.disconnect();
-      observer.observe(scroll);
-      observer.observe(element);
-      for (const child of scroll.children) {
-        observer.observe(child);
-      }
-    };
-    observeChildren();
-    const children = new MutationObserver(observeChildren);
-    children.observe(scroll, { childList: true });
-    return () => {
-      observer.disconnect();
-      children.disconnect();
-    };
-  }, [element, measure, scroll]);
+  useLayoutEffect(
+    () => observeGallery(element, scroll, measure),
+    [element, measure, scroll]
+  );
 
   return { ref, scroll, ...geometry };
 }

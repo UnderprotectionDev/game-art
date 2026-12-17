@@ -201,10 +201,11 @@ read -r line
     let mut projects = Projects::default();
     projects.create(&folder, "Project").unwrap();
     let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let project_id = projects.current().unwrap().id;
     jobs.start(
         &projects,
         StartJob {
-            project_id: projects.current().unwrap().id,
+            project_id,
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 4,
@@ -231,30 +232,25 @@ read -r line
     assert_eq!(rechecked.image_tool_status, ImageToolStatus::Unknown);
     fs::write(root.path().join("release"), "").unwrap();
 
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let statuses = loop {
-        let statuses: Vec<_> = jobs.list(&projects).unwrap()[0]
-            .slots
-            .iter()
-            .map(|slot| slot.status())
-            .collect();
-        if statuses
-            .iter()
-            .all(|status| matches!(status, SlotStatus::Succeeded | SlotStatus::Failed))
-        {
-            break statuses;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "slots did not finish: {statuses:?}"
-        );
-        thread::sleep(Duration::from_millis(10));
-    };
+    // Wait for the FIFO worker to finish persisting its results before reading
+    // the journal that also serves its writes.
+    let drained = jobs.wait_for_project(project_id, Duration::from_secs(10));
+    let statuses: Vec<_> = jobs.list(&projects).unwrap()[0]
+        .slots
+        .iter()
+        .map(|slot| slot.status())
+        .collect();
     let submitted = fs::read_to_string(turns).unwrap().lines().count();
+    assert!(
+        drained,
+        "worker did not drain: {statuses:?}, {submitted} turns submitted, usage gate {:?}",
+        jobs.usage_limit()
+    );
     assert_eq!(
         statuses,
         [SlotStatus::Succeeded; 4],
-        "{submitted} turns submitted"
+        "{submitted} turns submitted, usage gate {:?}",
+        jobs.usage_limit()
     );
     assert_eq!(submitted, 4);
 }

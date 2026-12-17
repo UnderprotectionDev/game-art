@@ -19,12 +19,12 @@ export function useSettledPreviewInput<Input>(
     }
   });
   useEffect(() => {
-    const timer =
-      input !== settled && fetches === 0
-        ? window.setTimeout(() => {
-            admit(input);
-          }, 135)
-        : undefined;
+    const pending = input !== settled && fetches === 0;
+    const timer = window.setTimeout(() => {
+      if (pending) {
+        admit(input);
+      }
+    }, 135);
     return () => {
       window.clearTimeout(timer);
     };

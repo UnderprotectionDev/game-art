@@ -446,6 +446,7 @@ pub struct ObservedInputImage {
 }
 
 pub enum ProviderEvent {
+    BeforeSubmission,
     CleanupStarted(CleanupReason),
     RateLimits(RateLimitReading),
     Bound {
@@ -1151,6 +1152,9 @@ impl Jobs {
                 provider,
                 cancellation,
             )?;
+            if job.slots[index].status() == SlotStatus::Waiting {
+                break;
+            }
         }
         Ok(())
     }
@@ -1228,6 +1232,7 @@ impl Jobs {
             let mut artifact_root = None;
             let mut binary_version = String::new();
             let mut persistence_failed = None;
+            let mut submission_blocked = false;
             tracing::info!(job_id = %job.id, %slot_id, %attempt_id, "Generation Attempt intent persisted");
             if cancellation.is_cancelled() {
                 job.slots[index].attempts.pop();
@@ -1235,6 +1240,10 @@ impl Jobs {
                 return journal.save(project, job);
             }
             let terminal = provider.generate(&request, &mut |event| {
+                if matches!(event, ProviderEvent::BeforeSubmission) {
+                    submission_blocked = gate.ensure_allowed().is_err();
+                    return !submission_blocked;
+                }
                 if let ProviderEvent::RateLimits(reading) = event {
                     if gate.observe(reading, provider.rate_limit_scope()).is_err() {
                         persistence_failed = Some(JobError::JournalUnavailable);
@@ -1315,6 +1324,10 @@ impl Jobs {
                 }
                 verified
             });
+            if submission_blocked {
+                job.slots[index].attempts.pop();
+                return journal.save(project, job);
+            }
             if terminal == TerminalOutcome::UsageLimit {
                 gate.terminal_limit()?;
             }

@@ -12,24 +12,24 @@ mod records;
 pub(crate) mod relative_path;
 pub(crate) use palettes::{list_palettes, save_palette};
 
-use crate::projects::{GenerationRecordEntry, ProjectError};
+use crate::projects::ProjectError;
 
 pub(crate) use records::{
     ApprovedGridStart, GalleryRecordFiles, GalleryRecords, LocalGeneration, MAX_PNG_BYTES,
-    MAX_PNG_DECODER_BYTES, MAX_PNG_DIMENSION, MAX_PNG_OUTPUT_BYTES, StoredBackground,
-    approved_entries, background_ancestor_recipe, background_input_image, background_preserved,
-    bounded_png_decoder, candidate_preview, encode_editor_image, encode_preview, existing_approval,
-    finish_candidate, gallery_preview, generation_source_preview, grid_input_bytes,
-    grid_result_preview, grid_source_mode, import_png, imported_bytes, imported_source_preview,
-    inspect_import_png, lineage, list_background_results, list_grid_results, list_imports,
-    list_palette_lock_results, list_palette_remap_results, list_scale_results,
-    load_approval_candidate, mark_preparation, origin_art_type, png_hash, prepare_approval_content,
-    publish_approved_revision, publish_background_result, publish_candidate, publish_grid_result,
-    publish_local_result, publish_palette_remap, publish_prepared_candidate, publish_scaled_result,
-    publish_threshold_result, read_palette_lock_result, read_palette_remap_result, read_png_pixels,
-    read_provider_artifact, read_scale_candidate, recover, recover_candidate, reference_preview,
-    resolve_grid_guide, resolve_reference, scale_result_preview, validate_effective_input,
-    verified_candidate_decoder,
+    MAX_PNG_DECODER_BYTES, MAX_PNG_DIMENSION, MAX_PNG_OUTPUT_BYTES, Quarantine, Recovery,
+    StoredBackground, approved_entries, background_ancestor_recipe, background_input_image,
+    background_preserved, bounded_png_decoder, candidate_preview, encode_editor_image,
+    encode_preview, existing_approval, finish_candidate, gallery_preview,
+    generation_source_preview, grid_input_bytes, grid_result_preview, grid_source_mode, import_png,
+    imported_bytes, imported_source_preview, inspect_import_png, lineage, list_background_results,
+    list_grid_results, list_imports, list_palette_lock_results, list_palette_remap_results,
+    list_scale_results, load_approval_candidate, mark_preparation, origin_art_type, png_hash,
+    prepare_approval_content, publish_approved_revision, publish_background_result,
+    publish_candidate, publish_grid_result, publish_local_result, publish_palette_remap,
+    publish_prepared_candidate, publish_scaled_result, publish_threshold_result,
+    read_palette_lock_result, read_palette_remap_result, read_png_pixels, read_provider_artifact,
+    read_scale_candidate, recover, recover_candidate, reference_preview, resolve_grid_guide,
+    resolve_reference, scale_result_preview, validate_effective_input, verified_candidate_decoder,
 };
 pub(crate) use records::{
     ExportRevision, approved_at_current_size, export_revision, hd_resize_input, hd_resize_preview,
@@ -100,11 +100,7 @@ pub(crate) struct Manifest {
 
 /// Publish a complete manifest without replacing any existing directory entry.
 /// A failed write never leaves a partially written manifest at its final path.
-pub(crate) fn create(
-    folder: &Path,
-    manifest: &Manifest,
-    validate_records: impl FnOnce(&mut [GenerationRecordEntry]) -> Result<(), ProjectError>,
-) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+pub(crate) fn create(folder: &Path, manifest: &Manifest) -> Result<Recovery, ProjectError> {
     let target = folder.join(MANIFEST_NAME);
     match fs::symlink_metadata(&target) {
         Ok(_) => return Err(ProjectError::ProjectExists),
@@ -112,8 +108,7 @@ pub(crate) fn create(
         Err(_) => return Err(ProjectError::WriteFailed),
     }
     // Create and Open must agree on the same existing Generation Records.
-    let mut generation_records = recover(folder)?;
-    validate_records(&mut generation_records)?;
+    let recovery = recover(folder)?;
     publish_manifest(folder, manifest).map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists {
             ProjectError::ProjectExists
@@ -121,7 +116,7 @@ pub(crate) fn create(
             ProjectError::WriteFailed
         }
     })?;
-    Ok(generation_records)
+    Ok(recovery)
 }
 
 fn publish_manifest(folder: &Path, manifest: &Manifest) -> io::Result<()> {

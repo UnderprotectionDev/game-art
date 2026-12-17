@@ -43,6 +43,7 @@ export {
   folderInspectionResultSchema,
 } from "./projects/project";
 export type {
+  DamagedRecord,
   Project,
   ProjectResult,
   CurrentProjectResult,

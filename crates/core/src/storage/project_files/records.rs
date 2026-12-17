@@ -1,5 +1,7 @@
 mod library_record;
 pub(crate) use library_record::{library_record, library_source_preview};
+mod recovery;
+pub(crate) use recovery::{Quarantine, Recovery, recover};
 
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded, relative_path};
 use crate::library::{CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord};
@@ -323,18 +325,33 @@ fn project_file(folder: &Path, relative: &Path) -> Result<PathBuf, ProjectError>
     checked_project_file(folder, relative).map_err(record_error)
 }
 
+/// A path that leaves the project or passes through a link. Unlike a missing
+/// or changed file, it says the folder itself cannot be trusted.
+#[derive(Debug, thiserror::Error)]
+#[error("unsafe project path")]
+struct UnsafeProjectPath;
+
+fn is_unsafe_path(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<UnsafeProjectPath>())
+}
+
 fn checked_project_file(folder: &Path, relative: &Path) -> io::Result<PathBuf> {
     if !relative_path::is_valid(relative) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "invalid project path",
+            UnsafeProjectPath,
         ));
     }
     let mut path = folder.to_path_buf();
     for part in relative.components() {
         path.push(part);
         if fs::symlink_metadata(&path)?.is_symlink() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "symbolic link"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                UnsafeProjectPath,
+            ));
         }
     }
     if !fs::metadata(&path)?.is_file() {
@@ -361,23 +378,54 @@ fn read_png(
     palette: Option<&crate::styles::Palette>,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(), ProjectError> {
+    check_png(folder, relative, hash, expected, palette, cancellation).map_err(record_error)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PngProblem {
+    Missing,
+    Unsafe,
+    Invalid,
+}
+
+fn png_invalid<T>(_: T) -> PngProblem {
+    PngProblem::Invalid
+}
+
+fn check_png(
+    folder: &Path,
+    relative: &Path,
+    hash: &str,
+    expected: Option<(u32, u32, bool)>,
+    palette: Option<&crate::styles::Palette>,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(), PngProblem> {
     if cancellation.is_cancelled() {
-        return Err(ProjectError::RecordInvalid);
+        return Err(PngProblem::Invalid);
     }
-    let path = project_file(folder, relative)?;
-    let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
-    let decoder = bounded_png_decoder(&bytes)?;
+    let bytes = checked_project_file(folder, relative)
+        .and_then(|path| read_bounded(&path, MAX_PNG_BYTES))
+        .map_err(|error| {
+            if is_unsafe_path(&error) {
+                PngProblem::Unsafe
+            } else if error.kind() == io::ErrorKind::NotFound {
+                PngProblem::Missing
+            } else {
+                PngProblem::Invalid
+            }
+        })?;
+    let decoder = bounded_png_decoder(&bytes).map_err(png_invalid)?;
     let (width, height) = decoder.dimensions();
     let has_alpha = decoder.color_type().has_alpha();
     if png_hash(&bytes) != hash || expected.is_some_and(|value| value != (width, height, has_alpha))
     {
-        return Err(ProjectError::RecordInvalid);
+        return Err(PngProblem::Invalid);
     }
     if let Some(palette) = palette {
-        let image = DynamicImage::from_decoder(decoder).map_err(record_error)?;
-        crate::editing::verify_membership(&image, palette, cancellation).map_err(record_error)?;
+        let image = DynamicImage::from_decoder(decoder).map_err(png_invalid)?;
+        crate::editing::verify_membership(&image, palette, cancellation).map_err(png_invalid)?;
     } else {
-        read_png_pixels(decoder)?;
+        read_png_pixels(decoder).map_err(png_invalid)?;
     }
     Ok(())
 }
@@ -690,30 +738,12 @@ fn read_record_cancellable(
 ) -> Result<GenerationRecord, ProjectError> {
     let record = read_record_metadata(folder, path)?;
     validate_record_lineage(folder, &record, cancellation, RecordMedia::Required)?;
-    let palette = record
-        .generation
-        .as_ref()
-        .and_then(AiGeneration::locked_palette)
-        .or_else(|| {
-            record
-                .local
-                .as_ref()
-                .and_then(PixelGridRecipe::from_record)
-                .and_then(|recipe| recipe.palette)
-        });
-    let palette = palette.or_else(|| {
-        record
-            .local
-            .as_ref()
-            .and_then(PaletteRemapRecipe::from_record)
-            .map(|recipe| recipe.palette)
-    });
     read_png(
         folder,
         &record.image_path,
         &record.sha256,
         Some((record.width, record.height, record.has_alpha)),
-        palette.as_ref(),
+        record_palette(&record).as_ref(),
         cancellation,
     )?;
     if record.source_path != record.image_path {
@@ -727,6 +757,21 @@ fn read_record_cancellable(
         )?;
     }
     Ok(record)
+}
+
+/// The palette every pixel of the record's PNG must belong to, if any.
+fn record_palette(record: &GenerationRecord) -> Option<crate::styles::Palette> {
+    let local = record.local.as_ref();
+    record
+        .generation
+        .as_ref()
+        .and_then(AiGeneration::locked_palette)
+        .or_else(|| local.and_then(PixelGridRecipe::from_record)?.palette)
+        .or_else(|| {
+            local
+                .and_then(PaletteRemapRecipe::from_record)
+                .map(|recipe| recipe.palette)
+        })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -849,6 +894,8 @@ fn record_entries_cancellable(
             let kind = entry.file_type().map_err(record_error)?;
             // The atomically published revision directory is durable
             // approval evidence even if its record is deleted or unreadable.
+            // Report the missing record under the directory's own type so
+            // every reader sees it as an entry that is not a readable file.
             if directory == folder.join("assets")
                 && entry
                     .file_name()
@@ -858,7 +905,8 @@ fn record_entries_cancellable(
                     || !fs::symlink_metadata(entry.path().join("result.generation.json"))
                         .is_ok_and(|metadata| metadata.is_file()))
             {
-                return Err(ProjectError::RecordInvalid);
+                records.push((entry.path().join("result.generation.json"), kind));
+                continue;
             }
             if kind.is_dir() {
                 directories.push(entry.path());
@@ -871,6 +919,7 @@ fn record_entries_cancellable(
             }
         }
     }
+    recovery::exclude_quarantined(folder, &mut records);
     Ok(records)
 }
 
@@ -913,42 +962,6 @@ fn superseded_preparation(
         return Err(ProjectError::RecordInvalid);
     }
     Ok(true)
-}
-
-fn recover_records<T>(
-    folder: &Path,
-    map: impl Fn(GenerationRecord) -> Option<T>,
-) -> Result<Vec<T>, ProjectError> {
-    let mut results = Vec::new();
-    let mut ids = HashSet::new();
-    let mut source_hashes = HashMap::new();
-    for (path, kind) in record_entries(folder)? {
-        if !kind.is_file() {
-            return Err(ProjectError::RecordInvalid);
-        }
-        let record = read_record(folder, &path)?;
-        if !ids.insert(record.result_id) {
-            return Err(ProjectError::RecordInvalid);
-        }
-        let hash = source_hashes
-            .entry(record.source_id)
-            .or_insert_with(|| record.source_sha256.clone());
-        if *hash != record.source_sha256 {
-            return Err(ProjectError::RecordInvalid);
-        }
-        if !superseded_preparation(folder, &record, read_record)?
-            && let Some(result) = map(record)
-        {
-            results.push(result);
-        }
-    }
-    Ok(results)
-}
-
-pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
-    let mut results = recover_records(folder, |record| Some(record_entry(&record)))?;
-    results.sort_by(|a, b| a.record_path.cmp(&b.record_path));
-    Ok(results)
 }
 
 pub(crate) struct GalleryRecordFiles(Vec<(PathBuf, fs::FileType)>);

@@ -6,7 +6,7 @@ use gameartcraft_core::{
         GalleryArtifactInput, GalleryError, GalleryFilter, GalleryListInput, GalleryPreviewInput,
         Library,
     },
-    projects::{ProjectError, Projects},
+    projects::{DamageReason, Projects},
 };
 use std::{fs, path::Path, time::Instant};
 use uuid::Uuid;
@@ -317,7 +317,7 @@ fn rebuilds_approved_and_pending_results_after_moving_the_project_without_a_jour
 }
 
 #[test]
-fn isolates_missing_media_in_the_gallery_and_rejects_the_same_project_on_reopen() {
+fn isolates_missing_media_in_the_gallery_and_leaves_it_out_on_reopen() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("art");
     copy_knight_project(&folder);
@@ -378,7 +378,28 @@ fn isolates_missing_media_in_the_gallery_and_rejects_the_same_project_on_reopen(
             .is_ok()
     );
     projects.close();
-    assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+    // Reopening leaves the result without media out instead of failing.
+    let reopened = projects.open(&folder).unwrap();
+    assert_eq!(
+        reopened
+            .damaged_records
+            .iter()
+            .map(|record| (record.result_id, record.reason))
+            .collect::<Vec<_>>(),
+        vec![(Some(SAVED_LOCAL), DamageReason::MissingImage)]
+    );
+    let gallery = library.list(&projects, input).unwrap();
+    let ids = |gallery: &gameartcraft_core::library::Gallery| {
+        gallery
+            .candidates
+            .iter()
+            .map(|candidate| candidate.result.result_id)
+            .collect::<Vec<_>>()
+    };
+    let mut expected = ids(&original);
+    expected.retain(|id| *id != SAVED_LOCAL);
+    assert_eq!(ids(&gallery), expected);
+    assert_eq!(gallery.approved, original.approved);
 }
 
 #[test]

@@ -892,9 +892,8 @@ fn trusted_grid_noninteger_fit_uses_only_cell_colors() {
 }
 
 #[test]
-fn reopen_rejects_grid_pitch_larger_than_original_source() {
+fn reopen_leaves_out_grid_pitch_larger_than_original_source() {
     use gameartcraft_core::editing::PixelGrid;
-    use gameartcraft_core::projects::ProjectError;
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("art");
     fs::create_dir(&folder).unwrap();
@@ -939,7 +938,27 @@ fn reopen_rejects_grid_pitch_larger_than_original_source() {
     let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     record["local"]["parameters"]["manualGrid"]["pitchX"] = serde_json::json!(5.0);
     fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
-    assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+    assert_left_out(&mut projects, &folder, corrected.candidate.result_id);
+}
+
+/// The open succeeds and leaves only the damaged result out of the Project.
+fn assert_left_out(projects: &mut Projects, folder: &std::path::Path, result_id: uuid::Uuid) {
+    let project = projects.open(folder).unwrap();
+    projects.close();
+    assert!(
+        project
+            .damaged_records
+            .iter()
+            .any(|record| record.result_id == Some(result_id)),
+        "{:?}",
+        project.damaged_records
+    );
+    assert!(
+        project
+            .generation_records
+            .iter()
+            .all(|entry| entry.result_id != result_id)
+    );
 }
 
 #[test]

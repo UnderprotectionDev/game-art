@@ -38,6 +38,31 @@
       }
     ]
   },
+  "damagedProject": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "name": "Ormanc\u0131 Platformer",
+    "folder": "/Users/example/Games/Ormanci/art",
+    "generationRecords": [],
+    "damagedRecords": [
+      {
+        "kind": "candidate",
+        "recordPath": "assets/knight/candidate.generation.json",
+        "reason": "brokenLineage",
+        "resultId": "77777777-7777-4777-8777-777777777777"
+      },
+      {
+        "kind": "source",
+        "recordPath": "assets/knight/source.generation.json",
+        "reason": "missingImage",
+        "resultId": "33333333-3333-4333-8333-333333333333"
+      },
+      {
+        "kind": "revision",
+        "recordPath": "assets/revision-44444444-4444-4444-8444-444444444444/result.generation.json",
+        "reason": "invalidRecord"
+      }
+    ]
+  },
   "closedProject": null,
   "currentProjectResults": [
     {

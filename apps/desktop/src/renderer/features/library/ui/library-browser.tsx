@@ -1,6 +1,7 @@
 import { galleryErrors } from "@gameartcraft/contracts";
 import type {
   Candidate,
+  DamagedRecord,
   Gallery,
   GalleryListInput,
   Project,
@@ -38,6 +39,7 @@ import type {
 } from "../../candidates/ui/import-session";
 import { CandidateDetail } from "../../candidates/ui/imported-candidate-detail";
 import { assetDisplayName } from "./asset-name";
+import { DamagedRecordsNotice } from "./damaged-records-notice";
 import { GalleryShelf } from "./gallery-shelf";
 import type { GalleryGroup } from "./gallery-shelf";
 import { LibraryDetail } from "./library-detail";
@@ -90,6 +92,7 @@ type LibraryBrowserProps = Pick<
 > & {
   library: LibraryStore;
   sessionImports: ReadonlyMap<string, SessionImport>;
+  damagedRecords?: readonly DamagedRecord[];
   pending: boolean;
   chooser: { isPending: boolean; isError: boolean; mutate: () => void };
   reveal: { isPending: boolean; isError: boolean; mutate: () => void };
@@ -388,8 +391,9 @@ function viewActiveRevision(
 
 function LibraryNotices({
   chooser,
+  damagedRecords,
   gallery,
-}: Pick<LibraryBrowserProps, "chooser"> & {
+}: Pick<LibraryBrowserProps, "chooser" | "damagedRecords"> & {
   gallery: UseQueryResult<Gallery>;
 }) {
   const code: unknown =
@@ -403,6 +407,7 @@ function LibraryNotices({
       {chooser.isError && (
         <p role="alert">Could not select a PNG. Try again.</p>
       )}
+      {damagedRecords && <DamagedRecordsNotice records={damagedRecords} />}
       {gallery.data?.unreadableRecords !== undefined && (
         <p role="alert">
           {gallery.data.unreadableRecords} Generation Record
@@ -1127,6 +1132,7 @@ function GalleryContents({
     projectId,
     pending,
     chooser,
+    damagedRecords,
     onJobs,
     onGenerate,
     exportInspection,
@@ -1202,7 +1208,11 @@ function GalleryContents({
         pending={pending}
         chooser={chooser}
       />
-      <LibraryNotices chooser={chooser} gallery={gallery} />
+      <LibraryNotices
+        chooser={chooser}
+        damagedRecords={damagedRecords}
+        gallery={gallery}
+      />
       <ActiveFilters
         model={model}
         visibleTag={visibleTag}

@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "package:smoke": "electron-builder --mac --dir --publish never",
+    "package:smoke": "electron-builder --mac --dir --publish never --config.directories.output=dist/hardened && electron-builder --mac --dir --publish never --config.electronFuses.enableNodeCliInspectArguments=true",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json"
   },
   "dependencies": {

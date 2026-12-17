@@ -96,7 +96,9 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
   writeFileSync(
     resolve(fakeBin, "codex"),
     '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    { mode: 0o755 }
+    {
+      mode: 0o755,
+    }
   );
   const env = Object.fromEntries(
     Object.entries(process.env).flatMap(([key, value]) =>
@@ -139,12 +141,14 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     await page
       .getByRole("button", { name: "List", exact: true })
       .press("Enter");
-    const [newest, knight] = await approvedTiles(page).all();
-    if (newest === undefined || knight === undefined) {
-      throw new Error("Both approved Assets are required");
+    const rows = approvedTiles(page);
+    await expect(rows).toHaveCount(2);
+    knightId = await rows.nth(1).getAttribute("title");
+    if (knightId === null) {
+      throw new Error("The knight row is missing its result ID");
     }
-    knightId = await knight.getAttribute("title");
-    await newest.press("ArrowDown");
+    const knight = rows.and(page.getByTitle(knightId, { exact: true }));
+    await rows.first().press("ArrowDown");
     await expect(knight).toBeFocused();
     await knight.press("Enter");
     const detail = page.getByRole("region", {
@@ -157,12 +161,18 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     const input = editor.getByRole("textbox", { name: "New tag" });
     await input.fill(knightTag);
     await editor.getByRole("button", { name: "Save tags" }).click();
+    await expect(editor).toBeHidden();
     await expect(
       detail.getByRole("region", { name: "Asset tags" }).getByText(knightTag)
     ).toBeVisible();
-    await detail
-      .getByRole("button", { name: "Library", exact: true })
-      .press("Enter");
+    const returnToLibrary = detail.getByRole("button", {
+      name: "Library",
+      exact: true,
+    });
+    await returnToLibrary.focus();
+    await expect(returnToLibrary).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(detail).toBeHidden();
     await expect(knight).toBeFocused();
 
     const search = page.getByRole("textbox", { name: "Filter library" });

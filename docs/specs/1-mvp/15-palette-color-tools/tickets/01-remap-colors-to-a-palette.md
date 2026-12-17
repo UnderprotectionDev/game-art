@@ -27,4 +27,6 @@ Rust entegrasyon sınamasında mevcut RGBA fixture'ı yeniden decode edilerek se
 
 **Hazırlanmış Candidate:** Remap, önizleme ve kayıt için seçili adayın doğrulanmış PNG’sini işler. Sonuç seçili girdinin ölçüsünü, tarifin girdi kimliğini ve değişmez Source bağını taşır. Paketli test Grid → Remap → Eraser → Scale zincirini ve onaylı sonucun 1:1 açılmasını sınar.
 
+**Kanıt güncellemesi (17 Aralık 2026):** `020faac3` editörü birleşik çalışma alanına taşırken `apps/desktop/tests/palette-remap.test.tsx` RTL testini sildi. Yukarıdaki renderer RTL kanıtını (offline seçim, stale sonrası yeniden önizleme, bekleyen preview'dan dönüş) şimdi kısmen [`palette-remap.e2e.test.ts`](../../../../../apps/desktop/tests/palette-remap.e2e.test.ts) (offline eşleme, yayından önce önizleme, kendi Candidate'ının kurtarılması) ve [`color_variant.rs`](../../../../../crates/core/tests/color_variant.rs) taşır. Stale ve bekleyen preview senaryoları için renderer testi yok.
+
 [Phase Specification](../spec.md)

@@ -42,6 +42,8 @@ Seçili Candidate / Revision detayında yalnız bir background sonucu ve eşik k
 
 Güncel macOS arm64 imzasız hidden/non-activating paketli koşuda 9 test geçti; development-only smoke atlandı. 128→32 kılıç ucu, Canvas 1:1 zoom'un korunması, saklanan cutoff sonuçları arasında seçim, aynı Asset'e yeni Revision, eski Revision reopen, boş Job journal, palette/grid/export ve import regresyonları geçti. `bun run verify` (197 Vitest + 25 rapor testi, Rust workspace/Clippy), `bun run package:smoke` ve `bun run knip` (mevcut ipuçları) geçti. 14.03'ün gerçek örnek fidelity kabulü değişmedi; yeni AI isteği yok.
 
+**Kanıt güncellemesi (17 Aralık 2026):** `020faac3` editörü birleşik çalışma alanına taşırken `apps/desktop/tests/background.test.tsx` RTL testini sildi. Onaylı cutoff'un geri yüklenmesi ve threshold akışı şimdi [`background.e2e.test.ts`](../../../../../apps/desktop/tests/background.e2e.test.ts) (`offline threshold restores the knight tip and approves a new Revision without AI`) ve [`background_transparency.rs`](../../../../../crates/core/tests/background_transparency.rs) ile kanıtlanır. Slider'ın onaylı 32 değerini geri yüklemesi için renderer düzeyinde ayrı RTL kanıtı artık yok.
+
 [Phase Specification](../spec.md)
 
 ### Düzeltme — 11 Aralık 2026

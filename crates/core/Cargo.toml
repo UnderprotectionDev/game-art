@@ -21,7 +21,6 @@ tokio = { version = "=1.54.1", features = [
   "macros",
 ] }
 tokio-util = "=0.7.20"
-rayon = "=1.12.0"
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["json", "env-filter"] }
 tracing-appender = "=0.2.5"
@@ -33,7 +32,3 @@ time = { version = "=0.3.55", features = ["serde", "formatting", "parsing"] }
 [dev-dependencies]
 tempfile = "=3.27.0"
 proptest = "=1.12.0"
-
-[lints.rust]
-# Preinstalled per Tech Stack bootstrap; remove as product slices consume the crates.
-unused_crate_dependencies = "allow"

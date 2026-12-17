@@ -956,18 +956,77 @@ pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, Proje
     Ok(results)
 }
 
-/// The Library indexes metadata so its rows survive a missing PNG in an open
-/// session. Open and Create still use full portable record validation.
-pub(crate) fn gallery_records(
+pub(crate) struct GalleryRecordFiles(Vec<(PathBuf, fs::FileType)>);
+
+impl GalleryRecordFiles {
+    pub(crate) fn scan(
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<Self, ProjectError> {
+        record_entries_cancellable(folder, Some(cancellation)).map(Self)
+    }
+
+    pub(crate) fn fingerprint(
+        &self,
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Option<[u8; 32]> {
+        use crate::storage::file_version::FileVersion;
+
+        let tag_paths = super::asset_tags::tag_record_paths(folder).ok()?;
+        let mut paths: Vec<_> = self
+            .0
+            .iter()
+            .map(|(path, _)| path)
+            .chain(&tag_paths)
+            .collect();
+        paths.sort_unstable();
+        let mut digest = Sha256::new();
+        for path in paths {
+            if cancellation.is_cancelled() {
+                return None;
+            }
+            let version = FileVersion::of(&fs::symlink_metadata(path).ok()?)?;
+            let name = path
+                .strip_prefix(folder)
+                .ok()?
+                .as_os_str()
+                .as_encoded_bytes();
+            digest.update((name.len() as u64).to_le_bytes());
+            digest.update(name);
+            digest.update(serde_json::to_vec(&version).ok()?);
+        }
+        Some(digest.finalize().into())
+    }
+
+    /// Use saved metadata so rows survive a missing PNG in an open session.
+    pub(crate) fn read(
+        self,
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<GalleryRecords, ProjectError> {
+        gallery_records(folder, self.0, cancellation)
+    }
+}
+
+pub(crate) struct GalleryRecords {
+    pub(crate) records: Vec<GalleryRecord>,
+    pub(crate) unreadable: u32,
+    pub(crate) cacheable: bool,
+}
+
+fn gallery_records(
     folder: &Path,
+    files: Vec<(PathBuf, fs::FileType)>,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<(Vec<GalleryRecord>, u32), ProjectError> {
+) -> Result<GalleryRecords, ProjectError> {
     let mut results = Vec::new();
     let mut unreadable = 0;
+    let mut preparation_pending = false;
     let mut ids = HashSet::new();
     let mut hd_origins = HashSet::new();
     let mut pixel_results = HashSet::new();
-    for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
+    for (path, kind) in files {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
         }
@@ -983,6 +1042,8 @@ pub(crate) fn gallery_records(
         if !ids.insert(record.result_id) {
             return Err(ProjectError::RecordInvalid);
         }
+        let preparation = record.generation.as_ref().and_then(|ai| ai.preparation);
+        preparation_pending |= preparation == Some(Preparation::Pending);
         if superseded_preparation(folder, &record, read_record_metadata)? {
             continue;
         }
@@ -1008,7 +1069,6 @@ pub(crate) fn gallery_records(
         {
             art_type = Some(ArtType::Hd);
         }
-        let preparation = record.generation.as_ref().and_then(|ai| ai.preparation);
         results.push(GalleryRecord {
             candidate: GalleryCandidate {
                 result: result_metadata(&record),
@@ -1057,7 +1117,12 @@ pub(crate) fn gallery_records(
             entry.candidate.art_type = Some(ArtType::Hd);
         }
     }
-    Ok((results, unreadable))
+    Ok(GalleryRecords {
+        records: results,
+        unreadable,
+        // A provisional Source can depend on a prepared record outside the scan.
+        cacheable: unreadable == 0 && !preparation_pending,
+    })
 }
 
 pub(crate) fn gallery_preview(

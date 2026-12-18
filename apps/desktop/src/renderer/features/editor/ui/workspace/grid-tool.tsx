@@ -306,12 +306,14 @@ function gridAfterPane({
   request,
   targetSize,
   targetValid,
+  savedId,
 }: {
   preview: GridPreview;
   previewError: unknown;
   request: ApplyPixelGridInput | undefined;
   targetSize: Size;
   targetValid: boolean;
+  savedId?: string;
 }): StagePane {
   const { data } = preview;
   if (data === undefined) {
@@ -324,8 +326,11 @@ function gridAfterPane({
   }
   return {
     role: "After",
-    caption: ["Preview", dims(data.settings.targetSize)],
-    tail: ["not applied"],
+    caption: [
+      savedId === undefined ? "Preview" : shortId("C", savedId),
+      dims(data.settings.targetSize),
+    ],
+    tail: [savedId === undefined ? "not applied" : "saved"],
     canvasLabel: "Grid correction preview",
     src: data.targetPng,
     width: data.settings.targetSize.width,
@@ -377,6 +382,66 @@ function gridBeforePane({
   };
 }
 
+function gridStartOf(request: ApplyPixelGridInput): GridStart {
+  return {
+    targetSize: request.targetSize,
+    manualGrid: request.manualGrid,
+    fit: request.fit,
+    paletteId: request.paletteId,
+    guideRevisionId: request.guideRevisionId,
+  };
+}
+
+/** The newest editor step when it is a grid step: the tool remounts on the
+ * saved result and starts from the settings that step was saved with. */
+function useAppliedGrid() {
+  const { steps } = useEditorCurrent();
+  const last = steps.at(-1);
+  return last?.tool === "grid" ? last : undefined;
+}
+
+function startOf(
+  applied: { grid?: GridStart } | undefined,
+  inspection: PixelGridInspection,
+  start: GridStart | undefined
+) {
+  return applied?.grid ?? gridStart(inspection, start);
+}
+
+/** The Candidate the current settings were saved as, if any: the save made
+ * in this mount, else the grid step the tool remounted after. */
+function savedGridId({
+  saved,
+  applied,
+  request,
+  settled,
+  pending,
+}: {
+  saved: { candidate: { resultId: string } } | undefined;
+  applied: { grid?: GridStart; result: { resultId: string } } | undefined;
+  request: ApplyPixelGridInput | undefined;
+  settled: ApplyPixelGridInput | undefined;
+  pending: boolean;
+}) {
+  if (!pending && saved !== undefined) {
+    return saved.candidate.resultId;
+  }
+  const same =
+    !pending &&
+    applied?.grid !== undefined &&
+    request !== undefined &&
+    request === settled &&
+    JSON.stringify(gridStartOf(request)) === JSON.stringify(applied.grid);
+  return same ? applied.result.resultId : undefined;
+}
+
+function gridDetail(savedId: string | undefined, hasPreview: boolean) {
+  if (savedId !== undefined) {
+    return `No draft · ${shortId("C", savedId)} is saved`;
+  }
+  return hasPreview ? "Preview · not applied" : "Preview pending";
+}
+
 function gridStatus({
   request,
   uncertain,
@@ -385,6 +450,7 @@ function gridStatus({
   pitchX,
   targetSize,
   targetValid,
+  savedId,
 }: {
   request: ApplyPixelGridInput | undefined;
   uncertain: boolean;
@@ -393,6 +459,7 @@ function gridStatus({
   pitchX: string;
   targetSize: Size;
   targetValid: boolean;
+  savedId?: string;
 }): StageStatus {
   if (request === undefined) {
     return {
@@ -418,7 +485,7 @@ function gridStatus({
   return {
     tone: "success",
     title: `Grid ${format(numericValue(pitchX))} px · ${targetValid ? dims(targetSize) : "—"}`,
-    detail: hasPreview ? "Preview · not applied" : "Preview pending",
+    detail: gridDetail(savedId, hasPreview),
   };
 }
 
@@ -630,30 +697,33 @@ function PaletteSection({
     })
   );
   return (
-    <InspectorSection label="PALETTE">
-      <label htmlFor={id} className="sr-only">
-        Grid palette
-      </label>
-      <NativeSelect
-        id={id}
-        className="editor-palette-select"
-        value={value}
-        disabled={disabled}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-      >
-        <NativeSelectOption value="">
-          {inherited === undefined
-            ? "No palette constraint"
-            : `Keep ${inherited} lock`}
-        </NativeSelectOption>
-        {(palettes.data ?? []).map((palette) => (
-          <NativeSelectOption key={palette.id} value={palette.id}>
-            {palette.name}
+    <InspectorSection>
+      <div className="editor-inline-field">
+        <label htmlFor={id}>
+          <span aria-hidden="true">PALETTE</span>
+          <span className="sr-only">Grid palette</span>
+        </label>
+        <NativeSelect
+          id={id}
+          className="editor-palette-select"
+          value={value}
+          disabled={disabled}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+        >
+          <NativeSelectOption value="">
+            {inherited === undefined
+              ? "No palette constraint"
+              : `Keep ${inherited} lock`}
           </NativeSelectOption>
-        ))}
-      </NativeSelect>
+          {(palettes.data ?? []).map((palette) => (
+            <NativeSelectOption key={palette.id} value={palette.id}>
+              {palette.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
       {palettes.isError && (
         <Notice tone="danger" title="Palettes unavailable" role="alert">
           Could not read saved palettes.
@@ -846,7 +916,8 @@ function GridEditor({
   const env = useEditorEnv();
   const result = useGridBase();
   const addStep = useAddStep();
-  const start = gridStart(inspection, env.gridStart);
+  const applied = useAppliedGrid();
+  const start = startOf(applied, inspection, env.gridStart);
   const grid = useCreateStore(startingGrid(inspection, env.target, start));
   const target = useCreateStore(initialTarget(env.target, start));
   const settings = useSelector(grid);
@@ -865,11 +936,12 @@ function GridEditor({
   const apply = useMutation(
     env.editing.applyPixelGrid.mutationOptions({
       networkMode: "always",
-      onSuccess: (saved) => {
+      onSuccess: (saved, variables) => {
         addStep({
           tool: "grid",
           label: `grid ${dims(saved.candidate)}`,
           result: saved.candidate,
+          grid: gridStartOf(variables),
         });
       },
     })
@@ -915,6 +987,13 @@ function GridEditor({
     !preview.isPlaceholderData &&
     !pending &&
     !apply.isPending;
+  const savedId = savedGridId({
+    saved: apply.data,
+    applied,
+    request,
+    settled,
+    pending,
+  });
   return (
     <EditorFrame
       tool="grid"
@@ -926,6 +1005,7 @@ function GridEditor({
         pitchX: settings.pitchX,
         targetSize,
         targetValid,
+        savedId,
       })}
       before={gridBeforePane({
         inspection,
@@ -941,6 +1021,7 @@ function GridEditor({
         request,
         targetSize,
         targetValid,
+        savedId,
       })}
       dockHint={
         pitchInvalid(settings.pitchX)

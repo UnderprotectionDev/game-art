@@ -99,7 +99,10 @@ test("AI Connection Paper variants use real IPC data and preserve the project wo
     await page.getByRole("button", { name: "Choose folder" }).click();
     await page.getByRole("button", { name: "Create Project" }).click();
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
-    const entry = page.getByRole("button", { name: "AI Connection →" });
+    const entry = page.getByRole("button", {
+      name: "AI Connection",
+      exact: true,
+    });
     await entry.click();
     const surface = page.getByRole("region", {
       name: "AI Connection",
@@ -116,27 +119,23 @@ test("AI Connection Paper variants use real IPC data and preserve the project wo
     await expect(
       hero.getByText("Not signed in", { exact: true })
     ).toBeVisible();
-    await screenshot("02.2-no-session");
-    await app.evaluate(({ shell }) => {
-      shell.openExternal = async () => {
-        await Promise.resolve();
-      };
-    });
-    await hero.getByRole("button", { name: "Sign in with ChatGPT" }).click();
+    await expect(hero.locator(".connection-command code")).toHaveText(
+      "$ codex login"
+    );
     await expect(
-      hero.getByText("Waiting for sign-in", { exact: true })
+      hero.locator("code", { hasText: "codex login --device-auth" })
     ).toBeVisible();
     await expect(
-      hero.getByRole("button", { name: "Cancel sign-in" })
-    ).toBeEnabled();
-    await screenshot("02.2-browser-pending");
+      hero.getByRole("button", { name: "Sign in with ChatGPT" })
+    ).toHaveCount(0);
+    await expect(
+      page.locator('[aria-current="page"]', { hasText: "AI Connection" })
+    ).toBeVisible();
+    await expect(entry).toHaveCount(0);
+    await screenshot("02.2-no-session");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("region", { name: "Library" })).toBeVisible();
     await entry.click();
-    await hero.getByRole("button", { name: "Cancel sign-in" }).click();
-    await expect(
-      hero.getByText("Sign-in cancelled", { exact: true })
-    ).toBeVisible();
     mode("apiKey");
     await recheck.click();
     await expect(

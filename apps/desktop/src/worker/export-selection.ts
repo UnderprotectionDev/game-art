@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   exportReceiptInputSchema,
   writePngInputSchema,
+  writePngRequestSchema,
 } from "@gameartcraft/contracts";
 import type {
   ExportReceiptInput,
@@ -17,11 +18,16 @@ interface SelectedDestination {
   confirmedVersion: string | null;
 }
 
-interface Reservation {
+type Reservation = {
   input: WritePngInput;
   id: string;
-  destination?: SelectedDestination;
-}
+} & (
+  | { state: "empty" }
+  | {
+      state: "selected" | "writing" | "validationFailed";
+      destination: SelectedDestination;
+    }
+);
 
 function matchesSelection(expected: WritePngRequest, actual: WritePngRequest) {
   return (
@@ -40,17 +46,41 @@ export function createExportSelection(
 ) {
   let reservation: Reservation | undefined;
   let session = 0;
-  const reserve = async (input: WritePngInput) => {
+  const retryDestination = (request: WritePngRequest) =>
+    reservation?.state === "validationFailed" &&
+    matchesSelection(
+      { ...reservation.input, selectionId: reservation.id },
+      request
+    )
+      ? reservation.destination
+      : null;
+  const reserve = async (input: WritePngInput, retry?: WritePngRequest) => {
     const selectingSession = session;
     if (
       !(await hasOpenProject(input.projectId)) ||
-      selectingSession !== session
+      selectingSession !== session ||
+      (retry !== undefined && retryDestination(retry) === null)
     ) {
       return null;
     }
-    reservation = { id: randomUUID(), input };
+    reservation = { id: randomUUID(), input, state: "empty" };
     return reservation.id;
   };
+  function reserveFromMessage(
+    value: unknown,
+    isRetry: boolean
+  ): Promise<string | null> | null {
+    if (!isRetry) {
+      const input = writePngInputSchema.safeParse(value);
+      return input.success ? reserve(input.data) : null;
+    }
+    const retry = writePngRequestSchema.safeParse(value);
+    if (!retry.success) {
+      return null;
+    }
+    const { projectId, revisionId } = retry.data;
+    return reserve({ projectId, revisionId }, retry.data);
+  }
   return {
     clear() {
       reservation = undefined;
@@ -61,6 +91,7 @@ export function createExportSelection(
       message: unknown
     ):
       | Promise<string | ExportReceiptDestination | null>
+      | SelectedDestination
       | boolean
       | null
       | undefined {
@@ -71,22 +102,22 @@ export function createExportSelection(
       ) {
         return undefined;
       }
+      const input: unknown = Reflect.get(message, "input");
       if (message.type === "export:reserve") {
-        const input = writePngInputSchema.safeParse(
-          "input" in message ? message.input : null
+        return reserveFromMessage(
+          input,
+          Reflect.get(message, "retry") === true
         );
-        if (!input.success) {
-          return null;
-        }
-        return reserve(input.data);
+      }
+      if (message.type === "export:retry-destination") {
+        const retry = writePngRequestSchema.safeParse(input);
+        return retry.success ? retryDestination(retry.data) : null;
       }
       if (message.type === "export:receipt") {
-        const input = exportReceiptInputSchema.safeParse(
-          "input" in message ? message.input : null
-        );
-        return input.success
+        const receipt = exportReceiptInputSchema.safeParse(input);
+        return receipt.success
           ? getReceipt(
-              input.data,
+              receipt.data,
               Reflect.get(message, "verifyReplacement") === true
             )
           : null;
@@ -95,8 +126,7 @@ export function createExportSelection(
         return undefined;
       }
       if (
-        reservation === undefined ||
-        reservation.destination !== undefined ||
+        reservation?.state !== "empty" ||
         !("id" in message) ||
         message.id !== reservation.id ||
         !("file" in message) ||
@@ -107,9 +137,13 @@ export function createExportSelection(
       ) {
         return false;
       }
-      reservation.destination = {
-        file: message.file,
-        confirmedVersion: message.confirmedVersion,
+      reservation = {
+        ...reservation,
+        state: "selected",
+        destination: {
+          file: message.file,
+          confirmedVersion: message.confirmedVersion,
+        },
       };
       return true;
     },
@@ -123,14 +157,29 @@ export function createExportSelection(
     ): Promise<WritePngResult> {
       const current = reservation;
       if (
-        current?.destination === undefined ||
+        current?.state !== "selected" ||
         !matchesSelection({ ...current.input, selectionId: current.id }, input)
       ) {
         return { Err: "DESTINATION_REQUIRED" };
       }
-      reservation = undefined;
+      const writing = { ...current, state: "writing" } as const;
+      reservation = writing;
       const { file, confirmedVersion } = current.destination;
-      return await run(current.input, file, confirmedVersion);
+      try {
+        const result = await run(current.input, file, confirmedVersion);
+        if (
+          reservation === writing &&
+          "Err" in result &&
+          result.Err === "VALIDATION_FAILED"
+        ) {
+          reservation = { ...writing, state: "validationFailed" };
+        }
+        return result;
+      } finally {
+        if (reservation === writing) {
+          reservation = undefined;
+        }
+      }
     },
   };
 }

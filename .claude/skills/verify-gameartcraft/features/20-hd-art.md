@@ -9,7 +9,7 @@ Spec folder `docs/specs/1-mvp/20-hd-art/` · Journey `journeys/hd-art.verify.ts`
 
 ## How to get to it (user POV)
 
-In **Generate**, choose **HD** and **4K** with the style profile off. Review the completed Candidate and **Open in Editor**. Use **Alpha**, **Preserve native alpha** and **Eraser**. In **HD size**, review **Source Size**, **Target Size** and **Actual Size**, then select **Cover** and **Prepare HD delivery**. Approve and use **Export PNG** from the Library.
+In **Generate**, choose **HD** and **4K** with the style profile off. Review the completed Candidate and **Open in Editor**. Use **Alpha**, **Preserve native alpha** and **Eraser**. In **HD size**, review **Source Size**, **Target Size** and **Actual Size**, then select the **Cover** framing card (shown when the aspect ratios differ; **Reset** returns the draft) and **Prepare HD delivery**. Approve and use **Export PNG** from the Library.
 
 ## Driving it with Playwright (verify-gameartcraft)
 

@@ -105,23 +105,24 @@ export function HdSizeTool() {
       }
       inspector={
         <InspectorPanel title="HD size" badge="smooth resample">
-          <HdResizeControls resize={resize} locked={locked} />
-          <InspectorSection label="RESULT">
-            <Facts
-              label="HD delivery size"
-              rows={[
-                ["Source Size", sizeLabel(sourceSize)],
-                ["Target Size", sizeLabel(resize.target)],
-                ["Actual Size", image.isSuccess ? sizeLabel(result) : "—"],
-              ]}
-            />
-            {recipe !== undefined && <HdDeliverySummary recipe={recipe} />}
-            {readOnly && (
-              <Notice title="Approved Revision" tone="data">
-                Open local editing to make a correction.
-              </Notice>
-            )}
-          </InspectorSection>
+          <HdResizeControls resize={resize} locked={locked}>
+            <InspectorSection label="RESULT">
+              <Facts
+                label="HD delivery size"
+                rows={[
+                  ["Source Size", sizeLabel(sourceSize)],
+                  ["Target Size", sizeLabel(resize.target)],
+                  ["Actual Size", image.isSuccess ? sizeLabel(result) : "—"],
+                ]}
+              />
+              {recipe !== undefined && <HdDeliverySummary recipe={recipe} />}
+              {readOnly && (
+                <Notice title="Approved Revision" tone="data">
+                  Open local editing to make a correction.
+                </Notice>
+              )}
+            </InspectorSection>
+          </HdResizeControls>
           {image.isError && (
             <InspectorActions>
               <ActionButton

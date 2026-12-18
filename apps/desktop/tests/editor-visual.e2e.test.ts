@@ -141,7 +141,9 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
   };
   try {
     const page = await app.firstWindow();
-    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await page
+      .getByRole("button", { name: "AI Connection", exact: true })
+      .click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();

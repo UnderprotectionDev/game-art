@@ -31,7 +31,7 @@ body,
   grid-template-columns: minmax(250px, 1fr) auto minmax(100px, 1fr);
   gap: 12px;
   align-items: center;
-  padding: 0 16px 0 92px;
+  padding: 0 16px 0 80px;
   background: var(--color-workbench-sidebar);
   border-bottom: 1px solid var(--color-pixel-edge);
 }
@@ -141,6 +141,11 @@ body,
   white-space: nowrap;
   color: var(--color-workbench-muted-text);
   font-weight: 500;
+  /* Reserve the common project statuses while a folder opens. */
+  min-width: 9ch;
+}
+.connection-status-dot ~ strong {
+  inline-size: 146px;
 }
 .status-dot {
   width: 7px;
@@ -160,6 +165,12 @@ body,
   font-size: 12px;
   padding: 0 4px;
   color: var(--color-workbench-link);
+}
+.workbench-connection-current {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-workbench-text);
 }
 .workbench-version {
   margin-left: auto;
@@ -249,6 +260,9 @@ body,
   flex: 1;
   min-width: 0;
 }
+.project-folder-path[data-invalid] {
+  border-color: var(--color-workbench-danger);
+}
 .project-folder-path span {
   font: 14px var(--font-mono);
   color: var(--color-workbench-muted-text);
@@ -264,7 +278,8 @@ body,
   font-weight: 600;
 }
 .project-folder-identity p {
-  font-size: 16px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--color-workbench-muted-text);
 }
 .project-folder-summary {
@@ -302,6 +317,10 @@ body,
   color: var(--color-workbench-warning);
   font-size: 17px;
 }
+p.project-ownership-notice {
+  color: var(--color-workbench-text);
+  font-size: 14px;
+}
 .project-ownership-notice p {
   color: var(--color-workbench-muted-text);
   margin-top: 8px;
@@ -333,6 +352,10 @@ body,
   line-height: 1.15;
   overflow-wrap: anywhere;
   min-width: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .import-file-chip {
   background: var(--color-workbench-preview);
@@ -446,6 +469,7 @@ body,
 }
 .import-control-plate {
   width: 100%;
+  flex-shrink: 0;
   display: flex;
   align-items: end;
   flex-wrap: wrap;
@@ -562,9 +586,6 @@ body,
     min-height: 395px;
     margin-top: 62px;
   }
-  .import-control-note {
-    order: 3;
-  }
 }
 @media (max-width: 850px) {
   .project-launcher {
@@ -606,11 +627,13 @@ body,
   }
 }
 
-/* Keep scrolling inside the current surface; never consume title/status space. */
+/* Keep scrolling inside the current surface; never consume title/status space.
+ * clip, not hidden: a hidden root can still be scrolled by focus, which
+ * pushed the title bar 8px off screen while the worker notice was open. */
 html,
 body,
 #root {
-  overflow: hidden;
+  overflow: clip;
 }
 .app-root {
   font-weight: 400;
@@ -634,7 +657,9 @@ body,
     min-height: 395px;
   }
 }
-@media (max-width: 850px), (max-height: 700px) {
+/* Short windows (1100 × 760 and below) give the print the leftover height
+ * so the control plate never falls under the status bar. */
+@media (max-width: 850px), (max-height: 820px) {
   .import-scene {
     padding: 24px 24px 20px;
     background-size: min(90%, 900px) auto;
@@ -747,7 +772,8 @@ body,
 .workbench-titlebar[data-open-project="true"] .workbench-navigation {
   flex: 1;
   justify-content: center;
-  min-width: 0;
+  /* The project name ellipsizes first; the tabs never slide under it. */
+  min-width: max-content;
 }
 .workbench-titlebar[data-open-project="true"]
   .workbench-navigation
@@ -776,6 +802,35 @@ body,
   flex: none;
   -webkit-app-region: no-drag;
 }
+/*
+ * The centred project tabs must not move when a job starts, ends or updates
+ * its count. Reserve the tools' widest state (running pill + search) and give
+ * the running pill a fixed width, so the activity grows into reserved space.
+ */
+.workbench-titlebar[data-open-project="true"] .workbench-titlebar-tools {
+  justify-content: flex-end;
+  min-width: 532px;
+}
+@media (min-width: 1181px) {
+  .workbench-activity[data-idle="false"] {
+    width: 320px;
+  }
+}
+@media (max-width: 1180px) and (min-width: 1001px) {
+  .workbench-titlebar[data-open-project="true"] .workbench-titlebar-tools {
+    min-width: 396px;
+  }
+  .workbench-activity[data-idle="false"] {
+    width: 240px;
+  }
+}
+/* Up to 1000px the tabs need the room a 240px pill would reserve, so the
+   compact title bar starts there. */
+@media (max-width: 1000px) {
+  .workbench-titlebar[data-open-project="true"] .workbench-titlebar-tools {
+    min-width: 138px;
+  }
+}
 .workbench-activity,
 .workbench-search {
   height: 32px;
@@ -789,7 +844,9 @@ body,
     inset 0 -1px 0 var(--color-workbench-well-light);
 }
 .workbench-activity {
-  width: 206px;
+  width: auto;
+  min-width: 206px;
+  max-width: 320px;
   border-radius: 18px;
   padding: 3px 10px 3px 4px;
   font-size: 13px;
@@ -809,10 +866,11 @@ body,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 1;
+  flex: 1 1 auto;
   text-align: left;
 }
 .workbench-activity-count {
+  flex: none;
   color: var(--color-workbench-data);
   white-space: nowrap;
   font: 12px/14px var(--font-mono);
@@ -866,7 +924,8 @@ body,
     gap: 6px;
   }
   .workbench-activity {
-    width: 190px;
+    min-width: 190px;
+    max-width: 240px;
   }
   .workbench-activity[data-idle="true"] {
     display: none;
@@ -882,10 +941,6 @@ body,
     + search
     .workbench-search:not(:focus-within, :hover)
     kbd {
-    display: none;
-  }
-  .workbench-activity-bars,
-  .workbench-activity-count {
     display: none;
   }
   .workbench-search {
@@ -909,7 +964,7 @@ body,
     flex-basis: 180px;
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .workbench-titlebar[data-open-project="true"] {
     gap: 6px;
     padding-right: 8px;
@@ -927,9 +982,12 @@ body,
   }
   .workbench-activity {
     width: 32px;
+    min-width: 32px;
     padding: 3px;
   }
-  .workbench-activity-title {
+  .workbench-activity-title,
+  .workbench-activity-bars,
+  .workbench-activity-count {
     display: none;
   }
   .workbench-search {
@@ -973,8 +1031,9 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The job title gives way first; the readiness bars and count stay whole. */
 .workbench-activity-title {
-  flex: 1 0 4em;
+  flex: 1 1 auto;
 }
 
 .workbench-activity[data-attention="true"] .workbench-activity-count {
@@ -987,28 +1046,47 @@ body,
   min-height: 0;
 }
 
+/* Worker notice: a full-width strip under the title bar. It sits outside
+ * the inert workspace, so its action stays inside the strip, and the page
+ * content starts below it instead of under it (Paper 10.4). */
 .core-connection {
   position: fixed;
   z-index: 60;
-  top: 64px;
-  right: 16px;
-  left: 16px;
+  top: 52px;
+  right: 0;
+  left: 0;
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   width: auto;
   max-width: none;
-  padding: 8px;
+  min-height: 64px;
+  padding: 10px 16px;
   translate: none;
   animation: none;
-  background: var(--color-workbench-background);
-  border-radius: var(--radius-card);
+  transition: none;
+  background: var(--color-workbench-strip);
+  border-bottom: 1px solid var(--color-pixel-edge);
+  border-radius: 0;
   box-shadow: none;
 }
 
-.core-connection[data-reconnecting="true"] {
-  left: min(19vw, 290px);
+.core-connection > [data-slot="alert"] {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.core-connection > button {
+  flex: none;
+}
+
+body:has(.core-connection) .workbench-content {
+  padding-top: 64px;
 }
 
 .core-connection [data-slot="alert"] > svg {
@@ -1033,7 +1111,33 @@ body,
     top: 68px;
     right: 364px;
     left: 288px;
+    min-height: 0;
     padding: 0;
+    background: transparent;
+    border-bottom: 0;
+  }
+
+  /* Jobs keeps Paper 10.4's ribbon card inside the main column. */
+  body:has(
+      .generation-workspace:not([hidden])
+        .composer-workspace[data-view="jobs"]
+        .jobs-inspector
+    )
+    .core-connection[data-reconnecting="true"]
+    > [data-slot="alert"] {
+    padding: revert-layer;
+    background: revert-layer;
+    border: revert-layer;
+    box-shadow: revert-layer;
+  }
+
+  body:has(
+      .generation-workspace:not([hidden])
+        .composer-workspace[data-view="jobs"]
+        .jobs-inspector
+    )
+    .workbench-content {
+    padding-top: 0;
   }
 
   body:has(

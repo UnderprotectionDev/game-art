@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { shortId } from "../../editor/ui/workspace/editor-env";
+import { labelBudget, middleEllipsis } from "./asset-name";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryThumbnail } from "./gallery-preview";
 import { VirtualTiles } from "./gallery-viewport";
@@ -125,6 +126,34 @@ function ListMetadata({ item }: { item: LibraryItem }) {
   );
 }
 
+function TileLabel({
+  item,
+  tileWidth,
+}: {
+  item: LibraryItem;
+  tileWidth?: number;
+}) {
+  const chip = item.kind === "revision" && (item.ordinal ?? 1) > 1;
+  // Shelf labels stay one line above the ledge; Candidate cards wrap.
+  const shown =
+    item.kind === "revision"
+      ? middleEllipsis(item.name, labelBudget(tileWidth, chip))
+      : item.name;
+  return (
+    <span className="library-tile-label" title={item.name}>
+      {shown === item.name ? (
+        <span>{item.name}</span>
+      ) : (
+        <>
+          <span aria-hidden="true">{shown}</span>
+          <span className="sr-only">{item.name}</span>
+        </>
+      )}
+      {chip && <small>R{item.ordinal}</small>}
+    </span>
+  );
+}
+
 function Tile({
   item,
   catalog,
@@ -221,12 +250,7 @@ function Tile({
       onDoubleClick={open}
     >
       {thumbnail}
-      <span className="library-tile-label">
-        <span>{item.name}</span>
-        {revision && item.ordinal !== undefined && item.ordinal > 1 && (
-          <small>R{item.ordinal}</small>
-        )}
-      </span>
+      <TileLabel item={item} tileWidth={tileWidth} />
       {issue !== undefined && (
         <span className="sr-only"> · Preview unavailable</span>
       )}
@@ -258,12 +282,25 @@ function shelfSections(group: GalleryGroup, organizeByTag: boolean) {
 }
 
 const SHELF_HEIGHT = 96;
+const SHELF_CELL_WIDTH = 132;
 
-/** Shelf sizes keep relative scale: the tallest item fills the shelf. */
-function shelfFit(items: LibraryItem[]) {
-  const tallest = Math.max(1, ...items.map((item) => item.candidate.height));
-  const widest = Math.max(1, ...items.map((item) => item.candidate.width));
-  return Math.min(SHELF_HEIGHT / tallest, 132 / widest);
+/**
+ * Fit scales each card to its own cell, so tiny sprites stay readable next to
+ * HD Assets. Pixel art keeps whole-pixel scales; HD art only scales down.
+ */
+function itemFit(item: LibraryItem) {
+  const { width, height } = item.candidate;
+  const ratio = Math.min(
+    SHELF_HEIGHT / Math.max(1, height),
+    SHELF_CELL_WIDTH / Math.max(1, width)
+  );
+  return itemIsPixelArt(item)
+    ? Math.max(1, Math.floor(ratio))
+    : Math.min(1, ratio);
+}
+
+function fitFor(zoom: ShelfProps["zoom"]) {
+  return (item: LibraryItem) => (zoom === "fit" ? itemFit(item) : undefined);
 }
 
 function sizeRange(items: LibraryItem[]) {
@@ -296,13 +333,13 @@ function packShelf(
   items: LibraryItem[],
   width: number,
   zoom: ShelfProps["zoom"],
-  fit?: number
+  fit: (item: LibraryItem) => number | undefined
 ) {
   const rows: { items: LibraryItem[]; imageHeight: number; width: number }[] =
     [];
   let row = { items: [] as LibraryItem[], imageHeight: 0, width: 0 };
   for (const item of items) {
-    const tile = shelfDimensions(item, zoom, fit);
+    const tile = shelfDimensions(item, zoom, fit(item));
     if (row.items.length > 0 && row.width + SHELF_GAP + tile.width > width) {
       rows.push(row);
       row = { items: [], imageHeight: 0, width: 0 };
@@ -340,7 +377,7 @@ function shelfRows({
 }): TileRow[] {
   return shelfSections(group, organizeByTag).flatMap((shelf) => {
     const open = expanded.has(shelf.id);
-    const fit = props.zoom === "fit" ? shelfFit(shelf.items) : undefined;
+    const fit = fitFor(props.zoom);
     const innerWidth = width - 2 * SHELF_INSET;
     const rows = packShelf(shelf.items, innerWidth, props.zoom, fit);
     const overflow = !open && rows.length > 1;
@@ -396,8 +433,8 @@ function shelfRows({
                 key={item.candidate.resultId}
                 item={item}
                 {...props}
-                fit={fit}
-                tileWidth={shelfDimensions(item, props.zoom, fit).width}
+                fit={fit(item)}
+                tileWidth={shelfDimensions(item, props.zoom, fit(item)).width}
               />
             ))}
             <span className="library-shelf-ledge" aria-hidden="true" />

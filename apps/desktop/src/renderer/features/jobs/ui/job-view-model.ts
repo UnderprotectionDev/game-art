@@ -60,7 +60,7 @@ export function slotNames(slots: Slot[]) {
 }
 
 export function jobTitle(job: GenerationJob) {
-  const [firstPart] = job.request.prompt.split(/[\n,.]/u);
+  const [firstPart] = job.request.prompt.split(/\n|[,.](?=\s)/u);
   const title = firstPart?.trim() ?? "";
   return title === "" ? job.request.prompt : title;
 }
@@ -459,6 +459,9 @@ export function slotErrorLabel(slot: Slot) {
   }
   if (attempt?.terminal === "usageLimit") {
     return "usage limit";
+  }
+  if (attempt?.terminal === "interrupted") {
+    return "cut off";
   }
   if (slot.status === "preparationFailed") {
     return "prep failed";

@@ -7,6 +7,7 @@ import type {
   ExportReceiptInput,
   ExportReceiptDestination,
   WritePngInput,
+  WritePngRequest,
 } from "@gameartcraft/contracts";
 import { dialog } from "electron";
 import type { BrowserWindow } from "electron";
@@ -16,7 +17,13 @@ interface ExportDestinationBridge {
     input: ExportReceiptInput,
     verifyReplacement: boolean
   ) => Promise<ExportReceiptDestination | null>;
-  reserveExport: (input: WritePngInput) => Promise<string | null>;
+  reserveExport: (
+    input: WritePngInput,
+    retrySelectionId?: string
+  ) => Promise<string | null>;
+  getExportRetryDestination: (
+    input: WritePngRequest
+  ) => Promise<{ file: string; confirmedVersion: string | null } | null>;
   selectExportDestination: (
     id: string,
     file: string,
@@ -54,57 +61,96 @@ export function createExportDestinationChooser(
   bridge: ExportDestinationBridge
 ) {
   let choosing = false;
-  return async ({
-    previousExportId,
-    ...input
-  }: ExportDestinationInput): Promise<ExportDestination | null> => {
+  const pickFile = async (
+    input: ExportDestinationInput
+  ): Promise<{
+    file: string;
+    acceptedVersion: string | null | undefined;
+    nativeConfirmed: boolean;
+  } | null> => {
+    if (input.retrySelectionId !== undefined) {
+      const previous = await bridge.getExportRetryDestination({
+        projectId: input.projectId,
+        revisionId: input.revisionId,
+        selectionId: input.retrySelectionId,
+      });
+      if (previous === null) {
+        throw new Error("Export retry destination unavailable");
+      }
+      return {
+        file: previous.file,
+        acceptedVersion: previous.confirmedVersion,
+        nativeConfirmed: false,
+      };
+    }
+    if (input.previousExportId !== undefined) {
+      const previous = await bridge.getExportReceipt(
+        { projectId: input.projectId, exportId: input.previousExportId },
+        true
+      );
+      if (previous === null) {
+        throw new Error("Previous export receipt unavailable");
+      }
+      return {
+        file: previous.path,
+        acceptedVersion: previous.verifiedVersion,
+        nativeConfirmed: false,
+      };
+    }
+    const result = await dialog.showSaveDialog(window, {
+      title: "Export PNG",
+      defaultPath:
+        input.suggestedName ?? `revision-${input.revisionId.slice(0, 8)}.png`,
+      filters: [{ name: "PNG images", extensions: ["png"] }],
+      properties: ["createDirectory"],
+    });
+    if (result.canceled || result.filePath === undefined) {
+      return null;
+    }
+    return {
+      file: result.filePath,
+      acceptedVersion: undefined,
+      // The macOS save panel already asks before replacing an existing file.
+      nativeConfirmed: process.platform === "darwin",
+    };
+  };
+  return async (
+    input: ExportDestinationInput
+  ): Promise<ExportDestination | null> => {
     if (choosing) {
       return null;
     }
     choosing = true;
     try {
-      const id = await bridge.reserveExport(input);
-      if (id === null) {
+      const revision = {
+        projectId: input.projectId,
+        revisionId: input.revisionId,
+      };
+      const initialId =
+        input.retrySelectionId === undefined
+          ? await bridge.reserveExport(revision)
+          : undefined;
+      if (initialId === null) {
         throw new Error("Core export destination unavailable");
       }
-      const previous =
-        previousExportId === undefined
-          ? null
-          : await bridge.getExportReceipt(
-              {
-                projectId: input.projectId,
-                exportId: previousExportId,
-              },
-              true
-            );
-      if (previousExportId !== undefined && previous === null) {
-        throw new Error("Previous export receipt unavailable");
+      const picked = await pickFile(input);
+      if (picked === null) {
+        return null;
       }
-      let file: string;
-      if (previous === null) {
-        const result = await dialog.showSaveDialog(window, {
-          title: "Export PNG",
-          defaultPath: `revision-${input.revisionId.slice(0, 8)}.png`,
-          filters: [{ name: "PNG images", extensions: ["png"] }],
-          properties: ["createDirectory"],
-        });
-        if (result.canceled || result.filePath === undefined) {
-          return null;
-        }
-        file = result.filePath;
-      } else {
-        file = previous.path;
-      }
+      const { file, acceptedVersion, nativeConfirmed } = picked;
       const confirmedVersion = await fileVersion(file);
       if (
         confirmedVersion !== null &&
-        confirmedVersion !== previous?.verifiedVersion
+        confirmedVersion !== acceptedVersion &&
+        !nativeConfirmed
       ) {
+        const label =
+          input.revisionLabel ?? `Revision ${input.revisionId.slice(0, 8)}`;
         const confirmation = await dialog.showMessageBox(window, {
           type: "warning",
           title: "Replace PNG",
           message: `Replace “${basename(file)}”?`,
-          detail: `Write Revision ${input.revisionId.slice(0, 8)} to ${file}.`,
+          detail: `Write ${label} to ${file}.`,
           buttons: ["Cancel", "Replace PNG"],
           defaultId: 0,
           cancelId: 0,
@@ -113,6 +159,12 @@ export function createExportDestinationChooser(
         if (confirmation.response !== 1) {
           return null;
         }
+      }
+      const id =
+        initialId ??
+        (await bridge.reserveExport(revision, input.retrySelectionId));
+      if (id === null) {
+        throw new Error("Export retry destination unavailable");
       }
       if (!(await bridge.selectExportDestination(id, file, confirmedVersion))) {
         throw new Error("Core export destination unavailable");

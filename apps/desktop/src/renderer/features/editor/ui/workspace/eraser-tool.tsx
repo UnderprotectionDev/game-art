@@ -25,11 +25,12 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
-import { useCallback, useEffect, useEffectEvent, useId, useMemo } from "react";
+import { useCallback, useEffect, useId, useMemo } from "react";
 
 import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
 import { connectCleanupStroke } from "../../canvas/cleanup-stroke";
 import type { StageFrame } from "../../canvas/stage-canvas";
+import { useLeaveRequest, useReportDraft } from "./draft-guard";
 import {
   useAddStep,
   useEditorCurrent,
@@ -667,11 +668,12 @@ function brushOption(size: string, index: number) {
     size,
     <>
       {/* The glyph grows with the brush step; the label is the actual size. */}
-      <span
-        className="editor-eraser-glyph"
-        style={{ width: (index + 1) * 4, height: (index + 1) * 4 }}
-        aria-hidden="true"
-      />
+      <span className="editor-eraser-glyph-slot" aria-hidden="true">
+        <span
+          className="editor-eraser-glyph"
+          style={{ width: (index + 1) * 4, height: (index + 1) * 4 }}
+        />
+      </span>
       {size} px
     </>,
   ] as const;
@@ -831,17 +833,6 @@ function eraserTrueSize(
       };
 }
 
-function offlineNotice(online: boolean) {
-  return online ? undefined : (
-    <section className="editor-eraser-offline" aria-label="Offline">
-      <h2>Local tools stay available</h2>
-      <p>
-        AI Edit unavailable offline. Save and all local tools work normally.
-      </p>
-    </section>
-  );
-}
-
 function renderEraserActions({
   strokes,
   disabled,
@@ -887,10 +878,8 @@ function LeaveEraserDraft({
   onSave: () => void;
 }) {
   const { store, onBack, identity } = useEditorEnv();
-  const requested = useSelector(
-    store,
-    (state) => state.leaveRequested === true
-  );
+  useReportDraft("eraser", strokes > 0);
+  const requested = useLeaveRequest("eraser");
   const dismiss = () => {
     store.setState((state) => ({ ...state, leaveRequested: false }));
   };
@@ -898,12 +887,6 @@ function LeaveEraserDraft({
     dismiss();
     onBack();
   };
-  const leaveIfClear = useEffectEvent(handleLeave);
-  useEffect(() => {
-    if (requested && strokes === 0 && !locked) {
-      leaveIfClear();
-    }
-  }, [requested, strokes, locked]);
   const label =
     identity.kind === "revision" && store.get().steps.length === 0
       ? identity.inputLabel
@@ -1129,7 +1112,6 @@ export function EraserTool() {
             resetVerify={resetVerify}
           />
         }
-        notice={offlineNotice(env.online)}
         trueSize={eraserTrueSize(current, strokes.length, result, env.hd)}
       />
     </>

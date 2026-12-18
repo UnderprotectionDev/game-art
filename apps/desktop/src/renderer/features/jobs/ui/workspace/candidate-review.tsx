@@ -20,7 +20,7 @@ import { useForm } from "@tanstack/react-form";
 import { hashKey, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useEffect, useEffectEvent, useId } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import type { ApprovalContext } from "../../../candidates/ui/candidate-approval";
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
@@ -1024,6 +1024,13 @@ function GridEditor({
   };
   const status = gridPreviewStatus(ready, request !== undefined, query.isError);
   const label = `Approve ${shortCandidateId(candidate)} with this grid`;
+  // Reserve the fitted canvas box before the Source decodes; CSS may shrink
+  // it to the stage, keeping the Source's aspect ratio.
+  const frameStyle: CSSProperties & Record<"--jobs-frame-ratio", string> = {
+    width: sourceWidth,
+    aspectRatio: `${source.width} / ${source.height}`,
+    "--jobs-frame-ratio": String(source.width / source.height),
+  };
   return (
     <>
       <ReviewFocus
@@ -1031,7 +1038,7 @@ function GridEditor({
         title={`Review ${shortCandidateId(candidate)}`}
       >
         <div className="jobs-stage" data-matte="checker">
-          <div className="jobs-grid-frame" style={{ width: sourceWidth }}>
+          <div className="jobs-grid-frame" style={frameStyle}>
             <ImageViewer
               canvasOnly
               fixedZoom

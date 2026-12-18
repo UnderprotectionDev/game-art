@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 
 import { diagnosisStatuses, formatPlan } from "../connection-status";
 import type { ConnectionTone } from "../connection-status";
+import { displayedDiagnosis } from "../use-connection";
 import type { ConnectionState } from "../use-connection";
 import { PathValue } from "./path-value";
 
@@ -37,7 +38,7 @@ interface Row {
 function pendingRows(state: ConnectionState): Row[] {
   const checking = state.enabled !== false && state.checking;
   const waiting = checking ? "Checking…" : "Not checked";
-  const pending: Row[] = [
+  return [
     "Executable",
     "Version",
     "App-server",
@@ -48,42 +49,22 @@ function pendingRows(state: ConnectionState): Row[] {
     value: waiting,
     tone: checking ? "processing" : "neutral",
   }));
-  if (state.login.pending) {
-    const prior = state.previous;
-    if (typeof prior?.executable === "string") {
-      pending[0] = {
-        label: "Executable",
-        value: <PathValue path={prior.executable} />,
-        note: "Found",
-        tone: "success",
-        mono: true,
-      };
-    }
-    if (typeof prior?.version === "string") {
-      pending[1] = {
-        label: "Version",
-        value: prior.version,
-        tone: "success",
-        mono: true,
-      };
-    }
-    pending[2] = {
-      label: "App-server",
-      value: "Sign-in in progress",
-      tone: "processing",
-    };
-    pending[3] = {
-      label: "ChatGPT account",
-      value: "Waiting for browser sign-in",
-      tone: "processing",
-    };
-    pending[4] = {
-      label: "Image tool",
-      value: "Needs sign-in",
-      tone: "neutral",
-    };
+}
+
+/** Paper 02.2: what the image tool check waits for. */
+function imagePrerequisite(status: CodexDiagnosis["status"]) {
+  if (status === "missingExecutable") {
+    return "Needs Codex";
   }
-  return pending;
+  if (
+    status === "incompatibleProtocol" ||
+    status === "launchFailed" ||
+    status === "initializeFailed" ||
+    status === "processExited"
+  ) {
+    return "Needs app-server";
+  }
+  return "Needs sign-in";
 }
 
 function imageRow(d: CodexDiagnosis): Row {
@@ -97,11 +78,7 @@ function imageRow(d: CodexDiagnosis): Row {
     };
   }
   if (d.status !== "chatgptSession") {
-    return {
-      label,
-      value: "Not checked for a ChatGPT session.",
-      tone: "neutral",
-    };
+    return { label, value: imagePrerequisite(d.status), tone: "neutral" };
   }
   if (d.imageGenerationCapability === false) {
     return { label, value: "Unsupported", tone: "blocked" };
@@ -189,7 +166,8 @@ function checkedRows(d: CodexDiagnosis): Row[] {
 }
 
 function diagnosticRows(state: ConnectionState): Row[] {
-  const rows = state.checked ? checkedRows(state.checked) : pendingRows(state);
+  const diagnosis = displayedDiagnosis(state);
+  const rows = diagnosis ? checkedRows(diagnosis) : pendingRows(state);
   return [
     ...rows,
     {
@@ -218,13 +196,14 @@ export function DiagnosticRows({ state }: { state: ConnectionState }) {
   }
   if (state.enabled === false) {
     summary = "Disabled";
-  } else if (state.checking || state.login.pending) {
-    summary = state.login.pending ? "Waiting for sign-in" : "Checking…";
+  } else if (state.checking) {
+    summary = "Checking…";
   }
   return (
     <section
       className="connection-panel"
       aria-labelledby="connection-details-heading"
+      aria-busy={state.checking}
     >
       <div className="connection-panel-header">
         <h2 id="connection-details-heading">Connection details</h2>

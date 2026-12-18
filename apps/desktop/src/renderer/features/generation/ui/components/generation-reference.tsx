@@ -79,6 +79,13 @@ function ReferenceStatus({
   ) : null;
 }
 
+function referencePlaceholder(profileReference: boolean, empty: boolean) {
+  if (profileReference) {
+    return "Use profile reference";
+  }
+  return empty ? "No approved Revisions yet" : "Choose an approved Revision";
+}
+
 export function ReferenceField({
   records,
   names,
@@ -102,6 +109,9 @@ export function ReferenceField({
   edit: boolean;
   pinned: boolean;
 }) {
+  const empty = !records.some(
+    (record) => record.approvedRevision?.revisionId !== undefined
+  );
   let sourceLabel = "Approved Revision";
   if (edit) {
     sourceLabel = "Source · read-only";
@@ -154,12 +164,10 @@ export function ReferenceField({
               onSelect(event.target.value || undefined);
             }}
             onBlur={onBlur}
-            disabled={disabled}
+            disabled={disabled || (empty && !profileReference)}
           >
             <NativeSelectOption value="">
-              {profileReference
-                ? "Use profile reference"
-                : "Choose an approved Revision"}
+              {referencePlaceholder(profileReference, empty)}
             </NativeSelectOption>
             {records.flatMap((record) => {
               const id = record.approvedRevision?.revisionId;
@@ -177,6 +185,11 @@ export function ReferenceField({
           </NativeSelect>
         )}
       </div>
+      {empty && !pinned && !profileReference && (
+        <p className="composer-reference-empty">
+          Approve a Candidate in Jobs or the Library first.
+        </p>
+      )}
       {reference && (
         <ReferenceStatus
           reference={reference}

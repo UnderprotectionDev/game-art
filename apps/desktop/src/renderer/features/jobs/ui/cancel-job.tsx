@@ -15,14 +15,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { jobTitle, shortJobId, slotNames } from "./job-view-model";
+import { shortJobId, slotNames } from "./job-view-model";
 
 function cancellationImpact(job: GenerationJob) {
   const running = job.slots.filter(
     (slot) =>
       slot.status === "running" || slot.status === "candidateAwaitingTurn"
   );
-  const name = jobTitle(job);
+  const name = `Job ${shortJobId(job)}`;
   const target = slotNames(running);
   return running.length > 0
     ? `${name} stops waiting for the open ${running.length === 1 ? "turn" : "turns"} on ${target}.`

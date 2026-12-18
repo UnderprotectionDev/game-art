@@ -61,7 +61,7 @@ Kabuğun AI Connection girişinden açılan tek tanı paneli/sayfası. Kontrol l
 
 ### İçerik ve eylemler
 
-Sign in with ChatGPT → Codex yönetimli tarayıcı girişi → uygulamaya dönüş/Recheck → ChatGPT hesap türü doğrulanır. Kullanıcı iptal edebilir, yerel işini sürdürebilir. API anahtarlı oturumda Codex'te doğru hesapla yeniden giriş yönlendirmesi; süresi dolmuşsa tekrar giriş. Giriş başlatılmışken "signed in" denmez. GameArtCraft hesabı, API key alanı, token gösterimi, özel auth ekranı, otomatik ücretli alternatif yok.
+Uygulama içi giriş düğmesi yok: Terminal'de kopyalanabilir `codex login` komutu (başsız/SSH için `codex login --device-auth` notu) → uygulamaya dönüş/Recheck → ChatGPT hesap türü doğrulanır. Kullanıcı yerel işini sürdürebilir. API anahtarlı oturumda Codex'te doğru hesapla yeniden giriş yönlendirmesi; süresi dolmuşsa tekrar giriş. Giriş başlatılmışken "signed in" denmez. GameArtCraft hesabı, API key alanı, token gösterimi, özel auth ekranı, otomatik ücretli alternatif yok.
 
 ### Durumlar
 

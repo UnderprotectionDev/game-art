@@ -397,7 +397,7 @@ function PreflightFacts({
       {reference !== undefined && (
         <Fact label="Reference">
           <span className="approval-reference" title={reference}>
-            Reference Revision {shortId("R", reference)}
+            {shortId("R", reference)} · source Asset
           </span>
         </Fact>
       )}

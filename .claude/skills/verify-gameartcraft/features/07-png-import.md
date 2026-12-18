@@ -19,3 +19,5 @@ Use `pickPath` for the file and project folder. **Selected PNG preview** appears
 ## Gotchas
 
 The external file picker only prepares a preview. Wait for **Import and edit** to open **Image editor** before reading the saved files.
+
+The import header shortens long file paths with `~` and a middle ellipsis. Match the full external path with `getByTitle`, not `getByText`.

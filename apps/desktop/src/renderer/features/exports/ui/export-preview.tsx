@@ -108,6 +108,7 @@ function PreviewControls({
   size,
   ground,
   onGround,
+  tag,
 }: {
   view: Store<ViewSettings>;
   lens: Lens;
@@ -118,6 +119,8 @@ function PreviewControls({
   size: Size;
   ground: string;
   onGround: (ground: string) => void;
+  /** What the frame shows, e.g. "Prepared R1". */
+  tag?: FrameTag;
 }) {
   const zoom = useSelector(view, (value) => value.zoom);
   const zoomValue = zoomValueOf(zoom, size);
@@ -163,6 +166,15 @@ function PreviewControls({
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+      )}
+      {!comparing && tag && (
+        <p
+          className="export-frame-tag"
+          data-plain={tag.plain}
+          title={`${tag.title} ${tag.detail}`}
+        >
+          <strong>{tag.title}</strong> <span>{tag.detail}</span>
+        </p>
       )}
       <div className="export-view-controls">
         <ToggleGroup
@@ -608,46 +620,44 @@ export function ExportPreview({
         size={frame.size}
         ground={ground}
         onGround={setGround}
+        tag={frame.tag}
       />
-      {!comparing && frame.tag && (
-        <p className="export-frame-tag" data-plain={frame.tag.plain}>
-          <strong>{frame.tag.title}</strong> <span>{frame.tag.detail}</span>
-        </p>
-      )}
-      <section
-        className="export-stage"
-        data-comparing={comparing}
-        data-large={large}
-        aria-label={`${label} viewport`}
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The oversized preview needs a keyboard-scrollable viewport.
-        tabIndex={0}
-      >
-        {previous ? (
-          <CompareFrames
-            frame={frame}
-            previous={previous}
-            view={view}
-            ground={ground}
-          />
-        ) : (
-          <div className="export-frame-position">
-            <Frame
+      <div className="export-stage-frame">
+        <section
+          className="export-stage"
+          data-comparing={comparing}
+          data-large={large}
+          aria-label={`${label} viewport`}
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The oversized preview needs a keyboard-scrollable viewport.
+          tabIndex={0}
+        >
+          {previous ? (
+            <CompareFrames
               frame={frame}
+              previous={previous}
               view={view}
               ground={ground}
-              lens={lens}
-              blockFactor={blockFactor}
-              showMargins={margins}
-              label={label}
             />
-            {reopened && (
-              <small>
-                {sizeLabel(frame.size)} · {zoomLabel(zoom)}
-              </small>
-            )}
-          </div>
-        )}
-      </section>
+          ) : (
+            <div className="export-frame-position">
+              <Frame
+                frame={frame}
+                view={view}
+                ground={ground}
+                lens={lens}
+                blockFactor={blockFactor}
+                showMargins={margins}
+                label={label}
+              />
+              {reopened && (
+                <small>
+                  {sizeLabel(frame.size)} · {zoomLabel(zoom)}
+                </small>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
       <PreviewFooter
         note={footer}
         zoom={zoom}

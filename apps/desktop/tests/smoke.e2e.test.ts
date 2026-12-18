@@ -140,10 +140,11 @@ test("compiled Electron round trip and worker recovery", async () => {
     await chooseFolder.focus();
     await chooseFolder.press("Enter");
     await expect(page.getByText("No folder selected")).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Create Project" })
-    ).toBeDisabled();
     await expect(chooseFolder).toBeEnabled();
+    await page.getByRole("button", { name: "Create Project" }).click();
+    await expect(page.getByText("Choose a project folder.")).toBeVisible();
+    await expect(chooseFolder).toBeFocused();
+    await expect(chooseFolder).toHaveAttribute("aria-invalid", "true");
     await desktopApp.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async (
         _window: BrowserWindow | OpenDialogOptions,
@@ -160,7 +161,7 @@ test("compiled Electron round trip and worker recovery", async () => {
     }, art);
     await chooseFolder.focus();
     await chooseFolder.press("Enter");
-    await expect(page.getByText(art, { exact: true })).toBeVisible();
+    await expect(page.getByTitle(art, { exact: true }).first()).toBeVisible();
     const formAccessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)
       .analyze();
@@ -173,7 +174,7 @@ test("compiled Electron round trip and worker recovery", async () => {
       page.getByText("Ormancı Platformer", { exact: true })
     ).toBeVisible();
     await expect(
-      page.getByText(realpathSync(art), { exact: true })
+      page.getByTitle(realpathSync(art), { exact: true }).first()
     ).toBeVisible();
     expect(
       JSON.parse(readFileSync(resolve(art, "gameartcraft.json"), "utf-8"))
@@ -188,7 +189,7 @@ test("compiled Electron round trip and worker recovery", async () => {
     const libraryPanel = page.getByRole("region", { name: "Library" });
     await expect(libraryPanel).toBeVisible();
     await page
-      .getByRole("button", { name: "AI Connection →", exact: true })
+      .getByRole("button", { name: "AI Connection", exact: true })
       .click();
     await expect(
       page.getByRole("region", { name: "AI Connection" })
@@ -307,7 +308,9 @@ test("compiled Electron round trip and worker recovery", async () => {
     await expect(
       page.getByTitle("Application: 0.1.0 · Core: 0.1.0")
     ).toBeVisible();
-    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await page
+      .getByRole("button", { name: "AI Connection", exact: true })
+      .click();
     await expect(
       page.getByText("Codex is signed in with an API key.", { exact: false })
     ).toBeVisible();
@@ -366,7 +369,9 @@ test("development renderer origin connects automatically", async () => {
       await expect(
         page.getByTitle("Application: 0.1.0 · Core: 0.1.0")
       ).toBeVisible();
-      await page.getByRole("button", { name: "AI Connection →" }).click();
+      await page
+        .getByRole("button", { name: "AI Connection", exact: true })
+        .click();
       await expect(
         page.getByText("No ChatGPT session.", { exact: false })
       ).toBeVisible();

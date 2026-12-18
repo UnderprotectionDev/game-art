@@ -67,6 +67,9 @@ function setup() {
   };
 }
 
+// The UI shows the home folder as `~`, like the approved Paper screens.
+const shownFolder = example.project.folder.replace(/^\/Users\/[^/]+/u, "~");
+
 describe("Create project", () => {
   afterEach(() => {
     cleanup();
@@ -83,11 +86,11 @@ describe("Create project", () => {
     const submit = screen.getByRole<HTMLButtonElement>("button", {
       name: "Create project",
     });
-    expect(submit.disabled).toBeTruthy();
+    expect(submit.disabled).toBeFalsy();
     fireEvent.change(name, { target: { value: example.project.name } });
-    expect(submit.disabled).toBeTruthy();
+    expect(submit.disabled).toBeFalsy();
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
-    await screen.findByText(example.project.folder);
+    await screen.findByText(shownFolder);
     await waitFor(() => {
       expect(submit.disabled).toBeFalsy();
     });
@@ -97,7 +100,7 @@ describe("Create project", () => {
     expect(screen.getByTitle(/This app holds write ownership/u)).toBeTruthy();
   });
 
-  it("keeps Create project disabled until the chosen folder is inspected", async () => {
+  it("disables Create project while the chosen folder is inspected", async () => {
     const { inspectFolder } = setup();
     const inspection =
       Promise.withResolvers<
@@ -128,7 +131,7 @@ describe("Create project", () => {
     });
     observer.observe(submit, { attributes: true });
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
-    await screen.findByText(example.project.folder);
+    await screen.findByText(shownFolder);
     expect(enabledEarly).not.toHaveBeenCalled();
     expect(submit.disabled).toBeTruthy();
     observer.disconnect();
@@ -228,7 +231,7 @@ describe("Create project", () => {
     const name = await screen.findByRole("textbox", { name: "Project name" });
     fireEvent.change(name, { target: { value: "Another project" } });
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
-    await screen.findByText(example.project.folder);
+    await screen.findByText(shownFolder);
     fireEvent.click(screen.getByRole("button", { name: "Create project" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Use Open Project");
@@ -310,11 +313,77 @@ describe("Create project", () => {
           .disabled
       ).toBeFalsy();
     });
-    expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Create project" })
-        .disabled
-    ).toBeTruthy();
+    const submit = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Create project",
+    });
+    expect(submit.disabled).toBeFalsy();
+    fireEvent.click(submit);
+    const chooseButton = screen.getByRole("button", { name: "Choose folder" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(chooseButton);
+    });
+    expect(screen.getByText("Choose a project folder.")).toBeTruthy();
+    expect(chooseButton.getAttribute("aria-invalid")).toBe("true");
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("explains missing fields on submit and focuses the first invalid one", async () => {
+    const { create } = setup();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create project" })
+    );
+    const name = await screen.findByRole("textbox", { name: "Project name" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    await screen.findByText("Enter a project name.");
+    expect(screen.getByText("Choose a project folder.")).toBeTruthy();
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      screen
+        .getByRole("button", { name: "Choose folder" })
+        .getAttribute("aria-invalid")
+    ).toBe("true");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(name);
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("clears submit errors once the name and folder are provided", async () => {
+    setup();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create project" })
+    );
+    const name = await screen.findByRole("textbox", { name: "Project name" });
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    await screen.findByText("Enter a project name.");
+    fireEvent.change(name, { target: { value: example.project.name } });
+    await waitFor(() => {
+      expect(screen.queryByText("Enter a project name.")).toBeNull();
+    });
+    expect(name.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    await screen.findByText(shownFolder);
+    await waitFor(() => {
+      expect(screen.queryByText("Choose a project folder.")).toBeNull();
+    });
+  });
+
+  it("validates the project name on blur", async () => {
+    setup();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create project" })
+    );
+    const name = await screen.findByRole("textbox", { name: "Project name" });
+    fireEvent.change(name, { target: { value: "   " } });
+    expect(screen.queryByText("Enter a project name.")).toBeNull();
+    fireEvent.blur(name);
+    await screen.findByText("Enter a project name.");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(name, { target: { value: example.project.name } });
+    await waitFor(() => {
+      expect(screen.queryByText("Enter a project name.")).toBeNull();
+    });
   });
 
   it("explains a blocked folder and allows retry", async () => {
@@ -326,12 +395,16 @@ describe("Create project", () => {
     const name = await screen.findByRole("textbox", { name: "Project name" });
     fireEvent.change(name, { target: { value: example.project.name } });
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
-    await screen.findByText(example.project.folder);
+    await screen.findByText(shownFolder);
     fireEvent.click(screen.getByRole("button", { name: "Create project" }));
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(/another process/iu);
-    expect(alert.textContent).toMatch(/close it safely/iu);
-    expect(screen.getByText(example.project.folder)).toBeTruthy();
+    expect(alert.textContent).toMatch(
+      /Another Game Art Craft window owns this folder/u
+    );
+    expect(alert.textContent).toMatch(
+      /Close the project in that window, then retry here/u
+    );
+    expect(screen.getByText(shownFolder)).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Choose another folder…" })
     ).toBeTruthy();
@@ -353,7 +426,7 @@ describe("Create project", () => {
     );
     await screen.findByText("Checking write ownership…");
     expect(screen.getByText(example.project.name)).toBeTruthy();
-    expect(screen.getByText(example.project.folder)).toBeTruthy();
+    expect(screen.getByText(shownFolder)).toBeTruthy();
     expect(screen.queryByText("Writable", { exact: true })).toBeNull();
     result.resolve(example.reopenedProject);
     await screen.findByText("Writable", { exact: true });

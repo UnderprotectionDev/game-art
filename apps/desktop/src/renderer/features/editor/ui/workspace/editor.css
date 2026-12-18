@@ -75,6 +75,9 @@
   white-space: nowrap;
 }
 .editor-breadcrumb > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: pre;
 }
 .editor-breadcrumb .editor-breadcrumb-root {
@@ -110,6 +113,11 @@
   font-size: var(--text-heading-compact);
   font-weight: 600;
   line-height: 24px;
+}
+.editor-title h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .editor-title h1:focus {
   outline: none;
@@ -202,7 +210,10 @@
 .editor-viewbar {
   display: grid;
   flex-shrink: 0;
-  grid-template-columns: 1fr auto 1fr;
+  /* The status capsule stays centred and gives way before the side groups. */
+  grid-template-columns:
+    minmax(max-content, 1fr) minmax(0, max-content)
+    minmax(max-content, 1fr);
   gap: 12px;
   align-items: center;
   height: 52px;
@@ -214,12 +225,14 @@
 .editor-capsule-lane {
   display: flex;
   justify-content: center;
+  min-width: 0;
 }
 .editor-capsule {
   display: flex;
   gap: 10px;
   align-items: center;
   width: 392px;
+  min-width: 0;
   height: 40px;
   padding: 0 6px 0 14px;
   background: var(--color-workbench-background);
@@ -469,6 +482,11 @@
   left: calc((100% - 348px) / 2);
   z-index: 3;
   display: flex;
+  /* Narrow canvas: tiles take a second row instead of running under the
+   * inspector or off the window. */
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: calc(100% - 388px - 16px);
   gap: 4px;
   align-items: center;
   padding: 5px;
@@ -480,6 +498,8 @@
 }
 .editor-dock-group {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 4px;
   align-items: center;
 }
@@ -607,7 +627,10 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden auto;
-  scrollbar-width: none;
+  /* Focused fields stay clear of the sticky tool action row. */
+  scroll-padding-block-end: 64px;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
   background: var(--color-workbench-background);
   border: 1px solid var(--color-workbench-border);
   border-radius: var(--radius-overlay);
@@ -674,6 +697,22 @@
   justify-content: space-between;
 }
 .editor-section-head h3 {
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 17px;
+  color: var(--color-workbench-faint-text);
+  letter-spacing: var(--tracking-label);
+}
+/* One row: a setting that rarely changes shows its current value beside its
+ * label instead of taking a full section. */
+.editor-inline-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.editor-inline-field > label {
   font-family: var(--font-sans);
   font-size: var(--text-label);
   font-weight: 600;
@@ -776,16 +815,29 @@
 }
 .editor-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 12px 14px 14px;
   border-top: 1px solid var(--color-workbench-border);
 }
+/* Equal halves when both labels fit; a long label wraps to its own row
+   instead of overflowing the inspector edge. */
 .editor-actions > * {
   flex: 1 1 0;
+  min-width: max-content;
 }
 .editor-section .editor-actions {
   padding: 0;
   border-top: 0;
+}
+/* A tool's action row stays in view while its settings scroll above it. */
+.editor-panel > .editor-actions,
+.editor-panel > form > .editor-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  background: var(--color-workbench-background);
 }
 
 /* Recessed wells */
@@ -981,6 +1033,17 @@
   height: 100%;
   object-fit: contain;
   image-rendering: pixelated;
+}
+/* HD fit: the source frame inside the target frame. */
+.editor-fit-frame {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px dashed var(--color-workbench-border-strong);
+}
+.editor-fit-image {
+  flex-shrink: 0;
+  border: 1px solid var(--color-workbench-data);
 }
 .editor-framing-card b {
   font-size: 14px;

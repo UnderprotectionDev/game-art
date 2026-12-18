@@ -315,7 +315,7 @@ test("opens an existing Project offline and delivers a locally edited PNG across
     await page.getByRole("button", { name: "Library", exact: true }).click();
     await selectRevision();
     await choosePath(app, output);
-    await revision.getByRole("button", { name: /^Export PNG · R1…$/u }).click();
+    await revision.getByRole("button", { name: "Export PNG…" }).click();
     await receipts
       .getByRole("button", { name: "Export PNG", exact: true })
       .click();

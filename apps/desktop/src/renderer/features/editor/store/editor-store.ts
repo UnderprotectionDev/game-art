@@ -1,4 +1,4 @@
-import type { Candidate } from "@gameartcraft/contracts";
+import type { ApplyPixelGridInput, Candidate } from "@gameartcraft/contracts";
 
 export type EditorTool =
   | "inspect"
@@ -20,7 +20,16 @@ export interface EditorStep {
   tool: EditorTool;
   label: string;
   result: Candidate;
+  /** Grid settings the step was saved with, so the remounted Grid tool
+   * shows them as saved rather than as a new draft. */
+  grid?: GridStart;
 }
+
+/** Grid settings an editor starts from, e.g. the grid reviewed in Jobs. */
+export type GridStart = Pick<
+  ApplyPixelGridInput,
+  "targetSize" | "manualGrid" | "fit" | "paletteId" | "guideRevisionId"
+>;
 
 /** Transient UI of one open editor: the Store does not own pixels, edit
  * history or results, which stay in the Rust core. */
@@ -31,6 +40,8 @@ export interface EditorState {
   zoom: StageZoom;
   steps: readonly EditorStep[];
   leaveRequested?: boolean;
+  /** Tools holding unsaved work; leaving the editor asks first. */
+  drafts?: readonly EditorTool[];
   /** An approved Revision opens as a viewer until local editing starts. */
   readOnly: boolean;
   /** Background of the True size wells. */
@@ -61,6 +72,21 @@ export function initialEditorState(
     zoom: "fit",
     steps: [],
     matte: "checker",
+  };
+}
+
+export function markDraft(
+  state: EditorState,
+  tool: EditorTool,
+  dirty: boolean
+): EditorState {
+  const drafts = state.drafts ?? [];
+  if (drafts.includes(tool) === dirty) {
+    return state;
+  }
+  return {
+    ...state,
+    drafts: dirty ? [...drafts, tool] : drafts.filter((id) => id !== tool),
   };
 }
 

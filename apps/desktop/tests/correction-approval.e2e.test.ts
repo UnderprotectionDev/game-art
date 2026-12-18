@@ -25,7 +25,7 @@ const imageEditor = (page: Page) =>
 const revisionState = (page: Page, text: string) =>
   page
     .locator(".editor-tool-mount:not([hidden]) .editor-title")
-    .getByText(text, { exact: true });
+    .getByText(new RegExp(`^${text}`, "u"));
 const inspector = (page: Page) =>
   page.locator(".editor-tool-mount:not([hidden]) .editor-inspector");
 const chooseTool = async (page: Page, name: string) => {

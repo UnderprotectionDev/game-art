@@ -103,7 +103,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
       page
         .getByRole("complementary", { name: "Selected result" })
         .getByRole("article", { name: /^Revision /u })
-        .getByRole("button", { name: /^Export PNG · R\d+…$/u })
+        .getByRole("button", { name: "Export PNG…" })
     );
     const receipts = page.getByRole("region", { name: "PNG export" });
     await expect(receipts).toBeVisible();

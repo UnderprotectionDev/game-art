@@ -107,24 +107,25 @@
 
 .library-detail > [data-slot="tabs"] {
   flex: 1;
-  display: flex;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   position: relative;
   min-height: 0;
-  flex-direction: column;
   gap: 0;
   padding: 0 16px 12px 20px;
 }
 
 .library-detail > [data-slot="tabs"] > [data-slot="tabs-list"] {
+  grid-area: 1 / 1;
   align-self: start;
-  flex: none;
+  justify-self: start;
   margin: 6px 0;
   height: 40px;
 }
 
 .library-detail > [data-slot="tabs"] > [data-slot="tabs-content"] {
+  grid-area: 2 / 1;
   display: flex;
-  flex: 1;
   flex-direction: column;
   min-height: 0;
 }
@@ -667,10 +668,6 @@
   .library-detail-grid {
     grid-template-columns: minmax(0, 1fr) 300px;
   }
-
-  .library-detail-source {
-    display: none;
-  }
 }
 
 @media (max-width: 1000px) {
@@ -768,6 +765,7 @@
 .library-palette {
   display: flex;
   padding-block: 8px;
+  min-block-size: 34px;
 }
 
 .library-palette > span {
@@ -824,9 +822,15 @@
   vertical-align: middle;
 }
 
-.record-prompt summary {
+.record-prompt summary,
+.record-evidence > summary {
   color: var(--color-workbench-link);
   cursor: pointer;
+}
+
+.record-evidence > summary {
+  margin-block: 8px;
+  font: 12px/1.45 var(--font-mono);
 }
 
 .library-card-section .library-details :is(dt, dd) {
@@ -861,25 +865,33 @@
   line-height: 18px;
 }
 
-.library-damaged-list {
+.library-damaged-list,
+.library-damaged-list ul {
   display: grid;
-  gap: 4px;
-  max-height: 240px;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
 }
 
-.library-damaged-list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+.library-damaged-list {
   gap: 12px;
+  margin-top: 8px;
+}
+
+.library-damaged-list ul {
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.library-damaged-reason {
+  color: var(--color-workbench-text);
+  font-weight: 500;
 }
 
 .library-damaged-list code {
-  overflow: hidden;
+  display: block;
+  min-width: 0;
   font: 11px/16px var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }

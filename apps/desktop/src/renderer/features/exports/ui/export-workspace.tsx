@@ -1,5 +1,6 @@
 import { Button } from "@gameartcraft/ui/components/button";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
+import { formatPath } from "@gameartcraft/ui/lib/data-format";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -28,6 +29,7 @@ import {
   ExportHistoryList,
   formatLabel,
   PrepareRail,
+  SaveAs,
   ReceiptRail,
 } from "./export-rail";
 import type { RailTone } from "./export-rail";
@@ -166,7 +168,12 @@ function ExportHeading({ props, flow, media, revisions }: SurfaceProps) {
             Library
           </Button>
           <span aria-hidden="true">›</span>
-          <span>{assetDisplayName(props.entry)}</span>
+          <span
+            className="export-crumb-name"
+            title={assetDisplayName(props.entry)}
+          >
+            {assetDisplayName(props.entry)}
+          </span>
           <span aria-hidden="true">›</span>
           <span>
             {shortId("A", props.entry.approvedRevision.assetId)}/
@@ -228,6 +235,7 @@ function Ledger({ revisions, flow, media }: BenchProps) {
       facts={media.ledgerFacts}
       writing={flow.writing}
       verificationFailed={flow.verificationFailed}
+      writeFailed={flow.error !== undefined}
       historical={flow.replacementId !== null}
       reopened={flow.file.opened !== undefined}
       showRecordedLenses={flow.file.opened === undefined || media.matches}
@@ -315,12 +323,7 @@ function pathStatus(flow: ExportFlow, format: string): [string, RailTone?] {
       "data",
     ];
   }
-  if (flow.error !== undefined) {
-    return [
-      `${flow.verificationFailed ? "Validation failed" : "Export failed"} · retry or choose another path`,
-      "danger",
-    ];
-  }
+  // A failure is reported once, in the rail's No receipt section.
   if (flow.destination) {
     return flow.destination.replacesExisting
       ? ["Existing file · replacement selected", "warning"]
@@ -346,7 +349,6 @@ function RailDetails({
   if (comparison) {
     currentTone = flow.replacing ? "warning" : "info";
   }
-  const [status, tone] = pathStatus(flow, formatLabel(media.frame));
   const history = path !== undefined && (
     <ExportHistoryList
       history={flow.receipts}
@@ -398,16 +400,10 @@ function RailDetails({
       revision={media.revision}
       revisions={revisions}
       onRevision={onRevision}
-      destination={flow.path}
-      pathStatus={status}
-      pathTone={tone}
       writing={flow.writing}
       error={flow.error}
       verificationFailed={flow.verificationFailed}
       busy={flow.busy}
-      onChoose={() => {
-        flow.selectPath({ action: "choose" });
-      }}
       onRetry={media.problem ? media.retry : undefined}
     />
   );
@@ -477,7 +473,6 @@ function ComparisonActions({
   if (flow.replacing && destination) {
     return (
       <>
-        <p className="export-replacement-path">{destination.path}</p>
         <Button
           disabled={flow.busy || !media.ready}
           onClick={() => {
@@ -505,6 +500,11 @@ function ComparisonActions({
         >
           Cancel
         </Button>
+        <p title={destination.path}>
+          {destination.replacesExisting ? "Replaces" : "Writes"}{" "}
+          {formatPath(destination.path, 64)}. Cancel leaves{" "}
+          {fileName(destination.path)} untouched.
+        </p>
       </>
     );
   }
@@ -558,12 +558,24 @@ function PrepareActions({
   if (flow.writing) {
     note =
       "Writing the PNG. Validation will begin once the file is written. Keep the project open.";
+  } else if (flow.retryPath !== undefined) {
+    note = `Retry writes ${fileName(flow.retryPath)} again and verifies the newly written bytes.`;
   } else if (flow.error !== undefined) {
-    note =
-      "Retry opens the Save dialog, writes again and verifies the newly written bytes.";
+    note = "Retry opens the Save dialog so you can pick a writable folder.";
   }
+  const [status, tone] = pathStatus(flow, formatLabel(media.frame));
   return (
     <>
+      <SaveAs
+        entry={props.entry}
+        destination={flow.path}
+        pathStatus={status}
+        pathTone={tone}
+        busy={flow.busy}
+        onChoose={() => {
+          flow.selectPath({ action: "choose" });
+        }}
+      />
       <p>{note}</p>
       <Button
         ref={saveButton}
@@ -609,9 +621,9 @@ function ExportActions({
       {flow.file.revealFailed && (
         <p role="alert">Could not show the PNG at this path.</p>
       )}
-      {flow.comparison && flow.error !== undefined && (
-        <p role="alert">{flow.error}</p>
-      )}
+      {flow.comparison !== undefined &&
+        !flow.receipt &&
+        flow.error !== undefined && <p role="alert">{flow.error}</p>}
       {actions}
     </div>
   );
@@ -625,7 +637,10 @@ function SelectedExport({
   revisions: RevisionEntry[];
   onRevision: (id: string) => void;
 }) {
-  const flow = useExportFlow(props);
+  const flow = useExportFlow(
+    props,
+    revisionLabel(revisions, props.entry.approvedRevision.revisionId)
+  );
   const media = useExportMedia(props, revisions, flow);
   return (
     <section className="export-workspace" aria-label="PNG export">

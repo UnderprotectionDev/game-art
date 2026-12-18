@@ -42,7 +42,7 @@
 .export-heading nav {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  min-width: 0;
   gap: 6px;
   font: 11px/14px var(--font-mono);
   color: var(--color-workbench-label-text);
@@ -56,8 +56,26 @@
   background: transparent;
   box-shadow: none;
 }
+.export-heading nav > * {
+  flex: none;
+  white-space: nowrap;
+}
+.export-heading nav > .export-crumb-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .export-heading nav button:hover:not(:disabled) {
   color: var(--color-workbench-text);
+}
+.export-heading h1:focus {
+  outline: none;
+}
+.export-heading > div {
+  display: grid;
+  row-gap: 2px;
+  min-width: 0;
 }
 .export-heading > div > div {
   display: flex;
@@ -138,11 +156,13 @@
   background: var(--color-workbench-surface-quiet);
   padding: 8px 12px;
 }
+/* The inspection takes what the window leaves after the heading and three
+ * ledger rows, up to 426 px, so the checks stay above the fold. */
 .export-inspection {
   display: grid;
   grid-template-columns: minmax(0, 1.584fr) minmax(0, 1fr);
   flex: none;
-  min-height: 426px;
+  height: clamp(300px, calc(100dvh - 420px), 426px);
   gap: 16px;
 }
 .export-preview,
@@ -154,21 +174,27 @@
   min-width: 0;
 }
 .export-preview {
-  height: 426px;
+  container-type: inline-size;
+  min-height: 0;
   position: relative;
   display: flex;
   flex-direction: column;
   box-shadow: var(--shadow-well);
 }
+/* One row: lens, the frame's role tag, then view controls. The tag gives
+ * way first; its full text stays in its title. When the lenses and view
+ * controls alone do not fit, the view controls take a second row. */
 .export-preview-toolbar {
   min-height: 48px;
   padding: 3px 10px 3px 12px;
   border-bottom: 1px solid var(--color-pixel-edge);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 4px 8px;
   flex-wrap: wrap;
+}
+.export-preview-toolbar > :not(.export-frame-tag) {
+  flex-shrink: 0;
 }
 .export-lenses [data-slot="toggle-group-item"] {
   line-height: 18px;
@@ -181,7 +207,7 @@
 }
 .export-view-controls {
   gap: 10px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .export-zoom {
   background: var(--color-workbench-preview);
@@ -282,31 +308,26 @@
 .export-workspace [data-ground="green"] {
   background: #5e7d4a;
 }
-.export-frame-tag {
-  position: absolute;
-  z-index: 1;
-  top: 60px;
-  left: 12px;
+.export-stage-frame {
+  min-height: 0;
+  flex: 1;
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--color-workbench-sidebar);
-  border: 1px solid var(--color-pixel-edge);
-  padding: 5px 10px;
-  border-radius: 6px;
+}
+.export-frame-tag {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font: 12px/16px var(--font-mono);
   color: var(--color-workbench-label-text);
-  pointer-events: none;
 }
 .export-frame-tag strong {
   color: var(--color-workbench-text);
   font-weight: 700;
 }
 .export-frame-tag[data-plain="true"] {
-  top: 58px;
-  gap: 8px;
-  padding: 6px 10px;
-  background: var(--color-workbench-strip);
   color: var(--color-workbench-muted-text);
 }
 .export-frame-tag[data-plain="true"] strong {
@@ -593,8 +614,7 @@
 }
 .export-evidence {
   background: var(--color-workbench-strip);
-  min-height: 426px;
-  max-height: 426px;
+  min-height: 0;
   overflow: auto;
 }
 .export-evidence > section {
@@ -617,6 +637,7 @@
   gap: 8px;
 }
 .export-evidence header > h2 {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -632,6 +653,7 @@
 }
 .export-evidence header > span {
   flex: 1;
+  white-space: nowrap;
   text-align: right;
   font: 11px/14px var(--font-mono);
   color: var(--color-workbench-label-text);
@@ -1033,6 +1055,8 @@
   font: 600 14px/18px var(--font-sans);
 }
 .export-ledger header p {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--color-workbench-label-text);
   font: 12px/16px var(--font-sans);
 }
@@ -1240,8 +1264,13 @@
 .export-identity > div:nth-child(2) > * {
   max-width: 100%;
 }
+/* Long Asset names stop at two lines; the full name is in the title. */
 .export-identity h2 {
   font: 600 18px/22px var(--font-heading);
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .export-identity strong {
   font: 700 14px/18px var(--font-mono);
@@ -1249,9 +1278,14 @@
 .export-identity small {
   font: 11px/14px var(--font-mono);
   color: var(--color-workbench-label-text);
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.export-identity [data-slot="badge"] svg {
+  flex: none;
 }
 .export-revision-select,
 .export-revision-options [data-slot="select-item"] {
@@ -1312,6 +1346,17 @@
 }
 .export-facts dd[data-emphasis="true"] {
   color: var(--color-workbench-text);
+}
+.export-source-size::before {
+  content: " · ";
+}
+@media (width < 1280px) {
+  .export-source-size {
+    display: block;
+  }
+  .export-source-size::before {
+    content: none;
+  }
 }
 .export-save > div {
   display: flex;
@@ -1597,9 +1642,14 @@
   font-size: 12px;
   line-height: 17px;
 }
-.export-replacement-path {
-  overflow-wrap: anywhere;
-  font-family: var(--font-mono);
+.export-actions > p:not([role="alert"]) {
+  color: var(--color-workbench-label-text);
+}
+.export-actions .export-save {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 4px;
 }
 .export-actions p:last-child {
   text-align: center;
@@ -1628,6 +1678,12 @@
   }
   .export-inspection {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .export-inspection {
+    height: auto;
+  }
+  .export-preview {
+    height: clamp(300px, calc(100dvh - 420px), 426px);
   }
   .export-evidence {
     min-height: 0;
@@ -1714,4 +1770,44 @@
   background: var(--color-workbench-action);
   color: var(--color-workbench-on-action);
   box-shadow: var(--shadow-button-action);
+}
+.export-actions p[role="alert"] {
+  overflow-wrap: anywhere;
+  color: var(--color-workbench-danger-light);
+}
+
+/* Narrow preview: compact controls keep the toolbar on one row. */
+@container (width < 620px) {
+  .export-preview-toolbar {
+    gap: 6px;
+    padding-inline: 8px 6px;
+  }
+  .export-lenses [data-slot="toggle-group-item"] {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .export-view-controls {
+    gap: 6px;
+  }
+  .export-grounds [data-slot="toggle-group-item"] {
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+  }
+  .export-zoom {
+    padding: 2px;
+  }
+  .export-zoom button {
+    padding-inline: 5px;
+  }
+  .export-zoom button:is([aria-label="Zoom in"], [aria-label="Zoom out"]) {
+    padding-inline: 5px;
+  }
+  .export-zoom output {
+    min-width: 0;
+    padding-inline: 5px;
+  }
+  .export-zoom-divider {
+    display: none;
+  }
 }

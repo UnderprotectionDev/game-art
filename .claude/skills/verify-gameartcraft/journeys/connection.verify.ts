@@ -19,7 +19,10 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
     await activate(page.getByRole("button", { name: "Choose folder" }));
     await activate(page.getByRole("button", { name: "Create Project" }));
 
-    const entry = page.getByRole("button", { name: "AI Connection →" });
+    const entry = page.getByRole("button", {
+      name: "AI Connection",
+      exact: true,
+    });
     await activate(entry);
     const connection = page.getByRole("region", {
       name: "AI Connection",

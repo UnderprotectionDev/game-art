@@ -4,7 +4,7 @@ import tailwind from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   main: {
     build: {
       externalizeDeps: false,
@@ -27,6 +27,9 @@ export default defineConfig({
   },
   renderer: {
     root: "src/renderer",
+    ...(mode === "ux-audit" && {
+      build: { outDir: resolve("out/renderer-audit") },
+    }),
     plugins: [
       react(),
       tailwind(),
@@ -42,6 +45,17 @@ export default defineConfig({
       },
     ],
     resolve: {
+      alias:
+        mode === "ux-audit"
+          ? [
+              {
+                find: "#ux-audit",
+                replacement: resolve(
+                  "src/renderer/features/_states/audit-entry.ts"
+                ),
+              },
+            ]
+          : [],
       dedupe: [
         "react",
         "react-dom",
@@ -50,4 +64,4 @@ export default defineConfig({
       ],
     },
   },
-});
+}));

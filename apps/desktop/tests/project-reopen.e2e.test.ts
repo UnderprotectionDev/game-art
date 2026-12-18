@@ -94,7 +94,7 @@ test("close and reopen a populated project from a moved folder", async () => {
     await open.press("Enter");
     await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
     await expect(
-      page.getByText(realpathSync(moved), { exact: true })
+      page.getByTitle(realpathSync(moved), { exact: true }).first()
     ).toBeVisible();
     await page.reload();
     await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
@@ -215,10 +215,12 @@ test("open a project with a missing Source and list what was left out", async ()
     await expect(notice).toBeVisible();
     await notice.getByRole("button", { name: "Show files" }).press("Enter");
     const list = page.getByRole("list", { name: "Damaged records" });
-    await expect(list.getByRole("listitem")).toHaveText([
-      "assets/knight/candidate.generation.jsonBuilt from a damaged record",
-      "assets/knight/source.generation.jsonImage file is missing",
-    ]);
+    await expect(
+      list.getByRole("list", { name: "Built from a damaged record" })
+    ).toHaveText("assets/knight/candidate.generation.json");
+    await expect(
+      list.getByRole("list", { name: "Image file is missing" })
+    ).toHaveText("assets/knight/source.generation.json");
     for (const path of files) {
       expect(readFileSync(resolve(folder, path))).toEqual(
         readFileSync(resolve(fixture, path))

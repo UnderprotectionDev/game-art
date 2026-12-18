@@ -33,6 +33,8 @@ export function AssetNameField({
   } else if (duplicateOf !== undefined) {
     note = `${duplicateOf} already uses this name. You can keep it; both Assets stay separate.`;
     tone = "warning";
+  } else if (value.length >= ASSET_NAME_MAX_LENGTH - 10) {
+    note = `${value.length} / ${ASSET_NAME_MAX_LENGTH} characters. Longer names are cut off.`;
   }
   return (
     <div className="approval-field">

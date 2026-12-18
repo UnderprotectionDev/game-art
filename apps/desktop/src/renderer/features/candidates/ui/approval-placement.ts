@@ -6,3 +6,6 @@ import type { RefObject } from "react";
 export const ApprovalPlacement = createContext<
   RefObject<HTMLDivElement | null> | undefined
 >(undefined);
+
+/** The visible canvas PNG, if any. Approval can omit an identical preview. */
+export const ApprovalOnCanvas = createContext<string | undefined>(undefined);

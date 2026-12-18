@@ -18,7 +18,7 @@
 
 **Status:** blocked — yerel paket kanıtı mevcut, bütünleşik MVP kabulü açık (14 Aralık 2026)
 
-- [x] E2E (1. Açılış): Sahte sağlayıcıyla Codex kurulu, protokol uyumlu ve oturum yok durumları sırayla gösterilir; girişten sonra oturum açık ve görsel aracı kullanılabilir görünür. [Oturum ve kabiliyet](../../../../../apps/desktop/tests/codex-login.e2e.test.ts#L53).
+- [x] E2E (1. Açılış): Sahte sağlayıcıyla Codex kurulu, protokol uyumlu ve oturum yok durumları sırayla gösterilir; Terminal'de `codex login` sonrası Recheck ile oturum açık görünür. [Oturum ve kabiliyet](../../../../../apps/desktop/tests/codex-login.e2e.test.ts#L53).
 - [x] E2E (2. Proje): “Ormancı Platformer” projesi seçilen `art` klasöründe oluşturulur. [Proje oluşturma](../../../../../apps/desktop/tests/generation-jobs.e2e.test.ts#L360).
 - [x] E2E (3. Stil): “Alevli” profili 16 renklik kilitli paletle oluşturulur; bir üretim profille, bir üretim stil kapalıyken yapılır ve kapalı üretime profil kuralı veya palet uygulanmaz. [Profil ve Off üretimi](../../../../../apps/desktop/tests/generation-jobs.e2e.test.ts#L1078).
 - [x] E2E (4. İlk karakter): 32×32 ve 4 adaylı işte bir aday hata verir, üçü korunur ve yalnız eksik aday yeniden üretilir; “grid belirsiz” adayın piksel ölçüsü elle ayarlanır ve karşılaştırma boyunca yeni AI işi açılmaz. [Dört aday, grid ve tekrar](../../../../../apps/desktop/tests/generation-jobs.e2e.test.ts#L281).

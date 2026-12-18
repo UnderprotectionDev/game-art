@@ -20,6 +20,11 @@ export const writePngRequestSchema = writePngInputSchema.extend({
   selectionId: z.uuid(),
 });
 
+export const exportRetryDestinationSchema = z.strictObject({
+  file: z.string().min(1),
+  confirmedVersion: z.string().nullable(),
+});
+
 export const exportReceiptInputSchema = projectAssetsInputSchema.extend({
   exportId: z.uuid(),
 });
@@ -30,6 +35,19 @@ export const listExportsInputSchema = projectAssetsInputSchema.extend({
 
 export const exportDestinationInputSchema = writePngInputSchema.extend({
   previousExportId: z.uuid().optional(),
+  /** File name the Save dialog proposes, derived from the Asset name. */
+  suggestedName: z
+    .string()
+    .max(128)
+    .regex(/^[^/\\]+\.png$/u)
+    .optional(),
+  /** Revision label shown in the replace confirmation, such as R2. */
+  revisionLabel: z
+    .string()
+    .regex(/^R(?:\d{1,6}|-[0-9a-f]{8})$/u)
+    .optional(),
+  /** Selection whose path the retry writes again after failed validation. */
+  retrySelectionId: z.uuid().optional(),
 });
 
 export const exportDestinationSchema = z.strictObject({
@@ -93,7 +111,7 @@ export const pngExportErrors = {
   },
   VALIDATION_FAILED: {
     message:
-      "The PNG did not match the approved Revision. Choose a destination to retry.",
+      "The PNG did not match the approved Revision. Retry or choose another destination.",
   },
 };
 export const pngExportErrorSchema = z.enum([

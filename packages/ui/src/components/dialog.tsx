@@ -31,7 +31,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 bg-workbench-scrim fixed inset-0 isolate z-50 duration-120",
+        "bg-workbench-scrim fixed inset-0 isolate z-50 transition-opacity duration-120 ease-[cubic-bezier(0.22,1,0.36,1)] data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0",
         className
       )}
       {...props}
@@ -74,7 +74,7 @@ function DialogContent({
         className={cn(
           "group/dialog-content outline-none",
           inlineContainer === undefined &&
-            "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 rounded-overlay bg-workbench-background text-workbench-text fixed top-1/2 left-1/2 z-50 flex w-[420px] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 p-6 font-sans shadow-[inset_0_0_0_1px_var(--color-workbench-border),0_6px_0_var(--color-workbench-drop-shadow-strong)] duration-120",
+            "rounded-overlay bg-workbench-background text-workbench-text fixed top-1/2 left-1/2 z-50 flex w-[420px] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 p-6 font-sans shadow-[inset_0_0_0_1px_var(--color-workbench-border),0_6px_0_var(--color-workbench-drop-shadow-strong)] transition-[opacity,scale] duration-120 ease-[cubic-bezier(0.22,1,0.36,1)] data-ending-style:pointer-events-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0",
           className
         )}
         {...props}

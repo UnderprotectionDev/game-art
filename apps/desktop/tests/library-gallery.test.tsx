@@ -25,6 +25,10 @@ import approval from "../../../packages/contracts/tests/fixtures/candidate-appro
 import examples from "../../../packages/contracts/tests/fixtures/library.json";
 import projects from "../../../packages/contracts/tests/fixtures/projects.json";
 import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
+import {
+  labelBudget,
+  middleEllipsis,
+} from "../src/renderer/features/library/ui/asset-name";
 import { createLibraryStore } from "../src/renderer/features/library/ui/library-state";
 
 const png = "data:image/png;base64,aW1hZ2U=";
@@ -171,13 +175,28 @@ describe("Library gallery", () => {
     await user.click(
       within(notice).getByRole("button", { name: "Show files" })
     );
-    const rows = within(
-      screen.getByRole("list", { name: "Damaged records" })
-    ).getAllByRole("listitem");
-    expect(rows.map((row) => row.textContent)).toStrictEqual([
-      "assets/knight/candidate.generation.jsonBuilt from a damaged record",
-      "assets/knight/source.generation.jsonImage file is missing",
-      "assets/revision-44444444-4444-4444-8444-444444444444/result.generation.jsonRecord file can't be read",
+    const list = screen.getByRole("list", { name: "Damaged records" });
+    const files = (reason: string) =>
+      within(within(list).getByRole("list", { name: reason }))
+        .getAllByRole("listitem")
+        .map((row) => row.textContent);
+    expect(
+      within(list)
+        .getAllByText(/^\d+ · /u)
+        .map((group) => group.textContent)
+    ).toStrictEqual([
+      "1 · Built from a damaged record",
+      "1 · Image file is missing",
+      "1 · Record file can't be read",
+    ]);
+    expect(files("Built from a damaged record")).toStrictEqual([
+      "assets/knight/candidate.generation.json",
+    ]);
+    expect(files("Image file is missing")).toStrictEqual([
+      "assets/knight/source.generation.json",
+    ]);
+    expect(files("Record file can't be read")).toStrictEqual([
+      "assets/revision-44444444-4444-4444-8444-444444444444/result.generation.json",
     ]);
     within(notice).getByRole("button", { name: "Hide files" });
   });
@@ -318,5 +337,35 @@ describe("Library gallery", () => {
     expect(
       within(inspector).getByText("Approved as a new Revision")
     ).toBeTruthy();
+  });
+});
+
+describe("Library shelf labels", () => {
+  it("keeps the distinguishing end of long names visible", () => {
+    const budget = labelBudget();
+    const names = [1, 2, 3].map((index) =>
+      middleEllipsis(`Blue Shield Knight ${index}`, budget)
+    );
+
+    expect(names).toStrictEqual([
+      "Blue Shi…Knight 1",
+      "Blue Shi…Knight 2",
+      "Blue Shi…Knight 3",
+    ]);
+    expect(middleEllipsis("Slime", budget)).toBe("Slime");
+  });
+
+  it("never splits a grapheme and shrinks with narrow tiles", () => {
+    const name = "👩‍🚀👩‍🚀👩‍🚀 Uzay Şövalyesi 宇宙の騎士 👩‍🚀";
+    const short = middleEllipsis(name, labelBudget(76));
+    const graphemes = [
+      ...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
+        short
+      ),
+    ];
+
+    expect(graphemes.length).toBeLessThanOrEqual(labelBudget(76));
+    expect(short.endsWith("👩‍🚀")).toBeTruthy();
+    expect(short.startsWith("👩‍🚀")).toBeTruthy();
   });
 });

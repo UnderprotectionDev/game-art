@@ -57,12 +57,12 @@ function renderDiagnostics(diagnosis: CodexDiagnosis) {
       />
     );
   }
-  render(
+  const { container } = render(
     <QueryClientProvider client={queryClient}>
       <Surface />
     </QueryClientProvider>
   );
-  return { diagnose, chooseExecutable, startLogin, loginStatus, cancelLogin };
+  return { container, diagnose, chooseExecutable, startLogin };
 }
 
 describe("AI Connection diagnostics", () => {
@@ -154,8 +154,8 @@ describe("AI Connection diagnostics", () => {
     expect(screen.queryByText("Secondary limit")).toBeNull();
   });
 
-  it("starts native browser sign-in only on request and rechecks before claiming success", async () => {
-    const { diagnose, startLogin, loginStatus } = renderDiagnostics({
+  it("sends sign-in to Codex in Terminal and rechecks before claiming success", async () => {
+    const { diagnose, startLogin } = renderDiagnostics({
       diagnosticId: "11111111-1111-4111-8111-111111111111",
       canSignIn: true,
       capabilityCheckFailed: false,
@@ -165,14 +165,11 @@ describe("AI Connection diagnostics", () => {
       imageGenerationCapability: true,
       imageToolStatus: "unknown",
     });
-    const signIn = await screen.findByRole("button", {
-      name: "Sign in with ChatGPT",
-    });
+    await screen.findByText(/Sign-in happens in Codex, not in this app/u);
+    expect(screen.getByText("codex login", { selector: "code" })).toBeTruthy();
+    expect(screen.getByText("codex login --device-auth")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Sign in/u })).toBeNull();
     expect(startLogin).not.toHaveBeenCalled();
-    loginStatus.mockResolvedValue("pending");
-    fireEvent.click(signIn);
-    await screen.findByText(/Complete sign-in in your browser/u);
-    expect(screen.queryByText(/ChatGPT session detected/u)).toBeNull();
     diagnose.mockResolvedValue({
       diagnosticId: "11111111-1111-4111-8111-111111111111",
       canSignIn: false,
@@ -183,12 +180,13 @@ describe("AI Connection diagnostics", () => {
       imageGenerationCapability: true,
       imageToolStatus: "unknown",
     });
-    loginStatus.mockResolvedValue("completed");
+    fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
     await screen.findByText(/ChatGPT session detected/u);
+    expect(screen.queryByText("codex login", { selector: "code" })).toBeNull();
   });
 
-  it("offers ChatGPT recovery for an API key session and allows cancel", async () => {
-    const { loginStatus, cancelLogin } = renderDiagnostics({
+  it("points an API key session to codex login without an in-app sign-in", async () => {
+    renderDiagnostics({
       diagnosticId: "11111111-1111-4111-8111-111111111111",
       canSignIn: true,
       capabilityCheckFailed: false,
@@ -199,17 +197,9 @@ describe("AI Connection diagnostics", () => {
       imageToolStatus: "unknown",
     });
     await screen.findByText(/signed in with an API key/u);
-    const signIn = await screen.findByRole("button", {
-      name: "Sign in with ChatGPT",
-    });
-    loginStatus.mockResolvedValue("pending");
-    fireEvent.click(signIn);
-    await screen.findByText(/Complete sign-in in your browser/u);
-    loginStatus.mockResolvedValue("cancelled");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel sign-in" }));
-    await screen.findByText(/Sign-in cancelled/u);
-    expect(cancelLogin).toHaveBeenCalledOnce();
-    await screen.findByText(/signed in with an API key/u);
+    expect(screen.getByText(/Sign in to ChatGPT in Codex/u)).toBeTruthy();
+    expect(screen.getByText("codex login", { selector: "code" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Sign in/u })).toBeNull();
   });
 
   it("preserves account recovery and reports capability errors independently", async () => {
@@ -224,10 +214,36 @@ describe("AI Connection diagnostics", () => {
       imageToolStatus: "unknown",
     });
     await screen.findByText(/No ChatGPT session/u);
-    await screen.findByRole("button", { name: "Sign in with ChatGPT" });
+    expect(screen.getByText("codex login", { selector: "code" })).toBeTruthy();
     await expect(
       screen.findByText(/Could not check general image capability/u)
     ).resolves.toBeTruthy();
+  });
+
+  it("hides the Codex version when it is unknown and shows an empty usage well", async () => {
+    const { container } = renderDiagnostics({
+      diagnosticId: "11111111-1111-4111-8111-111111111111",
+      canSignIn: false,
+      capabilityCheckFailed: false,
+      status: "missingExecutable",
+      executable: null,
+      version: null,
+      imageGenerationCapability: null,
+      imageToolStatus: "unknown",
+    });
+    await screen.findByText(/Codex executable not found/u);
+    const titles = container.querySelectorAll(
+      ".connection-hero-title, .connection-provider-name"
+    );
+    expect(titles).toHaveLength(2);
+    for (const title of titles) {
+      expect(title.textContent).not.toMatch(/[—–]/u);
+    }
+    expect(screen.queryByRole("meter")).toBeNull();
+    const well = container.querySelector(".connection-meter-unknown");
+    expect(well?.getAttribute("aria-hidden")).toBe("true");
+    expect(well?.children).toHaveLength(20);
+    expect(screen.getByText(/Unknown is not 0%/u)).toBeTruthy();
   });
 
   it("does not suggest generation when the capability check failed", async () => {
@@ -322,7 +338,7 @@ describe("AI Connection diagnostics", () => {
     await expect(
       screen.findByText(/signed in with an API key/u)
     ).resolves.toBeTruthy();
-    expect(screen.getByText(/Not checked for a ChatGPT session/u)).toBeTruthy();
+    expect(screen.getAllByText("Needs sign-in").length).toBeGreaterThan(0);
     expect(screen.queryByText(/first generation/u)).toBeNull();
   });
 

@@ -48,7 +48,10 @@ function railSummary(entries: RailEntry[], paused: boolean) {
   if (decisions > 0) {
     parts.push(`${decisions} need${decisions === 1 ? "s" : ""} you`);
   }
-  return parts.join(" · ") || `${entries.length} jobs`;
+  return (
+    parts.join(" · ") ||
+    `${entries.length} ${entries.length === 1 ? "job" : "jobs"}`
+  );
 }
 
 const filters: { id: JobFilter; label: string }[] = [
@@ -125,7 +128,7 @@ export function JobsRail({
                 }}
               >
                 <span className="jobs-rail-title">
-                  <strong>{jobTitle(job)}</strong>
+                  <strong title={job.request.prompt}>{jobTitle(job)}</strong>
                   <span>{shortJobId(job)}</span>
                 </span>
                 <span className="jobs-rail-slots">
@@ -148,6 +151,21 @@ export function JobsRail({
           );
         })}
       </ol>
+      {visible.length === 0 && entries.length > 0 && (
+        <p className="jobs-rail-empty">
+          {filter === "running" ? "No running jobs." : "Nothing to review."}{" "}
+          <Button
+            type="button"
+            variant="link"
+            size={null}
+            onClick={() => {
+              onFilter("all");
+            }}
+          >
+            Show all jobs
+          </Button>
+        </p>
+      )}
     </nav>
   );
 }

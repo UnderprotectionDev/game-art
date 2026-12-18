@@ -138,12 +138,20 @@ export function PersistenceAlert({ job }: { job: GenerationJob }) {
   if (!job.persistenceFailure) {
     return null;
   }
+  const { error, slotId, attemptId } = job.persistenceFailure;
+  // The message leads; the correlation IDs follow as a quiet diagnostic line
+  // and unknown parts are left out instead of printed as "unknown".
+  const where = [
+    `Job ${job.id}`,
+    slotId !== null && `Slot ${slotId}`,
+    attemptId !== null && `Attempt ${attemptId}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <p role="alert" className="jobs-alert">
-      {jobErrors[job.persistenceFailure.error].message} Job {job.id} · Slot{" "}
-      {job.persistenceFailure.slotId ?? "unknown"} · Attempt{" "}
-      {job.persistenceFailure.attemptId ?? "unknown"}. Cancel job to reconcile
-      before retrying.
+      {jobErrors[error].message} Cancel the job to reconcile before retrying.{" "}
+      <span className="jobs-alert-where">{where}</span>
     </p>
   );
 }
@@ -441,27 +449,23 @@ function SlotActions({
       </>
     );
   }
-  return (
-    <>
-      <RetryAction
-        ctx={ctx}
-        job={job}
-        slot={slot}
-        primary={!primaryTaken && slot.status !== "unknown"}
-      />
-      {reviewOthers}
-    </>
-  );
+  // A slot without a PNG offers Retry under its stage message instead.
+  return reviewOthers;
 }
 
-function actionNote(job: GenerationJob, slot: Slot) {
-  const attempt = latestAttempt(slot);
+/** The slot inspector's footnote; retry notes sit with Retry on the stage. */
+function actionNote(slot: Slot) {
   if (slotCandidate(slot) !== undefined) {
     return null;
   }
   if (slot.status === "running" && slot.attempts.length > 1) {
     return `No duplicate request while Attempt ${slot.attempts.length} is running.`;
   }
+  return null;
+}
+
+function retryNote(job: GenerationJob, slot: Slot) {
+  const attempt = latestAttempt(slot);
   if (slot.status === "unknown" && slot.retryEligible) {
     return "If the earlier request finished, a retry may count twice.";
   }
@@ -511,7 +515,7 @@ function SlotInspector({
           }}
         />
       }
-      footnote={actionNote(job, slot) ?? undefined}
+      footnote={actionNote(slot) ?? undefined}
     >
       {context && (
         <ContextSection ctx={ctx} job={job} counts={counts} context={context} />
@@ -561,6 +565,25 @@ export function JobDetail(
 ) {
   const { ctx, job, counts, slot, selectSlot, back, viewStore } = props;
   const parts = headerCounts(counts, job, ctx.paused);
+  const note = retryNote(job, slot);
+  // The failed slot's Retry is the view's one primary action, unless the
+  // inspector already leads with Continue or the outcome is unknown. After an
+  // unknown outcome each slot's Retry sits in the inspector's slot list.
+  const context = inspectorContext(job, counts, props.usage);
+  const retry =
+    slotCandidate(slot) === undefined &&
+    slot.retryEligible &&
+    context !== "unknown" ? (
+      <>
+        <RetryAction
+          ctx={ctx}
+          job={job}
+          slot={slot}
+          primary={context !== "continue" && slot.status !== "unknown"}
+        />
+        {note !== null && <p className="jobs-stage-note">{note}</p>}
+      </>
+    ) : undefined;
   return (
     <>
       <section className="jobs-focus" aria-label="Job detail">
@@ -590,6 +613,7 @@ export function JobDetail(
           slot={slot}
           counts={counts}
           viewStore={viewStore}
+          actions={retry}
         />
         <SlotTray
           ctx={ctx}

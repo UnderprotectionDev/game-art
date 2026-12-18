@@ -12,6 +12,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@gameartcraft/ui/components/select";
+import { formatPath } from "@gameartcraft/ui/lib/data-format";
 import { BanIcon, CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -25,6 +26,7 @@ import {
   revisionLabel,
   revisionTrail,
 } from "./export-data";
+import { exportFileName } from "./export-flow";
 import { ExportArt } from "./export-preview";
 import type { ExportFrame } from "./export-preview";
 
@@ -78,7 +80,9 @@ function SavePath({ path, fallback }: { path?: string; fallback?: string }) {
     <div className="export-save-path" title={path}>
       <strong>{path === undefined ? fallback : fileName(path)}</strong>
       <span>
-        {path === undefined ? "Choose a destination" : folderName(path)}
+        {path === undefined
+          ? "Choose a destination"
+          : formatPath(folderName(path), 64)}
       </span>
     </div>
   );
@@ -420,6 +424,42 @@ function ReceiptPreview({
   );
 }
 
+/** The destination, kept in the footer beside the action that writes it. */
+export function SaveAs({
+  entry,
+  destination,
+  pathStatus,
+  pathTone,
+  busy,
+  onChoose,
+}: {
+  entry: RevisionEntry;
+  destination?: string;
+  pathStatus: string;
+  pathTone?: RailTone;
+  busy: boolean;
+  onChoose: () => void;
+}) {
+  return (
+    <section className="export-save" aria-label="Save as">
+      <h2>Save as</h2>
+      <div>
+        <SavePath
+          path={destination}
+          fallback={exportFileName(
+            entry.assetName,
+            entry.approvedRevision.revisionId
+          )}
+        />
+        <Button variant="secondary" disabled={busy} onClick={onChoose}>
+          Choose…
+        </Button>
+      </div>
+      <PathStatus tone={pathTone}>{pathStatus}</PathStatus>
+    </section>
+  );
+}
+
 export function PrepareRail({
   entry,
   name,
@@ -428,14 +468,10 @@ export function PrepareRail({
   revision,
   revisions,
   onRevision,
-  destination,
-  pathStatus,
-  pathTone,
   writing,
   error,
   verificationFailed,
   busy,
-  onChoose,
   onRetry,
 }: {
   entry: RevisionEntry;
@@ -445,14 +481,10 @@ export function PrepareRail({
   revision: string;
   revisions: RevisionEntry[];
   onRevision: (id: string) => void;
-  destination?: string;
-  pathStatus: string;
-  pathTone?: RailTone;
   writing: boolean;
   error?: string;
   verificationFailed: boolean;
   busy: boolean;
-  onChoose: () => void;
   onRetry?: () => void;
 }) {
   const { approvedRevision } = entry;
@@ -468,7 +500,7 @@ export function PrepareRail({
               <CheckIcon />
               Approved
             </Badge>
-            <h2>{name}</h2>
+            <h2 title={name}>{name}</h2>
             <RevisionSelect
               assetId={approvedRevision.assetId}
               value={approvedRevision.revisionId}
@@ -482,12 +514,19 @@ export function PrepareRail({
           facts={[
             [
               "Source",
-              `${shortId("SRC", approvedRevision.sourceId)}${preparation ? ` · ${sizeLabel(preparation.sourceSize)}` : ""}`,
+              <>
+                {shortId("SRC", approvedRevision.sourceId)}
+                <span className="export-source-size">
+                  {preparation === undefined
+                    ? "—"
+                    : sizeLabel(preparation.sourceSize)}
+                </span>
+              </>,
             ],
             [
               "Target",
               preparation?.targetSize &&
-                `${sizeLabel(preparation.targetSize)} · approved with ${revision}`,
+                `${sizeLabel(preparation.targetSize)} · ${revision}`,
             ],
             [
               "Actual",
@@ -507,19 +546,6 @@ export function PrepareRail({
             Retry Revision preview
           </Button>
         )}
-      </section>
-      <section className="export-save">
-        <h2>Save as</h2>
-        <div>
-          <SavePath
-            path={destination}
-            fallback={`revision-${approvedRevision.revisionId.slice(0, 8)}.png`}
-          />
-          <Button variant="secondary" disabled={busy} onClick={onChoose}>
-            Choose…
-          </Button>
-        </div>
-        <PathStatus tone={pathTone}>{pathStatus}</PathStatus>
       </section>
       <ReceiptPreview
         entry={entry}
@@ -682,7 +708,9 @@ export function ReceiptRail({
               {historical ? "Verified at write" : "Written and verified"}
             </Badge>
             <strong>{fileName(receipt.path)}</strong>
-            <small title={receipt.path}>{folderName(receipt.path)}</small>
+            <small title={receipt.path}>
+              {formatPath(folderName(receipt.path), 64)}
+            </small>
           </div>
         </div>
         <ExportFacts

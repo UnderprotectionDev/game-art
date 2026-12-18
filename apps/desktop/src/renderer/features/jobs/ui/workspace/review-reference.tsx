@@ -16,6 +16,18 @@ export function comparisonReference(ctx: JobsContext, job: GenerationJob) {
         .find((entry) => entry.approvedRevision.revisionId === id);
 }
 
+/** The two-card Compare page that holds a slot, counting the reference card
+ * that leads the list when the job has one. */
+export function comparePage(
+  ctx: JobsContext,
+  job: GenerationJob,
+  slotId: string
+) {
+  const index = job.slots.findIndex((slot) => slot.id === slotId);
+  const offset = Number(comparisonReference(ctx, job) !== undefined);
+  return Math.floor((Math.max(index, 0) + offset) / 2);
+}
+
 export function reviewComparisonLabels(
   reference: RevisionEntry | undefined,
   correction: boolean

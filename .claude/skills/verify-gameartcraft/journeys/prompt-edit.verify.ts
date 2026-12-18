@@ -69,7 +69,9 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     const fixture = resolve(s.root, "fake-blue-sword.png");
     writeFileSync(fixture, edited);
     s.plan(1, "ok", fixture);
-    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await page
+      .getByRole("button", { name: "AI Connection", exact: true })
+      .click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
@@ -134,9 +136,7 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     });
     const delivery = resolve(s.root, "delivered-knight.png");
     await s.saveTo(delivery);
-    await activate(
-      revision.getByRole("button", { name: /^Export PNG · R1…$/u })
-    );
+    await activate(revision.getByRole("button", { name: "Export PNG…" }));
     const exportPanel = page.getByRole("region", { name: "PNG export" });
     await activate(
       exportPanel.getByRole("button", { name: "Export PNG", exact: true })

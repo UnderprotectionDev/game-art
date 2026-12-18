@@ -218,7 +218,20 @@ export function AssetTagEditor({
     })
   );
   if (tags === null) {
-    return <output>Tags unavailable. Check the project files.</output>;
+    const message = "Tags unavailable. Check the project files.";
+    if (inline) {
+      return (
+        <output className="library-tags-unavailable" title={message}>
+          {message}
+        </output>
+      );
+    }
+    return (
+      <section aria-label="Asset tags" className="library-inspector-tags">
+        <h3 className="library-inspector-heading">Tags</h3>
+        <output className="library-inspector-note">{message}</output>
+      </section>
+    );
   }
   return (
     <section
@@ -228,8 +241,8 @@ export function AssetTagEditor({
       {!inline && <h3 className="library-inspector-heading">Tags</h3>}
       <div className="library-tag-row">
         {tags.map((tag) => (
-          <span key={tag} className="library-tag-chip">
-            {tag}
+          <span key={tag} className="library-tag-chip" title={tag}>
+            <span className="truncate">{tag}</span>
           </span>
         ))}
         <Popover

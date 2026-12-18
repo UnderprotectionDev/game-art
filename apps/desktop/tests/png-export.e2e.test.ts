@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
@@ -285,9 +285,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
 
       await activate(page.getByRole("button", { name: asset32 }));
       const openExport = async () => {
-        await activate(
-          article.getByRole("button", { name: /^Export PNG · R\d+…$/u })
-        );
+        await activate(article.getByRole("button", { name: "Export PNG…" }));
         await expect(receipts).toBeVisible();
       };
       const exportPng = receipts.getByRole("button", {
@@ -322,17 +320,28 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await closeExport();
       await openExport();
       writeFileSync(output32, "existing delivery");
-      await chooseOutput(app, output32, 0);
-      await cancelReplacement(app, exportPng);
-      expect(readFileSync(output32, "utf-8")).toBe("existing delivery");
-      await expect(
-        receipts.getByRole("heading", { name: "Decoded from disk" })
-      ).toHaveCount(0);
-      await chooseOutput(app, output32, 1);
+      if (process.platform === "darwin") {
+        // The native save panel already confirmed the replacement, so the
+        // app must not ask again even if its own box would cancel.
+        await chooseOutput(app, output32, 0);
+      } else {
+        await chooseOutput(app, output32, 0);
+        await cancelReplacement(app, exportPng);
+        expect(readFileSync(output32, "utf-8")).toBe("existing delivery");
+        await expect(
+          receipts.getByRole("heading", { name: "Decoded from disk" })
+        ).toHaveCount(0);
+        await chooseOutput(app, output32, 1);
+      }
       await activate(exportPng);
       await expect(
         receipts.getByRole("heading", { name: "Decoded from disk" })
       ).toBeVisible();
+      if (process.platform === "darwin") {
+        expect(await app.evaluate(() => process.env.GAC_TEST_CONFIRMED)).toBe(
+          "0"
+        );
+      }
       await expect(receipts.getByText("32 × 32 px · decoded")).toBeVisible();
       await expect(receipts.getByText(/colours · 0 px outside/u)).toBeVisible();
       const thirtyTwo = await readExport(receipts, 32);
@@ -445,7 +454,9 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         receipts.getByRole("heading", { name: "Replace PNG", exact: true })
       ).toBeVisible();
       await expect(
-        receipts.getByText(destination, { exact: true })
+        receipts.getByText(`Cancel leaves ${basename(destination)}`, {
+          exact: false,
+        })
       ).toBeVisible();
       expect(await app.evaluate(() => process.env.GAC_TEST_CONFIRMED)).toBe(
         "0"

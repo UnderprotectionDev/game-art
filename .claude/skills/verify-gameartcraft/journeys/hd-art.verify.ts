@@ -34,7 +34,9 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     writeFileSync(fixture, sourcePng);
     s.plan(1, "ok", fixture);
     s.plan(2, "ok", fixture);
-    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await page
+      .getByRole("button", { name: "AI Connection", exact: true })
+      .click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
@@ -134,6 +136,10 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     await expect(fact("Actual Size")).toHaveText("4 × 2 px");
     await s.capture("hd-source-and-target-sizes");
     await size.getByRole("button", { name: "Cover", exact: true }).click();
+    // A changed fit enables Reset beside the primary action.
+    await expect(
+      size.getByRole("button", { name: "Reset", exact: true })
+    ).toBeEnabled();
     await size.getByRole("button", { name: "Prepare HD delivery" }).click();
     await expect(size.getByText(/Local upscale/u)).toBeVisible({
       timeout: 20_000,
@@ -175,9 +181,7 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     const selection = page.getByRole("complementary", {
       name: "Selected result",
     });
-    await activate(
-      selection.getByRole("button", { name: /^Export PNG · R1…$/u })
-    );
+    await activate(selection.getByRole("button", { name: "Export PNG…" }));
     const exportPanel = page.getByRole("region", { name: "PNG export" });
     await activate(
       exportPanel.getByRole("button", { name: "Export PNG", exact: true })

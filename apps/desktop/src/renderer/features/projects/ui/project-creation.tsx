@@ -14,11 +14,15 @@ import { Button } from "@gameartcraft/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@gameartcraft/ui/components/dropdown-menu";
 import { Input } from "@gameartcraft/ui/components/input";
 import { Tabs, TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
+import { formatPath } from "@gameartcraft/ui/lib/data-format";
 import { useFormatForAria, useHotkey } from "@tanstack/react-hotkeys";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
@@ -37,7 +41,7 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import type { ConnectionStatus } from "../../ai-connection/ui/connection-status";
 import { useOnline } from "../../ai-connection/ui/use-online";
 import { jobListOptions } from "../../jobs/ui/job-queries";
-import { shortJobId } from "../../jobs/ui/job-view-model";
+import { jobTitle, shortJobId } from "../../jobs/ui/job-view-model";
 import { useProjectLibraryStore } from "../../library/ui/library-state";
 import type { LibraryStore } from "../../library/ui/library-state";
 import {
@@ -157,7 +161,11 @@ function activitySummary(
     const failures = job.slots.filter(
       (slot) => slot.status === "failed"
     ).length;
-    suffix = failures > 0 ? ` · ${failures} failed` : " · Check job";
+    if (failures > 0) {
+      // Short form so the failure count fits the pill next to the title.
+      return `${job.verifiedCount}/${job.slots.length} · ${failures} failed`;
+    }
+    suffix = " · Check job";
   } else if (review) {
     suffix = " · to review";
   }
@@ -228,7 +236,7 @@ function JobActivity({
       {job ? (
         <>
           <span className="workbench-activity-title" title={job.request.prompt}>
-            {job.request.prompt}
+            {jobTitle(job)}
           </span>
           <span className="workbench-activity-bars" aria-hidden="true">
             {job.slots.map((slot, index) => (
@@ -457,9 +465,13 @@ function ProjectSwitcher({
             )}
           </span>
           <span className="project-switcher-text">
-            <strong>{project?.name ?? "No project"}</strong>
+            <strong title={project?.name}>
+              {project?.name ?? "No project"}
+            </strong>
             <span title={project?.folder}>
-              {project?.folder ?? "Choose a folder to start"}
+              {project
+                ? formatPath(project.folder, 28)
+                : "Choose a folder to start"}
             </span>
             <span className="sr-only">Project switcher</span>
           </span>
@@ -482,6 +494,21 @@ function ProjectSwitcher({
                 <FolderOpenIcon />
                 Open project…
               </DropdownMenuItem>
+            </>
+          )}
+          {project && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="h-auto max-w-[320px] flex-col items-start gap-0.5 py-2">
+                  <span className="text-workbench-text break-words">
+                    {project.name}
+                  </span>
+                  <span className="text-caption font-mono font-normal [overflow-wrap:anywhere]">
+                    {formatPath(project.folder, Infinity)}
+                  </span>
+                </DropdownMenuLabel>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
             </>
           )}
           {(project !== null || unavailable) && (
@@ -609,6 +636,7 @@ function StatusBar({
   status,
   codex,
   connection,
+  connectionOpen,
   version,
   blocked,
   closing,
@@ -618,6 +646,7 @@ function StatusBar({
   status: string;
   codex: ConnectionStatus;
   connection?: () => void;
+  connectionOpen: boolean;
   version?: Props["version"];
   blocked: boolean;
   closing: boolean;
@@ -650,17 +679,21 @@ function StatusBar({
           data-tone={codex.tone}
         />
         <span>Codex</span> <strong>{codex.label}</strong>
-        {connection && (
-          <Button
-            variant="ghost"
-            className="workbench-connection-link"
-            size="sm"
-            onClick={connection}
-            aria-label="AI Connection →"
-          >
-            AI Connection →
-          </Button>
-        )}
+        {connection &&
+          (connectionOpen ? (
+            <span className="workbench-connection-current" aria-current="page">
+              AI Connection
+            </span>
+          ) : (
+            <Button
+              variant="ghost"
+              className="workbench-connection-link"
+              size="sm"
+              onClick={connection}
+            >
+              AI Connection <span aria-hidden="true">→</span>
+            </Button>
+          ))}
       </div>
       {version && (
         <span
@@ -908,6 +941,7 @@ export function ProjectCreation({
         connection={
           renderConnection === undefined ? undefined : toggleConnection
         }
+        connectionOpen={connectionOpen}
         version={version}
         blocked={launcher.blocked}
         closing={close.isPending}

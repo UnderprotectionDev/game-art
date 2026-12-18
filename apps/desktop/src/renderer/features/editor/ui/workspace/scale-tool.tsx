@@ -220,7 +220,14 @@ export function ScaleTool() {
 
   const inspector = (
     <InspectorPanel title="Integer scale" badge="local · nearest">
-      <InspectorSection label="INPUT" rule="none">
+      {!supported && (
+        <InspectorSection rule="none">
+          <Notice tone="warning" title="Input too large">
+            Integer scale accepts inputs up to {MAX_INPUT}×{MAX_INPUT} px.
+          </Notice>
+        </InspectorSection>
+      )}
+      <InspectorSection label="INPUT" rule={supported ? "none" : "top"}>
         <Facts
           label="Input"
           rows={[
@@ -241,22 +248,19 @@ export function ScaleTool() {
         />
         <Facts label="Output" rows={[["Output", dims(output)]]} />
       </InspectorSection>
-      <InspectorSection label="VALIDATION">
-        <BlockIllustration factor={factor} />
-        <p className="editor-scale-rule">
-          Every input RGBA pixel becomes a {factor}×{factor} identical block.
-        </p>
-        {!supported && (
-          <Notice tone="warning" title="Input too large">
-            Integer scale accepts inputs up to {MAX_INPUT}×{MAX_INPUT} px.
-          </Notice>
-        )}
-        {apply.isError && (
-          <Notice tone="danger" title="Scale failed" role="alert">
-            {message(apply.error)}
-          </Notice>
-        )}
-      </InspectorSection>
+      {supported && (
+        <InspectorSection label="VALIDATION">
+          <BlockIllustration factor={factor} />
+          <p className="editor-scale-rule">
+            Every input RGBA pixel becomes a {factor}×{factor} identical block.
+          </p>
+          {apply.isError && (
+            <Notice tone="danger" title="Scale failed" role="alert">
+              {message(apply.error)}
+            </Notice>
+          )}
+        </InspectorSection>
+      )}
       <InspectorActions>
         <ActionButton
           variant="secondary"

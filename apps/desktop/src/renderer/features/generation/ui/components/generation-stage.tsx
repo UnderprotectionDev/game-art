@@ -6,12 +6,13 @@ import type {
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
+import type { CSSProperties } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { CancelJob } from "../../../jobs/ui/cancel-job";
 import { RetrySlotAction } from "../../../jobs/ui/retry-slot";
 import type { ComposerDraftState } from "../forms/use-generation-form";
 import type { generationAvailability } from "../generation-availability";
+import { sessionMessages } from "./generation-capabilities";
 import { EditRevisionPreview } from "./generation-edit-preview";
 import type { ComposerReference } from "./generation-reference";
 import { dimensions } from "./generation-settings-fields";
@@ -25,6 +26,38 @@ import type { View } from "./generation-stage-preview";
 type Slot = GenerationJob["slots"][number];
 type Jobs = CoreQueryUtils["jobs"];
 type Editing = Pick<CoreQueryUtils["editing"], "previewPixelGrid">;
+type Availability = ReturnType<typeof generationAvailability>;
+
+/** The stage's connection row: why generation is blocked, that the draft is
+ * kept, and the one way back to AI Connection. */
+function ConnectionAlert({
+  availability,
+  openConnection,
+}: {
+  availability: Availability;
+  openConnection?: () => void;
+}) {
+  if (
+    availability !== "offline" &&
+    availability !== "notVerified" &&
+    availability !== "unavailable"
+  ) {
+    return null;
+  }
+  return (
+    <div className="composer-edit-alert">
+      <div>
+        <strong>{sessionMessages[availability]}</strong>
+        <p>Your draft is kept. Nothing is sent until you generate again.</p>
+      </div>
+      {openConnection && (
+        <Button size="compact" variant="secondary" onClick={openConnection}>
+          Open AI Connection
+        </Button>
+      )}
+    </div>
+  );
+}
 
 const slotLabels: Record<Slot["status"], string> = {
   waiting: "queued",
@@ -243,7 +276,7 @@ function EditStage({
           </strong>
           {openConnection && (
             <Button size="compact" variant="secondary" onClick={openConnection}>
-              Recheck
+              Open AI Connection
             </Button>
           )}
         </div>
@@ -286,17 +319,14 @@ function stageStatus(job: GenerationJob, checking: boolean, failed: number) {
   return `${job.verifiedCount} of ${job.slots.length} ready${failed ? ` · ${failed} failed` : ""}`;
 }
 
+// Cancelling lives in the Jobs detail; the stage only links there.
 function JobStageHeader({
   job,
-  jobs,
-  projectId,
   openJob,
   checking,
   ready,
 }: {
   job: GenerationJob;
-  jobs: Jobs;
-  projectId: string;
   openJob: (id: string) => void;
   checking: boolean;
   ready: boolean;
@@ -324,9 +354,6 @@ function JobStageHeader({
         {status}
         {unknown && " · Outcome unknown"}
       </output>
-      {job.canCancel && (
-        <CancelJob jobs={jobs} projectId={projectId} job={job} key={job.id} />
-      )}
       {!checking && (
         <Button
           type="button"
@@ -405,6 +432,7 @@ function JobStage({
   history,
   availability,
   openJob,
+  openConnection,
 }: {
   job: GenerationJob;
   jobs: Jobs;
@@ -412,8 +440,9 @@ function JobStage({
   projectId: string;
   canGenerate: boolean;
   history: readonly GenerationJob[];
-  availability: ReturnType<typeof generationAvailability>;
+  availability: Availability;
   openJob: (id: string) => void;
+  openConnection?: () => void;
 }) {
   const { settings } = job.request;
   const hd = settings?.artType === "hd";
@@ -445,11 +474,13 @@ function JobStage({
     <section className="composer-stage" aria-label="Generation Jobs">
       <JobStageHeader
         job={job}
-        jobs={jobs}
-        projectId={projectId}
         openJob={openJob}
         checking={checking}
         ready={candidate !== undefined}
+      />
+      <ConnectionAlert
+        availability={availability}
+        openConnection={openConnection}
       />
       <PreviewToolbar
         view={view}
@@ -494,6 +525,59 @@ function JobStage({
   );
 }
 
+interface TargetStyle extends CSSProperties {
+  "--target-ratio": number;
+}
+
+function targetStyle(
+  size: ComposerDraftState["settings"]["targetSize"]
+): TargetStyle | undefined {
+  return size === null
+    ? undefined
+    : { "--target-ratio": size.width / size.height };
+}
+
+function EmptyStage({
+  draft,
+  listingError,
+  availability,
+  openConnection,
+}: {
+  draft: ComposerDraftState;
+  listingError: boolean;
+  availability: Availability;
+  openConnection?: () => void;
+}) {
+  const { targetSize, transparentBackground } = draft.settings;
+  const target = `${dimensions(targetSize)}${
+    transparentBackground ? " · transparent" : ""
+  }`;
+  return (
+    <section
+      className="composer-stage composer-empty"
+      aria-label="Generation Jobs"
+    >
+      <header className="composer-stage-header">
+        <div>
+          <h2>Stage</h2>
+          <p>{target}</p>
+        </div>
+      </header>
+      <ConnectionAlert
+        availability={availability}
+        openConnection={openConnection}
+      />
+      {listingError && <p role="alert">Generation job journal unavailable.</p>}
+      <div className="composer-image-canvas" data-matte="dark">
+        <div className="composer-placeholder" style={targetStyle(targetSize)}>
+          {target}
+        </div>
+        <p>Candidates appear here after you generate.</p>
+      </div>
+    </section>
+  );
+}
+
 export function GenerationStage({
   draft,
   job,
@@ -514,7 +598,7 @@ export function GenerationStage({
   jobs: Jobs;
   editing: Editing;
   projectId: string;
-  availability: ReturnType<typeof generationAvailability>;
+  availability: Availability;
   canGenerate: boolean;
   openJob: (id: string) => void;
   openConnection?: () => void;
@@ -547,6 +631,7 @@ export function GenerationStage({
         history={listing.filter((entry) => entry.id !== job.id).slice(0, 3)}
         availability={availability}
         openJob={openJob}
+        openConnection={openConnection}
       />
     );
   }
@@ -575,12 +660,11 @@ export function GenerationStage({
     );
   }
   return (
-    <section
-      className="composer-stage composer-empty"
-      aria-label="Generation Jobs"
-    >
-      <h2>Stage</h2>
-      {listingError && <p role="alert">Generation job journal unavailable.</p>}
-    </section>
+    <EmptyStage
+      draft={draft}
+      listingError={listingError}
+      availability={availability}
+      openConnection={openConnection}
+    />
   );
 }

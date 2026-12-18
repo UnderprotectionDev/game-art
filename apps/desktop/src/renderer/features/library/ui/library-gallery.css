@@ -524,13 +524,6 @@
   min-width: 0;
 }
 
-.library-shelf-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
 .library-shelf-title {
   display: flex;
   align-items: baseline;
@@ -2596,4 +2589,30 @@
 }
 .library-record-main .record-settings-section {
   margin-top: 0;
+}
+
+.library-virtual-rows {
+  position: relative;
+  flex: none;
+}
+
+.library-virtual-row {
+  position: absolute;
+  inset-inline: 0;
+}
+
+.library-virtual-row:has(> .library-list-row) {
+  padding-block-end: 12px;
+}
+
+.library-virtual-row:has(> .library-card-grid) {
+  padding-block-end: 10px;
+}
+
+.library-virtual-row button {
+  scroll-margin-block-start: 100px;
+}
+
+.library-shelf-row > .library-tile .library-tile-label {
+  max-width: min(100%, 132px);
 }

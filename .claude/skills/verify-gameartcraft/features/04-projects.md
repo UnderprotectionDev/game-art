@@ -1,12 +1,13 @@
 # Projects and Project Folders
 
-Spec folder `docs/specs/1-mvp/04-projects/` · Journey `journeys/projects.verify.ts`
+Spec folder `docs/specs/1-mvp/04-projects/` · Journeys `journeys/projects.verify.ts`, `journeys/damaged-records.verify.ts`
 
 ## Sub-features
 
 - Create a project inside a chosen folder and keep its existing files.
 - Recover a populated Library after closing the project.
 - Explain why a second instance cannot write, then acquire ownership when the first releases it.
+- Open a project with damaged records: the Library notice counts them, **Show files** lists each path and reason, healthy Assets still edit and export.
 
 ## How to get to it (user POV)
 
@@ -15,6 +16,8 @@ Choose **Create project**, enter a **Project name**, choose a folder and select 
 ## Driving it with Playwright (verify-gameartcraft)
 
 Launch two sessions and point both folder pickers at the first session's project folder. Capture the second session's ownership alert and the reopened Candidate preview. Compare the bytes in `gameartcraft.json`, `assets/<source-folder>/source.png` and `source.generation.json` before contention and after reopen.
+
+Damaged records: set `GAC_VERIFY_DAMAGED_PROJECT` to a folder with missing or broken records (for example a temp copy of a user's project). The journey copies it again, opens the copy with **Open project…**, expands the notice, opens the first unnamed Asset with **Edit locally**, exports it and checks every pre-existing file is byte-identical. Without the variable the journey is skipped; `apps/desktop/tests/project-reopen.e2e.test.ts` covers the fixture case.
 
 ## Gotchas
 

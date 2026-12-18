@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  unlinkSync,
+} from "node:fs";
 import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -25,6 +32,7 @@ const recordedAttempt = z.object({
     jobId: z.uuid(),
     slotId: z.uuid(),
     attemptId: z.uuid(),
+    threadId: z.string(),
   }),
 });
 const savedSources = (projectFolder: string) =>
@@ -122,14 +130,14 @@ test("generates four Candidates and saves each Source with its Generation Record
   }
 });
 
-test("shows background progress and retries only the failed slot in the same job", async () => {
+test("shows background progress and retries only the provider-interrupted slot", async () => {
   const s = await launchApp({ codex: "fake", fakeImage: png });
   try {
     const { page } = s;
     const prompt = "Firefly keeper";
     const count = resolve(s.root, "codex-home/count");
     s.plan(2, "pending");
-    s.plan(4, "fail");
+    s.plan(4, "interrupted");
     await generate(s, prompt);
     await openJob(page, prompt);
     await expect(slotCard(page, 2)).toContainText("Drawing…");
@@ -145,8 +153,11 @@ test("shows background progress and retries only the failed slot in the same job
     s.release(2);
     await expect(jobStatus(page, prompt)).toHaveText("S4 failed");
     await slotCard(page, 4).click();
-    await expect(slotFacts(page)).toContainText("Failed");
-    await s.capture("three-ready-one-failed");
+    await expect(slotFacts(page)).toContainText("Cut off");
+    await expect(
+      page.getByText("Turn interrupted", { exact: true })
+    ).toBeVisible();
+    await s.capture("three-ready-one-interrupted");
     const before = savedSources(s.projectFolder);
     expect(before).toHaveLength(3);
     expect(readFileSync(count, "utf-8")).toBe("4");
@@ -219,6 +230,97 @@ test("cancels queued slots and preserves the completed Candidate after reopening
       "Reopening recovered the cancelled job and its completed Candidate. Its Source and Generation Record stayed byte-for-byte unchanged, and no queued slot reached fake Codex."
     );
     await s.capture("cancelled-job-reopened");
+  } finally {
+    await s.close();
+  }
+});
+
+test("opens a job with a missing Source and exports a healthy Revision", async () => {
+  const s = await launchApp({ codex: "fake", fakeImage: png });
+  try {
+    const { page } = s;
+    const prompt = "Knight with a missing Source";
+    await generate(s, prompt);
+    await openJob(page, prompt);
+    await expect(jobStatus(page, prompt)).toHaveText("4/4 done");
+
+    const before = savedSources(s.projectFolder);
+    const first = before.find(({ record }) => {
+      const value: unknown = JSON.parse(record.toString("utf-8"));
+      return recordedAttempt.parse(value).generation.threadId === "thread-1";
+    });
+    if (first === undefined) {
+      throw new Error("Missing first Attempt fixture");
+    }
+    await activate(page.getByRole("button", { name: "Project switcher" }));
+    await activate(page.getByRole("menuitem", { name: "Close Project" }));
+    await expect(
+      page.getByRole("button", { name: "Open Project" })
+    ).toBeVisible();
+
+    const missing = resolve(s.projectFolder, "assets", first.id, "source.png");
+    unlinkSync(missing);
+    const fixture = resolve(
+      import.meta.dirname,
+      "../../../../crates/core/tests/fixtures/approved-knight/assets/knight"
+    );
+    const healthy = resolve(s.projectFolder, "assets", "knight");
+    cpSync(fixture, healthy, { recursive: true });
+
+    await s.pickPath(s.projectFolder);
+    await activate(page.getByRole("button", { name: "Open Project" }));
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    await openJob(page, prompt);
+    await expect(jobStatus(page, prompt)).toHaveText("PNG error");
+    await slotCard(page, 1).click();
+    await expect(
+      page.getByRole("button", { name: /Retry (?:slot 1|S1)/iu })
+    ).toHaveCount(0);
+    await inSequence([2, 3, 4], async (ordinal) => {
+      await expect(slotCard(page, ordinal).locator("img")).toBeVisible();
+    });
+    await s.capture("damaged-source-job");
+
+    await activate(page.getByRole("tab", { name: "Library", exact: true }));
+    await activate(page.getByRole("button", { name: /^All assets/u }));
+    await activate(page.getByRole("button", { name: /^Asset 81ca6336/u }));
+    await activate(page.getByRole("button", { name: /^Export PNG · R/u }));
+    const panel = page.getByRole("region", { name: "PNG export" });
+    const output = resolve(s.root, "recovered-project.png");
+    await s.saveTo(output);
+    await activate(
+      panel.getByRole("button", { name: "Export PNG", exact: true })
+    );
+    await expect(
+      panel.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    await s.capture("healthy-revision-exported");
+
+    expect(readFileSync(output)).toEqual(
+      readFileSync(resolve(fixture, "revision.png"))
+    );
+    copyFileSync(output, test.info().outputPath("healthy-revision.png"));
+    expect(readFileSync(resolve(healthy, "revision.png"))).toEqual(
+      readFileSync(resolve(fixture, "revision.png"))
+    );
+    expect(readFileSync(resolve(healthy, "revision.generation.json"))).toEqual(
+      readFileSync(resolve(fixture, "revision.generation.json"))
+    );
+    expect(existsSync(missing)).toBe(false);
+    for (const source of before) {
+      const directory = resolve(s.projectFolder, "assets", source.id);
+      expect(
+        readFileSync(resolve(directory, "source.generation.json"))
+      ).toEqual(source.record);
+      if (source.id !== first.id) {
+        expect(readFileSync(resolve(directory, "source.png"))).toEqual(
+          source.image
+        );
+      }
+    }
+    expect(readFileSync(resolve(s.root, "codex-home/count"), "utf-8")).toBe(
+      "4"
+    );
   } finally {
     await s.close();
   }

@@ -6,13 +6,130 @@ use gameartcraft_core::{
         GalleryArtifactInput, GalleryError, GalleryFilter, GalleryListInput, GalleryPreviewInput,
         Library,
     },
-    projects::{ProjectError, Projects},
+    projects::{DamageReason, Projects},
 };
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::Instant};
 use uuid::Uuid;
 
 const SAVED_AI: Uuid = Uuid::from_u128(0x33333333_3333_4333_8333_333333333333);
 const SAVED_LOCAL: Uuid = Uuid::from_u128(0x77777777_7777_4777_8777_777777777777);
+
+// cargo test --release --locked -p gameartcraft-core --test library_catalog \
+//   benchmark_library_catalog -- --ignored --nocapture
+#[test]
+#[ignore = "Library performance benchmark"]
+fn benchmark_library_catalog() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let png = root.path().join("source.png");
+    fs::write(
+        &png,
+        include_bytes!("fixtures/populated-project/assets/knight/source.png"),
+    )
+    .unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Catalog benchmark").unwrap().id;
+    let input = ProjectAssetsInput { project_id };
+    let source = assets::import_png(&projects, input, &png).unwrap();
+    let approval = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id,
+            result_id: source.result_id,
+            expected_sha256: source.sha256.clone(),
+            correction_parent: None,
+            name: Some("Knight 000".into()),
+            operation_id: None,
+            prepared: None,
+        },
+    )
+    .unwrap();
+    let original_ids = [
+        source.result_id,
+        source.source_id,
+        approval.revision.result_id,
+        approval.asset_id,
+        approval.revision_id,
+    ]
+    .map(|id| id.to_string());
+    let records = [&source, &approval.revision].map(|result| {
+        (
+            result.record_path.to_str().unwrap(),
+            result.image_path.to_str().unwrap(),
+            fs::read_to_string(folder.join(&result.record_path)).unwrap(),
+        )
+    });
+    // Clone a valid import and first Revision with distinct IDs and paths.
+    for number in 1..500 {
+        let ids = original_ids
+            .each_ref()
+            .map(|old| (old, Uuid::new_v4().to_string()));
+        let replace_ids = |text: &str| {
+            ids.iter().fold(text.to_owned(), |text, (old, new)| {
+                text.replace(old.as_str(), new)
+            })
+        };
+        for (path, image, record) in &records {
+            let path = folder.join(replace_ids(path));
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::copy(&png, folder.join(replace_ids(image))).unwrap();
+            fs::write(
+                path,
+                replace_ids(record).replace("Knight 000", &format!("Knight {number:03}")),
+            )
+            .unwrap();
+        }
+    }
+    projects.close();
+    projects.open(&folder).unwrap();
+
+    let mut cold_ms = Vec::new();
+    let mut search_ms = Vec::new();
+    for run in 0..5 {
+        let library = Library::new(&root.path().join(format!("device-{run}")));
+        let start = Instant::now();
+        let needs_rebuild = library
+            .prepare(&projects, project_id)
+            .unwrap()
+            .catalog_needs_rebuild(&library)
+            .unwrap();
+        let gallery = library.list(&projects, input).unwrap();
+        cold_ms.push(start.elapsed().as_secs_f64() * 1000.0);
+        assert!(needs_rebuild);
+        assert_eq!(gallery.approved.len(), 500);
+
+        let searches: Vec<_> = (0..10)
+            .map(|number| GalleryListInput {
+                project_id,
+                filter: Some(GalleryFilter {
+                    text: Some(format!("knight {number:03}")),
+                    tag: None,
+                }),
+            })
+            .collect();
+        let start = Instant::now();
+        for search in searches {
+            assert_eq!(
+                library
+                    .browse(&projects, search)
+                    .unwrap()
+                    .matched_results
+                    .unwrap()
+                    .len(),
+                1
+            );
+        }
+        search_ms.push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+    cold_ms.sort_by(f64::total_cmp);
+    search_ms.sort_by(f64::total_cmp);
+    println!(
+        "500 assets, median of 5 runs (ms): cold Library {:.2}, 10 searches {:.2}",
+        cold_ms[2], search_ms[2]
+    );
+    println!("Cold Library samples: {cold_ms:.2?}; search samples: {search_ms:.2?}");
+}
 
 fn copy_knight_project(folder: &Path) {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/populated-project");
@@ -31,6 +148,63 @@ fn copy_knight_project(folder: &Path) {
         let relative = Path::new("assets/knight").join(name);
         fs::copy(fixture.join(&relative), folder.join(relative)).unwrap();
     }
+}
+
+#[test]
+fn reuses_the_catalog_until_a_saved_record_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    let device = root.path().join("device");
+    copy_knight_project(&folder);
+    let mut projects = Projects::default();
+    let project_id = projects.open(&folder).unwrap().id;
+    let library = Library::new(&device);
+    let input = ProjectAssetsInput { project_id };
+    let before = library.list(&projects, input).unwrap();
+    let observer =
+        rusqlite::Connection::open(device.join(format!("catalog/{project_id}.sqlite3"))).unwrap();
+    let catalog_version = || {
+        observer
+            .pragma_query_value(None, "data_version", |row| row.get::<_, u32>(0))
+            .unwrap()
+    };
+    let search = |text: &str| {
+        library
+            .browse(
+                &projects,
+                GalleryListInput {
+                    project_id,
+                    filter: Some(GalleryFilter {
+                        text: Some(text.into()),
+                        tag: None,
+                    }),
+                },
+            )
+            .unwrap()
+            .matched_results
+            .unwrap()
+    };
+
+    let version = catalog_version();
+    assert_eq!(search("tiny knight icon"), [SAVED_LOCAL, SAVED_AI]);
+    assert_eq!(catalog_version(), version);
+    let new_library = Library::new(&device);
+    assert_eq!(new_library.list(&projects, input).unwrap(), before);
+    assert_eq!(catalog_version(), version);
+
+    let record = folder.join("assets/knight/source.generation.json");
+    let original = fs::read_to_string(&record).unwrap();
+    let changed = original.replace("tiny knight icon", "tiny dragon icon");
+    assert_eq!(original.len(), changed.len());
+    fs::write(&record, changed).unwrap();
+    assert_eq!(search("tiny dragon icon"), [SAVED_LOCAL, SAVED_AI]);
+    assert!(search("tiny knight icon").is_empty());
+    assert_ne!(catalog_version(), version);
+
+    fs::remove_file(&record).unwrap();
+    assert!(search("tiny dragon icon").is_empty());
+    fs::write(record, original).unwrap();
+    assert_eq!(search("tiny knight icon"), [SAVED_LOCAL, SAVED_AI]);
 }
 
 #[test]
@@ -143,7 +317,7 @@ fn rebuilds_approved_and_pending_results_after_moving_the_project_without_a_jour
 }
 
 #[test]
-fn isolates_missing_media_in_the_gallery_and_rejects_the_same_project_on_reopen() {
+fn isolates_missing_media_in_the_gallery_and_leaves_it_out_on_reopen() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("art");
     copy_knight_project(&folder);
@@ -152,8 +326,34 @@ fn isolates_missing_media_in_the_gallery_and_rejects_the_same_project_on_reopen(
     let input = ProjectAssetsInput {
         project_id: project.id,
     };
-    let library = Library::new(&root.path().join("device"));
+    let app_data = root.path().join("device");
+    let library = Library::new(&app_data);
     let original = library.list(&projects, input).unwrap();
+    let preview_input = GalleryPreviewInput {
+        project_id: project.id,
+        result_id: SAVED_LOCAL,
+    };
+    let preview = library.preview(&projects, preview_input).unwrap();
+    let cache = app_data.join("catalog/thumbnails");
+    let entry = fs::read_dir(&cache)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "bin"))
+        .unwrap();
+    let stored = fs::read(&entry).unwrap();
+    assert!(stored.ends_with(&preview));
+    let reopened_cache = Library::new(&app_data);
+    assert_eq!(
+        reopened_cache.preview(&projects, preview_input).unwrap(),
+        preview
+    );
+    fs::write(&entry, b"interrupted thumbnail").unwrap();
+    assert_eq!(
+        reopened_cache.preview(&projects, preview_input).unwrap(),
+        preview
+    );
+    assert_eq!(fs::read(&entry).unwrap(), stored);
+
     fs::remove_file(folder.join("assets/knight/candidate.png")).unwrap();
     assert_eq!(library.list(&projects, input).unwrap(), original);
     assert_eq!(
@@ -178,7 +378,28 @@ fn isolates_missing_media_in_the_gallery_and_rejects_the_same_project_on_reopen(
             .is_ok()
     );
     projects.close();
-    assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+    // Reopening leaves the result without media out instead of failing.
+    let reopened = projects.open(&folder).unwrap();
+    assert_eq!(
+        reopened
+            .damaged_records
+            .iter()
+            .map(|record| (record.result_id, record.reason))
+            .collect::<Vec<_>>(),
+        vec![(Some(SAVED_LOCAL), DamageReason::MissingImage)]
+    );
+    let gallery = library.list(&projects, input).unwrap();
+    let ids = |gallery: &gameartcraft_core::library::Gallery| {
+        gallery
+            .candidates
+            .iter()
+            .map(|candidate| candidate.result.result_id)
+            .collect::<Vec<_>>()
+    };
+    let mut expected = ids(&original);
+    expected.retain(|id| *id != SAVED_LOCAL);
+    assert_eq!(ids(&gallery), expected);
+    assert_eq!(gallery.approved, original.approved);
 }
 
 #[test]

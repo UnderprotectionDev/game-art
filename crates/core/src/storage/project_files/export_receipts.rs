@@ -19,6 +19,10 @@ pub(crate) struct PublicationIdentity {
 }
 
 impl PublicationIdentity {
+    pub(crate) fn matches_file(self, current: Self) -> bool {
+        (self.device, self.inode, self.length) == (current.device, current.inode, current.length)
+    }
+
     /// A removable volume can get another device number when it is remounted.
     pub(crate) fn matches_after_remount(self, current: Self) -> bool {
         Self {

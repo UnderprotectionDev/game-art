@@ -558,7 +558,7 @@ export function ComparisonRail({
       ? `Replace ${fileName(previous.path)}?`
       : `Write ${fileName(previous.path)}?`;
     status = destinationExists
-      ? `File exists · last written by GameArtCraft as ${id} (${previousRevision})`
+      ? "Existing file · replacement selected"
       : "The previous path currently has no PNG.";
     tone = "warning";
   }

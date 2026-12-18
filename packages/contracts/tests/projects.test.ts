@@ -28,6 +28,18 @@ describe("Project creation contract", () => {
     expect(projectSchema.nullable().parse(examples.closedProject)).toBeNull();
   });
 
+  it("lists records left out at open with their reasons", () => {
+    expect(projectSchema.parse(examples.damagedProject)).toStrictEqual(
+      examples.damagedProject
+    );
+    expect(
+      projectSchema.safeParse({
+        ...examples.reopenedProject,
+        damagedRecords: [],
+      }).success
+    ).toBeFalsy();
+  });
+
   it("distinguishes unavailable current approval records from a closed project", () => {
     for (const result of examples.currentProjectResults) {
       expect(currentProjectResultSchema.parse(result)).toStrictEqual(result);

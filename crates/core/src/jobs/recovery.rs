@@ -17,7 +17,7 @@ pub(super) fn reconcile(
 ) -> Result<(), JobError> {
     for mut job in journal.list(project)? {
         let before = job.clone();
-        reconcile_job(&mut job, project, cancel_unsubmitted)?;
+        reconcile_job(&mut job, project, cancel_unsubmitted, true)?;
         if before != job {
             journal.save(project, &job)?;
         }
@@ -29,6 +29,7 @@ pub(super) fn reconcile_job(
     job: &mut GenerationJob,
     project: &Project,
     cancel_unsubmitted: bool,
+    opening: bool,
 ) -> Result<(), JobError> {
     if !job.art_direction_matches_request() {
         return Err(JobError::ArtifactUnavailable);
@@ -39,6 +40,15 @@ pub(super) fn reconcile_job(
         .map(|(identity, edit)| (identity.clone(), edit));
     for slot in &mut job.slots {
         for attempt in &mut slot.attempts {
+            if attempt.candidate.as_ref().is_some_and(|candidate| {
+                project
+                    .damaged_records
+                    .iter()
+                    .any(|record| record.record_path == candidate.record_path)
+            }) {
+                attempt.artifact_invalid = true;
+                continue;
+            }
             let recovered = project_files::recover_candidate(
                 &project.folder,
                 job.id,
@@ -51,6 +61,7 @@ pub(super) fn reconcile_job(
             .map_err(|_| JobError::ArtifactUnavailable)?;
             let recorded_terminal = recovered.as_ref().and_then(|value| value.terminal);
             if let Some(recovered) = recovered {
+                attempt.artifact_invalid = false;
                 attempt.preparation = recovered.preparation;
                 if recovered.preparation == Some(Preparation::Pending) {
                     project_files::mark_preparation(
@@ -64,9 +75,11 @@ pub(super) fn reconcile_job(
                 attempt.candidate = Some(recovered.candidate);
                 attempt.terminal = attempt.terminal.or(recovered.terminal);
             } else if attempt.candidate.is_some() {
-                // Missing evidence may be a transient storage failure. Retain the
-                // candidate identity and refuse reconciliation until it is readable.
-                return Err(JobError::ArtifactUnavailable);
+                if !opening && !attempt.artifact_invalid {
+                    return Err(JobError::ArtifactUnavailable);
+                }
+                attempt.artifact_invalid = true;
+                continue;
             }
             if attempt.terminal.is_none() {
                 attempt.terminal = Some(TerminalOutcome::Unknown);

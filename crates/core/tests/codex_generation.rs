@@ -5,6 +5,7 @@ use gameartcraft_core::{
     jobs::{Jobs, SlotStatus, StartJob},
     projects::Projects,
 };
+use serde_json::{Value, json};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -15,11 +16,32 @@ use uuid::Uuid;
 
 #[test]
 fn first_correlated_tool_failure_updates_same_connection_without_an_artifact() {
+    check_image_tool_scope("[]", "disabled", ImageToolStatus::Unavailable);
+}
+
+#[test]
+fn enabled_mcp_server_prevents_turn_submission() {
+    check_image_tool_scope("[]", "failed", ImageToolStatus::Unknown);
+}
+
+#[test]
+fn unconfirmed_environment_scope_prevents_turn_submission() {
+    check_image_tool_scope("null", "disabled", ImageToolStatus::Unknown);
+}
+
+fn check_image_tool_scope(
+    environments: &str,
+    mcp_status: &str,
+    expected_tool_status: ImageToolStatus,
+) {
     let root = tempfile::tempdir().unwrap();
     let executable = root.path().join("codex");
+    fs::write(executable.with_extension("mcp-status"), mcp_status).unwrap();
+    fs::write(executable.with_extension("environments"), environments).unwrap();
     fs::write(&executable, r#"#!/bin/sh
 if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
 read -r line
+printf '%s\n' "$line" > "$0.initialize"
 echo '{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}'
 read -r line
 read -r line
@@ -27,9 +49,16 @@ echo '{"id":2,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","e
 read -r line
 echo '{"id":3,"result":{"imageGeneration":true,"webSearch":true}}'
 read -r line || exit
-echo '{"id":4,"result":{"thread":{"id":"thread"}}}'
-read -r line
-echo '{"id":5,"result":{"turn":{"id":"turn","status":"inProgress"}}}'
+echo '{"id":4,"result":{"config":{"mcp_servers":{"local-files":{"command":"fixture"},"remote-tools":{"url":"https://fixture.example"}}}}}'
+read -r line || exit
+printf '%s\n' "$line" > "$0.thread"
+printf '{"id":5,"result":{"thread":{"id":"thread","environments":%s}}}\n' "$(cat "$0.environments")"
+read -r line || exit
+printf '%s\n' "$line" > "$0.scope-check"
+printf '{"id":6,"result":{"data":[{"name":"local-files","runtimeStatus":"%s"}],"nextCursor":null}}\n' "$(cat "$0.mcp-status")"
+read -r line || exit
+printf '%s\n' "$line" > "$0.turn"
+echo '{"id":7,"result":{"turn":{"id":"turn","status":"inProgress"}}}'
 echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"wrong-turn","status":"completed","error":null}}}'
 echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"failed","error":{"message":"Image generation tool is unavailable.","codexErrorInfo":null,"additionalDetails":null}}}}'
 read -r line
@@ -71,10 +100,160 @@ read -r line
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(10));
     }
+    let initialize: Value =
+        serde_json::from_slice(&fs::read(executable.with_extension("initialize")).unwrap())
+            .unwrap();
+    assert_eq!(
+        initialize["params"]["capabilities"]["experimentalApi"],
+        true
+    );
+    let thread_request: Value =
+        serde_json::from_slice(&fs::read(executable.with_extension("thread")).unwrap()).unwrap();
+    assert_eq!(thread_request["method"], "thread/start");
+    assert_eq!(thread_request["params"]["config"]["web_search"], "disabled");
+    assert_eq!(thread_request["params"]["environments"], json!([]));
+    assert_eq!(
+        thread_request["params"]["config"]["mcp_servers"],
+        json!({"local-files": {"enabled": false}, "remote-tools": {"enabled": false}})
+    );
+    for feature in ["shell_tool", "view_image", "code_mode", "apps", "plugins"] {
+        assert_eq!(
+            thread_request["params"]["config"]["features"][feature],
+            false
+        );
+    }
+    assert_eq!(
+        thread_request["params"]["config"]["features"]["image_generation"],
+        true
+    );
+    let scope_check = executable.with_extension("scope-check");
+    if environments == "[]" {
+        let scope_check: Value = serde_json::from_slice(&fs::read(scope_check).unwrap()).unwrap();
+        assert_eq!(scope_check["method"], "mcpServerStatus/list");
+        assert_eq!(scope_check["params"]["threadId"], "thread");
+    } else {
+        assert!(!scope_check.exists());
+    }
+    let expected_turn = environments == "[]" && mcp_status == "disabled";
+    assert_eq!(executable.with_extension("turn").exists(), expected_turn);
     let observed = connection.current().unwrap();
     assert_eq!(observed.diagnostic_id, first.diagnostic_id);
-    assert_eq!(observed.image_tool_status, ImageToolStatus::Unavailable);
-    assert!(connection.provider().is_err());
+    assert_eq!(observed.image_tool_status, expected_tool_status);
+    assert_eq!(connection.provider().is_err(), expected_turn);
+}
+
+#[test]
+fn usable_recheck_keeps_queued_slots_submitting() {
+    let root = tempfile::tempdir().unwrap();
+    let executable = root.path().join("codex");
+    let turns = root.path().join("turns");
+    fs::write(
+        root.path().join("fixture.png"),
+        include_bytes!("fixtures/target-review/sword-tip-kept.png"),
+    )
+    .unwrap();
+    fs::write(
+        &executable,
+        r#"#!/bin/sh
+if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
+home=${0%/*}
+read -r line
+printf '{"id":1,"result":{"codexHome":"%s","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}\n' "$home"
+read -r line
+read -r line
+echo '{"id":2,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","email":null,"planType":"pro"}}}'
+read -r line
+echo '{"id":3,"result":{"imageGeneration":true,"webSearch":true}}'
+read -r line || exit
+case "$line" in
+    *'"method":"account/rateLimits/read"'*) echo '{"id":4,"result":{}}'; read -r line; exit ;;
+    *'"method":"config/read"'*) echo '{"id":4,"result":{"config":{}}}' ;;
+    *) exit 1 ;;
+esac
+read -r line || exit
+echo '{"id":5,"result":{"thread":{"id":"thread","environments":[]}}}'
+read -r line || exit
+echo '{"id":6,"result":{"data":[],"nextCursor":null}}'
+read -r line || exit
+case "$line" in *'"method":"turn/start"'*) ;; *) exit 1 ;; esac
+echo '{"id":7,"result":{"turn":{"id":"turn","status":"inProgress"}}}'
+echo 'turn/start' >> "$home/turns"
+while [ ! -f "$home/release" ]; do
+    [ -d "$home" ] || exit
+    sleep 0.01
+done
+mkdir -p "$home/generated_images/thread"
+artifact="$home/generated_images/thread/image.png"
+cp "$home/fixture.png" "$artifact"
+echo '{"method":"item/started","params":{"threadId":"thread","turnId":"turn","item":{"id":"image","type":"imageGeneration","status":"in_progress"}}}'
+printf '{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"image","type":"imageGeneration","status":"completed","savedPath":"%s"}}}\n' "$artifact"
+echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"completed","error":null}}}'
+read -r line
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let connection = Connection::default();
+    let initial = connection.diagnose(Some(&executable)).unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let project_id = projects.current().unwrap().id;
+    jobs.start(
+        &projects,
+        StartJob {
+            project_id,
+            request_id: Uuid::new_v4(),
+            prompt: "Knight".into(),
+            candidate_count: 4,
+            settings: Some(Default::default()),
+            reference_revision_id: None,
+            edit_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
+        },
+        connection.provider().unwrap(),
+    )
+    .unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !matches!(fs::read_to_string(&turns).as_deref(), Ok("turn/start\n")) {
+        assert!(Instant::now() < deadline, "first turn was not submitted");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let rechecked = connection
+        .diagnose_with_jobs(Some(&executable), Some(&jobs))
+        .unwrap();
+    assert_ne!(rechecked.diagnostic_id, initial.diagnostic_id);
+    assert_eq!(rechecked.image_tool_status, ImageToolStatus::Unknown);
+    fs::write(root.path().join("release"), "").unwrap();
+
+    // Wait for the FIFO worker to finish persisting its results before reading
+    // the journal that also serves its writes. Under CPU throttling, four
+    // serial slots can take over 13 seconds after the fixture is released.
+    let drained = jobs.wait_for_project(project_id, Duration::from_secs(20));
+    let statuses: Vec<_> = jobs.list(&projects).unwrap()[0]
+        .slots
+        .iter()
+        .map(|slot| slot.status())
+        .collect();
+    let submitted = fs::read_to_string(turns).unwrap().lines().count();
+    assert!(
+        drained,
+        "worker did not drain: {statuses:?}, {submitted} turns submitted, usage gate {:?}",
+        jobs.usage_limit()
+    );
+    assert_eq!(
+        statuses,
+        [SlotStatus::Succeeded; 4],
+        "{submitted} turns submitted, usage gate {:?}",
+        jobs.usage_limit()
+    );
+    assert_eq!(submitted, 4);
 }
 
 /// Explicitly opt in to spending image-generation quota. Each test creates a

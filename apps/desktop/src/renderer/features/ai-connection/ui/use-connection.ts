@@ -9,7 +9,8 @@ import { useOnline } from "./use-online";
 // Leaving diagnostics neither cancels login nor resets generation evidence.
 export function useConnection(
   codex: CoreQueryUtils["codex"],
-  chooseExecutable: () => Promise<boolean>
+  chooseExecutable: () => Promise<boolean>,
+  activeJobs?: boolean
 ) {
   const online = useOnline();
   const queryClient = useQueryClient();
@@ -34,7 +35,15 @@ export function useConnection(
     codex.currentDiagnosis.queryOptions({
       retry: false,
       networkMode: "always",
-      refetchInterval: 500,
+      refetchInterval: (query) => {
+        const newDiagnosis =
+          enabled === true &&
+          query.state.status !== "error" &&
+          query.state.dataUpdatedAt < diagnosis.dataUpdatedAt;
+        return diagnosis.isFetching || newDiagnosis || activeJobs === true
+          ? 500
+          : 30_000;
+      },
     })
   );
   const { refetch: refetchDiagnosis } = diagnosis;

@@ -159,7 +159,15 @@ impl OpenGallery {
             .map_err(|_| GalleryError::RecordInvalid)?;
         self.ensure_open()?;
         let folder = &owned.project.folder;
-        let (_, revisions, _) = self.records_and_revisions()?;
+        let known = owned
+            .known_approvals
+            .lock()
+            .map_err(|_| GalleryError::RecordInvalid)?;
+        let (_, revisions) = self.records_and_revisions(self.record_files()?)?;
+        known
+            .validate(revisions.iter())
+            .map_err(|_| GalleryError::RecordInvalid)?;
+        drop(known);
         if !revisions.iter().any(|entry| {
             entry
                 .approved_revision

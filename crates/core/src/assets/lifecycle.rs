@@ -5,7 +5,7 @@ use crate::{
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, MutexGuard},
 };
 use uuid::Uuid;
 
@@ -15,62 +15,90 @@ use uuid::Uuid;
 pub(crate) fn mark_active_revisions(
     entries: &mut [GenerationRecordEntry],
 ) -> Result<(), ProjectError> {
-    let mut revisions = HashMap::new();
-    let mut parents = HashMap::new();
-    let mut superseded = HashSet::new();
-    for entry in entries.iter() {
-        if let Some(revision) = &entry.approved_revision {
-            parents.insert(
-                revision.revision_id,
-                entry
-                    .correction_parent
-                    .as_ref()
-                    .map(|parent| parent.revision_id),
-            );
-            if revisions
-                .insert(revision.revision_id, revision.clone())
-                .is_some()
-            {
-                return Err(ProjectError::RecordInvalid);
-            }
-        }
-        if let Some(parent) = &entry.correction_parent
-            && (!entry.approved_revision.as_ref().is_some_and(|revision| {
-                revision.asset_id == parent.asset_id && revision.revision_id != parent.revision_id
-            }) || !superseded.insert(parent.revision_id))
-        {
-            return Err(ProjectError::RecordInvalid);
-        }
-    }
-    let mut active_assets = HashSet::new();
-    let mut reachable = HashSet::new();
-    for entry in entries.iter_mut() {
-        if let Some(parent) = &entry.correction_parent
-            && revisions.get(&parent.revision_id) != Some(parent)
-        {
-            return Err(ProjectError::RecordInvalid);
-        }
-        if let Some(revision) = &entry.approved_revision {
-            let active = !superseded.contains(&revision.revision_id);
-            entry.active_revision = Some(active);
-            if active {
-                if !active_assets.insert(revision.asset_id) {
-                    return Err(ProjectError::RecordInvalid);
-                }
-                let mut current = Some(revision.revision_id);
-                while let Some(id) = current {
-                    if !reachable.insert(id) {
-                        return Err(ProjectError::RecordInvalid);
-                    }
-                    current = *parents.get(&id).ok_or(ProjectError::RecordInvalid)?;
-                }
-            }
-        }
-    }
-    if reachable.len() != revisions.len() {
+    if !untrusted_assets(entries).is_empty() {
         return Err(ProjectError::RecordInvalid);
     }
+    let superseded: HashSet<_> = entries
+        .iter()
+        .filter_map(|entry| entry.correction_parent.as_ref())
+        .map(|parent| parent.revision_id)
+        .collect();
+    for entry in entries {
+        if let Some(revision) = &entry.approved_revision {
+            entry.active_revision = Some(!superseded.contains(&revision.revision_id));
+        }
+    }
     Ok(())
+}
+
+/// Assets whose Revisions do not form one chain with a single tip. Their
+/// active Revision cannot be named without guessing.
+pub(crate) fn untrusted_assets(entries: &[GenerationRecordEntry]) -> HashSet<Uuid> {
+    let mut untrusted = HashSet::new();
+    let mut owners = HashMap::new();
+    let mut assets: HashMap<Uuid, Vec<&GenerationRecordEntry>> = HashMap::new();
+    for entry in entries {
+        match (&entry.approved_revision, &entry.correction_parent) {
+            (Some(revision), _) => {
+                if let Some(owner) = owners.insert(revision.revision_id, revision.asset_id) {
+                    untrusted.extend([owner, revision.asset_id]);
+                }
+                assets.entry(revision.asset_id).or_default().push(entry);
+            }
+            (None, Some(parent)) => {
+                untrusted.insert(parent.asset_id);
+            }
+            (None, None) => {}
+        }
+    }
+    untrusted.extend(
+        assets
+            .into_iter()
+            .filter(|(asset_id, revisions)| !is_single_chain(*asset_id, revisions))
+            .map(|(asset_id, _)| asset_id),
+    );
+    untrusted
+}
+
+fn is_single_chain(asset_id: Uuid, entries: &[&GenerationRecordEntry]) -> bool {
+    let revisions: HashMap<_, _> = entries
+        .iter()
+        .filter_map(|entry| entry.approved_revision.as_ref())
+        .map(|revision| (revision.revision_id, revision))
+        .collect();
+    let mut parents = HashMap::new();
+    let mut superseded = HashSet::new();
+    for entry in entries {
+        let Some(revision) = &entry.approved_revision else {
+            return false;
+        };
+        let parent = entry.correction_parent.as_ref();
+        if parent.is_some_and(|parent| {
+            parent.asset_id != asset_id
+                || parent.revision_id == revision.revision_id
+                || revisions.get(&parent.revision_id) != Some(&parent)
+                || !superseded.insert(parent.revision_id)
+        }) {
+            return false;
+        }
+        parents.insert(
+            revision.revision_id,
+            parent.map(|parent| parent.revision_id),
+        );
+    }
+    let mut tips = revisions.keys().filter(|id| !superseded.contains(*id));
+    let (Some(&tip), None) = (tips.next(), tips.next()) else {
+        return false;
+    };
+    let mut reachable = HashSet::new();
+    let mut current = Some(tip);
+    while let Some(id) = current {
+        if !reachable.insert(id) {
+            return false;
+        }
+        current = parents[&id];
+    }
+    reachable.len() == revisions.len()
 }
 
 /// Read durable approval evidence and derive the current lifecycle state.
@@ -88,6 +116,8 @@ pub(crate) fn approved_entries(
 /// not an active pointer: the durable chain is always read and validated.
 pub(crate) struct KnownApprovals(Mutex<HashMap<Uuid, RevisionReference>>);
 
+pub(crate) struct KnownRevisions<'a>(MutexGuard<'a, HashMap<Uuid, RevisionReference>>);
+
 impl KnownApprovals {
     pub(crate) fn new(entries: &[GenerationRecordEntry]) -> Self {
         Self(Mutex::new(
@@ -104,8 +134,10 @@ impl KnownApprovals {
         folder: &Path,
         cancellation: &tokio_util::sync::CancellationToken,
     ) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
-        self.read_with(|| Ok(((), approved_entries(folder, cancellation)?)))
-            .map(|(_, entries)| entries)
+        let known = self.lock()?;
+        let entries = approved_entries(folder, cancellation)?;
+        known.validate(entries.iter())?;
+        Ok(entries)
     }
 
     pub(crate) fn is_active(
@@ -120,24 +152,11 @@ impl KnownApprovals {
         }))
     }
 
-    pub(crate) fn read_with<T>(
-        &self,
-        read: impl FnOnce() -> Result<(T, Vec<GenerationRecordEntry>), ProjectError>,
-    ) -> Result<(T, Vec<GenerationRecordEntry>), ProjectError> {
-        let known = self.0.lock().map_err(|_| ProjectError::RecordInvalid)?;
-        let (data, entries) = read()?;
-        let revisions: HashMap<_, _> = entries
-            .iter()
-            .filter_map(|entry| entry.approved_revision.as_ref())
-            .map(|revision| (revision.revision_id, revision))
-            .collect();
-        if known
-            .iter()
-            .any(|(id, identity)| revisions.get(id) != Some(&identity))
-        {
-            return Err(ProjectError::RecordInvalid);
-        }
-        Ok((data, entries))
+    pub(crate) fn lock(&self) -> Result<KnownRevisions<'_>, ProjectError> {
+        self.0
+            .lock()
+            .map(KnownRevisions)
+            .map_err(|_| ProjectError::RecordInvalid)
     }
 
     pub(crate) fn remember(&self, approval: &super::Approval) -> Result<(), ProjectError> {
@@ -153,6 +172,26 @@ impl KnownApprovals {
                     sha256: approval.revision.sha256.clone(),
                 },
             );
+        Ok(())
+    }
+}
+
+impl KnownRevisions<'_> {
+    pub(crate) fn validate<'a>(
+        &self,
+        entries: impl Iterator<Item = &'a GenerationRecordEntry>,
+    ) -> Result<(), ProjectError> {
+        let revisions: HashMap<_, _> = entries
+            .filter_map(|entry| entry.approved_revision.as_ref())
+            .map(|revision| (revision.revision_id, revision))
+            .collect();
+        if self
+            .0
+            .iter()
+            .any(|(id, identity)| revisions.get(id) != Some(&identity))
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
         Ok(())
     }
 }

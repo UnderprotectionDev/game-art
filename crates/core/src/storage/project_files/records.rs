@@ -1,8 +1,11 @@
 mod library_record;
 pub(crate) use library_record::{library_record, library_source_preview};
+mod recovery;
+pub(crate) use recovery::{Quarantine, Recovery, recover};
 
-use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
+use super::{MAX_JSON_BYTES, check_schema_version, read_bounded, relative_path};
 use crate::library::{CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord};
+use crate::storage::thumbnails::ThumbnailCache;
 use crate::{
     assets::{
         Approval, Candidate, ImportError, LocalInput, LocalInputStep, LocalOperation,
@@ -36,7 +39,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{self, Cursor, Write},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -265,6 +268,7 @@ struct GenerationRecord {
     schema_version: u32,
     result_id: Uuid,
     source_id: Uuid,
+    #[serde(with = "relative_path")]
     source_path: PathBuf,
     source_sha256: String,
     asset_id: Option<Uuid>,
@@ -276,6 +280,7 @@ struct GenerationRecord {
     asset_name: Option<String>,
     linked_sources: Vec<Uuid>,
     lineage: Vec<Uuid>,
+    #[serde(with = "relative_path")]
     image_path: PathBuf,
     width: u32,
     height: u32,
@@ -315,31 +320,38 @@ fn record_error<T>(_: T) -> ProjectError {
     ProjectError::RecordInvalid
 }
 
-fn valid_relative_path(relative: &Path) -> bool {
-    !relative.as_os_str().is_empty()
-        && relative
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-        && relative.to_str().is_some_and(|path| !path.contains('\\'))
-}
-
 /// Only regular files within the canonical project root can be recovered.
 fn project_file(folder: &Path, relative: &Path) -> Result<PathBuf, ProjectError> {
     checked_project_file(folder, relative).map_err(record_error)
 }
 
+/// A path that leaves the project or passes through a link. Unlike a missing
+/// or changed file, it says the folder itself cannot be trusted.
+#[derive(Debug, thiserror::Error)]
+#[error("unsafe project path")]
+struct UnsafeProjectPath;
+
+fn is_unsafe_path(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<UnsafeProjectPath>())
+}
+
 fn checked_project_file(folder: &Path, relative: &Path) -> io::Result<PathBuf> {
-    if !valid_relative_path(relative) {
+    if !relative_path::is_valid(relative) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "invalid project path",
+            UnsafeProjectPath,
         ));
     }
     let mut path = folder.to_path_buf();
     for part in relative.components() {
         path.push(part);
         if fs::symlink_metadata(&path)?.is_symlink() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "symbolic link"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                UnsafeProjectPath,
+            ));
         }
     }
     if !fs::metadata(&path)?.is_file() {
@@ -366,23 +378,54 @@ fn read_png(
     palette: Option<&crate::styles::Palette>,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(), ProjectError> {
+    check_png(folder, relative, hash, expected, palette, cancellation).map_err(record_error)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PngProblem {
+    Missing,
+    Unsafe,
+    Invalid,
+}
+
+fn png_invalid<T>(_: T) -> PngProblem {
+    PngProblem::Invalid
+}
+
+fn check_png(
+    folder: &Path,
+    relative: &Path,
+    hash: &str,
+    expected: Option<(u32, u32, bool)>,
+    palette: Option<&crate::styles::Palette>,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(), PngProblem> {
     if cancellation.is_cancelled() {
-        return Err(ProjectError::RecordInvalid);
+        return Err(PngProblem::Invalid);
     }
-    let path = project_file(folder, relative)?;
-    let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
-    let decoder = bounded_png_decoder(&bytes)?;
+    let bytes = checked_project_file(folder, relative)
+        .and_then(|path| read_bounded(&path, MAX_PNG_BYTES))
+        .map_err(|error| {
+            if is_unsafe_path(&error) {
+                PngProblem::Unsafe
+            } else if error.kind() == io::ErrorKind::NotFound {
+                PngProblem::Missing
+            } else {
+                PngProblem::Invalid
+            }
+        })?;
+    let decoder = bounded_png_decoder(&bytes).map_err(png_invalid)?;
     let (width, height) = decoder.dimensions();
     let has_alpha = decoder.color_type().has_alpha();
     if png_hash(&bytes) != hash || expected.is_some_and(|value| value != (width, height, has_alpha))
     {
-        return Err(ProjectError::RecordInvalid);
+        return Err(PngProblem::Invalid);
     }
     if let Some(palette) = palette {
-        let image = DynamicImage::from_decoder(decoder).map_err(record_error)?;
-        crate::editing::verify_membership(&image, palette, cancellation).map_err(record_error)?;
+        let image = DynamicImage::from_decoder(decoder).map_err(png_invalid)?;
+        crate::editing::verify_membership(&image, palette, cancellation).map_err(png_invalid)?;
     } else {
-        read_png_pixels(decoder)?;
+        read_png_pixels(decoder).map_err(png_invalid)?;
     }
     Ok(())
 }
@@ -583,8 +626,6 @@ fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, 
         || !palette_remap_valid
         || record.result_id.is_nil()
         || record.source_id.is_nil()
-        || !valid_relative_path(&record.image_path)
-        || !valid_relative_path(&record.source_path)
         || !valid_png_hash(&record.sha256)
         || !valid_png_hash(&record.source_sha256)
         || !(1..=MAX_PNG_DIMENSION).contains(&record.width)
@@ -697,30 +738,12 @@ fn read_record_cancellable(
 ) -> Result<GenerationRecord, ProjectError> {
     let record = read_record_metadata(folder, path)?;
     validate_record_lineage(folder, &record, cancellation, RecordMedia::Required)?;
-    let palette = record
-        .generation
-        .as_ref()
-        .and_then(AiGeneration::locked_palette)
-        .or_else(|| {
-            record
-                .local
-                .as_ref()
-                .and_then(PixelGridRecipe::from_record)
-                .and_then(|recipe| recipe.palette)
-        });
-    let palette = palette.or_else(|| {
-        record
-            .local
-            .as_ref()
-            .and_then(PaletteRemapRecipe::from_record)
-            .map(|recipe| recipe.palette)
-    });
     read_png(
         folder,
         &record.image_path,
         &record.sha256,
         Some((record.width, record.height, record.has_alpha)),
-        palette.as_ref(),
+        record_palette(&record).as_ref(),
         cancellation,
     )?;
     if record.source_path != record.image_path {
@@ -734,6 +757,21 @@ fn read_record_cancellable(
         )?;
     }
     Ok(record)
+}
+
+/// The palette every pixel of the record's PNG must belong to, if any.
+fn record_palette(record: &GenerationRecord) -> Option<crate::styles::Palette> {
+    let local = record.local.as_ref();
+    record
+        .generation
+        .as_ref()
+        .and_then(AiGeneration::locked_palette)
+        .or_else(|| local.and_then(PixelGridRecipe::from_record)?.palette)
+        .or_else(|| {
+            local
+                .and_then(PaletteRemapRecipe::from_record)
+                .map(|recipe| recipe.palette)
+        })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -753,7 +791,9 @@ impl RecordMedia {
     ) -> Result<(), ProjectError> {
         match self {
             Self::Required => read_png(folder, relative, hash, expected, None, cancellation),
-            Self::SavedMetadata if valid_relative_path(relative) && valid_png_hash(hash) => Ok(()),
+            Self::SavedMetadata if relative_path::is_valid(relative) && valid_png_hash(hash) => {
+                Ok(())
+            }
             Self::SavedMetadata => Err(ProjectError::RecordInvalid),
         }
     }
@@ -854,6 +894,8 @@ fn record_entries_cancellable(
             let kind = entry.file_type().map_err(record_error)?;
             // The atomically published revision directory is durable
             // approval evidence even if its record is deleted or unreadable.
+            // Report the missing record under the directory's own type so
+            // every reader sees it as an entry that is not a readable file.
             if directory == folder.join("assets")
                 && entry
                     .file_name()
@@ -863,7 +905,8 @@ fn record_entries_cancellable(
                     || !fs::symlink_metadata(entry.path().join("result.generation.json"))
                         .is_ok_and(|metadata| metadata.is_file()))
             {
-                return Err(ProjectError::RecordInvalid);
+                records.push((entry.path().join("result.generation.json"), kind));
+                continue;
             }
             if kind.is_dir() {
                 directories.push(entry.path());
@@ -876,6 +919,7 @@ fn record_entries_cancellable(
             }
         }
     }
+    recovery::exclude_quarantined(folder, &mut records);
     Ok(records)
 }
 
@@ -920,54 +964,77 @@ fn superseded_preparation(
     Ok(true)
 }
 
-fn recover_records<T>(
-    folder: &Path,
-    map: impl Fn(GenerationRecord) -> Option<T>,
-) -> Result<Vec<T>, ProjectError> {
-    let mut results = Vec::new();
-    let mut ids = HashSet::new();
-    let mut source_hashes = HashMap::new();
-    for (path, kind) in record_entries(folder)? {
-        if !kind.is_file() {
-            return Err(ProjectError::RecordInvalid);
-        }
-        let record = read_record(folder, &path)?;
-        if !ids.insert(record.result_id) {
-            return Err(ProjectError::RecordInvalid);
-        }
-        let hash = source_hashes
-            .entry(record.source_id)
-            .or_insert_with(|| record.source_sha256.clone());
-        if *hash != record.source_sha256 {
-            return Err(ProjectError::RecordInvalid);
-        }
-        if !superseded_preparation(folder, &record, read_record)?
-            && let Some(result) = map(record)
-        {
-            results.push(result);
-        }
+pub(crate) struct GalleryRecordFiles(Vec<(PathBuf, fs::FileType)>);
+
+impl GalleryRecordFiles {
+    pub(crate) fn scan(
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<Self, ProjectError> {
+        record_entries_cancellable(folder, Some(cancellation)).map(Self)
     }
-    Ok(results)
+
+    pub(crate) fn fingerprint(
+        &self,
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Option<[u8; 32]> {
+        use crate::storage::file_version::FileVersion;
+
+        let tag_paths = super::asset_tags::tag_record_paths(folder).ok()?;
+        let mut paths: Vec<_> = self
+            .0
+            .iter()
+            .map(|(path, _)| path)
+            .chain(&tag_paths)
+            .collect();
+        paths.sort_unstable();
+        let mut digest = Sha256::new();
+        for path in paths {
+            if cancellation.is_cancelled() {
+                return None;
+            }
+            let version = FileVersion::of(&fs::symlink_metadata(path).ok()?)?;
+            let name = path
+                .strip_prefix(folder)
+                .ok()?
+                .as_os_str()
+                .as_encoded_bytes();
+            digest.update((name.len() as u64).to_le_bytes());
+            digest.update(name);
+            version.update_digest(&mut digest);
+        }
+        Some(digest.finalize().into())
+    }
+
+    /// Use saved metadata so rows survive a missing PNG in an open session.
+    pub(crate) fn read(
+        self,
+        folder: &Path,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<GalleryRecords, ProjectError> {
+        gallery_records(folder, self.0, cancellation)
+    }
 }
 
-pub(crate) fn recover(folder: &Path) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
-    let mut results = recover_records(folder, |record| Some(record_entry(&record)))?;
-    results.sort_by(|a, b| a.record_path.cmp(&b.record_path));
-    Ok(results)
+pub(crate) struct GalleryRecords {
+    pub(crate) records: Vec<GalleryRecord>,
+    pub(crate) unreadable: u32,
+    pub(crate) cacheable: bool,
 }
 
-/// The Library indexes metadata so its rows survive a missing PNG in an open
-/// session. Open and Create still use full portable record validation.
-pub(crate) fn gallery_records(
+fn gallery_records(
     folder: &Path,
+    files: Vec<(PathBuf, fs::FileType)>,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<(Vec<GalleryRecord>, u32), ProjectError> {
+) -> Result<GalleryRecords, ProjectError> {
     let mut results = Vec::new();
     let mut unreadable = 0;
+    let mut preparation_pending = false;
     let mut ids = HashSet::new();
     let mut hd_origins = HashSet::new();
     let mut pixel_results = HashSet::new();
-    for (path, kind) in record_entries_cancellable(folder, Some(cancellation))? {
+    for (path, kind) in files {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
         }
@@ -983,6 +1050,8 @@ pub(crate) fn gallery_records(
         if !ids.insert(record.result_id) {
             return Err(ProjectError::RecordInvalid);
         }
+        let preparation = record.generation.as_ref().and_then(|ai| ai.preparation);
+        preparation_pending |= preparation == Some(Preparation::Pending);
         if superseded_preparation(folder, &record, read_record_metadata)? {
             continue;
         }
@@ -1008,7 +1077,6 @@ pub(crate) fn gallery_records(
         {
             art_type = Some(ArtType::Hd);
         }
-        let preparation = record.generation.as_ref().and_then(|ai| ai.preparation);
         results.push(GalleryRecord {
             candidate: GalleryCandidate {
                 result: result_metadata(&record),
@@ -1057,13 +1125,19 @@ pub(crate) fn gallery_records(
             entry.candidate.art_type = Some(ArtType::Hd);
         }
     }
-    Ok((results, unreadable))
+    Ok(GalleryRecords {
+        records: results,
+        unreadable,
+        // A provisional Source can depend on a prepared record outside the scan.
+        cacheable: unreadable == 0 && !preparation_pending,
+    })
 }
 
 pub(crate) fn gallery_preview(
     folder: &Path,
     record_path: &Path,
     result_id: Uuid,
+    thumbnails: &ThumbnailCache,
 ) -> Result<Vec<u8>, GalleryError> {
     if !record_path.starts_with("assets") {
         return Err(GalleryError::RecordInvalid);
@@ -1086,8 +1160,13 @@ pub(crate) fn gallery_preview(
     if !matches_candidate_png(&candidate, &bytes, &decoder) {
         return Err(GalleryError::MediaInvalid);
     }
+    if let Some(preview) = thumbnails.read(&candidate.sha256, PREVIEW_DIMENSION) {
+        return Ok(preview);
+    }
     let image = DynamicImage::from_decoder(decoder).map_err(|_| GalleryError::MediaDecodeFailed)?;
-    encode_preview(image).map_err(|_| GalleryError::ArtifactUnavailable)
+    let preview = encode_preview(image).map_err(|_| GalleryError::ArtifactUnavailable)?;
+    thumbnails.write(&candidate.sha256, PREVIEW_DIMENSION, &preview);
+    Ok(preview)
 }
 
 fn imported_candidate(record: GenerationRecord) -> Option<Candidate> {
@@ -1735,12 +1814,21 @@ pub(crate) fn list_background_results(
     Ok(newest_first(results))
 }
 
-/// Resolve an imported or generated Candidate's immutable Source, including
-/// the raw PNG retained when generated palette preparation created a result.
+fn is_palette_lock_candidate(record: &GenerationRecord) -> bool {
+    record.asset_id.is_none()
+        && record
+            .local
+            .as_ref()
+            .is_some_and(PaletteLockRecipe::is_operation)
+}
+
+/// Resolve a Grid input. Palette Lock Candidates use the preserved Source
+/// pixels with their saved palette inherited through lineage.
 fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectError> {
     let record = record_by_id(folder, id)?;
     if (!matches!(record.kind, RecordKind::Import | RecordKind::Ai)
         && approved_revision(&record).is_none()
+        && !is_palette_lock_candidate(&record)
         && !is_grid_preparation(&record, true))
         || record
             .generation
@@ -1751,6 +1839,7 @@ fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, Projec
     {
         return Err(ProjectError::RecordInvalid);
     }
+    validate_palette_lock_lineage(folder, &record)?;
     Ok(record)
 }
 
@@ -1792,8 +1881,11 @@ pub(crate) fn grid_source_mode(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<Grid>, ProjectError> {
     let record = grid_input_record(folder, id)?;
-    // Follow only known local approval lineage to retain the original art type.
     let (origin, _) = grid_origin(folder, &record, cancellation, true)?;
+    // Older projects can contain a Palette Lock Candidate from an HD import.
+    if is_palette_lock_candidate(&record) && origin.art_type() == Some(ArtType::Hd) {
+        return Ok(None);
+    }
     let Some(ai) = origin.generation else {
         return Ok(Some(Grid::Auto));
     };
@@ -3375,20 +3467,27 @@ pub(crate) fn recover_candidate(
         .join(attempt.id.to_string())
         .join("source.png");
     let prepared_path = source_path.with_file_name("result.png");
+    let prepared_record = prepared_path.with_extension("generation.json");
     let prepared = locked
-        && folder
-            .join(prepared_path.with_extension("generation.json"))
-            .exists();
+        && (attempt
+            .candidate
+            .as_ref()
+            .is_some_and(|candidate| candidate.record_path == prepared_record)
+            || folder
+                .join(&prepared_record)
+                .try_exists()
+                .map_err(record_error)?);
     let image_path = if prepared {
         prepared_path
     } else {
         source_path.clone()
     };
     let record_path = image_path.with_extension("generation.json");
-    if !folder.join(&record_path).exists() {
-        return Ok(None);
-    }
-    let path = project_file(folder, &record_path)?;
+    let path = match checked_project_file(folder, &record_path) {
+        Ok(path) => path,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(record_error(error)),
+    };
     let record = read_record_cancellable(folder, &path, cancellation)?;
     let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
     if let Some((reference, edit)) = reference {
@@ -4409,4 +4508,71 @@ fn effective_palette_lock<'a>(
                 .as_ref()
                 .and_then(AiGeneration::locked_palette)
         })
+}
+
+#[cfg(test)]
+mod record_path_tests {
+    use super::*;
+
+    const SAVED_RECORD: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/populated-project/assets/knight/candidate.generation.json"
+    ));
+
+    #[test]
+    fn serializes_generation_record_paths_from_components() {
+        let mut record: GenerationRecord = serde_json::from_str(SAVED_RECORD).unwrap();
+        record.source_path = PathBuf::from("assets//").join("knight").join("source.png");
+        record.image_path = PathBuf::from("assets").join("knight").join("candidate.png");
+
+        let json = serde_json::to_value(&record).unwrap();
+        assert_eq!(json["sourcePath"], "assets/knight/source.png");
+        assert_eq!(json["imagePath"], "assets/knight/candidate.png");
+
+        let restored: GenerationRecord = serde_json::from_value(json).unwrap();
+        assert_eq!(restored.source_path, record.source_path);
+        assert_eq!(restored.image_path, record.image_path);
+    }
+
+    #[test]
+    fn rejects_invalid_stored_generation_record_paths() {
+        for field in ["sourcePath", "imagePath"] {
+            for invalid in [
+                r"assets\knight\source.png",
+                "assets/../source.png",
+                "/assets/knight/source.png",
+                "C:/assets/knight/source.png",
+                "assets/C:source.png",
+            ] {
+                let mut json: serde_json::Value = serde_json::from_str(SAVED_RECORD).unwrap();
+                json[field] = serde_json::json!(invalid);
+                assert!(
+                    serde_json::from_value::<GenerationRecord>(json).is_err(),
+                    "accepted {field} = {invalid:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn serializes_preserved_path_in_the_background_recipe() {
+        let record: GenerationRecord = serde_json::from_str(SAVED_RECORD).unwrap();
+        let recipe = BackgroundRecipe {
+            input_result_id: record.result_id,
+            method: crate::editing::BackgroundMethod::Auto,
+            profile: crate::editing::AlphaProfile::SingleObject,
+            preserved_path: PathBuf::from("assets//")
+                .join("knight")
+                .join("pre-threshold.png"),
+            preserved_sha256: record.source_sha256,
+            threshold: None,
+        };
+
+        let local = recipe.to_record();
+        assert_eq!(
+            local.parameters["preservedPath"],
+            "assets/knight/pre-threshold.png"
+        );
+        assert_eq!(BackgroundRecipe::from_record(&local), Some(recipe));
+    }
 }

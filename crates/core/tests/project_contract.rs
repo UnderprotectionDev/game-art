@@ -16,6 +16,12 @@ fn creation_contract_round_trips_shared_examples() {
         serde_json::to_value(reopened).unwrap(),
         fixture["reopenedProject"]
     );
+    let damaged: Project = serde_json::from_value(fixture["damagedProject"].clone()).unwrap();
+    assert_eq!(damaged.damaged_records.len(), 3);
+    assert_eq!(
+        serde_json::to_value(damaged).unwrap(),
+        fixture["damagedProject"]
+    );
     let closed: Option<Project> = serde_json::from_value(fixture["closedProject"].clone()).unwrap();
     assert!(closed.is_none());
     for value in fixture["currentProjectResults"].as_array().unwrap() {

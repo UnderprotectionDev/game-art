@@ -58,4 +58,20 @@ describe("Style Profile contract", () => {
       saveStyleProfileInputSchema.safeParse({ ...optional, name: " " }).success
     ).toBeFalsy();
   });
+
+  it("uses the native UTF-16 limit for saved reference names", () => {
+    const id = examples.styleProfile.reference.revisionId;
+    expect(
+      saveStyleProfileInputSchema.safeParse({
+        ...examples.saveInput,
+        referenceNames: { [id]: "🦉".repeat(40) },
+      }).success
+    ).toBeTruthy();
+    expect(
+      saveStyleProfileInputSchema.safeParse({
+        ...examples.saveInput,
+        referenceNames: { [id]: "🦉".repeat(41) },
+      }).success
+    ).toBeFalsy();
+  });
 });

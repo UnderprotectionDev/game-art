@@ -396,6 +396,99 @@ mod crash {
     }
 
     #[test]
+    fn a_missing_job_source_does_not_block_project_open_or_replay_the_attempt() {
+        use gameartcraft_core::jobs::{JobError, RetrySlot};
+
+        let root = tempfile::tempdir().unwrap();
+        let worker = launch(root.path(), "completed");
+        fs::write(root.path().join("publish"), b"publish").unwrap();
+        wait_for(|| root.path().join("done").exists());
+        drop(worker);
+
+        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+        let folder = root.path().join("project");
+        let mut projects = Projects::default();
+        jobs.open_project(&mut projects, &folder).unwrap();
+        let original = jobs.list(&projects).unwrap().pop().unwrap();
+        let candidate = original.slots[0].attempts[0].candidate.as_ref().unwrap();
+        let record = fs::read(folder.join(&candidate.record_path)).unwrap();
+        let image = folder.join(&candidate.image_path);
+        let bytes = fs::read(&image).unwrap();
+        projects.close();
+
+        // The portable record can have the terminal outcome before SQLite.
+        rusqlite::Connection::open(root.path().join("jobs.sqlite3"))
+            .unwrap()
+            .execute(
+                "UPDATE jobs SET snapshot = json_set(snapshot, '$.slots[0].attempts[0].terminal', NULL)",
+                [],
+            )
+            .unwrap();
+        fs::remove_file(&image).unwrap();
+
+        let reopened = jobs.open_project(&mut projects, &folder).unwrap();
+        assert_eq!(reopened.damaged_records.len(), 1);
+        let job = jobs.list(&projects).unwrap().pop().unwrap();
+        let view = jobs.view(&job);
+        assert_eq!(view.slots[0].status, SlotStatus::Failed);
+        assert!(!view.slots[0].retry_eligible);
+        assert!(view.slots[0].attempts[0].artifact_invalid);
+        assert!(view.slots[0].attempts[0].candidate.is_none());
+        assert!(job.slots[0].attempts[0].terminal.is_none());
+        assert_eq!(view.verified_count, 0);
+        assert_eq!(view.succeeded_count, 0);
+        assert_eq!(job.slots[0].attempts[0].candidate.as_ref(), Some(candidate));
+        let retry = RetrySlot {
+            project_id: reopened.id,
+            job_id: job.id,
+            slot_id: job.slots[0].id,
+            attempt_id: job.slots[0].attempts[0].id,
+        };
+        assert_eq!(
+            jobs.retry_with_provider(&projects, retry, || panic!("damaged Candidate was retried")),
+            Err(JobError::RetryNotEligible)
+        );
+        assert_eq!(
+            fs::read(folder.join(&candidate.record_path)).unwrap(),
+            record
+        );
+        assert!(
+            jobs.close_project(&mut projects, Duration::from_secs(1))
+                .unwrap()
+        );
+
+        fs::write(&image, bytes).unwrap();
+        jobs.open_project(&mut projects, &folder).unwrap();
+        assert_eq!(
+            fs::read(folder.join(&candidate.record_path)).unwrap(),
+            record
+        );
+        let sidecar = folder.join(&candidate.record_path);
+        assert_eq!(jobs.list(&projects).unwrap(), vec![original.clone()]);
+        projects.close();
+        fs::remove_file(&sidecar).unwrap();
+
+        jobs.open_project(&mut projects, &folder).unwrap();
+        let job = jobs.list(&projects).unwrap().pop().unwrap();
+        assert_eq!(job.slots[0].status(), SlotStatus::Failed);
+        assert!(!job.slots[0].retry_eligible());
+        assert!(!sidecar.exists());
+
+        jobs.close_project(&mut projects, Duration::from_secs(1))
+            .unwrap();
+        fs::write(&sidecar, record).unwrap();
+        jobs.open_project(&mut projects, &folder).unwrap();
+        assert_eq!(jobs.list(&projects).unwrap(), vec![original]);
+        assert_eq!(
+            fs::read_to_string(root.path().join("requests"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn crash_during_local_preparation_recovers_verified_source_without_retry() {
         use gameartcraft_core::jobs::Preparation;
         let root = tempfile::tempdir().unwrap();
@@ -686,6 +779,166 @@ impl GenerationProvider for FailedProvider {
         _: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
         TerminalOutcome::Failed
+    }
+}
+
+#[cfg(unix)]
+fn start_single_slot(
+    jobs: &Jobs,
+    projects: &Projects,
+    provider: impl GenerationProvider + 'static,
+) -> gameartcraft_core::jobs::GenerationJob {
+    jobs.start(
+        projects,
+        StartJob {
+            project_id: projects.current().unwrap().id,
+            request_id: Uuid::new_v4(),
+            prompt: "Knight".into(),
+            candidate_count: 1,
+            settings: Some(Default::default()),
+            reference_revision_id: None,
+            edit_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
+        },
+        Arc::new(provider),
+    )
+    .unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn provider_interruption_can_be_retried_from_an_older_journal_record() {
+    use gameartcraft_core::jobs::RetrySlot;
+
+    struct InterruptedProvider;
+    impl GenerationProvider for InterruptedProvider {
+        fn generate(
+            &self,
+            request: &AttemptRequest,
+            observe: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            assert!(!request.cancellation.is_cancelled());
+            observe(ProviderEvent::Bound {
+                thread_id: "thread".into(),
+                turn_id: "turn".into(),
+                artifact_root: PathBuf::new(),
+                binary_version: "fixture".into(),
+            });
+            TerminalOutcome::Interrupted
+        }
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let jobs = Jobs::new(&path).unwrap();
+    let job = start_single_slot(&jobs, &projects, InterruptedProvider);
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    let saved = jobs.list(&projects).unwrap().remove(0);
+    assert_eq!(saved.slots[0].status(), SlotStatus::Failed);
+    assert_eq!(saved.slots[0].attempts.len(), 1);
+    assert_eq!(saved.slots[0].attempts[0].cleanup_reason, None);
+    drop(jobs);
+
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    assert_eq!(
+        connection
+            .execute(
+                "UPDATE jobs SET snapshot = json_remove(snapshot, '$.slots[0].attempts[0].cleanupReason')",
+                [],
+            )
+            .unwrap(),
+        1
+    );
+    drop(connection);
+    let reopened = Jobs::new(&path).unwrap();
+    let saved = reopened.list(&projects).unwrap().remove(0);
+    let slot = &saved.slots[0];
+    let attempt = &slot.attempts[0];
+    assert_eq!(slot.status(), SlotStatus::Failed);
+    assert!(reopened.view(&saved).slots[0].retry_eligible);
+    assert_eq!(attempt.terminal, Some(TerminalOutcome::Interrupted));
+    reopened
+        .retry(
+            &projects,
+            RetrySlot {
+                project_id: project.id,
+                job_id: job.id,
+                slot_id: slot.id,
+                attempt_id: attempt.id,
+            },
+            Arc::new(FailedProvider),
+        )
+        .unwrap();
+    assert!(reopened.wait_for_project(project.id, Duration::from_secs(5)));
+    let retried = reopened.list(&projects).unwrap().remove(0);
+    assert_eq!(retried.id, job.id);
+    assert_eq!(retried.slots[0].id, slot.id);
+    let attempts = &retried.slots[0].attempts;
+    assert_eq!(attempts.len(), 2);
+    assert_eq!(&attempts[0], attempt);
+    assert_ne!(attempts[1].id, attempt.id);
+    assert_eq!(attempts[1].terminal, Some(TerminalOutcome::Failed));
+}
+
+#[cfg(unix)]
+#[test]
+fn user_cancellation_stays_cancelled_when_the_interrupt_times_out() {
+    use gameartcraft_core::jobs::CleanupReason;
+    use std::sync::mpsc;
+
+    struct CancellingProvider {
+        started: mpsc::Sender<()>,
+        terminal: TerminalOutcome,
+    }
+    impl GenerationProvider for CancellingProvider {
+        fn generate(
+            &self,
+            request: &AttemptRequest,
+            observe: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            self.started.send(()).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !request.cancellation.is_cancelled() {
+                assert!(Instant::now() < deadline);
+                thread::sleep(Duration::from_millis(5));
+            }
+            observe(ProviderEvent::CleanupStarted(CleanupReason::Cancellation));
+            self.terminal
+        }
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    for terminal in [TerminalOutcome::Interrupted, TerminalOutcome::Timeout] {
+        let (started, running) = mpsc::channel();
+        let job = start_single_slot(&jobs, &projects, CancellingProvider { started, terminal });
+        running.recv_timeout(Duration::from_secs(5)).unwrap();
+        jobs.cancel(&projects, project.id, job.id).unwrap();
+        assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+        let saved = jobs
+            .list(&projects)
+            .unwrap()
+            .into_iter()
+            .find(|saved| saved.id == job.id)
+            .unwrap();
+        let slot = &saved.slots[0];
+        assert_eq!(slot.status(), SlotStatus::Cancelled, "{terminal:?}");
+        assert!(!jobs.view(&saved).slots[0].retry_eligible);
+        assert_eq!(slot.attempts[0].terminal, Some(terminal));
+        assert_eq!(
+            slot.attempts[0].cleanup_reason,
+            Some(CleanupReason::Cancellation)
+        );
     }
 }
 

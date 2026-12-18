@@ -860,3 +860,26 @@
   height: auto;
   line-height: 18px;
 }
+
+.library-damaged-list {
+  display: grid;
+  gap: 4px;
+  max-height: 240px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.library-damaged-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.library-damaged-list code {
+  overflow: hidden;
+  font: 11px/16px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

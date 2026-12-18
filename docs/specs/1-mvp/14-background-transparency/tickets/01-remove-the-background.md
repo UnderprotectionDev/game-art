@@ -41,4 +41,6 @@ Library, import sonrasında tüm Candidate editörlerini listelemek yerine yaln�
 
 Project X'te Computer Use ile eski ImageGen Source'u seçme, native dosya seçiciyle 32×32 opak kabul fixture'ını içe alma, tek editörün açılması ve yeniden açılan Project'te aynı test adayını seçme gözlendi. Kullanıcının ilk Chroma-key denemesi için renk #1ed250 ve tolerans 0 hazırlanarak bırakıldı; sonuç üretmek için kullanıcıya bırakılan bu canlı düğme ayrı kabul kanıtı olarak sayılmadı. Paketli test aynı fixture'ı işledi ve RGBA/Source/reopen kontrollerini doğruladı. Birden çok import ve Inspect PNG'den import sonrası yalnız yeni editör; galeride iki kayıt ve hiçbir düzenleme kontrolü olmaması ayrıca sınandı.
 
+**Kanıt güncellemesi (17 Aralık 2026):** `020faac3` editörü birleşik çalışma alanına taşırken `apps/desktop/tests/background.test.tsx` RTL testini sildi. Yukarıdaki RTL çevrimdışı akış kanıtını şimdi [`background.e2e.test.ts`](../../../../../apps/desktop/tests/background.e2e.test.ts) (`offline chroma-key publishes an immutable local Candidate and reloads its preserved PNG`) ile [`background_transparency.rs`](../../../../../crates/core/tests/background_transparency.rs) ve [`background_transparency_real.rs`](../../../../../crates/core/tests/background_transparency_real.rs) taşır.
+
 [Phase Specification](../spec.md)

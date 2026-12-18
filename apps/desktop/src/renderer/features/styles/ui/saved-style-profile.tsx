@@ -38,6 +38,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImageIcon } from "lucide-react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { jobListOptions } from "../../jobs/ui/job-queries";
 import { PaletteBand, SaveStatus } from "./art-direction-parts";
 import {
   isProfileReferenceApproved,
@@ -830,13 +831,7 @@ export function ProfileEditor({
   onCancel: () => void;
 }) {
   const listing = useQuery(
-    props.jobs.list.queryOptions({
-      input: { projectId: props.projectId },
-      enabled: profile !== null,
-      networkMode: "always",
-      retry: false,
-      refetchInterval: 500,
-    })
+    jobListOptions(props.jobs, profile === null ? undefined : props.projectId)
   );
   const madeWith = new Set(
     (listing.data ?? [])

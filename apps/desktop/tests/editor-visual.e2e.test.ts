@@ -417,39 +417,68 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
       .click();
     await expect(editor(page)).toBeVisible();
     await tool(page, "Variant");
-    await page.waitForTimeout(800);
+    const draftCanvas = editor(page).getByRole("img", {
+      name: "Variant draft · pick colors to map",
+    });
+    await expect(draftCanvas).toHaveAttribute("data-interactive", "true");
     await shot(page, "06.5-variant-empty");
+
+    // The After canvas is replaced while each mapping's preview is computed.
+    await editor(page)
+      .getByRole("button", { name: "Before", exact: true })
+      .click();
     const variantCanvas = editor(page)
-      .getByRole("img", { name: /pick colors to map/u })
-      .first();
-    const potion = await variantCanvas.boundingBox();
-    if (potion !== null) {
-      // The 32×32 Revision is centred at 16×; pick DF0B26, 900116, 500110.
-      const left = potion.x + potion.width / 2 - 256;
-      const top = potion.y + potion.height / 2 - 256;
-      const pick = async (x: number, y: number) => {
-        await page.mouse.click(left + (x + 0.5) * 16, top + (y + 0.5) * 16);
-        await page.waitForTimeout(300);
-      };
-      await pick(9, 18);
-      await pick(22, 20);
-      await pick(18, 4);
-    }
-    const mapTo = async (index: number, hex: string) => {
-      await inspector(page)
-        .getByRole("button", {
-          name: new RegExp(`^Target color ${index}`, "u"),
-        })
-        .click();
+      .getByRole("region", { name: "Before image" })
+      .getByRole("img", { name: /pick colors to map$/u });
+    await expect(variantCanvas).toHaveAttribute("data-interactive", "true");
+    const targetColor = (row: number, color: string) =>
+      inspector(page).getByRole("button", {
+        name: `Target color ${row}, ${color}`,
+        exact: true,
+      });
+    const pickAndMap = async (
+      row: number,
+      [x, y]: readonly [number, number],
+      source: string,
+      target: string
+    ) => {
+      const picked = targetColor(row, source);
+      // Source pixels decode separately from the displayed frame. Clicking
+      // the same color again is safe because mappings are unique by source.
+      await expect(async () => {
+        if (await picked.isVisible()) {
+          return;
+        }
+        const potionBounds = await variantCanvas.boundingBox();
+        if (potionBounds === null) {
+          throw new Error("Variant canvas is not laid out");
+        }
+        await variantCanvas.click({
+          position: {
+            x: (potionBounds.width * (x + 0.5)) / 32,
+            y: (potionBounds.height * (y + 0.5)) / 32,
+          },
+        });
+        expect(await picked.isVisible()).toBe(true);
+      }).toPass({ timeout: 5000 });
+      await picked.click();
       const field = page.getByRole("textbox", { name: "Hex" });
-      await field.fill(`#${hex}`);
+      await field.fill(target);
       await field.press("Enter");
       await page.keyboard.press("Escape");
+      await expect(targetColor(row, target)).toBeVisible();
     };
-    await mapTo(1, "2F5BEA");
-    await mapTo(2, "1E3A9E");
-    await mapTo(3, "14205E");
-    await page.waitForTimeout(1500);
+    await pickAndMap(1, [9, 18], "#DF0B26", "#2F5BEA");
+    await pickAndMap(2, [22, 20], "#900116", "#1E3A9E");
+    await pickAndMap(3, [18, 4], "#500110", "#14205E");
+    await editor(page)
+      .getByRole("button", { name: "After", exact: true })
+      .click();
+    await expect(
+      editor(page).getByRole("img", {
+        name: "Color variant preview · pick colors to map",
+      })
+    ).toHaveAttribute("data-interactive", "true");
     await shot(page, "06.5-variant-mapping");
     await page.context().setOffline(true);
     await editor(page)

@@ -178,4 +178,5 @@ pub(crate) use approval::{
 };
 pub(crate) use lifecycle::{
     KnownApprovals, ResultLineage, approved_entries, consumed_candidates, mark_active_revisions,
+    untrusted_assets,
 };

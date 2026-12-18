@@ -2,6 +2,7 @@ import type {
   Candidate,
   Project,
   CodexDiagnosis,
+  UsageLimit,
 } from "@gameartcraft/contracts";
 import { targetSizeSchema } from "@gameartcraft/contracts";
 import {
@@ -57,6 +58,12 @@ import {
   allowsGeneration,
   generationAvailability,
 } from "./features/generation/ui/generation-availability";
+import {
+  hasActiveJobs,
+  idleJobPollMs,
+  jobListOptions,
+  usageLimitOptions,
+} from "./features/jobs/ui/job-queries";
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import { assetDisplayName } from "./features/library/ui/asset-name";
 import type { LibraryStore } from "./features/library/ui/library-state";
@@ -712,14 +719,49 @@ function ProjectWorkspace({
   version?: { appVersion: string; coreVersion: string };
   reconnecting: boolean;
 }) {
-  const connection = useConnection(orpc.codex, chooseCodexExecutable);
-  const usage = useQuery(
-    orpc.jobs.usageLimit.queryOptions({
+  const queries = useQueryClient();
+  const { data: projectId } = useQuery(
+    orpc.projects.current.queryOptions({
       retry: false,
       networkMode: "always",
-      refetchInterval: 500,
+      select: (project) => project?.id ?? null,
     })
   );
+  const usageOptions = usageLimitOptions(orpc.jobs);
+  const readUsage = () =>
+    queries.getQueryData<UsageLimit>(usageOptions.queryKey);
+  // The titlebar, Jobs, and Style Profile subscribe to this same query.
+  const { data: journal } = useQuery({
+    ...jobListOptions(orpc.jobs, projectId ?? undefined),
+    staleTime: 0,
+    refetchInterval: (query) =>
+      hasActiveJobs(query.state.data, readUsage()) ? 500 : idleJobPollMs,
+  });
+  const activeJobs = hasActiveJobs(journal, readUsage());
+  const connection = useConnection(
+    orpc.codex,
+    chooseCodexExecutable,
+    activeJobs
+  );
+  const { checkedAt, refreshObservation } = connection;
+  const usage = useQuery({
+    ...usageOptions,
+    refetchInterval: activeJobs || connection.checking ? 500 : idleJobPollMs,
+  });
+  const { refetch: refreshUsage } = usage;
+  // A short job can finish before the first progress poll. A new job and
+  // the end of active work both warrant a refresh outside regular polling.
+  const latestJobId = journal?.[0]?.id;
+  useEffect(() => {
+    if (!activeJobs && latestJobId !== undefined) {
+      void refreshObservation({ cancelRefetch: false });
+    }
+  }, [activeJobs, latestJobId, refreshObservation]);
+  useEffect(() => {
+    if (!activeJobs && (checkedAt !== 0 || latestJobId !== undefined)) {
+      void refreshUsage({ cancelRefetch: false });
+    }
+  }, [activeJobs, checkedAt, latestJobId, refreshUsage]);
   const { checked } = connection;
   const usageStatus = usage.isError ? undefined : usage.data;
   const codexStatus = connectionStatus(connection, usageStatus);
@@ -798,8 +840,8 @@ function CoreConnectionNotice({
           {reconnecting && (
             <AlertDescription>
               <DialogDescription>
-                Showing the last verified state. Saving, approval and new AI
-                requests wait.
+                Showing the last verified state while the worker reconnects.
+                Reopen your project to continue from saved work.
               </DialogDescription>
             </AlertDescription>
           )}
@@ -816,7 +858,7 @@ function CoreConnectionNotice({
             <dl>
               <div>
                 <dt>Save and approve</dt>
-                <dd>Available once the project is read again</dd>
+                <dd>Available after you reopen the project</dd>
               </div>
               <div>
                 <dt>New AI requests</dt>

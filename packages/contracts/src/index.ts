@@ -43,6 +43,7 @@ export {
   folderInspectionResultSchema,
 } from "./projects/project";
 export type {
+  DamagedRecord,
   Project,
   ProjectResult,
   CurrentProjectResult,
@@ -305,6 +306,7 @@ export {
   exportHistoryResultSchema,
   exportReceiptInputSchema,
   exportReceiptResultSchema,
+  exportReceiptDestinationSchema,
   writtenPngSchema,
   writePngInputSchema,
   writePngResultSchema,
@@ -318,6 +320,7 @@ export type {
   ExportHistoryEntry,
   ExportHistoryResult,
   ExportReceiptInput,
+  ExportReceiptDestination,
   ListExportsInput,
   WritePngInput,
   WritePngRequest,

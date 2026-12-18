@@ -116,7 +116,9 @@ pub fn initialize_logging(directory: String) -> Result<()> {
         .map_err(|_| Error::from_reason("Core logging unavailable"))
 }
 
-use gameartcraft_core::projects::{CreateProjectInput, Project, ProjectError, Projects};
+use gameartcraft_core::projects::{
+    CreateProjectInput, Project, ProjectError, Projects, ReferencePreviewError,
+};
 use std::sync::Mutex;
 
 fn with_projects<T>(operation: impl FnOnce(&mut Projects) -> T) -> Result<T> {
@@ -317,15 +319,17 @@ impl Task for ListGenerationJobs {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
-            let project_id = self
-                .project_id
-                .parse()
-                .map_err(|_| JobError::InvalidRequest)?;
-            let jobs = jobs()?;
-            jobs.list_project(projects, project_id)
-                .map(|list| list.iter().map(|job| jobs.view(job)).collect())
-        })
+        let Ok(project_id) = self.project_id.parse() else {
+            return Ok(Err(JobError::InvalidRequest));
+        };
+        let jobs = match jobs() {
+            Ok(jobs) => jobs,
+            Err(error) => return Ok(Err(error)),
+        };
+        let listing = with_projects(|projects| jobs.prepare_list_project(projects, project_id))?;
+        Ok(listing
+            .and_then(|listing| listing.run())
+            .map(|list| list.iter().map(|job| jobs.view(job)).collect()))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output).map_err(|_| Error::from_reason("Job list encoding failed"))
@@ -358,6 +362,30 @@ pub fn inspect_quit_impact() -> AsyncTask<InspectQuitImpact> {
     AsyncTask::new(InspectQuitImpact)
 }
 
+#[napi(object)]
+pub struct NativeJobPreview {
+    pub error: Option<String>,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+impl NativeJobPreview {
+    fn from_result(result: std::result::Result<Vec<u8>, JobError>) -> Result<Self> {
+        match result {
+            Ok(bytes) => Ok(Self {
+                error: None,
+                png: Some(bytes.into()),
+            }),
+            Err(error) => Ok(Self {
+                error: Some(
+                    serde_json::to_string(&error)
+                        .map_err(|_| napi::Error::from_reason("Invalid preview error"))?,
+                ),
+                png: None,
+            }),
+        }
+    }
+}
+
 pub struct CandidatePreview {
     project_id: String,
     job_id: String,
@@ -365,27 +393,24 @@ pub struct CandidatePreview {
     original: bool,
 }
 impl Task for CandidatePreview {
-    type Output = Option<Vec<u8>>;
-    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    type Output = std::result::Result<Vec<u8>, JobError>;
+    type JsValue = NativeJobPreview;
     fn compute(&mut self) -> Result<Self::Output> {
         let operation = with_projects(|projects| {
             jobs().and_then(|jobs| {
                 jobs.prepare_preview(projects, &self.project_id, &self.job_id, &self.result_id)
             })
         })?;
-        Ok(operation
-            .and_then(|operation| {
-                if self.original {
-                    operation.original()
-                } else {
-                    operation.run()
-                }
-            })
-            .ok())
+        Ok(operation.and_then(|operation| {
+            if self.original {
+                operation.original()
+            } else {
+                operation.run()
+            }
+        }))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        // napi-rs Buffer uses its V8 memory-cage copy fallback in Electron.
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        NativeJobPreview::from_result(output)
     }
 }
 #[napi]
@@ -409,26 +434,36 @@ pub struct ReferencePreview {
     actual_size: bool,
 }
 impl Task for ReferencePreview {
-    type Output = Option<Vec<u8>>;
-    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    type Output = std::result::Result<Vec<u8>, JobError>;
+    type JsValue = NativeJobPreview;
     fn compute(&mut self) -> Result<Self::Output> {
         let operation = with_projects(|projects| {
-            let project_id = self.project_id.parse().ok()?;
-            let revision_id = self.revision_id.parse().ok()?;
+            let project_id = self
+                .project_id
+                .parse()
+                .map_err(|_| JobError::InvalidRequest)?;
+            let revision_id = self
+                .revision_id
+                .parse()
+                .map_err(|_| JobError::InvalidRequest)?;
             projects
                 .prepare_reference_preview(project_id, revision_id)
-                .ok()
+                .map_err(|_| JobError::ProjectRequired)
         })?;
         Ok(operation.and_then(|operation| {
-            if self.actual_size {
-                operation.run_at_actual_size().ok()
+            let result = if self.actual_size {
+                operation.run_at_actual_size()
             } else {
-                operation.run().ok()
-            }
+                operation.run()
+            };
+            result.map_err(|error| match error {
+                ReferencePreviewError::ProjectRequired => JobError::ProjectRequired,
+                ReferencePreviewError::ArtifactUnavailable => JobError::ArtifactUnavailable,
+            })
         }))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        NativeJobPreview::from_result(output)
     }
 }
 #[napi]
@@ -1335,16 +1370,17 @@ pub fn list_exports(input: String) -> Result<AsyncTask<ListExports>> {
     Ok(AsyncTask::new(ListExports(input)))
 }
 
-pub struct GetExportReceipt(exports::ExportReceiptInput);
+pub struct GetExportReceipt(exports::ExportReceiptInput, bool);
 
 impl Task for GetExportReceipt {
-    type Output = std::result::Result<Option<exports::WrittenPng>, exports::ExportHistoryError>;
+    type Output =
+        std::result::Result<Option<exports::ExportReceiptDestination>, exports::ExportHistoryError>;
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| exports::prepare_export_history(projects, self.0.project_id))?
-                .and_then(|history| history.destination_receipt(self.0.export_id)),
+                .and_then(|history| history.destination_receipt(self.0.export_id, self.1)),
         )
     }
 
@@ -1355,10 +1391,13 @@ impl Task for GetExportReceipt {
 }
 
 #[napi]
-pub fn get_export_receipt(input: String) -> Result<AsyncTask<GetExportReceipt>> {
+pub fn get_export_receipt(
+    input: String,
+    verify_replacement: bool,
+) -> Result<AsyncTask<GetExportReceipt>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid export receipt input"))?;
-    Ok(AsyncTask::new(GetExportReceipt(input)))
+    Ok(AsyncTask::new(GetExportReceipt(input, verify_replacement)))
 }
 
 pub struct PrepareExportPng(exports::WritePngInput);

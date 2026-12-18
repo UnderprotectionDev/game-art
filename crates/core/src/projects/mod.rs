@@ -15,6 +15,44 @@ pub struct Project {
     pub name: String,
     pub folder: PathBuf,
     pub generation_records: Vec<GenerationRecordEntry>,
+    /// Records found damaged at open. They and everything that depends on
+    /// them stay out of the usable set; their files are never changed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damaged_records: Vec<DamagedRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DamagedRecord {
+    /// Absent when the record is too damaged to name its result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_id: Option<Uuid>,
+    pub kind: DamagedRecordKind,
+    pub record_path: PathBuf,
+    pub reason: DamageReason,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum DamagedRecordKind {
+    Source,
+    Candidate,
+    Revision,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum DamageReason {
+    /// The record's own PNG is missing.
+    MissingImage,
+    /// The PNG exists but its bytes, size or pixels differ from the record.
+    ImageMismatch,
+    /// The record file is missing, unreadable or fails validation.
+    InvalidRecord,
+    /// Its Source or a parent result is missing or damaged.
+    BrokenLineage,
+    /// Its Asset's Revision chain is incomplete or inconsistent.
+    InvalidApproval,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -111,6 +149,8 @@ pub fn inspect_folder(path: &Path) -> Result<FolderInspection, ProjectError> {
 
 pub(crate) struct OwnedProject {
     pub(crate) project: Project,
+    // Declared before ownership so it is released while the lock is held.
+    _quarantine: project_files::Quarantine,
     _ownership: ProjectOwnership,
     pub(crate) cancellation: CancellationToken,
     // A token check alone cannot order cancellation against the publishing rename.
@@ -190,17 +230,23 @@ fn acquire(folder: &Path) -> Result<ProjectOwnership, ProjectError> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReferencePreviewError {
+    ProjectRequired,
+    ArtifactUnavailable,
+}
+
 pub struct ReferencePreviewOperation {
     project: Arc<OwnedProject>,
     revision_id: Uuid,
 }
 
 impl ReferencePreviewOperation {
-    pub fn run(self) -> Result<Vec<u8>, ProjectError> {
+    pub fn run(self) -> Result<Vec<u8>, ReferencePreviewError> {
         self.read(project_files::reference_preview)
     }
 
-    pub fn run_at_actual_size(self) -> Result<Vec<u8>, ProjectError> {
+    pub fn run_at_actual_size(self) -> Result<Vec<u8>, ReferencePreviewError> {
         self.read(|project, revision_id| {
             project_files::resolve_reference(project, revision_id).map(|reference| reference.bytes)
         })
@@ -209,13 +255,13 @@ impl ReferencePreviewOperation {
     fn read(
         self,
         preview: impl FnOnce(&Project, Uuid) -> Result<Vec<u8>, ProjectError>,
-    ) -> Result<Vec<u8>, ProjectError> {
+    ) -> Result<Vec<u8>, ReferencePreviewError> {
         let preview = preview(&self.project.project, self.revision_id);
         // The Project may have been closed while the PNG was read.
         if self.project.cancellation.is_cancelled() {
-            return Err(ProjectError::RecordInvalid);
+            return Err(ReferencePreviewError::ProjectRequired);
         }
-        preview
+        preview.map_err(|_| ReferencePreviewError::ArtifactUnavailable)
     }
 }
 
@@ -264,8 +310,9 @@ impl Projects {
         project_id: Uuid,
         revision_id: Uuid,
     ) -> Result<Vec<u8>, ProjectError> {
-        self.prepare_reference_preview(project_id, revision_id)?
-            .run()
+        self.prepare_reference_preview(project_id, revision_id)
+            .and_then(ReferencePreviewOperation::run)
+            .map_err(|_| ProjectError::RecordInvalid)
     }
 
     /// Like `snapshot`, reads PNGs without holding the lock around `Projects`.
@@ -273,11 +320,11 @@ impl Projects {
         &self,
         project_id: Uuid,
         revision_id: Uuid,
-    ) -> Result<ReferencePreviewOperation, ProjectError> {
+    ) -> Result<ReferencePreviewOperation, ReferencePreviewError> {
         let project = self
             .lease()
             .filter(|owned| owned.project.id == project_id)
-            .ok_or(ProjectError::RecordInvalid)?;
+            .ok_or(ReferencePreviewError::ProjectRequired)?;
         Ok(ReferencePreviewOperation {
             project,
             revision_id,
@@ -311,16 +358,32 @@ impl Projects {
     pub fn open(&mut self, folder: &Path) -> Result<Project, ProjectError> {
         let (folder, ownership) = self.acquire_folder(folder)?;
         let manifest = project_files::read_manifest(&folder)?;
-        let mut generation_records = project_files::recover(&folder)?;
-        crate::assets::mark_active_revisions(&mut generation_records)?;
+        let recovery = project_files::recover(&folder)?;
+        let project = self.own(manifest, folder, recovery, ownership);
+        tracing::info!(project_id = %project.id, damaged_records = project.damaged_records.len(), "Project opened");
+        Ok(project)
+    }
+
+    fn own(
+        &mut self,
+        manifest: Manifest,
+        folder: PathBuf,
+        recovery: project_files::Recovery,
+        ownership: ProjectOwnership,
+    ) -> Project {
         let project = Project {
             id: manifest.id,
             name: manifest.name,
             folder,
-            generation_records,
+            generation_records: recovery.entries,
+            damaged_records: recovery.damaged,
         };
+        for damaged in &project.damaged_records {
+            tracing::warn!(project_id = %project.id, result_id = ?damaged.result_id, kind = ?damaged.kind, reason = ?damaged.reason, "Damaged Generation Record left out of the Project");
+        }
         self.active = Some(Arc::new(OwnedProject {
             project: project.clone(),
+            _quarantine: project_files::Quarantine::hold(&project.folder, &project.damaged_records),
             _ownership: ownership,
             cancellation: CancellationToken::new(),
             publication: std::sync::Mutex::new(()),
@@ -329,8 +392,7 @@ impl Projects {
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
         }));
-        tracing::info!(project_id = %project.id, "Project opened");
-        Ok(project)
+        project
     }
 
     pub fn create(&mut self, folder: &Path, name: &str) -> Result<Project, ProjectError> {
@@ -345,24 +407,8 @@ impl Projects {
             id,
             name: name.to_owned(),
         };
-        let generation_records =
-            project_files::create(&folder, &manifest, crate::assets::mark_active_revisions)?;
-        let project = Project {
-            id,
-            name: manifest.name,
-            folder,
-            generation_records,
-        };
-        self.active = Some(Arc::new(OwnedProject {
-            project: project.clone(),
-            _ownership: ownership,
-            cancellation: CancellationToken::new(),
-            publication: std::sync::Mutex::new(()),
-            approval: std::sync::Mutex::new(()),
-            export_receipts: std::sync::Mutex::new(()),
-            known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
-            recovered_jobs: std::sync::Mutex::new(false),
-        }));
+        let recovery = project_files::create(&folder, &manifest)?;
+        let project = self.own(manifest, folder, recovery, ownership);
         tracing::info!(project_id = %id, "Project created");
         Ok(project)
     }

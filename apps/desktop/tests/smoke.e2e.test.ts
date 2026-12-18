@@ -88,6 +88,25 @@ test("compiled Electron round trip and worker recovery", async () => {
     await expect(
       page.getByTitle("Application: 0.1.0 · Core: 0.1.0")
     ).toBeVisible();
+    await expect(
+      page.locator('meta[http-equiv="Content-Security-Policy"]')
+    ).toHaveAttribute("content", /(?:^|; )connect-src 'self';/u);
+    if (packaged) {
+      const menu = await desktopApp.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu()?.items.map((item) => ({
+          role: item.role?.toLowerCase(),
+          commands: item.submenu?.items.map((command) => command.role) ?? [],
+        }))
+      );
+      expect(menu?.map((item) => item.role)).toEqual([
+        "appmenu",
+        "editmenu",
+        "windowmenu",
+      ]);
+      expect(menu?.flatMap((item) => item.commands)).toEqual(
+        expect.arrayContaining(["quit", "copy", "paste"])
+      );
+    }
     const firstLayer = await page.evaluate(() => {
       const rule = [...document.styleSheets]
         .flatMap((sheet) => [...sheet.cssRules])

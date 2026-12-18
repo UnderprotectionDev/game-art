@@ -83,6 +83,10 @@ export const pngExportErrors = {
   WRITE_FAILED: {
     message: "Could not write the PNG. Check the destination and try again.",
   },
+  UNSUPPORTED_DESTINATION: {
+    message:
+      "This volume cannot safely publish a new PNG. Choose a different save location.",
+  },
   RECEIPT_UNAVAILABLE: {
     message:
       "Could not save the export receipt. Check Project write access and try again.",
@@ -103,6 +107,7 @@ export const pngExportErrorSchema = z.enum([
   "DESTINATION_CHANGED",
   "REVISION_UNAVAILABLE",
   "WRITE_FAILED",
+  "UNSUPPORTED_DESTINATION",
   "VALIDATION_FAILED",
   "RECEIPT_UNAVAILABLE",
   "RECEIPT_UNCERTAIN",
@@ -140,8 +145,12 @@ export const exportHistoryResultSchema = z.union([
   z.strictObject({ Ok: exportHistorySchema }),
   z.strictObject({ Err: exportHistoryErrorSchema }),
 ]);
+export const exportReceiptDestinationSchema = z.strictObject({
+  path: z.string().min(1),
+  verifiedVersion: z.string().min(1).nullable(),
+});
 export const exportReceiptResultSchema = z.union([
-  z.strictObject({ Ok: writtenPngSchema.nullable() }),
+  z.strictObject({ Ok: exportReceiptDestinationSchema.nullable() }),
   z.strictObject({ Err: exportHistoryErrorSchema }),
 ]);
 
@@ -149,6 +158,9 @@ export type ExportDestinationInput = z.infer<
   typeof exportDestinationInputSchema
 >;
 export type ExportDestination = z.infer<typeof exportDestinationSchema>;
+export type ExportReceiptDestination = z.infer<
+  typeof exportReceiptDestinationSchema
+>;
 export type PreparedPng = z.infer<typeof preparedPngSchema>;
 export type PreparePngResult = z.infer<typeof preparePngResultSchema>;
 export type ExportReceiptInput = z.infer<typeof exportReceiptInputSchema>;

@@ -9,7 +9,7 @@ use image::{DynamicImage, ImageBuffer, Pixel};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, Metadata},
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -38,6 +38,8 @@ pub enum PngExportError {
     RevisionUnavailable,
     #[error("Could not write the PNG")]
     WriteFailed,
+    #[error("The destination does not support safe publication of a new PNG")]
+    UnsupportedDestination,
     #[error("Could not save the PNG export receipt")]
     ReceiptUnavailable,
     #[error("The PNG may have been written, but the receipt could not be confirmed")]
@@ -324,6 +326,8 @@ fn publish_destination(
     .map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists {
             PngExportError::DestinationChanged
+        } else if error.kind() == io::ErrorKind::Unsupported {
+            PngExportError::UnsupportedDestination
         } else {
             PngExportError::WriteFailed
         }
@@ -337,12 +341,35 @@ fn publish_new(staged: &Path, destination: &Path) -> io::Result<()> {
     if error.kind() == io::ErrorKind::AlreadyExists {
         return Err(error);
     }
-    // Volumes such as exFAT have no hard links. Claim the unused name
-    // exclusively, then replace only that empty placeholder.
-    File::create_new(destination)?;
-    fs::rename(staged, destination).inspect_err(|_| {
-        let _ = fs::remove_file(destination);
-    })
+    #[cfg(target_os = "macos")]
+    {
+        rename_exclusive(staged, destination)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err(error)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn rename_exclusive(staged: &Path, destination: &Path) -> io::Result<()> {
+    use std::{
+        ffi::{CString, c_char, c_int, c_uint},
+        os::unix::ffi::OsStrExt,
+    };
+
+    unsafe extern "C" {
+        fn renamex_np(from: *const c_char, to: *const c_char, flags: c_uint) -> c_int;
+    }
+    const RENAME_EXCL: c_uint = 0x0000_0004;
+    let staged = CString::new(staged.as_os_str().as_bytes())?;
+    let destination = CString::new(destination.as_os_str().as_bytes())?;
+    // Both pointers are valid, NUL-terminated strings for the duration of the call.
+    if unsafe { renamex_np(staged.as_ptr(), destination.as_ptr(), RENAME_EXCL) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
 }
 
 fn check_destination(path: &Path, confirmed_version: Option<&str>) -> Result<(), PngExportError> {
@@ -363,6 +390,44 @@ fn check_destination(path: &Path, confirmed_version: Option<&str>) -> Result<(),
         }
         Err(_) => Err(PngExportError::InvalidDestination),
     }
+}
+
+pub(super) fn verified_destination_version(
+    path: &Path,
+    identity: project_files::PublicationIdentity,
+    sha256: &str,
+) -> Option<String> {
+    let metadata = fs::symlink_metadata(path).ok()?;
+    let size = metadata.len();
+    if !metadata.is_file()
+        || size > project_files::MAX_PNG_BYTES
+        || !project_files::PublicationIdentity::of(&metadata)
+            .is_some_and(|current| identity.matches_file(current))
+    {
+        return None;
+    }
+    let version = file_version(&metadata)?;
+    let file = File::open(path).ok()?;
+    let unchanged = || {
+        file.metadata()
+            .ok()
+            .and_then(|current| file_version(&current))
+            .as_deref()
+            == Some(version.as_str())
+    };
+    if !unchanged() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    (&file).take(size + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 != size
+        || !unchanged()
+        || project_files::png_hash(&bytes) != sha256
+        || project_files::bounded_png_decoder(&bytes).is_err()
+    {
+        return None;
+    }
+    Some(version)
 }
 
 // Electron Main captures the same version from lstat before asking to replace.

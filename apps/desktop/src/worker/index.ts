@@ -128,7 +128,8 @@ const destinationSelection = createExportSelection(
     const result = await core.currentProject();
     return !shuttingDown && "Ok" in result && result.Ok?.id === projectId;
   },
-  async (input) => (shuttingDown ? null : await core.getExportReceipt(input))
+  async (input, verifyReplacement) =>
+    shuttingDown ? null : await core.getExportReceipt(input, verifyReplacement)
 );
 const handler = new RPCHandler(
   createRouter(

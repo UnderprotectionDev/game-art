@@ -892,9 +892,8 @@ fn trusted_grid_noninteger_fit_uses_only_cell_colors() {
 }
 
 #[test]
-fn reopen_rejects_grid_pitch_larger_than_original_source() {
+fn reopen_leaves_out_grid_pitch_larger_than_original_source() {
     use gameartcraft_core::editing::PixelGrid;
-    use gameartcraft_core::projects::ProjectError;
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("art");
     fs::create_dir(&folder).unwrap();
@@ -939,7 +938,27 @@ fn reopen_rejects_grid_pitch_larger_than_original_source() {
     let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     record["local"]["parameters"]["manualGrid"]["pitchX"] = serde_json::json!(5.0);
     fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
-    assert_eq!(projects.open(&folder), Err(ProjectError::RecordInvalid));
+    assert_left_out(&mut projects, &folder, corrected.candidate.result_id);
+}
+
+/// The open succeeds and leaves only the damaged result out of the Project.
+fn assert_left_out(projects: &mut Projects, folder: &std::path::Path, result_id: uuid::Uuid) {
+    let project = projects.open(folder).unwrap();
+    projects.close();
+    assert!(
+        project
+            .damaged_records
+            .iter()
+            .any(|record| record.result_id == Some(result_id)),
+        "{:?}",
+        project.damaged_records
+    );
+    assert!(
+        project
+            .generation_records
+            .iter()
+            .all(|entry| entry.result_id != result_id)
+    );
 }
 
 #[test]
@@ -997,6 +1016,110 @@ fn fractional_manual_grid_samples_shifted_cells_and_reopens() {
     assert_eq!(
         editing::list_pixel_grid_results(&projects, scope).unwrap(),
         vec![corrected]
+    );
+}
+
+#[test]
+fn saved_palette_lock_candidate_can_be_gridded_from_its_immutable_source() {
+    use gameartcraft_core::{
+        editing::ApplyPaletteLockInput,
+        styles::{self, SavePaletteInput},
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    let original = include_bytes!("fixtures/pixel-grid-soft.png");
+    fs::write(&external, original).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Grid after Palette Lock").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id: project.id,
+            name: "Red and Blue".into(),
+            colors: vec!["#FF0000".into(), "#0000FF".into()],
+        },
+    )
+    .unwrap();
+    let locked = editing::apply_palette_lock(
+        &projects,
+        ApplyPaletteLockInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            palette_id: Some(palette.id),
+        },
+    )
+    .unwrap()
+    .candidate;
+    let locked_path = folder.join(&locked.image_path);
+    let locked_png = fs::read(&locked_path).unwrap();
+    assert_ne!(locked_png, original);
+
+    let input = ApplyPixelGridInput {
+        guide_revision_id: None,
+        project_id: project.id,
+        result_id: locked.result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let preview = editing::preview_pixel_grid(&projects, input).unwrap();
+    assert_eq!(preview.metadata.input_candidate, locked);
+    assert_eq!(preview.input_png, original);
+    assert_eq!(preview.metadata.settings.palette.as_ref(), Some(&palette));
+
+    let saved = editing::apply_pixel_grid(&projects, input).unwrap();
+    assert_eq!(saved.settings.input_result_id, locked.result_id);
+    assert_eq!(saved.settings.palette, Some(palette));
+    assert_ne!(saved.candidate.result_id, locked.result_id);
+    let output = fs::read(folder.join(&saved.candidate.image_path)).unwrap();
+    assert_eq!(output, preview.target_png);
+    let decoded = image::load_from_memory(&output).unwrap().into_rgba8();
+    assert_eq!(decoded.dimensions(), (32, 32));
+    let colors = [Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 127])];
+    for (x, y, pixel) in decoded.enumerate_pixels() {
+        assert_eq!(*pixel, colors[((x + y) % 2) as usize]);
+    }
+    let record: serde_json::Value =
+        serde_json::from_slice(&fs::read(folder.join(&saved.candidate.record_path)).unwrap())
+            .unwrap();
+    assert_eq!(record["lineage"], serde_json::json!([locked.result_id]));
+    assert_eq!(record["sourceId"], serde_json::json!(source.source_id));
+    assert_eq!(record["sourcePath"], serde_json::json!(source.image_path));
+    assert_eq!(record["sourceSha256"], source.sha256);
+    assert_eq!(fs::read(folder.join(&source.image_path)).unwrap(), original);
+    assert_eq!(fs::read(&locked_path).unwrap(), locked_png);
+
+    projects.close();
+    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 3);
+    let replay = editing::preview_pixel_grid(&projects, input).unwrap();
+    assert_eq!(replay.target_png, output);
+
+    // Model an older project that saved a Palette Lock Candidate from an HD import.
+    let source_record_path = folder.join(&source.record_path);
+    let mut source_record: serde_json::Value =
+        serde_json::from_slice(&fs::read(&source_record_path).unwrap()).unwrap();
+    source_record["artType"] = serde_json::json!("hd");
+    fs::write(
+        source_record_path,
+        serde_json::to_vec(&source_record).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        editing::preview_pixel_grid(&projects, input).err(),
+        Some(PixelGridError::HdUnsupported)
     );
 }
 

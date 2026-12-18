@@ -152,6 +152,12 @@ pub struct GenerationAttempt {
     pub cleanup_reason: Option<CleanupReason>,
 }
 
+impl GenerationAttempt {
+    fn has_damaged_candidate(&self) -> bool {
+        self.artifact_invalid && self.candidate.is_some()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CandidateSlot {
@@ -171,6 +177,9 @@ impl CandidateSlot {
                 SlotStatus::Waiting
             };
         };
+        if attempt.has_damaged_candidate() {
+            return SlotStatus::Failed;
+        }
         if attempt.preparation.is_some_and(Preparation::incomplete) {
             return if attempt.terminal.is_none() {
                 SlotStatus::Running
@@ -183,17 +192,20 @@ impl CandidateSlot {
             (true, Some(TerminalOutcome::Completed)) => SlotStatus::Succeeded,
             (true, Some(_)) => SlotStatus::CandidateTurnIncomplete,
             (false, None) => SlotStatus::Running,
-            (false, Some(TerminalOutcome::Unknown | TerminalOutcome::Timeout)) => {
-                SlotStatus::Unknown
+            (false, Some(TerminalOutcome::Interrupted | TerminalOutcome::Timeout))
+                if attempt.cleanup_reason == Some(CleanupReason::Cancellation) =>
+            {
+                SlotStatus::Cancelled
             }
             (false, Some(TerminalOutcome::Interrupted))
                 if attempt.cleanup_reason == Some(CleanupReason::Timeout) =>
             {
                 SlotStatus::Unknown
             }
-            (false, Some(TerminalOutcome::Cancelled | TerminalOutcome::Interrupted)) => {
-                SlotStatus::Cancelled
+            (false, Some(TerminalOutcome::Unknown | TerminalOutcome::Timeout)) => {
+                SlotStatus::Unknown
             }
+            (false, Some(TerminalOutcome::Cancelled)) => SlotStatus::Cancelled,
             (false, Some(_)) => SlotStatus::Failed,
         }
     }
@@ -307,7 +319,18 @@ impl GenerationJob {
                     ordinal: slot.ordinal,
                     status: slot.status(),
                     retry_eligible: self.can_retry_settings() && slot.retry_eligible(),
-                    attempts: slot.attempts.clone(),
+                    attempts: slot
+                        .attempts
+                        .iter()
+                        .cloned()
+                        .map(|mut attempt| {
+                            if attempt.has_damaged_candidate() {
+                                attempt.candidate = None;
+                                attempt.preparation = None;
+                            }
+                            attempt
+                        })
+                        .collect(),
                 })
                 .collect(),
             verified_count: self
@@ -316,6 +339,7 @@ impl GenerationJob {
                 .filter(|slot| {
                     slot.attempts.iter().any(|attempt| {
                         attempt.candidate.is_some()
+                            && !attempt.artifact_invalid
                             && !attempt.preparation.is_some_and(Preparation::incomplete)
                     })
                 })
@@ -446,6 +470,7 @@ pub struct ObservedInputImage {
 }
 
 pub enum ProviderEvent {
+    BeforeSubmission,
     CleanupStarted(CleanupReason),
     RateLimits(RateLimitReading),
     Bound {
@@ -559,13 +584,31 @@ struct QueuedJob {
     retry: Option<RetrySlot>,
 }
 
+pub struct ProjectJobList<'a> {
+    jobs: &'a Jobs,
+    project: Arc<OwnedProject>,
+}
+
+impl ProjectJobList<'_> {
+    pub fn run(self) -> Result<Vec<GenerationJob>, JobError> {
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        let result = self.jobs.list_owned(&self.project);
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        result
+    }
+}
+
 /// Retain ownership while verifying and decoding a Candidate without holding
 /// the native Projects mutex. A closed project cancels the preview.
 pub struct CandidatePreview {
     project: Arc<OwnedProject>,
     journal: Arc<JobJournal>,
-    job_id: String,
-    result_id: String,
+    job_id: Uuid,
+    result_id: Uuid,
 }
 
 impl CandidatePreview {
@@ -590,10 +633,9 @@ impl CandidatePreview {
 
     fn verify_and_preview(&self, original: bool) -> Result<Vec<u8>, JobError> {
         let project = &self.project.project;
-        let jobs = self.journal.list(project)?;
-        let job = jobs
-            .iter()
-            .find(|job| job.id.to_string() == self.job_id)
+        let job = self
+            .journal
+            .find_job(project, self.job_id)?
             .ok_or(JobError::ArtifactUnavailable)?;
         if !job.art_direction_matches_request() {
             return Err(JobError::ArtifactUnavailable);
@@ -604,7 +646,7 @@ impl CandidatePreview {
             .find_map(|slot| {
                 slot.attempts.iter().find_map(|attempt| {
                     let candidate = attempt.candidate.as_ref()?;
-                    (candidate.result_id.to_string() == self.result_id)
+                    (!attempt.artifact_invalid && candidate.result_id == self.result_id)
                         .then_some((slot, attempt, candidate))
                 })
             })
@@ -767,6 +809,10 @@ impl Jobs {
     /// Recover once per acquired Project session, before any new submission.
     pub fn reconcile(&self, projects: &Projects) -> Result<(), JobError> {
         let project = projects.lease().ok_or(JobError::ProjectRequired)?;
+        self.reconcile_owned(&project)
+    }
+
+    fn reconcile_owned(&self, project: &OwnedProject) -> Result<(), JobError> {
         let mut recovered = project.recovered_jobs.lock().unwrap();
         if !*recovered {
             recovery::reconcile(
@@ -804,7 +850,7 @@ impl Jobs {
         if let Some(entry) = entries.get(&job_id) {
             entry.cancellation.cancel();
         } else {
-            recovery::reconcile_job(&mut job, project, true)?;
+            recovery::reconcile_job(&mut job, project, true, false)?;
             self.journal.save(project, &job)?;
             self.active.failures.lock().unwrap().remove(&job_id);
         }
@@ -829,7 +875,7 @@ impl Jobs {
             for mut job in self.journal.list(&project.project)? {
                 if !entries.contains_key(&job.id) {
                     let before = job.clone();
-                    recovery::reconcile_job(&mut job, &project.project, true)?;
+                    recovery::reconcile_job(&mut job, &project.project, true, false)?;
                     if before != job {
                         self.journal.save(&project.project, &job)?;
                     }
@@ -931,11 +977,15 @@ impl Jobs {
     }
 
     pub fn list(&self, projects: &Projects) -> Result<Vec<GenerationJob>, JobError> {
-        let Some(project) = projects.current() else {
+        let Some(project) = projects.lease() else {
             return Ok(Vec::new());
         };
-        self.reconcile(projects)?;
-        self.journal.list(project)
+        self.list_owned(&project)
+    }
+
+    fn list_owned(&self, project: &OwnedProject) -> Result<Vec<GenerationJob>, JobError> {
+        self.reconcile_owned(project)?;
+        self.journal.list(&project.project)
     }
 
     /// Closing depends on the open session and job state, even when portable
@@ -960,13 +1010,23 @@ impl Jobs {
         projects: &Projects,
         project_id: Uuid,
     ) -> Result<Vec<GenerationJob>, JobError> {
-        if projects
-            .current()
-            .is_none_or(|project| project.id != project_id)
-        {
-            return Err(JobError::ProjectRequired);
-        }
-        self.list(projects)
+        self.prepare_list_project(projects, project_id)?.run()
+    }
+
+    /// Validate and lease the open Project before reading its journal.
+    pub fn prepare_list_project(
+        &self,
+        projects: &Projects,
+        project_id: Uuid,
+    ) -> Result<ProjectJobList<'_>, JobError> {
+        let project = projects
+            .lease()
+            .filter(|owned| owned.project.id == project_id)
+            .ok_or(JobError::ProjectRequired)?;
+        Ok(ProjectJobList {
+            jobs: self,
+            project,
+        })
     }
 
     pub fn preview(
@@ -994,8 +1054,8 @@ impl Jobs {
         Ok(CandidatePreview {
             project,
             journal: self.journal.clone(),
-            job_id: job_id.to_owned(),
-            result_id: result_id.to_owned(),
+            job_id: job_id.parse().map_err(|_| JobError::InvalidRequest)?,
+            result_id: result_id.parse().map_err(|_| JobError::InvalidRequest)?,
         })
     }
 
@@ -1151,6 +1211,9 @@ impl Jobs {
                 provider,
                 cancellation,
             )?;
+            if job.slots[index].status() == SlotStatus::Waiting {
+                break;
+            }
         }
         Ok(())
     }
@@ -1228,6 +1291,7 @@ impl Jobs {
             let mut artifact_root = None;
             let mut binary_version = String::new();
             let mut persistence_failed = None;
+            let mut submission_blocked = false;
             tracing::info!(job_id = %job.id, %slot_id, %attempt_id, "Generation Attempt intent persisted");
             if cancellation.is_cancelled() {
                 job.slots[index].attempts.pop();
@@ -1235,6 +1299,10 @@ impl Jobs {
                 return journal.save(project, job);
             }
             let terminal = provider.generate(&request, &mut |event| {
+                if matches!(event, ProviderEvent::BeforeSubmission) {
+                    submission_blocked = gate.ensure_allowed().is_err();
+                    return !submission_blocked;
+                }
                 if let ProviderEvent::RateLimits(reading) = event {
                     if gate.observe(reading, provider.rate_limit_scope()).is_err() {
                         persistence_failed = Some(JobError::JournalUnavailable);
@@ -1315,6 +1383,10 @@ impl Jobs {
                 }
                 verified
             });
+            if submission_blocked {
+                job.slots[index].attempts.pop();
+                return journal.save(project, job);
+            }
             if terminal == TerminalOutcome::UsageLimit {
                 gate.terminal_limit()?;
             }

@@ -36,6 +36,7 @@ import type { ReactNode, RefObject } from "react";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { ConnectionStatus } from "../../ai-connection/ui/connection-status";
 import { useOnline } from "../../ai-connection/ui/use-online";
+import { jobListOptions } from "../../jobs/ui/job-queries";
 import { shortJobId } from "../../jobs/ui/job-view-model";
 import { useProjectLibraryStore } from "../../library/ui/library-state";
 import type { LibraryStore } from "../../library/ui/library-state";
@@ -527,12 +528,7 @@ function ProjectTitlebar({
 }) {
   const listing = useQuery(
     jobs && project
-      ? jobs.list.queryOptions({
-          input: { projectId: project.id },
-          networkMode: "always",
-          retry: false,
-          refetchInterval: 500,
-        })
+      ? jobListOptions(jobs, project.id)
       : { queryKey: ["project-titlebar", "no-jobs"], queryFn: skipToken }
   );
   const readActiveJobs = async () => {

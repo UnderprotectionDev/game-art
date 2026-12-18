@@ -59,6 +59,24 @@ pub(crate) fn read_asset_tags(folder: &Path, asset_id: Uuid) -> io::Result<Vec<S
     }
 }
 
+pub(super) fn tag_record_paths(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let Some(directory) = directory(folder, false)? else {
+        return Ok(vec![]);
+    };
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        if entry
+            .path()
+            .extension()
+            .is_some_and(|extension| extension == "json")
+        {
+            paths.push(entry.path());
+        }
+    }
+    Ok(paths)
+}
+
 pub(crate) fn save_asset_tags(
     folder: &Path,
     asset_id: Uuid,

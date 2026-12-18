@@ -9,7 +9,11 @@ use crate::{
     assets::{ProjectAssetsInput, ResultLineage, ResultMetadata},
     generation::{ArtType, TargetSize},
     projects::{GenerationRecordEntry, OwnedProject, Projects},
-    storage::{catalog, project_files},
+    storage::{
+        catalog,
+        project_files::{self, GalleryRecordFiles, GalleryRecords},
+        thumbnails::ThumbnailCache,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -228,6 +232,7 @@ fn saved_prompt<'a>(
 
 pub struct Library {
     catalog: catalog::Catalog,
+    thumbnails: ThumbnailCache,
     // Serialize a refresh from projection through commit within this process
     // so an older concurrent snapshot cannot replace a newer one.
     refresh: Mutex<()>,
@@ -237,6 +242,7 @@ impl Library {
     pub fn new(app_data: &Path) -> Self {
         Self {
             catalog: catalog::Catalog::new(app_data),
+            thumbnails: ThumbnailCache::new(app_data),
             refresh: Mutex::new(()),
         }
     }
@@ -330,7 +336,44 @@ impl OpenGallery {
             .lock()
             .map_err(|_| GalleryError::CatalogUnavailable)?;
         self.ensure_open()?;
-        let (records, revisions, unreadable_records) = self.records_and_revisions()?;
+        let known = owned
+            .known_approvals
+            .lock()
+            .map_err(|_| GalleryError::RecordInvalid)?;
+        let files = self.record_files()?;
+        let fingerprint = files.fingerprint(&owned.project.folder, &owned.cancellation);
+        self.ensure_open()?;
+        let search = filter.as_ref().map(|filter| catalog::Search {
+            text: filter.text.as_deref(),
+            tag: filter.tag.as_deref(),
+        });
+        let fingerprint = fingerprint.as_ref().map(|value| value.as_slice());
+        if let Some(fingerprint) = fingerprint
+            && let Some((indexed, asset_tags)) = library
+                .catalog
+                .load(&owned.project, fingerprint, search)
+                .map_err(|_| GalleryError::CatalogUnavailable)?
+        {
+            let gallery = Self::gallery(indexed, asset_tags, 0);
+            let consistency = known.validate(gallery.approved.iter().chain(&gallery.previous));
+            self.ensure_open()?;
+            if consistency.is_ok() {
+                return Ok(gallery);
+            }
+        }
+
+        let (
+            GalleryRecords {
+                records,
+                unreadable,
+                cacheable,
+            },
+            revisions,
+        ) = self.records_and_revisions(files)?;
+        known
+            .validate(revisions.iter())
+            .map_err(|_| GalleryError::RecordInvalid)?;
+        drop(known);
         let asset_tags = self.read_tags(&revisions);
         self.ensure_open()?;
 
@@ -380,18 +423,22 @@ impl OpenGallery {
                 }
             })
             .collect();
+        let snapshot = fingerprint
+            .filter(|_| cacheable && asset_tags.values().all(Option::is_some))
+            .map(|fingerprint| (fingerprint, &asset_tags));
         let indexed = library
             .catalog
-            .refresh(
-                &owned.project,
-                &rows,
-                filter.as_ref().map(|filter| catalog::Search {
-                    text: filter.text.as_deref(),
-                    tag: filter.tag.as_deref(),
-                }),
-            )
+            .refresh(&owned.project, &rows, snapshot, search)
             .map_err(|_| GalleryError::CatalogUnavailable)?;
         self.ensure_open()?;
+        Ok(Self::gallery(indexed, asset_tags, unreadable))
+    }
+
+    fn gallery(
+        indexed: catalog::Projection<IndexedResult<'_>>,
+        asset_tags: tags::AssetTags,
+        unreadable_records: u32,
+    ) -> Gallery {
         let mut gallery = Gallery {
             tag_options: tags::tag_options(&asset_tags),
             asset_tags,
@@ -412,27 +459,31 @@ impl OpenGallery {
                 IndexedResult::Hidden => {}
             }
         }
-        Ok(gallery)
+        gallery
+    }
+
+    fn record_files(&self) -> Result<GalleryRecordFiles, GalleryError> {
+        let files = GalleryRecordFiles::scan(&self.0.project.folder, &self.0.cancellation);
+        self.ensure_open()?;
+        files.map_err(|_| GalleryError::RecordInvalid)
     }
 
     fn records_and_revisions(
         &self,
-    ) -> Result<(Vec<GalleryRecord>, Vec<GenerationRecordEntry>, u32), GalleryError> {
+        files: GalleryRecordFiles,
+    ) -> Result<(GalleryRecords, Vec<GenerationRecordEntry>), GalleryError> {
         let owned = &self.0;
-        let result = owned.known_approvals.read_with(|| {
-            let (records, unreadable) =
-                project_files::gallery_records(&owned.project.folder, &owned.cancellation)?;
-            let mut revisions: Vec<_> = records
-                .iter()
-                .filter_map(|record| record.approval.clone())
-                .collect();
-            crate::assets::mark_active_revisions(&mut revisions)?;
-            Ok(((records, unreadable), revisions))
-        });
+        let records = files.read(&owned.project.folder, &owned.cancellation);
         self.ensure_open()?;
-        result
-            .map(|((records, unreadable), revisions)| (records, revisions, unreadable))
-            .map_err(|_| GalleryError::RecordInvalid)
+        let records = records.map_err(|_| GalleryError::RecordInvalid)?;
+        let mut revisions: Vec<_> = records
+            .records
+            .iter()
+            .filter_map(|record| record.approval.clone())
+            .collect();
+        crate::assets::mark_active_revisions(&mut revisions)
+            .map_err(|_| GalleryError::RecordInvalid)?;
+        Ok((records, revisions))
     }
 
     pub fn preview_artifact(
@@ -455,7 +506,14 @@ impl OpenGallery {
             .record_path(project, result_id)
             .map_err(|_| GalleryError::CatalogUnavailable)
             .and_then(|path| path.ok_or(GalleryError::ArtifactUnavailable))
-            .and_then(|path| project_files::gallery_preview(&project.folder, &path, result_id));
+            .and_then(|path| {
+                project_files::gallery_preview(
+                    &project.folder,
+                    &path,
+                    result_id,
+                    &library.thumbnails,
+                )
+            });
         self.ensure_open()?;
         preview.inspect_err(|error| {
             tracing::warn!(project_id = %project.id, %result_id, ?error, "Library preview failed");

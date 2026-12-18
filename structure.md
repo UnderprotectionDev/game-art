@@ -2,6 +2,10 @@
 
 ```text
 .
+├── .agents/
+│   └── skills/
+├── .claude/
+│   └── skills/
 ├── .github/
 │   ├── dependabot.yml
 │   └── workflows/
@@ -49,7 +53,7 @@
 │   │   │   │   │   │   ├── canvas/
 │   │   │   │   │   │   ├── store/
 │   │   │   │   │   │   └── ui/
-│   │   │   │   │   │       └── components/
+│   │   │   │   │   │       └── workspace/
 │   │   │   │   │   ├── exports/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       ├── components/
@@ -68,7 +72,7 @@
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   ├── jobs/
 │   │   │   │   │   │   └── ui/
-│   │   │   │   │   │       └── components/
+│   │   │   │   │   │       └── workspace/
 │   │   │   │   │   ├── library/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/
@@ -94,7 +98,6 @@
 │   │   │   │   │   │       ├── components/
 │   │   │   │   │   │       └── forms/
 │   │   │   │   │   ├── references/
-│   │   ├── ai-access-validation.md
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/
 │   │   │   │   │   ├── styles/
@@ -117,6 +120,7 @@
 │   │   │       ├── ipc/
 │   │   │       └── native/
 │   │   ├── tests/
+│   │   ├── electron-builder.yml
 │   │   ├── package.json
 │   │   ├── tsconfig.json
 │   │   └── electron.vite.config.ts
@@ -141,8 +145,10 @@
 │       │   └── routeTree.gen.ts
 │       ├── tests/
 │       ├── package.json
+│       ├── playwright.config.ts
 │       ├── tsconfig.json
-│       └── vite.config.ts
+│       ├── vite.config.ts
+│       └── vite.preview.config.ts
 ├── crates/
 │   ├── cli/
 │   │   ├── src/
@@ -171,7 +177,6 @@
 │   │   │   ├── projects/
 │   │   │   ├── recipes/
 │   │   │   ├── references/
-│   │   ├── ai-access-validation.md
 │   │   │   ├── storage/
 │   │   │   │   ├── catalog/
 │   │   │   │   │   └── migrations/
@@ -231,7 +236,6 @@
 │   │   │   ├── projects/
 │   │   │   ├── recipes/
 │   │   │   ├── references/
-│   │   ├── ai-access-validation.md
 │   │   │   ├── styles/
 │   │   │   ├── tilesets/
 │   │   │   ├── ui-kits/
@@ -244,13 +248,20 @@
 │       ├── src/
 │       │   ├── components/
 │       │   └── styles/
-│       └── package.json
+│       ├── tests/
+│       ├── package.json
+│       ├── tsconfig.json
+│       └── vitest.config.ts
 ├── patches/
 │   └── node-gyp@12.4.0.patch
 ├── scripts/
 │   ├── check-report.ts
-│   └── check-report.test.ts
+│   ├── check-report.test.ts
+│   ├── desktop-affected.ts
+│   ├── desktop-affected.test.ts
+│   └── packaging-dependencies.test.ts
 ├── .editorconfig
+├── .gitattributes
 ├── .gitignore
 ├── .node-version
 ├── .husky/
@@ -268,6 +279,9 @@
 ├── knip.json
 ├── oxlint.config.mjs
 ├── oxfmt.config.mjs
+├── playwright.config.ts
+├── tsconfig.base.json
+├── tsconfig.json
 ├── vitest.config.ts
 └── structure.md
 ```

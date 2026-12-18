@@ -5,14 +5,17 @@ import type {
   ExportDestination,
   ExportDestinationInput,
   ExportReceiptInput,
+  ExportReceiptDestination,
   WritePngInput,
-  WrittenPng,
 } from "@gameartcraft/contracts";
 import { dialog } from "electron";
 import type { BrowserWindow } from "electron";
 
 interface ExportDestinationBridge {
-  getExportReceipt: (input: ExportReceiptInput) => Promise<WrittenPng | null>;
+  getExportReceipt: (
+    input: ExportReceiptInput,
+    verifyReplacement: boolean
+  ) => Promise<ExportReceiptDestination | null>;
   reserveExport: (input: WritePngInput) => Promise<string | null>;
   selectExportDestination: (
     id: string,
@@ -67,10 +70,13 @@ export function createExportDestinationChooser(
       const previous =
         previousExportId === undefined
           ? null
-          : await bridge.getExportReceipt({
-              projectId: input.projectId,
-              exportId: previousExportId,
-            });
+          : await bridge.getExportReceipt(
+              {
+                projectId: input.projectId,
+                exportId: previousExportId,
+              },
+              true
+            );
       if (previousExportId !== undefined && previous === null) {
         throw new Error("Previous export receipt unavailable");
       }
@@ -90,9 +96,10 @@ export function createExportDestinationChooser(
         file = previous.path;
       }
       const confirmedVersion = await fileVersion(file);
-      // A known path is staged for the in-app replacement action. For other
-      // paths the native confirmation covers files outside the export history.
-      if (confirmedVersion !== null && previous === null) {
+      if (
+        confirmedVersion !== null &&
+        confirmedVersion !== previous?.verifiedVersion
+      ) {
         const confirmation = await dialog.showMessageBox(window, {
           type: "warning",
           title: "Replace PNG",

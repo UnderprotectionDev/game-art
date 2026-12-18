@@ -203,13 +203,25 @@ fn inspects_an_approved_local_result_and_its_ai_reference_after_moving_the_proje
         library.record(&projects, input),
         Err(GalleryError::RecordInvalid)
     );
-    // Restore the sidecar to isolate the strict reopen check.
+    // Restore the sidecar to isolate the reopen check: the Revision without
+    // media is left out, its record and lineage stay readable on disk.
     approval["sha256"] = json!(revision.revision.sha256);
     fs::write(&approval_path, serde_json::to_vec(&approval).unwrap()).unwrap();
     projects.close();
+    let reopened = projects.open(&moved).unwrap();
+    assert!(reopened.damaged_records.iter().any(|record| {
+        record.result_id == Some(input.result_id)
+            && record.reason == gameartcraft_core::projects::DamageReason::MissingImage
+    }));
+    assert!(
+        reopened
+            .generation_records
+            .iter()
+            .all(|entry| entry.result_id != input.result_id)
+    );
     assert_eq!(
-        projects.open(&moved),
-        Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
+        library.record(&projects, input),
+        Err(GalleryError::RecordInvalid)
     );
 }
 

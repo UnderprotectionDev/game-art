@@ -4,7 +4,7 @@ import path from "node:path";
 import {
   quitImpactSchema,
   workerShutdownResultSchema,
-  writtenPngSchema,
+  exportReceiptDestinationSchema,
 } from "@gameartcraft/contracts";
 import type {
   ExportReceiptInput,
@@ -128,9 +128,12 @@ export const createCoreWorker = () => {
       const result = await ask({ type: "export:reserve", input });
       return typeof result === "string" ? result : null;
     },
-    async getExportReceipt(input: ExportReceiptInput) {
-      const result = writtenPngSchema.safeParse(
-        await ask({ type: "export:receipt", input })
+    async getExportReceipt(
+      input: ExportReceiptInput,
+      verifyReplacement = false
+    ) {
+      const result = exportReceiptDestinationSchema.safeParse(
+        await ask({ type: "export:receipt", input, verifyReplacement })
       );
       return result.success ? result.data : null;
     },

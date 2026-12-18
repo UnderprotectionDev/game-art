@@ -215,8 +215,13 @@ while read -r line; do
         quota='{"limitId":"codex","primary":{"usedPercent":0}}'
       fi
       printf '{"id":%s,"result":{"rateLimits":%s}}\n' "$id" "$quota";;
+    *'"method":"config/read"'*)
+      printf '{"id":%s,"result":{"config":{}}}\n' "$id";;
     *'"method":"thread/start"'*)
-      printf '{"id":%s,"result":{"thread":{"id":"thread"}}}\n' "$id";;
+      printf '%s\n' "$line" > "$home/thread-request.json"
+      printf '{"id":%s,"result":{"thread":{"id":"thread","environments":[]}}}\n' "$id";;
+    *'"method":"mcpServerStatus/list"'*)
+      printf '{"id":%s,"result":{"data":[],"nextCursor":null}}\n' "$id";;
     *'"method":"turn/start"'*)
       printf '%s\n' turn >> "$home/submissions"
       if [ -f "$home/rejection" ]; then
@@ -265,6 +270,91 @@ done
         )
         .unwrap();
         path
+    }
+
+    #[test]
+    fn reference_attempt_removes_its_scratch_directory() {
+        use gameartcraft_core::generation::{ResolvedReference, RevisionReference};
+        use sha2::{Digest, Sha256};
+        use std::{env, process::Command};
+
+        if env::var_os("GAC_CODEX_SCRATCH_TEST_CHILD").is_none() {
+            let temp = tempfile::tempdir().unwrap();
+            let test = Command::new(env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "protocol::reference_attempt_removes_its_scratch_directory",
+                ])
+                .env("TMPDIR", temp.path())
+                .env("GAC_CODEX_SCRATCH_TEST_CHILD", "1")
+                .output()
+                .unwrap();
+            assert!(
+                test.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&test.stdout),
+                String::from_utf8_lossy(&test.stderr)
+            );
+            return;
+        }
+
+        let home = tempfile::tempdir().unwrap();
+        let reference = include_bytes!("fixtures/approved-knight/assets/knight/revision.png");
+        let generated = include_bytes!("fixtures/populated-project/assets/knight/source.png");
+        fs::write(home.path().join("source.png"), generated).unwrap();
+        let connection = Connection::default();
+        connection.diagnose(Some(&executable(home.path()))).unwrap();
+        let request = AttemptRequest {
+            job_id: Uuid::new_v4(),
+            slot_id: Uuid::new_v4(),
+            attempt_id: Uuid::new_v4(),
+            prompt: "Raise the knight's sword".into(),
+            candidate_count: 1,
+            settings: Some(Default::default()),
+            reference: Some(ResolvedReference {
+                identity: RevisionReference {
+                    asset_id: Uuid::new_v4(),
+                    revision_id: Uuid::new_v4(),
+                    source_id: Uuid::new_v4(),
+                    sha256: Sha256::digest(reference)
+                        .iter()
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect(),
+                },
+                bytes: reference.to_vec(),
+            }),
+            art_direction: None,
+            edit: false,
+            cancellation: Default::default(),
+        };
+        let scratch = env::temp_dir().join(format!("gameartcraft-turn-{}", request.attempt_id));
+        let provider = connection.provider().unwrap();
+        let outcome = provider.generate(&request, &mut |event| {
+            if let ProviderEvent::Bound { .. } = event {
+                assert_eq!(fs::read(scratch.join("reference.png")).unwrap(), reference);
+            }
+            true
+        });
+        assert_eq!(outcome, TerminalOutcome::Completed);
+        let thread: serde_json::Value =
+            serde_json::from_slice(&fs::read(home.path().join("thread-request.json")).unwrap())
+                .unwrap();
+        assert_eq!(thread["params"]["environments"], serde_json::json!([]));
+        assert!(
+            thread["params"]["developerInstructions"]
+                .as_str()
+                .unwrap()
+                .contains("num_last_images_to_include to 1")
+        );
+        assert_eq!(
+            fs::read(home.path().join("generated_images/thread/image.png")).unwrap(),
+            generated
+        );
+        assert!(
+            !scratch.try_exists().unwrap(),
+            "attempt scratch directory still exists: {}",
+            scratch.display()
+        );
     }
 
     #[test]

@@ -293,6 +293,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         exact: true,
       });
       await openExport();
+      await expect(exportPng).toBeEnabled();
       const gridRecipe = resolve(
         folder,
         "assets",

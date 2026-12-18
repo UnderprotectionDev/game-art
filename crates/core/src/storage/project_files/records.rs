@@ -1002,7 +1002,7 @@ impl GalleryRecordFiles {
                 .as_encoded_bytes();
             digest.update((name.len() as u64).to_le_bytes());
             digest.update(name);
-            digest.update(serde_json::to_vec(&version).ok()?);
+            version.update_digest(&mut digest);
         }
         Some(digest.finalize().into())
     }
@@ -3467,20 +3467,27 @@ pub(crate) fn recover_candidate(
         .join(attempt.id.to_string())
         .join("source.png");
     let prepared_path = source_path.with_file_name("result.png");
+    let prepared_record = prepared_path.with_extension("generation.json");
     let prepared = locked
-        && folder
-            .join(prepared_path.with_extension("generation.json"))
-            .exists();
+        && (attempt
+            .candidate
+            .as_ref()
+            .is_some_and(|candidate| candidate.record_path == prepared_record)
+            || folder
+                .join(&prepared_record)
+                .try_exists()
+                .map_err(record_error)?);
     let image_path = if prepared {
         prepared_path
     } else {
         source_path.clone()
     };
     let record_path = image_path.with_extension("generation.json");
-    if !folder.join(&record_path).exists() {
-        return Ok(None);
-    }
-    let path = project_file(folder, &record_path)?;
+    let path = match checked_project_file(folder, &record_path) {
+        Ok(path) => path,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(record_error(error)),
+    };
     let record = read_record_cancellable(folder, &path, cancellation)?;
     let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
     if let Some((reference, edit)) = reference {

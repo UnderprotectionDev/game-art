@@ -42,7 +42,11 @@ export function slotCandidate(slot: Slot) {
 
 export function pngInvalid(slot: Slot) {
   const attempt = latestAttempt(slot);
-  return attempt?.terminal === "completed" && slot.status === "failed";
+  return (
+    slot.status === "failed" &&
+    (attempt?.terminal === "completed" ||
+      (!slot.retryEligible && attempt?.artifactInvalid === true))
+  );
 }
 
 export function slotNames(slots: Slot[]) {
@@ -481,6 +485,9 @@ function terminalEntry(attempt: Attempt, slot: Slot): HistoryEntry | undefined {
   const key = `${attempt.id}:terminal`;
   switch (attempt.terminal) {
     case null: {
+      if (pngInvalid(slot)) {
+        return undefined;
+      }
       return {
         key,
         label:
@@ -643,6 +650,9 @@ export function slotExplanation(
     }
   }
   if (pngInvalid(slot)) {
+    if (!slot.retryEligible && latestAttempt(slot)?.artifactInvalid === true) {
+      return "This PNG is missing or unreadable. Reopen the project after restoring it.";
+    }
     return "Terminal success is not slot success without a verified PNG.";
   }
   const kept =

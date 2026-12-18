@@ -747,18 +747,19 @@ function ProjectWorkspace({
     refetchInterval: activeJobs || connection.checking ? 500 : idleJobPollMs,
   });
   const { refetch: refreshUsage } = usage;
-  // A job can finish before the first progress poll. Refresh the associated
-  // observations even if the first journal response is already terminal.
+  // A short job can finish before the first progress poll. A new job and
+  // the end of active work both warrant a refresh outside regular polling.
+  const latestJobId = journal?.[0]?.id;
   useEffect(() => {
-    if (journal !== undefined && journal.length > 0) {
+    if (!activeJobs && latestJobId !== undefined) {
       void refreshObservation({ cancelRefetch: false });
     }
-  }, [journal, refreshObservation]);
+  }, [activeJobs, latestJobId, refreshObservation]);
   useEffect(() => {
-    if (checkedAt !== 0 || (journal !== undefined && journal.length > 0)) {
+    if (!activeJobs && (checkedAt !== 0 || latestJobId !== undefined)) {
       void refreshUsage({ cancelRefetch: false });
     }
-  }, [checkedAt, journal, refreshUsage]);
+  }, [activeJobs, checkedAt, latestJobId, refreshUsage]);
   const { checked } = connection;
   const usageStatus = usage.isError ? undefined : usage.data;
   const codexStatus = connectionStatus(connection, usageStatus);
@@ -837,9 +838,9 @@ function CoreConnectionNotice({
           {(reconnecting || failed) && (
             <AlertDescription>
               <DialogDescription>
-                {reconnecting
-                  ? "Showing the last verified state. Saving, approval and new AI requests wait."
-                  : "Your project files are safe. Retry, or quit and reopen Game Art Craft."}
+                {failed
+                  ? "Your project files are safe. Retry, or quit and reopen Game Art Craft."
+                  : "Showing the last verified state while the worker reconnects. Reopen your project to continue from saved work."}
               </DialogDescription>
             </AlertDescription>
           )}
@@ -856,7 +857,7 @@ function CoreConnectionNotice({
             <dl>
               <div>
                 <dt>Save and approve</dt>
-                <dd>Available once the project is read again</dd>
+                <dd>Available after you reopen the project</dd>
               </div>
               <div>
                 <dt>New AI requests</dt>

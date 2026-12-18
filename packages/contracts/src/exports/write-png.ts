@@ -101,6 +101,10 @@ export const pngExportErrors = {
   WRITE_FAILED: {
     message: "Could not write the PNG. Check the destination and try again.",
   },
+  UNSUPPORTED_DESTINATION: {
+    message:
+      "This volume cannot safely publish a new PNG. Choose a different save location.",
+  },
   RECEIPT_UNAVAILABLE: {
     message:
       "Could not save the export receipt. Check Project write access and try again.",
@@ -121,6 +125,7 @@ export const pngExportErrorSchema = z.enum([
   "DESTINATION_CHANGED",
   "REVISION_UNAVAILABLE",
   "WRITE_FAILED",
+  "UNSUPPORTED_DESTINATION",
   "VALIDATION_FAILED",
   "RECEIPT_UNAVAILABLE",
   "RECEIPT_UNCERTAIN",

@@ -2,6 +2,7 @@ import {
   approvalErrorSchema,
   approvalErrors,
   assetNameSchema,
+  ASSET_NAME_MAX_LENGTH,
 } from "@gameartcraft/contracts";
 import type {
   Approval,
@@ -124,15 +125,23 @@ function errorBlock(code: ReturnType<typeof errorCode>): ApprovalBlock | null {
       return {
         title: "Can’t approve — PNG not found",
         detail: approvalErrors[code].message,
+        canPrepare: true,
       };
     }
-    case "STALE_PREVIEW":
     case "PREPARATION_REQUIRED": {
+      return {
+        title: "Review the Candidate at Target Size",
+        detail: approvalErrors[code].message,
+        canPrepare: true,
+      };
+    }
+    case "STALE_PREVIEW": {
       return {
         title: "Preview is out of date",
         detail:
           "Grid settings changed after this preview was made. Update it, check it, then approve.",
         stale: true,
+        canPrepare: true,
       };
     }
     case "ALREADY_APPROVED":
@@ -398,10 +407,7 @@ function useApproval({
     : saveIdentity(approve.data, approvedRevision);
   const mayPrepare =
     onPrepare !== undefined &&
-    (blocked !== undefined ||
-      code === "ARTIFACT_UNAVAILABLE" ||
-      code === "STALE_PREVIEW" ||
-      code === "PREPARATION_REQUIRED");
+    (blocked !== undefined || block?.canPrepare === true);
   const submit = (separate = false, name?: string) => {
     if (submitting.current || block !== undefined || image === undefined) {
       return;
@@ -706,10 +712,15 @@ export function CandidateApproval(props: CandidateApprovalProps) {
     defaultValues: { name: "" },
     onSubmitMeta: { separate: false },
     validators: {
-      onSubmit: ({ value }) =>
-        assetNameSchema.safeParse(value.name).success
+      onSubmit: ({ value }) => {
+        const error =
+          value.name.trim() === ""
+            ? "Enter an Asset name."
+            : `Use at most ${ASSET_NAME_MAX_LENGTH} characters without control characters.`;
+        return assetNameSchema.safeParse(value.name).success
           ? undefined
-          : "Enter an Asset name.",
+          : error;
+      },
     },
     onSubmitInvalid: () => {
       nameInput.current?.focus();
@@ -719,9 +730,9 @@ export function CandidateApproval(props: CandidateApprovalProps) {
     },
   });
   const name = useSelector(form.store, (current) => current.values.name);
-  const missing = useSelector(
+  const nameError = useSelector(
     form.store,
-    (current) => current.errorMap.onSubmit !== undefined
+    (current) => current.errorMap.onSubmit
   );
   const project = useQuery(
     props.projects.current.queryOptions({ networkMode: "always", retry: false })
@@ -740,7 +751,7 @@ export function CandidateApproval(props: CandidateApprovalProps) {
         value={name}
         inputRef={nameInput}
         disabled={state.pending}
-        missing={missing && trimmed === ""}
+        error={assetNameSchema.safeParse(name).success ? undefined : nameError}
         duplicateOf={
           trimmed !== "" && duplicate !== undefined
             ? shortId("A", duplicate)

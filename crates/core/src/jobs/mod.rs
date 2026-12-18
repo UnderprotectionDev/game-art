@@ -152,6 +152,12 @@ pub struct GenerationAttempt {
     pub cleanup_reason: Option<CleanupReason>,
 }
 
+impl GenerationAttempt {
+    fn has_damaged_candidate(&self) -> bool {
+        self.artifact_invalid && self.candidate.is_some()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CandidateSlot {
@@ -171,6 +177,9 @@ impl CandidateSlot {
                 SlotStatus::Waiting
             };
         };
+        if attempt.has_damaged_candidate() {
+            return SlotStatus::Failed;
+        }
         if attempt.preparation.is_some_and(Preparation::incomplete) {
             return if attempt.terminal.is_none() {
                 SlotStatus::Running
@@ -310,7 +319,18 @@ impl GenerationJob {
                     ordinal: slot.ordinal,
                     status: slot.status(),
                     retry_eligible: self.can_retry_settings() && slot.retry_eligible(),
-                    attempts: slot.attempts.clone(),
+                    attempts: slot
+                        .attempts
+                        .iter()
+                        .cloned()
+                        .map(|mut attempt| {
+                            if attempt.has_damaged_candidate() {
+                                attempt.candidate = None;
+                                attempt.preparation = None;
+                            }
+                            attempt
+                        })
+                        .collect(),
                 })
                 .collect(),
             verified_count: self
@@ -319,6 +339,7 @@ impl GenerationJob {
                 .filter(|slot| {
                     slot.attempts.iter().any(|attempt| {
                         attempt.candidate.is_some()
+                            && !attempt.artifact_invalid
                             && !attempt.preparation.is_some_and(Preparation::incomplete)
                     })
                 })
@@ -586,8 +607,8 @@ impl ProjectJobList<'_> {
 pub struct CandidatePreview {
     project: Arc<OwnedProject>,
     journal: Arc<JobJournal>,
-    job_id: String,
-    result_id: String,
+    job_id: Uuid,
+    result_id: Uuid,
 }
 
 impl CandidatePreview {
@@ -612,10 +633,9 @@ impl CandidatePreview {
 
     fn verify_and_preview(&self, original: bool) -> Result<Vec<u8>, JobError> {
         let project = &self.project.project;
-        let jobs = self.journal.list(project)?;
-        let job = jobs
-            .iter()
-            .find(|job| job.id.to_string() == self.job_id)
+        let job = self
+            .journal
+            .find_job(project, self.job_id)?
             .ok_or(JobError::ArtifactUnavailable)?;
         if !job.art_direction_matches_request() {
             return Err(JobError::ArtifactUnavailable);
@@ -626,7 +646,7 @@ impl CandidatePreview {
             .find_map(|slot| {
                 slot.attempts.iter().find_map(|attempt| {
                     let candidate = attempt.candidate.as_ref()?;
-                    (candidate.result_id.to_string() == self.result_id)
+                    (!attempt.artifact_invalid && candidate.result_id == self.result_id)
                         .then_some((slot, attempt, candidate))
                 })
             })
@@ -830,7 +850,7 @@ impl Jobs {
         if let Some(entry) = entries.get(&job_id) {
             entry.cancellation.cancel();
         } else {
-            recovery::reconcile_job(&mut job, project, true)?;
+            recovery::reconcile_job(&mut job, project, true, false)?;
             self.journal.save(project, &job)?;
             self.active.failures.lock().unwrap().remove(&job_id);
         }
@@ -855,7 +875,7 @@ impl Jobs {
             for mut job in self.journal.list(&project.project)? {
                 if !entries.contains_key(&job.id) {
                     let before = job.clone();
-                    recovery::reconcile_job(&mut job, &project.project, true)?;
+                    recovery::reconcile_job(&mut job, &project.project, true, false)?;
                     if before != job {
                         self.journal.save(&project.project, &job)?;
                     }
@@ -1034,8 +1054,8 @@ impl Jobs {
         Ok(CandidatePreview {
             project,
             journal: self.journal.clone(),
-            job_id: job_id.to_owned(),
-            result_id: result_id.to_owned(),
+            job_id: job_id.parse().map_err(|_| JobError::InvalidRequest)?,
+            result_id: result_id.parse().map_err(|_| JobError::InvalidRequest)?,
         })
     }
 

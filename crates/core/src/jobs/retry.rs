@@ -14,10 +14,14 @@ pub struct RetrySlot {
 
 impl CandidateSlot {
     pub fn retry_eligible(&self) -> bool {
-        matches!(
-            self.status(),
-            SlotStatus::Failed | SlotStatus::Unknown | SlotStatus::CandidateTurnIncomplete
-        )
+        !self
+            .attempts
+            .last()
+            .is_some_and(GenerationAttempt::has_damaged_candidate)
+            && matches!(
+                self.status(),
+                SlotStatus::Failed | SlotStatus::Unknown | SlotStatus::CandidateTurnIncomplete
+            )
     }
 }
 

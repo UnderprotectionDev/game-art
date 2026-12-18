@@ -4,6 +4,7 @@ use std::path::Path;
 /// Install once per utility process. Daily rotation retains at most seven log
 /// files; synchronous writes avoid buffering events in a process that can crash.
 pub fn initialize(directory: &Path) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    std::fs::create_dir_all(directory)?;
     let appender = tracing_appender::rolling::Builder::new()
         .rotation(tracing_appender::rolling::Rotation::DAILY)
         .filename_prefix("core")

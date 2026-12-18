@@ -1,0 +1,21 @@
+html {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: #232323;
+  color: #fafafa;
+  font:
+    1rem / 1.5 system-ui,
+    sans-serif;
+}
+
+main {
+  padding: 2.5rem;
+}
+
+h1,
+p {
+  margin: 0;
+}

@@ -169,13 +169,16 @@ impl JobJournal {
 
     pub(crate) fn list(&self, project: &Project) -> Result<Vec<GenerationJob>, JobError> {
         let (project_id, folder) = scope(project)?;
-        self.with_connection(|connection| {
+        let snapshots = self.with_connection(|connection| {
             let mut statement = connection.prepare("SELECT snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 ORDER BY rowid DESC").map_err(unavailable)?;
             let rows = statement
                 .query_map(params![project_id, folder], |row| row.get::<_, String>(0))
                 .map_err(unavailable)?;
-            rows.map(|row| serde_json::from_str(&row.map_err(unavailable)?).map_err(unavailable))
-                .collect()
-        })
+            rows.collect::<rusqlite::Result<Vec<_>>>().map_err(unavailable)
+        })?;
+        snapshots
+            .iter()
+            .map(|snapshot| serde_json::from_str(snapshot).map_err(unavailable))
+            .collect()
     }
 }

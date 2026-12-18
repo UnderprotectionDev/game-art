@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { isRevisionEntry } from "../../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../../candidates/ui/import-session";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
+import { jobPreviewErrorMessage } from "../job-queries";
 import { ActualPreview } from "./job-stage";
 import type { JobsContext } from "./types";
 
@@ -87,7 +88,12 @@ export function ReferenceCard({
           />
         )}
         {image.isError && (
-          <span role="alert">Reference preview unavailable.</span>
+          <span role="alert">
+            {jobPreviewErrorMessage(
+              image.error,
+              "Reference preview unavailable."
+            )}
+          </span>
         )}
         {image.isPending && <output>Reading Revision…</output>}
       </div>

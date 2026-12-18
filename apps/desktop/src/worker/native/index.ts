@@ -37,6 +37,7 @@ import {
   listPalettesResultSchema,
   codexLoginStatusSchema,
   jobResultSchema,
+  jobErrorSchema,
   catalogNeedsRebuildResultSchema,
   galleryListResultSchema,
   saveAssetTagsResultSchema,
@@ -123,6 +124,21 @@ const pngDataUrl = (bytes: unknown) =>
   Buffer.isBuffer(bytes)
     ? `data:image/png;base64,${bytes.toString("base64")}`
     : null;
+
+function jobPreview(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid native job preview");
+  }
+  const error: unknown = Reflect.get(result, "error");
+  if (error !== undefined && error !== null) {
+    return { Err: jobErrorSchema.parse(decode(error)) };
+  }
+  const png = pngDataUrl(Reflect.get(result, "png"));
+  if (png === null) {
+    throw new TypeError("Missing native job preview image");
+  }
+  return { Ok: png };
+}
 
 const cleanupPreview = (result: unknown) => {
   if (typeof result !== "object" || result === null) {
@@ -732,18 +748,18 @@ export const loadCore = (directory: string, appData: string) => {
         input.resultId,
         input.original
       );
-      return pngDataUrl(bytes);
+      return jobPreview(bytes);
     },
     async previewReference(input: ReferencePreviewInput) {
       const bytes = await referencePreview(input.projectId, input.revisionId);
-      return pngDataUrl(bytes);
+      return jobPreview(bytes);
     },
     async previewApprovedRevision(input: ApprovedRevisionPreviewInput) {
       const bytes = await approvedRevisionPreview(
         input.projectId,
         input.revisionId
       );
-      return pngDataUrl(bytes);
+      return jobPreview(bytes).Ok ?? null;
     },
     async startJob(input: StartJob) {
       return jobResultSchema.parse(

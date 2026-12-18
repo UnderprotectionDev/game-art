@@ -8,8 +8,7 @@ export interface AssetNameFieldProps {
   inputRef?: Ref<HTMLInputElement>;
   onChange: (value: string) => void;
   disabled: boolean;
-  /** Shown after an approval attempt without a name. */
-  missing: boolean;
+  error?: string;
   /** Short ID of an Asset that already uses this name, if any. */
   duplicateOf?: string;
 }
@@ -20,21 +19,22 @@ export function AssetNameField({
   inputRef,
   onChange,
   disabled,
-  missing,
+  error,
   duplicateOf,
 }: AssetNameFieldProps) {
   const id = useId();
   const noteId = `${id}-note`;
+  const nameLength = value.trim().length;
   let note = "Required. Shown in Library and search.";
   let tone: "error" | "warning" | undefined;
-  if (missing) {
-    note = "Enter an Asset name.";
+  if (error !== undefined) {
+    note = error;
     tone = "error";
   } else if (duplicateOf !== undefined) {
     note = `${duplicateOf} already uses this name. You can keep it; both Assets stay separate.`;
     tone = "warning";
-  } else if (value.length >= ASSET_NAME_MAX_LENGTH - 10) {
-    note = `${value.length} / ${ASSET_NAME_MAX_LENGTH} characters. Longer names are cut off.`;
+  } else if (nameLength >= ASSET_NAME_MAX_LENGTH - 10) {
+    note = `${nameLength} / ${ASSET_NAME_MAX_LENGTH} characters.`;
   }
   return (
     <div className="approval-field">
@@ -43,17 +43,20 @@ export function AssetNameField({
         id={id}
         ref={inputRef}
         value={value}
-        maxLength={ASSET_NAME_MAX_LENGTH}
         placeholder="e.g. Lantern keeper"
         autoComplete="off"
         disabled={disabled}
-        aria-invalid={missing || undefined}
+        aria-invalid={error !== undefined || undefined}
         aria-describedby={noteId}
         onChange={(event) => {
           onChange(event.target.value);
         }}
       />
-      <p id={noteId} data-tone={tone} role={missing ? "alert" : undefined}>
+      <p
+        id={noteId}
+        data-tone={tone}
+        role={error === undefined ? undefined : "alert"}
+      >
         {note}
       </p>
     </div>

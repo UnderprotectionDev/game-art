@@ -35,6 +35,7 @@ export interface ApprovalBlock {
   title: string;
   detail: string;
   stale?: boolean;
+  canPrepare?: boolean;
 }
 
 interface Raster {

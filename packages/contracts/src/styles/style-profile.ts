@@ -8,7 +8,11 @@ export const styleProfileRulesLimit = 2000;
 export const referenceNameLimit = 80;
 const referenceNamesSchema = z.record(
   z.uuid(),
-  z.string().trim().min(1).max(referenceNameLimit)
+  z
+    .string()
+    .trim()
+    .min(1)
+    .refine((name) => name.length <= referenceNameLimit)
 );
 
 const profileFields = z.strictObject({

@@ -5,7 +5,7 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 
-import "@gameartcraft/ui/styles.css";
+import "../landing.css";
 
 function Root() {
   return (

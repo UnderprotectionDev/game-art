@@ -13,7 +13,13 @@ import {
   QueryClientProvider,
   onlineManager,
 } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -88,6 +94,23 @@ describe("New Asset approval", () => {
   afterEach(() => {
     cleanup();
     onlineManager.setOnline(true);
+  });
+
+  it("reports an overlong pasted name and clears the error after it is corrected", async () => {
+    const user = userEvent.setup();
+    const approve = vi.fn<Client["assets"]["approve"]>();
+    setup(approve);
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Approve new Asset" })
+    );
+    const field = dialog.getByLabelText("Asset name");
+    fireEvent.change(field, { target: { value: "🦉".repeat(81) } });
+    await user.click(dialog.getByRole("button", { name: "Approve new Asset" }));
+    await dialog.findByText(/Use at most 80 characters/u);
+    expect(approve).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "🦉".repeat(80) } });
+    expect(dialog.queryByText(/Use at most 80 characters/u)).toBeNull();
   });
 
   it("allows keyboard review of an incomplete turn and cancels without saving", async () => {

@@ -36,7 +36,11 @@ describe("Candidate approval contract", () => {
         operationId,
       })
     ).toMatchObject({ name: "Lantern keeper", operationId });
-    for (const name of ["", "   ", "x".repeat(81), "a\nb"]) {
+    expect(
+      approvalInputSchema.safeParse({ ...fixture.input, name: "🦉".repeat(80) })
+        .success
+    ).toBeTruthy();
+    for (const name of ["", "   ", "x".repeat(81), "🦉".repeat(81), "a\nb"]) {
       expect(
         approvalInputSchema.safeParse({ ...fixture.input, name }).success
       ).toBeFalsy();

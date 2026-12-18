@@ -1,9 +1,18 @@
 import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
+import { jobErrorSchema, jobErrors } from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
 import { skipToken } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 
 export const idleJobPollMs = 30_000;
+
+export function jobPreviewErrorMessage(error: unknown, fallback: string) {
+  const code = jobErrorSchema.safeParse(
+    error instanceof ORPCError ? error.code : undefined
+  );
+  return code.success ? jobErrors[code.data].message : fallback;
+}
 
 export function jobListOptions(
   jobs: Pick<CoreQueryUtils["jobs"], "list">,

@@ -44,6 +44,7 @@ export interface PixelProbe {
 /** Longest magnified backing-store edge; enlarged pixel art is drawn with
  * CSS nearest-neighbour scaling above it. */
 const maxRasterEdge = 4096;
+const probeTileSize = 64;
 const pixelGridColor = "rgba(255, 255, 255, 0.1)";
 
 export function connectStageCanvas(
@@ -72,7 +73,8 @@ export function connectStageCanvas(
   }
   let source = sourceStore.get();
   let image: HTMLImageElement | undefined;
-  let pixels: ImageData | null = null;
+  let probeContext: CanvasRenderingContext2D | null = null;
+  let probeTile: { x: number; y: number; pixels: ImageData } | undefined;
   let cancelLoad: (() => void) | undefined;
   let scheduled: number | undefined;
   let disposed = false;
@@ -151,19 +153,47 @@ export function connectStageCanvas(
   };
   const interaction = attachInteraction?.(canvas, schedule);
 
-  const readPixels = (decoded: HTMLImageElement) => {
-    if (onProbe === undefined) {
-      return null;
+  const samplePixel = (decoded: HTMLImageElement, x: number, y: number) => {
+    const left = Math.floor(x / probeTileSize) * probeTileSize;
+    const top = Math.floor(y / probeTileSize) * probeTileSize;
+    if (probeTile?.x !== left || probeTile.y !== top) {
+      if (probeContext === null) {
+        const scratch = document.createElement("canvas");
+        scratch.width = probeTileSize;
+        scratch.height = probeTileSize;
+        probeContext = scratch.getContext("2d", { willReadFrequently: true });
+      }
+      if (probeContext === null) {
+        return null;
+      }
+      probeContext.clearRect(0, 0, probeTileSize, probeTileSize);
+      const width = Math.min(probeTileSize, decoded.naturalWidth - left);
+      const height = Math.min(probeTileSize, decoded.naturalHeight - top);
+      probeContext.drawImage(
+        decoded,
+        left,
+        top,
+        width,
+        height,
+        0,
+        0,
+        width,
+        height
+      );
+      probeTile = {
+        x: left,
+        y: top,
+        pixels: probeContext.getImageData(0, 0, probeTileSize, probeTileSize),
+      };
     }
-    const scratch = document.createElement("canvas");
-    scratch.width = decoded.naturalWidth;
-    scratch.height = decoded.naturalHeight;
-    const scratchCtx = scratch.getContext("2d", { willReadFrequently: true });
-    if (scratchCtx === null) {
-      return null;
-    }
-    scratchCtx.drawImage(decoded, 0, 0);
-    return scratchCtx.getImageData(0, 0, scratch.width, scratch.height);
+    const offset = ((y - top) * probeTileSize + x - left) * 4;
+    const { data } = probeTile.pixels;
+    return [
+      data[offset] ?? 0,
+      data[offset + 1] ?? 0,
+      data[offset + 2] ?? 0,
+      data[offset + 3] ?? 0,
+    ] satisfies PixelProbe["rgba"];
   };
 
   const loadSource = () => {
@@ -177,7 +207,7 @@ export function connectStageCanvas(
       next.height === source.height;
     if (!keep) {
       image = undefined;
-      pixels = null;
+      probeTile = undefined;
     }
     setFrame({
       status: "loading",
@@ -212,7 +242,7 @@ export function connectStageCanvas(
       }
       source = next;
       image = incoming;
-      pixels = readPixels(incoming);
+      probeTile = undefined;
       if (scheduled !== undefined) {
         cancelAnimationFrame(scheduled);
       }
@@ -272,23 +302,10 @@ export function connectStageCanvas(
     canvas.setPointerCapture(event.pointerId);
   };
   const pointerMove = (event: PointerEvent) => {
-    if (onProbe !== undefined && pixels !== null) {
+    if (onProbe !== undefined && image !== undefined) {
       const at = imageCoordinates(event);
-      if (at === null) {
-        onProbe(null);
-      } else {
-        const offset = (at.y * pixels.width + at.x) * 4;
-        const { data } = pixels;
-        onProbe({
-          ...at,
-          rgba: [
-            data[offset] ?? 0,
-            data[offset + 1] ?? 0,
-            data[offset + 2] ?? 0,
-            data[offset + 3] ?? 0,
-          ],
-        });
-      }
+      const rgba = at === null ? null : samplePixel(image, at.x, at.y);
+      onProbe(at === null || rgba === null ? null : { ...at, rgba });
     }
     const grid = overlayGrid();
     if (

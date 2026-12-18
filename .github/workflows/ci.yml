@@ -36,7 +36,8 @@ jobs:
       pull-requests: read
     outputs:
       # Only an explicit negative match can skip the runner.
-      package: ${{ steps.filter.outputs.package != 'false' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true }}
+      package: ${{ steps.filter.outputs.package != 'false' || steps.filter.outputs.desktop-ui != 'false' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true }}
+      full-package: ${{ steps.filter.outputs.package != 'false' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true }}
       job-recovery: ${{ steps.filter.outputs.job-recovery }}
       pixel-regression: ${{ steps.filter.outputs.pixel-regression }}
     steps:
@@ -74,6 +75,9 @@ jobs:
               - 'packages/contracts/**'
               - 'rust-toolchain.toml'
               - '.github/workflows/ci.yml'
+            desktop-ui:
+              - 'apps/desktop/src/renderer/**'
+              - 'packages/ui/src/**'
             package:
               # Desktop build inputs, process boundaries and pixel engines.
               - 'apps/desktop/*'
@@ -172,10 +176,12 @@ jobs:
       - run: test "$(uname -m)" = arm64
       # Linux coverage runs the full suite, including the jsdom component tests.
       - name: Test Node, filesystem and packaging behavior on macOS
+        if: needs.changes.outputs.full-package == 'true'
         run: |
           bunx --no-install vitest run --exclude 'apps/desktop/tests/*.test.tsx' --exclude 'packages/ui/tests/*.test.tsx'
           bun test scripts/check-report.test.ts
       - name: Run Rust workspace tests including macOS pixel regressions
+        if: needs.changes.outputs.full-package == 'true'
         run: cargo test --workspace --locked
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -185,6 +191,7 @@ jobs:
           key: electron-${{ runner.os }}-${{ runner.arch }}-45.5.0-${{ hashFiles('bun.lock') }}
       - run: node apps/desktop/node_modules/electron/install.js
       - name: Validate patched node-gyp header download and checksum
+        if: needs.changes.outputs.full-package == 'true'
         run: |
           set -euo pipefail
           scratch="$(mktemp -d)"
@@ -194,13 +201,17 @@ jobs:
           test -s "$scratch/$version/include/node/node.h"
       - run: bun run package:smoke
       # Each scenario owns its user data, project, fake CLI and Electron app.
-      - if: inputs.packaged_workers == 'compare'
+      - if: needs.changes.outputs.full-package == 'true' && inputs.packaged_workers == 'compare'
         name: Measure packaged Electron baseline (2 workers)
         run: bun run test:packaged --workers=2 --trace=retain-on-failure
       - name: Test packaged Electron app
+        if: needs.changes.outputs.full-package == 'true'
         env:
           WORKERS: ${{ (inputs.packaged_workers == '3' || inputs.packaged_workers == 'compare') && '3' || '2' }}
         run: bun run test:packaged --workers="$WORKERS" --trace=retain-on-failure
+      - name: Verify packaged desktop UI
+        if: needs.changes.outputs.full-package != 'true'
+        run: bun run test:packaged apps/desktop/tests/project-reopen.e2e.test.ts apps/desktop/tests/approval-visual.e2e.test.ts apps/desktop/tests/png-export.e2e.test.ts --workers=2 --trace=retain-on-failure
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

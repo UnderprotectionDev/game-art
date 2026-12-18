@@ -48,9 +48,12 @@ function setup() {
     <QueryClientProvider client={queryClient}>
       <ProjectCreation
         projects={
-          createTanstackQueryUtils({
-            projects: { create, current, open, close, inspectFolder },
-          }).projects
+          createTanstackQueryUtils(
+            {
+              projects: { create, current, open, close, inspectFolder },
+            },
+            { path: ["core", "1"] }
+          ).projects
         }
         chooseFolder={chooseFolder}
       />
@@ -167,7 +170,7 @@ describe("Create project", () => {
 
   it("opens a saved project offline and closes it back to the launcher", async () => {
     onlineManager.setOnline(false);
-    const { chooseFolder, open } = setup();
+    const { chooseFolder, queryClient } = setup();
     await screen.findByRole("button", { name: "Create project" });
     const openButton = screen.getByRole<HTMLButtonElement>("button", {
       name: "Open project…",
@@ -176,14 +179,31 @@ describe("Create project", () => {
     fireEvent.click(openButton);
     await screen.findByText("Writable", { exact: true });
     expect(chooseFolder).toHaveBeenCalledOnce();
-    expect(open).toHaveBeenCalledOnce();
     expect(screen.getByTitle(/1 saved result recovered/u)).toBeTruthy();
+    const options = {
+      input: { projectId: example.reopenedProject.id },
+      type: "query",
+    };
+    const projectGallery = [["core", "1", "library", "list"], options];
+    const otherConnection = [["core", "2", "library", "list"], options];
+    const connectionQuery = [
+      ["core", "1", "codex", "enabled"],
+      { type: "query" },
+    ];
+    queryClient.setQueryData(projectGallery, ["old folder"]);
+    queryClient.setQueryData(otherConnection, ["other connection"]);
+    queryClient.setQueryData(connectionQuery, true);
     fireEvent.click(screen.getByRole("button", { name: /Project switcher/u }));
     fireEvent.click(
       await screen.findByRole("menuitem", { name: "Close Project" })
     );
     await screen.findByRole("button", { name: "Create project" });
     expect(screen.getByText("No project")).toBeTruthy();
+    expect(
+      [projectGallery, otherConnection, connectionQuery].map((key) =>
+        queryClient.getQueryData(key)
+      )
+    ).toStrictEqual([undefined, ["other connection"], true]);
   });
 
   it("keeps the close error visible while refreshing the authoritative project state", async () => {

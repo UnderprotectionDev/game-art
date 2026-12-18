@@ -86,6 +86,8 @@ import type {
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
 
+type JobPreviewResult = { Ok: string } | Extract<JobResult, { Err: string }>;
+
 export function createRouter(
   appVersion: string,
   coreVersion: () => string,
@@ -115,8 +117,10 @@ export function createRouter(
     usageLimit: () => Promise<UsageLimitResult>;
     recheckUsageLimit: () => Promise<UsageLimitResult>;
     continueAfterLimit: (projectId: string) => Promise<UsageLimitResult>;
-    preview: (input: CandidatePreviewInput) => Promise<string | null>;
-    referencePreview: (input: ReferencePreviewInput) => Promise<string | null>;
+    preview: (input: CandidatePreviewInput) => Promise<JobPreviewResult>;
+    referencePreview: (
+      input: ReferencePreviewInput
+    ) => Promise<JobPreviewResult>;
     start: (input: StartJob) => Promise<JobResult>;
     retry: (input: RetrySlot) => Promise<JobResult>;
     list: (projectId: string) => Promise<JobListResult>;
@@ -747,18 +751,18 @@ export function createRouter(
       ),
       preview: os.jobs.preview.handler(async ({ input, errors }) => {
         const preview = await jobs.preview(input);
-        if (preview === null) {
-          throw errors.ARTIFACT_UNAVAILABLE();
+        if ("Err" in preview) {
+          throw errors[preview.Err]();
         }
-        return preview;
+        return preview.Ok;
       }),
       referencePreview: os.jobs.referencePreview.handler(
         async ({ input, errors }) => {
           const preview = await jobs.referencePreview(input);
-          if (preview === null) {
-            throw errors.ARTIFACT_UNAVAILABLE();
+          if ("Err" in preview) {
+            throw errors[preview.Err]();
           }
-          return preview;
+          return preview.Ok;
         }
       ),
       start: os.jobs.start.handler(async ({ input, errors }) => {

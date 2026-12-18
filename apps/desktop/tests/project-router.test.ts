@@ -38,7 +38,11 @@ function routerWith(
   >,
   preview: string | null = null,
   grid?: Partial<Parameters<typeof createRouter>[8]>,
-  approval?: Parameters<typeof createRouter>[6]["approve"]
+  approval?: Parameters<typeof createRouter>[6]["approve"],
+  jobPreviews?: Pick<
+    Parameters<typeof createRouter>[5],
+    "preview" | "referencePreview"
+  >
 ) {
   return createRouter(
     "0.0.0",
@@ -75,6 +79,7 @@ function routerWith(
       referencePreview:
         vi.fn<Parameters<typeof createRouter>[5]["referencePreview"]>(),
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
+      ...jobPreviews,
     },
     {
       approvedRevisionPreview:
@@ -180,6 +185,40 @@ function routerWith(
     }
   );
 }
+
+describe("Job preview oRPC commands", () => {
+  it("keeps project ownership and artifact failures distinct", async () => {
+    const projectId = examples.project.id;
+    const router = routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      {
+        preview: vi
+          .fn<Parameters<typeof createRouter>[5]["preview"]>()
+          .mockResolvedValue({ Err: "PROJECT_REQUIRED" }),
+        referencePreview: vi
+          .fn<Parameters<typeof createRouter>[5]["referencePreview"]>()
+          .mockResolvedValue({ Err: "ARTIFACT_UNAVAILABLE" }),
+      }
+    );
+    await expect(
+      call(router.jobs.preview, {
+        projectId,
+        jobId: projectId,
+        resultId: projectId,
+      })
+    ).rejects.toMatchObject({ code: "PROJECT_REQUIRED" });
+    await expect(
+      call(router.jobs.referencePreview, {
+        projectId,
+        revisionId: projectId,
+      })
+    ).rejects.toMatchObject({ code: "ARTIFACT_UNAVAILABLE" });
+  });
+});
 
 describe("Project oRPC commands", () => {
   it("returns the created project and active project", async () => {

@@ -37,4 +37,8 @@
 
 **Entegrasyon teslim doğrulaması (macOS arm64, `db83373`):** Review düzeltmeleriyle aynı kod üzerinde `bun run verify`, `bun run package:smoke`, `bun run test:packaged` (9 geçti, 1 dev-only atlandı), `bun run test:electron` (10/10), `bun run knip` ve `bun run workflow:lint` geçti. Hosted CI veya gerçek AI çağrısı yapılmadı. Ticket kabul kutuları ve ilgili entegrasyon kontrolleri doğrulandı.
 
+**Hasarlı kayıtlarla uzlaştırma:** Açılışta Project tarafından hasarlı olarak sınıflandırılmış kayıt bir Attempt'ın günlükteki Candidate yoluyla eşleşiyorsa, Jobs o Candidate'ın kimliğini ve terminal kanıtını korur. Jobs görünümü PNG'yi kullanılamaz gösterir ve bu Attempt için Retry açılmaz. Dosya onarılıp Project yeniden açıldığında mevcut doğrulama ekranı tekrar kullanılabilir sonucu gösterir. Açılışta yokluğu dosya sistemi tarafından doğrulanan sidecar da Candidate’ı kullanılamaz yapar. Erişim ve doğrulama hataları ile oturum sırasında ilk kez kaybolan sidecar mevcut hata yolunu izler. Rust regresyonu aynı klasörde PNG eksikken açılışı, engellenen Retry'ı, değişmeyen sidecar'ı ve PNG geri geldiğinde aynı Attempt'ın kurtarılmasını sınar.
+
+Paketli Electron senaryosu aynı cihaz günlüğündeki dört tamamlanmış Candidate'dan birinin Source PNG'si çıkarıldıktan sonra projeyi tekrar açtı. Jobs PNG hatası gösterdi, üç sağlam Candidate görünür kaldı ve sağlam Revision'ın PNG teslimi fixture ile byte düzeyinde eşleşti. Mevcut kayıtlar değişmedi ve dört sahte sağlayıcı isteğine yenisi eklenmedi. [Kullanıcı yolu](../../../../../.claude/skills/verify-gameartcraft/journeys/generation.verify.ts).
+
 [Phase Specification](../spec.md)

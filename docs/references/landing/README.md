@@ -79,4 +79,4 @@ Ek güçlü adaylar (ilk 25'e sığmadı):
 | 14 | [Ücretli olup benzerini yapacaklarımız, lisans özeti, elenenler](14-ucretli-lisans-elenenler.md) | 3 tablo | Ücretli kalemler, lisanslar ve elenenler. |
 | 15 | [GSAP demoları (derin inceleme)](15-gsap-demolari.md) | ≤30 | Resmi GSAP demolarından en iyi 30, çalışır halde incelendi. |
 | 16 | [Kesin seçim (v4)](16-secim.md) | 15 bölüm | **Kullanılacaklar:** Astra + Opus incelemeleri ve PRD ile doğrulanmış set, 3 imza anı, gereken asset'ler. |
-| 17 | [Landing tasarım planı](17-tasarim-plani.md) | 13 bölüm | **Uygulamaya hazır tam plan:** Awwwards mantığı, tasarım yönü, hareket sistemi, bölüm bölüm tasarım, ücretli bileşenler, asset listesi, yapım sırası. |
+| 17 | [Landing tasarım planı](17-tasarim-plani.md) | 2 aşama | **Plan:** Aşama 1 bileşenler (ücretli bileşen referansları, içerikten bağımsız kurulum, `/lab`), Aşama 2 landing sayfası (kararlar o aşamada kullanıcıyla). |

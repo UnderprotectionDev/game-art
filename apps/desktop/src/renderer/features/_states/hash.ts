@@ -23,7 +23,7 @@ export function withoutHash(run: () => void) {
 
 export const hashSnapshot = () => currentHash;
 
-export function readHash() {
+function readHash() {
   return new URLSearchParams(currentHash.slice(1));
 }
 

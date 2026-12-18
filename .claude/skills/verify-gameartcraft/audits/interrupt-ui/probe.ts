@@ -11,7 +11,6 @@ import { resolve } from "node:path";
 
 import { _electron as electron, expect, test } from "@playwright/test";
 import type { CDPSession, ElectronApplication, Page } from "@playwright/test";
-import type { BrowserWindow } from "electron";
 
 import { fakeCodexProvider } from "../../../../../apps/desktop/tests/fake-codex";
 
@@ -82,9 +81,8 @@ export async function launchAudit(): Promise<Audit> {
   await expect(
     page.getByRole("button", { name: "Create project", exact: true })
   ).toBeVisible();
-  const window = await app.browserWindow(page);
-  await window.evaluate((w: BrowserWindow) => {
-    w.setContentSize(1280, 800);
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800);
   });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Animation.enable");

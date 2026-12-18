@@ -22,7 +22,7 @@ import { fakeCodexProvider } from "../../../../../apps/desktop/tests/fake-codex"
 
 const repo = resolve(import.meta.dirname, "../../../../..");
 const desktop = resolve(repo, "apps/desktop");
-export const out = resolve(
+const out = resolve(
   process.env.UX_OUT ?? "/tmp/ux",
   process.env.UX_LABEL ?? "run"
 );

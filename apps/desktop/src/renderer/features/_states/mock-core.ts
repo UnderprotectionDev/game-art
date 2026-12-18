@@ -8,7 +8,7 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 
 import type { CoreQueryUtils } from "../../ipc/client";
 
-export type Handler = (input: never) => unknown;
+type Handler = (input: never) => unknown;
 export type Handlers = Record<string, Handler>;
 
 export async function pending() {

@@ -63,7 +63,7 @@ function sprite(width: number, height: number, seed: number) {
 
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
-export const names = [
+const names = [
   "Orman Muhafızı — Kalkanlı Şövalye",
   "Ember Forge Blacksmith Idle Frame 03",
   "Kristal Mağara Giriş Kapısı (Gece)",

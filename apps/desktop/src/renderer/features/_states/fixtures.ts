@@ -78,7 +78,7 @@ export function candidate(art: Art = "knight"): Candidate {
   };
 }
 
-export function artOf(resultId: string): Art {
+function artOf(resultId: string): Art {
   return candidateArt.get(resultId) ?? "knight";
 }
 

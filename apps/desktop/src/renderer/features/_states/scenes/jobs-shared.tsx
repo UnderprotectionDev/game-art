@@ -57,7 +57,7 @@ export const entries = (jobs: GenerationJob[], approved = new Set<string>()) =>
   }));
 
 /** One job per row state, named the way the rail labels it. */
-export const rowJobs = remember([
+const rowJobs = remember([
   job("Forest ranger idle pose, side view, green hood", [
     done(1),
     running(2),

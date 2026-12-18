@@ -22,7 +22,7 @@ function parse(value: string | null): VariantId | null {
 
 let active: VariantId | null = parse(sessionStorage.getItem(storageKey));
 
-export function setVariant(next: VariantId) {
+function setVariant(next: VariantId) {
   active = next;
   sessionStorage.setItem(storageKey, next);
   for (const listener of listeners) {

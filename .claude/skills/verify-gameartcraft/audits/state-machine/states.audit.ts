@@ -4,7 +4,6 @@ import process from "node:process";
 
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import type { BrowserWindow } from "electron";
 
 import { activate, launchApp } from "../../harness";
 import type { Session } from "../../harness";
@@ -103,9 +102,8 @@ test("state-machine: capture every state", async () => {
   const s = await launchApp();
   try {
     const { app, page } = s;
-    const window = await app.browserWindow(page);
-    await window.evaluate((native: BrowserWindow) => {
-      native.setContentSize(1440, 900);
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900);
     });
     const needsProject = wanted.length === 0 || wanted.includes("editor");
     if (needsProject) {

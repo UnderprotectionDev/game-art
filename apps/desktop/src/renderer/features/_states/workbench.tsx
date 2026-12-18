@@ -42,7 +42,7 @@ export interface Scene {
   states: StateDef[];
 }
 
-export const scenes: Scene[] = [
+const scenes: Scene[] = [
   jobsRailScene,
   jobDetailScene,
   editorScene,

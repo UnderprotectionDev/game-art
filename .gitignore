@@ -19,3 +19,6 @@ test-results/
 
 # Storybook local diagnostic log
 packages/ui/debug-storybook.log
+
+# Landing research screenshots (large, local only)
+docs/references/landing-review/shots/

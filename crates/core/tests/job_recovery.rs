@@ -396,6 +396,99 @@ mod crash {
     }
 
     #[test]
+    fn a_missing_job_source_does_not_block_project_open_or_replay_the_attempt() {
+        use gameartcraft_core::jobs::{JobError, RetrySlot};
+
+        let root = tempfile::tempdir().unwrap();
+        let worker = launch(root.path(), "completed");
+        fs::write(root.path().join("publish"), b"publish").unwrap();
+        wait_for(|| root.path().join("done").exists());
+        drop(worker);
+
+        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+        let folder = root.path().join("project");
+        let mut projects = Projects::default();
+        jobs.open_project(&mut projects, &folder).unwrap();
+        let original = jobs.list(&projects).unwrap().pop().unwrap();
+        let candidate = original.slots[0].attempts[0].candidate.as_ref().unwrap();
+        let record = fs::read(folder.join(&candidate.record_path)).unwrap();
+        let image = folder.join(&candidate.image_path);
+        let bytes = fs::read(&image).unwrap();
+        projects.close();
+
+        // The portable record can have the terminal outcome before SQLite.
+        rusqlite::Connection::open(root.path().join("jobs.sqlite3"))
+            .unwrap()
+            .execute(
+                "UPDATE jobs SET snapshot = json_set(snapshot, '$.slots[0].attempts[0].terminal', NULL)",
+                [],
+            )
+            .unwrap();
+        fs::remove_file(&image).unwrap();
+
+        let reopened = jobs.open_project(&mut projects, &folder).unwrap();
+        assert_eq!(reopened.damaged_records.len(), 1);
+        let job = jobs.list(&projects).unwrap().pop().unwrap();
+        let view = jobs.view(&job);
+        assert_eq!(view.slots[0].status, SlotStatus::Failed);
+        assert!(!view.slots[0].retry_eligible);
+        assert!(view.slots[0].attempts[0].artifact_invalid);
+        assert!(view.slots[0].attempts[0].candidate.is_none());
+        assert!(job.slots[0].attempts[0].terminal.is_none());
+        assert_eq!(view.verified_count, 0);
+        assert_eq!(view.succeeded_count, 0);
+        assert_eq!(job.slots[0].attempts[0].candidate.as_ref(), Some(candidate));
+        let retry = RetrySlot {
+            project_id: reopened.id,
+            job_id: job.id,
+            slot_id: job.slots[0].id,
+            attempt_id: job.slots[0].attempts[0].id,
+        };
+        assert_eq!(
+            jobs.retry_with_provider(&projects, retry, || panic!("damaged Candidate was retried")),
+            Err(JobError::RetryNotEligible)
+        );
+        assert_eq!(
+            fs::read(folder.join(&candidate.record_path)).unwrap(),
+            record
+        );
+        assert!(
+            jobs.close_project(&mut projects, Duration::from_secs(1))
+                .unwrap()
+        );
+
+        fs::write(&image, bytes).unwrap();
+        jobs.open_project(&mut projects, &folder).unwrap();
+        assert_eq!(
+            fs::read(folder.join(&candidate.record_path)).unwrap(),
+            record
+        );
+        let sidecar = folder.join(&candidate.record_path);
+        assert_eq!(jobs.list(&projects).unwrap(), vec![original.clone()]);
+        projects.close();
+        fs::remove_file(&sidecar).unwrap();
+
+        jobs.open_project(&mut projects, &folder).unwrap();
+        let job = jobs.list(&projects).unwrap().pop().unwrap();
+        assert_eq!(job.slots[0].status(), SlotStatus::Failed);
+        assert!(!job.slots[0].retry_eligible());
+        assert!(!sidecar.exists());
+
+        jobs.close_project(&mut projects, Duration::from_secs(1))
+            .unwrap();
+        fs::write(&sidecar, record).unwrap();
+        jobs.open_project(&mut projects, &folder).unwrap();
+        assert_eq!(jobs.list(&projects).unwrap(), vec![original]);
+        assert_eq!(
+            fs::read_to_string(root.path().join("requests"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn crash_during_local_preparation_recovers_verified_source_without_retry() {
         use gameartcraft_core::jobs::Preparation;
         let root = tempfile::tempdir().unwrap();

@@ -116,7 +116,9 @@ pub fn initialize_logging(directory: String) -> Result<()> {
         .map_err(|_| Error::from_reason("Core logging unavailable"))
 }
 
-use gameartcraft_core::projects::{CreateProjectInput, Project, ProjectError, Projects};
+use gameartcraft_core::projects::{
+    CreateProjectInput, Project, ProjectError, Projects, ReferencePreviewError,
+};
 use std::sync::Mutex;
 
 fn with_projects<T>(operation: impl FnOnce(&mut Projects) -> T) -> Result<T> {
@@ -360,6 +362,30 @@ pub fn inspect_quit_impact() -> AsyncTask<InspectQuitImpact> {
     AsyncTask::new(InspectQuitImpact)
 }
 
+#[napi(object)]
+pub struct NativeJobPreview {
+    pub error: Option<String>,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+impl NativeJobPreview {
+    fn from_result(result: std::result::Result<Vec<u8>, JobError>) -> Result<Self> {
+        match result {
+            Ok(bytes) => Ok(Self {
+                error: None,
+                png: Some(bytes.into()),
+            }),
+            Err(error) => Ok(Self {
+                error: Some(
+                    serde_json::to_string(&error)
+                        .map_err(|_| napi::Error::from_reason("Invalid preview error"))?,
+                ),
+                png: None,
+            }),
+        }
+    }
+}
+
 pub struct CandidatePreview {
     project_id: String,
     job_id: String,
@@ -367,27 +393,24 @@ pub struct CandidatePreview {
     original: bool,
 }
 impl Task for CandidatePreview {
-    type Output = Option<Vec<u8>>;
-    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    type Output = std::result::Result<Vec<u8>, JobError>;
+    type JsValue = NativeJobPreview;
     fn compute(&mut self) -> Result<Self::Output> {
         let operation = with_projects(|projects| {
             jobs().and_then(|jobs| {
                 jobs.prepare_preview(projects, &self.project_id, &self.job_id, &self.result_id)
             })
         })?;
-        Ok(operation
-            .and_then(|operation| {
-                if self.original {
-                    operation.original()
-                } else {
-                    operation.run()
-                }
-            })
-            .ok())
+        Ok(operation.and_then(|operation| {
+            if self.original {
+                operation.original()
+            } else {
+                operation.run()
+            }
+        }))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        // napi-rs Buffer uses its V8 memory-cage copy fallback in Electron.
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        NativeJobPreview::from_result(output)
     }
 }
 #[napi]
@@ -411,26 +434,36 @@ pub struct ReferencePreview {
     actual_size: bool,
 }
 impl Task for ReferencePreview {
-    type Output = Option<Vec<u8>>;
-    type JsValue = Option<napi::bindgen_prelude::Buffer>;
+    type Output = std::result::Result<Vec<u8>, JobError>;
+    type JsValue = NativeJobPreview;
     fn compute(&mut self) -> Result<Self::Output> {
         let operation = with_projects(|projects| {
-            let project_id = self.project_id.parse().ok()?;
-            let revision_id = self.revision_id.parse().ok()?;
+            let project_id = self
+                .project_id
+                .parse()
+                .map_err(|_| JobError::InvalidRequest)?;
+            let revision_id = self
+                .revision_id
+                .parse()
+                .map_err(|_| JobError::InvalidRequest)?;
             projects
                 .prepare_reference_preview(project_id, revision_id)
-                .ok()
+                .map_err(|_| JobError::ProjectRequired)
         })?;
         Ok(operation.and_then(|operation| {
-            if self.actual_size {
-                operation.run_at_actual_size().ok()
+            let result = if self.actual_size {
+                operation.run_at_actual_size()
             } else {
-                operation.run().ok()
-            }
+                operation.run()
+            };
+            result.map_err(|error| match error {
+                ReferencePreviewError::ProjectRequired => JobError::ProjectRequired,
+                ReferencePreviewError::ArtifactUnavailable => JobError::ArtifactUnavailable,
+            })
         }))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        NativeJobPreview::from_result(output)
     }
 }
 #[napi]

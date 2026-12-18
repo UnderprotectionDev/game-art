@@ -20,6 +20,57 @@ fn export_contract_fixture() -> serde_json::Value {
     .unwrap()
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires a mounted exFAT sandbox in GAC_TEST_EXFAT_DIR"]
+fn unsupported_new_exfat_export_leaves_no_destination_or_receipt() {
+    let volume = std::env::var_os("GAC_TEST_EXFAT_DIR").expect("exFAT sandbox");
+    let destination_root = tempfile::tempdir_in(volume).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    let images = folder.join("assets/knight");
+    fs::create_dir_all(&images).unwrap();
+    fs::write(
+        images.join("revision.png"),
+        include_bytes!("fixtures/approved-knight/assets/knight/revision.png"),
+    )
+    .unwrap();
+    fs::write(
+        images.join("revision.generation.json"),
+        include_bytes!("fixtures/approved-knight/assets/knight/revision.generation.json"),
+    )
+    .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Export check").unwrap();
+    let revision = project.generation_records[0]
+        .approved_revision
+        .as_ref()
+        .unwrap();
+    let destination = destination_root.path().join("knight.png");
+    let export = exports::prepare_png_export(
+        &projects,
+        WritePngInput {
+            project_id: project.id,
+            revision_id: revision.revision_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        export.run(&destination, None),
+        Err(exports::PngExportError::UnsupportedDestination)
+    );
+    assert_eq!(fs::read_dir(destination_root.path()).unwrap().count(), 0);
+    let history = exports::list_exports(
+        &projects,
+        exports::ListExportsInput {
+            project_id: project.id,
+            asset_id: revision.asset_id,
+        },
+    )
+    .unwrap();
+    assert!(history.is_empty());
+}
+
 #[test]
 fn exports_approved_grid_and_scaled_cleanup_with_the_recorded_palette_and_exact_rgba() {
     let root = tempfile::tempdir().unwrap();

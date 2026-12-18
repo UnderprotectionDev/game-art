@@ -7,6 +7,7 @@ Spec [05-generation-jobs](../../../../docs/specs/1-mvp/05-generation-jobs/spec.m
 - Background progress and numbered slots for a four-Candidate job.
 - Retry of one failed slot in the same job, including a provider interruption before a PNG arrives.
 - Cancellation that preserves completed Candidates after the project reopens.
+- Reopening a project with a missing Job Source keeps healthy Candidates and Revision export available.
 
 ## How to get to it (user POV)
 
@@ -15,6 +16,8 @@ Submit **Generate 4 candidates** and open **Jobs**. While a slot is drawing, swi
 ## Driving it with Playwright (verify-gameartcraft)
 
 Launch with fake Codex. Hold request 2 with `plan(2, "pending")` to capture progress, then release it and interrupt request 4 with `plan(4, "interrupted")`. Check **Attempt 2** in the slot inspector and compare the three earlier `assets/<id>/source.png` and `source.generation.json` files before and after retry. In a fresh job, cancel during request 2 and reopen the project to verify the first Candidate, cancelled status and unsent slots.
+
+For damaged Source recovery, close a project with a completed job and remove its first Source PNG from the test project. Reopen the same folder and check **PNG error** in Jobs while a healthy Candidate is still visible. Export a healthy approved Revision and compare the saved PNG, Generation Records and fake Codex request count.
 
 ## Gotchas
 

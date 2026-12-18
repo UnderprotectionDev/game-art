@@ -230,17 +230,23 @@ fn acquire(folder: &Path) -> Result<ProjectOwnership, ProjectError> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReferencePreviewError {
+    ProjectRequired,
+    ArtifactUnavailable,
+}
+
 pub struct ReferencePreviewOperation {
     project: Arc<OwnedProject>,
     revision_id: Uuid,
 }
 
 impl ReferencePreviewOperation {
-    pub fn run(self) -> Result<Vec<u8>, ProjectError> {
+    pub fn run(self) -> Result<Vec<u8>, ReferencePreviewError> {
         self.read(project_files::reference_preview)
     }
 
-    pub fn run_at_actual_size(self) -> Result<Vec<u8>, ProjectError> {
+    pub fn run_at_actual_size(self) -> Result<Vec<u8>, ReferencePreviewError> {
         self.read(|project, revision_id| {
             project_files::resolve_reference(project, revision_id).map(|reference| reference.bytes)
         })
@@ -249,13 +255,13 @@ impl ReferencePreviewOperation {
     fn read(
         self,
         preview: impl FnOnce(&Project, Uuid) -> Result<Vec<u8>, ProjectError>,
-    ) -> Result<Vec<u8>, ProjectError> {
+    ) -> Result<Vec<u8>, ReferencePreviewError> {
         let preview = preview(&self.project.project, self.revision_id);
         // The Project may have been closed while the PNG was read.
         if self.project.cancellation.is_cancelled() {
-            return Err(ProjectError::RecordInvalid);
+            return Err(ReferencePreviewError::ProjectRequired);
         }
-        preview
+        preview.map_err(|_| ReferencePreviewError::ArtifactUnavailable)
     }
 }
 
@@ -304,8 +310,9 @@ impl Projects {
         project_id: Uuid,
         revision_id: Uuid,
     ) -> Result<Vec<u8>, ProjectError> {
-        self.prepare_reference_preview(project_id, revision_id)?
-            .run()
+        self.prepare_reference_preview(project_id, revision_id)
+            .and_then(ReferencePreviewOperation::run)
+            .map_err(|_| ProjectError::RecordInvalid)
     }
 
     /// Like `snapshot`, reads PNGs without holding the lock around `Projects`.
@@ -313,11 +320,11 @@ impl Projects {
         &self,
         project_id: Uuid,
         revision_id: Uuid,
-    ) -> Result<ReferencePreviewOperation, ProjectError> {
+    ) -> Result<ReferencePreviewOperation, ReferencePreviewError> {
         let project = self
             .lease()
             .filter(|owned| owned.project.id == project_id)
-            .ok_or(ProjectError::RecordInvalid)?;
+            .ok_or(ReferencePreviewError::ProjectRequired)?;
         Ok(ReferencePreviewOperation {
             project,
             revision_id,

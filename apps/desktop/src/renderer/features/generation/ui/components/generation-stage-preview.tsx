@@ -10,6 +10,7 @@ import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import type { CSSProperties } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import { jobPreviewErrorMessage } from "../../../jobs/ui/job-queries";
 import { aspectRatio, dimensions } from "./generation-settings-fields";
 
 type Jobs = CoreQueryUtils["jobs"];
@@ -154,17 +155,19 @@ export function PreviewToolbar({
 }
 
 function PreviewStatus({
+  sourceError,
   unavailable,
   prepared,
   matte,
 }: {
+  sourceError: unknown;
   unavailable: boolean;
   prepared: boolean;
   matte: string;
 }) {
   const error = prepared
     ? "Prepared preview unavailable. Choose Original to inspect the saved image."
-    : "Candidate preview unavailable.";
+    : jobPreviewErrorMessage(sourceError, "Candidate preview unavailable.");
   return (
     <div className="composer-image-canvas" data-matte={matte}>
       {unavailable ? (
@@ -421,6 +424,7 @@ export function CandidateImage({
   if (src === undefined) {
     return (
       <PreviewStatus
+        sourceError={original.error}
         unavailable={unavailable}
         prepared={wantsPrepared}
         matte={view.matte}

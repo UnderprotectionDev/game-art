@@ -30,3 +30,4 @@
 Araştırma belgelerinde yer almak bir özelliğin GameArtCraft kapsamına alındığı anlamına gelmez.
 
 - [AI erişimi — tamamlanan teknik deneyler](ai-access-validation.md).
+- [Landing ilham arşivi](landing-inspiration.md): Awwwards, Framer, GSAP ve model fikir turlarının tamamı; yeni araştırmadan önce "İncelenenler" listesine bak.

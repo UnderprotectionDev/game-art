@@ -204,6 +204,8 @@ Dört aday istendiğinde her aday ayrı izlenir. Üçü tamamlanıp biri hata ve
 
 **TanStack Start + TanStack Router + React** ile tanıtım, indirme ve sürüm notu sayfaları derleme sırasında statik HTML’e dönüştürülür ve CDN üzerinden sunulur. Site, ortak UI paketini ve uygun olduğunda etkileşimli sprite örneklerini kullanır. İndirme bağlantısı işletim sistemi ve mimariye göre doğrulanmış sürüm dosyasına gider. Barındırma sağlayıcısı ve alan adı yayın aşamasında seçilir. [TanStack Start statik ön üretim](https://tanstack.com/start/latest/docs/framework/react/guide/static-prerendering)
 
+**Landing hareketi: GSAP + @gsap/react.** Yükleme ekranı, kaydırmaya bağlı sabitlenmiş sahneler, prompt metninin harflere bölünüp piksel parçacığına dönüşmesi ve asset'lerin yuvalar arası geçişi GSAP ile yapılır: core Timeline ve `steps()`, ScrollTrigger (pin, scrub), SplitText, ScrambleText ve Flip. React tarafında `useGSAP` animasyonları kapsamlar ve unmount'ta geri alır. `gsap.matchMedia` mobil ve azaltılmış hareket tercihinde sabitlemeyi kapatıp son durumları gösterir. Parçacıklar tek bir Canvas 2D yüzeyinde çizilir; piksel sanatı tam sayı ölçek ve `image-rendering: pixelated` ile keskin kalır. ScrollSmoother kullanılmaz (içerik dönüşümü piksel bulanıklığı riski). Statik HTML içeriği ve Download bağlantısı JavaScript olmadan okunur. GSAP yalnız `apps/web` içindedir, masaüstü uygulamasına girmez. Lisans: GSAP Standard "no charge" lisansı tüm eklentileri ticari kullanım dahil kapsar; tek kısıt Webflow'un görsel animasyon aracıyla yarışan araç geliştirmektir. [GSAP lisansı](https://gsap.com/standard-license) · [ScrollTrigger](https://gsap.com/docs/v3/Plugins/ScrollTrigger/) · [SplitText](https://gsap.com/docs/v3/Plugins/SplitText/) · [useGSAP](https://gsap.com/resources/React/)
+
 ## Kod kalitesi, test ve yayın
 
 | Alan | Araçlar ve kabul ölçütü |
@@ -325,6 +327,7 @@ Kaynaklar: [Bun 1.4.5](https://bun.com/blog/bun-v1.4.5) · [Node yayın listesi]
 | shadcn | **4.23.1** | Bileşen eklemek için CLI sürümü. Base UI tabanlı registry seçilir. Üretilen bileşen kodu depoda tutulur; shadcn ayrı bir runtime bileşen kütüphanesi olarak yüklenmez. |
 | tailwindcss / @tailwindcss/vite | **4.3.5 / 4.3.5** | CSS motoru ve Vite eklentisi aynı sürüm. |
 | class-variance-authority / clsx / tailwind-merge | **0.7.1 / 2.1.1 / 3.7.2** | Base UI tabanlı shadcn bileşenlerinin ortak sınıf yardımcıları. |
+| gsap / @gsap/react | **3.15.1 / 2.1.2** | Yalnız landing (`apps/web`). @gsap/react, gsap ^3.12.5 ve React >=17 ister; React 19.3.1 ile uyumlu. Bonus eklentiler (SplitText, ScrambleText, Flip) ana pakettedir. [gsap manifesti](https://registry.npmjs.org/gsap/3.15.1) · [@gsap/react manifesti](https://registry.npmjs.org/@gsap%2freact/2.1.2) |
 | @tanstack/react-start | **1.170.1** | Vite >=8, Node >=22.12 ve React 19 ile uyumlu. |
 | @tanstack/react-router | **1.171.0** | Start 1.170.1 doğrudan bu Router sürümüne bağımlı. Router sürümü Start manifestine göre sabitlenir. |
 | @tanstack/react-store / @tanstack/store | **0.11.4 / 0.11.3** | React adaptörü core 0.11.3'e doğrudan bağımlı. Store 1.0.0-alpha.1 kullanılmaz. Resmi ürün sayfası Store'u alpha olarak tanımladığı için API değişikliği riski sürüm sabitlemesiyle yönetilir. |

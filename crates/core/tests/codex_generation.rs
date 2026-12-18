@@ -1,18 +1,31 @@
 #![cfg(unix)]
 
 use gameartcraft_core::{
-    generation::providers::codex::{Connection, ImageToolStatus},
+    generation::providers::codex::{Connection, DiagnosisStatus, ImageToolStatus},
     jobs::{Jobs, SlotStatus, StartJob},
     projects::Projects,
 };
 use serde_json::{Value, json};
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
 };
 use uuid::Uuid;
+
+fn fake_codex(folder: &Path, body: &str) -> PathBuf {
+    let executable = folder.join("codex");
+    fs::write(executable.with_extension("body"), body).unwrap();
+    // Keep writable fixture data off the executable inode during parallel tests.
+    symlink(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codex-script"),
+        &executable,
+    )
+    .unwrap();
+    executable
+}
 
 #[test]
 fn first_correlated_tool_failure_updates_same_connection_without_an_artifact() {
@@ -35,11 +48,9 @@ fn check_image_tool_scope(
     expected_tool_status: ImageToolStatus,
 ) {
     let root = tempfile::tempdir().unwrap();
-    let executable = root.path().join("codex");
-    fs::write(executable.with_extension("mcp-status"), mcp_status).unwrap();
-    fs::write(executable.with_extension("environments"), environments).unwrap();
-    fs::write(&executable, r#"#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
+    let executable = fake_codex(
+        root.path(),
+        r#"if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
 read -r line
 printf '%s\n' "$line" > "$0.initialize"
 echo '{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}'
@@ -62,10 +73,13 @@ echo '{"id":7,"result":{"turn":{"id":"turn","status":"inProgress"}}}'
 echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"wrong-turn","status":"completed","error":null}}}'
 echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"failed","error":{"message":"Image generation tool is unavailable.","codexErrorInfo":null,"additionalDetails":null}}}}'
 read -r line
-"#).unwrap();
-    fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+"#,
+    );
+    fs::write(executable.with_extension("mcp-status"), mcp_status).unwrap();
+    fs::write(executable.with_extension("environments"), environments).unwrap();
     let connection = Connection::default();
     let first = connection.diagnose(Some(&executable)).unwrap();
+    assert_eq!(first.status, DiagnosisStatus::ChatgptSession);
     assert_eq!(first.image_tool_status, ImageToolStatus::Unknown);
     let folder = root.path().join("project");
     fs::create_dir(&folder).unwrap();
@@ -145,17 +159,15 @@ read -r line
 #[test]
 fn usable_recheck_keeps_queued_slots_submitting() {
     let root = tempfile::tempdir().unwrap();
-    let executable = root.path().join("codex");
     let turns = root.path().join("turns");
     fs::write(
         root.path().join("fixture.png"),
         include_bytes!("fixtures/target-review/sword-tip-kept.png"),
     )
     .unwrap();
-    fs::write(
-        &executable,
-        r#"#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
+    let executable = fake_codex(
+        root.path(),
+        r#"if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
 home=${0%/*}
 read -r line
 printf '{"id":1,"result":{"codexHome":"%s","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}\n' "$home"
@@ -190,12 +202,11 @@ printf '{"method":"item/completed","params":{"threadId":"thread","turnId":"turn"
 echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"completed","error":null}}}'
 read -r line
 "#,
-    )
-    .unwrap();
-    fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+    );
 
     let connection = Connection::default();
     let initial = connection.diagnose(Some(&executable)).unwrap();
+    assert_eq!(initial.status, DiagnosisStatus::ChatgptSession);
     let folder = root.path().join("project");
     fs::create_dir(&folder).unwrap();
     let mut projects = Projects::default();

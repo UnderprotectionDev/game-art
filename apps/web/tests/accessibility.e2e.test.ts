@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 test("static skeleton is readable without JavaScript and accessible", async ({
   browser,
   page,
+  baseURL,
 }) => {
   await page.goto("/");
   await expect(
@@ -13,7 +14,7 @@ test("static skeleton is readable without JavaScript and accessible", async ({
   expect(accessibility.violations).toEqual([]);
   const context = await browser.newContext({
     javaScriptEnabled: false,
-    baseURL: "http://127.0.0.1:4173",
+    baseURL,
   });
   try {
     const staticPage = await context.newPage();

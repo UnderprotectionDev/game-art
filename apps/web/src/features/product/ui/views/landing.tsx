@@ -457,12 +457,15 @@ function GenerationGuide() {
   const [index, setIndex] = useState(0);
   const mode = modes[index];
   const still = useStaticMotion();
+  const section = useRef<HTMLElement>(null);
+  const nearby = useNearViewport(section);
   return (
     <section
       className="methods"
       id="generate"
       aria-label="Generation tools"
       data-still={still}
+      ref={section}
       onPointerMove={(event) => {
         if (still || event.pointerType !== "mouse") {
           return;
@@ -529,15 +532,21 @@ function GenerationGuide() {
             duration={0.6}
           />
           <h2>
-            {mode.phrase.map((line) => (
-              <SplitHeadline
-                as="span"
-                by="words"
-                steps={8}
-                key={line}
-                text={line}
-              />
-            ))}
+            {mode.phrase.map((line) =>
+              nearby ? (
+                <SplitHeadline
+                  as="span"
+                  by="words"
+                  steps={8}
+                  key={line}
+                  text={line}
+                />
+              ) : (
+                <span className="block" key={line}>
+                  {line}
+                </span>
+              )
+            )}
           </h2>
           <p>{mode.copy}</p>
           {mode.action && (
@@ -939,6 +948,7 @@ export function Landing() {
                         alt={choices[i].name}
                         scale={3}
                         mode="dither"
+                        playing={run > 0}
                         replayKey={run}
                         duration={0.85 + i * 0.15}
                         showProgress={false}
@@ -1048,6 +1058,7 @@ export function Landing() {
                   alt={choices[i].name}
                   scale={4}
                   mode="dither"
+                  playing={run > 0}
                   replayKey={run}
                   duration={1.15 + i * 0.16}
                   showProgress={false}

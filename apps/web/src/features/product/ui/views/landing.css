@@ -1431,6 +1431,9 @@
   }
   & .hardware {
     position: relative;
+    isolation: isolate;
+  }
+  & .hardware > picture > .shell {
     filter: drop-shadow(0 3px 2px #29150044) drop-shadow(0 15px 14px #24150230);
   }
   & .shell {

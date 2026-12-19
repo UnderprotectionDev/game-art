@@ -156,6 +156,8 @@ test("replay the four generated sprites and use the drag view", async ({
 test("skip and replay the logo intro, then restart the footer blocks", async ({
   page,
 }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
   const cartridge = "**/art/chests/04.png";
   const loading = Promise.withResolvers<undefined>();
   await page.route(cartridge, async (route) => {
@@ -164,14 +166,20 @@ test("skip and replay the logo intro, then restart the footer blocks", async ({
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   const skip = page.getByRole("button", { name: "Skip", exact: true });
+  const progress = page.getByRole("progressbar", { name: "Loading" });
   try {
-    await expect(
-      page.getByRole("progressbar", { name: "Loading" })
-    ).toBeVisible();
+    // Advance through hydration, then keep the intro's fallback timer paused.
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(100);
+        return await progress.isVisible();
+      })
+      .toBe(true);
     await skip.click();
     await expect(skip).toHaveCount(0);
   } finally {
     loading.resolve(undefined);
+    await page.clock.resume();
   }
   await page.getByRole("button", { name: "Loading", exact: true }).click();
   await expect(skip).toBeVisible();

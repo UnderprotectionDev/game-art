@@ -642,8 +642,18 @@ function SelectedExport({
     revisionLabel(revisions, props.entry.approvedRevision.revisionId)
   );
   const media = useExportMedia(props, revisions, flow);
+  const justWritten =
+    flow.written !== undefined &&
+    flow.written.exportId === flow.receipt?.receipt.exportId &&
+    flow.replacementId === null &&
+    flow.file.opened === undefined &&
+    flow.file.reopenError === undefined;
   return (
-    <section className="export-workspace" aria-label="PNG export">
+    <section
+      className="export-workspace"
+      aria-label="PNG export"
+      data-just-written={justWritten || undefined}
+    >
       <ExportBench
         props={props}
         flow={flow}

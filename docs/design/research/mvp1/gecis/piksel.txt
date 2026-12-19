@@ -1,0 +1,8 @@
+normal pixels [[0,0,0,0],[191,0,0,128]]
+reverse pixels [[128,0,0,255],[0,0,191,128]]
+hidden OUTPUT [ 64, 64, 255, 255, 255, 255 ]
+clean OUTPUT [ 64, 64, 255, 255, 255, 255 ]
+save-first OUTPUT [ 64, 64, 0, 0, 0, 0 ]
+edit A blue moonlit forest with no characters true
+text after Repaint the shield red
+disk [ 128, 128 ] [ 128, 128 ]

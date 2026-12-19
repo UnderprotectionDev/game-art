@@ -560,7 +560,6 @@ function EmptyStage({
       <header className="composer-stage-header">
         <div>
           <h2>Stage</h2>
-          <p>{target}</p>
         </div>
       </header>
       <ConnectionAlert

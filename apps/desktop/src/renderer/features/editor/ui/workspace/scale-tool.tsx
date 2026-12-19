@@ -134,9 +134,40 @@ function scaleTrueSize(
       };
 }
 
+function scaleBlocker(
+  env: ReturnType<typeof useEditorEnv>,
+  current: ReturnType<typeof useEditorCurrent>
+) {
+  const { result, steps, edited } = current;
+  if (env.identity.kind === "revision" && !edited) {
+    return {
+      detail: "Approved Revision",
+      title: "Integer scale unavailable",
+      message:
+        "Open a grid-prepared Candidate to scale it. Approved Revisions cannot be scaled directly.",
+    };
+  }
+  if (steps.at(-1)?.tool === "scale") {
+    return {
+      detail: "Already scaled",
+      title: "Integer scale unavailable",
+      message: "Return to the unscaled Candidate to choose a different factor.",
+    };
+  }
+  if (env.hd || Math.max(result.width, result.height) > MAX_INPUT) {
+    return {
+      detail: `Input ${dims(result)} exceeds ${MAX_INPUT}×${MAX_INPUT}`,
+      title: "Input too large",
+      message: `Integer scale accepts inputs up to ${MAX_INPUT}×${MAX_INPUT} px.`,
+    };
+  }
+  return null;
+}
+
 export function ScaleTool() {
   const env = useEditorEnv();
-  const { result } = useEditorCurrent();
+  const current = useEditorCurrent();
+  const { result } = current;
   const addStep = useAddStep();
   const image = useResultImage(result);
   const { size: source, prepared } = useSourceImage(result);
@@ -145,7 +176,13 @@ export function ScaleTool() {
   const readOnly = useSelector(env.store, (state) => state.readOnly);
   const longest = Math.max(result.width, result.height);
   const max = Math.min(MAX_FACTOR, Math.floor(MAX_OUTPUT / longest));
-  const supported = !env.hd && longest <= MAX_INPUT && max >= 2;
+  const blocker = scaleBlocker(env, current);
+  const supported = blocker === null;
+  const candidateLabel = prepared ? "Prepared Candidate" : "Candidate";
+  const inputLabel =
+    env.identity.kind === "revision" && !current.edited
+      ? "Revision"
+      : candidateLabel;
   const apply = useMutation(
     env.editing.applyIntegerScale.mutationOptions({
       networkMode: "always",
@@ -214,24 +251,17 @@ export function ScaleTool() {
     status = {
       tone: "warning",
       title: "Integer scale unavailable",
-      detail: `Input ${dims(result)} exceeds ${MAX_INPUT}×${MAX_INPUT}`,
+      detail: blocker.detail,
     };
   }
 
   const inspector = (
     <InspectorPanel title="Integer scale" badge="local · nearest">
-      {!supported && (
-        <InspectorSection rule="none">
-          <Notice tone="warning" title="Input too large">
-            Integer scale accepts inputs up to {MAX_INPUT}×{MAX_INPUT} px.
-          </Notice>
-        </InspectorSection>
-      )}
-      <InspectorSection label="INPUT" rule={supported ? "none" : "top"}>
+      <InspectorSection label="INPUT" rule="none">
         <Facts
           label="Input"
           rows={[
-            [prepared ? "Prepared Candidate" : "Candidate", dims(result)],
+            [inputLabel, dims(result)],
             ["Source (unchanged)", source ? dims(source) : "—"],
           ]}
         />
@@ -254,14 +284,19 @@ export function ScaleTool() {
           <p className="editor-scale-rule">
             Every input RGBA pixel becomes a {factor}×{factor} identical block.
           </p>
-          {apply.isError && (
-            <Notice tone="danger" title="Scale failed" role="alert">
-              {message(apply.error)}
-            </Notice>
-          )}
         </InspectorSection>
       )}
       <InspectorActions>
+        {blocker && (
+          <Notice tone="warning" title={blocker.title}>
+            {blocker.message}
+          </Notice>
+        )}
+        {apply.isError && (
+          <Notice tone="danger" title="Scale failed" role="alert">
+            {message(apply.error)}
+          </Notice>
+        )}
         <ActionButton
           variant="secondary"
           disabled={factor === 2 || apply.isPending}

@@ -39,7 +39,7 @@ html:has(
   min-height: 0;
   min-width: 0;
   flex-direction: column;
-  background: var(--color-workbench-sidebar);
+  background: var(--color-workbench-strip);
   border-right: 1px solid var(--color-pixel-edge);
 }
 /* The scroll area and the submit footer reserve the same gutter, so the
@@ -76,11 +76,18 @@ html:has(
   line-height: 24px;
   overflow-wrap: anywhere;
 }
-.composer-section h3,
-.composer-prompt-field label {
+.composer-section h3 {
   font-size: 13px;
   line-height: 16px;
   font-weight: 700;
+}
+.composer-prompt-field label {
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 21px;
+}
+.composer-section:has(.composer-prompt-field) {
+  border-top: 0;
 }
 .composer-intent > h3 {
   color: var(--color-workbench-faint-text);
@@ -177,8 +184,8 @@ html:has(
 }
 .composer-intent-copy {
   color: var(--color-workbench-muted-text);
-  font-size: 11px;
-  line-height: 15px;
+  font-size: 13px;
+  line-height: 18px;
 }
 .composer-reference {
   display: grid;
@@ -241,7 +248,7 @@ html:has(
   display: flex;
   flex-direction: column;
   background: var(--color-workbench-preview);
-  border: 1px solid var(--color-pixel-edge);
+  border: 1px solid var(--color-workbench-control-outline);
   border-radius: 8px;
   box-shadow: var(--shadow-recessed);
 }
@@ -252,11 +259,11 @@ html:has(
   border-color: var(--color-workbench-danger);
 }
 .composer-prompt textarea[data-slot="textarea"] {
-  min-height: 48px;
-  height: 48px;
-  line-height: 19px;
+  min-height: 112px;
+  height: 112px;
+  line-height: 22px;
   field-sizing: fixed;
-  font-size: 13px;
+  font-size: 15px;
   padding: 9px 12px 4px;
   background: transparent;
   border: 0;
@@ -540,6 +547,14 @@ html:has(
 .composer-empty .composer-placeholder {
   width: min(384px, 72cqw, calc(70cqh * var(--target-ratio, 1)));
   aspect-ratio: var(--target-ratio, 1);
+  background: var(--color-workbench-sidebar);
+  color: var(--color-workbench-muted-text);
+  border: 1px solid var(--color-workbench-border-strong);
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 5px var(--color-workbench-surface-quiet),
+    var(--shadow-well);
+  font-size: 14px;
 }
 .composer-stage-header,
 .composer-toolbar {
@@ -570,6 +585,8 @@ html:has(
 .composer-canvas-label {
   color: var(--color-workbench-muted-text);
   font: 11px/14px var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
 }
 .composer-stage-header p {
   margin-top: 3px;
@@ -638,10 +655,15 @@ html:has(
   color: var(--color-workbench-muted-text);
 }
 .composer-matte {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border-radius: 2px;
   border: 1px solid var(--color-pixel-edge);
+  min-width: 24px;
+}
+.composer-matte:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 3px;
 }
 .composer-matte[aria-pressed="true"] {
   border: 2px solid var(--color-workbench-text);
@@ -662,6 +684,7 @@ html:has(
   overflow: auto;
   container-type: size;
 }
+.composer-image-canvas[data-matte="checker"] .composer-edit-real-size img,
 .composer-image-canvas[data-matte="checker"],
 .composer-placeholder[data-matte="checker"],
 .composer-matte[data-matte="checker"] {
@@ -670,14 +693,17 @@ html:has(
 .composer-matte[data-matte="checker"] {
   background-size: 8px 8px;
 }
+.composer-image-canvas[data-matte="light"] .composer-edit-real-size img,
 .composer-image-canvas[data-matte="light"],
 .composer-matte[data-matte="light"] {
   background: var(--color-canvas-matte-light);
 }
+.composer-image-canvas[data-matte="green"] .composer-edit-real-size img,
 .composer-image-canvas[data-matte="green"],
 .composer-matte[data-matte="green"] {
   background: var(--color-canvas-matte-green);
 }
+.composer-image-canvas[data-matte="dark"] .composer-edit-real-size img,
 .composer-image-canvas[data-matte="dark"],
 .composer-matte[data-matte="dark"] {
   background: var(--color-workbench-preview);
@@ -1008,9 +1034,7 @@ html:has(
   background: var(--color-workbench-disabled);
   border-color: var(--color-workbench-disabled-edge);
 }
-.composer-prompt textarea[data-slot="textarea"] {
-  height: 54px;
-}
+
 .composer-capabilities section {
   padding-block: 9px;
 }
@@ -1104,4 +1128,48 @@ html:has(
   color: var(--color-workbench-muted-text);
   font-size: 12px;
   line-height: 16px;
+}
+
+.composer-empty .composer-stage-header,
+.composer-empty .composer-image-canvas[data-matte="dark"] {
+  background: var(--color-workbench-background);
+  border-bottom: 0;
+}
+.composer-empty .composer-stage-header h2 {
+  font-size: 16px;
+}
+.composer-empty .composer-image-canvas > p {
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--color-workbench-muted-text);
+  margin-top: 10px;
+}
+.composer-edit-real-size {
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-workbench-text);
+}
+@media (max-height: 800px) {
+  /* The mode group already has the accessible name “Start from”. */
+  .composer-intent > h3 {
+    display: none;
+  }
+  .composer-scroll .composer-section {
+    padding-block: 6px;
+    gap: 6px;
+  }
+  .composer-scroll .composer-intent-copy {
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .composer-prompt textarea[data-slot="textarea"] {
+    min-height: 100px;
+    height: 100px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .composer-prompt > span {
+    padding: 1px 10px 4px;
+  }
 }

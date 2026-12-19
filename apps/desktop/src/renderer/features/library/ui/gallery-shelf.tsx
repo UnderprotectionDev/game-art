@@ -425,6 +425,9 @@ function shelfRows({
         render: () => (
           <div
             className="library-shelf-row"
+            data-single={
+              (shelf.items.length === 1 && props.zoom === "fit") || undefined
+            }
             data-expanded={open}
             data-overflow={overflow}
           >

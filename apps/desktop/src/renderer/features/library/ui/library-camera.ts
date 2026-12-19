@@ -146,14 +146,15 @@ export function useLibraryCamera(image: { width: number; height: number }) {
       }
       event.preventDefault();
     };
-    const controller = new AbortController();
-    const options = { signal: controller.signal };
-    pane.addEventListener("wheel", wheel, { ...options, passive: false });
-    pane.addEventListener("pointerdown", start, options);
-    pane.addEventListener("pointermove", move, options);
-    pane.addEventListener("keydown", keys, options);
+    pane.addEventListener("wheel", wheel, { passive: false });
+    pane.addEventListener("pointerdown", start);
+    pane.addEventListener("pointermove", move);
+    pane.addEventListener("keydown", keys);
     return () => {
-      controller.abort();
+      pane.removeEventListener("wheel", wheel);
+      pane.removeEventListener("pointerdown", start);
+      pane.removeEventListener("pointermove", move);
+      pane.removeEventListener("keydown", keys);
     };
   }, [pane, scale, image.width, image.height, size.width, size.height, x, y]);
   return {

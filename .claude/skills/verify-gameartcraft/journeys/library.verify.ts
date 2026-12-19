@@ -76,6 +76,7 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     });
     await activate(allAssets);
     await expect(tile.getByText("32 × 32 px", { exact: true })).toBeVisible();
+    await expect(tile).toHaveAccessibleDescription("32 × 32 px");
     await s.capture("approved-shelf-size");
     await tile.dblclick();
     await activate(detail.getByRole("button", { name: "Edit tags" }));
@@ -294,6 +295,22 @@ test("large Candidate fits on open and pans to the corners without scrollbars", 
     await expect.poll(async () => await corner(true)).toBe(true);
     await pane.press("0");
     await expect(canvas).toBeInViewport({ ratio: 0.99 });
+
+    await activate(
+      page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByRole("button", { name: "Library", exact: true })
+    );
+    await expect(pane).toHaveCount(0);
+    await tile.dblclick();
+    await expect(canvas).toBeInViewport({ ratio: 0.99 });
+    await pane.press("1");
+    await expect(
+      page
+        .getByRole("region", { name: "Candidate detail" })
+        .getByRole("button", { name: "1:1", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await s.capture("large-candidate-actual-size-after-reopen");
   } finally {
     await s.close();
   }

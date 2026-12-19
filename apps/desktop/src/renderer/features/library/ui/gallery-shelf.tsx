@@ -2,7 +2,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { ToolbarButton } from "@ui-sdk/react/toolbar";
 import { ArrowUpRightIcon, ChevronRightIcon, ImageIcon } from "lucide-react";
 import { useId, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { shortId } from "../../editor/ui/workspace/editor-env";
@@ -154,6 +154,36 @@ function TileLabel({
   );
 }
 
+function ListTileName({
+  item,
+  thumbnail,
+  selected,
+  previewUnavailable,
+}: {
+  item: LibraryItem;
+  thumbnail: ReactNode;
+  selected: boolean;
+  previewUnavailable: boolean;
+}) {
+  const id =
+    item.kind === "revision"
+      ? shortId("A", item.entry.approvedRevision.assetId)
+      : shortId("C", item.candidate.resultId);
+  return (
+    <span className="library-list-name">
+      {thumbnail}
+      <span>
+        <strong>{item.name}</strong>
+        <small>
+          {id}
+          {selected ? " · selected" : ""}
+          {previewUnavailable ? " · Preview unavailable" : ""}
+        </small>
+      </span>
+    </span>
+  );
+}
+
 function Tile({
   item,
   catalog,
@@ -173,7 +203,6 @@ function Tile({
     ? galleryMediaIssue(preview.error).tile
     : undefined;
   const revision = item.kind === "revision";
-  const list = layout === "list";
   const pixel = itemIsPixelArt(item);
   const scale = zoom !== "fit" && pixel ? zoom : fit;
   const style =
@@ -187,9 +216,6 @@ function Tile({
         };
   const sizeId = useId();
   const selected = selectedId === resultId;
-  const id = revision
-    ? shortId("A", item.entry.approvedRevision.assetId)
-    : shortId("C", resultId);
   const thumbnail = (
     <TileImage src={preview.data} issue={issue} pixel={pixel} style={style} />
   );
@@ -205,7 +231,7 @@ function Tile({
     select();
     onOpen(item);
   };
-  if (list) {
+  if (layout === "list") {
     return (
       <ToolbarButton
         {...props}
@@ -221,17 +247,12 @@ function Tile({
           }
         }}
       >
-        <span className="library-list-name">
-          {thumbnail}
-          <span>
-            <strong>{item.name}</strong>
-            <small>
-              {id}
-              {selected ? " · selected" : ""}
-              {issue === undefined ? "" : " · Preview unavailable"}
-            </small>
-          </span>
-        </span>
+        <ListTileName
+          item={item}
+          thumbnail={thumbnail}
+          selected={selected}
+          previewUnavailable={issue !== undefined}
+        />
         <span className="library-tile-metadata">
           <ListMetadata item={item} />
         </span>

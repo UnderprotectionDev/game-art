@@ -2,6 +2,7 @@
 import type {
   contract,
   ExportDestination,
+  ExportDestinationInput,
   ExportHistoryEntry,
 } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
@@ -57,7 +58,7 @@ function setup(
     } as unknown as CanvasRenderingContext2D
   );
   const chooseDestination = vi
-    .fn<() => Promise<ExportDestination | null>>()
+    .fn<(input: ExportDestinationInput) => Promise<ExportDestination | null>>()
     .mockResolvedValue({
       selectionId: fixture.selectionId,
       path: fixture.result.path,
@@ -195,6 +196,60 @@ describe("Approved Revision export", () => {
       "The PNG did not match the approved Revision."
     );
     expect(screen.queryByText("Verified written PNG")).toBeNull();
+  });
+
+  it("retries the same path after failed validation without reopening Save", async () => {
+    const { user, chooseDestination, writePng } = setup();
+    const button = screen.getByRole("button", { name: "Export PNG" });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+    });
+    writePng.mockRejectedValueOnce(new ORPCError("VALIDATION_FAILED"));
+    await user.click(button);
+    await screen.findByRole("heading", { name: "Validation failed" });
+    const name = fixture.result.path.split("/").at(-1) ?? "";
+    screen.getByText(
+      `Retry writes ${name} again and verifies the newly written bytes.`
+    );
+    expect(chooseDestination).toHaveBeenLastCalledWith(
+      expect.objectContaining({ revisionLabel: "R1" })
+    );
+    await user.click(screen.getByRole("button", { name: "Retry export" }));
+    await screen.findByRole("heading", { name: "Decoded from disk" });
+    expect(chooseDestination).toHaveBeenCalledTimes(2);
+    expect(chooseDestination).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        retrySelectionId: fixture.selectionId,
+        revisionLabel: "R1",
+      })
+    );
+    expect(chooseDestination.mock.lastCall?.[0]).not.toHaveProperty(
+      "suggestedName"
+    );
+    expect(writePng).toHaveBeenCalledTimes(2);
+  });
+
+  it("reopens Save on retry after a write error", async () => {
+    const { user, chooseDestination, writePng } = setup();
+    const button = screen.getByRole("button", { name: "Export PNG" });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+    });
+    writePng.mockRejectedValueOnce(new ORPCError("WRITE_FAILED"));
+    await user.click(button);
+    await screen.findByRole("heading", { name: "Export failed" });
+    screen.getByText(
+      "Retry opens the Save dialog so you can pick a writable folder."
+    );
+    await user.click(screen.getByRole("button", { name: "Retry export" }));
+    await screen.findByRole("heading", { name: "Decoded from disk" });
+    expect(chooseDestination).toHaveBeenCalledTimes(2);
+    expect(chooseDestination).toHaveBeenLastCalledWith(
+      expect.objectContaining({ suggestedName: "knight.png" })
+    );
+    expect(chooseDestination.mock.lastCall?.[0]).not.toHaveProperty(
+      "retrySelectionId"
+    );
   });
 
   it("stages a known path and preserves its receipt when replacement is cancelled", async () => {

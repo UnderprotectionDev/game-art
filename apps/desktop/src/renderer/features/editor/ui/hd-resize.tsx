@@ -4,10 +4,13 @@ import {
   hdResizeErrors,
 } from "@gameartcraft/contracts";
 import type { Candidate, HdFit, HdResizeRecipe } from "@gameartcraft/contracts";
+import { Toggle } from "@gameartcraft/ui/components/toggle";
+import { ToggleGroup } from "@gameartcraft/ui/components/toggle-group";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import {
@@ -113,6 +116,8 @@ export function useHdResizeForm({
     form,
     draft,
     target: targetFor(draft) ?? sourceSize,
+    sourceSize,
+    changed: JSON.stringify(draft) !== JSON.stringify(defaults),
     valid: parse(draft).success,
     pending: apply.isPending,
     error: apply.isError ? errorMessage : undefined,
@@ -129,15 +134,95 @@ const fits = [
   ["contain", "Contain"],
   ["cover", "Cover"],
 ] as const;
+const fitDetail: Record<HdFit, string> = {
+  contain: "Keep the full image",
+  cover: "Fill the target, center crop",
+};
+
+/** The source frame fitted into the target frame, as percentages. */
+function fittedBox(source: Size, target: Size, fit: HdFit) {
+  const pick = fit === "contain" ? Math.min : Math.max;
+  const scale = pick(
+    target.width / source.width,
+    target.height / source.height
+  );
+  return {
+    width: `${((source.width * scale) / target.width) * 100}%`,
+    height: `${((source.height * scale) / target.height) * 100}%`,
+  };
+}
+
+function aspectDiffers(source: Size, target: Size) {
+  return source.width * target.height !== source.height * target.width;
+}
+
+function FitCards({
+  value,
+  source,
+  target,
+  disabled,
+  onChange,
+}: {
+  value: HdFit;
+  source: Size;
+  target: Size;
+  disabled: boolean;
+  onChange: (fit: HdFit) => void;
+}) {
+  // The target frame's longest side spans the 72 px thumbnail.
+  const ratio = Math.max(0.5, Math.min(2, target.width / target.height));
+  const frame =
+    ratio >= 1
+      ? { width: 72, height: Math.round(72 / ratio) }
+      : { width: Math.round(72 * ratio), height: 72 };
+  return (
+    <ToggleGroup
+      aria-label="HD fit"
+      className="editor-framing"
+      value={[value]}
+      disabled={disabled}
+      onValueChange={(next: unknown[]) => {
+        const [chosen] = next;
+        if (chosen === "contain" || chosen === "cover") {
+          onChange(chosen);
+        }
+      }}
+    >
+      {fits.map(([fit, title]) => (
+        <Toggle
+          key={fit}
+          value={fit}
+          className="editor-framing-card"
+          aria-label={title}
+        >
+          <span className="editor-framing-thumb" aria-hidden="true">
+            <span className="editor-fit-frame" style={frame}>
+              <span
+                className="editor-fit-image transparency-checker"
+                style={fittedBox(source, target, fit)}
+              />
+            </span>
+          </span>
+          <b>{title}</b>
+          <small>{fitDetail[fit]}</small>
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  );
+}
 
 export function HdResizeControls({
   resize,
   locked,
+  children,
 }: {
   resize: ReturnType<typeof useHdResizeForm>;
   locked: boolean;
+  /** Shown after the settings, above the action row. */
+  children?: ReactNode;
 }) {
-  const { form, draft, target, valid, pending, error } = resize;
+  const { form, draft, target, sourceSize, changed, valid, pending, error } =
+    resize;
   const disabled = locked || pending;
   return (
     <form
@@ -182,15 +267,27 @@ export function HdResizeControls({
         />
       </InspectorSection>
       <InspectorSection label="FIT">
-        <Segmented
-          label="HD fit"
-          value={draft.fit}
-          options={fits}
-          disabled={disabled}
-          onChange={(fit) => {
-            form.setFieldValue("fit", fit);
-          }}
-        />
+        {valid && aspectDiffers(sourceSize, target) ? (
+          <FitCards
+            value={draft.fit}
+            source={sourceSize}
+            target={target}
+            disabled={disabled}
+            onChange={(fit) => {
+              form.setFieldValue("fit", fit);
+            }}
+          />
+        ) : (
+          <Segmented
+            label="HD fit"
+            value={draft.fit}
+            options={fits}
+            disabled={disabled}
+            onChange={(fit) => {
+              form.setFieldValue("fit", fit);
+            }}
+          />
+        )}
         {!valid && (
           <Notice title="Invalid Target Size" tone="danger" role="alert">
             {hdResizeErrors.INVALID_TARGET.message}
@@ -202,7 +299,18 @@ export function HdResizeControls({
           </Notice>
         )}
       </InspectorSection>
+      {children}
       <InspectorActions>
+        <ActionButton
+          type="button"
+          variant="secondary"
+          disabled={disabled || !changed}
+          onClick={() => {
+            form.reset();
+          }}
+        >
+          Reset
+        </ActionButton>
         <ActionButton type="submit" disabled={disabled || !valid}>
           {pending ? "Preparing HD delivery…" : "Prepare HD delivery"}
         </ActionButton>

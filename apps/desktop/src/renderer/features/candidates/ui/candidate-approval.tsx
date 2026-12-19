@@ -26,7 +26,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useContext, useRef } from "react";
+import { Check } from "lucide-react";
+import { useContext, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -43,7 +44,7 @@ import type {
   CorrectionParent,
   SavedApproval,
 } from "./approval-panel";
-import { ApprovalPlacement } from "./approval-placement";
+import { ApprovalOnCanvas, ApprovalPlacement } from "./approval-placement";
 import { AssetNameField } from "./asset-name-field";
 import type { PreparedSelection } from "./prepared-selection";
 
@@ -52,7 +53,6 @@ export interface ApprovalContext {
   target?: Pick<Candidate, "width" | "height">;
   blocked?: ApprovalBlock;
   onPrepare?: () => Promise<boolean>;
-  canvasPreview?: boolean;
   otherCandidates?: number;
 }
 
@@ -549,15 +549,23 @@ function ApprovalBody({
   label,
   nameField,
   assetName,
+  onCanvas,
 }: {
   props: CandidateApprovalProps;
   state: ApprovalState;
   label: string;
   nameField: ReactNode;
   assetName?: string;
+  onCanvas?: string;
 }) {
   const { candidate, selection, correctionParent, variantReferenceRevisionId } =
     props;
+  // The canvas already shows a new Asset's result; a correction keeps its
+  // previous-vs-proposed comparison.
+  const canvasPreview =
+    onCanvas !== undefined &&
+    onCanvas === state.image &&
+    correctionParent === undefined;
   const { saved, block } = state;
   const preview = selection?.preview;
   const target = preview?.settings.targetSize ?? props.target ?? candidate;
@@ -577,7 +585,7 @@ function ApprovalBody({
           saved !== undefined &&
           saved.sha256 !== (preview?.targetSha256 ?? candidate.sha256)
         }
-        contextOnly={props.canvasPreview === true && block === undefined}
+        contextOnly={canvasPreview && block === undefined}
         assetName={assetName}
       />
       <ApprovalResultNotes props={props} state={state} nameField={nameField} />
@@ -595,7 +603,9 @@ function approvalFootnote(
     return "Approval unlocks after the preview is updated.";
   }
   if (state.block !== undefined) {
-    return "Approval needs a verified PNG.";
+    return correction
+      ? "Approval needs a verified PNG."
+      : "Approval needs a verified PNG. Your name is kept.";
   }
   if (state.pending) {
     return `Saving ${label} to the project. Approval is confirmed only after the save finishes.`;
@@ -673,8 +683,23 @@ function ApprovalFooter({
   );
 }
 
+/** Saved reads as a flat status; while the panel is open its own Approve is
+ * the view's only primary action, so the trigger steps down. */
+function triggerVariant(
+  saved: boolean,
+  open: boolean,
+  props: CandidateApprovalProps
+) {
+  if (saved) {
+    return "ghost";
+  }
+  return open ? "quiet" : (props.triggerVariant ?? "secondary");
+}
+
 export function CandidateApproval(props: CandidateApprovalProps) {
   const outlet = useContext(ApprovalPlacement);
+  const onCanvas = useContext(ApprovalOnCanvas);
+  const [panelOpen, setPanelOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -761,7 +786,9 @@ export function CandidateApproval(props: CandidateApprovalProps) {
       onOpenChange={(open, event) => {
         if (!open && state.submitting.current) {
           event.cancel();
+          return;
         }
+        setPanelOpen(open);
       }}
       onOpenChangeComplete={(open) => {
         if (!open && outlet !== undefined) {
@@ -774,17 +801,26 @@ export function CandidateApproval(props: CandidateApprovalProps) {
           <Button
             ref={trigger}
             type="button"
-            variant={
-              saved ? "secondary" : (props.triggerVariant ?? "secondary")
+            variant={triggerVariant(saved !== undefined, panelOpen, props)}
+            className={
+              saved
+                ? `${props.triggerClassName ?? ""} approval-trigger-saved`.trim()
+                : props.triggerClassName
             }
-            className={props.triggerClassName}
             disabled={
               state.image === undefined && state.block === undefined && !saved
             }
           />
         }
       >
-        {saved ? "Approved" : (props.triggerLabel ?? "Review approval")}
+        {saved ? (
+          <>
+            <Check aria-hidden="true" />
+            Approved
+          </>
+        ) : (
+          (props.triggerLabel ?? "Review approval")
+        )}
       </DialogTrigger>
       <DialogContent
         inlineContainer={outlet}
@@ -808,6 +844,7 @@ export function CandidateApproval(props: CandidateApprovalProps) {
           label={label}
           nameField={nameField}
           assetName={savedName}
+          onCanvas={onCanvas}
         />
         <ApprovalFooter
           props={props}

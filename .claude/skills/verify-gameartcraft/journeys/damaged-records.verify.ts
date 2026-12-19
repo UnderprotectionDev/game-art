@@ -62,8 +62,10 @@ test("a project with damaged records opens, lists them and still edits and expor
     const count = Number(/(?<count>\d+) records?/u.exec(title)?.groups?.count);
     await s.capture("damaged-records-notice");
     await activate(notice.getByRole("button", { name: "Show files" }));
+    // Files are grouped under their reason, one nested list per reason.
     const rows = page
       .getByRole("list", { name: "Damaged records" })
+      .getByRole("list")
       .getByRole("listitem");
     await expect(rows).toHaveCount(count);
     await s.capture("damaged-records-listed");
@@ -102,7 +104,7 @@ test("a project with damaged records opens, lists them and still edits and expor
       page
         .getByRole("complementary", { name: "Selected result" })
         .getByRole("article", { name: /^Revision /u })
-        .getByRole("button", { name: /^Export PNG · R\d+…$/u })
+        .getByRole("button", { name: "Export PNG…" })
     );
     const receipts = page.getByRole("region", { name: "PNG export" });
     await expect(receipts).toBeVisible();

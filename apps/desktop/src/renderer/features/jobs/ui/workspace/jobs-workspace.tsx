@@ -20,6 +20,7 @@ import type { StageView } from "./job-stage";
 import { JobsOverview } from "./jobs-overview";
 import { JobsRail } from "./jobs-rail";
 import type { JobFilter, RailEntry } from "./jobs-rail";
+import { comparePage } from "./review-reference";
 import type { EditorRequest, JobsContext } from "./types";
 
 interface WorkspaceState {
@@ -273,13 +274,17 @@ export function JobsWorkspace({
                 openJob(jobId);
               }}
               openSlot={(jobId, slot, review) => {
+                const opened = entries.find(({ job }) => job.id === jobId);
                 store.setState((current) => ({
                   ...current,
                   jobId,
                   slotId: slot.id,
                   mode: review ? "review" : "detail",
                   review: "single",
-                  page: 0,
+                  page:
+                    opened === undefined
+                      ? 0
+                      : comparePage(ctx, opened.job, slot.id),
                 }));
               }}
             />
@@ -298,16 +303,32 @@ export function JobsWorkspace({
   if (slot === undefined) {
     return null;
   }
+  // The visible Compare page follows the selected slot; the page toggle
+  // still moves it freely until the next selection.
   const selectSlot = (slotId: string) => {
-    store.setState((current) => ({ ...current, slotId, attemptId: undefined }));
-  };
-  const openReview = (review: "single" | "compare", slotId?: string) => {
     store.setState((current) => ({
       ...current,
-      mode: "review",
-      review,
-      slotId: reviewableSlot(job, counts, slot, slotId ?? current.slotId).id,
+      slotId,
+      attemptId: undefined,
+      page: comparePage(ctx, job, slotId),
     }));
+  };
+  const openReview = (review: "single" | "compare", slotId?: string) => {
+    store.setState((current) => {
+      const target = reviewableSlot(
+        job,
+        counts,
+        slot,
+        slotId ?? current.slotId
+      );
+      return {
+        ...current,
+        mode: "review",
+        review,
+        slotId: target.id,
+        page: comparePage(ctx, job, target.id),
+      };
+    });
   };
   const detail = {
     ctx,

@@ -61,7 +61,10 @@ function alphaCheck(
       detail:
         stats === undefined
           ? "partial alpha · soft edges"
-          : [`${stats.partial} px soft`, stats.partialEdge]
+          : [
+              `${stats.partial.toLocaleString("en-US")} px soft`,
+              stats.partialEdge,
+            ]
               .filter(Boolean)
               .join(" · "),
       tone: "warning",

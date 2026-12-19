@@ -15,6 +15,8 @@
   width: 220px;
   min-height: 0;
   overflow-y: auto;
+  /* Focused rows stay clear of the sticky New palette button. */
+  scroll-padding-block-end: 56px;
   padding: 14px 10px;
   border-right: 1px solid var(--color-pixel-edge);
   background: var(--color-workbench-sidebar);
@@ -94,12 +96,14 @@
   gap: 1px;
 }
 .ad-row-copy strong {
+  display: -webkit-box;
   font-size: 13px;
   line-height: 17px;
   font-weight: 400;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .ad-sidebar-row[aria-pressed="true"] strong {
   font-weight: 600;
@@ -144,6 +148,11 @@
   height: 100%;
 }
 .ad-new-palette {
+  /* Stays reachable however long the palette list grows. */
+  position: sticky;
+  bottom: -14px;
+  z-index: 1;
+  background: var(--color-workbench-sidebar);
   display: flex;
   gap: 8px;
   align-items: center;
@@ -264,6 +273,9 @@
   height: 112px;
   flex: none;
   padding: 20px 32px;
+  /* Reserves the same gutter as .ad-work so right edges line up. */
+  overflow: hidden;
+  scrollbar-gutter: stable;
 }
 .ad-record-header .ad-name {
   width: 300px;
@@ -295,10 +307,11 @@
   min-height: 0;
   min-width: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
 }
 .ad-colour-grid {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
   list-style: none;
   gap: 12px 10px;
 }
@@ -321,16 +334,19 @@
   background: var(--color-workbench-panel);
 }
 .ad-colour-fill {
-  height: 190px;
   width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 7;
+  max-height: 190px;
 }
 [data-editor-open="true"] .ad-colour-fill {
-  height: 150px;
+  max-height: 150px;
 }
 .ad-colour-caption {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   width: 100%;
   height: 30px;
   padding: 0 10px;
@@ -920,7 +936,7 @@
   }
   .ad-colour-fill,
   [data-editor-open="true"] .ad-colour-fill {
-    height: 90px;
+    max-height: 90px;
   }
   .ad-colour-caption {
     padding: 0 5px;

@@ -284,7 +284,12 @@ test("opens a job with a missing Source and exports a healthy Revision", async (
     await activate(page.getByRole("tab", { name: "Library", exact: true }));
     await activate(page.getByRole("button", { name: /^All assets/u }));
     await activate(page.getByRole("button", { name: /^Asset 81ca6336/u }));
-    await activate(page.getByRole("button", { name: /^Export PNG · R/u }));
+    await activate(
+      page
+        .getByRole("complementary", { name: "Selected result" })
+        .getByRole("article", { name: /^Revision /u })
+        .getByRole("button", { name: "Export PNG…", exact: true })
+    );
     const panel = page.getByRole("region", { name: "PNG export" });
     const output = resolve(s.root, "recovered-project.png");
     await s.saveTo(output);

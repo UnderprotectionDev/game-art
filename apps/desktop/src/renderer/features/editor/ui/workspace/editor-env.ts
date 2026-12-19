@@ -1,11 +1,11 @@
-import type { ApplyPixelGridInput, Candidate } from "@gameartcraft/contracts";
+import type { Candidate } from "@gameartcraft/contracts";
 import type { Store } from "@tanstack/react-store";
 import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import type { HdDelivery } from "../../../image-viewer/ui/hd-delivery-summary";
-import type { EditorState } from "../../store/editor-store";
+import type { EditorState, GridStart } from "../../store/editor-store";
 
 type EditorApprovalOrigin = "edit" | "variant";
 
@@ -24,11 +24,7 @@ export type EditorOrigin = Omit<EditorIdentity, "kind"> & {
   onBack: () => void;
 };
 
-/** Grid settings an editor starts from, e.g. the grid reviewed in Jobs. */
-export type GridStart = Pick<
-  ApplyPixelGridInput,
-  "targetSize" | "manualGrid" | "fit" | "paletteId" | "guideRevisionId"
->;
+export type { GridStart } from "../../store/editor-store";
 
 export interface EditorEnv {
   editing: CoreQueryUtils["editing"];

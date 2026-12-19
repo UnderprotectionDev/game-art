@@ -5,11 +5,13 @@ import {
   quitImpactSchema,
   workerShutdownResultSchema,
   exportReceiptDestinationSchema,
+  exportRetryDestinationSchema,
 } from "@gameartcraft/contracts";
 import type {
   ExportReceiptInput,
   WorkerShutdownResult,
   WritePngInput,
+  WritePngRequest,
 } from "@gameartcraft/contracts";
 import type { UtilityProcess } from "electron";
 import { app, MessageChannelMain, utilityProcess } from "electron";
@@ -124,9 +126,26 @@ export const createCoreWorker = () => {
     async selectImportPng(file: string): Promise<boolean> {
       return await select({ type: "import:select", file });
     },
-    async reserveExport(input: WritePngInput): Promise<string | null> {
-      const result = await ask({ type: "export:reserve", input });
+    async reserveExport(
+      input: WritePngInput,
+      retrySelectionId?: string
+    ): Promise<string | null> {
+      const result = await ask(
+        retrySelectionId === undefined
+          ? { type: "export:reserve", input }
+          : {
+              type: "export:reserve",
+              input: { ...input, selectionId: retrySelectionId },
+              retry: true,
+            }
+      );
       return typeof result === "string" ? result : null;
+    },
+    async getExportRetryDestination(input: WritePngRequest) {
+      const result = exportRetryDestinationSchema.safeParse(
+        await ask({ type: "export:retry-destination", input })
+      );
+      return result.success ? result.data : null;
     },
     async getExportReceipt(
       input: ExportReceiptInput,

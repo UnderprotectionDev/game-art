@@ -100,8 +100,27 @@ test("approves a new Asset and adds a correction Revision while preserving the S
     expect(revisions()).toEqual([]);
 
     const approve = editor.getByRole("button", { name: /^Approve C-/u });
-    await activate(approve);
     const initial = page.getByRole("dialog", { name: "Approve new Asset" });
+    await activate(editor.getByRole("button", { name: "Before", exact: true }));
+    await activate(approve);
+    const candidatePreview = initial.getByRole("img", {
+      name: "Candidate to approve",
+    });
+    await expect(candidatePreview).toBeVisible();
+    await s.capture("approval-from-before");
+    await activate(
+      initial.getByRole("button", { name: "Cancel", exact: true })
+    );
+    await activate(editor.getByRole("button", { name: "After", exact: true }));
+    await activate(
+      inspector(page).getByRole("button", { name: "64", exact: true })
+    );
+    await expect(
+      editor.getByRole("status", { name: "Editor status" })
+    ).toContainText("Preview · not applied");
+    await activate(approve);
+    await expect(candidatePreview).toBeVisible();
+    const previewPng = await candidatePreview.getAttribute("src");
     await initial.getByLabel("Asset name").fill("Amber knight");
     await s.capture("new-asset-approval");
     await activate(initial.getByRole("button", { name: "Approve new Asset" }));
@@ -117,6 +136,9 @@ test("approves a new Asset and adds a correction Revision while preserving the S
       "result.generation.json"
     );
     const firstPng = readFileSync(firstPath);
+    expect(previewPng).toBe(
+      `data:image/png;base64,${firstPng.toString("base64")}`
+    );
     const firstRecordBytes = readFileSync(firstRecord);
     const first = revisionRecord.parse(
       JSON.parse(firstRecordBytes.toString("utf-8"))

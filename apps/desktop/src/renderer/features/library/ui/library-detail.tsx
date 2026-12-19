@@ -431,7 +431,7 @@ function TrueSize({
   comparison,
 }: {
   item: LibraryItem;
-  src: string;
+  src?: string;
   comparison?: { item: LibraryItem; src: string };
 }) {
   const [matte, setMatte] = useState("checker");
@@ -476,6 +476,7 @@ function TrueSize({
               size={null}
               aria-label={`${color} background`}
               aria-pressed={matte === color}
+              disabled={src === undefined}
               data-matte={color}
               onClick={() => {
                 setMatte(color);
@@ -487,11 +488,13 @@ function TrueSize({
           {samples.map((sample) => (
             <figure key={sample.label}>
               <div data-matte={matte}>
-                <DetailImage
-                  item={sample.item}
-                  src={sample.src}
-                  zoom={sample.zoom}
-                />
+                {sample.src !== undefined && (
+                  <DetailImage
+                    item={sample.item}
+                    src={sample.src}
+                    zoom={sample.zoom}
+                  />
+                )}
               </div>
               <figcaption>{sample.label}</figcaption>
             </figure>
@@ -1067,29 +1070,31 @@ function CandidateActions({
   );
 }
 
-function RevisionPalette({ src, label }: { src: string; label: string }) {
-  const { data } = usePixelStats(src);
-  if (!data || data.colors.size === 0) {
-    return null;
+function RevisionPalette({ src, label }: { src?: string; label: string }) {
+  const { data, isError } = usePixelStats(src);
+  const count = data?.colors.size;
+  let status = isError ? "Unavailable" : "Loading…";
+  if (count !== undefined) {
+    status = `${count} ${count === 1 ? "colour" : "colours"}`;
   }
-  const colors = [...data.colors]
+  const colors = [...(data?.colors ?? [])]
     .toSorted(([, first], [, second]) => second - first)
     .slice(0, 16);
   return (
     <LibraryCard
       className="library-card-compact"
       title="Palette"
-      status={`${data.colors.size} colors`}
+      status={status}
     >
       <div className="library-card-section">
         <div
           className="library-palette"
           aria-label="Most frequent image colors"
         >
-          {colors.map(([color, count]) => (
+          {colors.map(([color, pixels]) => (
             <span
               key={color}
-              title={`${color} · ${count} px`}
+              title={`${color} · ${pixels} px`}
               style={{ backgroundColor: color }}
             />
           ))}
@@ -1195,12 +1200,10 @@ function DetailInspector({
           <CandidateActions props={props} media={media} />
         )}
       </DetailIdentity>
-      {src !== undefined && media.pixel && item.kind === "revision" && (
+      {!missing && media.pixel && item.kind === "revision" && (
         <RevisionPalette src={src} label={`R${item.ordinal ?? 1}`} />
       )}
-      {src !== undefined && (
-        <TrueSize item={item} src={src} comparison={pair} />
-      )}
+      {!missing && <TrueSize item={item} src={src} comparison={pair} />}
       {missing && (
         <LibraryCard title="Recovery" status={media.issue?.status}>
           <div className="library-card-section space-y-2">
@@ -1235,7 +1238,11 @@ function DetailPreview({
   } = props;
   const { src, pixel, missing, preview, pair, canCompare } = media;
   const { width, height } = item.candidate;
-  const pixelZoom = Math.max(width, height) <= 40 ? 8 : 6;
+  const longest = Math.max(width, height);
+  const pixelZoom = Math.max(
+    1,
+    Math.min(longest <= 40 ? 8 : 6, Math.floor(480 / longest))
+  );
   const [zoom, setZoom] = useState<number | "fit">(pixel ? pixelZoom : 0.5);
   const [comparing, setComparing] = useState(false);
   const active = item.kind === "revision" && item.entry.activeRevision === true;
@@ -1346,12 +1353,15 @@ function DetailHeaderActions({
           Edit locally
         </Button>
       )}
-      {ready &&
-        actions?.renderExport(
-          item,
-          "prepare",
-          `Export PNG · R${item.ordinal ?? 1}…`
-        )}
+      {/* A disabled stand-in keeps Edit locally in place until the image is read. */}
+      {actions &&
+        (ready ? (
+          actions.renderExport(item, "prepare", "Export PNG…")
+        ) : (
+          <Button size="compact" disabled>
+            Export PNG…
+          </Button>
+        ))}
     </>
   );
 }

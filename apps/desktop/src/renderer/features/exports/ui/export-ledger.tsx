@@ -196,10 +196,14 @@ function checkResult(
   applies: boolean,
   validated: boolean,
   failed: boolean,
-  first: boolean
+  first: boolean,
+  notWritten = false
 ): Verdict {
   if (!applies) {
     return "na";
+  }
+  if (notWritten) {
+    return "skipped";
   }
   if (failed) {
     return first ? "fail" : "skipped";
@@ -239,6 +243,7 @@ function ledgerHeading({
   checks,
   writing,
   failed,
+  notWritten,
   historical,
   reopened,
   matches,
@@ -248,6 +253,7 @@ function ledgerHeading({
   checks: CheckRow[];
   writing: boolean;
   failed: boolean;
+  notWritten: boolean;
   historical: boolean;
   reopened: boolean;
   matches: boolean;
@@ -293,7 +299,15 @@ function ledgerHeading({
         ? `${file} · decoded from disk`
         : `${file} decoded from disk at ${timeLabel(receipt.exportedAt)} · checks describe that moment`,
       count,
-      column: hd ? "Read from file" : `Read from ${file}`,
+      column: "Read from file",
+    };
+  }
+  if (notWritten) {
+    return {
+      title: "PNG was not written",
+      description: "No file to verify · retry or choose another path",
+      count: "0 read",
+      column: "Read from file",
     };
   }
   if (failed) {
@@ -318,6 +332,7 @@ export function ExportLedger({
   facts,
   writing,
   verificationFailed,
+  writeFailed = false,
   historical,
   reopened,
   showRecordedLenses,
@@ -328,12 +343,15 @@ export function ExportLedger({
   facts?: ImageFacts;
   writing: boolean;
   verificationFailed: boolean;
+  writeFailed?: boolean;
   historical: boolean;
   reopened: boolean;
   showRecordedLenses: boolean;
   onLens: (lens: Lens) => void;
 }) {
   const failed = verificationFailed && receipt === undefined && !writing;
+  const notWritten =
+    writeFailed && !verificationFailed && receipt === undefined && !writing;
   const checks = rows(
     preparation,
     receipt,
@@ -348,6 +366,7 @@ export function ExportLedger({
     checks,
     writing,
     failed,
+    notWritten,
     historical,
     reopened,
     // When reopened, the workspace passes the byte match as this flag.
@@ -382,7 +401,8 @@ export function ExportLedger({
               applies,
               receipt !== undefined,
               failed,
-              index === 0
+              index === 0,
+              notWritten
             );
             return (
               <tr key={label}>

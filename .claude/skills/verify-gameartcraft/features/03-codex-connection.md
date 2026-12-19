@@ -10,7 +10,7 @@ Spec folder `docs/specs/1-mvp/03-codex-connection/` · Journey `journeys/connect
 
 ## How to get to it (user POV)
 
-Open a project and select **AI Connection →**. Use **Choose Codex executable** under **Runtime & account**. A valid connection starts at **Verify on first job**. Submit one candidate from **Generate**, then return to **AI Connection →** to confirm the tool was verified in a turn.
+Open a project and select **AI Connection** in the status bar. Use **Choose Codex executable** under **Runtime & account**. A valid connection starts at **Verify on first job**. Submit one candidate from **Generate**, then return to **AI Connection** to confirm the tool was verified in a turn.
 
 ## Driving it with Playwright (verify-gameartcraft)
 
@@ -18,4 +18,4 @@ Launch with `codex: "fake"`. Use `pickPath()` to select a missing executable, th
 
 ## Gotchas
 
-The fake starts with a signed-in ChatGPT account. This journey covers executable selection and first-turn verification. Browser sign-in, session expiry and real CLI compatibility require separate evidence.
+The fake starts with a signed-in ChatGPT account. This journey covers executable selection and first-turn verification. The separate `codex-login.e2e.test.ts` exercises the Terminal command for a selected executable with spaces and an apostrophe in its path. Real sign-in and CLI compatibility require separate evidence.

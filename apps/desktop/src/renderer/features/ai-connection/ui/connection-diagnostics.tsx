@@ -10,7 +10,6 @@ import { Spinner } from "@gameartcraft/ui/components/spinner";
 import { Switch } from "@gameartcraft/ui/components/switch";
 import { formatClock, formatDateTime } from "@gameartcraft/ui/lib/data-format";
 import {
-  CheckIcon,
   ChevronLeftIcon,
   CopyIcon,
   EyeIcon,
@@ -34,6 +33,7 @@ import {
   formatPlan,
 } from "./connection-status";
 import type { ConnectionState } from "./use-connection";
+import { displayedDiagnosis } from "./use-connection";
 
 const codexLogo = new URL("../../../assets/codex.svg", import.meta.url).href;
 
@@ -41,22 +41,16 @@ function description(state: ConnectionState) {
   if (state.enabled === false) {
     return "Codex is disabled. New AI work is unavailable; local editing still works.";
   }
-  if (state.login.start.isPending) {
-    return "Starting Codex-managed browser sign-in…";
-  }
-  if (state.login.pending) {
-    return "Waiting for you to finish sign-in in the browser. Nothing is signed in until Recheck confirms it.";
-  }
   if (!state.online) {
     return "You're offline. Recheck when the network returns. Your project and local editing remain available.";
   }
-  if (state.checking) {
+  if (state.checking && state.lastChecked === undefined) {
     return "Checking the Codex installation, app-server, account and capability. Your project and local editing stay available.";
   }
-  if (state.failed) {
+  if (state.failed && !state.checking) {
     return "Core diagnostic unavailable. Recheck the connection.";
   }
-  const d = state.checked;
+  const d = displayedDiagnosis(state);
   if (!d) {
     return "Recheck the connection.";
   }
@@ -130,7 +124,10 @@ function AccountSummary({ diagnosis }: { diagnosis: CodexDiagnosis }) {
   const [reveal, setReveal] = useState(false);
   const masked = reveal ? email : "••••••••••••••••";
   return (
-    <dl className="connection-account-summary">
+    <dl
+      className="connection-account-summary"
+      data-email={typeof email === "string"}
+    >
       <div className="connection-account-identity">
         <dt className="connection-account-label">
           <span>Account</span>
@@ -166,10 +163,10 @@ function AccountSummary({ diagnosis }: { diagnosis: CodexDiagnosis }) {
         <dd className="font-mono">ChatGPT</dd>
       </div>
       <div>
-        <dt>Last observed image tool</dt>
-        <dd className="font-mono">
+        <dt>Last image job</dt>
+        <dd className="connection-account-date font-mono">
           {diagnosis.imageToolObservedAt === undefined
-            ? "Not yet observed"
+            ? "None yet"
             : formatDateTime(new Date(diagnosis.imageToolObservedAt * 1000))}
         </dd>
       </div>
@@ -177,80 +174,37 @@ function AccountSummary({ diagnosis }: { diagnosis: CodexDiagnosis }) {
   );
 }
 
-function SignIn({ state }: { state: ConnectionState }) {
-  const { login } = state;
+function terminalExecutable(diagnosis: CodexDiagnosis) {
+  if (
+    diagnosis.runtime?.selectedExecutable !== true ||
+    diagnosis.executable === null
+  ) {
+    return "codex";
+  }
+  return `'${diagnosis.executable.replaceAll("'", "'\\''")}'`;
+}
+
+/** Paper 02.2: sign-in belongs to Codex; this app only rechecks. */
+function SignInWithCodex({ diagnosis }: { diagnosis: CodexDiagnosis }) {
+  const login = `${terminalExecutable(diagnosis)} login`;
   return (
     <div className="connection-hero-extra">
-      <ol className="connection-sign-in-steps">
-        <li data-active={!login.pending}>
-          <span>{login.pending ? <CheckIcon size={13} /> : "1"}</span> Start
-          Codex sign-in
-        </li>
-        <li data-active={login.pending}>
-          <span>2</span> Finish sign-in in the browser Codex opens
-        </li>
-        <li>
-          <span>3</span> Return here and recheck
-        </li>
-      </ol>
-      <div className="connection-sign-in-action">
-        <div>
-          {login.pending ? (
-            <>
-              <Spinner aria-hidden="true" />
-              <div>
-                <strong>
-                  {login.start.isPending
-                    ? "Starting browser sign-in"
-                    : "Watching for Codex sign-in to finish"}
-                </strong>
-                <p>
-                  {login.start.isPending
-                    ? "Waiting for Codex to open the browser."
-                    : "Complete sign-in in your browser, or continue working locally."}
-                </p>
-              </div>
-            </>
-          ) : (
-            <p>Continue in the browser that Codex opens.</p>
-          )}
-        </div>
-        {login.pending ? (
-          <Button
-            variant="secondary"
-            size="compact"
-            disabled={login.start.isPending || login.cancel.isPending}
-            onClick={() => {
-              login.cancel.mutate();
-            }}
-            aria-label="Cancel sign-in"
-          >
-            Stop waiting
-          </Button>
-        ) : (
-          <Button
-            size="compact"
-            disabled={
-              state.checking || !state.online || login.status === undefined
-            }
-            onClick={() => {
-              login.start.mutate();
-            }}
-          >
-            Sign in with ChatGPT
-          </Button>
-        )}
-      </div>
-      {login.message !== undefined && !login.pending ? (
-        <output className="connection-caption">{login.message}</output>
-      ) : (
-        <p className="connection-caption">
-          {login.pending
-            ? "Local editing remains available while you sign in."
-            : "GameArtCraft never asks for, shows or stores an API key."}
-        </p>
-      )}
+      <p className="connection-overline">
+        Run the command in Terminal, then recheck
+      </p>
+      <CopyCommand command={login} />
+      <p className="connection-caption">
+        Signing in over SSH or without a browser? Use{" "}
+        <code className="font-mono">{login} --device-auth</code>.
+      </p>
     </div>
+  );
+}
+
+function SwitchAccountCommand({ diagnosis }: { diagnosis: CodexDiagnosis }) {
+  const executable = terminalExecutable(diagnosis);
+  return (
+    <CopyCommand command={`${executable} logout && ${executable} login`} />
   );
 }
 
@@ -261,7 +215,7 @@ function RuntimePanel({
   state: ConnectionState;
   choose: () => void;
 }) {
-  const d = state.checked;
+  const d = displayedDiagnosis(state);
   return (
     <section
       className="connection-panel"
@@ -286,9 +240,7 @@ function RuntimePanel({
         <Button
           size="compact"
           variant="secondary"
-          disabled={
-            state.enabled !== true || state.checking || state.login.pending
-          }
+          disabled={state.enabled !== true || state.checking}
           onClick={choose}
           aria-label="Choose Codex executable"
         >
@@ -308,7 +260,7 @@ function RuntimePanel({
             <h3>Switch ChatGPT account</h3>
             <p>Run in Terminal, then return here and recheck.</p>
           </div>
-          <CopyCommand command="codex logout && codex login" />
+          <SwitchAccountCommand diagnosis={d} />
         </div>
       )}
       <div className="connection-runtime-row">
@@ -355,14 +307,14 @@ function SessionSummary({ diagnosis: d }: { diagnosis: CodexDiagnosis }) {
   );
 }
 function RecoveryDetails({ state }: { state: ConnectionState }) {
-  const d = state.checked;
+  const d = displayedDiagnosis(state);
   const protocolError =
     d?.status === "incompatibleProtocol" ||
     d?.status === "initializeFailed" ||
     d?.status === "processExited";
   return (
     <>
-      {state.enabled !== false && state.checking && !state.login.pending && (
+      {state.enabled !== false && state.checking && d === undefined && (
         <div className="connection-hero-extra">
           <div className="connection-progress-label">
             <strong>Checking connection</strong>
@@ -400,13 +352,11 @@ function RecoveryDetails({ state }: { state: ConnectionState }) {
           )}
         </div>
       )}
-      {(state.login.pending || d?.canSignIn === true) && (
-        <SignIn state={state} />
-      )}
+      {d?.canSignIn === true && <SignInWithCodex diagnosis={d} />}
       {d?.status === "unsupportedAccount" && (
         <div className="connection-hero-extra">
           <p className="connection-overline">Switch to ChatGPT in Codex</p>
-          <CopyCommand command="codex logout && codex login" />
+          <SwitchAccountCommand diagnosis={d} />
         </div>
       )}
       {d?.status === "chatgptSession" && <SessionSummary diagnosis={d} />}
@@ -424,7 +374,7 @@ function ConnectionHero({
   choose: () => void;
 }) {
   const status = connectionStatus(state, usage);
-  const d = state.checked;
+  const d = displayedDiagnosis(state);
   const needsExecutable =
     d?.status === "missingExecutable" || d?.status === "launchFailed";
   const variants = {
@@ -446,16 +396,18 @@ function ConnectionHero({
         <div className="connection-hero-text">
           <div className="connection-hero-title">
             <h2>Codex</h2>
-            <span>{state.version ?? "—"}</span>
+            {typeof state.version === "string" && <span>{state.version}</span>}
             <Badge variant={badgeVariant} data-tone={status.tone}>
               <StatusGlyph tone={status.tone} />
               {status.label}
             </Badge>
           </div>
-          <output title={d?.diagnosticId}>{description(state)}</output>
+          <output>
+            <span title={d?.diagnosticId}>{description(state)}</span>
+          </output>
         </div>
         {needsExecutable && (
-          <Button size="compact" onClick={choose}>
+          <Button size="compact" onClick={choose} disabled={state.checking}>
             <FolderIcon /> Choose Codex executable…
           </Button>
         )}
@@ -482,7 +434,7 @@ function ProviderSidebar({
   onBack: () => void;
 }) {
   const status = connectionStatus(state, usage);
-  const checking = state.checking || state.login.pending;
+  const { checking } = state;
   return (
     <aside className="connection-sidebar">
       <Button
@@ -500,7 +452,9 @@ function ProviderSidebar({
           <div className="connection-provider-label">
             <div className="connection-provider-name">
               <strong>Codex</strong>
-              <span>{state.version ?? "—"}</span>
+              {typeof state.version === "string" && (
+                <span>{state.version}</span>
+              )}
             </div>
             <p>{status.sidebarLabel ?? status.label}</p>
           </div>
@@ -549,7 +503,7 @@ export function ConnectionDiagnostics({
   onBack: () => void;
 }) {
   const d = state.checked;
-  const checking = state.checking || state.login.pending;
+  const { checking } = state;
   const main = useRef<HTMLDivElement>(null);
   const choose = () => {
     state.selection.mutate(undefined, {
@@ -598,7 +552,6 @@ export function ConnectionDiagnostics({
               disabled={state.enabled !== true || checking || !state.online}
               onClick={() => {
                 void state.recheck();
-                void state.login.refreshStatus();
               }}
             >
               {state.checking ? <Spinner /> : <RefreshCwIcon />}{" "}
@@ -609,7 +562,10 @@ export function ConnectionDiagnostics({
         <ConnectionHero state={state} usage={usage} choose={choose} />
         <div className="connection-detail-grid">
           <DiagnosticRows state={state} />
-          <UsagePanel diagnosis={d} checking={state.checking} />
+          <UsagePanel
+            diagnosis={displayedDiagnosis(state)}
+            checking={state.checking}
+          />
         </div>
         {jobs && (
           <UsageLimitNotice

@@ -1,0 +1,98 @@
+@import "./picker.css";
+
+/* Library inspector column variants. Uses the product's own tokens: these
+   are candidate designs, only the picker stays outside the system. */
+
+/* A · Steady column: empty state in the reserved 320px column. */
+.variant-steady-empty .library-inspector-body {
+  align-items: flex-start;
+}
+
+.variant-steady-empty .library-inspector-preview {
+  background: var(--color-workbench-preview);
+}
+
+.variant-steady-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.variant-steady-copy h2 {
+  color: var(--color-workbench-text);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+}
+
+.variant-steady-copy p {
+  color: var(--color-workbench-muted-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* B · Anchored toolbar: title row on top, controls start at the gallery's
+   left edge, so a width change on the right never moves them. */
+.library-workbench[data-variant="anchored"] .library-toolbar {
+  flex-wrap: wrap;
+}
+
+.library-workbench[data-variant="anchored"] .library-toolbar > div:first-child {
+  flex: 1 0 100%;
+}
+
+/* C · Sticky selection: a full-width band above the kept inspector. */
+.variant-sticky-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.variant-sticky-cell > .library-inspector {
+  flex: 1;
+  border-top: 0;
+}
+
+.variant-sticky-note {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 20px;
+  background: var(--color-workbench-panel);
+  border-bottom: 1px solid var(--color-pixel-edge);
+  border-left: 1px solid var(--color-pixel-edge);
+  color: var(--color-workbench-muted-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.variant-sticky-note > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+@media (max-width: 1150px) {
+  .variant-sticky-cell {
+    display: none;
+  }
+}
+
+/* One orange action per view: while the kept Asset's Export PNG is on
+   screen, the empty search's Clear search takes the Utility face. */
+.library-workbench[data-variant="sticky"]:has(.variant-sticky-cell)
+  .library-empty-actions
+  > button {
+  background: var(--color-workbench-control);
+  color: var(--color-workbench-text);
+  box-shadow: var(--shadow-raised-sm);
+}
+
+.library-workbench[data-variant="sticky"]:has(.variant-sticky-cell)
+  .library-empty-actions
+  > button:hover {
+  background: var(--color-workbench-utility-hover);
+}

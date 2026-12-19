@@ -10,6 +10,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
+import { formatPath } from "@gameartcraft/ui/lib/data-format";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
@@ -223,7 +224,10 @@ function ImportSettingsForm({
             <div className="import-size">
               <div className="text-label flex justify-between gap-2">
                 <strong>Size</strong>
-                <span className="text-workbench-label-text font-mono">
+                <span
+                  className="text-workbench-label-text min-w-0 truncate font-mono"
+                  title={fileName(source.file)}
+                >
                   from {fileName(source.file)}
                 </span>
               </div>
@@ -436,11 +440,11 @@ export function ImportConfirmation({
   return (
     <section className="import-scene" aria-label="Import PNG">
       <header className="import-headline">
-        <h1>{title}</h1>
+        <h1 title={title}>{title}</h1>
         <div className="import-file-chip">
           <div className="min-w-0">
             <p title={draft.file} className="truncate font-mono">
-              {draft.file}
+              {formatPath(draft.file, 56)}
             </p>
             <p className="text-caption text-workbench-label-text font-mono">
               {metadata}

@@ -213,7 +213,9 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
   try {
     const page = await app.firstWindow();
     await setWindow(app, page, 1440);
-    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await page
+      .getByRole("button", { name: "AI Connection", exact: true })
+      .click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();

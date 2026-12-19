@@ -28,6 +28,7 @@ GAC_VERIFY_RUN=<label> bunx playwright test -c .claude/skills/verify-gameartcraf
 - `ELECTRON_RUN_AS_NODE` is exported by T3 and other Electron shells and turns Electron into Node; the harness strips it, unset it anyway.
 - Windows stay hidden and never take focus (`GAC_BACKGROUND_TEST=1`, set by the config). Use `GAC_SHOW_TEST_WINDOWS=1` only when the user asks to watch.
 - Packaged app instead of the dev build: `bun run package:smoke` once, then add `GAC_VERIFY_PACKAGED=1`.
+- For the state-machine and design-variant audits only, also run `bun --filter @gameartcraft/desktop build --mode ux-audit`. Those audit configs select the separate renderer in hidden Electron. The application package excludes it.
 - Ready means usable: `launchApp()` waits for the start screen's **Create project** button and asserts the window is hidden and unfocused in background mode.
 
 Instances are independent (temp user-data and project folders), so two runs can go side by side. Playwright runs journeys one at a time inside a run.

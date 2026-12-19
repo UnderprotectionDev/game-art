@@ -113,7 +113,9 @@ export function installQuitConfirmation(
       if ("Err" in result) {
         console.error(
           "Core worker shutdown not confirmed; generation jobs will require recovery",
-          { code: result.Err }
+          {
+            code: result.Err,
+          }
         );
       }
     } finally {

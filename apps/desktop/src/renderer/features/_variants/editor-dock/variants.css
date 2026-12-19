@@ -1,0 +1,201 @@
+/*
+ * Image Editor tool dock variants (throwaway). Axis: Structure.
+ * Each applies only at 1000px and below; from 1001px the dock is today's.
+ * Tool names stay in the DOM, so every tile keeps its accessible name.
+ */
+
+@property --dock-fade-start {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --dock-fade-end {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@keyframes dock-fade-start {
+  0% {
+    --dock-fade-start: 0;
+  }
+
+  6%,
+  100% {
+    --dock-fade-start: 1;
+  }
+}
+
+@keyframes dock-fade-end {
+  0%,
+  94% {
+    --dock-fade-end: 1;
+  }
+
+  100% {
+    --dock-fade-end: 0;
+  }
+}
+
+@media (max-width: 1000px) {
+  /* Compact: icon-only tiles in one short row; the name shows on hover and
+     keyboard focus. The canvas takes back the band the taller dock used. */
+  .editor-stage:has(> .editor-dock[data-variant="compact"]) {
+    padding-bottom: 68px;
+  }
+
+  .editor-dock[data-variant="compact"] {
+    gap: 2px;
+    padding: 4px;
+  }
+
+  .editor-dock[data-variant="compact"] .editor-dock-group {
+    gap: 2px;
+  }
+
+  .editor-dock[data-variant="compact"] .editor-dock-separator {
+    height: 22px;
+    margin: 0 2px;
+  }
+
+  .editor-dock[data-variant="compact"] .editor-tile {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+  }
+
+  .editor-dock[data-variant="compact"] .editor-tile-hint {
+    display: none;
+  }
+
+  .editor-dock[data-variant="compact"] .editor-tile-label {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 50%;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    pointer-events: none;
+    clip-path: inset(50%);
+  }
+
+  .editor-dock[data-variant="compact"]
+    :is(.editor-tile:hover, .editor-tile:focus-visible)
+    .editor-tile-label {
+    width: auto;
+    height: auto;
+    padding: 4px 8px;
+    color: var(--color-workbench-text);
+    background: var(--color-workbench-sidebar);
+    border: 1px solid var(--color-workbench-border);
+    border-radius: var(--radius-control);
+    clip-path: none;
+    translate: -50% 0;
+  }
+
+  /* Disabled tiles already open their own reason tooltip. */
+  .editor-dock[data-variant="compact"]
+    .editor-tile-wrap
+    .editor-tile:hover
+    .editor-tile-label {
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    clip-path: inset(50%);
+  }
+
+  .editor-dock[data-variant="compact"] .editor-tile-count {
+    top: -3px;
+    right: -3px;
+    width: 14px;
+    height: 14px;
+  }
+
+  .editor-dock[data-variant="compact"] .editor-tile-review {
+    top: 3px;
+    right: 3px;
+  }
+
+  .editor-dock[data-variant="compact"] .editor-tile-lock {
+    top: 1px;
+    right: 2px;
+  }
+
+  /* Dock row: the dock leaves the canvas and spans the stage in its own row;
+     the inspector column ends above it. */
+  .editor-dock[data-variant="dock-row"] {
+    right: 16px;
+    left: 20px;
+    flex-wrap: nowrap;
+    max-width: none;
+    transform: none;
+  }
+
+  .editor-dock[data-variant="dock-row"] .editor-dock-group {
+    flex-wrap: nowrap;
+  }
+
+  .editor-stage:has(> .editor-dock[data-variant="dock-row"]) .editor-side {
+    bottom: 84px;
+  }
+
+  /* Scroller: today's tiles in one row inside the canvas width; the row
+     scrolls sideways and fades at the edge that has more tools. */
+  .editor-dock[data-variant="scroller"] {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-padding-inline: 32px;
+    animation:
+      dock-fade-start linear both,
+      dock-fade-end linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+  }
+
+  .editor-dock[data-variant="scroller"] .editor-dock-group {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  .editor-dock[data-variant="scroller"] > * {
+    flex: none;
+  }
+
+  .editor-dock[data-variant="scroller"]::before,
+  .editor-dock[data-variant="scroller"]::after {
+    position: sticky;
+    z-index: 1;
+    flex: none;
+    align-self: stretch;
+    width: 28px;
+    pointer-events: none;
+    content: "";
+  }
+
+  .editor-dock[data-variant="scroller"]::before {
+    left: 0;
+    margin-right: -28px;
+    background: linear-gradient(
+      to right,
+      var(--color-workbench-background),
+      transparent
+    );
+    opacity: var(--dock-fade-start);
+  }
+
+  .editor-dock[data-variant="scroller"]::after {
+    right: 0;
+    margin-left: -28px;
+    background: linear-gradient(
+      to left,
+      var(--color-workbench-background),
+      transparent
+    );
+    opacity: var(--dock-fade-end);
+  }
+}

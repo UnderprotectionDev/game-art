@@ -230,9 +230,7 @@ async function approveReferencedPose({
     name: "Approve separate Asset",
   });
   await expect(
-    variant.getByText(
-      `Reference Revision R-${revision.slice(0, 4).toUpperCase()}`
-    )
+    variant.getByText(`R-${revision.slice(0, 4).toUpperCase()} · source Asset`)
   ).toBeVisible();
   await expect(variant.getByText("Separate Asset · Revision 1")).toBeVisible();
   const posePreview = await variant
@@ -354,7 +352,9 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
   );
   try {
     const page = await desktopApp.firstWindow();
-    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await page
+      .getByRole("button", { name: "AI Connection", exact: true })
+      .click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
@@ -489,7 +489,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
         .getByRole("img", { name: "Prepared preview at 1:1" })
     ).toHaveCount(1);
     await page
-      .getByRole("button", { name: "AI Connection →", exact: true })
+      .getByRole("button", { name: "AI Connection", exact: true })
       .click();
     await expect(
       page.getByText(/Image tool verified in a turn/u)
@@ -1024,7 +1024,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
 
     // Explicit tool error, not a generic missing PNG or an agent message.
     await page
-      .getByRole("button", { name: "AI Connection →", exact: true })
+      .getByRole("button", { name: "AI Connection", exact: true })
       .click();
     await page.getByRole("button", { name: "Recheck" }).click();
     await expect(
@@ -1044,7 +1044,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
         .getByText("Image tool unavailable", { exact: true })
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "AI Connection →", exact: true })
+      .getByRole("button", { name: "AI Connection", exact: true })
       .click();
     await expect(
       page.getByText(/Generation and AI Edit are unavailable/u)
@@ -1137,7 +1137,9 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
   );
   try {
     const page = await app.firstWindow();
-    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await page
+      .getByRole("button", { name: "AI Connection", exact: true })
+      .click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
@@ -1577,7 +1579,14 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
 
     await page.context().setOffline(true);
     await expect(submitEdit).toBeDisabled();
-    await expect(offlineReason).toBeVisible();
+    // AI Edit keeps its own stage alert; the footer only says the draft stays.
+    await expect(
+      page
+        .getByText("The AI tool can’t be reached. Your edit draft is kept.", {
+          exact: true,
+        })
+        .filter({ visible: true })
+    ).toBeVisible();
     await submitEdit.evaluate((button: HTMLButtonElement) => {
       button.form?.requestSubmit(button);
     });
@@ -1755,7 +1764,9 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
           });
       }, path);
     };
-    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await page
+      .getByRole("button", { name: "AI Connection", exact: true })
+      .click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
@@ -2140,7 +2151,9 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setContentSize(1155, 797);
     });
-    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await page
+      .getByRole("button", { name: "AI Connection", exact: true })
+      .click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();
@@ -2304,9 +2317,7 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     const selection = page.getByRole("complementary", {
       name: "Selected result",
     });
-    await selection
-      .getByRole("button", { name: /^Export PNG · R1…$/u })
-      .click();
+    await selection.getByRole("button", { name: "Export PNG…" }).click();
     const exportPanel = page.getByRole("region", { name: "PNG export" });
     await exportPanel
       .getByRole("button", { name: "Export PNG", exact: true })

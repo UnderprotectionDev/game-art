@@ -43,10 +43,13 @@ test("offline PNG import preserves the original and reopens the project copy aft
     await expect(
       page.getByRole("img", { name: "Selected PNG preview" })
     ).toBeVisible();
-    await expect(page.getByText(external, { exact: true })).toBeVisible();
+    // The chip shortens long paths; the full path stays in its title.
+    await expect(
+      page.getByTitle(external, { exact: true }).first()
+    ).toBeVisible();
     expect(existsSync(assets)).toBe(false);
     s.note(
-      "PNG selection showed the external path and preview without creating assets/."
+      "PNG selection showed the external path (shortened, full path in its title) and preview without creating assets/."
     );
     await s.capture("external-png-preview");
 

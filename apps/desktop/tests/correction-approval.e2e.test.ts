@@ -25,7 +25,7 @@ const imageEditor = (page: Page) =>
 const revisionState = (page: Page, text: string) =>
   page
     .locator(".editor-tool-mount:not([hidden]) .editor-title")
-    .getByText(text, { exact: true });
+    .getByText(new RegExp(`^${text}`, "u"));
 const inspector = (page: Page) =>
   page.locator(".editor-tool-mount:not([hidden]) .editor-inspector");
 const chooseTool = async (page: Page, name: string) => {
@@ -237,9 +237,11 @@ async function checkLargeRevision(pixelArt: boolean) {
       await panel.getByRole("button", { name: "Apply 5×" }).click();
       await expect(lineage).toContainText("5× scale · saved");
     }
-    await imageEditor(page)
-      .getByRole("button", { name: /^Approve C-/u })
-      .press("Enter");
+    const approve = imageEditor(page).getByRole("button", {
+      name: /^Approve C-/u,
+    });
+    await expect(approve).toBeEnabled();
+    await approve.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
     await dialog.getByLabel("Asset name").fill("Asset test");
     await dialog

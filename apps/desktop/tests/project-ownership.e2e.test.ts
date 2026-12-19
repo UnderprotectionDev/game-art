@@ -57,7 +57,7 @@ async function prepareCreation(app: ElectronApplication, folder: string) {
     .getByRole("textbox", { name: "Project name" })
     .fill("Ormancı Platformer");
   await page.getByRole("button", { name: "Choose folder" }).click();
-  await expect(page.getByText(folder, { exact: true })).toBeVisible();
+  await expect(page.getByTitle(folder, { exact: true }).first()).toBeVisible();
   return page;
 }
 
@@ -65,7 +65,7 @@ async function hasProject(page: Page) {
   await expect(
     page.getByText("Writable", { exact: true }).or(
       page.getByRole("alert").filter({
-        hasText: "Another process owns this project folder",
+        hasText: "Another Game Art Craft window owns this folder",
       })
     )
   ).toBeVisible();
@@ -117,13 +117,15 @@ for (const release of ["application close", "worker crash"] as const) {
         name: "Ormancı Platformer",
       });
       const blocked = contender.getByRole("alert").filter({
-        hasText: "Another process owns this project folder",
+        hasText: "Another Game Art Craft window owns this folder",
       });
-      await expect(blocked).toContainText("Close it safely");
+      await expect(blocked).toContainText("Close the project in that window");
       if (release === "application close") {
         await captureApproval(contender, "project-write-blocked");
       }
-      await expect(contender.getByText(folder, { exact: true })).toBeVisible();
+      await expect(
+        contender.getByTitle(folder, { exact: true }).first()
+      ).toBeVisible();
       await expect(
         contender.getByRole("button", { name: "Choose another folder" })
       ).toBeEnabled();
@@ -185,7 +187,7 @@ for (const release of ["application close", "worker crash"] as const) {
       }, folder);
       await thirdPage.getByRole("button", { name: "Open Project" }).click();
       await expect(thirdPage.getByRole("alert")).toContainText(
-        "Another process owns this project folder"
+        "Another Game Art Craft window owns this folder"
       );
       await contender
         .getByRole("button", { name: "Project switcher" })

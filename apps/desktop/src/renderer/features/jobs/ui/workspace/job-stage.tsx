@@ -74,17 +74,19 @@ export function ActualPreview({
 }) {
   const label = `Prepared preview at ${scale}:1`;
   return scale === 1 ? (
-    <ImageViewer
-      canvasOnly
-      fixedZoom
-      initialZoom={1}
-      src={src}
-      identity={src}
-      label={label}
-      canvasLabel={label}
-      width={width}
-      height={height}
-    />
+    <div style={{ width, height }}>
+      <ImageViewer
+        canvasOnly
+        fixedZoom
+        initialZoom={1}
+        src={src}
+        identity={src}
+        label={label}
+        canvasLabel={label}
+        width={width}
+        height={height}
+      />
+    </div>
   ) : (
     <img src={src} alt={label} width={width * scale} height={height * scale} />
   );
@@ -363,6 +365,13 @@ function stateMessage(
       text: `No verified PNG was produced for ${name}.`,
     };
   }
+  if (attempt?.terminal === "interrupted") {
+    return {
+      icon: "!",
+      title: "Turn cut off",
+      text: `The AI stopped before returning a PNG for ${name}. No verified PNG was produced.`,
+    };
+  }
   return {
     icon: "×",
     title: "Image tool failed",
@@ -376,12 +385,15 @@ export function JobStage({
   slot,
   counts,
   viewStore,
+  actions,
 }: {
   ctx: JobsContext;
   job: GenerationJob;
   slot: Slot;
   counts: JobCounts;
   viewStore: Store<StageView>;
+  /** Actions for a slot without a PNG, shown under its message. */
+  actions?: ReactNode;
 }) {
   const candidate = slotCandidate(slot);
   if (candidate) {
@@ -405,6 +417,9 @@ export function JobStage({
       </span>
       <h3>{message.title}</h3>
       <p>{message.text}</p>
+      {actions !== undefined && (
+        <div className="jobs-stage-actions">{actions}</div>
+      )}
       {slot.attempts.length > 0 && (
         <span className="jobs-state-meta">
           {slotName(slot)} · Attempt {slot.attempts.length}
@@ -468,6 +483,8 @@ function TrayTitle({ slot }: { slot: Slot }) {
       label = "PNG error";
     } else if (attempt?.terminal === "failed") {
       label = "failed";
+    } else if (attempt?.terminal === "interrupted") {
+      label = "cut off";
     }
     return (
       <b>

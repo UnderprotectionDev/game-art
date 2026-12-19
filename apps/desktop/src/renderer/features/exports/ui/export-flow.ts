@@ -37,7 +37,25 @@ type Surface =
   | { kind: "receipt"; exportId: string };
 type SaveAction =
   | { action: "choose" | "export" }
-  | { action: "previous"; previousExportId: string };
+  | { action: "previous"; previousExportId: string }
+  | { action: "retry"; retrySelectionId: string };
+
+/** A file name for the Save dialog: the Asset name as a lowercase slug. */
+export function exportFileName(
+  assetName: string | null | undefined,
+  revisionId: string
+) {
+  const slug = (assetName ?? "")
+    .toLocaleLowerCase("en")
+    .replaceAll("ı", "i")
+    .normalize("NFKD")
+    .replaceAll(/\p{M}/gu, "")
+    .replaceAll(/[^a-z0-9]+/gu, "-")
+    .replaceAll(/^-+|-+$/gu, "")
+    .slice(0, 80)
+    .replace(/-+$/u, "");
+  return `${slug === "" ? `revision-${revisionId.slice(0, 8)}` : slug}.png`;
+}
 
 function errorCode(error: unknown): unknown {
   return error instanceof ORPCError ? error.code : undefined;
@@ -64,7 +82,9 @@ function useExportNavigation(
   exports: ExportQueries["exports"],
   input: WritePngInput,
   intent: WorkspaceProps["intent"],
-  chooseDestination: WorkspaceProps["chooseDestination"]
+  chooseDestination: WorkspaceProps["chooseDestination"],
+  suggestedName: string,
+  revisionLabel: string
 ) {
   const queryClient = useQueryClient();
   const [surface, setSurface] = useState<Surface>({ kind: intent });
@@ -93,17 +113,27 @@ function useExportNavigation(
   const choose = useMutation({
     networkMode: "always",
     gcTime: 0,
-    mutationFn: async (action: SaveAction) =>
-      await chooseDestination(
-        action.action === "previous"
-          ? { ...input, previousExportId: action.previousExportId }
-          : input
-      ),
+    mutationFn: async (action: SaveAction) => {
+      const request = { ...input, revisionLabel };
+      if (action.action === "previous") {
+        return await chooseDestination({
+          ...request,
+          previousExportId: action.previousExportId,
+        });
+      }
+      if (action.action === "retry") {
+        return await chooseDestination({
+          ...request,
+          retrySelectionId: action.retrySelectionId,
+        });
+      }
+      return await chooseDestination({ ...request, suggestedName });
+    },
     onSuccess: (selection, { action }) => {
       if (selection === null) {
         return;
       }
-      if (action === "export") {
+      if (action === "export" || action === "retry") {
         startWrite(selection);
       } else {
         setDestination(selection);
@@ -119,18 +149,28 @@ function useExportNavigation(
     choose.reset();
     write.reset();
   };
+  const code = pngExportErrorSchema.safeParse(errorCode(write.error));
+  const verificationFailed = code.success && code.data === "VALIDATION_FAILED";
+  // Failed validation leaves the destination untouched: retry the same path.
+  // Any other failure may be the folder itself, so Retry asks for a path.
+  const retryPath =
+    verificationFailed && !choose.isError ? attempted : undefined;
   const save = () => {
-    if (destination === undefined) {
+    if (destination !== undefined) {
+      startWrite(destination);
+    } else if (retryPath === undefined) {
       choose.mutate({ action: "export" });
     } else {
-      startWrite(destination);
+      choose.mutate({
+        action: "retry",
+        retrySelectionId: retryPath.selectionId,
+      });
     }
   };
   const selectPath = (action: SaveAction) => {
     write.reset();
     choose.mutate(action);
   };
-  const code = pngExportErrorSchema.safeParse(errorCode(write.error));
   let error: string | undefined;
   if (choose.isError) {
     error = "Could not choose a save location. Try again.";
@@ -151,7 +191,8 @@ function useExportNavigation(
     writing: write.isPending,
     busy: write.isPending || choose.isPending,
     written: write.data,
-    verificationFailed: code.success && code.data === "VALIDATION_FAILED",
+    verificationFailed,
+    retryPath: retryPath?.path,
     error,
   };
 }
@@ -203,21 +244,27 @@ function useReceiptActions(
   };
 }
 
-export function useExportFlow({
-  orpc: { exports },
-  project: { id: projectId },
-  entry: {
-    approvedRevision: { assetId, revisionId },
-  },
-  intent,
-  chooseDestination,
-  showInFolder,
-}: WorkspaceProps) {
+export function useExportFlow(
+  {
+    orpc: { exports },
+    project: { id: projectId },
+    entry: {
+      assetName,
+      approvedRevision: { assetId, revisionId },
+    },
+    intent,
+    chooseDestination,
+    showInFolder,
+  }: WorkspaceProps,
+  revisionLabel: string
+) {
   const navigation = useExportNavigation(
     exports,
     { projectId, revisionId },
     intent,
-    chooseDestination
+    chooseDestination,
+    exportFileName(assetName, revisionId),
+    revisionLabel
   );
   const history = useQuery(
     exports.list.queryOptions({

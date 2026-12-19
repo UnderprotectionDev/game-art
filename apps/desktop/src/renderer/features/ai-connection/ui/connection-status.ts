@@ -75,7 +75,7 @@ export const diagnosisStatuses: Record<
     tone: "warning",
     account: "Signed in with an API key",
     message:
-      "Codex is signed in with an API key. Image jobs need a ChatGPT plan, so nothing is sent. Sign in with ChatGPT.",
+      "Codex is signed in with an API key. Image jobs need a ChatGPT plan, so nothing is sent. Sign in to ChatGPT in Codex, then recheck.",
   },
   unsupportedAccount: {
     label: "Wrong account type",
@@ -89,7 +89,7 @@ export const diagnosisStatuses: Record<
     tone: "warning",
     account: "Session expired",
     message:
-      "Your ChatGPT session expired or was rejected. New jobs are paused. Sign in again to continue.",
+      "Your ChatGPT session expired or was rejected. New jobs are paused. Sign in again in Codex, then recheck.",
   },
   accountCheckFailed: {
     label: "Account check failed",
@@ -116,12 +116,6 @@ export function connectionStatus(
   if (!state.online) {
     return { label: "Offline", tone: "warning" };
   }
-  if (state.login.start.isPending) {
-    return { label: "Starting sign-in", tone: "processing" };
-  }
-  if (state.login.pending) {
-    return { label: "Waiting for sign-in", tone: "processing" };
-  }
   if (state.checking) {
     return { label: "Checking", tone: "processing" };
   }
@@ -133,9 +127,6 @@ export function connectionStatus(
     return { label: "Not checked", tone: "neutral" };
   }
   if (checked.status !== "chatgptSession") {
-    if (state.login.status === "cancelled" && checked.status === "noSession") {
-      return { label: "Sign-in cancelled", tone: "warning" };
-    }
     return diagnosisStatuses[checked.status];
   }
   const availability = generationAvailability(checked);

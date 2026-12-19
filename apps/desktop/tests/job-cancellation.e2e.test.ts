@@ -147,7 +147,9 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
   const appProcess = desktopApp.process();
   try {
     const page = await desktopApp.firstWindow();
-    await page.getByRole("button", { name: "AI Connection →" }).click();
+    await page
+      .getByRole("button", { name: "AI Connection", exact: true })
+      .click();
     await expect(
       page.getByText(/verified with your first generation/u)
     ).toBeVisible();

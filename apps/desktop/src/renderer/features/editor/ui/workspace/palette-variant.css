@@ -249,6 +249,8 @@ button.editor-variant-chip:focus-visible {
   color: var(--color-workbench-label-text);
 }
 .editor-variant-count {
+  margin-left: auto;
+  text-align: right;
   color: var(--color-workbench-muted-text);
   font-family: var(--font-mono);
   font-size: 11px;

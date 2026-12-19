@@ -16,6 +16,7 @@ import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import {
+  ArrowUpRightIcon,
   FolderIcon,
   FileSearchIcon,
   DownloadIcon,
@@ -26,6 +27,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+
+import { useInspectorVariant } from "#ux-audit";
 
 import {
   activeRevisionOf,
@@ -332,6 +335,7 @@ function LibrarySidebar({
               variant="ghost"
               size={null}
               className="library-nav-row library-nav-tag"
+              title={name}
               aria-pressed={tag === name}
               disabled={loading}
               onClick={() => {
@@ -479,9 +483,12 @@ function LibraryToolbar({
   filter,
   matches,
   rebuilding,
+  inspecting = false,
 }: Pick<LibraryState, "layout" | "zoom"> &
   Pick<LibraryBrowserProps, "pending" | "chooser"> & {
     heading?: string;
+    /** Inspect PNG has no gallery to search, zoom or lay out. */
+    inspecting?: boolean;
     /** Set while a search or tag narrows the approved Assets. */
     matches?: { count: number; filters: number };
     rebuilding: boolean;
@@ -499,63 +506,69 @@ function LibraryToolbar({
       <div className="min-w-0">
         <h1>{heading}</h1>
         <p className="text-caption text-workbench-muted-text">
-          {toolbarSummary(
-            enabled,
-            filter,
-            approvedCount,
-            candidateCount,
-            layout,
-            zoom,
-            matches,
-            rebuilding
-          )}
+          {inspecting
+            ? "Exported PNGs · actual size, read-only"
+            : toolbarSummary(
+                enabled,
+                filter,
+                approvedCount,
+                candidateCount,
+                layout,
+                zoom,
+                matches,
+                rebuilding
+              )}
         </p>
       </div>
-      {searchFilters}
-      <ToggleGroup
-        className="library-zoom"
-        disabled={!enabled}
-        aria-label="Library zoom"
-        value={[String(zoom)]}
-        onValueChange={(value) => {
-          if (value[0] === "fit") {
-            update({ zoom: "fit" });
-          } else if (value[0] === "2" || value[0] === "3") {
-            update({ zoom: Number(value[0]) });
-          }
-        }}
-      >
-        <ToggleGroupItem value="fit" disabled={!enabled}>
-          Fit
-        </ToggleGroupItem>
-        <ToggleGroupItem value="2" disabled={!enabled}>
-          2×
-        </ToggleGroupItem>
-        <ToggleGroupItem value="3" disabled={!enabled}>
-          3×
-        </ToggleGroupItem>
-      </ToggleGroup>
-      <ToggleGroup
-        disabled={layoutLocked}
-        aria-label="Library layout"
-        value={[filter === "candidates" ? "shelves" : layout]}
-        onValueChange={(value) => {
-          if (value[0] === "shelves" || value[0] === "list") {
-            update({ layout: value[0] });
-          }
-        }}
-      >
-        <ToggleGroupItem value="shelves" disabled={layoutLocked}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 20h18M3 12h18M6 12V6M10 12V8M15 20v-5M19 20v-3" />
-          </svg>
-          Shelves
-        </ToggleGroupItem>
-        <ToggleGroupItem value="list" disabled={layoutLocked}>
-          <ListIcon />
-          List
-        </ToggleGroupItem>
-      </ToggleGroup>
+      {!inspecting && (
+        <>
+          {searchFilters}
+          <ToggleGroup
+            className="library-zoom"
+            disabled={!enabled}
+            aria-label="Library zoom"
+            value={[String(zoom)]}
+            onValueChange={(value) => {
+              if (value[0] === "fit") {
+                update({ zoom: "fit" });
+              } else if (value[0] === "2" || value[0] === "3") {
+                update({ zoom: Number(value[0]) });
+              }
+            }}
+          >
+            <ToggleGroupItem value="fit" disabled={!enabled}>
+              Fit
+            </ToggleGroupItem>
+            <ToggleGroupItem value="2" disabled={!enabled}>
+              2×
+            </ToggleGroupItem>
+            <ToggleGroupItem value="3" disabled={!enabled}>
+              3×
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <ToggleGroup
+            disabled={layoutLocked}
+            aria-label="Library layout"
+            value={[filter === "candidates" ? "shelves" : layout]}
+            onValueChange={(value) => {
+              if (value[0] === "shelves" || value[0] === "list") {
+                update({ layout: value[0] });
+              }
+            }}
+          >
+            <ToggleGroupItem value="shelves" disabled={layoutLocked}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 20h18M3 12h18M6 12V6M10 12V8M15 20v-5M19 20v-3" />
+              </svg>
+              Shelves
+            </ToggleGroupItem>
+            <ToggleGroupItem value="list" disabled={layoutLocked}>
+              <ListIcon />
+              List
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </>
+      )}
       <Button
         size="compact"
         variant="secondary"
@@ -580,7 +593,7 @@ function galleryItems(
     candidate,
     name:
       sessionImports.get(candidate.resultId)?.name ??
-      `Source ${candidate.resultId.slice(0, 8)}`,
+      `Imported PNG ${candidate.resultId.slice(0, 8)}`,
   });
   const importsItems = (saved?.imports ?? []).map(imported);
   const candidates = (saved?.candidates ?? []).map((item): LibraryItem => {
@@ -960,17 +973,24 @@ function GalleryResults({
   }
   return (
     <>
+      {/* Shown by CSS only once the inspector column collapses. */}
       {layout === "shelves" && selected !== undefined && (
-        <Button
-          className="library-mobile-open"
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            open(selected);
-          }}
-        >
-          Open selected
-        </Button>
+        <div className="library-narrow-note library-narrow-open">
+          <p>
+            <strong>Inspector collapsed at narrow width.</strong> Open the
+            selected {selected.kind === "revision" ? "Asset" : "Candidate"} to
+            inspect it.
+          </p>
+          <Button
+            size="compact"
+            variant="secondary"
+            onClick={() => {
+              open(selected);
+            }}
+          >
+            Open selected <ArrowUpRightIcon />
+          </Button>
+        </div>
       )}
       {visibleGroups.map((group) => (
         <GalleryShelf
@@ -1190,6 +1210,7 @@ function GalleryContents({
         }
         enabled={ready && !gallery.isError}
         rebuilding={rebuilding}
+        inspecting={inspecting}
         filter={filter}
         matches={
           filtered
@@ -1304,7 +1325,8 @@ function OpenedResult({
 
 export function LibraryBrowser(props: LibraryBrowserProps) {
   const { showFolder, reveal, exportInspection, library } = props;
-  const model = useLibraryBrowser(props);
+  // __variant seam: without `#__variant=` this returns the model unchanged.
+  const { model, variant } = useInspectorVariant(useLibraryBrowser(props));
   const {
     selected,
     opened,
@@ -1329,7 +1351,10 @@ export function LibraryBrowser(props: LibraryBrowserProps) {
         aria-label="Library"
         data-layout={layout}
         data-zoom={state.zoom}
-        data-inspector={selected !== undefined && !inspecting}
+        data-inspector={
+          variant?.column ?? (selected !== undefined && !inspecting)
+        }
+        data-variant={variant?.id}
         data-ready={ready}
       >
         <LibrarySidebar
@@ -1362,60 +1387,70 @@ export function LibraryBrowser(props: LibraryBrowserProps) {
           reveal={reveal}
         />
         <GalleryContents model={model} props={props} />
-        {!inspecting && selected !== undefined && (
-          <LibraryInspector
-            item={selected}
-            catalog={props.catalog}
-            projectId={props.projectId}
-            actions={props.detailActions}
-            revisions={records
-              .filter(
-                (entry) =>
-                  selected.kind === "revision" &&
-                  entry.approvedRevision.assetId ===
-                    selected.entry.approvedRevision.assetId
-              )
-              .map((entry) => revisionItem(entry, saved?.assetTags, records))
-              .toSorted(
-                (first, second) => (second.ordinal ?? 1) - (first.ordinal ?? 1)
-              )}
-            handlers={{
-              onRecord: () => {
-                open(selected, "record");
-              },
-              onRevision: (item) => {
-                open(item);
-              },
-              onEdit: () => {
-                props.onEdit(editorSelection(selected, props.sessionImports));
-              },
-              renderApproval: props.renderCandidateApproval,
-              renderPrevious: () => (
-                <LibrarySelection
-                  {...props}
-                  selected={selected}
-                  onViewActive={viewActiveRevision(selected, records, library)}
-                />
-              ),
-              onReveal: showFolder ? reveal.mutate : undefined,
-              approved:
-                props.approvedCandidateIds?.has(selected.candidate.resultId) ??
-                false,
-              awaitingTarget: awaitsTargetSize(
-                selected.candidate,
-                editorSelection(selected, props.sessionImports).settings
-              ),
-            }}
-            onInteract={() => {
-              update({
-                selectedId: selected.candidate.resultId,
-                pinned: selected,
-                filter,
-              });
-            }}
-          />
+        {variant?.empty}
+        {(variant?.wrap ?? ((node: ReactNode): ReactNode => node))(
+          !inspecting && selected !== undefined && (
+            <LibraryInspector
+              item={selected}
+              catalog={props.catalog}
+              projectId={props.projectId}
+              actions={props.detailActions}
+              revisions={records
+                .filter(
+                  (entry) =>
+                    selected.kind === "revision" &&
+                    entry.approvedRevision.assetId ===
+                      selected.entry.approvedRevision.assetId
+                )
+                .map((entry) => revisionItem(entry, saved?.assetTags, records))
+                .toSorted(
+                  (first, second) =>
+                    (second.ordinal ?? 1) - (first.ordinal ?? 1)
+                )}
+              handlers={{
+                onRecord: () => {
+                  open(selected, "record");
+                },
+                onRevision: (item) => {
+                  open(item);
+                },
+                onEdit: () => {
+                  props.onEdit(editorSelection(selected, props.sessionImports));
+                },
+                renderApproval: props.renderCandidateApproval,
+                renderPrevious: () => (
+                  <LibrarySelection
+                    {...props}
+                    selected={selected}
+                    onViewActive={viewActiveRevision(
+                      selected,
+                      records,
+                      library
+                    )}
+                  />
+                ),
+                onReveal: showFolder ? reveal.mutate : undefined,
+                approved:
+                  props.approvedCandidateIds?.has(
+                    selected.candidate.resultId
+                  ) ?? false,
+                awaitingTarget: awaitsTargetSize(
+                  selected.candidate,
+                  editorSelection(selected, props.sessionImports).settings
+                ),
+              }}
+              onInteract={() => {
+                update({
+                  selectedId: selected.candidate.resultId,
+                  pinned: selected,
+                  filter,
+                });
+              }}
+            />
+          )
         )}
       </section>
+      {variant?.picker}
       {opened && (
         <OpenedResult
           key={opened.candidate.resultId}

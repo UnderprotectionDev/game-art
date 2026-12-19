@@ -1,12 +1,13 @@
-import {
-  createProjectInputSchema,
-  projectErrorSchema,
-  projectErrors,
-} from "@gameartcraft/contracts";
+import { projectErrorSchema, projectErrors } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
+import {
+  Field,
+  FieldError,
+  FieldLabel,
+} from "@gameartcraft/ui/components/field";
 import { Input } from "@gameartcraft/ui/components/input";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
+import { formatPath } from "@gameartcraft/ui/lib/data-format";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
@@ -17,13 +18,33 @@ import {
   CheckIcon,
   PlusIcon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { z } from "zod";
 
 import type { ProjectsQueryUtils } from "../use-set-current-project";
 import { useSetCurrentProject } from "../use-set-current-project";
 
-const schema = createProjectInputSchema.extend({ folder: z.string().min(1) });
+// Paper 10.2: Create stays enabled; blur and submit explain what is missing.
+const nameSchema = z.string().trim().min(1, "Enter a project name.");
+const folderSchema = z.string().min(1, "Choose a project folder.");
+
+const unrecoverableOpen = new Set([
+  "MANIFEST_MISSING",
+  "UNSUPPORTED_VERSION",
+  "FOLDER_REQUIRED",
+]);
+
+function keepsSummary(entries: number | undefined) {
+  if (entries === undefined) {
+    return "Keeps all existing files";
+  }
+  if (entries === 0) {
+    return "Folder is empty";
+  }
+  return entries === 1
+    ? "Keeps the 1 existing file"
+    : `Keeps all ${entries} existing files`;
+}
 
 export function projectError(error: unknown, fallback: string) {
   const code = projectErrorSchema.safeParse(
@@ -61,7 +82,6 @@ export function useProjectLauncher(
   });
   const form = useForm({
     defaultValues: { name: "", folder: "" },
-    validators: { onMount: schema, onChange: schema },
     onSubmit: ({ value }) => {
       open.reset();
       create.mutate({ name: value.name });
@@ -149,18 +169,50 @@ export function useProjectLauncher(
 
 type Launcher = ReturnType<typeof useProjectLauncher>;
 
-function ProjectIdentity({ launcher }: { launcher: Launcher }) {
+/** A full path that wraps only after "/" instead of mid-word. */
+function BreakablePath({ path }: { path: string }) {
+  const parts = formatPath(path, Infinity).split("/");
+  return parts.map((part, index) => (
+    // oxlint-disable-next-line react/no-array-index-key -- Path segments can repeat; their order is the identity.
+    <Fragment key={index}>
+      {part}
+      {index < parts.length - 1 && (
+        <>
+          /<wbr />
+        </>
+      )}
+    </Fragment>
+  ));
+}
+
+function ProjectIdentity({
+  launcher,
+  loading = false,
+}: {
+  launcher: Launcher;
+  loading?: boolean;
+}) {
   const selected = launcher.inspect.data;
+  const name =
+    selected?.projectName ??
+    (launcher.creating
+      ? launcher.form.state.values.name
+      : "Selected project folder");
   return (
     <div className="project-folder-identity">
-      <strong>
-        {selected?.projectName ??
-          (launcher.creating
-            ? launcher.form.state.values.name
-            : "Selected project folder")}
+      <strong
+        className={loading ? "block truncate" : undefined}
+        title={loading ? name : undefined}
+      >
+        {name}
       </strong>
-      <p className="font-mono break-all">
-        {selected?.folder ?? launcher.form.state.values.folder}
+      <p
+        className="font-mono"
+        title={selected?.folder ?? launcher.form.state.values.folder}
+      >
+        <BreakablePath
+          path={selected?.folder ?? launcher.form.state.values.folder}
+        />
       </p>
     </div>
   );
@@ -169,78 +221,122 @@ function ProjectIdentity({ launcher }: { launcher: Launcher }) {
 function CreateProjectForm({ launcher }: { launcher: Launcher }) {
   const { create, open, chooser, inspect, form, pending } = launcher;
   const error = create.error ?? open.error ?? chooser.error;
+  const exists =
+    create.error instanceof ORPCError && create.error.code === "PROJECT_EXISTS";
+  const nameInput = useRef<HTMLInputElement>(null);
+  const folderButton = useRef<HTMLButtonElement>(null);
   const handleChangeFolder = () => {
     launcher.handleChooseFolder("select");
+  };
+  const submit = async () => {
+    await form.handleSubmit();
+    if (form.getFieldMeta("name")?.isValid === false) {
+      nameInput.current?.focus();
+    } else if (form.getFieldMeta("folder")?.isValid === false) {
+      folderButton.current?.focus();
+    }
   };
   return (
     <form
       className="contents"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         if (!pending) {
-          void form.handleSubmit();
+          void submit();
         }
       }}
     >
       <h1>Create project</h1>
       <div className="space-y-4">
-        <form.Field name="name">
-          {(field) => (
-            <Field>
-              <FieldLabel htmlFor={field.name}>Project name</FieldLabel>
-              <Input
-                id={field.name}
-                value={field.state.value}
-                onBlur={field.handleBlur}
-                onChange={(event) => {
-                  field.handleChange(event.target.value);
-                }}
-                disabled={pending}
-                autoFocus
-              />
-            </Field>
-          )}
+        <form.Field
+          name="name"
+          validators={{ onBlur: nameSchema, onSubmit: nameSchema }}
+        >
+          {(field) => {
+            const invalid = !field.state.meta.isValid;
+            return (
+              <Field data-invalid={invalid || undefined}>
+                <FieldLabel htmlFor={field.name}>Project name</FieldLabel>
+                <Input
+                  ref={nameInput}
+                  id={field.name}
+                  value={field.state.value}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => {
+                    field.handleChange(event.target.value);
+                    // Once an error shows, clear it as soon as the name is valid.
+                    if (invalid) {
+                      void field.validate("blur");
+                    }
+                  }}
+                  disabled={pending}
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={invalid ? "project-name-error" : undefined}
+                  autoFocus
+                />
+                <FieldError
+                  id="project-name-error"
+                  errors={field.state.meta.errors}
+                />
+              </Field>
+            );
+          }}
         </form.Field>
-        <form.Field name="folder">
-          {(field) => (
-            <div className="space-y-1.5">
-              <div className="text-label flex justify-between gap-2">
-                <strong>Project folder</strong>
-                <span className="text-workbench-muted-text">
-                  {field.state.value ? "Selected folder" : ""}
-                </span>
-              </div>
-              <div className="flex gap-2">
-                <div className="project-folder-path">
-                  <FolderIcon
-                    size={16}
-                    className="text-workbench-link shrink-0"
-                  />
-                  <span title={field.state.value}>
-                    {field.state.value || "No folder selected"}
+        <form.Field name="folder" validators={{ onSubmit: folderSchema }}>
+          {(field) => {
+            const invalid = !field.state.meta.isValid;
+            return (
+              <div className="space-y-1.5">
+                <div className="text-label flex justify-between gap-2">
+                  <strong id="project-folder-label">Project folder</strong>
+                  <span className="text-workbench-muted-text">
+                    {field.state.value ? "Selected folder" : ""}
                   </span>
                 </div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={handleChangeFolder}
-                >
-                  {field.state.value ? "Change…" : "Choose folder"}
-                </Button>
+                <div className="flex gap-2">
+                  <output
+                    className="project-folder-path"
+                    aria-labelledby="project-folder-label"
+                    data-invalid={invalid || undefined}
+                  >
+                    <FolderIcon
+                      size={16}
+                      className="text-workbench-link shrink-0"
+                    />
+                    <span title={field.state.value}>
+                      {field.state.value
+                        ? formatPath(field.state.value, 44)
+                        : "No folder selected"}
+                    </span>
+                  </output>
+                  <Button
+                    ref={folderButton}
+                    type="button"
+                    variant="secondary"
+                    disabled={pending}
+                    onClick={handleChangeFolder}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={
+                      invalid ? "project-folder-error" : undefined
+                    }
+                  >
+                    {field.state.value ? "Change…" : "Choose folder"}
+                  </Button>
+                </div>
+                <FieldError
+                  id="project-folder-error"
+                  errors={field.state.meta.errors}
+                />
               </div>
-            </div>
-          )}
+            );
+          }}
         </form.Field>
       </div>
       <div className="project-folder-summary">
         <p>
           <CheckIcon className="text-workbench-success" size={17} />
-          <strong>
-            {inspect.data
-              ? `Keeps all ${inspect.data.existingEntries} existing folder entries`
-              : "Keeps all existing files"}
-          </strong>
+          <strong>{keepsSummary(inspect.data?.existingEntries)}</strong>
         </p>
         <p>
           <PlusIcon className="text-workbench-action" size={17} />
@@ -255,40 +351,31 @@ function CreateProjectForm({ launcher }: { launcher: Launcher }) {
           {projectError(error, "Could not create the project. Try again.")}
         </p>
       )}
-      {create.error instanceof ORPCError &&
-        create.error.code === "PROJECT_EXISTS" && (
-          <Button
-            variant="secondary"
-            onClick={launcher.handleOpenExisting}
-            disabled={pending}
-          >
-            Open project…
-          </Button>
-        )}
-      <form.Subscribe
-        selector={(state) =>
-          state.canSubmit && schema.safeParse(state.values).success
-        }
-      >
-        {(canSubmit) => (
-          <div className="project-form-actions">
-            <p className="text-caption text-workbench-muted-text mr-auto">
-              Stored locally · Works offline
-            </p>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={launcher.handleReset}
-              disabled={pending}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending || !canSubmit}>
-              Create project
-            </Button>
-          </div>
-        )}
-      </form.Subscribe>
+      {exists && (
+        <Button
+          variant="secondary"
+          onClick={launcher.handleOpenExisting}
+          disabled={pending}
+        >
+          Open project…
+        </Button>
+      )}
+      <div className="project-form-actions">
+        <p className="text-caption text-workbench-muted-text mr-auto">
+          Stored locally · Works offline
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={launcher.handleReset}
+          disabled={pending}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending || exists}>
+          Create project
+        </Button>
+      </div>
     </form>
   );
 }
@@ -305,8 +392,8 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
         <h1>Project already in use</h1>
         <ProjectIdentity launcher={launcher} />
         <div role="alert" className="project-ownership-notice">
-          <strong>Another process owns this project folder.</strong>
-          <p>Close it safely in the other window, then retry here.</p>
+          <strong>Another Game Art Craft window owns this folder.</strong>
+          <p>Close the project in that window, then retry here.</p>
         </div>
         <div className="project-form-actions">
           <Button
@@ -343,20 +430,27 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
     return (
       <>
         <h1>{creating ? "Creating project…" : "Opening project…"}</h1>
-        <ProjectIdentity launcher={launcher} />
-        {inspect.data?.projectName !== null &&
-          inspect.data?.projectName !== undefined && (
-            <p className="text-workbench-success flex items-center gap-2">
-              <CheckIcon size={16} /> Project manifest found
-            </p>
-          )}
+        <ProjectIdentity launcher={launcher} loading />
+        {!creating && (
+          <p
+            className="text-workbench-success flex min-h-6 items-center gap-2"
+            style={{
+              visibility:
+                typeof inspect.data?.projectName === "string"
+                  ? "visible"
+                  : "hidden",
+            }}
+          >
+            <CheckIcon size={16} /> Project manifest found
+          </p>
+        )}
         <output className="text-workbench-data flex items-center gap-2">
           <Spinner />
           {inspect.isPending
             ? "Reading project folder…"
             : "Checking write ownership…"}
         </output>
-        <p className="text-workbench-muted-text text-data">
+        <p className="text-workbench-muted-text text-data min-h-10">
           {open.isPending
             ? "The local job journal is checked before the Library opens."
             : "Library opens when this folder is ready."}
@@ -367,11 +461,18 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
   if (creating) {
     return <CreateProjectForm launcher={launcher} />;
   }
+  // A folder without a usable manifest will not open on retry.
+  const retryable =
+    open.isError &&
+    !(
+      open.error instanceof ORPCError &&
+      unrecoverableOpen.has(String(open.error.code))
+    );
   return (
     <>
       <h1>Couldn’t open project</h1>
       <ProjectIdentity launcher={launcher} />
-      <p role="alert">
+      <p role="alert" className="project-ownership-notice">
         {projectError(error, "Could not open the project. Try again.")}
       </p>
       <div className="project-form-actions">
@@ -383,13 +484,13 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
           Cancel
         </Button>
         <Button
-          variant="secondary"
+          variant={retryable ? "secondary" : "default"}
           onClick={handleChangeFolder}
           disabled={pending}
         >
           Choose another folder…
         </Button>
-        {open.isError && (
+        {retryable && (
           <Button
             disabled={pending}
             onClick={() => {

@@ -1,3 +1,4 @@
+import { ASSET_NAME_MAX_LENGTH } from "@gameartcraft/contracts";
 import { Input } from "@gameartcraft/ui/components/input";
 import { useId } from "react";
 import type { Ref } from "react";
@@ -23,6 +24,7 @@ export function AssetNameField({
 }: AssetNameFieldProps) {
   const id = useId();
   const noteId = `${id}-note`;
+  const nameLength = value.trim().length;
   let note = "Required. Shown in Library and search.";
   let tone: "error" | "warning" | undefined;
   if (error !== undefined) {
@@ -31,6 +33,8 @@ export function AssetNameField({
   } else if (duplicateOf !== undefined) {
     note = `${duplicateOf} already uses this name. You can keep it; both Assets stay separate.`;
     tone = "warning";
+  } else if (nameLength >= ASSET_NAME_MAX_LENGTH - 10) {
+    note = `${nameLength} / ${ASSET_NAME_MAX_LENGTH} characters.`;
   }
   return (
     <div className="approval-field">

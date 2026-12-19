@@ -13,6 +13,7 @@ electronFuses:
 npmRebuild: false
 files:
   - out/**
+  - "!out/renderer-audit/**"
   - package.json
   # All JS runtime dependencies are bundled by electron-vite. Keep preinstalled
   # registry, tooling and native sources out of the smoke artefact.

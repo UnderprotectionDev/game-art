@@ -323,7 +323,7 @@ describe("Import PNG", () => {
       resultId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     };
     const { tools } = setup([older]);
-    await screen.findByRole("button", { name: /Source aaaaaaaa/u });
+    await screen.findByRole("button", { name: /Imported PNG aaaaaaaa/u });
     expect(screen.getAllByRole("button", { name: "Import PNG" })).toHaveLength(
       1
     );
@@ -333,13 +333,15 @@ describe("Import PNG", () => {
     await screen.findByRole("region", { name: "Editor" }, { timeout: 2500 });
     expect(tools.mock.lastCall?.[0]).toStrictEqual(examples.candidate);
     expect(
-      screen.queryByRole("button", { name: /Source aaaaaaaa/u })
+      screen.queryByRole("button", { name: /Imported PNG aaaaaaaa/u })
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
     const newest = await screen.findByRole("button", { name: /^fern\.png/u });
-    const olderTile = screen.getByRole("button", { name: /Source aaaaaaaa/u });
+    const olderTile = screen.getByRole("button", {
+      name: /Imported PNG aaaaaaaa/u,
+    });
     const tiles = screen.getAllByRole("button", {
-      name: /fern.png|Source aaaaaaaa/u,
+      name: /fern.png|Imported PNG aaaaaaaa/u,
     });
     expect(tiles).toStrictEqual([newest, olderTile]);
     fireEvent.click(olderTile);
@@ -409,7 +411,7 @@ describe("Import PNG", () => {
 
   it("zooms a sprite tile by an exact multiple of its pixels", async () => {
     setup([{ ...examples.candidate, width: 64, height: 48 }]);
-    const tile = await screen.findByRole("button", { name: /^Source /u });
+    const tile = await screen.findByRole("button", { name: /^Imported PNG /u });
     await waitFor(() => {
       expect(tile.querySelector("img")?.style.width).toBe("");
     });

@@ -29,6 +29,8 @@ import { RefreshCwIcon } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 
+import { StatesGate } from "#ux-audit";
+
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { connectionStatus } from "./features/ai-connection/ui/connection-status";
 import { useConnection } from "./features/ai-connection/ui/use-connection";
@@ -47,6 +49,7 @@ import { PngImport } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
 import type { EditorTool } from "./features/editor/store/editor-store";
 import { shortId } from "./features/editor/ui/workspace/editor-env";
+import { BlockedApprove } from "./features/editor/ui/workspace/editor-frame";
 import { EditorWorkspace } from "./features/editor/ui/workspace/editor-workspace";
 import type { EditorWorkspaceProps } from "./features/editor/ui/workspace/editor-workspace";
 import type { ExportIntent } from "./features/exports/ui/export-data";
@@ -100,11 +103,7 @@ onlineManager.setOnline(navigator.onLine);
 const queryClient = new QueryClient();
 
 function blockedApproval(label: string, reason: string) {
-  return (
-    <Button size="compact" disabled title={reason}>
-      {label}
-    </Button>
-  );
+  return <BlockedApprove label={label} reason={reason} />;
 }
 
 function approveLabel(result: Candidate) {
@@ -192,7 +191,6 @@ function RevisionEditorSurface({
             }
             approvedRevision={findApprovedRevision(project, result.resultId)}
             location={kind === "variant" ? "local recolor" : "local edit"}
-            canvasPreview={kind === "variant"}
             triggerLabel={`Approve ${shortId("C", result.resultId)}`}
             triggerVariant="default"
             triggerClassName="editor-approve"
@@ -817,7 +815,7 @@ function CoreConnectionNotice({
   reconnecting: boolean;
   failed: boolean;
 }) {
-  let title = "Connecting to core…";
+  let title = "Connecting to the local worker…";
   if (failed) {
     title = "Local worker unavailable";
   } else if (reconnecting) {
@@ -837,11 +835,12 @@ function CoreConnectionNotice({
           <AlertTitle>
             <DialogTitle>{title}</DialogTitle>
           </AlertTitle>
-          {reconnecting && (
+          {(reconnecting || failed) && (
             <AlertDescription>
               <DialogDescription>
-                Showing the last verified state while the worker reconnects.
-                Reopen your project to continue from saved work.
+                {failed
+                  ? "Your project files are safe. Retry, or quit and reopen Game Art Craft."
+                  : "Showing the last verified state while the worker reconnects. Reopen your project to continue from saved work."}
               </DialogDescription>
             </AlertDescription>
           )}
@@ -956,6 +955,6 @@ if (!root) {
 }
 createRoot(root).render(
   <QueryClientProvider client={queryClient}>
-    <App />
+    <StatesGate app={<App />} />
   </QueryClientProvider>
 );

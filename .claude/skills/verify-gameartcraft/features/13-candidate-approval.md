@@ -5,6 +5,7 @@ Spec [13-candidate-approval](../../../../docs/specs/1-mvp/13-candidate-approval/
 ## Sub-features
 
 - First approval creates one Asset with its first Revision.
+- Approval shows the saved Candidate when the editor displays Before or an unapplied draft.
 - Local correction adds a Revision to the same Asset and preserves its Source and earlier Revision.
 
 ## How to get to it (user POV)

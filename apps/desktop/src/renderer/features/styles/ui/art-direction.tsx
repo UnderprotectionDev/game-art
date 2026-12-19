@@ -225,7 +225,12 @@ function DirectionSidebar({ model }: { model: ArtDirectionModel }) {
               <strong>
                 {newPaletteDraft.values.name || "Untitled palette"}
               </strong>
-              <span>New · {newPaletteDraft.values.colors.length} colours</span>
+              <span>
+                New · {newPaletteDraft.values.colors.length}{" "}
+                {newPaletteDraft.values.colors.length === 1
+                  ? "colour"
+                  : "colours"}
+              </span>
             </span>
             <span className="ad-unsaved-dot" />
           </button>
@@ -241,6 +246,7 @@ function DirectionSidebar({ model }: { model: ArtDirectionModel }) {
               key={item.id}
               type="button"
               className="ad-sidebar-row"
+              title={name || item.name}
               aria-pressed={select === item.id}
               onClick={() => {
                 setSelection(item.id);
@@ -249,7 +255,9 @@ function DirectionSidebar({ model }: { model: ArtDirectionModel }) {
               <PaletteBand mini colors={colors} />
               <span className="ad-row-copy">
                 <strong>{name || item.name}</strong>
-                <span>{colors.length} colours</span>
+                <span>
+                  {colors.length} {colors.length === 1 ? "colour" : "colours"}
+                </span>
                 <span className="sr-only">
                   Select palette {name || item.name}
                 </span>

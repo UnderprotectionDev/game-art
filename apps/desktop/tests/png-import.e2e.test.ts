@@ -267,7 +267,9 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     // A recovered tiny Source must fill its thumbnail well in Fit mode (the
     // Candidate card keeps a checker inset around the image).
     // Explicit zoom remains true scale; all labels remain readable at desktop widths.
-    const tile = page.getByRole("button", { name: `Source ${id.slice(0, 8)}` });
+    const tile = page.getByRole("button", {
+      name: `Imported PNG ${id.slice(0, 8)}`,
+    });
     const thumbnail = tile.locator("img");
     const well = tile.locator(".library-tile-image");
     await expect(thumbnail).toBeVisible();

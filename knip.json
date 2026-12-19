@@ -2,8 +2,17 @@
   "$schema": "https://unpkg.com/knip@6.49.0/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.ts"],
-      "project": ["scripts/**/*.ts", "*.ts", "*.mjs"],
+      "entry": [
+        "scripts/*.ts",
+        ".claude/skills/verify-gameartcraft/audits/*/{playwright.config,*.audit}.ts",
+        ".claude/skills/verify-gameartcraft/audits/fix-layout-shift/report.ts"
+      ],
+      "project": [
+        "scripts/**/*.ts",
+        "*.ts",
+        "*.mjs",
+        ".claude/skills/verify-gameartcraft/audits/**/*.ts"
+      ],
       "ignoreBinaries": ["actionlint", "zizmor", "rustfmt"]
     },
     "apps/desktop": {
@@ -11,6 +20,7 @@
         "src/main/index.ts",
         "src/preload/index.ts",
         "src/worker/index.ts",
+        "src/renderer/features/_states/audit-entry.ts",
         "tests/*.{ts,tsx}"
       ],
       "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "*.ts"],

@@ -2,11 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { useCodexLogin } from "./use-codex-login";
 import { useOnline } from "./use-online";
 
 // One observer for the lifetime of the worker connection, not the page.
-// Leaving diagnostics neither cancels login nor resets generation evidence.
+// Leaving diagnostics does not reset generation evidence.
 export function useConnection(
   codex: CoreQueryUtils["codex"],
   chooseExecutable: () => Promise<boolean>,
@@ -73,7 +72,6 @@ export function useConnection(
       },
     })
   );
-  const login = useCodexLogin(codex, recheck);
   const selection = useMutation({
     mutationFn: chooseExecutable,
     onSuccess: async (selected) => {
@@ -96,10 +94,8 @@ export function useConnection(
     enabledQuery.isError ||
     (enabled === true && (diagnosis.isError || observed.isError));
   const result = observed.data ?? undefined;
-  const checked =
-    enabled === true && online && !checking && !login.pending && !failed
-      ? result
-      : undefined;
+  const lastChecked = enabled === true && online ? result : undefined;
+  const checked = checking || failed ? undefined : lastChecked;
   return {
     enabled,
     toggle,
@@ -107,9 +103,8 @@ export function useConnection(
     checking,
     failed,
     version: [checked, result, diagnosis.data].find(Boolean)?.version,
-    previous: diagnosis.data,
     checked,
-    login,
+    lastChecked,
     selection,
     recheck,
     refreshObservation: refetchObserved,
@@ -118,3 +113,7 @@ export function useConnection(
 }
 
 export type ConnectionState = ReturnType<typeof useConnection>;
+
+export function displayedDiagnosis(state: ConnectionState) {
+  return state.checked ?? (state.checking ? state.lastChecked : undefined);
+}

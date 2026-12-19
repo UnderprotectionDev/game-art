@@ -5,6 +5,9 @@
   "description": "Provider-independent GameArtCraft desktop skeleton",
   "type": "module",
   "main": "out/main/index.mjs",
+  "imports": {
+    "#ux-audit": "./src/renderer/ux-audit.ts"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",

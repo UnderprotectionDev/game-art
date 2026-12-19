@@ -7,7 +7,7 @@ Spec folder `docs/specs/1-mvp/04-projects/` · Journeys `journeys/projects.verif
 - Create a project inside a chosen folder and keep its existing files.
 - Recover a populated Library after closing the project.
 - Explain why a second instance cannot write, then acquire ownership when the first releases it.
-- Open a project with damaged records: the Library notice counts them, **Show files** lists each path and reason, healthy Assets still edit and export.
+- Open a project with damaged records: the Library notice counts them, **Show files** groups the paths under each reason with its count, healthy Assets still edit and export.
 
 ## How to get to it (user POV)
 

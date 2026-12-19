@@ -4,13 +4,13 @@ Spec folder `docs/specs/1-mvp/21-offline-local-work/` · Journey `journeys/offli
 
 ## Sub-features
 
-- Open and search an existing Library offline while Generate and AI Edit explain the connection requirement.
+- Open and search an existing Library offline while Generate and AI Edit explain the connection requirement. The stage header shows the reason with an **Open AI Connection** button; the footer reads "Offline. Draft kept."
 - Import a PNG, apply local pixel tools, approve and export a 64 × 64 PNG.
 - Recover the Asset and Original Source after reopening with an empty Jobs list.
 
 ## How to get to it (user POV)
 
-Use **Open project…** and **Filter library**. From **Import PNG**, choose **Import and edit**. Apply **Cutout**, **Alpha**, **Grid** and **Scale**. Approve the sprite, then reopen it with **Edit locally** to use **Variant** and **Eraser**. Approve the final Candidate and use **Export PNG · R1…** in **All assets**.
+Use **Open project…** and **Filter library**. From **Import PNG**, choose **Import and edit**. Apply **Cutout**, **Alpha**, **Grid** and **Scale**. Approve the sprite, then reopen it with **Edit locally** to use **Variant** and **Eraser**. Approve the final Candidate and use **Export PNG…** in **All assets**.
 
 ## Driving it with Playwright (verify-gameartcraft)
 

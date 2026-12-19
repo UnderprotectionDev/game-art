@@ -4,6 +4,16 @@ import {
   colorVariantInputSchema,
 } from "@gameartcraft/contracts";
 import type { Candidate, ColorVariantInput } from "@gameartcraft/contracts";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@gameartcraft/ui/components/alert-dialog";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Switch } from "@gameartcraft/ui/components/switch";
 import { ORPCError } from "@orpc/client";
@@ -24,6 +34,7 @@ import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-
 import { loadStraightPixels } from "../../canvas/pick-color";
 import type { StraightPixels } from "../../canvas/pick-color";
 import { colorMatches } from "../../canvas/pixel-stats";
+import { useLeaveRequest, useReportDraft } from "./draft-guard";
 import {
   useAddStep,
   useEditorCurrent,
@@ -504,6 +515,16 @@ function useVariantForm(
 
 type VariantForm = ReturnType<typeof useVariantForm>;
 
+function previousLabel(
+  steps: number,
+  previous: Candidate,
+  env: ReturnType<typeof useEditorEnv>
+) {
+  return steps > 1
+    ? shortId("C", previous.resultId)
+    : (env.identity.inputLabel.split(" / ").at(-1) ?? "Previous");
+}
+
 function useVariantTool() {
   const env = useEditorEnv();
   const { editing, projectId } = env;
@@ -524,6 +545,10 @@ function useVariantTool() {
       onSuccess: async (candidate) => {
         form.reset(initialDraft(candidate));
         addStep({ tool: "variant", label: "Color variant", result: candidate });
+        if (env.store.get().leaveRequested === true) {
+          env.store.setState((s) => ({ ...s, leaveRequested: false }));
+          env.onBack();
+        }
         await cache.invalidateQueries({
           queryKey: editing.listColorVariants.key(),
         });
@@ -612,7 +637,7 @@ function useVariantTool() {
     previous:
       savedVariant && previousPng.isSuccess
         ? {
-            label: "Previous",
+            label: previousLabel(steps.length, previousResult, env),
             src: previousPng.data,
             width: previousResult.width,
             height: previousResult.height,
@@ -866,11 +891,17 @@ function Mappings({ c }: { c: VariantController }) {
         </svg>
         Pick a color on canvas to map
       </p>
-      {variant !== undefined && (
-        <Hint tone="success">
-          {plural(variant.matchedPixels, "matching pixel")} recolored
-        </Hint>
-      )}
+      {variant !== undefined &&
+        (state.mappings.some(({ source, target }) => source !== target) ? (
+          <Hint tone="success">
+            {plural(variant.matchedPixels, "matching pixel")} recolored
+          </Hint>
+        ) : (
+          <Hint>
+            {plural(variant.matchedPixels, "pixel")} match · choose a target
+            color
+          </Hint>
+        ))}
     </InspectorSection>
   );
 }
@@ -1046,28 +1077,93 @@ function trueSize(c: VariantController): TrueSizeImage | undefined {
     label: `${inputName(c)} · ${dims(result)}`,
     src: current.data,
     previous: c.previous,
+    resultLabel: "Variant",
     width: result.width,
     height: result.height,
     smooth: env.hd,
   };
 }
 
+function LeaveVariantDraft({ c }: { c: VariantController }) {
+  const { store, onBack } = c.env;
+  const requested = useLeaveRequest("variant");
+  const dismiss = () => {
+    store.setState((state) => ({ ...state, leaveRequested: false }));
+  };
+  return (
+    <AlertDialog
+      open={requested}
+      onOpenChange={(open, event) => {
+        if (!open && c.pending) {
+          event.cancel();
+        } else if (!open) {
+          dismiss();
+        }
+      }}
+    >
+      <AlertDialogContent className="w-[560px]">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The color variant draft on {inputName(c)} (
+            {plural(c.count, "mapping")}) is unsaved. {inputName(c)} stays
+            unchanged.
+          </AlertDialogDescription>
+          {c.apply.isError && (
+            <p className="text-workbench-danger-soft" role="alert">
+              Could not save the variant. Your mappings are still available.
+            </p>
+          )}
+        </AlertDialogHeader>
+        <AlertDialogFooter className="grid grid-cols-[112px_118px_minmax(0,1fr)]">
+          <AlertDialogCancel className="min-w-0 px-2" disabled={c.pending}>
+            Keep editing
+          </AlertDialogCancel>
+          <AlertDialogAction
+            className="min-w-0 px-2"
+            disabled={c.pending}
+            onClick={() => {
+              dismiss();
+              onBack();
+            }}
+          >
+            Discard draft
+          </AlertDialogAction>
+          <AlertDialogAction
+            className="min-w-0 px-2"
+            variant="default"
+            disabled={c.variant === undefined || c.pending}
+            aria-busy={c.pending}
+            onClick={c.handleSave}
+          >
+            {c.pending ? "Saving…" : "Save as variant Candidate"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function VariantTool() {
   const c = useVariantTool();
   const drafting = c.count > 0;
+  useReportDraft("variant", drafting);
   return (
-    <EditorFrame
-      tool="variant"
-      status={variantStatus(c)}
-      before={beforePane(c)}
-      after={afterPane(c)}
-      dockHint={drafting ? plural(c.count, "map") : undefined}
-      inspector={<VariantInspector c={c} />}
-      draft={
-        drafting ? { title: "Draft", detail: recoloredText(c) } : undefined
-      }
-      actions={drafting ? <DraftActions c={c} /> : undefined}
-      trueSize={trueSize(c)}
-    />
+    <>
+      <LeaveVariantDraft c={c} />
+      <EditorFrame
+        tool="variant"
+        status={variantStatus(c)}
+        before={beforePane(c)}
+        after={afterPane(c)}
+        dockHint={drafting ? plural(c.count, "map") : undefined}
+        inspector={<VariantInspector c={c} />}
+        draft={
+          drafting ? { title: "Draft", detail: recoloredText(c) } : undefined
+        }
+        actions={drafting ? <DraftActions c={c} /> : undefined}
+        trueSize={trueSize(c)}
+      />
+    </>
   );
 }

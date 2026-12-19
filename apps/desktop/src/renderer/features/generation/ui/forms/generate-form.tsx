@@ -92,6 +92,12 @@ function submitLabel(
   return `Generate ${count > 0 ? `${count} ` : ""}${action}`;
 }
 
+const shortSessionMessages = {
+  offline: "Offline.",
+  notVerified: "Not verified.",
+  unavailable: "Image tool unavailable.",
+} as const;
+
 function submitHint(
   availability: ComposerProps["availability"],
   usageError: boolean,
@@ -106,24 +112,8 @@ function submitHint(
     if (openConnection === undefined) {
       return sessionMessages[availability];
     }
-    return (
-      <>
-        {availability === "notVerified" ? (
-          "Session capability not verified."
-        ) : (
-          <span>{sessionMessages[availability]}</span>
-        )}{" "}
-        Draft kept.{" "}
-        <Button
-          type="button"
-          variant="ghost"
-          className="composer-link"
-          onClick={openConnection}
-        >
-          Check AI Connection
-        </Button>
-      </>
-    );
+    // The stage header carries the full reason and the Recheck action.
+    return `${shortSessionMessages[availability]} Draft kept.`;
   }
   if (usageError) {
     return "Could not check submission status.";
@@ -239,32 +229,37 @@ function ComposerIntent({
     <section className="composer-section composer-intent">
       <div className="composer-section-heading">
         <h2>{heading}</h2>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                className="composer-link"
-                disabled={disabled || prompts.length === 0}
-              />
-            }
-          >
-            Recent prompts <ChevronDown size={12} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="composer-recent-prompts">
-            {prompts.map((recent) => (
-              <DropdownMenuItem
-                key={recent}
-                onClick={() => {
-                  form.setFieldValue("prompt", recent);
-                }}
-              >
-                {recent}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {prompts.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="composer-link"
+                  disabled={disabled}
+                />
+              }
+            >
+              Recent prompts <ChevronDown size={12} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="composer-recent-prompts"
+            >
+              {prompts.map((recent) => (
+                <DropdownMenuItem
+                  key={recent}
+                  onClick={() => {
+                    form.setFieldValue("prompt", recent);
+                  }}
+                >
+                  {recent}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
       <h3>Start from</h3>
       <ComposerSegments
@@ -362,8 +357,10 @@ function ComposerPrompt({
                   maxLength={promptLimit}
                   disabled={disabled}
                 />
-                <span>
-                  {field.state.value.length} / {promptLimit}
+                <span data-full={field.state.value.length >= promptLimit}>
+                  {field.state.value.length >= promptLimit
+                    ? `Limit reached · ${promptLimit} / ${promptLimit}`
+                    : `${field.state.value.length} / ${promptLimit}`}
                 </span>
               </div>
               {invalid && (

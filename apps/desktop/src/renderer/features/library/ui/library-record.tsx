@@ -526,7 +526,9 @@ function RecordLineage({
             artifact="source"
             alt="Original Source preview"
           />
-          <strong>{shortId("SRC", detail.source.sourceId)}</strong>
+          <strong title={detail.source.sourceId}>
+            {shortId("SRC", detail.source.sourceId)}
+          </strong>
           <span>Original Source · preserved</span>
         </Button>
         {detail.steps.toReversed().map((step) => (
@@ -631,6 +633,36 @@ function ColorMappings({ local }: { local: NonNullable<Step["local"]> }) {
   );
 }
 
+/** A field and its value; the optional third entry is the full value. */
+type FieldRow = readonly [string, string, string?];
+
+function FieldTable({
+  label: name,
+  values,
+}: {
+  label: string;
+  values: readonly FieldRow[];
+}) {
+  return (
+    <Table aria-label={name}>
+      <TableHeader>
+        <TableRow>
+          <TableHead scope="col">Field</TableHead>
+          <TableHead scope="col">Value</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {values.map(([field, value, full]) => (
+          <TableRow key={field}>
+            <TableHead scope="row">{field}</TableHead>
+            <TableCell title={full}>{value}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
 function LocalRecordDetails({
   step,
   detail,
@@ -639,7 +671,7 @@ function LocalRecordDetails({
   detail: LibraryRecord;
 }) {
   const { local } = step;
-  const values = local
+  const values: readonly FieldRow[] = local
     ? [
         ["Operation", label(local.operation)],
         ["Algorithm version", local.algorithmVersion],
@@ -651,7 +683,7 @@ function LocalRecordDetails({
             ? "Not recorded"
             : shortSha(local.selectionSha256),
         ],
-        ...Object.entries(local.parameters).map(([key, value]) => [
+        ...Object.entries(local.parameters).map(([key, value]): FieldRow => [
           label(key),
           summarizeValue(value).text,
           summarizeValue(value).full,
@@ -677,22 +709,10 @@ function LocalRecordDetails({
           : "Local import · preserved source"}
       </h2>
       {local !== null && <ColorMappings local={local} />}
-      <Table aria-label={local ? "Local operation details" : "Import details"}>
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">Field</TableHead>
-            <TableHead scope="col">Value</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {values.map(([name, value, full]) => (
-            <TableRow key={name}>
-              <TableHead scope="row">{name}</TableHead>
-              <TableCell title={full}>{value}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <FieldTable
+        label={local ? "Local operation details" : "Import details"}
+        values={values}
+      />
     </section>
   );
 }
@@ -761,7 +781,7 @@ function RecordEvidence({
             <summary>Show full prompt</summary>
             <p>{generation.prompt}</p>
           </details>
-          <details>
+          <details className="record-evidence">
             <summary>Reference evidence</summary>
             <ReferenceGroup
               name="Sent references"
@@ -800,7 +820,7 @@ function RecordEvidence({
         )}
       </div>
       {(onJob !== undefined || onShowFolder !== undefined) && (
-        <div className="library-card-section library-card-actions">
+        <div className="library-card-section library-card-actions record-card-actions">
           {generation && onJob !== undefined && (
             <Button
               variant="secondary"
@@ -837,8 +857,9 @@ function SelectedRecordStep({
     return (
       <section className="record-settings-section">
         <h2>Original Source</h2>
-        <RecordFields
-          fields={[
+        <FieldTable
+          label="Original Source details"
+          values={[
             ["Source ID", detail.source.sourceId],
             ["Image", detail.source.imagePath],
             ["SHA-256", detail.source.sha256],
@@ -905,7 +926,8 @@ function ExpandedRecord({
           onSelect={setSelection}
         />
         <SelectedRecordStep detail={detail} step={step} selection={selection} />
-        {result.revision !== null && (
+        {/* Local records already list identity and file in their table. */}
+        {generation !== null && result.revision !== null && (
           <section className="record-file">
             <h2>
               {lineageLabel(result)} · Identity and file{" "}
@@ -1021,7 +1043,7 @@ export function RecordPanel({
     }
     return (
       <div className="library-detail-grid library-record-expanded">
-        <div className="library-detail-stage library-record-error">
+        <div className="library-record-main">
           {query.isFetchedAfterMount && query.isError ? (
             <div className="library-image-error" role="alert">
               <FileWarningIcon aria-hidden="true" />
@@ -1057,7 +1079,7 @@ export function RecordPanel({
             <output>Loading Generation Record…</output>
           )}
         </div>
-        <aside aria-label="Record inspector">
+        <aside className="library-detail-aside" aria-label="Record inspector">
           <LibraryCard
             title="Record"
             status={query.isError ? "invalid" : "loading"}

@@ -148,7 +148,7 @@ describe("New Asset approval", () => {
     );
     expect(
       dialog.getByText(
-        `Reference Revision R-${referenceId.slice(0, 4).toUpperCase()}`
+        `R-${referenceId.slice(0, 4).toUpperCase()} · source Asset`
       )
     ).toBeTruthy();
     expect(

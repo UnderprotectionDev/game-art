@@ -486,7 +486,9 @@ export function PaletteEditor({
             }}
           />
         </label>
-        <span className="ad-colour-count">{colors.length} colours</span>
+        <span className="ad-colour-count">
+          {colors.length} {colors.length === 1 ? "colour" : "colours"}
+        </span>
         <Button
           type="button"
           variant="secondary"

@@ -17,10 +17,15 @@ import {
   ToolbarButton,
   ToolbarSeparator,
 } from "@ui-sdk/react/toolbar";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";
 
-import { ApprovalPlacement } from "../../../candidates/ui/approval-placement";
+import { useDockVariant } from "#ux-audit";
+
+import {
+  ApprovalOnCanvas,
+  ApprovalPlacement,
+} from "../../../candidates/ui/approval-placement";
 import {
   fitScale,
   selectTool,
@@ -76,6 +81,8 @@ export interface TrueSizeImage {
   width: number;
   height: number;
   smooth?: boolean;
+  /** Names the result wells when they sit beside `previous`. */
+  resultLabel?: string;
   previous?: Omit<TrueSizeImage, "previous">;
 }
 
@@ -136,6 +143,39 @@ function stepsTitle(resultId: string, count: number) {
   return `${shortId("C", resultId)} · ${count} ${count === 1 ? "step" : "steps"}`;
 }
 
+/** A disabled Approve that stays focusable and says why it is blocked. */
+export function BlockedApprove({
+  label,
+  reason,
+  size = "compact",
+}: {
+  label: string;
+  reason: string;
+  size?: "compact" | "default";
+}) {
+  const id = useId();
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size={size}
+            disabled
+            focusableWhenDisabled
+            aria-describedby={id}
+          />
+        }
+      >
+        {label}
+        <span id={id} hidden>
+          {reason}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="editor-tooltip">{reason}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function IdentityApproval({
   png,
   result,
@@ -162,9 +202,10 @@ function IdentityApproval({
   }
   if (last === undefined && identity.kind === "revision") {
     return (
-      <Button size="compact" disabled>
-        Approve
-      </Button>
+      <BlockedApprove
+        label="Approve"
+        reason="Save a local edit as a Candidate before approval."
+      />
     );
   }
   if (
@@ -173,13 +214,10 @@ function IdentityApproval({
     (result.width !== target.width || result.height !== target.height)
   ) {
     return (
-      <Button
-        size="compact"
-        disabled
-        title="Prepare the selected HD Target Size before approval."
-      >
-        Approve {shortId("C", result.resultId)}
-      </Button>
+      <BlockedApprove
+        label={`Approve ${shortId("C", result.resultId)}`}
+        reason="Prepare the selected HD Target Size before approval."
+      />
     );
   }
   if (png.isSuccess) {
@@ -200,6 +238,24 @@ function IdentityApproval({
   );
 }
 
+/** A Revision opens read-only; once local editing starts the header says
+ * what the edit makes instead of the stale "read-only". */
+function identitySubtitle(
+  identity: { kind?: string; subtitle: string },
+  readOnly: boolean,
+  /** The prepared result Candidate once saved steps exist. */
+  prepared?: string
+) {
+  if (readOnly || prepared === undefined) {
+    return identity.subtitle;
+  }
+  const ready = `Result ${shortId("C", prepared)} ready to approve`;
+  // A Revision keeps its status ("Active Revision · read-only") visible.
+  return identity.kind === "revision"
+    ? `${identity.subtitle} · ${ready}`
+    : ready;
+}
+
 function IdentityBar({
   draft,
   actions,
@@ -210,12 +266,22 @@ function IdentityBar({
   const env = useEditorEnv();
   const { identity, input, store, onBack } = env;
   const handleBack = () => {
-    if (store.get().visited.includes("eraser")) {
+    if ((store.get().drafts ?? []).length > 0) {
       store.setState((state) => ({ ...state, leaveRequested: true }));
     } else {
       onBack();
     }
   };
+  const staleLeave = useSelector(
+    store,
+    (state) =>
+      state.leaveRequested === true && (state.drafts ?? []).length === 0
+  );
+  useEffect(() => {
+    if (staleLeave) {
+      store.setState((state) => ({ ...state, leaveRequested: false }));
+    }
+  }, [staleLeave, store]);
   const steps = useSelector(store, (state) => state.steps);
   const readOnly = useSelector(store, (state) => state.readOnly);
   const result = steps.at(-1)?.result ?? input;
@@ -236,12 +302,23 @@ function IdentityBar({
             {root}
           </Button>
           {trail.map((part) => (
-            <span key={part}> › {part}</span>
+            <span key={part} title={part}>
+              {" "}
+              › {part}
+            </span>
           ))}
         </nav>
         <div className="editor-title">
-          <h1 tabIndex={-1}>{identity.title}</h1>
-          <span>{identity.subtitle}</span>
+          <h1 tabIndex={-1} title={identity.title}>
+            {identity.title}
+          </h1>
+          <span>
+            {identitySubtitle(
+              identity,
+              readOnly,
+              result.resultId === input.resultId ? undefined : result.resultId
+            )}
+          </span>
         </div>
       </div>
       <div className="editor-lineage" aria-label="Lineage">
@@ -642,8 +719,13 @@ function ToolDock({ hint }: { hint?: string }) {
     steps.filter((step) => step.tool === id).length;
   const { rows } = useChecks();
   const review = new Set(rows.flatMap((row) => row.tool ?? []));
+  const variant = useDockVariant();
   return (
-    <Toolbar aria-label="Editor tools" className="editor-dock">
+    <Toolbar
+      aria-label="Editor tools"
+      className="editor-dock"
+      data-variant={variant}
+    >
       <DockGroup
         aria-label="Local tools"
         className="editor-dock-group"
@@ -773,7 +855,12 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
                 <figcaption>{image.previous.label} · 1×</figcaption>
               </figure>
             )}
-            {[1, image.previous && longest <= 40 ? 3 : 2].map((scale) => (
+            {/* A 2× copy of a sprite over 64 px would crowd the inspector
+                out of the side column; 1:1 is the true size that matters. */}
+            {(longest <= 64
+              ? [1, image.previous && longest <= 40 ? 3 : 2]
+              : [1]
+            ).map((scale) => (
               <figure key={scale}>
                 <span className="editor-true-well">
                   <img
@@ -783,7 +870,11 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
                     height={image.height * scale}
                   />
                 </span>
-                <figcaption>{scale}×</figcaption>
+                <figcaption>
+                  {image.previous
+                    ? `${image.resultLabel ?? "Result"} · ${scale}×`
+                    : `${scale}×`}
+                </figcaption>
               </figure>
             ))}
           </>
@@ -859,39 +950,45 @@ export function EditorFrame({
       : undefined);
   return (
     <ApprovalPlacement value={outlet}>
-      <div className="editor-frame" data-tool={tool}>
-        <IdentityBar draft={draft} actions={actions} />
-        <div className="editor-viewbar">
-          <CompareToggle />
-          <StatusCapsule status={status} />
-          <ZoomControls readout={readout} />
-        </div>
-        <div className="editor-stage">
-          <fieldset
-            ref={measure}
-            className="editor-canvas"
-            data-split={split}
-            aria-label="Canvas"
-          >
-            <CanvasPanes
-              before={split || showBefore ? before : undefined}
-              after={after}
-              split={split}
-              beforeScale={beforeScale}
-              afterScale={afterScale}
-            />
-          </fieldset>
-          <ToolDock hint={dockHint} />
-          <div className="editor-side">
-            <div className="editor-inspector approval-host">
-              {inspector}
-              <div className="approval-outlet" ref={outlet} />
+      <ApprovalOnCanvas
+        value={!showBefore && isImage(after) ? after.src : undefined}
+      >
+        <div className="editor-frame" data-tool={tool}>
+          <IdentityBar draft={draft} actions={actions} />
+          <div className="editor-viewbar">
+            <CompareToggle />
+            <StatusCapsule status={status} />
+            <ZoomControls readout={readout} />
+          </div>
+          <div className="editor-stage">
+            <fieldset
+              ref={measure}
+              className="editor-canvas"
+              data-split={split}
+              aria-label="Canvas"
+            >
+              <CanvasPanes
+                before={split || showBefore ? before : undefined}
+                after={after}
+                split={split}
+                beforeScale={beforeScale}
+                afterScale={afterScale}
+              />
+            </fieldset>
+            <ToolDock hint={dockHint} />
+            <div className="editor-side">
+              <div className="editor-inspector approval-host">
+                {inspector}
+                <div className="approval-outlet" ref={outlet} />
+              </div>
+              {notice}
+              {trueSizeImage !== undefined && (
+                <TrueSize image={trueSizeImage} />
+              )}
             </div>
-            {notice}
-            {trueSizeImage !== undefined && <TrueSize image={trueSizeImage} />}
           </div>
         </div>
-      </div>
+      </ApprovalOnCanvas>
     </ApprovalPlacement>
   );
 }

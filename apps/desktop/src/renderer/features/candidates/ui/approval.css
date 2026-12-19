@@ -277,7 +277,7 @@
 .editor-inspector
   .approval-panel:not(:has(.approval-notice))
   .approval-buttons:has(> button:nth-child(2):last-child) {
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 }
 .editor-inspector
   .approval-panel:not(:has(.approval-notice))
@@ -299,6 +299,11 @@
 .editor-side:has(.approval-panel[data-open][data-correction])
   > .editor-true-size {
   display: none;
+}
+@media (max-height: 860px) {
+  .editor-side:has(.approval-panel[data-open]) > .editor-true-size {
+    display: none;
+  }
 }
 
 .editor-inspector .approval-buttons > button {
@@ -333,4 +338,20 @@
   margin-top: 4px;
   color: var(--color-workbench-muted-text);
   font: 12px/16px var(--font-mono);
+}
+
+/* Saved: a flat status in the trigger's place, still able to reopen the
+ * receipt. */
+.approval-trigger-saved {
+  color: var(--color-workbench-success);
+  padding-inline: 8px;
+}
+.approval-trigger-saved svg {
+  width: 16px;
+  height: 16px;
+}
+/* The open panel fills the inspector column instead of leaving empty space
+ * below a short scroller. */
+.editor-inspector:has(.approval-panel[data-open]) {
+  flex: 1 1 auto;
 }

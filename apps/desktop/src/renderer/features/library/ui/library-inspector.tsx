@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { useSavedResultImage } from "../../editor/ui/workspace/editor-current";
 import { shortId } from "../../editor/ui/workspace/editor-env";
+import { BlockedApprove } from "../../editor/ui/workspace/editor-frame";
 import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
@@ -32,12 +33,14 @@ function InspectorHead({
   chip,
   tone,
   title,
+  id,
   status,
 }: {
   kind: string;
   chip: string;
   tone: "warning" | "success" | "review" | "muted" | "danger";
   title: string;
+  id?: string;
   status?: string;
 }) {
   return (
@@ -49,7 +52,15 @@ function InspectorHead({
           {chip}
         </span>
       </div>
-      <h2>{title}</h2>
+      <h2>
+        {title}
+        {id !== undefined && (
+          <>
+            {" "}
+            <span className="whitespace-nowrap">· {id}</span>
+          </>
+        )}
+      </h2>
       {status !== undefined && <span className="sr-only">{status}</span>}
     </header>
   );
@@ -73,7 +84,9 @@ function InspectorPreview({
   if (scale >= 2) {
     levels.push(scale);
   }
-  const [zoom, setZoom] = useState<number | "fit">(levels.at(-1) ?? "fit");
+  const [zoom, setZoom] = useState<number | "fit">(
+    pixel ? (levels.at(-1) ?? "fit") : "fit"
+  );
   const style =
     zoom === "fit" ? undefined : { width: width * zoom, height: height * zoom };
   return (
@@ -315,6 +328,7 @@ function useInspectorData(
   const missing = preview.isFetchedAfterMount && preview.isError;
   return {
     record: record.data,
+    recordPending: record.isPending,
     src:
       preview.isFetchedAfterMount && preview.isSuccess
         ? preview.data
@@ -374,7 +388,10 @@ function AssetDetails({
         <DetailRow label={data.missing ? "Saved actual" : "Actual"}>
           {px(item.candidate)}
         </DetailRow>
-        {made !== null && <DetailRow label="Made with">{made}</DetailRow>}
+        {/* Hold the row while the record loads, so Lineage and Tags stay put. */}
+        {(made !== null || data.recordPending) && (
+          <DetailRow label="Made with">{made ?? "…"}</DetailRow>
+        )}
         <DetailRow label="Last export" tone="muted">
           {latest
             ? [
@@ -402,14 +419,12 @@ function AssetFooter({
   actions,
   handlers,
   active,
-  ordinal,
 }: {
   item: RevisionItem;
   data: ReturnType<typeof useInspectorData>;
   actions?: LibraryDetailActions;
   handlers: InspectorActions;
   active: boolean;
-  ordinal: string;
 }) {
   const { revisionId } = item.entry.approvedRevision;
   const aiReason = actions?.aiUnavailableReason;
@@ -451,9 +466,9 @@ function AssetFooter({
   return (
     <footer className="library-inspector-footer">
       {actions && data.src !== undefined ? (
-        actions.renderExport(item, "prepare", `Export PNG · ${ordinal}…`)
+        actions.renderExport(item, "prepare", "Export PNG…")
       ) : (
-        <Button disabled>Export PNG · {ordinal}…</Button>
+        <Button disabled>Export PNG…</Button>
       )}
       <div>
         <Button
@@ -512,7 +527,8 @@ function AssetInspector({
         `${ordinal} ${exported ? "exported" : "not exported"}`
       }
       tone={assetTone(data.missing, exported)}
-      title={`${item.name} · ${shortId("A", assetId)}`}
+      title={item.name}
+      id={shortId("A", assetId)}
       status={active ? "Active Revision" : "Previous Revision"}
     />
   );
@@ -579,7 +595,6 @@ function AssetInspector({
         actions={actions}
         handlers={handlers}
         active={active}
-        ordinal={ordinal}
       />
     </article>
   );
@@ -592,14 +607,26 @@ function candidateOrigin(item: Exclude<LibraryItem, { kind: "revision" }>) {
   return item.saved.origin === "ai" ? "AI generation" : "Local edit";
 }
 
+function reviewBlockedReason(sourceOnly: boolean, awaitingTarget: boolean) {
+  if (sourceOnly) {
+    return "Edit this Source into a Candidate before approval.";
+  }
+  if (awaitingTarget) {
+    return "Apply the Target Size first.";
+  }
+  return "Reading image…";
+}
+
 function CandidateReviewAction({
   data,
   canApprove,
+  blockedReason,
   candidate,
   renderApproval,
 }: {
   data: ReturnType<typeof useInspectorData>;
   canApprove: boolean;
+  blockedReason: string;
   candidate: Candidate;
   renderApproval: InspectorActions["renderApproval"];
 }): ReactNode {
@@ -620,7 +647,11 @@ function CandidateReviewAction({
   return canApprove && data.src !== undefined ? (
     renderApproval?.(candidate, data.src)
   ) : (
-    <Button disabled>Review candidate</Button>
+    <BlockedApprove
+      size="default"
+      label="Review candidate"
+      reason={blockedReason}
+    />
   );
 }
 
@@ -670,7 +701,8 @@ function CandidateInspector({
             (handlers.approved ? "Approved" : "Approval pending")
           }
           tone={candidateInspectorTone(handlers.approved, data.missing)}
-          title={`${item.name} · ${shortId("C", candidate.resultId)}`}
+          title={item.name}
+          id={shortId("C", candidate.resultId)}
         />
         <InspectorPreview
           item={item}
@@ -720,6 +752,10 @@ function CandidateInspector({
         <CandidateReviewAction
           data={data}
           canApprove={canApprove}
+          blockedReason={reviewBlockedReason(
+            sourceOnly,
+            handlers.awaitingTarget
+          )}
           candidate={candidate}
           renderApproval={handlers.renderApproval}
         />

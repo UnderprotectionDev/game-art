@@ -11,7 +11,7 @@ import {
   CollapsibleTrigger,
 } from "@gameartcraft/ui/components/collapsible";
 import { FileWarningIcon } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 const reasons: Record<DamagedRecord["reason"], string> = {
   missingImage: "Image file is missing",
@@ -20,6 +20,21 @@ const reasons: Record<DamagedRecord["reason"], string> = {
   brokenLineage: "Built from a damaged record",
   invalidApproval: "Asset history is incomplete",
 };
+
+/** Breaks a project path only after its slashes. */
+function BreakablePath({ path }: { path: string }) {
+  return path.split("/").map((part, index, parts) => (
+    // oxlint-disable-next-line react/no-array-index-key -- Path segments can repeat; their order is the identity.
+    <Fragment key={index}>
+      {part}
+      {index < parts.length - 1 && (
+        <>
+          /<wbr />
+        </>
+      )}
+    </Fragment>
+  ));
+}
 
 /** Records left out at open. The rest of the Project stays usable. */
 export function DamagedRecordsNotice({
@@ -30,6 +45,7 @@ export function DamagedRecordsNotice({
   const [open, setOpen] = useState(false);
   const count = records.length;
   const title = `${count} ${count === 1 ? "record" : "records"} couldn't be read`;
+  const groups = Map.groupBy(records, (record) => record.reason);
   const hidden = count === 1 ? "It's" : "They're";
   // A polite live region: the Project opened and stays usable.
   return (
@@ -50,10 +66,20 @@ export function DamagedRecordsNotice({
             </CollapsibleTrigger>
             <CollapsibleContent>
               <ul aria-label="Damaged records" className="library-damaged-list">
-                {records.map((record) => (
-                  <li key={record.recordPath}>
-                    <code title={record.recordPath}>{record.recordPath}</code>
-                    <span>{reasons[record.reason]}</span>
+                {[...groups].map(([reason, files]) => (
+                  <li key={reason}>
+                    <p className="library-damaged-reason">
+                      {files.length} · {reasons[reason]}
+                    </p>
+                    <ul aria-label={reasons[reason]}>
+                      {files.map((record) => (
+                        <li key={record.recordPath}>
+                          <code>
+                            <BreakablePath path={record.recordPath} />
+                          </code>
+                        </li>
+                      ))}
+                    </ul>
                   </li>
                 ))}
               </ul>

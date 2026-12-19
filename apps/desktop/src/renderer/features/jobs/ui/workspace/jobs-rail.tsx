@@ -6,7 +6,7 @@ import type { JobCounts } from "../job-view-model";
 import { SlotThumb } from "./slot-thumb";
 import type { JobsContext } from "./types";
 
-export type JobFilter = "all" | "reviewable" | "running";
+export type JobFilter = "active" | "all" | "reviewable" | "running";
 
 export interface RailEntry {
   job: GenerationJob;
@@ -14,6 +14,13 @@ export interface RailEntry {
 }
 
 function matchesFilter(entry: RailEntry, filter: JobFilter) {
+  if (filter === "active") {
+    return (
+      entry.job.canCancel ||
+      entry.counts.unknown.length > 0 ||
+      entry.counts.failed.length > 0
+    );
+  }
   if (filter === "reviewable") {
     return entry.counts.unapproved.length > 0;
   }
@@ -55,6 +62,7 @@ function railSummary(entries: RailEntry[], paused: boolean) {
 }
 
 const filters: { id: JobFilter; label: string }[] = [
+  { id: "active", label: "Active" },
   { id: "all", label: "All" },
   { id: "reviewable", label: "Reviewable" },
   { id: "running", label: "Running" },
@@ -77,7 +85,11 @@ export function JobsRail({
   onSelect: (jobId: string) => void;
   onOverview: () => void;
 }) {
-  const visible = entries.filter((entry) => matchesFilter(entry, filter));
+  const visible = entries.filter(
+    (entry) =>
+      matchesFilter(entry, filter) ||
+      (filter === "active" && entry.job.id === selectedJobId)
+  );
   return (
     <nav aria-label="Generation jobs" className="jobs-rail">
       <header className="jobs-rail-header">
@@ -153,7 +165,9 @@ export function JobsRail({
       </ol>
       {visible.length === 0 && entries.length > 0 && (
         <p className="jobs-rail-empty">
-          {filter === "running" ? "No running jobs." : "Nothing to review."}{" "}
+          {filter === "active" && "No active jobs. Completed work is in All."}
+          {filter === "running" && "No running jobs."}
+          {filter === "reviewable" && "Nothing to review."}{" "}
           <Button
             type="button"
             variant="link"

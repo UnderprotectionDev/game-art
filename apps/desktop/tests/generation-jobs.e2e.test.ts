@@ -27,6 +27,7 @@ import {
 import {
   approveButton,
   jobStatus,
+  showJobHistory,
   openJob,
   reviewSelected,
   reviewedResultId,
@@ -889,6 +890,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(page.getByText(/Reported reset:/u)).toBeVisible();
     await expect(generate).toBeDisabled();
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await showJobHistory(page);
     await expect(jobStatus(page, "Tiny knight")).toHaveText("4/4 done");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
@@ -922,6 +924,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await page.getByLabel("Candidate count (1–4)").fill("1");
     await generate.click();
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await showJobHistory(page);
     await expect(
       jobStatus(page, "Raise the knight's sword overhead")
     ).toHaveText("1/1 done");
@@ -1010,6 +1013,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       await page.getByLabel("Prompt", { exact: true }).fill(prompt);
       await generate.click();
       await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+      await showJobHistory(page);
       await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
       await expect(
         page.locator(".jobs-rail-status", { hasText: /^1\/1 done$/u })
@@ -1256,6 +1260,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     ).toBeChecked();
     await generate.press("Enter");
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await showJobHistory(page);
     const styled = jobStatus(page, "Styled knight");
     await expect(styled).toHaveText("1/1 done");
     const wireOn: unknown = JSON.parse(
@@ -1374,6 +1379,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
       .fill("Independent guardian");
     await generate.press("Enter");
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await showJobHistory(page);
     const off = jobStatus(page, "Independent guardian");
     await expect(off).toHaveText("1/1 done");
     const wireOff: unknown = JSON.parse(
@@ -1472,6 +1478,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     ).toBeVisible();
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await showJobHistory(page);
     await expect(styled).toHaveText("1/1 done");
     await expect(off).toHaveText("1/1 done");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();

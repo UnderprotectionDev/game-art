@@ -240,6 +240,10 @@ test("surfaces fit from the minimum window to a wide desktop", async () => {
       ]))
     );
 
+    await page
+      .getByRole("navigation", { name: "Generation jobs" })
+      .getByRole("button", { name: /^All/u })
+      .click();
     await jobRow(page, "Haunted lantern").first().click();
     await slotCard(page, 1).click();
     await reviewSelected(page);

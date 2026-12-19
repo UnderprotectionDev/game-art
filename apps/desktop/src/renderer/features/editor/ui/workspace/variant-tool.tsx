@@ -1087,9 +1087,7 @@ function trueSize(c: VariantController): TrueSizeImage | undefined {
 function LeaveVariantDraft({ c }: { c: VariantController }) {
   const { store, onBack } = c.env;
   const requested = useLeaveRequest("variant");
-  const dismiss = () => {
-    store.setState((state) => ({ ...state, leaveRequested: false }));
-  };
+  const dismiss = c.env.cancelLeave;
   return (
     <AlertDialog
       open={requested}
@@ -1105,6 +1103,8 @@ function LeaveVariantDraft({ c }: { c: VariantController }) {
         <AlertDialogHeader>
           <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
           <AlertDialogDescription>
+            {store.get().nextTool &&
+              "Save to use these changes in the next tool, or discard to continue with the original. "}
             The color variant draft on {inputName(c)} (
             {plural(c.count, "mapping")}) is unsaved. {inputName(c)} stays
             unchanged.
@@ -1123,7 +1123,6 @@ function LeaveVariantDraft({ c }: { c: VariantController }) {
             className="min-w-0 px-2"
             disabled={c.pending}
             onClick={() => {
-              dismiss();
               onBack();
             }}
           >

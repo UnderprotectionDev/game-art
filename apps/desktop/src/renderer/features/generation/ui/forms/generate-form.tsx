@@ -335,6 +335,7 @@ function ComposerPrompt({
         {(field) => {
           const invalid =
             field.state.meta.isTouched &&
+            field.state.value.length > 0 &&
             trimUnicodeWhitespace(field.state.value) === "";
           return (
             <Field className="composer-prompt-field">

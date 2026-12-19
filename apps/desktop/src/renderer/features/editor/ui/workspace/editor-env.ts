@@ -51,6 +51,7 @@ export interface EditorEnv {
     origin: EditorApprovalOrigin
   ) => ReactNode;
   onAiEdit?: () => void;
+  cancelLeave: () => void;
   onBack: () => void;
 }
 

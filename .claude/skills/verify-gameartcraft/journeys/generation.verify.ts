@@ -217,6 +217,11 @@ test("cancels queued slots and preserves the completed Candidate after reopening
     await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
     await s.pickPath(s.projectFolder);
     await activate(page.getByRole("button", { name: "Open Project" }));
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Active 0", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(jobRow(page, prompt)).toHaveCount(0);
     await openJob(page, prompt);
     await expect(jobStatus(page, prompt)).toHaveText("cancelled");
     await expect(slotCard(page, 1).locator("img")).toBeVisible();

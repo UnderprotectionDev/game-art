@@ -385,6 +385,15 @@ export function ExportLedger({
           {count}
         </span>
       </header>
+      {receipt && (
+        <div className="export-receipt-identity">
+          <strong>
+            Recorded PNG · {shortId("R", receipt.revision.revisionId)} ·{" "}
+            {sizeLabel(receipt.actualSize)}
+          </strong>
+          <code title={receipt.path}>{receipt.path}</code>
+        </div>
+      )}
       <table>
         <thead>
           <tr>

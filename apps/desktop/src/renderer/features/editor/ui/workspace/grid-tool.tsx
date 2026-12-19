@@ -54,6 +54,7 @@ type Fit = ApplyPixelGridInput["fit"];
 type TargetPreset = "16" | "32" | "64" | "128" | "custom";
 
 interface TargetDraft {
+  sampling?: GridStart["sampling"];
   preset: TargetPreset;
   width: string;
   height: string;
@@ -81,6 +82,7 @@ function initialTarget(
     ([id]) => id !== "custom" && Number(id) === width && width === height
   );
   return {
+    sampling: start?.sampling,
     preset: preset?.[0] ?? "custom",
     width: String(width),
     height: String(height),
@@ -132,6 +134,12 @@ function gridStart(
     (recipe === undefined
       ? undefined
       : {
+          sampling:
+            recipe.manualGrid === null &&
+            recipe.detectedGrid === null &&
+            !recipe.guide
+              ? "area"
+              : undefined,
           targetSize: recipe.targetSize,
           manualGrid: recipe.manualGrid,
           fit: recipe.fit,
@@ -150,7 +158,7 @@ function gridRequest(
   draft: TargetDraft
 ) {
   const input = inspection.preparationInput ?? inspection.source;
-  const manual = manualGrid(settings);
+  const manual = draft.sampling === "area" ? null : manualGrid(settings);
   const parsed = applyPixelGridInputSchema.safeParse({
     projectId,
     resultId,
@@ -159,10 +167,14 @@ function gridRequest(
       height: numericValue(draft.height),
     },
     manualGrid: manual,
+    sampling: draft.sampling,
     fit: draft.fit,
     paletteId: draft.paletteId === "" ? null : draft.paletteId,
     alphaThreshold: null,
-    guideRevisionId: draft.guideRevisionId || undefined,
+    guideRevisionId:
+      draft.sampling === "area"
+        ? undefined
+        : draft.guideRevisionId || undefined,
   });
   const valid =
     parsed.success &&
@@ -359,7 +371,7 @@ function gridBeforePane({
   sourceId: string;
   input: GridSource;
   png: string;
-  overlay: { store: Store<GridSettings>; detectedGrid: DetectedGrid };
+  overlay?: { store: Store<GridSettings>; detectedGrid: DetectedGrid };
   manual: boolean;
 }): StagePane {
   const { detectedGrid: detected, preparationInput } = inspection;
@@ -371,7 +383,7 @@ function gridBeforePane({
         : shortId("C", preparationInput.resultId),
       dims(input),
     ],
-    tail: [gridTail(manual, detected)],
+    tail: [overlay ? gridTail(manual, detected) : "Area sampling"],
     canvasLabel: "Source grid overlay",
     src: png,
     width: input.width,
@@ -384,6 +396,7 @@ function gridBeforePane({
 
 function gridStartOf(request: ApplyPixelGridInput): GridStart {
   return {
+    sampling: request.sampling,
     targetSize: request.targetSize,
     manualGrid: request.manualGrid,
     fit: request.fit,
@@ -484,7 +497,7 @@ function gridStatus({
   }
   return {
     tone: "success",
-    title: `Grid ${format(numericValue(pitchX))} px · ${targetValid ? dims(targetSize) : "—"}`,
+    title: `${request.sampling === "area" ? "Area sampling" : `Grid ${format(numericValue(pitchX))} px`} · ${targetValid ? dims(targetSize) : "—"}`,
     detail: gridDetail(savedId, hasPreview),
   };
 }
@@ -733,6 +746,15 @@ function PaletteSection({
   );
 }
 
+function samplingDescription(settings: {
+  manualGrid: unknown;
+  detectedGrid: unknown;
+}) {
+  return settings.manualGrid === null && settings.detectedGrid === null
+    ? "Alpha-weighted area sampling."
+    : "Each target pixel uses a grid cell.";
+}
+
 function ValidationNotice({
   request,
   preview,
@@ -783,7 +805,7 @@ function ValidationNotice({
     >
       {data.settings.fit === "pad" && framing
         ? "Transparent padding keeps the aspect ratio."
-        : "Every target pixel samples one grid cell."}
+        : samplingDescription(data.settings)}
     </Notice>
   );
 }
@@ -906,6 +928,41 @@ function useGridOverlay(
   );
 }
 
+function detectionForPreview(
+  draft: TargetDraft,
+  preview: ReturnType<typeof useGridPreview>,
+  inspection: PixelGridInspection
+) {
+  return draft.guideRevisionId !== "" &&
+    preview.isSuccess &&
+    !preview.isPlaceholderData
+    ? preview.data.settings.detectedGrid
+    : inspection.detectedGrid;
+}
+function gridPresentation(
+  area: boolean,
+  settings: GridSettings,
+  detected: DetectedGrid,
+  framing: boolean,
+  targetValid: boolean,
+  targetSize: Size
+) {
+  return {
+    uncertain: !area && detected === null && !settings.manual,
+    header: inspectorHeader(
+      framing,
+      targetValid,
+      targetSize,
+      area
+        ? { badge: "Area", tone: "success" }
+        : gridBadge(settings.manual, detected)
+    ),
+    dockHint:
+      area || pitchInvalid(settings.pitchX)
+        ? undefined
+        : format(numericValue(settings.pitchX)),
+  };
+}
 function GridEditor({
   inspection,
   png,
@@ -947,12 +1004,8 @@ function GridEditor({
     })
   );
   const input = inspection.preparationInput ?? inspection.source;
-  const detected =
-    draft.guideRevisionId !== "" &&
-    preview.isSuccess &&
-    !preview.isPlaceholderData
-      ? preview.data.settings.detectedGrid
-      : inspection.detectedGrid;
+  const area = draft.sampling === "area";
+  const detected = detectionForPreview(draft, preview, inspection);
   const overlay = useGridOverlay(grid, detected);
   const targetSize = {
     width: numericValue(draft.width),
@@ -970,12 +1023,13 @@ function GridEditor({
     target.setState((state) => ({ ...state, ...patch }));
   };
   const { manual } = settings;
-  const uncertain = detected === null && !manual;
-  const header = inspectorHeader(
+  const { uncertain, header, dockHint } = gridPresentation(
+    area,
+    settings,
+    detected,
     framing,
     targetValid,
-    targetSize,
-    gridBadge(manual, detected)
+    targetSize
   );
   const { data } = preview;
   const crop = data?.settings.silhouetteCropped === true;
@@ -1012,7 +1066,7 @@ function GridEditor({
         sourceId: result.sourceId,
         input,
         png,
-        overlay,
+        overlay: draft.sampling === "area" ? undefined : overlay,
         manual,
       })}
       after={gridAfterPane({
@@ -1023,11 +1077,7 @@ function GridEditor({
         targetValid,
         savedId,
       })}
-      dockHint={
-        pitchInvalid(settings.pitchX)
-          ? undefined
-          : format(numericValue(settings.pitchX))
-      }
+      dockHint={dockHint}
       inspector={
         <InspectorPanel
           title={header.title}
@@ -1047,18 +1097,38 @@ function GridEditor({
               onTarget={setTarget}
             />
           )}
-          <PitchSection
-            settings={settings}
-            uncertain={uncertain}
-            onEdit={edit}
-          />
-          <GridGuideSection
-            value={draft.guideRevisionId}
-            disabled={apply.isPending}
-            onChange={(guideRevisionId) => {
-              setTarget({ guideRevisionId });
-            }}
-          />
+          <InspectorSection label="SAMPLING">
+            <Toggle
+              pressed={draft.sampling === "area"}
+              disabled={apply.isPending}
+              onPressedChange={(pressed) => {
+                setTarget({ sampling: pressed ? "area" : "auto" });
+              }}
+            >
+              Area sampling
+            </Toggle>
+            <Hint>
+              {draft.sampling === "area"
+                ? "Blends covered pixels from the original input. Fine edges can become partially transparent."
+                : "If a thin feature disappears between grid centers, compare with Area sampling."}
+            </Hint>
+          </InspectorSection>
+          {draft.sampling !== "area" && (
+            <>
+              <PitchSection
+                settings={settings}
+                uncertain={uncertain}
+                onEdit={edit}
+              />
+              <GridGuideSection
+                value={draft.guideRevisionId}
+                disabled={apply.isPending}
+                onChange={(guideRevisionId) => {
+                  setTarget({ guideRevisionId });
+                }}
+              />
+            </>
+          )}
           <PaletteSection
             value={draft.paletteId}
             inherited={inspection.inheritedPalette?.name}

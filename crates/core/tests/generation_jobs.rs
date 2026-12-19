@@ -291,6 +291,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
         generation::TargetSize,
     };
     let request = ApplyPixelGridInput {
+        sampling: None,
         guide_revision_id: None,
         project_id: retry.project_id,
         result_id: candidate.result_id,
@@ -1480,6 +1481,7 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
         let candidate = slot.attempts[0].candidate.as_ref().unwrap();
         let original = std::fs::read(folder.join(&candidate.image_path)).unwrap();
         let input = ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: candidate.result_id,
@@ -1677,6 +1679,7 @@ fn verified_referenced_candidate_can_be_approved_as_correction_after_incomplete_
     let candidate_record = std::fs::read(folder.join(&candidate.record_path)).unwrap();
     let candidate_png = std::fs::read(folder.join(&candidate.image_path)).unwrap();
     let request = ApplyPixelGridInput {
+        sampling: None,
         guide_revision_id: None,
         project_id: project.id,
         result_id: candidate.result_id,

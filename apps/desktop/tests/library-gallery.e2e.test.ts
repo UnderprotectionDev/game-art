@@ -512,6 +512,7 @@ test("keeps large Shelves and List viewport-sized and restores keyboard focus", 
       .getByRole("button", { name: "Library", exact: true })
       .press("Enter");
     await expect(last).toBeFocused();
+    await expect(last).toBeInViewport();
     await last.press("Home");
     await expect(last).toBeFocused();
     await expect(last).not.toHaveAttribute("title", lastId ?? "");

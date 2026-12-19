@@ -26,6 +26,7 @@ const fitSchema = z.enum(["pad", "crop"]);
 const thresholdSchema = z.number().int().min(0).max(255).nullable();
 export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   targetSize: targetSizeSchema,
+  sampling: z.enum(["area", "auto"]).optional(),
   manualGrid: pixelGridSchema.nullable(),
   fit: fitSchema,
   paletteId: z.uuid().nullable(),

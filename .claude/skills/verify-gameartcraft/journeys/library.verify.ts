@@ -75,6 +75,9 @@ test("find a tagged approved knight after reopening and inspect its Generation R
       exact: true,
     });
     await activate(allAssets);
+    await expect(tile.getByText("32 × 32 px", { exact: true })).toBeVisible();
+    await expect(tile).toHaveAccessibleDescription("32 × 32 px");
+    await s.capture("approved-shelf-size");
     await tile.dblclick();
     await activate(detail.getByRole("button", { name: "Edit tags" }));
     const tags = page.getByRole("dialog", { name: "Edit Asset tags" });
@@ -84,6 +87,29 @@ test("find a tagged approved knight after reopening and inspect its Generation R
       detail.getByRole("region", { name: "Asset tags" }).getByText("Characters")
     ).toBeVisible();
     await s.capture("knight-tag-saved");
+    const viewport = detail.getByRole("application", { name: /^Canvas/u });
+    const canvas = viewport.locator("canvas").first();
+    await expect(canvas).toBeInViewport({ ratio: 0.99 });
+    await viewport.press("1");
+    await expect
+      .poll(
+        async () =>
+          await canvas.evaluate((el) =>
+            Math.round(
+              el.getBoundingClientRect().width * window.devicePixelRatio
+            )
+          )
+      )
+      .toBe(32);
+    await viewport.press("0");
+    await expect(canvas).toBeInViewport({ ratio: 0.99 });
+    await expect
+      .poll(
+        async () =>
+          await canvas.evaluate((el) => el.getBoundingClientRect().width)
+      )
+      .toBeGreaterThan(32);
+    await s.capture("library-fit");
 
     const assets = resolve(projectFolder, "assets");
     const revision = readdirSync(assets).find((entry) =>
@@ -158,6 +184,19 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     const record = detail.getByRole("tabpanel", { name: "Record" });
     await record.getByText("Show full prompt").click();
     await expect(record.getByText(prompt, { exact: true })).toBeVisible();
+    await record.getByText("Sent instructions", { exact: true }).click();
+    const instructions = record
+      .locator("details")
+      .filter({ hasText: "Sent instructions" })
+      .locator("p");
+    await expect(instructions).toContainText(prompt);
+    const sent = await instructions.textContent();
+    expect(sent).not.toBe(prompt);
+    expect(
+      JSON.parse(
+        readFileSync(resolve(sourcePath, "../source.generation.json"), "utf-8")
+      )
+    ).toMatchObject({ generation: { prompt, sentSettings: { prompt: sent } } });
     await expect(
       record
         .getByRole("table", { name: "Generation settings" })
@@ -177,6 +216,101 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     s.note(
       "The approved PNG, Generation Record and original Source were byte-identical after reopening."
     );
+  } finally {
+    await s.close();
+  }
+});
+
+test("large Candidate fits on open and pans to the corners without scrollbars", async () => {
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    await s.pickPath(s.projectFolder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page.getByRole("textbox", { name: "Project name" }).fill("Canvas");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await s.pickPath(resolve(fixture, "../real-grid/character-a.png"));
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    await page
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library", exact: true })
+      .click();
+    await page.getByRole("button", { name: /^Candidates 1$/u }).click();
+    const tile = page.locator(".library-candidate-tile").first();
+    await tile.dblclick();
+    const pane = page.getByRole("application", { name: /^Canvas/u });
+    const canvas = pane.locator("canvas").first();
+    await expect(canvas).toBeInViewport({ ratio: 0.99 });
+    await expect(pane).toHaveCSS("overflow", "clip");
+    await s.capture("large-candidate-fit");
+    await pane.hover();
+    await page.mouse.wheel(0, -100);
+    await expect(
+      page.getByRole("button", { name: "Fit", exact: true })
+    ).toHaveAttribute("aria-pressed", "false");
+    await pane.press("1");
+    await expect
+      .poll(
+        async () =>
+          await canvas.evaluate((el) =>
+            Math.round(
+              el.getBoundingClientRect().height * window.devicePixelRatio
+            )
+          )
+      )
+      .toBe(1374);
+    await pane.press("+");
+    await pane.press("+");
+    const bounds = await pane.boundingBox();
+    if (!bounds) {
+      throw new Error("Missing viewport");
+    }
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 2600, y + 3000, { steps: 4 });
+    await page.mouse.up();
+    const corner = async (end: boolean) => {
+      const box = await canvas.boundingBox();
+      if (!box) {
+        return false;
+      }
+      return end
+        ? box.x + box.width <= bounds.x + bounds.width &&
+            box.y + box.height <= bounds.y + bounds.height
+        : box.x >= bounds.x && box.y >= bounds.y;
+    };
+    await expect.poll(async () => await corner(false)).toBe(true);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 5000, y - 6000, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => await corner(true)).toBe(true);
+    await pane.press("0");
+    await expect(canvas).toBeInViewport({ ratio: 0.99 });
+
+    await activate(
+      page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByRole("button", { name: "Library", exact: true })
+    );
+    await expect(pane).toHaveCount(0);
+    await tile.dblclick();
+    await expect(canvas).toBeInViewport({ ratio: 0.99 });
+    await pane.press("1");
+    await expect(
+      page
+        .getByRole("region", { name: "Candidate detail" })
+        .getByRole("button", { name: "1:1", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await s.capture("large-candidate-actual-size-after-reopen");
   } finally {
     await s.close();
   }

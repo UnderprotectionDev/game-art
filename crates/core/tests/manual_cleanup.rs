@@ -677,6 +677,7 @@ fn saved_cleanup_can_be_cleaned_again_and_pixel_grid_keeps_both_erasures() {
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: approved.revision.result_id,

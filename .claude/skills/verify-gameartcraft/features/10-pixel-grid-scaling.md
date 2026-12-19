@@ -18,3 +18,5 @@ Wait for **grid 32×32 · saved** and **2× scale · saved** in **Lineage**. Dec
 ## Gotchas
 
 **Zoom in** changes the view. **Apply 2×** saves a new Candidate. Canvas readback premultiplies alpha, so the journey compares decoded display RGBA.
+
+Select Area sampling for a thin edge missed by the cell center. Compare the preview, then turn it off to restore pitch and phase before applying. The saved Source must stay unchanged.

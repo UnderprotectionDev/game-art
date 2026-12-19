@@ -243,6 +243,7 @@ describe("Library gallery", () => {
 
     const assetTile = await screen.findByRole("button", {
       name: /^Asset baaaaaaa/u,
+      description: `${revision.width} × ${revision.height} px`,
     });
     await waitFor(() => {
       expect(assetTile.querySelector("img")?.getAttribute("src")).toBe(png);

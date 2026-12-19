@@ -7,7 +7,12 @@ import {
   TabsTrigger,
 } from "@gameartcraft/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRightIcon, Columns2Icon, ImageOffIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  Columns2Icon,
+  ImageOffIcon,
+} from "lucide-react";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -18,15 +23,19 @@ import type {
   SessionImport,
 } from "../../candidates/ui/import-session";
 import type { EditorTool } from "../../editor/store/editor-store";
+import { stepZoom, zoomLabel } from "../../editor/store/editor-store";
 import {
   usePixelStats,
   useSavedResultImage,
 } from "../../editor/ui/workspace/editor-current";
 import { dims, shortId } from "../../editor/ui/workspace/editor-env";
+import { StageCanvas } from "../../editor/ui/workspace/stage-canvas";
 import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
+import { useLibraryCamera, useLibraryPixelRatio } from "./library-camera";
+import type { LibraryCamera } from "./library-camera";
 import { LibraryCard } from "./library-card";
 import { RecordPanel } from "./library-record";
 import type { LibraryItem } from "./library-state";
@@ -110,10 +119,50 @@ function compareCaption(
   ].join(" · ");
 }
 
+function PreviewCanvas({
+  item,
+  src,
+  camera,
+}: {
+  item: LibraryItem;
+  src: string;
+  camera: LibraryCamera;
+}) {
+  return (
+    <div
+      ref={camera.attach}
+      className="library-camera"
+      role="application"
+      aria-label="Canvas · Drag or use arrow keys to pan, scroll to zoom, 0 to fit, 1 for actual pixels"
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard pan and zoom belong to this focusable canvas viewport.
+      tabIndex={0}
+    >
+      <div style={{ transform: camera.transform }}>
+        <StageCanvas
+          image={{
+            role: "After",
+            caption: [],
+            src,
+            width: item.candidate.width,
+            height: item.candidate.height,
+            identity: item.candidate.resultId,
+            smooth: !itemIsPixelArt(item),
+            canvasLabel:
+              item.kind === "revision"
+                ? "Approved Revision preview"
+                : "Saved Candidate preview",
+          }}
+          scale={camera.zoom === "actual" ? "actual" : camera.scale}
+        />
+      </div>
+    </div>
+  );
+}
+
 function PreviewBody({
   item,
   src,
-  zoom,
+  camera,
   comparison,
   loading,
   issue,
@@ -129,7 +178,7 @@ function PreviewBody({
   notice?: ReactNode;
   item: LibraryItem;
   src?: string;
-  zoom: number | "fit";
+  camera: LibraryCamera;
   target?: { width: number; height: number } | null;
   comparison?: { item: LibraryItem; src: string };
   loading: boolean;
@@ -139,7 +188,9 @@ function PreviewBody({
   onShowFolder?: () => void;
   onRecord: () => void;
 }) {
-  const compareZoom = zoom === "fit" ? 2 : zoom;
+  const { zoom, scale } = camera;
+  const compareZoom = zoom === "fit" ? "fit" : scale;
+  const readout = zoom === "actual" ? "1:1" : zoomLabel(scale);
   return (
     <section className="library-detail-stage" aria-label="Image preview">
       {comparison === undefined && (
@@ -155,7 +206,7 @@ function PreviewBody({
               : undefined,
             target ? `target ${dims(target)}` : undefined,
             `${issue ? "saved actual" : "actual"} ${dims(item.candidate)}`,
-            zoom === "fit" ? "Fit" : `${zoom}×`,
+            readout,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -219,22 +270,20 @@ function PreviewBody({
                     />
                   </div>
                   <small>
-                    {dims(side.item.candidate)} · {compareZoom}×
+                    {dims(side.item.candidate)} · {readout}
                   </small>
                 </figure>
               ))}
             </div>
             <small>
-              Same {compareZoom}× scale
+              {zoom === "fit" ? "Fit each image" : `Same ${readout} scale`}
               {dims(comparison.item.candidate) === dims(item.candidate)
                 ? "."
                 : " · Pixel difference unavailable across different dimensions."}
             </small>
           </div>
         ) : (
-          <div className="library-preview-scroll">
-            <DetailImage item={item} src={src} zoom={zoom} />
-          </div>
+          <PreviewCanvas item={item} src={src} camera={camera} />
         ))}
       {notice}
     </section>
@@ -434,6 +483,7 @@ function TrueSize({
   src?: string;
   comparison?: { item: LibraryItem; src: string };
 }) {
+  const dpr = useLibraryPixelRatio();
   const [matte, setMatte] = useState("checker");
   const pixel = itemIsPixelArt(item);
   const olderFirst =
@@ -442,7 +492,7 @@ function TrueSize({
     comparison
       ? { ...comparison, zoom: 1, label: `${itemName(comparison.item)} · 1×` }
       : { item, src, zoom: 1, label: pixel ? "1×" : "1:1 crop" },
-    pixel
+    pixel || comparison
       ? {
           item,
           src,
@@ -492,7 +542,7 @@ function TrueSize({
                   <DetailImage
                     item={sample.item}
                     src={sample.src}
-                    zoom={sample.zoom}
+                    zoom={sample.zoom === "fit" ? "fit" : sample.zoom / dpr}
                   />
                 )}
               </div>
@@ -676,8 +726,7 @@ function useRevisionComparison({
     {
       catalog,
       projectId,
-      editing:
-        baseline && !itemIsPixelArt(baseline) ? actions?.editing : undefined,
+      editing: actions?.editing,
     },
     baseline !== undefined
   );
@@ -751,7 +800,7 @@ function useDetailMedia(props: DetailProps) {
   const preview = useSavedResultImage(candidate, {
     catalog,
     projectId,
-    editing: pixel ? undefined : actions?.editing,
+    editing: actions?.editing,
     hdResizeResultId,
   });
   const target =
@@ -873,29 +922,20 @@ function DetailZoom({
   revisions,
   missing,
   available,
-  zoom,
-  setZoom,
+  camera,
 }: {
   item: LibraryItem;
   compare?: { from: LibraryItem; to: LibraryItem };
   revisions: LibraryItem[];
   missing: boolean;
   available: boolean;
-  zoom: number | "fit";
-  setZoom: (value: number | "fit") => void;
+  camera: LibraryCamera;
 }) {
-  const pixel = itemIsPixelArt(item);
-  const levels = pixel ? [1, 2, 3, 4, 6, 8, 12, 16] : [0.125, 0.25, 0.5, 1, 2];
-  const baseZoom = pixel ? 2 : 0.5;
-  const current = zoom === "fit" ? baseZoom : zoom;
-  const currentIndex = levels.indexOf(current);
-  const step = (direction: -1 | 1) => {
-    const next = levels[currentIndex + direction];
-    if (next !== undefined) {
-      setZoom(next);
-    }
+  const { zoom, scale, setZoom } = camera;
+  const step = (direction: 1 | -1) => {
+    setZoom(stepZoom(scale, direction));
   };
-  const amount = pixel ? `${current}×` : `${current * 100}%`;
+  const amount = zoom === "actual" ? "1:1" : zoomLabel(scale);
   return (
     <div className="library-view-controls">
       <strong data-missing={missing}>
@@ -905,10 +945,10 @@ function DetailZoom({
         <Button
           size="sm"
           variant="ghost"
-          aria-pressed={zoom === 1}
+          aria-pressed={zoom === "actual"}
           disabled={!available}
           onClick={() => {
-            setZoom(1);
+            setZoom("actual");
           }}
         >
           1:1
@@ -929,7 +969,7 @@ function DetailZoom({
           size="sm"
           variant="ghost"
           aria-label="Zoom out"
-          disabled={!available || currentIndex <= 0}
+          disabled={!available || stepZoom(scale, -1) === scale}
           onClick={() => {
             step(-1);
           }}
@@ -943,7 +983,7 @@ function DetailZoom({
           size="sm"
           variant="ghost"
           aria-label="Zoom in"
-          disabled={!available || currentIndex === levels.length - 1}
+          disabled={!available || stepZoom(scale, 1) === scale}
           onClick={() => {
             step(1);
           }}
@@ -1236,14 +1276,9 @@ function DetailPreview({
     onRevision,
     onShowFolder,
   } = props;
-  const { src, pixel, missing, preview, pair, canCompare } = media;
+  const { src, missing, preview, pair, canCompare } = media;
   const { width, height } = item.candidate;
-  const longest = Math.max(width, height);
-  const pixelZoom = Math.max(
-    1,
-    Math.min(longest <= 40 ? 8 : 6, Math.floor(480 / longest))
-  );
-  const [zoom, setZoom] = useState<number | "fit">(pixel ? pixelZoom : 0.5);
+  const camera = useLibraryCamera({ width, height });
   const [comparing, setComparing] = useState(false);
   const active = item.kind === "revision" && item.entry.activeRevision === true;
   const aiReason = actions?.aiUnavailableReason;
@@ -1262,15 +1297,14 @@ function DetailPreview({
         revisions={revisions}
         missing={missing}
         available={src !== undefined}
-        zoom={zoom}
-        setZoom={setZoom}
+        camera={camera}
       />
       <div className="library-detail-grid">
         <div className="library-detail-center">
           <PreviewBody
             item={item}
             src={src}
-            zoom={zoom}
+            camera={camera}
             comparison={comparing ? pair : undefined}
             loading={!preview.isFetchedAfterMount}
             issue={media.issue}
@@ -1414,6 +1448,7 @@ function DetailHeader({
             size={null}
             onClick={onBack}
           >
+            <ArrowLeftIcon aria-hidden="true" size={14} />
             Library
           </Button>
           {shelf !== undefined && (
@@ -1527,6 +1562,7 @@ export function LibraryDetail(props: DetailProps) {
         </TabsList>
         <TabsContent value="preview" keepMounted>
           <DetailPreview
+            key={item.candidate.resultId}
             props={props}
             media={media}
             onRecord={() => {

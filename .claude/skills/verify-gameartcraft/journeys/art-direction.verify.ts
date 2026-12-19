@@ -357,6 +357,10 @@ test("Alevli applies its art type and locked palette to one fake generation and 
     await activate(generate);
     const jobs = page.getByRole("tab", { name: "Jobs", exact: true });
     await jobs.click();
+    await page
+      .getByRole("navigation", { name: "Generation jobs" })
+      .getByRole("button", { name: /^All/u })
+      .click();
     await expect(jobStatus(page, "Styled knight")).toHaveText("1/1 done");
     await s.capture("styled-job-completed");
 
@@ -400,6 +404,10 @@ test("Alevli applies its art type and locked palette to one fake generation and 
     await s.capture("generation-with-profile-off");
     await activate(generate);
     await jobs.click();
+    await page
+      .getByRole("navigation", { name: "Generation jobs" })
+      .getByRole("button", { name: /^All/u })
+      .click();
     await expect(jobStatus(page, "Independent guardian")).toHaveText(
       "1/1 done"
     );

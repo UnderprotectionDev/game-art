@@ -1304,7 +1304,8 @@ function OpenedResult({
           const row = document.querySelector<HTMLButtonElement>(
             `#library-result-${selected?.candidate.resultId ?? ""}`
           );
-          row?.focus();
+          row?.focus({ preventScroll: true });
+          row?.scrollIntoView({ block: "nearest", inline: "nearest" });
         });
       }}
       related={items}

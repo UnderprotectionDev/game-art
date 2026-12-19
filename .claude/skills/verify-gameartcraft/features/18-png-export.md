@@ -25,3 +25,5 @@ Library → **All assets** → select the Asset → in **Selected result**, the 
 - The Library Export PNG button label ends with an ellipsis (`Export PNG…`); the Revision number is shown in the R-chip and on the export screen.
 - The export is validated against the project's palette files. Editing `assets/<id>/result.generation.json` by hand makes validation fail on purpose (the e2e test does this); a journey must not.
 - Exported files live outside the project folder by design; the export record lists only writes made from GameArtCraft, the folder is not watched.
+
+Check the export receipt against the saved Revision, PNG dimensions and destination path, including a subsequent export to the same path.

@@ -68,7 +68,7 @@ async function confirmQuit(
   const options = {
     type: "warning" as const,
     message: "Quit GameArtCraft?",
-    detail: `${fallbackTarget(impact)} Quitting stops active jobs. Checked PNGs stay. The job journal is reconciled when you reopen the project.`,
+    detail: `${fallbackTarget(impact)} Quitting discards unsaved editor changes and stops active jobs. Checked PNGs stay. The job journal is reconciled when you reopen the project.`,
     buttons: ["Keep working", "Stop jobs and quit"],
     defaultId: 0,
     cancelId: 0,
@@ -93,7 +93,7 @@ export function installQuitConfirmation(
     try {
       const impact = await worker.quitImpact();
       if (
-        impact.activeJobIds?.length !== 0 &&
+        (impact.projectName !== null || impact.activeJobIds?.length !== 0) &&
         !(await confirmQuit(window, url, impact))
       ) {
         phase = "idle";

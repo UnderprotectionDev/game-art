@@ -13,6 +13,7 @@ import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
+import { useLibraryPixelRatio } from "./library-camera";
 import type { LibraryDetailActions } from "./library-detail";
 import type { LibraryItem } from "./library-state";
 
@@ -79,16 +80,22 @@ function InspectorPreview({
 }) {
   const { width, height } = item.candidate;
   const pixel = itemIsPixelArt(item);
-  const scale = pixel ? previewScale(item.candidate) : 0;
-  const levels: (number | "fit")[] = ["fit", 1];
-  if (scale >= 2) {
+  const dpr = useLibraryPixelRatio();
+  const scale = previewScale(item.candidate);
+  const levels: (number | "fit")[] = ["fit"];
+  if (scale >= 1) {
+    levels.push(1);
+  }
+  if (pixel && scale >= 2) {
     levels.push(scale);
   }
   const [zoom, setZoom] = useState<number | "fit">(
     pixel ? (levels.at(-1) ?? "fit") : "fit"
   );
   const style =
-    zoom === "fit" ? undefined : { width: width * zoom, height: height * zoom };
+    zoom === "fit"
+      ? undefined
+      : { width: (width * zoom) / dpr, height: (height * zoom) / dpr };
   return (
     <fieldset
       className="library-inspector-preview m-0 min-w-0 p-0"
@@ -129,10 +136,17 @@ function InspectorPreview({
               style={style}
             />
           </span>
-          <span className="library-inspector-inset" aria-hidden="true">
-            <img src={src} alt="" data-pixel={pixel} />
-            <small>1:1</small>
-          </span>
+          {width <= 64 && height <= 64 && (
+            <span className="library-inspector-inset" aria-hidden="true">
+              <img
+                src={src}
+                alt=""
+                data-pixel={pixel}
+                style={{ width: width / dpr, height: height / dpr }}
+              />
+              <small>1×</small>
+            </span>
+          )}
           <span className="library-inspector-zoom" aria-label="Preview zoom">
             {levels.map((level) => (
               <Button
@@ -702,7 +716,6 @@ function CandidateInspector({
           }
           tone={candidateInspectorTone(handlers.approved, data.missing)}
           title={item.name}
-          id={shortId("C", candidate.resultId)}
         />
         <InspectorPreview
           item={item}
@@ -711,7 +724,9 @@ function CandidateInspector({
           reading={data.reading}
         />
         <section className="library-inspector-details">
-          <h3 className="library-inspector-heading">Details</h3>
+          <h3 className="library-inspector-heading">
+            Details · {shortId("C", candidate.resultId)}
+          </h3>
           <dl>
             <DetailRow label="Source">
               {shortId("SRC", candidate.sourceId)}

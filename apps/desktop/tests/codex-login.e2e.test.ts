@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -5,6 +6,7 @@ import { resolve } from "node:path";
 import { test, expect, _electron as electron } from "@playwright/test";
 
 const fixture = `#!/bin/sh
+if [ "$1" = "login" ]; then touch "$0.signed-in"; exit $?; fi
 if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
 read -r line
 echo '{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}'
@@ -103,8 +105,7 @@ test("signed-out Codex shows codex login and a recheck detects the new session",
       page.getByText(`'${escapedPath}' login --device-auth`, { exact: true })
     ).toBeVisible();
     await expect(page.getByText(/ChatGPT session detected/u)).not.toBeVisible();
-    // The user signs in through Codex in Terminal, then rechecks.
-    writeFileSync(`${binary}.signed-in`, "");
+    execFileSync(binary, ["login"]);
     await page
       .getByRole("button", { name: /Recheck/u })
       .first()

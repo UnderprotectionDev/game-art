@@ -1,14 +1,5 @@
 import DitherUploadPreview from "@/features/product/ui/components/uicapsule/dither-upload/preview";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "DitherUpload",
-  kind: "free",
-  source: "npx shadcn@latest add @uicapsule/dither-upload",
-  note: "Renders the package's own preview.tsx with its default controls, as on uicapsule.com: auto tour on, cycling demo photos, 6 s upload. Drop an image to try your own.",
-};
-
 export default function DitherUploadLab() {
   return (
     // uicapsule.com preview frame: 750x861. The preview's <main> is h-dvh; size it to the frame.

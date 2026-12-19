@@ -111,6 +111,7 @@ describe("New Asset approval", () => {
     expect(approve).not.toHaveBeenCalled();
     fireEvent.change(field, { target: { value: "🦉".repeat(80) } });
     expect(dialog.queryByText(/Use at most 80 characters/u)).toBeNull();
+    expect(dialog.getByText("80 / 80 characters.")).toBeTruthy();
   });
 
   it("allows keyboard review of an incomplete turn and cancels without saving", async () => {

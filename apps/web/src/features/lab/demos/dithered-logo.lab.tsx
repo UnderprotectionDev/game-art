@@ -3,15 +3,6 @@ import { useMemo, useState } from "react";
 import { testSpriteUrl } from "@/features/lab/test-image";
 import { DitheredLogo } from "@/features/product/ui/components/ui/dithered-logo";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "DitheredLogo",
-  kind: "free",
-  source: "bunx --bun shadcn@latest add @componentry/dithered-logo",
-  note: "Rendered with the exact usage example from componentry.fun docs. Hover to repel, click for a ripple.",
-};
-
 const ORIGINAL_LOGO = "https://componentry.dev/images/dithered-logo/logo.svg";
 
 export default function DitheredLogoLab() {

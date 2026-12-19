@@ -1,11 +1,51 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import tailwind from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
+import type { Plugin } from "vite";
+import { z } from "zod";
+
+const descriptor = z.object({ name: z.string(), version: z.string() });
+function inventory(part: string): Plugin {
+  return {
+    name: "gameartcraft-bundle-inventory",
+    apply: "build",
+    generateBundle(_, bundle) {
+      const directories = new Set<string>();
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== "chunk") {
+          continue;
+        }
+        for (const id of Object.keys(chunk.modules)) {
+          const match = /^(?<dir>.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//u.exec(
+            id
+          );
+          if (match?.groups?.dir === undefined || id.startsWith("\0")) {
+            continue;
+          }
+          directories.add(match.groups.dir);
+        }
+      }
+      const packages = [...directories].map((dir) => {
+        const { name, version } = descriptor.parse(
+          JSON.parse(readFileSync(resolve(dir, "package.json"), "utf-8"))
+        );
+        return `${name}@${version}`;
+      });
+      mkdirSync("dist/inventory", { recursive: true });
+      writeFileSync(
+        `dist/inventory/${part}.txt`,
+        `${[...new Set(packages)].toSorted().join("\n")}\n`
+      );
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => ({
   main: {
+    plugins: [inventory("main")],
     build: {
       externalizeDeps: false,
       rolldownOptions: {
@@ -18,6 +58,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   preload: {
+    plugins: [inventory("preload")],
     build: {
       rolldownOptions: {
         input: resolve("src/preload/index.ts"),
@@ -31,6 +72,7 @@ export default defineConfig(({ mode }) => ({
       build: { outDir: resolve("out/renderer-audit") },
     }),
     plugins: [
+      mode !== "ux-audit" && inventory("renderer"),
       react(),
       tailwind(),
       {

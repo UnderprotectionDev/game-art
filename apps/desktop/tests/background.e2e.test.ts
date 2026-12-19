@@ -536,6 +536,13 @@ test("offline threshold restores the knight tip and approves a new Revision with
         .getByRole("definition")
         .filter({ hasText: /^[1-9][\d,]* px$/u })
     ).not.toHaveCount(0);
+    await tool(page, "Scale");
+    await expect(
+      inspector(page).getByText(/Approved Revisions cannot be scaled directly/u)
+    ).toBeInViewport();
+    await expect(
+      inspector(page).getByRole("button", { name: "Apply 2×" })
+    ).toBeDisabled();
     // The active Revision is already background-prepared.
     await tool(page, "Cutout");
     await expect(

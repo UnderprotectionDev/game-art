@@ -958,22 +958,20 @@ impl Jobs {
             .filter(|project| project.project.id == project_id)
             .ok_or(JobError::ProjectRequired)?;
         self.reconcile(projects)?;
-        self.gate.continue_with(|| {
-            for job in self.journal.list(&project.project)?.into_iter().rev() {
-                if job
-                    .slots
-                    .iter()
-                    .any(|slot| slot.status() == SlotStatus::Waiting)
-                {
-                    project_files::validate_effective_input(
-                        &job.request,
-                        job.art_direction.as_ref(),
-                    )?;
-                    self.enqueue(project.clone(), job, provider.clone(), None)?;
-                }
-            }
-            Ok(())
-        })
+        let mut waiting = self.journal.list(&project.project)?;
+        waiting.retain(|job| {
+            job.slots
+                .iter()
+                .any(|slot| slot.status() == SlotStatus::Waiting)
+        });
+        for job in &waiting {
+            project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
+        }
+        let status = self.gate.continue_after_limit()?;
+        for job in waiting.into_iter().rev() {
+            self.enqueue(project.clone(), job, provider.clone(), None)?;
+        }
+        Ok(status)
     }
 
     pub fn list(&self, projects: &Projects) -> Result<Vec<GenerationJob>, JobError> {
@@ -1185,16 +1183,8 @@ impl Jobs {
             if job.slots[index].status() != SlotStatus::Waiting {
                 continue;
             }
-            match gate.preflight(provider, cancellation) {
-                Ok(()) => {}
-                Err(JobError::JournalUnavailable) => {
-                    return Err(PersistenceFailure {
-                        error: JobError::JournalUnavailable,
-                        slot_id: Some(job.slots[index].id),
-                        attempt_id: None,
-                    });
-                }
-                Err(_) => break,
+            if !gate.can_submit(provider, cancellation) {
+                break;
             }
             if !provider.accepts_submissions() {
                 // Never sent, so not a failure; never resend it on its own.

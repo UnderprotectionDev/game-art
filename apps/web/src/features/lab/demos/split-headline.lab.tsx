@@ -3,15 +3,6 @@ import { useState } from "react";
 import type { SplitHeadlineUnit } from "@/features/product/ui/components/split-headline/split-headline";
 import { SplitHeadline } from "@/features/product/ui/components/split-headline/split-headline";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Split headline",
-  kind: "gsap",
-  source: "gsap/SplitText (https://gsap.com/docs/v3/Plugins/SplitText/)",
-  note: "Masked headline entrance by chars, words or lines on a stepped ease; re-splits on resize.",
-};
-
 const UNITS: SplitHeadlineUnit[] = ["chars", "words", "lines"];
 
 export default function SplitHeadlineLab() {

@@ -9,8 +9,7 @@ export interface StraightPixels {
 async function pngBlob(src: string): Promise<Blob> {
   const comma = src.indexOf(",");
   if (src.startsWith("data:") && src.slice(0, comma).endsWith(";base64")) {
-    const binary = atob(src.slice(comma + 1));
-    const bytes = Uint8Array.from(binary, (char) => char.codePointAt(0) ?? 0);
+    const bytes = Uint8Array.fromBase64(src.slice(comma + 1));
     return new Blob([bytes], { type: "image/png" });
   }
   const response = await fetch(src);

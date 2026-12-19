@@ -3,15 +3,6 @@ import { useMemo, useState } from "react";
 import { DragInertia } from "@/features/product/ui/components/drag-inertia/drag-inertia";
 
 import { testSpriteVariants } from "../gsap-lab-images";
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Drag with inertia",
-  kind: "gsap",
-  source:
-    "gsap/Draggable + gsap/InertiaPlugin (https://gsap.com/docs/v3/Plugins/Draggable/)",
-  note: "Throw the tiles: momentum carries them inside the board and they land on a whole cell. Arrow keys move the focused tile.",
-};
 
 export default function DragInertiaLab() {
   const [liveSnap, setLiveSnap] = useState(false);

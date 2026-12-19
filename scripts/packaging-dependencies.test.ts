@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { promisify } from "node:util";
 
 import { describe, expect, it } from "vitest";
 
@@ -82,6 +83,14 @@ function isMinimatchModule(value: unknown): value is MinimatchModule {
 
 describe("temporary package-tool security overrides", () => {
   it("resolves each affected parent to its reviewed stable versions", () => {
+    const updater = createRequire(
+      desktop.resolve("electron-updater/package.json")
+    );
+    expect(resolveVersion(updater, "semver")).toBe("7.8.6");
+    expect(resolveVersion(builder, "semver")).toBe("7.8.6");
+  });
+
+  it("resolves patched tar and minimatch versions", () => {
     expect(resolveVersion(builder, "tar")).toBe("8.1.0");
     expect(resolveVersion(gyp, "tar")).toBe("8.1.0");
     expect(resolveVersion(builder, "minimatch")).toBe("11.0.10");
@@ -177,6 +186,74 @@ describe("temporary package-tool security overrides", () => {
       ).toBeFalsy();
     } finally {
       await rm(directory, { recursive: true, force: true });
+    }
+  });
+});
+
+interface ArchiveApi {
+  createPackage: (source: string, destination: string) => Promise<void>;
+  listPackage: (destination: string) => string[];
+}
+
+function isArchiveApi(value: unknown): value is ArchiveApi {
+  return (
+    isRecord(value) &&
+    typeof value.createPackage === "function" &&
+    typeof value.listPackage === "function"
+  );
+}
+
+type Cleanup = (
+  pattern: string,
+  callback: (error: Error | null) => void
+) => void;
+
+function isCleanup(value: unknown): value is Cleanup {
+  return typeof value === "function" && "sync" in value;
+}
+
+describe("package tool glob compatibility", () => {
+  it("archives a real source tree and supports both legacy cleanup callers", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "gac-glob-"));
+    try {
+      const source = path.join(root, "source");
+      await mkdir(source);
+      await writeFile(path.join(source, "entry.js"), "export {}");
+      const archive = path.join(root, "app.asar");
+      const asar: unknown = builder("@electron/asar");
+      if (!isArchiveApi(asar)) {
+        throw new Error("Missing ASAR API");
+      }
+      expect(
+        resolveVersion(createRequire(builder.resolve("@electron/asar")), "glob")
+      ).toBe("14.0.7");
+      await asar.createPackage(source, archive);
+      expect(asar.listPackage(archive)).toStrictEqual(["/entry.js"]);
+      const temp = createRequire(desktop.resolve("temp"));
+      const launcher = createRequire(
+        createRequire(import.meta.url).resolve("@lhci/cli/package.json")
+      );
+      const chrome = createRequire(launcher.resolve("chrome-launcher"));
+      await Promise.all(
+        [temp, chrome].map(async (parent, index) => {
+          const cleanup: unknown = parent("rimraf");
+          if (!isCleanup(cleanup)) {
+            throw new Error("Missing rimraf API");
+          }
+          expect(
+            resolveVersion(createRequire(parent.resolve("rimraf")), "glob")
+          ).toBe("14.0.7");
+          const scratch = path.join(root, `scratch.${index}`);
+          await writeFile(scratch, "temporary");
+          await promisify(cleanup)(path.join(root, `*.${index}`));
+          await expect(readFile(scratch)).rejects.toMatchObject({
+            code: "ENOENT",
+          });
+          expect(asar.listPackage(archive)).toStrictEqual(["/entry.js"]);
+        })
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 });

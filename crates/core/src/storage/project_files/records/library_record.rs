@@ -86,7 +86,12 @@ fn record_lineage(
     let cancellation = &project.cancellation;
     let lineage = lineage_walk(folder, result_id, cancellation)?;
     for record in &lineage {
-        validate_record_lineage(folder, record, cancellation, RecordMedia::SavedMetadata)?;
+        validate_record_lineage(
+            super::RecordLookup::disk(folder),
+            record,
+            cancellation,
+            RecordMedia::SavedMetadata,
+        )?;
     }
     Ok(lineage)
 }

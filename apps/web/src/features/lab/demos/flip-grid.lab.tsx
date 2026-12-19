@@ -3,14 +3,6 @@ import { useMemo, useState } from "react";
 import { FlipGrid } from "@/features/product/ui/components/flip-grid/flip-grid";
 
 import { testSpriteVariants } from "../gsap-lab-images";
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Flip grid",
-  kind: "gsap",
-  source: "gsap/Flip (https://gsap.com/docs/v3/Plugins/Flip/)",
-  note: "Switch layout or filter: Flip animates each tile from its old box to the new one; filtered tiles scale out and in.",
-};
 
 const LAYOUTS = [
   { id: "grid", label: "Grid", className: "grid grid-cols-4 gap-3" },

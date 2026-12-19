@@ -3,22 +3,7 @@ import { useMemo, useState } from "react";
 import { PixelDisintegrate } from "@/features/product/ui/components/pixel-disintegrate/pixel-disintegrate";
 import type { DisintegrateOrigin } from "@/features/product/ui/components/pixel-disintegrate/pixel-disintegrate";
 
-import type { LabMeta } from "../lab-registry";
 import { testSpriteUrl } from "../test-image";
-
-export const meta: LabMeta = {
-  title: "PixelDisintegrate",
-  kind: "paid",
-  source:
-    "own (GSAP + Canvas 2D), behaviour from Aceternity Disintegrating Gallery",
-  refs: [
-    "/lab-refs/pixel-disintegrate/01-start.webp",
-    "/lab-refs/pixel-disintegrate/02-mid.webp",
-    "/lab-refs/pixel-disintegrate/03-end.webp",
-    "/lab-refs/pixel-disintegrate/sequence.webp",
-  ],
-  note: "Tiles near the chosen edge break off and fall, then reassemble with a ~0.4 s ease-out. Hover the left sprite, or toggle the right one.",
-};
 
 const ORIGINS: DisintegrateOrigin[] = [
   "right",

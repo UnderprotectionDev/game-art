@@ -4,15 +4,6 @@ import { testSpriteUrl } from "@/features/lab/test-image";
 import RefineFrame from "@/features/product/ui/components/RefineFrame";
 import type { RefineFrameStatus } from "@/features/product/ui/components/RefineFrame";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "RefineFrame",
-  kind: "free",
-  source: "bun x --bun shadcn@latest add @react-bits/RefineFrame-TS-TW",
-  note: "Follows the reactbits.dev docs usage and default preview (Complete, 4:3, 416px, docs image).",
-};
-
 const ORIGINAL_IMAGE =
   "https://images.unsplash.com/photo-1721407964262-f9864b562453?q=80&w=1180&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D";
 const STATUSES: RefineFrameStatus[] = [

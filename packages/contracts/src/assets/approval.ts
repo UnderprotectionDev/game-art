@@ -6,6 +6,7 @@ import {
   gridPreviewMetadataSchema,
 } from "../editing/pixel-grid";
 import { approvedRevisionSchema } from "../projects/project";
+import { trimUnicodeWhitespace } from "../text";
 import { resultMetadataSchema } from "./candidate";
 import {
   importedSourceInputSchema,
@@ -23,7 +24,7 @@ export const ASSET_NAME_MAX_LENGTH = 80;
 /** Trimmed, 1 to 80 characters, no control characters. */
 export const assetNameSchema = z
   .string()
-  .trim()
+  .overwrite(trimUnicodeWhitespace)
   .min(1)
   .max(ASSET_NAME_MAX_LENGTH)
   .refine((name) => !/\p{Cc}/u.test(name), "No control characters");

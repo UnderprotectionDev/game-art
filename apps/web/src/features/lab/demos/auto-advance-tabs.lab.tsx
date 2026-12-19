@@ -3,22 +3,7 @@ import { useMemo, useState } from "react";
 import { AutoAdvanceTabs } from "@/features/product/ui/components/auto-advance-tabs/auto-advance-tabs";
 import type { AutoAdvanceTabItem } from "@/features/product/ui/components/auto-advance-tabs/auto-advance-tabs";
 
-import type { LabMeta } from "../lab-registry";
 import { testSpriteUrl } from "../test-image";
-
-export const meta: LabMeta = {
-  title: "AutoAdvanceTabs",
-  kind: "paid",
-  source:
-    "own (GSAP), behaviour from Tailark Quartz expandable-features; structure after uselayouts vertical-tabs",
-  refs: [
-    "/lab-refs/auto-advance-tabs/01-start.webp",
-    "/lab-refs/auto-advance-tabs/02-mid.webp",
-    "/lab-refs/auto-advance-tabs/03-end.webp",
-    "/lab-refs/auto-advance-tabs/sequence.webp",
-  ],
-  note: "Linear progress fill, then a 0.5 s cubic-bezier(0.4,0,0.2,1) 2fr/1fr column swap. Hovering the active item pauses it; clicking another item switches at once and restarts the fill. Arrow keys move between tabs.",
-};
 
 const COUNTS = [2, 3, 4];
 

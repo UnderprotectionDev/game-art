@@ -87,7 +87,9 @@ jobs:
               - 'apps/desktop/src/renderer/ipc/**'
               - 'apps/desktop/src/renderer/{main.tsx,index.html,tsconfig.json}'
               - 'apps/desktop/src/renderer/features/*/{canvas,store}/**'
-              - 'apps/desktop/src/renderer/features/editor/ui/workspace/stage-canvas.tsx'
+              - 'apps/desktop/src/renderer/features/editor/**'
+              - 'apps/desktop/src/renderer/features/image-viewer/**'
+              - 'apps/desktop/src/renderer/features/exports/**'
               # Keep Electron scenarios, helpers and fixtures. Vitest owns unit tests.
               - 'apps/desktop/tests/**/*.e2e.test.ts'
               - 'apps/desktop/tests/**/!(*.test.ts|*.test.tsx)'
@@ -103,6 +105,8 @@ jobs:
               - 'package.json'
               - 'patches/**'
               - 'scripts/packaging-dependencies.test.ts'
+              - '.claude/skills/verify-gameartcraft/**'
+              - 'scripts/check-macos*'
               - 'playwright.config.ts'
               - 'rust-toolchain.toml'
               - '.github/workflows/ci.yml'
@@ -188,7 +192,7 @@ jobs:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-          key: electron-${{ runner.os }}-${{ runner.arch }}-45.5.0-${{ hashFiles('bun.lock') }}
+          key: electron-${{ runner.os }}-${{ runner.arch }}-45.8.2-${{ hashFiles('bun.lock') }}
       - run: node apps/desktop/node_modules/electron/install.js
       - name: Validate patched node-gyp header download and checksum
         if: needs.changes.outputs.full-package == 'true'
@@ -200,6 +204,15 @@ jobs:
           node apps/desktop/node_modules/node-gyp/bin/node-gyp.js install --target="$version" --devdir="$scratch"
           test -s "$scratch/$version/include/node/node.h"
       - run: bun run package:smoke
+      - name: Check the packaged renderer and native binary
+        run: bash scripts/check-macos.sh apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
+      - name: Exercise the minimum window, candidate review and MVP journey
+        env:
+          GAC_VERIFY_PACKAGED: "1"
+        run: bunx playwright test -c .claude/skills/verify-gameartcraft/playwright.config.ts viewport-overflow candidate-review mvp.verify --output=coverage/desktop-journeys
+      - name: Measure recovery before catalog queries
+        if: needs.changes.outputs.full-package == 'true'
+        run: cargo test --release --locked -p gameartcraft-core --test library_catalog benchmark_library_catalog -- --ignored --nocapture
       # Each scenario owns its user data, project, fake CLI and Electron app.
       - if: needs.changes.outputs.full-package == 'true' && inputs.packaged_workers == 'compare'
         name: Measure packaged Electron baseline (2 workers)
@@ -211,7 +224,7 @@ jobs:
         run: bun run test:packaged --workers="$WORKERS" --trace=retain-on-failure
       - name: Verify packaged desktop UI
         if: needs.changes.outputs.full-package != 'true'
-        run: bun run test:packaged apps/desktop/tests/project-reopen.e2e.test.ts apps/desktop/tests/approval-visual.e2e.test.ts apps/desktop/tests/png-export.e2e.test.ts --workers=2 --trace=retain-on-failure
+        run: bun run test:packaged apps/desktop/tests/job-cancellation.e2e.test.ts apps/desktop/tests/project-reopen.e2e.test.ts apps/desktop/tests/approval-visual.e2e.test.ts apps/desktop/tests/png-export.e2e.test.ts --workers=2 --trace=retain-on-failure
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -219,11 +232,15 @@ jobs:
           path: |
             test-results/**/trace.zip
             test-results/**/error-context.md
+            coverage/desktop-journeys/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-macos-smoke
-          path: apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
+          path: |
+            apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
+            apps/desktop/dist/inventory/
+            coverage/desktop-journeys/
   audit:
     runs-on: ubuntu-latest
     steps:

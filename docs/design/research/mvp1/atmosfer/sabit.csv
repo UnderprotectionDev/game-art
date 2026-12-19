@@ -1,0 +1,10 @@
+width,element,x,y,width_px,height_px,changed_pixels
+1440,library-sidebar,0,52,228,818,0
+1440,library-toolbar,228,52,1201,78,8
+1440,library-empty,256,150,1145,696,64990
+1100,library-sidebar,0,52,228,678,0
+1100,library-toolbar,228,52,861,78,10
+1100,library-empty,256,150,805,556,57036
+760,library-sidebar,0,52,760,83,0
+760,library-toolbar,0,135,749,122,0
+760,library-empty,16,277,717,260,655

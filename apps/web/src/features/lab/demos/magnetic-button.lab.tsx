@@ -3,15 +3,6 @@ import { useState } from "react";
 import type { MagneticOverwrite } from "@/features/product/ui/components/magnetic-button/magnetic-button";
 import { MagneticButton } from "@/features/product/ui/components/magnetic-button/magnetic-button";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Magnetic button",
-  kind: "gsap",
-  source: "https://demos.gsap.com/demo/magnetic-button-overwrite-modes",
-  note: "Pointer pulls the button and its label; the four demo columns compare overwrite modes with and without a wiggle loop.",
-};
-
 const COLUMNS: {
   title: string;
   label: string;

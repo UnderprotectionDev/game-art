@@ -2,16 +2,6 @@ import { useState } from "react";
 
 import { ScrambleLabel } from "@/features/product/ui/components/scramble-label/scramble-label";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Scramble label",
-  kind: "gsap",
-  source:
-    "gsap/ScrambleTextPlugin (https://gsap.com/docs/v3/Plugins/ScrambleTextPlugin/)",
-  note: "Label entrance: characters reveal left to right through a block-glyph scramble. Hover or focus the second label to replay.",
-};
-
 const CHARSETS: Record<string, string> = {
   blocks: "░▒▓█▖▗▘▝",
   binary: "01",

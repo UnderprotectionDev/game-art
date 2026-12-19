@@ -22,7 +22,7 @@
   max-height: calc(100dvh - 32px);
   overflow: hidden;
   padding: 0;
-  background: var(--color-workbench-strip);
+  background: var(--color-workbench-surface-quiet);
   color: var(--color-workbench-text);
   font: 13px/18px var(--font-sans);
 }
@@ -30,7 +30,6 @@
   max-height: none;
 }
 .editor-inspector .approval-panel {
-  background: var(--color-workbench-background);
   --approval-padding: 16px;
 }
 .approval-heading {
@@ -54,7 +53,7 @@
   min-height: 44px;
   padding-block: 12px;
   border-bottom: 1px solid var(--color-workbench-border);
-  background: var(--color-workbench-surface-quiet);
+  background: var(--color-workbench-panel);
 }
 .approval-body {
   flex: 1 1 auto;
@@ -86,7 +85,10 @@
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
   align-items: start;
-  gap: 16px;
+  gap: 10px;
+  background: var(--color-workbench-strip);
+  border-radius: 7px;
+  padding: 8px;
 }
 .approval-raster {
   display: grid;
@@ -161,7 +163,8 @@
 }
 .approval-compare-note {
   color: var(--color-workbench-muted-text);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 18px;
 }
 .approval-facts {
   display: grid;
@@ -175,11 +178,13 @@
 }
 .approval-facts dt {
   color: var(--color-workbench-label-text);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
 }
 .approval-facts dd {
   overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 18px;
 }
 .approval-facts [data-tone="warning"] {
   color: var(--color-workbench-warning);
@@ -238,14 +243,25 @@
 .approval-receipt {
   display: grid;
   justify-items: start;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
+  padding: 10px;
+  width: 100%;
+  border-radius: 7px;
+  background: var(--color-workbench-success-wash);
 }
-.approval-receipt-asset,
+.approval-panel .approval-receipt-asset,
 .approval-panel .approval-receipt-revision {
   max-width: 100%;
   margin: 0;
   overflow-wrap: anywhere;
+  color: var(--color-workbench-success-soft);
+  font-size: 15px;
+  line-height: 20px;
+}
+.approval-panel .approval-receipt-revision {
+  font-size: 13px;
+  line-height: 18px;
 }
 .approval-footer {
   display: grid;
@@ -322,8 +338,8 @@
 }
 .approval-field p {
   color: var(--color-workbench-muted-text);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
 }
 .approval-field p[data-tone="error"] {
   color: var(--color-workbench-danger-light);

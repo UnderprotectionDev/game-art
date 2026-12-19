@@ -4,7 +4,9 @@ use super::file_version::FileVersion;
 use crate::projects::Project;
 use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use rusqlite_migration::{M, Migrations};
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
@@ -47,6 +49,31 @@ pub(crate) struct Search<'a> {
     pub tag: Option<&'a str>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct Snapshot {
+    projection_sha256: [u8; 32],
+    metadata: Value,
+}
+
+fn projection_digest(
+    connection: &Connection,
+    folder: &str,
+    metadata: &Value,
+) -> Result<[u8; 32], Error> {
+    let mut statement = connection.prepare(
+        "SELECT json_array(result_id, record_path, section, published_seconds, published_nanos,
+                           summary, search_text, tag_keys)
+         FROM results WHERE folder = ?1 ORDER BY result_id",
+    )?;
+    let mut rows = statement.query([folder])?;
+    let mut digest = Sha256::new();
+    digest.update(serde_json::to_vec(metadata)?);
+    while let Some(row) = rows.next()? {
+        digest.update(row.get_ref(0)?.as_str()?.as_bytes());
+    }
+    Ok(digest.finalize().into())
+}
+
 pub(crate) struct Projection<T> {
     pub results: Vec<T>,
     pub matched_results: Option<Vec<Uuid>>,
@@ -70,7 +97,16 @@ impl Catalog {
         Ok(
             match self.health(&self.path(project), OpenFlags::SQLITE_OPEN_READ_ONLY)? {
                 CatalogHealth::Missing => !project.generation_records.is_empty(),
-                CatalogHealth::Healthy => false,
+                CatalogHealth::Healthy => {
+                    let mut connection = Connection::open_with_flags(
+                        self.path(project),
+                        OpenFlags::SQLITE_OPEN_READ_ONLY,
+                    )?;
+                    connection.busy_timeout(Duration::from_secs(5))?;
+                    let transaction = connection.transaction()?;
+                    let folder = project.folder.to_str().ok_or("Invalid Project folder")?;
+                    Self::snapshot::<serde::de::IgnoredAny>(&transaction, folder, None)?.is_none()
+                }
                 CatalogHealth::Corrupt => true,
             },
         )
@@ -149,25 +185,41 @@ impl Catalog {
         let mut connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         connection.busy_timeout(Duration::from_secs(5))?;
         let transaction = connection.transaction()?;
+        let folder = project.folder.to_str().ok_or("Invalid Project folder")?;
+        let Some(metadata) = Self::snapshot(&transaction, folder, Some(fingerprint))? else {
+            return Ok(None);
+        };
+        let projection = Self::projection(&transaction, folder, search)?;
+        transaction.commit()?;
+        Ok(Some((projection, metadata)))
+    }
+
+    fn snapshot<T: DeserializeOwned>(
+        transaction: &rusqlite::Transaction<'_>,
+        folder: &str,
+        fingerprint: Option<&[u8]>,
+    ) -> Result<Option<T>, Error> {
         let version: i64 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if usize::try_from(version).ok() != Some(MIGRATIONS.len()) {
             return Ok(None);
         }
-        let folder = project.folder.to_str().ok_or("Invalid Project folder")?;
-        let metadata: Option<String> = transaction
+        let stored: Option<String> = transaction
             .query_row(
-                "SELECT metadata FROM projections WHERE folder = ?1 AND fingerprint = ?2",
+                "SELECT metadata FROM projections WHERE folder = ?1 AND (?2 IS NULL OR fingerprint = ?2)",
                 params![folder, fingerprint],
                 |row| row.get(0),
             )
             .optional()?;
-        let Some(metadata) = metadata else {
+        let Some(snapshot) = stored.and_then(|value| serde_json::from_str::<Snapshot>(&value).ok())
+        else {
             return Ok(None);
         };
-        let projection = Self::projection(&transaction, folder, search)?;
-        transaction.commit()?;
-        Ok(Some((projection, serde_json::from_str(&metadata)?)))
+        if snapshot.projection_sha256 != projection_digest(transaction, folder, &snapshot.metadata)?
+        {
+            return Ok(None);
+        }
+        Ok(serde_json::from_value(snapshot.metadata).ok())
     }
 
     pub(crate) fn refresh<T: Serialize + DeserializeOwned, Metadata: Serialize>(
@@ -211,12 +263,6 @@ impl Catalog {
         let folder = project.folder.to_str().ok_or("Invalid Project folder")?;
         transaction.execute("DELETE FROM results WHERE folder = ?1", [folder])?;
         transaction.execute("DELETE FROM projections WHERE folder = ?1", [folder])?;
-        if let Some((fingerprint, metadata)) = snapshot {
-            transaction.execute(
-                "INSERT INTO projections (folder, fingerprint, metadata) VALUES (?1, ?2, ?3)",
-                params![folder, fingerprint, serde_json::to_string(metadata)?],
-            )?;
-        }
         {
             let mut insert = transaction.prepare_cached(
                 "INSERT INTO results
@@ -236,6 +282,17 @@ impl Catalog {
                     serde_json::to_string(&row.tag_keys)?,
                 ])?;
             }
+        }
+        if let Some((fingerprint, metadata)) = snapshot {
+            let metadata = serde_json::to_value(metadata)?;
+            let snapshot = Snapshot {
+                projection_sha256: projection_digest(&transaction, folder, &metadata)?,
+                metadata,
+            };
+            transaction.execute(
+                "INSERT INTO projections (folder, fingerprint, metadata) VALUES (?1, ?2, ?3)",
+                params![folder, fingerprint, serde_json::to_string(&snapshot)?],
+            )?;
         }
         let projection = Self::projection(&transaction, folder, search)?;
         transaction.commit()?;

@@ -69,8 +69,8 @@
   align-items: center;
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 14px;
+  font-size: 13px;
+  line-height: 18px;
   color: var(--color-workbench-label-text);
   white-space: nowrap;
 }
@@ -245,6 +245,8 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
 }
 .editor-capsule-text b {
   overflow: hidden;
@@ -402,8 +404,8 @@
   padding: 5px 9px;
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
   white-space: nowrap;
   background: var(--color-workbench-sidebar);
   border: 1px solid var(--color-workbench-border);
@@ -490,8 +492,8 @@
   gap: 4px;
   align-items: center;
   padding: 5px;
-  background: var(--color-workbench-background);
-  border: 1px solid var(--color-workbench-border);
+  background: var(--color-workbench-surface-quiet);
+  border: 1px solid var(--color-workbench-border-strong);
   border-radius: var(--radius-overlay);
   box-shadow: 0 4px 0 var(--color-workbench-drop-shadow);
   transform: translateX(-50%);
@@ -517,7 +519,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   align-items: center;
   justify-content: center;
   width: 66px;
@@ -537,14 +539,16 @@
   color: var(--color-workbench-text);
   background: var(--color-workbench-panel);
 }
-.editor-tile[data-pressed] {
-  color: var(--color-workbench-nav-ink);
-  background: var(--color-workbench-nav);
-  border-color: var(--color-workbench-nav-edge);
-}
+.editor-tile[data-pressed],
 .editor-tile[data-pressed]:hover {
-  color: var(--color-workbench-nav-ink);
-  background: var(--color-workbench-nav);
+  color: var(--color-workbench-on-selection);
+  background: color-mix(
+    in srgb,
+    var(--color-workbench-selection) 30%,
+    var(--color-workbench-background)
+  );
+  border-color: var(--color-workbench-selection-light);
+  box-shadow: inset 0 0 0 1px var(--color-workbench-selection-light);
 }
 .editor-tile[data-disabled] {
   cursor: default;
@@ -554,15 +558,15 @@
   opacity: 0.35;
 }
 .editor-tile-label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 14px;
+  line-height: 16px;
 }
 .editor-tile-hint {
   font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 12px;
-  color: var(--color-workbench-nav-ink-muted);
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--color-workbench-muted-text);
 }
 .editor-tile-count {
   position: absolute;
@@ -631,7 +635,7 @@
   scroll-padding-block-end: 64px;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
-  background: var(--color-workbench-background);
+  background: var(--color-workbench-surface-quiet);
   border: 1px solid var(--color-workbench-border);
   border-radius: var(--radius-overlay);
   box-shadow: 0 4px 0 var(--color-workbench-drop-shadow);
@@ -645,7 +649,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
-  background: var(--color-workbench-surface-quiet);
+  background: var(--color-workbench-panel);
   border-bottom: 1px solid var(--color-workbench-border);
 }
 .editor-panel-header h2 {
@@ -826,6 +830,10 @@
   flex: 1 1 0;
   min-width: max-content;
 }
+.editor-actions > .editor-notice {
+  flex-basis: 100%;
+  min-width: 0;
+}
 .editor-section .editor-actions {
   padding: 0;
   border-top: 0;
@@ -946,6 +954,8 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
 }
 .editor-check[data-actionable="false"] .editor-check-text {
   flex-direction: row;
@@ -1063,7 +1073,7 @@
   gap: 10px;
   margin-top: auto;
   padding: 12px 14px 14px;
-  background: var(--color-workbench-background);
+  background: var(--color-workbench-surface-quiet);
   border: 1px solid var(--color-workbench-border);
   border-radius: var(--radius-overlay);
   box-shadow: 0 4px 0 var(--color-workbench-drop-shadow);
@@ -1082,32 +1092,39 @@
   flex: 1;
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 14px;
-  color: var(--color-workbench-label-text);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-workbench-muted-text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .editor-mattes {
   display: flex;
-  gap: 4px;
+  gap: 8px;
   padding: 0;
   background: none;
   border: 0;
   box-shadow: none;
 }
 .editor-mattes > button {
-  width: 18px;
-  min-width: 0;
-  height: 18px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--color-pixel-edge);
   border-radius: 5px;
   box-shadow: none;
 }
 .editor-mattes > button[data-pressed] {
-  outline: 2px solid var(--color-workbench-text);
-  outline-offset: 1px;
+  box-shadow: 0 0 0 2px var(--color-workbench-selection-light);
+}
+.editor-mattes > button:not([data-pressed]):hover {
+  outline: 2px solid var(--color-workbench-muted-text);
+  outline-offset: 2px;
+}
+.editor-mattes > button:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 4px;
 }
 .editor-mattes > [data-matte="checker"] {
   background: repeating-conic-gradient(
@@ -1117,13 +1134,13 @@
     0 0 / 8px 8px;
 }
 .editor-mattes > [data-matte="dark"] {
-  background: #1c1c1c;
+  background: var(--color-workbench-preview);
 }
 .editor-mattes > [data-matte="light"] {
-  background: #d9d9d9;
+  background: var(--color-canvas-matte-light);
 }
 .editor-mattes > [data-matte="grass"] {
-  background: #5e7d4a;
+  background: var(--color-canvas-matte-green);
 }
 .editor-true-size-row {
   --editor-matte: repeating-conic-gradient(
@@ -1136,13 +1153,13 @@
   align-items: flex-end;
 }
 .editor-true-size-row[data-matte="dark"] {
-  --editor-matte: #1c1c1c;
+  --editor-matte: var(--color-workbench-preview);
 }
 .editor-true-size-row[data-matte="light"] {
-  --editor-matte: #d9d9d9;
+  --editor-matte: var(--color-canvas-matte-light);
 }
 .editor-true-size-row[data-matte="grass"] {
-  --editor-matte: #5e7d4a;
+  --editor-matte: var(--color-canvas-matte-green);
 }
 .editor-true-size-row figure {
   display: flex;
@@ -1192,8 +1209,8 @@
 }
 .editor-true-size-row figcaption {
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 14px;
+  font-size: 13px;
+  line-height: 18px;
   color: var(--color-workbench-label-text);
 }
 .editor-identity-actions :is(button, .editor-approve) {

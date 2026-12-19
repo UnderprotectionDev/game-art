@@ -1,14 +1,5 @@
 import SplitFlapText from "@/features/product/ui/components/SplitFlapText";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "SplitFlapText",
-  kind: "free",
-  source: "bun x --bun shadcn@latest add @react-bits/SplitFlapText-TS-TW",
-  note: "Follows the reactbits.dev docs usage and default preview (Board preset, Launch phrase set).",
-};
-
 export default function SplitFlapTextLab() {
   return (
     // reactbits.dev preview container: 764x360, #0b0b0c, 1px white/5 border, 20px radius

@@ -1,14 +1,5 @@
 import AgentRelay from "@/features/product/ui/components/AgentRelay";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "AgentRelay",
-  kind: "free",
-  source: "bun x --bun shadcn@latest add @react-bits/AgentRelay-TS-TW",
-  note: "Follows the reactbits.dev docs usage and preview: router fans out to Scout, Studio and Forge.",
-};
-
 const AGENTS = [
   { id: "scout", name: "Scout", task: "Research", color: "#46bfa6" },
   { id: "studio", name: "Studio", task: "Design", color: "#a689ff" },

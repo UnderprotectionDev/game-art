@@ -1,7 +1,8 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { app, BrowserWindow, Menu } from "electron";
+import { app, BrowserWindow, Menu, net, protocol } from "electron";
+import type { WebContents } from "electron";
 
 import { installConnection } from "./ipc/connection";
 import { createExportDestinationChooser } from "./ipc/export-destination";
@@ -11,6 +12,45 @@ import { createCoreWorker } from "./workers/core-worker";
 // The Playwright runner opts into a hidden, non-activating instance. Normal
 // launches retain the operating system's ordinary window and timer behavior.
 const backgroundTest = process.env.GAC_BACKGROUND_TEST === "1";
+
+if (app.isPackaged) {
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: "gac",
+      privileges: { standard: true, secure: true, supportFetchAPI: true },
+    },
+  ]);
+}
+
+function packagedRenderer() {
+  protocol.handle("gac", async (request) => {
+    const url = new URL(request.url);
+    if (
+      request.method !== "GET" ||
+      url.host !== "desktop" ||
+      (url.pathname !== "/index.html" &&
+        !/^\/assets\/[a-zA-Z0-9_-]+\.(?:js|css|png|ttf)$/u.test(url.pathname))
+    ) {
+      return new Response(null, { status: 404 });
+    }
+    const file = path.join(app.getAppPath(), "out", "renderer", url.pathname);
+    return await net.fetch(pathToFileURL(file).href);
+  });
+  return "gac://desktop/index.html";
+}
+
+function developmentRenderer() {
+  if (process.env.ELECTRON_RENDERER_URL !== undefined) {
+    return new URL(process.env.ELECTRON_RENDERER_URL).href;
+  }
+  const renderer =
+    backgroundTest && process.env.GAC_UX_AUDIT === "1"
+      ? "renderer-audit"
+      : "renderer";
+  return pathToFileURL(
+    path.join(app.getAppPath(), "out", renderer, "index.html")
+  ).href;
+}
 
 const start = async () => {
   const window = new BrowserWindow({
@@ -34,19 +74,26 @@ const start = async () => {
       nodeIntegration: false,
     },
   });
-  const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
-  const renderer =
-    !app.isPackaged && backgroundTest && process.env.GAC_UX_AUDIT === "1"
-      ? "renderer-audit"
-      : "renderer";
-  // Chromium canonicalizes an HTTP origin to a URL with a trailing slash.
-  // Use the same canonical URL for loading and exact main-frame IPC checks.
-  const url =
-    devUrl === undefined
-      ? pathToFileURL(
-          path.join(app.getAppPath(), "out", renderer, "index.html")
-        ).href
-      : new URL(devUrl).href;
+  const url = app.isPackaged ? packagedRenderer() : developmentRenderer();
+  const canWriteClipboard = (
+    contents: WebContents | null,
+    permission: string,
+    details: { isMainFrame: boolean; requestingUrl?: string }
+  ) =>
+    permission === "clipboard-sanitized-write" &&
+    contents === window.webContents &&
+    details.isMainFrame &&
+    details.requestingUrl === url &&
+    contents.getURL() === url;
+  window.webContents.session.setPermissionRequestHandler(
+    (contents, permission, respond, details) => {
+      respond(canWriteClipboard(contents, permission, details));
+    }
+  );
+  window.webContents.session.setPermissionCheckHandler(
+    (contents, permission, _origin, details) =>
+      canWriteClipboard(contents, permission, details)
+  );
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => {
     event.preventDefault();

@@ -29,10 +29,33 @@ export interface PixelStats {
   pixels: StraightPixels;
 }
 
+function rgbAt(data: Uint8ClampedArray, offset: number) {
+  return data[offset] * 65_536 + data[offset + 1] * 256 + data[offset + 2];
+}
+
+function hex(rgb: number) {
+  return `#${rgb.toString(16).padStart(6, "0")}`;
+}
+
 function hexAt(data: Uint8ClampedArray, offset: number) {
-  return `#${[data[offset], data[offset + 1], data[offset + 2]]
-    .map((channel) => (channel ?? 0).toString(16).padStart(2, "0"))
-    .join("")}`;
+  return hex(rgbAt(data, offset));
+}
+
+function countColors(data: Uint8ClampedArray, opaqueOnly: boolean) {
+  const counts = new Map<number, number>();
+  for (let offset = 0; offset < data.length; offset += 4) {
+    const alpha = data[offset + 3];
+    if (alpha === 0 || (opaqueOnly && alpha !== 255)) {
+      continue;
+    }
+    const rgb = rgbAt(data, offset);
+    counts.set(rgb, (counts.get(rgb) ?? 0) + 1);
+  }
+  const result = new Map<string, number>();
+  for (const [rgb, count] of counts) {
+    result.set(hex(rgb), count);
+  }
+  return result;
 }
 
 interface Bounds {
@@ -59,31 +82,15 @@ function edgeOf(
   return bands.find(([, inside]) => inside)?.[0] ?? "interior";
 }
 
-/** Grows the partial-alpha bounding box without keeping every point. */
-function include(bounds: Bounds | undefined, x: number, y: number): Bounds {
-  return bounds === undefined
-    ? { left: x, top: y, right: x, bottom: y }
-    : {
-        left: Math.min(bounds.left, x),
-        top: Math.min(bounds.top, y),
-        right: Math.max(bounds.right, x),
-        bottom: Math.max(bounds.bottom, y),
-      };
-}
-
-function bump(map: Map<string, number>, key: string) {
-  map.set(key, (map.get(key) ?? 0) + 1);
-}
-
 /** Counts derived from a decoded PNG for inspector facts; the saved pixels
  * themselves are always read and written by the core. */
 export function pixelStats(pixels: StraightPixels): PixelStats {
   const { width, height, data } = pixels;
   const histogram = Array.from({ length: 16 }, () => 0);
-  const colors = new Map<string, number>();
-  const opaqueColors = new Map<string, number>();
+  let colors: Map<string, number> | undefined;
+  let opaqueColors: Map<string, number> | undefined;
   const alpha = new Uint8Array(width * height);
-  let partialBounds: Bounds | undefined;
+  const partialBounds = { left: width, top: height, right: -1, bottom: -1 };
   let opaque = 0;
   let partial = 0;
   let low = 255;
@@ -97,20 +104,18 @@ export function pixelStats(pixels: StraightPixels): PixelStats {
     }
     const band = Math.floor(a / 16);
     histogram[band] = (histogram[band] ?? 0) + 1;
-    const hex = hexAt(data, offset);
-    bump(colors, hex);
     if (a === 255) {
       opaque += 1;
-      bump(opaqueColors, hex);
     } else {
       partial += 1;
       low = Math.min(low, a);
       high = Math.max(high, a);
-      partialBounds = include(
-        partialBounds,
-        index % width,
-        Math.floor(index / width)
-      );
+      const x = index % width;
+      const y = Math.floor(index / width);
+      partialBounds.left = Math.min(partialBounds.left, x);
+      partialBounds.right = Math.max(partialBounds.right, x);
+      partialBounds.top = Math.min(partialBounds.top, y);
+      partialBounds.bottom = y;
     }
   }
   return {
@@ -121,9 +126,15 @@ export function pixelStats(pixels: StraightPixels): PixelStats {
     transparent: width * height - opaque - partial,
     histogram,
     partialRange: partial > 0 ? [low, high] : undefined,
-    partialEdge: edgeOf(partialBounds, width, height),
-    colors,
-    opaqueColors,
+    partialEdge: edgeOf(partial > 0 ? partialBounds : undefined, width, height),
+    get colors() {
+      colors ??= countColors(data, false);
+      return colors;
+    },
+    get opaqueColors() {
+      opaqueColors ??= countColors(data, true);
+      return opaqueColors;
+    },
     alpha,
     pixels,
   };
@@ -233,6 +244,9 @@ export function colorMatches(
   const counts = new Map(
     colors.map((color) => [color.toLowerCase(), { all: 0, inside: 0 }])
   );
+  if (counts.size === 0) {
+    return counts;
+  }
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const offset = (y * width + x) * 4;

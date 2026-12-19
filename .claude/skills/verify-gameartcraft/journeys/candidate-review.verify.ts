@@ -8,6 +8,7 @@ import {
   openJob,
   jobStatus,
   reviewSelected,
+  tabTo,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
 import { activate, launchApp } from "../harness";
 
@@ -126,7 +127,8 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     await expect(cards.nth(2)).toContainText("Grid uncertain");
     await s.capture("original-and-prepared-comparison");
 
-    await activate(cards.nth(2));
+    await tabTo(page, cards.nth(2));
+    await page.keyboard.press("Enter");
     await expect(cards.nth(2)).toHaveAttribute("aria-pressed", "true");
     await activate(
       page.getByRole("button", { name: "Adjust grid", exact: true })
@@ -140,9 +142,19 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     await grid.getByRole("button", { name: "Crop", exact: true }).click();
     const prepared = page.getByRole("region", { name: "Prepared" });
     await expect(prepared.locator("output")).toHaveText("up to date");
-    const adjusted = await pixels(
-      prepared.getByRole("img", { name: "Prepared preview at 1:1" })
-    );
+    const adjustedPreview = prepared.getByRole("img", {
+      name: "Prepared preview at 1:1",
+    });
+    await expect
+      .poll(async () => {
+        const rgba = await pixels(adjustedPreview);
+        return (
+          rgba.length === 4096 &&
+          rgba.some((value, i) => value !== before[2]?.[i])
+        );
+      })
+      .toBe(true);
+    const adjusted = await pixels(adjustedPreview);
     expect(adjusted).toHaveLength(4096);
     expect(adjusted).not.toEqual(before[2]);
     await s.capture("manual-grid-preview");

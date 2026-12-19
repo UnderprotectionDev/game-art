@@ -1,14 +1,5 @@
 import StickyFooterDemo from "@/features/product/ui/components/sticky-footer-demo";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Sticky Footer",
-  kind: "free",
-  source: "https://fancycomponents.dev/docs/components/blocks/sticky-footer",
-  note: "Doc example as-is, in the docs' 660x530 rounded preview box. Scroll inside it to reveal the footer.",
-};
-
 export default function StickyFooterLab() {
   return (
     // fancycomponents.dev preview box: 1px #e7e5e4 border, rounded-2xl, 660x530.

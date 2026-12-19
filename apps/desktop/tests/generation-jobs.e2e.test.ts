@@ -14,6 +14,7 @@ import { resolve } from "node:path";
 
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
+import { PNG } from "pngjs";
 import { z } from "zod";
 
 import { captureApproval } from "./approval-evidence";
@@ -676,6 +677,23 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(candidates.nth(2)).toContainText("Grid uncertain");
     await expect(candidates.nth(3)).not.toContainText("Grid uncertain");
 
+    // The last card must leave its selection and badge inside the viewport.
+    const last = candidates.last();
+    await last.press("Enter");
+    await expect(last).toHaveAttribute("aria-pressed", "true");
+    await expect(last.getByText("Selected", { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    expect(
+      await last.evaluate((card) => {
+        const row = card.closest("ol");
+        return (
+          row !== null &&
+          row.scrollWidth <= row.clientWidth &&
+          card.scrollWidth <= card.clientWidth
+        );
+      })
+    ).toBe(true);
     // Selecting a Candidate moves the single selection.
     await candidates.nth(0).press("Enter");
     await expect(candidates.nth(0)).toHaveAttribute("aria-pressed", "true");
@@ -1279,6 +1297,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
         generation: expect.objectContaining({
           paletteLockAlgorithmVersion: "1",
           requestedSettings: expect.objectContaining({
+            artType: "pixelArt",
             paletteLock: true,
             styleProfile: expect.objectContaining({ name: "Alevli" }),
             palette: expect.objectContaining({ id: paletteId, colors }),
@@ -1334,12 +1353,12 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await previewTools.getByRole("button", { name: "Green matte" }).click();
     await expect(page.locator(".composer-image-canvas")).toHaveCSS(
       "background-color",
-      "rgb(94, 140, 49)"
+      "rgb(94, 125, 74)"
     );
     await previewTools.getByRole("button", { name: "Light matte" }).click();
     await expect(page.locator(".composer-image-canvas")).toHaveCSS(
       "background-color",
-      "rgb(233, 228, 216)"
+      "rgb(217, 217, 217)"
     );
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await choice.selectOption("");
@@ -1457,6 +1476,47 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await expect(off).toHaveText("1/1 done");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(choice).toHaveValue("");
+    await page.context().setOffline(true);
+    await openJob(page, "Independent guardian");
+    await reviewSelected(page);
+    await approveButton(page).click();
+    await approval.getByLabel("Asset name").fill("Source sized guardian");
+    await approval.getByRole("button", { name: "Approve new Asset" }).click();
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await approval
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page
+      .getByRole("button", { name: "Source sized guardian", exact: true })
+      .click();
+    const output = test.info().outputPath("hd-source.png");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () =>
+        await Promise.resolve({ canceled: false, filePath });
+    }, output);
+    await page
+      .getByRole("complementary", { name: "Selected result" })
+      .getByRole("button", { name: "Export PNG…" })
+      .click();
+    const panel = page.getByRole("region", { name: "PNG export" });
+    await panel
+      .getByRole("button", { name: "Export PNG", exact: true })
+      .click();
+    await expect(
+      panel.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    const source = PNG.sync.read(readFileSync(png));
+    const delivered = PNG.sync.read(readFileSync(output));
+    expect([delivered.width, delivered.height]).toEqual([
+      source.width,
+      source.height,
+    ]);
+    expect(delivered.data).toEqual(source.data);
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("2");
   } finally {
     await app.close();
   }
@@ -1663,7 +1723,26 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
   }
 });
 
-test("AI Edit sends the exact approved Revision and preserves the existing PNG delivery through approval", async () => {
+function expectDoubledPng(input: Buffer, output: Buffer) {
+  const source = PNG.sync.read(input);
+  const disk = PNG.sync.read(output);
+  expect([disk.width, disk.height]).toEqual([
+    source.width * 2,
+    source.height * 2,
+  ]);
+  const expected = Buffer.alloc(disk.data.length);
+  for (let y = 0; y < disk.height; y += 1) {
+    for (let x = 0; x < disk.width; x += 1) {
+      const from = (Math.floor(y / 2) * source.width + Math.floor(x / 2)) * 4;
+      source.data.copy(expected, (y * disk.width + x) * 4, from, from + 4);
+    }
+  }
+  expect(disk.data.equals(expected)).toBe(true);
+}
+
+test("AI Edit sends the exact approved Revision and preserves the existing PNG delivery through approval and offline re-export", async () => {
+  test.setTimeout(90_000);
+
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
@@ -1834,24 +1913,28 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     const oldPreview = await oldRevision
       .getByRole("img", { name: "Approved Revision preview" })
       .getAttribute("src");
-    await app.evaluate(({ dialog }, path) => {
-      dialog.showSaveDialog = async () =>
-        await Promise.resolve({ canceled: false, filePath: path });
-    }, delivery);
-    await oldRevision
-      .getByRole("button", { name: "Export PNG" })
-      .press("Enter");
     const exportWorkspace = page.getByRole("region", { name: "PNG export" });
-    await exportWorkspace
-      .getByRole("button", { name: "Export PNG", exact: true })
-      .press("Enter");
-    await expect(
-      exportWorkspace.getByRole("heading", { name: "Decoded from disk" })
-    ).toBeVisible();
+    const exportRevision = async (revision: Locator, destination: string) => {
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showSaveDialog = async () =>
+          await Promise.resolve({ canceled: false, filePath: path });
+      }, destination);
+      await revision.getByRole("button", { name: "Export PNG" }).press("Enter");
+      const save = exportWorkspace.getByRole("button", {
+        name: "Export PNG",
+        exact: true,
+      });
+      await expect(save).toBeEnabled();
+      await save.press("Enter");
+      await expect(
+        exportWorkspace.getByRole("heading", { name: "Decoded from disk" })
+      ).toBeVisible();
+      return readFileSync(destination);
+    };
+    const delivered = await exportRevision(oldRevision, delivery);
     await exportWorkspace
       .getByRole("button", { name: "Library", exact: true })
       .press("Enter");
-    const delivered = readFileSync(delivery);
     const revisionDir = readdirSync(resolve(folder, "assets")).find(
       (directory) => directory.startsWith("revision-")
     );
@@ -1897,6 +1980,22 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       source.getByRole("img", { name: "Selected approved Revision" })
     ).toHaveAttribute("src", sourcePreview);
     await expect(source.getByRole("combobox")).toHaveCount(0);
+    const revisionPreviewTools = page.getByRole("toolbar", {
+      name: "Revision preview tools",
+    });
+    const preview = page.locator(
+      ".composer-image-canvas:has(.composer-edit-real-size)"
+    );
+    const checkMatte = async (name: string, color: string) => {
+      await revisionPreviewTools.getByRole("button", { name }).click();
+      await expect(preview).toHaveCSS("background-color", color);
+      await expect(preview.locator(".composer-edit-real-size img")).toHaveCSS(
+        "background-color",
+        color
+      );
+    };
+    await checkMatte("Green matte", "rgb(94, 125, 74)");
+    await checkMatte("Light matte", "rgb(217, 217, 217)");
     await expect(page.getByText(/can change the entire image/u)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveValue(
       prompt
@@ -2098,6 +2197,124 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       page.getByRole("button", { name: "Generate 1 edit" })
     ).toBeEnabled();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
+
+    const correctionDir = readdirSync(resolve(folder, "assets")).find(
+      (dir) => dir.startsWith("revision-") && dir !== revisionDir
+    );
+    if (correctionDir === undefined) {
+      throw new Error("AI correction was not saved");
+    }
+    const correctionPng = resolve(
+      folder,
+      "assets",
+      correctionDir,
+      "result.png"
+    );
+    const corrected = readFileSync(correctionPng);
+    const correctionRecord = revisionIdentity.parse(
+      JSON.parse(
+        readFileSync(
+          resolve(folder, "assets", correctionDir, "result.generation.json"),
+          "utf-8"
+        )
+      )
+    );
+    expect(correctionRecord).toMatchObject({
+      revisionId: currentId,
+      assetId,
+      sha256: createHash("sha256").update(corrected).digest("hex"),
+    });
+    await page.context().setOffline(true);
+    await expect(submit).toBeDisabled();
+    await page.getByRole("button", { name: "Project switcher" }).click();
+    await page.getByRole("menuitem", { name: "Close Project" }).click();
+    await chooseInput(folder);
+    await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await assetTile.press("Enter");
+    await expect(
+      current.getByRole("button", { name: "AI edit…", exact: true })
+    ).toBeDisabled();
+    await current.getByRole("button", { name: "Edit locally" }).click();
+    await importEditor.getByRole("button", { name: "Edit locally" }).click();
+    const editorTools = importEditor.getByRole("toolbar", {
+      name: "Editor tools",
+    });
+    const active = importEditor.locator(".editor-tool-mount:not([hidden])");
+    const lineage = active.getByLabel("Lineage");
+    await editorTools
+      .getByRole("button", { name: "Grid", exact: true })
+      .click();
+    await active
+      .getByRole("group", { name: "Target size" })
+      .getByRole("button", { name: "32", exact: true })
+      .click();
+    await active.getByRole("button", { name: "Apply grid" }).click();
+    await expect(lineage).toContainText("grid 32×32 · saved");
+    const gridResultId = await importEditor.getAttribute("data-result-id");
+    if (gridResultId === null) {
+      throw new Error("Offline grid Candidate was not saved");
+    }
+    const gridPng = readFileSync(
+      resolve(folder, "assets", gridResultId, "result.png")
+    );
+    await editorTools
+      .getByRole("button", { name: "Scale", exact: true })
+      .click();
+    await active.getByRole("button", { name: "Apply 2×" }).click();
+    await expect(lineage).toContainText("2× scale · saved");
+    await importEditor.getByRole("button", { name: /^Approve C-/u }).click();
+    await correction
+      .getByRole("button", { name: "Approve new Revision", exact: true })
+      .press("Enter");
+    await expect(
+      correction.getByText("Approved", { exact: true })
+    ).toBeVisible();
+    await expect(correction.locator(".approval-receipt-asset")).toHaveAttribute(
+      "title",
+      assetId
+    );
+    const localId = await correction
+      .locator(".approval-receipt-revision")
+      .getAttribute("title");
+    if (localId === null) {
+      throw new Error("Offline Revision was not saved");
+    }
+    expect([currentId, revisionId]).not.toContain(localId);
+    await correction
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page.getByRole("button", { name: /^Asset test R3$/u }).press("Enter");
+    const localRevision = page.getByRole("article", {
+      name: `Revision ${localId}`,
+    });
+    const offlineDelivery = await exportRevision(
+      localRevision,
+      test.info().outputPath("knight-2x.png")
+    );
+    expectDoubledPng(gridPng, offlineDelivery);
+    expect(readFileSync(delivery)).toEqual(delivered);
+    expect(readFileSync(originalPng)).toEqual(originalBytes);
+    expect(readFileSync(originalSidecar)).toEqual(originalRecord);
+    expect(readFileSync(correctionPng)).toEqual(corrected);
+    expect(
+      readFileSync(resolve(folder, "assets", attempt, "source.png"))
+    ).toEqual(editedBytes);
+    await exportWorkspace
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
+    await openJob(page, prompt);
+    await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
+    await expect(
+      page
+        .getByRole("navigation", { name: "Generation jobs" })
+        .getByRole("button", { name: "All 1", exact: true })
+    ).toBeVisible();
+    expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
   } finally {
     await app.close();
   }
@@ -2263,6 +2480,20 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
       delivery.getByRole("button", { name: "4K", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
     await delivery.getByRole("button", { name: "Cover", exact: true }).click();
+    const frames = await page.evaluateHandle(() => {
+      let longest = 0;
+      const observer = new PerformanceObserver((entries) => {
+        for (const entry of entries.getEntries()) {
+          longest = Math.max(longest, entry.duration);
+        }
+      });
+      observer.observe({ type: "longtask" });
+      return () => {
+        observer.disconnect();
+        return longest;
+      };
+    });
+    const prepareStart = Date.now();
     await delivery.getByRole("button", { name: "Prepare HD delivery" }).click();
     await expect(delivery.getByText(/Local upscale/u)).toBeVisible();
     await expect(
@@ -2290,6 +2521,7 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
           })
       )
       .toEqual([3840, 2160, 3840, 128]);
+    const previewMs = Date.now() - prepareStart;
     await expect(approve).toBeEnabled();
     await approve.press("Enter");
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
@@ -2355,6 +2587,15 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
       ];
     });
     expect(alpha).toEqual([3840, 2160, 0, 128, 0, 128]);
+    const longestTaskMs = await frames.evaluate((stop) => stop());
+
+    await test.info().attach("4k-timing", {
+      body: JSON.stringify({ previewMs, longestTaskMs }),
+      contentType: "application/json",
+    });
+
+    expect(previewMs).toBeLessThan(5000);
+    expect(longestTaskMs).toBeLessThan(600);
     const generated = resolve(
       home,
       "generated_images",

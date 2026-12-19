@@ -3,14 +3,6 @@ import { useMemo, useState } from "react";
 import { ShaderOnScroll } from "@/features/product/ui/components/shader-on-scroll/shader-on-scroll";
 
 import { testSpriteVariant } from "../gsap-lab-images";
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Shader on scroll (dither)",
-  kind: "gsap",
-  source: "https://demos.gsap.com/demo/shader-on-scroll (idea; own Canvas 2D)",
-  note: "Each frame crosses between two images through a stepped Bayer 4×4 dither as it scrolls; fast scrolling pixelates and splits channels.",
-};
 
 const FRAME_COUNT = 5;
 

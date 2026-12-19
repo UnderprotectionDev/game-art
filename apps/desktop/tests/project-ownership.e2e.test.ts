@@ -3,6 +3,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -81,8 +82,9 @@ for (const release of ["application close", "worker crash"] as const) {
       '#!/bin/sh\nif [ "$1" = "--version" ]; then echo \'codex-cli 0.174.0\'; exit; fi\nexit 1\n',
       { mode: 0o755 }
     );
-    const folder = test.info().outputPath("art");
-    mkdirSync(folder);
+    const projectPath = test.info().outputPath("art");
+    mkdirSync(projectPath);
+    const folder = realpathSync(projectPath);
     const assets = resolve(
       import.meta.dirname,
       "../../../crates/core/tests/fixtures/populated-project/assets"

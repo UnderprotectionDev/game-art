@@ -1,0 +1,26 @@
+{
+  "ci": {
+    "collect": {
+      "staticDistDir": "apps/web/dist/client",
+      "url": [
+        "http://localhost/",
+        "http://localhost/lab/",
+        "http://localhost/lab/auto-advance-tabs/"
+      ],
+      "numberOfRuns": 3,
+      "settings": { "onlyCategories": ["performance"] }
+    },
+    "assert": {
+      "aggregationMethod": "median",
+      "assertions": {
+        "largest-contentful-paint": ["error", { "maxNumericValue": 3000 }],
+        "total-blocking-time": ["error", { "maxNumericValue": 350 }],
+        "resource-summary:script:size": ["error", { "maxNumericValue": 215000 }]
+      }
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": "coverage/lighthouse"
+    }
+  }
+}

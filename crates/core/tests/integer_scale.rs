@@ -8,26 +8,20 @@ use gameartcraft_core::{
 };
 use std::fs;
 
-#[test]
-fn integer_scale_repeats_every_corrected_rgba_pixel_without_changing_inputs() {
-    use gameartcraft_core::assets::ImportedSourceInput;
-    use gameartcraft_core::editing::{ApplyIntegerScaleInput, IntegerScaleError};
-    let root = tempfile::tempdir().unwrap();
-    let folder = root.path().join("art");
-    fs::create_dir(&folder).unwrap();
-    let external = root.path().join("source.png");
+fn import_grid(
+    root: &std::path::Path,
+    projects: &Projects,
+    project_id: uuid::Uuid,
+) -> (assets::Candidate, assets::Candidate) {
+    let external = root.join("source.png");
     fs::write(&external, include_bytes!("fixtures/pixel-grid-soft.png")).unwrap();
-    let mut projects = Projects::default();
-    let project = projects.create(&folder, "Scale").unwrap();
-    let scope = ProjectAssetsInput {
-        project_id: project.id,
-    };
-    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let scope = ProjectAssetsInput { project_id };
+    let source = assets::import_png(projects, scope, &external).unwrap();
     let grid = editing::apply_pixel_grid(
-        &projects,
+        projects,
         ApplyPixelGridInput {
             guide_revision_id: None,
-            project_id: project.id,
+            project_id,
             result_id: source.result_id,
             target_size: TargetSize {
                 width: 32,
@@ -41,6 +35,19 @@ fn integer_scale_repeats_every_corrected_rgba_pixel_without_changing_inputs() {
     )
     .unwrap()
     .candidate;
+    (source, grid)
+}
+
+#[test]
+fn integer_scale_repeats_every_corrected_rgba_pixel_without_changing_inputs() {
+    use gameartcraft_core::assets::ImportedSourceInput;
+    use gameartcraft_core::editing::{ApplyIntegerScaleInput, IntegerScaleError};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Scale").unwrap();
+    let (source, grid) = import_grid(root.path(), &projects, project.id);
     let grid_bytes = fs::read(folder.join(&grid.image_path)).unwrap();
     let grid_record = fs::read(folder.join(&grid.record_path)).unwrap();
     let source_bytes = fs::read(folder.join(&source.image_path)).unwrap();
@@ -156,6 +163,105 @@ fn integer_scale_repeats_every_corrected_rgba_pixel_without_changing_inputs() {
                 .unwrap()
                 .into_rgba8()
     );
+}
+
+#[test]
+fn scaling_a_reopened_revision_approves_and_exports_exact_blocks_on_the_same_asset() {
+    use gameartcraft_core::{
+        assets::ImportedSourceInput,
+        editing::ApplyIntegerScaleInput,
+        exports::{self, WritePngInput},
+        generation::RevisionReference,
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Scale").unwrap();
+    let (_, grid) = import_grid(root.path(), &projects, project.id);
+    let grid_bytes = fs::read(folder.join(&grid.image_path)).unwrap();
+    let approved = assets::approve(
+        &projects,
+        assets::ApprovalInput {
+            project_id: project.id,
+            result_id: grid.result_id,
+            expected_sha256: grid.sha256,
+            correction_parent: None,
+            name: Some("Sprite".into()),
+            operation_id: None,
+            prepared: None,
+        },
+    )
+    .unwrap();
+    let revision = &approved.revision;
+    projects.close();
+    projects.open(&folder).unwrap();
+    let from_revision = editing::apply_integer_scale(
+        &projects,
+        ApplyIntegerScaleInput {
+            project_id: project.id,
+            result_id: revision.result_id,
+            factor: 2,
+        },
+    )
+    .unwrap();
+    assert_eq!(from_revision.settings.input_result_id, revision.result_id);
+    assert_eq!(
+        fs::read(folder.join(&revision.image_path)).unwrap(),
+        grid_bytes
+    );
+    let corrected = assets::approve(
+        &projects,
+        assets::ApprovalInput {
+            project_id: project.id,
+            result_id: from_revision.candidate.result_id,
+            expected_sha256: from_revision.candidate.sha256.clone(),
+            correction_parent: Some(RevisionReference {
+                asset_id: approved.asset_id,
+                revision_id: approved.revision_id,
+                source_id: revision.source_id,
+                sha256: revision.sha256.clone(),
+            }),
+            name: None,
+            operation_id: None,
+            prepared: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(corrected.asset_id, approved.asset_id);
+    assert_ne!(corrected.revision_id, approved.revision_id);
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert!(
+        editing::list_integer_scale_results(
+            &projects,
+            ImportedSourceInput {
+                project_id: project.id,
+                result_id: revision.result_id,
+            }
+        )
+        .unwrap()
+        .contains(&from_revision)
+    );
+    let path = root.path().join("sprite.png");
+    let receipt = exports::prepare_png_export(
+        &projects,
+        WritePngInput {
+            project_id: project.id,
+            revision_id: corrected.revision_id,
+        },
+    )
+    .unwrap()
+    .run(&path, None)
+    .unwrap();
+    assert_eq!(receipt.validation.block_factor, Some(2));
+    let original = image::load_from_memory(&grid_bytes).unwrap().into_rgba8();
+    let delivered = image::open(path).unwrap().into_rgba8();
+    assert_eq!(delivered.dimensions(), (64, 64));
+    for (x, y, pixel) in delivered.enumerate_pixels() {
+        assert_eq!(pixel, original.get_pixel(x / 2, y / 2));
+    }
 }
 
 #[test]

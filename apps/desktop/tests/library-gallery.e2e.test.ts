@@ -13,7 +13,6 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication } from "@playwright/test";
@@ -33,6 +32,36 @@ async function selectFolderOrPng(app: ElectronApplication, filePath: string) {
     dialog.showOpenDialog = async () =>
       await Promise.resolve({ canceled: false, filePaths: [path] });
   }, filePath);
+}
+
+async function whileCatalogWritesAreBlocked(
+  catalog: string,
+  action: () => Promise<void>
+) {
+  const lock = spawn(
+    "/usr/bin/lockf",
+    [
+      "-k",
+      catalog.replace(/\.sqlite3$/u, ".lock"),
+      "/bin/sh",
+      "-c",
+      "printf ready; /bin/cat >/dev/null",
+    ],
+    { stdio: ["pipe", "pipe", "inherit"] }
+  );
+  const released = once(lock, "close");
+  try {
+    await Promise.race([
+      once(lock.stdout, "data"),
+      released.then(() => {
+        throw new Error("Catalog lock was not acquired");
+      }),
+    ]);
+    await action();
+  } finally {
+    lock.stdin.end();
+    await released;
+  }
 }
 
 test("rebuilds a corrupt offline Project catalog from portable records after a move", async () => {
@@ -88,22 +117,25 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     const page = await first.firstWindow();
     await page.context().setOffline(true);
     await selectFolderOrPng(first, folder);
-    mkdirSync(resolve(userData, "catalog"), { recursive: true });
-    const database = new DatabaseSync(catalog);
-    database.exec("BEGIN IMMEDIATE");
-    try {
-      await page.getByRole("button", { name: "Open Project" }).press("Enter");
+    const openProject = page.getByRole("button", { name: "Open Project" });
+    const candidates = page.getByRole("button", { name: /^Candidates 2$/u });
+    await openProject.press("Enter");
+    await expect(candidates).toBeVisible();
+    await page.getByRole("button", { name: "Project switcher" }).press("Enter");
+    await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");
+    await expect(openProject).toBeEnabled();
+
+    await whileCatalogWritesAreBlocked(catalog, async () => {
+      await openProject.press("Enter");
       await expect(
         page.getByRole("heading", { name: "Opening your Library" })
       ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Import PNG" }).first()
+      ).toBeDisabled();
       await captureApproval(page, "10.1-loading");
-    } finally {
-      database.exec("ROLLBACK");
-      database.close();
-    }
-    await expect(
-      page.getByRole("button", { name: /^Candidates 2$/u })
-    ).toBeVisible();
+    });
+    await expect(candidates).toBeVisible();
 
     await selectFolderOrPng(
       first,
@@ -202,25 +234,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     await window.evaluate((appWindow: BrowserWindow) => {
       appWindow.setContentSize(1440, 900);
     });
-    const lock = spawn(
-      "/usr/bin/lockf",
-      [
-        "-k",
-        catalog.replace(/\.sqlite3$/u, ".lock"),
-        "/bin/sh",
-        "-c",
-        "printf ready; /bin/cat >/dev/null",
-      ],
-      { stdio: ["pipe", "pipe", "inherit"] }
-    );
-    const released = once(lock, "close");
-    try {
-      await Promise.race([
-        once(lock.stdout, "data"),
-        released.then(() => {
-          throw new Error("Catalog recovery lock was not acquired");
-        }),
-      ]);
+    await whileCatalogWritesAreBlocked(catalog, async () => {
       await page.getByRole("button", { name: "Open Project" }).press("Enter");
       await expect(
         page.getByRole("heading", { name: "Rebuilding the catalog" })
@@ -233,10 +247,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
         page.getByRole("button", { name: "Import PNG" }).first()
       ).toBeDisabled();
       await captureApproval(page, "10.4-catalog-rebuilding");
-    } finally {
-      lock.stdin.end();
-      await released;
-    }
+    });
     const approved = page.getByRole("region", { name: /^Approved assets/u });
     await expect(
       approved.getByRole("button", { name: /^Asset /u })

@@ -3,14 +3,6 @@ import { useMemo } from "react";
 import { LateralPinIndicator } from "@/features/product/ui/components/lateral-pin-indicator/lateral-pin-indicator";
 
 import { testSpriteVariants } from "../gsap-lab-images";
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Lateral pin indicator",
-  kind: "gsap",
-  source: "https://demos.gsap.com/demo/lateral-pin-indicator",
-  note: "Pinned section: the side line fills with scroll, each step lights its label and swaps the slide.",
-};
 
 const LABELS = ["Item 1", "Item 2", "Item 3", "Item 4"];
 

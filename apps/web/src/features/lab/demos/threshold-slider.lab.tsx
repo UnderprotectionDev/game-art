@@ -4,15 +4,6 @@ import { drawTestSprite } from "@/features/lab/test-image";
 import { ThresholdSlider } from "@/features/product/ui/components/threshold-slider/threshold-slider";
 import type { ThresholdMode } from "@/features/product/ui/components/threshold-slider/threshold-slider";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Threshold slider",
-  kind: "own",
-  source: "own (Canvas 2D)",
-  note: "Luminance cutoff to 1-bit, or alpha cutoff to hard transparency, redrawn live as the range moves.",
-};
-
 const MODES: ThresholdMode[] = ["luminance", "alpha"];
 
 /** Test sprite with a radial alpha falloff so the alpha mode has something to cut. */

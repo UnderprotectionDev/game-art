@@ -3,14 +3,6 @@ import { useMemo } from "react";
 import { ScrubbedBentoGallery } from "@/features/product/ui/components/scrubbed-bento-gallery/scrubbed-bento-gallery";
 
 import { testSpriteVariants } from "../gsap-lab-images";
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Scrubbed bento gallery",
-  kind: "gsap",
-  source: "https://demos.gsap.com/demo/scrubbed-bento-gallery",
-  note: "Pinned bento grid; scrolling scrubs a Flip into the final grid where the centre tile fills the frame.",
-};
 
 const PARAGRAPHS = ["p1", "p2", "p3", "p4"];
 

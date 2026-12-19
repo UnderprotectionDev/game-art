@@ -3,16 +3,6 @@ import { useMemo, useState } from "react";
 import { testSpriteUrl } from "@/features/lab/test-image";
 import { PixelatedCanvas } from "@/features/product/ui/components/ui/pixelated-canvas";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "PixelatedCanvas",
-  kind: "substitute",
-  source:
-    "bun x --bun shadcn@latest add https://ui.aceternity.com/registry/pixelated-canvas.json",
-  note: "Substitute for PaceUI generative-grid (needs a paid API key) and Interfaces.show Diffusion Denoiser (no code published). Follows the aceternity pixelated-canvas-demo verbatim on the docs' light preview card.",
-};
-
 const ORIGINAL_IMAGE = "https://assets.aceternity.com/manu-red.png";
 
 export default function PixelatedCanvasLab() {

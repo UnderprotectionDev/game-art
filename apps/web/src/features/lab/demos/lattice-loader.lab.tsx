@@ -1,14 +1,5 @@
 import LatticeLoader from "@/features/product/ui/components/LatticeLoader";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "LatticeLoader",
-  kind: "free",
-  source: "bun x --bun shadcn@latest add @react-bits/LatticeLoader-TS-TW",
-  note: "Follows the reactbits.dev docs usage and default preview (working, orbit pattern, 3x3).",
-};
-
 export default function LatticeLoaderLab() {
   return (
     // reactbits.dev preview container: 764x400, #0b0b0c, 1px white/5 border, 20px radius

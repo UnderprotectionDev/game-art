@@ -252,10 +252,39 @@ pub fn initialize_jobs(path: String) -> Result<()> {
 }
 
 fn jobs() -> std::result::Result<&'static Jobs, JobError> {
-    static JOBS: OnceLock<std::result::Result<Jobs, JobError>> = OnceLock::new();
-    JOBS.get_or_init(|| Jobs::new(JOURNAL_PATH.get().ok_or(JobError::JournalUnavailable)?))
-        .as_ref()
-        .map_err(|error| *error)
+    static JOBS: OnceLock<Jobs> = OnceLock::new();
+    static INITIALIZING: Mutex<()> = Mutex::new(());
+    if let Some(jobs) = JOBS.get() {
+        return Ok(jobs);
+    }
+    let _initializing = INITIALIZING
+        .lock()
+        .map_err(|_| JobError::JournalUnavailable)?;
+    if let Some(jobs) = JOBS.get() {
+        return Ok(jobs);
+    }
+    let journal_path = JOURNAL_PATH.get().ok_or(JobError::JournalUnavailable)?;
+    let jobs = Jobs::new(journal_path)?;
+    Ok(JOBS.get_or_init(|| jobs))
+}
+
+#[cfg(test)]
+#[test]
+fn jobs_retries_a_failed_initialization() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let folder =
+        std::env::temp_dir().join(format!("gac-native-jobs-{}-{unique}", std::process::id()));
+    assert!(JOURNAL_PATH.set(folder.join("jobs.sqlite3")).is_ok());
+    assert!(matches!(jobs(), Err(JobError::JournalUnavailable)));
+
+    std::fs::create_dir(&folder).unwrap();
+    let initialized = jobs().unwrap();
+    assert_eq!(initialized.usage_limit(), UsageLimitStatus::Available);
+    assert!(std::ptr::eq(initialized, jobs().unwrap()));
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 pub struct StartGenerationJob {

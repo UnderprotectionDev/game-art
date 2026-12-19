@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
-import type { BrowserWindow } from "electron";
 
 import {
   inSequence,
@@ -12,7 +11,7 @@ import {
   reviewSelected,
   slotCard,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, resize } from "../harness";
 
 // Guards the viewport-audit fixes: at the smallest window (760 × 550), just
 // past the old 900px title-bar breakpoint and on a wide desktop, each checked
@@ -94,25 +93,6 @@ function seed(folder: string) {
       JSON.stringify({ schemaVersion: 1, assetId, tags })
     );
   }
-}
-
-async function resize(
-  app: ElectronApplication,
-  page: Page,
-  [width, height]: readonly [number, number]
-) {
-  const window = await app.browserWindow(page);
-  await window.evaluate(
-    (native: BrowserWindow, size) => {
-      native.setContentSize(size.width, size.height);
-    },
-    { width, height }
-  );
-  await expect
-    .poll(async () => await page.evaluate(() => [innerWidth, innerHeight]))
-    .toEqual([width, height]);
-  // Layout for the new size is read after fonts settle.
-  await page.evaluate(async () => await document.fonts.ready);
 }
 
 /** Each match of a check's child must sit inside its box and clear of `avoid`. */

@@ -1,14 +1,5 @@
 import RewriteDiff from "@/features/product/ui/components/RewriteDiff";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "RewriteDiff",
-  kind: "free",
-  source: "bun x --bun shadcn@latest add @react-bits/RewriteDiff-TS-TW",
-  note: "Follows the reactbits.dev docs usage and preview: inline suggested-edit card with accept, reject and undo.",
-};
-
 export default function RewriteDiffLab() {
   return (
     // reactbits.dev preview container: 764x400, #0b0b0c, 1px white/5 border, 20px radius

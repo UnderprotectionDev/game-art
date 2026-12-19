@@ -38,7 +38,7 @@
     "electron:install": "node apps/desktop/node_modules/electron/install.js",
     "browser:install": "playwright install chromium",
     "test:storybook": "bun --filter @gameartcraft/ui test:storybook",
-    "lighthouse": "lhci autorun --collect.staticDistDir=apps/web/dist/client --upload.target=filesystem --upload.outputDir=coverage/lighthouse",
+    "lighthouse": "lhci autorun --config=apps/web/lighthouserc.json",
     "test:web": "bun --filter @gameartcraft/web test:e2e",
     "test:packaging-deps": "vitest run scripts/packaging-dependencies.test.ts"
   },
@@ -51,6 +51,7 @@
     "@testing-library/user-event": "14.6.1",
     "@types/bun": "1.4.5",
     "@types/node": "24.19.4",
+    "@types/pngjs": "6.0.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
@@ -71,18 +72,32 @@
     "typescript": "6.0.3",
     "ultracite": "8.3.2",
     "vite": "8.4.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
   },
   "overrides": {
+    "@electron/asar@3.4.1": {
+      "glob": "14.0.7"
+    },
     "@electron/universal@2.0.3": {
       "minimatch": "11.0.10"
     },
     "app-builder-lib@26.18.1": {
+      "semver": "7.8.6",
       "tar": "8.1.0",
       "minimatch": "11.0.10"
     },
+    "electron-updater@6.8.11": {
+      "semver": "7.8.6"
+    },
     "node-gyp@12.4.0": {
       "tar": "8.1.0"
+    },
+    "rimraf@2.6.3": {
+      "glob": "14.0.7"
+    },
+    "rimraf@3.0.2": {
+      "glob": "14.0.7"
     }
   },
   "lint-staged": {
@@ -95,8 +110,17 @@
   },
   "size-limit": [
     {
+      "path": [
+        "apps/web/dist/client/assets/index-*.js",
+        "apps/web/dist/client/assets/routes-*.js"
+      ],
+      "name": "Web landing JS",
+      "limit": "110 kB"
+    },
+    {
       "path": "apps/web/dist/client/assets/*.js",
-      "name": "Web JS"
+      "name": "Web JS including all Lab demos",
+      "limit": "400 kB"
     }
   ],
   "engines": {
@@ -105,7 +129,10 @@
   },
   "packageManager": "bun@1.4.5",
   "patchedDependencies": {
-    "node-gyp@12.4.0": "patches/node-gyp@12.4.0.patch"
+    "node-gyp@12.4.0": "patches/node-gyp@12.4.0.patch",
+    "@electron/asar@3.4.1": "patches/@electron-asar@3.4.1.patch",
+    "rimraf@2.6.3": "patches/rimraf@2.6.3.patch",
+    "rimraf@3.0.2": "patches/rimraf@3.0.2.patch"
   },
   "trustedDependencies": []
 }

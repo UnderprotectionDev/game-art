@@ -1,4 +1,7 @@
-import { ASSET_NAME_MAX_LENGTH } from "@gameartcraft/contracts";
+import {
+  ASSET_NAME_MAX_LENGTH,
+  trimUnicodeWhitespace,
+} from "@gameartcraft/contracts";
 import { Input } from "@gameartcraft/ui/components/input";
 import { useId } from "react";
 import type { Ref } from "react";
@@ -24,7 +27,7 @@ export function AssetNameField({
 }: AssetNameFieldProps) {
   const id = useId();
   const noteId = `${id}-note`;
-  const nameLength = value.trim().length;
+  const nameLength = trimUnicodeWhitespace(value).match(/./gsu)?.length ?? 0;
   let note = "Required. Shown in Library and search.";
   let tone: "error" | "warning" | undefined;
   if (error !== undefined) {

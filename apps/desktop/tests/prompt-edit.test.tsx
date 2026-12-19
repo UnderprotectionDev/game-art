@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { jobSchema, libraryRecordResultSchema } from "@gameartcraft/contracts";
+import {
+  assetNameSchema,
+  startJobInputSchema,
+  jobSchema,
+  libraryRecordResultSchema,
+} from "@gameartcraft/contracts";
 import type { contract, LibraryRecord, Project } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
@@ -112,6 +117,36 @@ async function draftEdit(user: ReturnType<typeof userEvent.setup>) {
 
 describe("AI prompt edit", () => {
   afterEach(cleanup);
+
+  it("uses the core Unicode whitespace set for prompts and Asset names", () => {
+    for (const padding of ["\u0085", "\u00A0", "\u2003", "\n"]) {
+      expect(
+        startJobInputSchema.safeParse({ ...job.request, prompt: padding })
+          .success
+      ).toBeFalsy();
+      const text = `${padding}Knight${padding}`;
+      expect(
+        startJobInputSchema.parse({ ...job.request, prompt: text }).prompt
+      ).toBe("Knight");
+      expect(
+        jobSchema.parse({ ...job, request: { ...job.request, prompt: text } })
+          .request.prompt
+      ).toBe(text);
+      expect(assetNameSchema.parse(text)).toBe("Knight");
+    }
+    expect(assetNameSchema.parse("\uFEFFKnight")).toBe("\uFEFFKnight");
+  });
+
+  it("limits new prompts to 8192 UTF-16 units, including supplementary characters", () => {
+    const request = { ...job.request, prompt: "🌲".repeat(4096) };
+    expect(startJobInputSchema.safeParse(request).success).toBeTruthy();
+    expect(
+      startJobInputSchema.safeParse({
+        ...request,
+        prompt: `${request.prompt}a`,
+      }).success
+    ).toBeFalsy();
+  });
 
   it("keeps the approved HD size and leaves the pixel grid off when launched from Library", async () => {
     const start = vi

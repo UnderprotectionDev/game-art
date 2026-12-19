@@ -2,23 +2,6 @@ import { useState } from "react";
 
 import PixelFire from "@/features/product/ui/components/pixel-fire/pixel-fire";
 
-import type { LabMeta } from "../lab-registry";
-
-const REF = "/lab-refs/pixel-fire";
-
-export const meta: LabMeta = {
-  kind: "paid",
-  note: "Cell-based fire on Canvas 2D (reference is WebGL2): ~9.5 px cells, continuous time, ~23 visual updates/s, pauses off-screen.",
-  refs: [
-    `${REF}/01-start.webp`,
-    `${REF}/02-mid.webp`,
-    `${REF}/03-end.webp`,
-    `${REF}/sequence.webp`,
-  ],
-  source: "own (Canvas 2D), from 8-bit template reference",
-  title: "PixelFire",
-};
-
 const PALETTES: Record<string, string[]> = {
   gray: ["#d4d4d4", "#a3a3a3", "#737373", "#525252", "#404040"],
   "ice (alpha)": [

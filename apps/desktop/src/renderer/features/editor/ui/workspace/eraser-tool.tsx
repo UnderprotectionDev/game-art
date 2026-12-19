@@ -180,6 +180,9 @@ function erasedCounts(
   strokes: readonly CleanupBrushStroke[]
 ) {
   const { width, height } = size;
+  if (strokes.length === 0) {
+    return [];
+  }
   const cleared = alpha.map((value) => (value === 0 ? 1 : 0));
   const full = { left: 0, top: 0, right: width, bottom: height };
   return strokes.map((stroke) => {

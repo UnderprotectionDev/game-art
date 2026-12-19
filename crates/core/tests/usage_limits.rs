@@ -526,8 +526,12 @@ done
         let connection = Connection::default();
         connection.diagnose(Some(&executable)).unwrap();
         let provider = connection.provider().unwrap();
-        // The new process only receives a generic Codex bucket; this is not
-        // evidence that the known image bucket has reopened.
+        provider.restore_rate_limit_scope(Some("previous-image-bucket"));
+        assert_eq!(
+            provider.rate_limit_scope().as_deref(),
+            Some("previous-image-bucket")
+        );
+        fs::write(root.path().join("read-response"), r#"{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":0}},"previous-image-bucket":{"primary":{"usedPercent":0}}}}"#).unwrap();
         assert_eq!(
             jobs.recheck_usage_limit(provider.as_ref()),
             Err(JobError::RateLimitUnavailable)
@@ -720,4 +724,507 @@ fn retry_is_blocked_until_explicit_continuation_without_replaying_failed_attempt
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
     jobs.retry(&projects, retry, provider.clone()).unwrap();
     wait_for(|| provider.submissions.load(Ordering::SeqCst) == 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn quota_survives_handoff_to_an_already_running_process() {
+    let provider = Arc::new(Provider {
+        quota: Mutex::new(None),
+        submissions: AtomicUsize::new(0),
+    });
+    let mut projects = Projects::default();
+    let blocked = UsageLimitStatus::Blocked { resets_at: None };
+    if let Some(root) = std::env::var_os("GAC_QUOTA_HANDOFF") {
+        let root = std::path::PathBuf::from(root);
+        let jobs = Jobs::new(&root.join("jobs.sqlite3")).unwrap();
+        let project = projects.create(&root.join("project"), "Project").unwrap();
+        *provider.quota.lock().unwrap() = Some(RateLimitReading::Exhausted { resets_at: None });
+        jobs.start(&projects, input(&projects, 1), provider.clone())
+            .unwrap();
+        assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+        assert_eq!(jobs.usage_limit(), blocked);
+        assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
+        jobs.close_project_session(&mut projects, Duration::from_secs(5))
+            .unwrap();
+        return;
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    assert!(
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "quota_survives_handoff_to_an_already_running_process"
+            ])
+            .env("GAC_QUOTA_HANDOFF", root.path())
+            .status()
+            .unwrap()
+            .success()
+    );
+    let project = jobs.open_project(&mut projects, &folder).unwrap();
+    let result = jobs.start(&projects, input(&projects, 1), provider.clone());
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
+    assert_eq!(result, Err(JobError::UsageLimitReached));
+    assert_eq!(jobs.usage_limit(), blocked);
+    *provider.quota.lock().unwrap() = Some(RateLimitReading::Available);
+    assert_eq!(
+        jobs.start(&projects, input(&projects, 1), provider.clone()),
+        Err(JobError::UsageLimitReached)
+    );
+    assert_eq!(
+        jobs.recheck_usage_limit(provider.as_ref()),
+        Ok(UsageLimitStatus::AwaitingContinuation)
+    );
+    let other = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    *provider.quota.lock().unwrap() = Some(RateLimitReading::Exhausted { resets_at: None });
+    assert_eq!(other.recheck_usage_limit(provider.as_ref()), Ok(blocked));
+    assert_eq!(
+        jobs.continue_after_limit(&projects, project.id, provider.clone()),
+        Err(JobError::UsageLimitReached)
+    );
+    *provider.quota.lock().unwrap() = Some(RateLimitReading::Available);
+    assert_eq!(
+        jobs.recheck_usage_limit(provider.as_ref()),
+        Ok(UsageLimitStatus::AwaitingContinuation)
+    );
+    jobs.continue_after_limit(&projects, project.id, provider.clone())
+        .unwrap();
+    jobs.start(&projects, input(&projects, 1), provider.clone())
+        .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn stale_recheck_cannot_override_a_new_exhaustion_with_the_same_reset() {
+    struct StaleRecheck(Jobs, Provider);
+    impl GenerationProvider for StaleRecheck {
+        fn read_rate_limits(&self) -> Option<RateLimitReading> {
+            self.0.recheck_usage_limit(&self.1).unwrap();
+            Some(RateLimitReading::Available)
+        }
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            _: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            panic!("Rechecks cannot generate");
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let jobs = Jobs::new(&path).unwrap();
+    let stale = StaleRecheck(
+        Jobs::new(&path).unwrap(),
+        Provider {
+            quota: Mutex::new(Some(RateLimitReading::Exhausted { resets_at: None })),
+            submissions: AtomicUsize::new(0),
+        },
+    );
+    let blocked = UsageLimitStatus::Blocked { resets_at: None };
+    assert_eq!(jobs.recheck_usage_limit(&stale.1), Ok(blocked));
+    assert_eq!(jobs.recheck_usage_limit(&stale), Ok(blocked));
+    assert_eq!(Jobs::new(&path).unwrap().usage_limit(), blocked);
+}
+
+#[cfg(unix)]
+#[test]
+fn version_two_journal_retains_the_block_and_its_image_bucket() {
+    struct ImageQuota;
+    impl GenerationProvider for ImageQuota {
+        fn restore_rate_limit_scope(&self, scope: Option<&str>) {
+            assert_eq!(scope, Some("image"));
+        }
+        fn read_rate_limits(&self) -> Option<RateLimitReading> {
+            Some(RateLimitReading::Available)
+        }
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            _: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            panic!("Rechecks cannot generate");
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(r#"
+        CREATE TABLE jobs (project_id TEXT NOT NULL, folder TEXT NOT NULL, request_id TEXT NOT NULL,
+            job_id TEXT NOT NULL UNIQUE, snapshot TEXT NOT NULL, UNIQUE(project_id, folder, request_id));
+        CREATE TABLE usage_limit (id INTEGER PRIMARY KEY CHECK(id = 1), status TEXT NOT NULL, image_limit_id TEXT);
+        INSERT INTO usage_limit VALUES (1, '{"state":"blocked","resetsAt":1900000000}', 'image');
+        PRAGMA user_version = 2;
+        BEGIN IMMEDIATE;
+    "#).unwrap();
+    let start = Arc::new(std::sync::Barrier::new(5));
+    let engines: Vec<_> = (0..4)
+        .map(|_| {
+            let start = start.clone();
+            let path = path.clone();
+            std::thread::spawn(move || {
+                start.wait();
+                Jobs::new(&path)
+            })
+        })
+        .collect();
+    start.wait();
+    std::thread::sleep(Duration::from_millis(250));
+    db.execute_batch("COMMIT").unwrap();
+    let engines: Vec<_> = engines
+        .into_iter()
+        .map(|engine| engine.join().unwrap().unwrap())
+        .collect();
+    let version: i64 = db
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 3);
+    for jobs in &engines {
+        assert_eq!(
+            jobs.usage_limit(),
+            UsageLimitStatus::Blocked {
+                resets_at: Some(1_900_000_000)
+            }
+        );
+    }
+    assert_eq!(
+        engines[0].recheck_usage_limit(&ImageQuota),
+        Ok(UsageLimitStatus::AwaitingContinuation)
+    );
+    assert_eq!(
+        Jobs::new(&path).unwrap().ensure_submission_allowed(),
+        Err(JobError::UsageLimitReached)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_quota_write_requires_reverification_before_submission() {
+    struct ReadDuringFailedWrite {
+        owner: Jobs,
+        provider: Arc<Provider>,
+        journal_path: std::path::PathBuf,
+    }
+    impl GenerationProvider for ReadDuringFailedWrite {
+        fn read_rate_limits(&self) -> Option<RateLimitReading> {
+            let db = rusqlite::Connection::open(&self.journal_path).unwrap();
+            db.execute_batch("CREATE TRIGGER deny_write BEFORE INSERT ON usage_limit BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
+            assert_eq!(
+                self.owner.recheck_usage_limit(self.provider.as_ref()),
+                Err(JobError::JournalUnavailable)
+            );
+            db.execute_batch("DROP TRIGGER deny_write;").unwrap();
+            Some(RateLimitReading::Available)
+        }
+
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            _: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            panic!("Rechecks cannot generate");
+        }
+    }
+
+    if let Some(root) = std::env::var_os("GAC_QUOTA_WRITE_FAILURE_ROOT") {
+        let path = std::path::PathBuf::from(root).join("jobs.sqlite3");
+        let restarted = Jobs::new(&path).unwrap();
+        assert_eq!(
+            restarted.usage_limit(),
+            UsageLimitStatus::Blocked { resets_at: None }
+        );
+        assert_eq!(
+            restarted.ensure_submission_allowed(),
+            Err(JobError::JournalUnavailable)
+        );
+        return;
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let jobs = Jobs::new(&path).unwrap();
+    let peer = Jobs::new(&path).unwrap();
+    let provider = Arc::new(Provider {
+        quota: Mutex::new(Some(RateLimitReading::Exhausted { resets_at: None })),
+        submissions: AtomicUsize::new(0),
+    });
+    assert_eq!(
+        peer.recheck_usage_limit(&ReadDuringFailedWrite {
+            owner: jobs,
+            provider: provider.clone(),
+            journal_path: path.clone(),
+        }),
+        Ok(UsageLimitStatus::Blocked { resets_at: None })
+    );
+    assert_eq!(
+        peer.ensure_submission_allowed(),
+        Err(JobError::JournalUnavailable)
+    );
+    assert!(
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "a_failed_quota_write_requires_reverification_before_submission",
+            ])
+            .env("GAC_QUOTA_WRITE_FAILURE_ROOT", root.path())
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut projects = Projects::default();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let project = projects.create(&folder, "Project").unwrap();
+    assert_eq!(
+        peer.continue_after_limit(&projects, project.id, provider.clone()),
+        Err(JobError::UsageLimitReached)
+    );
+    *provider.quota.lock().unwrap() = None;
+    assert_eq!(
+        peer.recheck_usage_limit(provider.as_ref()),
+        Err(JobError::RateLimitUnavailable)
+    );
+    assert_eq!(
+        peer.start(&projects, input(&projects, 1), provider.clone()),
+        Err(JobError::JournalUnavailable)
+    );
+    *provider.quota.lock().unwrap() = Some(RateLimitReading::Available);
+    let restarted = Jobs::new(&path).unwrap();
+    assert_eq!(
+        restarted.recheck_usage_limit(provider.as_ref()),
+        Ok(UsageLimitStatus::AwaitingContinuation)
+    );
+    assert_eq!(
+        peer.start(&projects, input(&projects, 1), provider.clone()),
+        Err(JobError::UsageLimitReached)
+    );
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
+    peer.continue_after_limit(&projects, project.id, provider.clone())
+        .unwrap();
+    restarted
+        .start(&projects, input(&projects, 1), provider.clone())
+        .unwrap();
+    assert!(restarted.wait_for_project(project.id, Duration::from_secs(5)));
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn rejected_preflight_preserves_both_unsent_jobs_for_explicit_continue() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&path).unwrap();
+    let provider = Arc::new(Provider {
+        quota: Mutex::new(Some(RateLimitReading::Exhausted { resets_at: None })),
+        submissions: AtomicUsize::new(0),
+    });
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch("CREATE TRIGGER deny_write BEFORE INSERT ON usage_limit BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
+    let paused = provider.quota.lock().unwrap();
+    for _ in 0..2 {
+        jobs.start(&projects, input(&projects, 1), provider.clone())
+            .unwrap();
+    }
+    drop(paused);
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
+    db.execute_batch("DROP TRIGGER deny_write").unwrap();
+    *provider.quota.lock().unwrap() = Some(RateLimitReading::Available);
+    assert_eq!(
+        jobs.recheck_usage_limit(provider.as_ref()),
+        Ok(UsageLimitStatus::AwaitingContinuation)
+    );
+    jobs.continue_after_limit(&projects, project.id, provider.clone())
+        .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 2);
+    assert!(
+        jobs.list(&projects)
+            .unwrap()
+            .iter()
+            .all(|job| job.slots[0].attempts.len() == 1)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn unwritable_recovery_file_still_records_exhaustion_in_sqlite() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Exhausted(std::path::PathBuf);
+    impl GenerationProvider for Exhausted {
+        fn read_rate_limits(&self) -> Option<RateLimitReading> {
+            std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o400)).unwrap();
+            Some(RateLimitReading::Exhausted { resets_at: None })
+        }
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            _: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            unreachable!()
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let guard = path.with_added_extension("usage-limit");
+    let jobs = Jobs::new(&path).unwrap();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch("CREATE TRIGGER deny_write BEFORE INSERT ON usage_limit BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
+    assert_eq!(
+        jobs.recheck_usage_limit(&Exhausted(guard.clone())),
+        Err(JobError::JournalUnavailable)
+    );
+    std::fs::set_permissions(&guard, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        jobs.ensure_submission_allowed(),
+        Err(JobError::JournalUnavailable)
+    );
+    db.execute_batch("DROP TRIGGER deny_write").unwrap();
+    let available = Provider {
+        quota: Mutex::new(Some(RateLimitReading::Available)),
+        submissions: AtomicUsize::new(0),
+    };
+    assert_eq!(
+        jobs.recheck_usage_limit(&available),
+        Ok(UsageLimitStatus::AwaitingContinuation)
+    );
+    assert_eq!(
+        jobs.recheck_usage_limit(&Exhausted(guard.clone())),
+        Ok(UsageLimitStatus::Blocked { resets_at: None })
+    );
+    std::fs::set_permissions(&guard, std::fs::Permissions::from_mode(0o600)).unwrap();
+    for engine in [jobs, Jobs::new(&path).unwrap()] {
+        assert_eq!(
+            engine.ensure_submission_allowed(),
+            Err(JobError::UsageLimitReached)
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn readonly_stale_marker_allows_local_open_and_cannot_mask_a_newer_bucket() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Bucket;
+    impl GenerationProvider for Bucket {
+        fn restore_rate_limit_scope(&self, scope: Option<&str>) {
+            assert_eq!(scope, Some("new-bucket"));
+        }
+        fn read_rate_limits(&self) -> Option<RateLimitReading> {
+            Some(RateLimitReading::Exhausted { resets_at: None })
+        }
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            _: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            unreachable!()
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    projects.create(&folder, "Offline").unwrap();
+    projects.close();
+    drop(Jobs::new(&path).unwrap());
+    let marker = path.with_added_extension("usage-limit");
+    std::fs::write(
+        &marker,
+        serde_json::json!({"id":Uuid::new_v4(),"image_limit_id":"old-bucket","base_epoch":0})
+            .to_string(),
+    )
+    .unwrap();
+    std::fs::set_permissions(&marker, std::fs::Permissions::from_mode(0o400)).unwrap();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        r#"INSERT INTO usage_limit VALUES(1,'{"state":"blocked","resetsAt":null}','new-bucket',1)"#,
+    )
+    .unwrap();
+    let jobs = Jobs::new(&path).unwrap();
+    jobs.open_project(&mut projects, &folder).unwrap();
+    assert!(jobs.ensure_submission_allowed().is_err());
+    assert_eq!(
+        jobs.recheck_usage_limit(&Bucket),
+        Ok(UsageLimitStatus::Blocked { resets_at: None })
+    );
+    std::fs::set_permissions(&marker, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        jobs.recheck_usage_limit(&Bucket),
+        Ok(UsageLimitStatus::Blocked { resets_at: None })
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn unversioned_recovery_requires_both_possible_quota_scopes() {
+    #[derive(Default)]
+    struct Quotas {
+        scope: Mutex<String>,
+        busy: Mutex<String>,
+    }
+    impl GenerationProvider for Quotas {
+        fn restore_rate_limit_scope(&self, scope: Option<&str>) {
+            *self.scope.lock().unwrap() = scope.unwrap().to_owned();
+        }
+        fn read_rate_limits(&self) -> Option<RateLimitReading> {
+            Some(
+                if *self.scope.lock().unwrap() == *self.busy.lock().unwrap() {
+                    RateLimitReading::Exhausted { resets_at: None }
+                } else {
+                    RateLimitReading::Available
+                },
+            )
+        }
+        fn generate(
+            &self,
+            _: &AttemptRequest,
+            _: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            unreachable!()
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("jobs.sqlite3");
+    let jobs = Jobs::new(&path).unwrap();
+    let marker = path.with_added_extension("usage-limit");
+    std::fs::write(
+        &marker,
+        serde_json::json!({"id":Uuid::new_v4(),"image_limit_id":"A","base_epoch":null}).to_string(),
+    )
+    .unwrap();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        r#"INSERT INTO usage_limit VALUES(1,'{"state":"blocked","resetsAt":null}','B',1)"#,
+    )
+    .unwrap();
+    let provider = Quotas::default();
+    for bucket in ["B", "A"] {
+        *provider.busy.lock().unwrap() = bucket.to_owned();
+        assert_eq!(
+            jobs.recheck_usage_limit(&provider),
+            Ok(UsageLimitStatus::Blocked { resets_at: None })
+        );
+        assert!(jobs.ensure_submission_allowed().is_err());
+    }
+    provider.busy.lock().unwrap().clear();
+    assert_eq!(
+        jobs.recheck_usage_limit(&provider),
+        Ok(UsageLimitStatus::AwaitingContinuation)
+    );
+    assert_eq!(
+        jobs.ensure_submission_allowed(),
+        Err(JobError::UsageLimitReached)
+    );
 }

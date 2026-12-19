@@ -4,7 +4,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import type { ComponentProps, DragEvent, ReactNode } from "react";
 import { ArrowUpFromLine, Check, X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 import { buildStagesInSteps, clamp01, hexToRgb, mix, rgbString } from "./dither-render";
 import { createScene, DANGER, LEAVE_MS, paletteFor, SUCCESS } from "./dither-scene";

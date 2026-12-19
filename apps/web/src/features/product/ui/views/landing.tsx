@@ -1,4 +1,4 @@
-import { buttonVariants } from "@gameartcraft/ui/components/button";
+import { buttonVariants } from "@gameartcraft/ui/components/button-variants";
 import { useGSAP } from "@gsap/react";
 import { ClientOnly } from "@tanstack/react-router";
 import { gsap } from "gsap";
@@ -10,29 +10,47 @@ import {
   RotateCcw,
   ArrowRight,
 } from "lucide-react";
-import { useState, useRef, useSyncExternalStore } from "react";
+import { lazy, Suspense, useState, useRef, useSyncExternalStore } from "react";
 
 import BlockResolve from "../components/block-resolve/block-resolve";
 import { DirectionallyAwareHeader } from "../components/directionally-aware-header/directionally-aware-header";
 import { MotionStopButton } from "../components/motion-stop-button/motion-stop-button";
-import PixelTrail from "../components/PixelTrail";
 import { ScrambleLabel } from "../components/scramble-label/scramble-label";
 import { SplitHeadline } from "../components/split-headline/split-headline";
-import { SwatchFill } from "../components/swatch-fill/swatch-fill";
 import { useStaticMotion } from "../motion/motion-control";
 import { assets, collections } from "./collections";
 import { Footer02 } from "./footer-02";
-import { Intro } from "./intro";
+import {
+  cartridgeArt,
+  compactCartridgeArt,
+  compactMonitorArt,
+  compactMonitorQuery,
+  compactMonitorSky,
+  monitorArt,
+  monitorSky,
+} from "./monitor-art";
 import { prompts, matchSample, sampleChoices } from "./prompt-samples";
 import { connectCartridges } from "./sprite-flight";
 import { SpriteStudio } from "./sprite-studio";
-import { DownloadLink, Jobs, Variation, Panorama, Library } from "./workshop";
+import { useNearViewport } from "./use-near-viewport";
+import { DownloadLink, Variation, Panorama, Library } from "./workshop";
 
 import "./landing.css";
 import "./workshop-stage.css";
 import "./landing-motion.css";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
+const PixelTrail = lazy(async () => await import("../components/PixelTrail"));
+const Jobs = lazy(async () => await import("./jobs"));
+const Intro = lazy(async () => {
+  const { Intro: Boot } = await import("./intro");
+  return { default: Boot };
+});
+const SwatchFill = lazy(async () => {
+  const { SwatchFill: Fill } =
+    await import("../components/swatch-fill/swatch-fill");
+  return { default: Fill };
+});
 const slots = ["01", "02", "03", "04"];
 const swatches = [
   { label: "Ruby", value: "ruby", color: "#e5395f" },
@@ -84,10 +102,36 @@ function inkName(swatch: { label: string }) {
 function ColourLab() {
   const [tone, setTone] = useState("ruby");
   const [shape, setShape] = useState(3);
+  const section = useRef<HTMLElement>(null);
+  const nearby = useNearViewport(section);
+  const specimen = (
+    <>
+      <img
+        className="shell"
+        width={1024}
+        height={1024}
+        src="/art/dome.webp"
+        loading="lazy"
+        alt=""
+      />
+      <div key={tone + shape} className="vial" data-shape={shape}>
+        <div className="glass" aria-hidden="true">
+          <img src="/art/potion-line.webp" alt="" loading="lazy" />
+          <img src="/art/potion-line.webp" alt="" loading="lazy" />
+        </div>
+        <div aria-hidden="true" className="fizz">
+          <i />
+          <i />
+          <i />
+        </div>
+      </div>
+    </>
+  );
   return (
     <section
       className="ink-lab"
       id="colour"
+      ref={section}
       data-tone={tone}
       data-still={useStaticMotion()}
     >
@@ -119,31 +163,24 @@ function ColourLab() {
           ))}
         </div>
       </div>
-      <SwatchFill
-        className="specimen"
-        swatches={swatches}
-        value={tone}
-        onValueChange={setTone}
-        legend="Potion colour"
-        caption={inkName}
-      >
-        <img
-          className="shell"
-          width={1024}
-          height={1024}
-          src="/art/dome.webp"
-          loading="lazy"
-          alt=""
-        />
-        <div key={tone + shape} className="vial" data-shape={shape}>
-          <div className="glass" />
-          <div aria-hidden="true" className="fizz">
-            <i />
-            <i />
-            <i />
-          </div>
-        </div>
-      </SwatchFill>
+      <div className="specimen">
+        <Suspense fallback={specimen}>
+          {nearby ? (
+            <SwatchFill
+              className="contents"
+              swatches={swatches}
+              value={tone}
+              onValueChange={setTone}
+              legend="Potion colour"
+              caption={inkName}
+            >
+              {specimen}
+            </SwatchFill>
+          ) : (
+            specimen
+          )}
+        </Suspense>
+      </div>
     </section>
   );
 }
@@ -324,7 +361,17 @@ function ModeArtwork({ index }: { index: number }) {
     }
     return (
       <>
-        <img src={source(pick)} alt={choices[pick]} />
+        {pick === 0 ? (
+          <img
+            src={source(pick)}
+            srcSet="/art/island-700.webp 700w, /art/island.webp 1060w"
+            sizes="(max-width: 700px) 80vw, 800px"
+            alt={choices[pick]}
+            loading="lazy"
+          />
+        ) : (
+          <img src={source(pick)} alt={choices[pick]} loading="lazy" />
+        )}
         {forestParts.map((part, i) => (
           <button
             key={part}
@@ -382,7 +429,18 @@ function ModeArtwork({ index }: { index: number }) {
                   setPick(n);
                 }}
               >
-                {index !== 3 && <img src={source(n)} alt="" />} {label}
+                {index !== 3 && (
+                  <img
+                    src={
+                      index === 0 && n === 0
+                        ? "/art/island-700.webp"
+                        : source(n)
+                    }
+                    alt=""
+                    loading="lazy"
+                  />
+                )}{" "}
+                {label}
               </button>
             ))}
           </fieldset>
@@ -484,7 +542,9 @@ function GenerationGuide() {
         </div>
         {index === 5 ? (
           <div className="job-mode">
-            <Jobs />
+            <Suspense fallback={<output>Loading background jobs…</output>}>
+              <Jobs />
+            </Suspense>
           </div>
         ) : (
           <ModeArtwork index={index} />
@@ -673,18 +733,26 @@ export function Landing() {
   }
   return (
     <main className="landing" data-motion={!still} ref={scope} id="top">
-      {!still && <CursorPixels />}
-      <ClientOnly>
-        <Intro
-          key={boot}
-          sprite={choice.path}
-          replay={boot > 0}
-          onReady={() => {
-            setStarted(true);
-            setRun(run + 1);
-          }}
-        />
-      </ClientOnly>
+      {!still && (
+        <Suspense fallback={null}>
+          <CursorPixels />
+        </Suspense>
+      )}
+      {!still && (
+        <ClientOnly>
+          <Suspense fallback={null}>
+            <Intro
+              key={boot}
+              sprite={choice.path}
+              replay={boot > 0}
+              onReady={() => {
+                setStarted(true);
+                setRun(run + 1);
+              }}
+            />
+          </Suspense>
+        </ClientOnly>
+      )}
       <DirectionallyAwareHeader className="bar">
         <a href="#top" className="mark" aria-label="GAC · GameArtCraft home">
           <img src="/art/logo.svg" width={42} height={42} alt="" />
@@ -737,14 +805,20 @@ export function Landing() {
             }}
           >
             <div className="hardware">
-              <img
-                className="shell"
-                src="/art/studio-monitor.webp"
-                fetchPriority="high"
-                alt=""
-                width={1659}
-                height={948}
-              />
+              <picture>
+                <source
+                  media={compactMonitorQuery}
+                  srcSet={compactMonitorArt}
+                />
+                <img
+                  className="shell"
+                  src={monitorArt}
+                  fetchPriority="high"
+                  alt=""
+                  width={1659}
+                  height={948}
+                />
+              </picture>
               <div
                 className="lcd"
                 data-started={started}
@@ -754,6 +828,13 @@ export function Landing() {
                   }
                 }}
               >
+                <picture className="lcd-sky">
+                  <source
+                    media={compactMonitorQuery}
+                    srcSet={compactMonitorSky}
+                  />
+                  <img src={monitorSky} alt="" fetchPriority="low" />
+                </picture>
                 <div className="horizon" aria-hidden="true">
                   <i />
                   <i />
@@ -889,6 +970,18 @@ export function Landing() {
             <legend className="sr-only">Choose a candidate</legend>
             {slots.map((number, i) => (
               <label className="cartridge" key={number}>
+                <picture className="cartridge-art">
+                  <source
+                    media={compactMonitorQuery}
+                    srcSet={compactCartridgeArt}
+                  />
+                  <img
+                    src={cartridgeArt}
+                    alt=""
+                    loading="lazy"
+                    fetchPriority="low"
+                  />
+                </picture>
                 <input
                   type="radio"
                   name="candidate"

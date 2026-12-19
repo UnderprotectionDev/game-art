@@ -1,12 +1,22 @@
 // OriginKit footer-02, adapted from diip3sh/sections (section 21).
 import { RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { useOnScreen } from "../components/job-lanes/use-on-screen";
-import { MagneticButton } from "../components/magnetic-button/magnetic-button";
-import { DitheredLogo } from "../components/ui/dithered-logo";
-import Tetris from "../components/ui/footer-02/tetris";
 import { useStaticMotion } from "../motion/motion-control";
+
+const DitheredLogo = lazy(async () => {
+  const { DitheredLogo: Logo } = await import("../components/ui/dithered-logo");
+  return { default: Logo };
+});
+const Tetris = lazy(
+  async () => await import("../components/ui/footer-02/tetris")
+);
+const MagneticButton = lazy(async () => {
+  const { MagneticButton: Button } =
+    await import("../components/magnetic-button/magnetic-button");
+  return { default: Button };
+});
 
 const ivory = ["#fdf9ed"];
 const columns = [
@@ -85,14 +95,20 @@ export function Footer02({
             <div className="footer-brand">
               <a href="#top">
                 {visible && !still ? (
-                  <DitheredLogo
-                    imageSrc="/art/logo.svg"
-                    particleColor="#fdf9ed"
-                    gridSize={52}
-                    scale={0.95}
-                    blur={0}
-                    className="size-24 shrink-0"
-                  />
+                  <Suspense
+                    fallback={
+                      <img src="/art/logo.svg" alt="" width={96} height={96} />
+                    }
+                  >
+                    <DitheredLogo
+                      imageSrc="/art/logo.svg"
+                      particleColor="#fdf9ed"
+                      gridSize={52}
+                      scale={0.95}
+                      blur={0}
+                      className="size-24 shrink-0"
+                    />
+                  </Suspense>
                 ) : (
                   <img src="/art/logo.svg" alt="" width={96} height={96} />
                 )}
@@ -105,18 +121,20 @@ export function Footer02({
               </p>
               <div className="footer-actions">
                 <a href="#top">Back to top ↑</a>
-                {!still && (
-                  <MagneticButton
-                    zoneSize={46}
-                    className="size-9 p-0 text-white"
-                    background="#363636"
-                    aria-label="Drop blocks again"
-                    onClick={() => {
-                      setRound(round + 1);
-                    }}
-                  >
-                    <RotateCcw size={15} />
-                  </MagneticButton>
+                {visible && !still && (
+                  <Suspense fallback={null}>
+                    <MagneticButton
+                      zoneSize={46}
+                      className="size-9 p-0 text-white"
+                      background="#363636"
+                      aria-label="Drop blocks again"
+                      onClick={() => {
+                        setRound(round + 1);
+                      }}
+                    >
+                      <RotateCcw size={15} />
+                    </MagneticButton>
+                  </Suspense>
                 )}
               </div>
             </div>
@@ -149,18 +167,20 @@ export function Footer02({
           </div>
           <div className="blocks" aria-hidden="true">
             {visible && (
-              <Tetris
-                key={round}
-                paused={still}
-                boardColor="#212121"
-                colors={ivory}
-                cellSize={17}
-                gap={0}
-                rounded={20}
-                dropSpeed={3.5}
-                movement={2}
-                startFilled
-              />
+              <Suspense fallback={null}>
+                <Tetris
+                  key={round}
+                  paused={still}
+                  boardColor="#212121"
+                  colors={ivory}
+                  cellSize={17}
+                  gap={0}
+                  rounded={20}
+                  dropSpeed={3.5}
+                  movement={2}
+                  startFilled
+                />
+              </Suspense>
             )}
           </div>
         </footer>

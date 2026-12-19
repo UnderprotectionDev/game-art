@@ -2,17 +2,30 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Loader } from "../components/loader/loader";
 import { useStaticMotion } from "../motion/motion-control";
+import {
+  cartridgeArt,
+  compactCartridgeArt,
+  compactMonitorArt,
+  compactMonitorQuery,
+  compactMonitorSky,
+  monitorArt,
+  monitorSky,
+} from "./monitor-art";
 
 import "./intro.css";
 
 const sessionKey = "gac-intro-v3";
-const files = [
+const sharedFiles = [
   "/art/logo.svg",
-  "/art/studio-monitor.webp",
-  "/art/sky.webp",
-  "/art/cartridges.webp",
   ...[1, 2, 3, 4].map((n) => `/art/chests/0${n}.png`),
 ];
+const compactFiles = [
+  ...sharedFiles,
+  compactMonitorArt,
+  compactMonitorSky,
+  compactCartridgeArt,
+];
+const desktopFiles = [...sharedFiles, monitorArt, monitorSky, cartridgeArt];
 function hasPlayed() {
   try {
     return sessionStorage.getItem(sessionKey) !== null;
@@ -41,6 +54,9 @@ export function Intro({
   const [phase, setPhase] = useState(() =>
     replay || !hasPlayed() ? "loading" : "done"
   );
+  const files = window.matchMedia(compactMonitorQuery).matches
+    ? compactFiles
+    : desktopFiles;
   const dialog = useRef<HTMLDialogElement>(null);
   const open = !still && phase !== "done";
   const skip = useCallback(() => {

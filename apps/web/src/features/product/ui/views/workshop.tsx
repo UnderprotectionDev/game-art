@@ -1,113 +1,31 @@
-import { buttonVariants } from "@gameartcraft/ui/components/button";
-import { ClientOnly } from "@tanstack/react-router";
-import { ArrowRight, Download, RotateCcw } from "lucide-react";
-import { useEffect, useState, useRef, useSyncExternalStore } from "react";
+import { buttonVariants } from "@gameartcraft/ui/components/button-variants";
+import { useHydrated } from "@tanstack/react-router";
+import { ArrowRight, Download } from "lucide-react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 
-import { AutoAdvanceTabs } from "../components/auto-advance-tabs/auto-advance-tabs";
-import DraggableGrid from "../components/draggable-grid/draggable-grid";
-import { FlipGrid } from "../components/flip-grid/flip-grid";
-import JobLanes from "../components/job-lanes/job-lanes";
-import LatticeLoader from "../components/LatticeLoader";
-import RewriteDiff from "../components/RewriteDiff";
 import { ScrambleLabel } from "../components/scramble-label/scramble-label";
 import { useStaticMotion } from "../motion/motion-control";
 import { catalogue } from "./collections";
 import { flyToEditor } from "./sprite-flight";
+import { useNearViewport } from "./use-near-viewport";
 
-const lanes = ["Brass", "Silver", "Amethyst", "Gold"].map((label, index) => ({
-  id: label,
-  label,
-  duration: 1.2 + index * 0.32,
-  failAt: index === 2 ? 0.55 : undefined,
-  color: "#d9d9d9",
-}));
+const DraggableGrid = lazy(
+  async () => await import("../components/draggable-grid/draggable-grid")
+);
+const RewriteDiff = lazy(async () => await import("../components/RewriteDiff"));
+const AutoAdvanceTabs = lazy(async () => {
+  const { AutoAdvanceTabs: Tabs } =
+    await import("../components/auto-advance-tabs/auto-advance-tabs");
+  return { default: Tabs };
+});
 
-export function Jobs() {
-  const [status, setStatus] = useState<"failed" | "retrying" | "done">(
-    "failed"
-  );
-  const still = useStaticMotion();
-  const retrying = status === "retrying";
-  const complete = status === "done";
-  useEffect(() => {
-    let timer: number | undefined;
-    if (retrying) {
-      timer = window.setTimeout(
-        () => {
-          setStatus("done");
-        },
-        still ? 0 : 1800
-      );
-    }
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [retrying, still]);
-  return (
-    <section className="batch" id="jobs">
-      <div className="festival">
-        {lanes.map(({ label }, i) => {
-          const state = i === 2 ? status : "done";
-          return (
-            <div key={label} className="lantern" data-state={state}>
-              <figure>
-                <img
-                  src={`/art/showcase/lantern-${i}.webp`}
-                  alt={`${label} lantern`}
-                />
-                <figcaption>
-                  {label}
-                  <span>{state === "done" ? "Ready" : state}</span>
-                </figcaption>
-              </figure>
-            </div>
-          );
-        })}
-      </div>
-      <div className="batch-summary">
-        <output>{complete ? "4 / 4 ready" : "3 / 4 ready"}</output>
-        <button
-          className={buttonVariants()}
-          type="button"
-          disabled={retrying}
-          onClick={() => {
-            if (complete) {
-              setStatus("failed");
-            } else {
-              setStatus(still ? "done" : "retrying");
-            }
-          }}
-        >
-          {retrying ? (
-            <LatticeLoader
-              pattern="sweep"
-              grid={4}
-              label="Retrying"
-              showTimer={false}
-              color="#171217"
-            />
-          ) : (
-            <>
-              <RotateCcw size={15} />
-              {complete ? "Replay example" : "Retry slot 03"}
-            </>
-          )}
-        </button>
-      </div>
-      <details>
-        <summary>Watch the job timeline</summary>
-        <div className="flow">
-          <JobLanes
-            rootLabel="Lanterns"
-            joinLabel="4 results"
-            lanes={lanes}
-            retryPause={1.25}
-          />
-        </div>
-      </details>
-    </section>
-  );
-}
 export function Variation() {
   const [review, setReview] = useState("Preview");
   const still = useStaticMotion();
@@ -138,6 +56,9 @@ export function Variation() {
       ),
     }));
   const table = useRef<HTMLDivElement>(null);
+  const region = useRef<HTMLElement>(null);
+  const nearby = useNearViewport(region);
+  const posePreview = <div className="pose-frame">{poses[0].content}</div>;
   function advance() {
     const tabs =
       table.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
@@ -149,21 +70,28 @@ export function Variation() {
     }
   }
   return (
-    <section className="variations" id="edit" data-still={still}>
+    <section className="variations" id="edit" data-still={still} ref={region}>
       <div className="turntable" ref={table} id="pose">
         <div className="coast-print" aria-hidden="true">
+          <img src="/art/showcase/coast.webp" alt="" loading="lazy" />
           <span>Pacific Coast</span>
         </div>
-        <AutoAdvanceTabs
-          key={review}
-          items={poses}
-          label="Van angles"
-          duration={5}
-          activeWeight={1}
-          progressSteps={18}
-          panelClassName="pose-frame"
-          className="turntable-views"
-        />
+        <Suspense fallback={posePreview}>
+          {nearby ? (
+            <AutoAdvanceTabs
+              key={review}
+              items={poses}
+              label="Van angles"
+              duration={5}
+              activeWeight={1}
+              progressSteps={18}
+              panelClassName="pose-frame"
+              className="turntable-views"
+            />
+          ) : (
+            posePreview
+          )}
+        </Suspense>
         <button
           type="button"
           className="turn-dial"
@@ -184,30 +112,35 @@ export function Variation() {
           Compare the original roof rack with a surfboard strapped on top. Keep
           the edit or send it back.
         </p>
-        <ClientOnly fallback={<p>A yellow van with a turquoise surfboard.</p>}>
-          <RewriteDiff
-            original="A yellow van."
-            suggestion="A yellow van with a turquoise surfboard."
-            className="edit-sample"
-            title="Edit prompt"
-            radius={6}
-            duration={still ? 0 : 240}
-            onChange={(value, remaining) => {
-              if (remaining > 0) {
-                setReview("Preview");
-              } else {
-                setReview(
-                  value.includes("surfboard") ? "Accepted" : "Rejected"
-                );
-              }
-            }}
-          />
-        </ClientOnly>
+        <Suspense fallback={<p>A yellow van with a turquoise surfboard.</p>}>
+          {nearby ? (
+            <RewriteDiff
+              original="A yellow van."
+              suggestion="A yellow van with a turquoise surfboard."
+              className="edit-sample"
+              title="Edit prompt"
+              radius={6}
+              duration={still ? 0 : 240}
+              onChange={(value, remaining) => {
+                if (remaining > 0) {
+                  setReview("Preview");
+                } else {
+                  setReview(
+                    value.includes("surfboard") ? "Accepted" : "Rejected"
+                  );
+                }
+              }}
+            />
+          ) : (
+            <p>A yellow van with a turquoise surfboard.</p>
+          )}
+        </Suspense>
       </div>
     </section>
   );
 }
 export function Panorama() {
+  const hydrated = useHydrated();
   const [format, setFormat] = useState("1280 × 720");
   const [fit, setFit] = useState<"cover" | "contain">("cover");
   const [w, h] = format.split(" × ").map(Number);
@@ -258,6 +191,7 @@ export function Panorama() {
         </div>
         <select
           aria-label="HD dimensions"
+          disabled={!hydrated}
           value={format}
           onChange={(e) => {
             setFormat(e.target.value);
@@ -271,6 +205,7 @@ export function Panorama() {
           <button
             key={mode}
             type="button"
+            disabled={!hydrated}
             aria-pressed={fit === mode}
             onClick={() => {
               setFit(mode);
@@ -281,6 +216,7 @@ export function Panorama() {
         ))}
         <button
           type="button"
+          disabled={!hydrated}
           className={buttonVariants({ className: "download-button" })}
           onClick={() => {
             void download();
@@ -305,7 +241,6 @@ export function Panorama() {
 const tiles = catalogue.map((asset) => ({
   image: { src: `/art/${asset.path}.png`, alt: asset.name },
 }));
-const layouts = [{ id: "tiles", label: "Grid", className: "inventory" }];
 type Sample = (typeof catalogue)[number];
 
 const compactQuery = "(max-width: 700px)";
@@ -319,6 +254,8 @@ function watchWidth(update: () => void) {
 
 export function Library({ onSelect }: { onSelect: (asset: Sample) => void }) {
   const still = useStaticMotion();
+  const region = useRef<HTMLElement>(null);
+  const showGrid = useNearViewport(region);
   const compact = useSyncExternalStore(
     watchWidth,
     () => window.matchMedia(compactQuery).matches,
@@ -344,31 +281,32 @@ export function Library({ onSelect }: { onSelect: (asset: Sample) => void }) {
       ?.scrollIntoView({ behavior: still ? "instant" : "smooth" });
   }
   return (
-    <section id="library" className="asset-wall" aria-label="Sprite gallery">
+    <section
+      id="library"
+      className="asset-wall"
+      aria-label="Sprite gallery"
+      ref={region}
+    >
       {staticGrid ? (
         <div className="asset-scroll">
-          <FlipGrid
-            layouts={layouts}
-            steps={8}
-            items={catalogue.map((asset) => ({
-              id: asset.path,
-              content: (
-                <button
-                  type="button"
-                  onClick={() => {
-                    open(asset);
-                  }}
-                >
-                  <img
-                    src={`/art/${asset.path}.png`}
-                    width={96}
-                    height={96}
-                    alt={asset.name}
-                  />
-                </button>
-              ),
-            }))}
-          />
+          <div className="inventory">
+            {catalogue.map((asset) => (
+              <button
+                key={asset.path}
+                type="button"
+                onClick={() => {
+                  open(asset);
+                }}
+              >
+                <img
+                  src={`/art/${asset.path}.png`}
+                  width={96}
+                  height={96}
+                  alt={asset.name}
+                />
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
         <>
@@ -389,39 +327,43 @@ export function Library({ onSelect }: { onSelect: (asset: Sample) => void }) {
             className="editor-flight"
           />
           <div className="drag-board">
-            <DraggableGrid
-              items={tiles}
-              columns={14}
-              imageWidth={side}
-              imageHeight={side}
-              rounded={3}
-              gap={compact ? 2 : 5}
-              enableWheel={false}
-              placeholderColor="transparent"
-              style={{ minWidth: 0, minHeight: 0 }}
-              onItemClick={(tile) => {
-                const asset = catalogue.find(
-                  (entry) => `/art/${entry.path}.png` === tile.image?.src
-                );
-                if (asset) {
-                  const copy = flyer.current;
-                  const tileImage = copy?.parentElement?.querySelector(
-                    `.drag-board img[src="/art/${asset.path}.png"]`
-                  );
-                  if (copy && tileImage) {
-                    flight.current?.kill();
-                    onSelect(asset);
-                    copy.src = `/art/${asset.path}.png`;
-                    flight.current = flyToEditor(
-                      tileImage.getBoundingClientRect(),
-                      copy
+            <Suspense fallback={null}>
+              {showGrid && (
+                <DraggableGrid
+                  items={tiles}
+                  columns={14}
+                  imageWidth={side}
+                  imageHeight={side}
+                  rounded={3}
+                  gap={compact ? 2 : 5}
+                  enableWheel={false}
+                  placeholderColor="transparent"
+                  style={{ minWidth: 0, minHeight: 0 }}
+                  onItemClick={(tile) => {
+                    const asset = catalogue.find(
+                      (entry) => `/art/${entry.path}.png` === tile.image?.src
                     );
-                    return;
-                  }
-                  open(asset);
-                }
-              }}
-            />
+                    if (asset) {
+                      const copy = flyer.current;
+                      const tileImage = copy?.parentElement?.querySelector(
+                        `.drag-board img[src="/art/${asset.path}.png"]`
+                      );
+                      if (copy && tileImage) {
+                        flight.current?.kill();
+                        onSelect(asset);
+                        copy.src = `/art/${asset.path}.png`;
+                        flight.current = flyToEditor(
+                          tileImage.getBoundingClientRect(),
+                          copy
+                        );
+                        return;
+                      }
+                      open(asset);
+                    }
+                  }}
+                />
+              )}
+            </Suspense>
           </div>
         </>
       )}

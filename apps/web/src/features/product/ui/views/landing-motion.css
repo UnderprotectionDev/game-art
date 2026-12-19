@@ -117,7 +117,7 @@
     pointer-events: none;
   }
   & .cloudscape:before {
-    background: url(/art/cloud.webp) center 55%/cover;
+    background: var(--cloud-art) center 55%/cover;
     mask-image: linear-gradient(transparent 20%, black 80%);
     translate: var(--float-x, 0) var(--float-y, 0);
     transition: translate 0.65s ease-out;

@@ -101,7 +101,7 @@ html:has(.boot-screen[open]) {
   & .boot-cart {
     position: absolute;
     inset: 0;
-    background: url(/art/cartridges.webp) 100% 0/200% 200%;
+    background: var(--cartridge-art) 100% 0/200% 200%;
     filter: drop-shadow(0 1.5cqw 1.6cqw #000a);
     transform-origin: center 90%;
     will-change: transform;

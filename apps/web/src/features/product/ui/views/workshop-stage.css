@@ -55,6 +55,12 @@
     max-width: none;
     margin: 0;
   }
+  & .hd-placeholder {
+    display: block;
+    width: min(90%, 51svh, 550px);
+    height: auto;
+    margin: 60px auto;
+  }
   & .studio .hd-studio {
     display: grid;
     grid-template-columns: 100px minmax(0, 1fr) 100px;

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
@@ -33,6 +35,7 @@ test("review prompt, switch reference pose, recolour, clean alpha and save a PNG
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByAltText("Proposed surfboard")).toBeAttached();
+  await page.locator("#edit").scrollIntoViewIfNeeded();
   await page.getByRole("button", { name: "Reject", exact: true }).click();
   await expect(page.getByAltText("Unchanged van")).toBeAttached();
   await page.locator("#edit").getByRole("button", { name: "Undo" }).click();
@@ -153,12 +156,22 @@ test("replay the four generated sprites and use the drag view", async ({
 test("skip and replay the logo intro, then restart the footer blocks", async ({
   page,
 }) => {
+  const cartridge = "**/art/chests/04.png";
+  const loading = Promise.withResolvers<undefined>();
+  await page.route(cartridge, async (route) => {
+    await loading.promise;
+    await route.continue();
+  });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   const skip = page.getByRole("button", { name: "Skip", exact: true });
-  await expect(
-    page.getByRole("progressbar", { name: "Loading" })
-  ).toBeAttached();
-  await skip.click();
+  try {
+    await expect(
+      page.getByRole("progressbar", { name: "Loading" })
+    ).toBeVisible();
+    await skip.click();
+  } finally {
+    loading.resolve(undefined);
+  }
   await page.getByRole("button", { name: "Loading", exact: true }).click();
   await expect(skip).toBeVisible();
   await expect(page.locator(".boot-cart")).toHaveCount(3);
@@ -320,6 +333,7 @@ test("HD dock changes real pixels, supports comparison and exports a resized PNG
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const canvas = page.locator(".hd-sheet canvas");
+  await page.locator("#zoom").scrollIntoViewIfNeeded();
   await canvas.scrollIntoViewIfNeeded();
   await expect(page.locator(".hd-stage")).toHaveAttribute(
     "data-paper",
@@ -457,8 +471,20 @@ test("fit a PNG, recolour a region, restore a revision and export at 4x", async 
 
 test("HD sample exports the chosen frame", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  await page.getByLabel("HD dimensions").selectOption("1024 × 1024");
+  const hydration = Promise.withResolvers<undefined>();
+  await page.route("**/assets/index-*.js", async (route) => {
+    await hydration.promise;
+    await route.continue();
+  });
+  const dimensions = page.getByLabel("HD dimensions");
+  await page.goto("/", { waitUntil: "commit" });
+  try {
+    await expect(dimensions).toBeDisabled();
+  } finally {
+    hydration.resolve(undefined);
+  }
+  await dimensions.selectOption("1024 × 1024");
+  await expect(dimensions).toHaveValue("1024 × 1024");
   await page.getByRole("button", { name: "Fit", exact: true }).click();
   await expect(page.getByAltText("HD export preview")).toHaveCSS(
     "object-fit",
@@ -468,6 +494,9 @@ test("HD sample exports the chosen frame", async ({ page }) => {
   await page.getByRole("button", { name: "Save HD PNG" }).click();
   const downloaded = await save;
   expect(downloaded.suggestedFilename()).toBe("Aqueduct-1024x1024.png");
+  const png = await readFile(await downloaded.path());
+  expect(png.toString("ascii", 12, 16)).toBe("IHDR");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1024, 1024]);
 });
 
 test("every collection contains distinct editable sprites", async ({

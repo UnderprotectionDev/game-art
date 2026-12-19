@@ -39,7 +39,7 @@ export function SplitHeadline({
   as: Tag = "h2",
   className,
 }: SplitHeadlineProps) {
-  const ref = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLSpanElement>(null);
   const isStatic = useStaticMotion();
 
   useGSAP(
@@ -49,6 +49,7 @@ export function SplitHeadline({
         return;
       }
       SplitText.create(el, {
+        aria: "none",
         type: by === "lines" ? "lines" : `${by},lines`,
         mask: "lines",
         autoSplit: true,
@@ -78,8 +79,11 @@ export function SplitHeadline({
   // `key` remounts the element when the text changes; SplitText owns its
   // children while split.
   return (
-    <Tag className={cn(className)} key={text} ref={ref}>
-      {text}
+    <Tag className={cn(className)} key={text}>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true" className="block" ref={ref}>
+        {text}
+      </span>
     </Tag>
   );
 }

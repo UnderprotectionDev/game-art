@@ -133,7 +133,7 @@ p {
 }
 
 /* Expose the shared Button's action tokens without resetting the lab theme. */
-@source "../../../packages/ui/src/components/button.tsx";
+@source "../../../packages/ui/src/components/button-variants.ts";
 @theme {
   --color-workbench-action: #ff7b38;
   --color-workbench-action-hover: #ff8f55;

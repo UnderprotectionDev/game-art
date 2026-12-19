@@ -169,6 +169,7 @@ test("skip and replay the logo intro, then restart the footer blocks", async ({
       page.getByRole("progressbar", { name: "Loading" })
     ).toBeVisible();
     await skip.click();
+    await expect(skip).toHaveCount(0);
   } finally {
     loading.resolve(undefined);
   }

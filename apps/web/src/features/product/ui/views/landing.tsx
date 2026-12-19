@@ -158,6 +158,7 @@ function ColourLab() {
                 width={96}
                 height={96}
                 alt={`${tone} potion ${number}`}
+                loading="lazy"
               />
             </button>
           ))}
@@ -504,7 +505,13 @@ function GenerationGuide() {
               setIndex(i);
             }}
           >
-            <img src={`/art/${m.icon}.png`} alt="" />
+            <img
+              src={`/art/${m.icon}.png`}
+              alt=""
+              width={32}
+              height={32}
+              loading="lazy"
+            />
             <span>{m.title}</span>
           </button>
         ))}

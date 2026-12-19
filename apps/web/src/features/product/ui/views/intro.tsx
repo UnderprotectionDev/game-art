@@ -54,9 +54,11 @@ export function Intro({
   const [phase, setPhase] = useState(() =>
     replay || !hasPlayed() ? "loading" : "done"
   );
-  const files = window.matchMedia(compactMonitorQuery).matches
-    ? compactFiles
-    : desktopFiles;
+  const files =
+    typeof window !== "undefined" &&
+    window.matchMedia(compactMonitorQuery).matches
+      ? compactFiles
+      : desktopFiles;
   const dialog = useRef<HTMLDialogElement>(null);
   const open = !still && phase !== "done";
   const skip = useCallback(() => {
@@ -86,6 +88,12 @@ export function Intro({
       data-phase={phase}
       onCancel={skip}
     >
+      <div className="boot-header">
+        <span>GameArtCraft</span>
+        <button type="button" onClick={skip}>
+          Skip <kbd aria-hidden="true">Esc</kbd>
+        </button>
+      </div>
       <div
         className="boot-shell"
         onAnimationEnd={(event) => {
@@ -95,12 +103,6 @@ export function Intro({
           }
         }}
       >
-        <div className="boot-header">
-          <span>GameArtCraft</span>
-          <button type="button" onClick={skip}>
-            Skip <kbd aria-hidden="true">Esc</kbd>
-          </button>
-        </div>
         <div className="boot-deck">
           <div className="boot-tray">
             <div className="boot-stack">

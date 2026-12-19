@@ -14,9 +14,9 @@ export type BlockResolveMode = "mosaic" | "dither";
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const DITHER_MIN_LEVELS = 2;
 const DITHER_MAX_LEVELS = 24;
+const pendingReads = new Map<string, Promise<ImageData>>();
 
-/** Reads any supported image source into ImageData at its natural size. */
-export async function loadPixels(image: BlockResolveImage): Promise<ImageData> {
+async function readPixels(image: BlockResolveImage): Promise<ImageData> {
   let source: HTMLImageElement | HTMLCanvasElement | ImageBitmap;
   let width = 0;
   let height = 0;
@@ -46,6 +46,22 @@ export async function loadPixels(image: BlockResolveImage): Promise<ImageData> {
   }
   ctx.drawImage(source, 0, 0);
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+/** Reads any supported image source into ImageData at its natural size. */
+export async function loadPixels(image: BlockResolveImage): Promise<ImageData> {
+  if (typeof image !== "string") {
+    return await readPixels(image);
+  }
+  const pending = pendingReads.get(image);
+  if (pending) {
+    return await pending;
+  }
+  const read = readPixels(image).finally(() => {
+    pendingReads.delete(image);
+  });
+  pendingReads.set(image, read);
+  return await read;
 }
 
 /**

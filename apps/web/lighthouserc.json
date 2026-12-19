@@ -8,7 +8,10 @@
         "http://localhost/lab/auto-advance-tabs/"
       ],
       "numberOfRuns": 3,
-      "settings": { "onlyCategories": ["performance"] }
+      "settings": {
+        "onlyCategories": ["performance"],
+        "throttlingMethod": "devtools"
+      }
     },
     "assert": {
       "aggregationMethod": "median",

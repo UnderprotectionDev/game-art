@@ -89,3 +89,46 @@ Aşama 2'nin ayrıntılı planı Aşama 1 onaylandıktan sonra kullanıcıyla bi
 - **O aşamada kullanıcıyla verilecek kararlar:** sanat yönü ve gösterim asset'leri (Codex imagegen ile sıfırdan), tipografi, palet ve renk rolleri, bölüm sırası ve geçişler, sayfa metni.
 - **Rotalar.** `/`, `/downloads`, 404. TanStack Start ön üretim.
 - **Bütçe.** LCP < 2,5 s; ilk yük < 1 MB görsel; 0 WebGL; masaüstünde en çok bir pin; JS olmadan başlıklar ve Download okunur.
+
+### Uygulama kaydı · 19 Aralık 2026
+
+Tek sayfada mevcut logo, büyük başlık, görünür yükleme ekranı, sürüklenebilir galeri ve OriginKit footer-02 korundu. Geniş ekranlı masaüstü monitörü ve kartuşlar tek akışta birleştirildi. Kartuş görselleri mevcut Codex imagegen ile üretildi.
+
+| Bölüm | Kullanılan bileşenler |
+| --- | --- |
+| Açılış | SplitHeadline başlığı açar. ScrambleLabel örnek istemi ve bölüm etiketlerini gösterir. Üç kartuş yelpaze gibi açılır. Loader orta kartuşta logoyu toplar ve görsel dosyalarının yüklenmesini izler. Kartuş yuvaya girince ekran yatay bir çizgiden açılır. Oturumdaki ilk ziyarette oynar. Skip veya Esc ile atlanır. Azaltılmış harekette açılış gösterilmez. Üst menüde Loading veya kartuşların altında Replay intro ile tekrar oynatılır. |
+| Monitör | Yerel demo sandık, fener, iksir, yadigâr, ganimet, orman evleri, tatlılar ve uzay gemisi gruplarını hazır örneklerle eşleştirir. Renk veya biçim eşleşince ilgili kartuş seçilir. Açılışta CRT çizgisi genişler ve istem yazılır. Turuncu anahtar veya Enter ile dört aday BlockResolve ile belirir. Örnek menüsü ve çerçevesiz istem satırı kavisli ekranın içindedir. Alt çerçevedeki iki gri tuş örneği değiştirir, turuncu anahtar üretimi başlatır. Ekrandaki seçim aynı kartuşu işaretler. Canlı AI isteği gönderilmez. |
+| Kartuş seçimi | Dört aday kaydırma ilerledikçe monitörden kartuş etiketlerine taşınır. Kartuşlar geniş ekranlarda yelpaze gibi açılır. Ters kaydırma adayları geri getirir. Seçilen adayın 32 × 32 önizlemesi Inspect bağlantısının yanında görünür. DirectionallyAwareHeader, MotionStopButton, ortak UI paketinin buttonVariants indirme bağlantısı, SplitHeadline, ScrambleLabel ve BlockResolve |
+| Üretim | Metin, PNG referansı, AI Edit, proje stili ve çevrimdışı araçlar örneklerle anlatılır. Web demosu Codex çağrısı yapmaz. Altı seçenek yatay menüden açılır. Seçim değişince SplitHeadline başlığı açar. Bulutlar kaydırmaya, nesneler fareye tepki verir. Simge rotasından ada parçaları, kamera robotunun pozları, yelkenli düzenlemeleri, üç dokuzlu sprite seti, sürüklenebilir alfa karşılaştırması ve fener işi açılır. İlk dört sekmede seçilen örneğin istemi görselin altında güncellenir. Kendiliğinden sekme değişmez. |
+| Galeri | DraggableGrid 14 × 14 alanda yalnızca görsel gösterir. Forest, Kitchen ve Space 50’şer, Transit 25 ve Loot 21 ayrı sprite içerir. Galeri doğrudan kendi sürükleme ve ivme davranışını kullanır. Galeri ile editör arasında ayrı bir sprite katmanı yoktur. İki eksende sürükleme desteklenir. Tekerlekle kaydırma sayfaya aittir. Seçim görseli piksel editörüne taşır. Hareket kapalıyken doğrudan editör açılır. Klavye ve azaltılmış hareket için FlipGrid kullanılır. |
+| Karşılaştırma ve düzenleme | Sahil kartpostalının sekmeleri ve ileri düğmesi AutoAdvanceTabs ile minibüsün sörf tahtalı, orijinal, arka ve yan görünümlerini değiştirir. RewriteDiff ile sörf tahtası önerisi kabul edilir, reddedilir veya geri alınır. |
+| Renk, alfa ve gerçek boyut | Cam haznedeki iksir dört piksel şişeden seçilir. Tabandaki üç renk düğmesi paleti değiştirir. SwatchFill seçili şişeyi ve dört sprite’ı birlikte renklendirir. Editörde ThresholdSlider, IntegerZoom, Crosshair ve SplitFlapText kullanılır. |
+| HD ve işler | Tam ekran HD panorama, GSAP maskesi, Fit ve Fill önizlemesi ve üç farklı boyutta PNG çıktısı. Dört asılı fener ayrı işleri gösterir. Retry slot 03 yalnızca sönük ametist fenerini yeniden yakar. LatticeLoader beklemeyi gösterir. JobLanes ayrıntı olarak açılır. |
+| Mini editör | Pixel workshop, HD örnekler için ayrı geçmiş tutar. Koi ve Ruby 1254 × 1254, Lens ve Surf 626 × 626 açılır. Önizleme zemini PNG dosyasına eklenmez. Before, After, Split, boyut, renk anahtarı, alfa ve silgi araçları masaüstünde tuvalin çevresinde, mobilde üst ve alt sıralarda yer alır. DitherUpload yerel PNG seçimini sağlar. İçe aktarılan PNG, kartuş veya galeri örneği üzerinde renk sayımı, kadraj ve ızgara adımı, renk anahtarı, bölgesel renk eşleme, revizyon kaydı, ızgara, üç zemin, dört palet, 1/2/4 piksel silgi, geri alma, sürüklenebilir bölünmüş karşılaştırma, alfa eşiği ve PNG çıkışı denenir. Düzenlemeler tarayıcıda kalır ve başka örneğe geçince sıfırlanır. |
+| Çıkış | 32 × 32 PNG ve 2, 3, 4 kat tam sayı ölçekleri, koyu zeminde alev iziyle düşen fildişi renkli yuvarlak OriginKit footer-02 parçaları ve MagneticButton. Footer-02 ekranın altına sabitlenir ve HD panorama yukarı kaydıkça açılır. Üst menüyle birlikte sığmadığında, klavye odağı footer’a geçtiğinde veya hareket kapandığında normal akışa döner. Son adaylar ve seçili sprite blokların üstünde görünür. Bloklar açılış sınırının görünürlüğünü izler. 404 rotasında Snake404. |
+
+Arayüzde uygulamanın nötr gri skalası ve turuncu eylem rengi kullanıldı. Logo özgün SVG dosyasıdır. /lab bileşenleri değiştirilmedi.
+
+
+### Aşama 2 bileşen dökümü
+
+Sayım birimi `/lab` altındaki 42 demo. Birden fazla bölümde kullanılan bir bileşen bir kez sayıldı. Kullanıcının bir işleminden sonra görünen araçlar da dahil.
+
+| Ana sayfada doğrudan kullanılan 21 bileşen | Lab kimlikleri |
+| --- | --- |
+| Açılış ve gezinme | `loader`, `split-headline`, `scramble-label`, `directionally-aware-header`, `motion-stop-button` |
+| Monitör ve kartuşlar | `block-resolve` |
+| Fare izi (hareket açıkken, hassas işaretçi) | `pixel-trail` |
+| Üretim → Background jobs | `lattice-loader`, `job-lanes` |
+| Galeri | `draggable-grid`, `flip-grid` |
+| PNG içe aktarma ve piksel editörü | `dither-upload`, `integer-zoom`, `threshold-slider`, `crosshair`, `split-flap-text` |
+| AI Edit, poz ve renk örnekleri | `rewrite-diff`, `auto-advance-tabs`, `swatch-fill` |
+| Footer-02 logosu ve tekrar düğmesi | `dithered-logo`, `magnetic-button` |
+
+- **Uyarlama (1).** `sticky-footer` örneğindeki katmanlama ve `position: sticky` davranışı OriginKit footer-02 üzerine uygulandı. Demo sayfasının kendisi içe aktarılmıyor. Footer-02 ve içindeki Tetris bu 42 demoya ek bir uygulama.
+- **Ayrı rota (1).** `snake-404` yalnızca 404 ekranında yükleniyor.
+- **Ana sayfaya bağlanmayan 19 demo.** `draw-branches`, `notched-button`, `agent-relay`, `ai-agent-lanes`, `contact-sheet`, `dither-button`, `drag-inertia`, `lateral-pin-indicator`, `pixel-disintegrate`, `pixel-fall`, `pixel-fire`, `pixelated-canvas`, `press-button`, `refine-frame`, `scroll-multiply`, `scrubbed-bento-gallery`, `shader-on-scroll`, `stacked-outline-text`, `vertical-tabs`.
+
+Plandaki Diffusion Denoiser ve Generative Grid fikirleri BlockResolve içinde, Sub-agent Fanout fikri JobLanes ile karşılanıyor. Aynı işlevin farklı bir uygulaması, ilgili demonun kullanıldığı anlamına gelmiyor. Örneğin Loader kendi nokta logosunu çiziyor. Pixel Ripple Button fikri de ana sayfada uygulanmadı.
+
+GSAP tarafında ScrambleText, SplitText, Flip, DrawSVG ve ScrollTrigger çalışıyor. Galeri Motion tabanlı DraggableGrid kullanıyor. GSAP Draggable, Inertia ve Physics2D ana sayfaya bağlı değil.

@@ -73,7 +73,8 @@ export async function sampleLogo(
   const width = columns * pitch + marginX * 2;
   const height = rows * pitch + marginY * 2;
   const random = seeded(columns * 7919 + rows);
-  const entries: { color: string; values: number[] }[] = [];
+  const groups = new Map<string, number[]>();
+  let count = 0;
   for (let y = 0; y < rows; y += 1) {
     for (let x = 0; x < columns; x += 1) {
       const offset = (y * columns + x) * 4;
@@ -81,30 +82,39 @@ export async function sampleLogo(
         continue;
       }
       const color = `rgb(${data[offset] ?? 0} ${data[offset + 1] ?? 0} ${data[offset + 2] ?? 0})`;
-      entries.push({
-        color,
-        values: [
-          marginX + x * pitch,
-          marginY + y * pitch,
-          Math.floor(random() * (width - pitch)),
-          Math.floor(random() * (height - pitch)),
-          random(),
-        ],
-      });
+      let group = groups.get(color);
+      if (!group) {
+        group = [];
+        groups.set(color, group);
+      }
+      group.push(
+        marginX + x * pitch,
+        marginY + y * pitch,
+        Math.floor(random() * (width - pitch)),
+        Math.floor(random() * (height - pitch)),
+        random()
+      );
+      count += 1;
     }
   }
-  // Group by colour so drawing switches fillStyle as rarely as possible.
-  entries.sort((a, b) => a.color.localeCompare(b.color));
-  const geometry = new Float32Array(entries.length * FIELDS);
-  for (const [index, entry] of entries.entries()) {
-    geometry.set(entry.values, index * FIELDS);
+  const geometry = new Float32Array(count * FIELDS);
+  const colors: string[] = [];
+  let offset = 0;
+  for (const [color, group] of [...groups].toSorted(([a], [b]) =>
+    a.localeCompare(b)
+  )) {
+    geometry.set(group, offset);
+    for (let index = 0; index < group.length; index += FIELDS) {
+      colors.push(color);
+    }
+    offset += group.length;
   }
   return {
     width,
     height,
     size: pitch >= 3 ? pitch - 1 : pitch,
     geometry,
-    colors: entries.map((entry) => entry.color),
+    colors,
   };
 }
 

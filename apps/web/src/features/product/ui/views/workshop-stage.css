@@ -1,0 +1,400 @@
+.landing {
+  & .studio {
+    position: relative;
+    isolation: isolate;
+    background: linear-gradient(#101010 0%, #232323 55%, #101010);
+    color: #f8f4ec;
+    border: 0;
+    padding-block: clamp(56px, 7vw, 124px) clamp(82px, 9vw, 150px);
+  }
+  & .studio header {
+    align-items: center;
+    margin-bottom: clamp(22px, 3vw, 50px);
+  }
+  & .studio h2 {
+    margin: 0;
+    font-size: clamp(36px, 4.6vw, 78px);
+    line-height: 1;
+    letter-spacing: -0.056em;
+  }
+  & .studio h2 span {
+    color: var(--cta);
+  }
+  & .studio .file-actions button[aria-pressed="false"] {
+    color: #eee9e2;
+    background: #292725;
+    border: 1px solid #575451;
+    box-shadow: 0 2px #111;
+  }
+  & .studio .file-actions button[aria-pressed="true"] {
+    background: #fff9ee;
+    color: #191713;
+    box-shadow: 0 2px #aea89c;
+  }
+  & .studio .editor-shell {
+    padding: clamp(5px, 0.6vw, 11px);
+    border: 1px solid #63615e;
+    background: linear-gradient(
+      165deg,
+      #56534f,
+      #282724 35%,
+      #3e3c38 72%,
+      #201f1c
+    );
+    box-shadow:
+      0 4px 0 #090909,
+      0 25px 50px #0006,
+      inset 0 1px 2px #fff5;
+    border-radius: 24px;
+  }
+  & .studio .editor-shell:after {
+    display: none;
+  }
+  & .studio .studio-body {
+    box-shadow: 0 0 0 1px #0e0e0e;
+    max-width: none;
+    margin: 0;
+  }
+  & .hd-placeholder {
+    display: block;
+    width: min(90%, 51svh, 550px);
+    height: auto;
+    margin: 60px auto;
+  }
+  & .studio .hd-studio {
+    display: grid;
+    grid-template-columns: 100px minmax(0, 1fr) 100px;
+    grid-template-areas: "toolbar toolbar toolbar" "roll canvas dock" "controls controls controls";
+    gap: 12px;
+    padding: 14px;
+    background: #1d1c1b;
+  }
+  & .hd-studio .workspace-tools {
+    grid-area: toolbar;
+  }
+  & .hd-studio .workspace-tools > button {
+    background: var(--cta);
+    border-color: #100f0f;
+    color: #160f09;
+    font-weight: 700;
+  }
+  & .hd-studio .hd-stage {
+    grid-area: canvas;
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid #494541;
+    overflow: hidden;
+    background: var(--paper);
+    border-radius: 12px;
+    padding: 38px 0;
+  }
+  & [data-paper="Grid"] {
+    --paper: repeating-conic-gradient(#282725 0 25%, #232220 0 50%) center/24px
+      24px;
+  }
+  & [data-paper="Paper"] {
+    --paper: #faf4e8;
+  }
+  & [data-paper="Ink"] {
+    --paper: #101010;
+  }
+  & [data-paper="Sunset"] {
+    --paper: url(/art/cloud.webp) center 58%/cover;
+  }
+  & .hd-studio .hd-stage[data-actual="true"] {
+    overflow: auto;
+  }
+  & .hd-studio .hd-sheet {
+    background: none;
+    width: min(90%, 51svh, 550px);
+  }
+  & .hd-studio .hd-stage:not([data-actual="true"]) .hd-sheet:before {
+    position: absolute;
+    inset: -5px;
+    content: "";
+    pointer-events: none;
+    --tick: linear-gradient(#ff9055, #ff9055);
+    background:
+      var(--tick) left top,
+      var(--tick) left bottom,
+      var(--tick) right top,
+      var(--tick) right bottom,
+      var(--tick) left top,
+      var(--tick) left bottom,
+      var(--tick) right top,
+      var(--tick) right bottom;
+    background-size:
+      2px 13px,
+      2px 13px,
+      2px 13px,
+      2px 13px,
+      13px 2px,
+      13px 2px,
+      13px 2px,
+      13px 2px;
+    background-repeat: no-repeat;
+  }
+  & .negative-strip {
+    grid-area: roll;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    justify-content: center;
+    align-items: center;
+  }
+  & .studio .negative-strip button {
+    flex-direction: column;
+    padding: 6px;
+    width: 90%;
+    border-radius: 11px;
+    background: #292825;
+    color: #c4bfba;
+    gap: 4px;
+    font-size: 12px;
+    border: 1px solid #494743;
+  }
+  & .negative-strip img {
+    width: 100%;
+    height: clamp(42px, 7svh, 78px);
+    object-fit: contain;
+  }
+  & .studio .negative-strip button[aria-pressed="true"] {
+    background: #f6eee1;
+    color: #171412;
+    box-shadow:
+      0 0 0 2px #161514,
+      0 0 0 4px var(--cta);
+  }
+  & .studio .hd-studio .editor-dock {
+    grid-area: dock;
+    align-self: center;
+    flex-direction: column;
+    gap: 1px;
+    flex-wrap: nowrap;
+  }
+  & .studio .hd-studio .editor-dock a {
+    border: 0;
+    border-top: 1px solid #474541;
+  }
+  & .hd-controls,
+  & .preview-paper {
+    grid-area: controls;
+    min-height: 40px;
+  }
+  & .preview-paper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #cec9c2;
+    font-size: 12px;
+  }
+  & .preview-paper span:last-child {
+    margin-left: 9px;
+    padding-left: 16px;
+    border-left: 1px solid #585653;
+  }
+  & .studio .preview-paper button {
+    width: 28px;
+    min-height: 28px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--paper);
+    border: 1px solid #71695f;
+  }
+  & .studio .preview-paper button[aria-pressed="true"] {
+    outline: 2px solid #ff894e;
+    outline-offset: 2px;
+  }
+  & .studio[data-still="false"] .negative-strip img {
+    transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.3, 1.5);
+  }
+  & .studio[data-still="false"] .negative-strip button:hover img {
+    transform: scale(1.13) rotate(-6deg);
+  }
+  & .studio[data-still="false"] .hd-sheet canvas {
+    animation: develop 0.48s ease-out;
+  }
+  & .studio[data-still="false"] .editor-shell:not([hidden]) .editor-dock {
+    animation: dock-in 0.48s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  & .studio-step {
+    position: absolute;
+    bottom: -1px;
+    inset-inline: 0;
+    display: flex;
+    align-items: end;
+    pointer-events: none;
+  }
+  & .studio-step i {
+    flex: 1;
+    height: clamp(30px, 4vw, 72px);
+    background: var(--ivory);
+    transform-origin: bottom;
+  }
+  & .studio-step i:nth-child(3n) {
+    height: 2vw;
+  }
+  & .studio-step i:nth-child(5n + 1) {
+    height: 1vw;
+  }
+  & .studio-step i:nth-child(7n + 2) {
+    height: 3vw;
+  }
+  @media (max-width: 1040px) {
+    & .studio .hd-studio {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "roll" "toolbar" "canvas" "controls" "dock";
+      padding: 10px;
+      gap: 10px;
+    }
+    & .negative-strip,
+    & .studio .hd-studio .editor-dock {
+      flex-direction: row;
+    }
+    & .negative-strip {
+      gap: 8px;
+    }
+    & .studio .negative-strip button {
+      width: min(20%, 100px);
+      padding: 3px;
+      gap: 2px;
+    }
+    & .negative-strip img {
+      height: 42px;
+    }
+    & .studio .hd-studio .editor-dock a {
+      border: 0;
+    }
+    & .studio header {
+      gap: 20px;
+    }
+  }
+  @media (max-width: 700px) {
+    & .studio .hd-studio {
+      padding: 8px 5px;
+    }
+    & .studio .hd-studio .workspace-tools {
+      gap: 6px;
+    }
+    & .hd-studio .workspace-tools > button {
+      font-size: 11px;
+      padding: 4px 6px;
+    }
+    & .studio .hd-studio .draft-state {
+      padding: 0 5px;
+    }
+    & .hd-studio .hd-stage {
+      padding: 52px 0 16px;
+    }
+    & .preview-paper span:last-child {
+      display: none;
+    }
+    & .studio .file-actions {
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    & .studio .file-actions button {
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+    & .studio h2 {
+      font-size: 10.5vw;
+    }
+  }
+}
+@keyframes develop {
+  from {
+    filter: brightness(2.8) saturate(0.3);
+    opacity: 0.15;
+  }
+}
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.landing {
+  & .methods {
+    clip-path: ellipse(145% 145% at 50% 0%);
+  }
+  & #feature-stage {
+    position: relative;
+  }
+  & .signal-wipe {
+    display: none;
+  }
+  & .methods[data-still="false"] .signal-wipe {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  & .signal-wipe i {
+    flex: 1;
+    background: linear-gradient(90deg, transparent, #ff8038 50%, #ffedc8 95%);
+    animation: signal 0.52s cubic-bezier(0.72, 0, 0.18, 1) both;
+  }
+  & .signal-wipe i:nth-child(even) {
+    animation-delay: 0.065s;
+  }
+  & .signal-wipe i:nth-child(3n) {
+    animation-delay: 0.12s;
+  }
+  & .methods[data-still="false"] #feature-stage {
+    animation: none;
+  }
+  & .methods[data-still="false"] .mode-story {
+    animation: stage-in 0.54s ease-out both;
+  }
+  & .methods[data-still="false"] .mode-scene {
+    animation: print-in 0.64s cubic-bezier(0.17, 0.69, 0.22, 1) both;
+  }
+  & .studio[data-still="false"] .hd-sheet canvas {
+    animation:
+      develop 0.48s ease-out,
+      print-in 0.52s ease-out;
+  }
+  &
+    .studio[data-still="false"]
+    .hd-stage[data-paper="Sunset"]:not([data-actual="true"]) {
+    background-size: cover;
+    animation: pan-sky 16s ease-in-out infinite alternate;
+  }
+}
+@keyframes pan-sky {
+  from {
+    background-position: 48% 22%;
+  }
+  to {
+    background-position: 52% 85%;
+  }
+}
+@keyframes signal {
+  from {
+    transform: translateX(-101%) scaleX(0.3);
+    transform-origin: left;
+    opacity: 0;
+  }
+  24% {
+    opacity: 0.65;
+  }
+  to {
+    transform: translateX(101%) scaleX(0.12);
+    transform-origin: left;
+    opacity: 0;
+  }
+}
+@keyframes print-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}

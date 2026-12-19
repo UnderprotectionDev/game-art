@@ -10,6 +10,7 @@
     "test:e2e": "playwright test -c playwright.config.ts"
   },
   "dependencies": {
+    "@gameartcraft/ui": "workspace:*",
     "@gsap/react": "2.1.2",
     "@hugeicons/core-free-icons": "4.5.0",
     "@hugeicons/react": "1.1.11",
@@ -20,7 +21,6 @@
     "@tanstack/store": "0.11.3",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "cn": "0.5.2",
     "gsap": "3.15.1",
     "lucide-react": "1.94.0",
     "motion": "15.0.3",

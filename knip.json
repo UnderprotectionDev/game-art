@@ -28,7 +28,7 @@
     },
     "apps/web": {
       "entry": ["src/routes/*.tsx"],
-      "project": ["src/**/*.{ts,tsx}", "*.ts"]
+      "project": ["src/**/*.{ts,tsx,css}", "*.ts"]
     },
     "packages/ui": {
       "entry": [

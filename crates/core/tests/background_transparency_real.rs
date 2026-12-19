@@ -68,6 +68,7 @@ fn deliver(
     let grid = editing::apply_pixel_grid(
         projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id,
             result_id: source.result_id,

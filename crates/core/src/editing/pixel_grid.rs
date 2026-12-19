@@ -46,6 +46,9 @@ pub enum GridFit {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ApplyPixelGridInput {
+    /// Explicit sampling overrides a saved measurement. Absent keeps the original recipe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sampling: Option<GridSampling>,
     pub project_id: Uuid,
     pub result_id: Uuid,
     pub target_size: TargetSize,
@@ -58,6 +61,13 @@ pub struct ApplyPixelGridInput {
     pub alpha_threshold: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guide_revision_id: Option<Uuid>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum GridSampling {
+    Auto,
+    Area,
 }
 
 /// Source evidence is distinct from the selected Candidate's result identity.
@@ -540,6 +550,11 @@ impl PixelGridOperation {
 
     fn prepare(&self, respect_generation_intent: bool) -> Result<GridPreview, PixelGridError> {
         let input = self.input;
+        if input.sampling == Some(GridSampling::Area)
+            && (input.manual_grid.is_some() || input.guide_revision_id.is_some())
+        {
+            return Err(PixelGridError::InvalidGrid);
+        }
         if !valid_pixel_grid_target(input.target_size) {
             return Err(PixelGridError::InvalidGrid);
         }
@@ -581,7 +596,11 @@ impl PixelGridOperation {
             .filter(|settings| {
                 settings.manual_grid == input.manual_grid && settings.guide == guide
             });
-        let detected_grid = if let Some(settings) = restored_grid {
+        let detected_grid = if input.sampling == Some(GridSampling::Area) {
+            None
+        } else if input.sampling == Some(GridSampling::Auto) {
+            detect_with_guide(&image, guide.as_ref(), token)?.trusted_grid()
+        } else if let Some(settings) = restored_grid {
             settings.detected_grid
         } else if respect_generation_intent
             && mode == Grid::None
@@ -592,11 +611,12 @@ impl PixelGridOperation {
         } else {
             detect_with_guide(&image, guide.as_ref(), token)?.trusted_grid()
         };
-        let grid_detection_skipped = mode == Grid::None
-            && input.manual_grid.is_none()
-            && detected_grid.is_none()
-            && guide.is_none()
-            && (restored_grid.is_some() || respect_generation_intent);
+        let grid_detection_skipped = input.sampling == Some(GridSampling::Area)
+            || mode == Grid::None
+                && input.manual_grid.is_none()
+                && detected_grid.is_none()
+                && guide.is_none()
+                && (restored_grid.is_some() || respect_generation_intent);
         let palette = match input.palette_id {
             Some(id) => Some(
                 palette_for_project(&self.source.project.project, id)
@@ -607,6 +627,7 @@ impl PixelGridOperation {
         };
         if let Some(start) = starting
             && let Some(png) = start.png
+            && start.settings.detected_grid == detected_grid
             && start.settings.manual_grid == input.manual_grid
             && start.settings.target_size == input.target_size
             && start.settings.fit == input.fit

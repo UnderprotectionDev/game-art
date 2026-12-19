@@ -20,6 +20,7 @@ fn import_grid(
     let grid = editing::apply_pixel_grid(
         projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id,
             result_id: source.result_id,
@@ -318,6 +319,7 @@ fn rectangular_grid_enlarges_transparent_and_partial_alpha_pixels_and_rejects_co
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
@@ -396,6 +398,7 @@ proptest! {
         let project = projects.create(&folder, "Scale property").unwrap();
         let source = assets::import_png(&projects, ProjectAssetsInput { project_id: project.id }, &external).unwrap();
         let corrected = editing::apply_pixel_grid(&projects, ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id, result_id: source.result_id,
             target_size: TargetSize { width, height },

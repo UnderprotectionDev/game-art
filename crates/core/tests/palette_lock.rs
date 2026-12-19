@@ -579,6 +579,7 @@ fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_c
     let regridded = editing::apply_pixel_grid(
         &projects,
         editing::ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: result.candidate.result_id,

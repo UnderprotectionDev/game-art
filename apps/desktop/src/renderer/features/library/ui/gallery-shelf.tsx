@@ -1,7 +1,7 @@
 import { Button } from "@gameartcraft/ui/components/button";
 import { ToolbarButton } from "@ui-sdk/react/toolbar";
 import { ArrowUpRightIcon, ChevronRightIcon, ImageIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { CSSProperties } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -134,7 +134,7 @@ function TileLabel({
   tileWidth?: number;
 }) {
   const chip = item.kind === "revision" && (item.ordinal ?? 1) > 1;
-  // Shelf labels stay one line above the ledge; Candidate cards wrap.
+  // Shelf names stay on one line below the ledge; Candidate cards wrap.
   const shown =
     item.kind === "revision"
       ? middleEllipsis(item.name, labelBudget(tileWidth, chip))
@@ -185,6 +185,7 @@ function Tile({
           maxWidth: "none",
           maxHeight: "none",
         };
+  const sizeId = useId();
   const selected = selectedId === resultId;
   const id = revision
     ? shortId("A", item.entry.approvedRevision.assetId)
@@ -246,11 +247,17 @@ function Tile({
         revision ? "library-tile" : "library-tile library-candidate-tile"
       }
       style={tileWidth === undefined ? undefined : { width: tileWidth }}
+      aria-describedby={revision ? sizeId : undefined}
       onClick={select}
       onDoubleClick={open}
     >
       {thumbnail}
       <TileLabel item={item} tileWidth={tileWidth} />
+      {revision && (
+        <span id={sizeId} className="library-shelf-size" aria-hidden="true">
+          {width} × {height} px
+        </span>
+      )}
       {issue !== undefined && (
         <span className="sr-only"> · Preview unavailable</span>
       )}
@@ -312,8 +319,16 @@ function sizeRange(items: LibraryItem[]) {
   return low === high ? `${high} px` : `${low}–${high} px`;
 }
 
-const SHELF_GAP = 26;
-const SHELF_INSET = 22;
+// Keep the name and actual PNG dimensions readable even for tiny sprites.
+const SHELF_LABEL_WIDTH = 106;
+const SHELF_SIZE_HEIGHT = 20;
+const SHELF_GAP = 20;
+const SHELF_INSET = 14;
+const shelfRowStyle = {
+  gap: SHELF_GAP,
+  paddingInline: SHELF_INSET,
+  "--shelf-size-height": `${SHELF_SIZE_HEIGHT}px`,
+} satisfies CSSProperties & { "--shelf-size-height": string };
 
 function shelfDimensions(
   item: LibraryItem,
@@ -322,9 +337,9 @@ function shelfDimensions(
 ) {
   const scale = zoom !== "fit" && itemIsPixelArt(item) ? zoom : fit;
   return scale === undefined
-    ? { width: 96, height: 96 }
+    ? { width: SHELF_LABEL_WIDTH, height: 96 }
     : {
-        width: Math.max(76, item.candidate.width * scale),
+        width: Math.max(SHELF_LABEL_WIDTH, item.candidate.width * scale),
         height: Math.max(48, item.candidate.height * scale),
       };
 }
@@ -388,7 +403,7 @@ function shelfRows({
     const shelfTag = shelf.tag ?? tag;
     const heading: TileRow = {
       key: `heading-${shelf.id}`,
-      height: 42,
+      height: 30,
       items: [],
       render: () => (
         <div className="library-shelf-title">
@@ -420,11 +435,16 @@ function shelfRows({
       heading,
       ...visible.map(({ items, imageHeight }, index) => ({
         key: items[0].candidate.resultId,
-        height: imageHeight + 46 + (index === visible.length - 1 ? 20 : 22),
+        height:
+          imageHeight +
+          46 +
+          SHELF_SIZE_HEIGHT +
+          (index === visible.length - 1 ? 20 : 22),
         items,
         render: () => (
           <div
             className="library-shelf-row"
+            style={shelfRowStyle}
             data-single={
               (shelf.items.length === 1 && props.zoom === "fit") || undefined
             }

@@ -88,6 +88,7 @@ fn active_assets(project: &Project) -> Vec<Uuid> {
 
 fn grid_request(project_id: Uuid, result_id: Uuid, size: u32) -> ApplyPixelGridInput {
     ApplyPixelGridInput {
+        sampling: None,
         guide_revision_id: None,
         project_id,
         result_id,

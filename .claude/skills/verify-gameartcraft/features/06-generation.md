@@ -18,3 +18,5 @@ Use `launchApp({ codex: "fake" })`. Check four separate turns and four `assets/<
 ## Gotchas
 
 Target Size describes the local output. The fake provider returns its fixture at the fixture's original dimensions.
+
+Focus Describe it before typing. Check the empty field has no premature error, the counter uses 8192 and the text stays clear of the counter.

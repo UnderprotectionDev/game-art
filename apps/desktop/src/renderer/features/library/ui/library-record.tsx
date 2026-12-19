@@ -770,16 +770,20 @@ function RecordEvidence({
     >
       {generation && (
         <div className="library-card-section">
-          <h3>What was sent</h3>
+          <h3>Generation request</h3>
           <RecordFields
             fields={[
               ["Job", shortId("J", generation.jobId)],
-              ["Prompt", `saved · ${generation.prompt.length} chars`],
+              ["Your description", `saved · ${generation.prompt.length} chars`],
             ]}
           />
           <details className="record-prompt">
             <summary>Show full prompt</summary>
             <p>{generation.prompt}</p>
+          </details>
+          <details className="record-prompt">
+            <summary>Sent instructions</summary>
+            <p>{formatValue(generation.sentSettings.prompt)}</p>
           </details>
           <details className="record-evidence">
             <summary>Reference evidence</summary>

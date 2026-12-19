@@ -244,37 +244,19 @@ html:has(
 .composer-prompt-field[data-slot="field"] {
   gap: 8px;
 }
-.composer-prompt {
-  display: flex;
-  flex-direction: column;
-  background: var(--color-workbench-preview);
-  border: 1px solid var(--color-workbench-control-outline);
-  border-radius: 8px;
-  box-shadow: var(--shadow-recessed);
-}
-.composer-prompt:focus-within {
-  outline: 1px solid var(--color-workbench-focus);
-}
-.composer-prompt[data-invalid="true"] {
-  border-color: var(--color-workbench-danger);
-}
 .composer-prompt textarea[data-slot="textarea"] {
-  min-height: 112px;
-  height: 112px;
-  line-height: 22px;
-  field-sizing: fixed;
-  font-size: 15px;
-  padding: 9px 12px 4px;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  outline: none;
+  min-height: 104px;
+  max-height: 300px;
   resize: vertical;
+  overflow-y: auto;
 }
 .composer-prompt > span {
+  display: block;
+  margin-top: 4px;
+
   text-align: right;
   color: var(--color-workbench-label-text);
-  padding: 3px 12px 7px;
+  padding: 0 2px;
   font: 11px/15px var(--font-mono);
 }
 .composer-prompt > span[data-full="true"] {
@@ -1164,8 +1146,7 @@ html:has(
     line-height: 16px;
   }
   .composer-prompt textarea[data-slot="textarea"] {
-    min-height: 100px;
-    height: 100px;
+    min-height: 104px;
     font-size: 14px;
     line-height: 20px;
   }

@@ -12,16 +12,21 @@ import {
 } from "@gameartcraft/ui/components/alert-dialog";
 import { useEffect, useState } from "react";
 
+import { useDraftBoundary } from "../../editor/ui/workspace/draft-guard";
 import { shortJobId } from "../../jobs/ui/job-view-model";
 
 interface Request {
   port: MessagePort;
   impact: QuitImpact;
+  drafts: boolean;
 }
 
 function describeImpact({ projectName, activeJobIds }: QuitImpact) {
   if (activeJobIds === null) {
     return "The current job status could not be verified.";
+  }
+  if (activeJobIds.length === 0) {
+    return "";
   }
   const jobs =
     activeJobIds.length > 3
@@ -35,6 +40,7 @@ function describeImpact({ projectName, activeJobIds }: QuitImpact) {
 }
 
 export function QuitConfirmation() {
+  const drafts = useDraftBoundary();
   const [request, setRequest] = useState<Request>();
   useEffect(() => {
     const receive = (event: MessageEvent<unknown>) => {
@@ -55,14 +61,18 @@ export function QuitConfirmation() {
         port.close();
         return;
       }
-      setRequest({ port, impact: impact.data });
+      if (!drafts.hasDrafts() && impact.data.activeJobIds?.length === 0) {
+        port.postMessage(true);
+        return;
+      }
+      setRequest({ port, impact: impact.data, drafts: drafts.hasDrafts() });
       port.postMessage("shown");
     };
     window.addEventListener("message", receive);
     return () => {
       window.removeEventListener("message", receive);
     };
-  }, []);
+  }, [drafts]);
 
   const answer = (approved: boolean) => {
     if (request === undefined) {
@@ -85,9 +95,15 @@ export function QuitConfirmation() {
         <AlertDialogHeader>
           <AlertDialogTitle>Quit GameArtCraft?</AlertDialogTitle>
           <AlertDialogDescription className="text-sm leading-5 font-normal wrap-anywhere">
-            {request && describeImpact(request.impact)} Quitting stops these
-            jobs. Checked PNGs stay. On reopen, unfinished requests are checked
-            against the journal without being sent again.
+            {request?.drafts === true &&
+              "Quitting discards unsaved editor changes. Keep working to save them first. "}
+            {request && request.impact.activeJobIds?.length !== 0 && (
+              <>
+                {describeImpact(request.impact)} Quitting stops these jobs.
+                Checked PNGs stay. On reopen, unfinished requests are checked
+                against the journal without being sent again.
+              </>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -100,7 +116,9 @@ export function QuitConfirmation() {
               answer(true);
             }}
           >
-            Stop jobs and quit
+            {request?.drafts === true
+              ? "Discard and quit"
+              : "Stop jobs and quit"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

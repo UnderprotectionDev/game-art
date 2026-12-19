@@ -109,6 +109,17 @@ function useGalleryRows(
     getScrollElement: () => viewport.scroll ?? null,
     scrollMargin: viewport.margin,
     overscan: 2,
+    // Hidden tabs have no layout. Keep measured rows until they are visible again.
+    measureElement: (element, entry, instance) => {
+      const height =
+        entry?.borderBoxSize[0]?.blockSize ??
+        element.getBoundingClientRect().height;
+      if (height > 0) {
+        return height;
+      }
+      const row = rows[instance.indexFromElement(element)];
+      return instance.itemSizeCache.get(row.key) ?? row.height;
+    },
     rangeExtractor,
     observeElementRect: (instance, publish): (() => void) | undefined => {
       if (typeof ResizeObserver === "undefined") {

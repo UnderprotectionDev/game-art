@@ -40,7 +40,7 @@ const initialState: WorkspaceState = {
   slotId: null,
   mode: "detail",
   review: "single",
-  filter: "all",
+  filter: "active",
   page: 0,
 };
 

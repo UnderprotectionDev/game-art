@@ -48,6 +48,10 @@ import type { EditorSelection } from "./features/candidates/ui/import-session";
 import { PngImport } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
 import type { EditorTool } from "./features/editor/store/editor-store";
+import {
+  createDraftBoundary,
+  DraftBoundary,
+} from "./features/editor/ui/workspace/draft-guard";
 import { shortId } from "./features/editor/ui/workspace/editor-env";
 import { BlockedApprove } from "./features/editor/ui/workspace/editor-frame";
 import { EditorWorkspace } from "./features/editor/ui/workspace/editor-workspace";
@@ -881,6 +885,7 @@ function CoreConnectionNotice({
 }
 
 function App() {
+  const drafts = useMemo(() => createDraftBoundary(), []);
   const [ready, setReady] = useState<ReadyCore>();
   const [connection, setConnection] = useState<
     "connecting" | "ready" | "failed"
@@ -927,25 +932,29 @@ function App() {
 
   const connecting = connection !== "ready";
   return (
-    <main className="app-root">
-      {ready && (
-        <div className="core-workspace" inert={connecting}>
-          <ProjectWorkspace
-            key={ready.orpc.projects.current.queryOptions().queryKey.join("/")}
-            orpc={ready.orpc}
-            version={ready.version}
-            reconnecting={connecting}
+    <DraftBoundary.Provider value={drafts}>
+      <main className="app-root">
+        {ready && (
+          <div className="core-workspace" inert={connecting}>
+            <ProjectWorkspace
+              key={ready.orpc.projects.current
+                .queryOptions()
+                .queryKey.join("/")}
+              orpc={ready.orpc}
+              version={ready.version}
+              reconnecting={connecting}
+            />
+          </div>
+        )}
+        {connecting && (
+          <CoreConnectionNotice
+            reconnecting={ready !== undefined}
+            failed={connection === "failed"}
           />
-        </div>
-      )}
-      {connecting && (
-        <CoreConnectionNotice
-          reconnecting={ready !== undefined}
-          failed={connection === "failed"}
-        />
-      )}
-      <QuitConfirmation />
-    </main>
+        )}
+        <QuitConfirmation />
+      </main>
+    </DraftBoundary.Provider>
   );
 }
 

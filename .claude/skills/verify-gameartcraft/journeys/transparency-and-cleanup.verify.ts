@@ -227,6 +227,28 @@ test("eraser undo restores the draft and saving makes a Candidate without changi
     };
     await erase();
     await s.capture("edge-pixel-erased");
+    const leave = page.getByRole("alertdialog", {
+      name: "Leave without saving?",
+    });
+    const search = page.getByRole("textbox", { name: "Search assets" });
+    await search.fill("potion");
+    await search.press("Enter");
+    await leave.getByRole("button", { name: "Keep editing" }).click();
+    await expect.poll(firstPixel).toEqual([0, 0, 0, 0]);
+    await search.fill("");
+    await s.app.evaluate(({ app }) => {
+      app.quit();
+    });
+    const quit = page.getByRole("alertdialog", { name: "Quit GameArtCraft?" });
+    await expect(quit).toContainText("unsaved editor changes");
+    await quit.getByRole("button", { name: "Keep working" }).click();
+    await expect.poll(firstPixel).toEqual([0, 0, 0, 0]);
+    await workspace
+      .getByRole("toolbar", { name: "Editor tools" })
+      .getByRole("button", { name: "Scale", exact: true })
+      .click();
+    await leave.getByRole("button", { name: "Keep editing" }).click();
+    await expect.poll(firstPixel).toEqual([0, 0, 0, 0]);
     await active(page).getByRole("button", { name: "Undo stroke" }).click();
     await expect(
       active(page).getByText("0 strokes", { exact: true })

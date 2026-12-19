@@ -224,7 +224,33 @@
   overflow: hidden;
 }
 
+.library-camera {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  overflow: clip;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.library-camera:active {
+  cursor: grabbing;
+}
+.library-camera:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: -3px;
+}
+.library-camera canvas {
+  max-width: none;
+  max-height: none;
+}
+.library-camera .editor-probe {
+  display: none;
+}
 .library-preview-scroll {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   display: grid;
   width: 100%;
   height: 100%;
@@ -584,6 +610,17 @@
   display: grid;
   gap: 8px;
   margin-block: 14px;
+}
+
+.record-settings-section table[aria-label="Generation settings"] {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 480px;
+}
+.record-settings-section
+  table[aria-label="Generation settings"]
+  th:first-child {
+  width: 24%;
 }
 
 .record-settings-section table {

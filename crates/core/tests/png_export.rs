@@ -98,6 +98,7 @@ fn exports_approved_grid_and_scaled_cleanup_with_the_recorded_palette_and_exact_
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: candidate.result_id,
@@ -410,6 +411,7 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
     let grid = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: candidate.result_id,
@@ -460,6 +462,7 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
     let correction = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: r1.revision.result_id,

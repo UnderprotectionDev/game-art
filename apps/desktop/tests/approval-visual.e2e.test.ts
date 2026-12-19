@@ -19,6 +19,7 @@ import { z } from "zod";
 
 import { captureApproval } from "./approval-evidence";
 import { fakeCodexProvider } from "./fake-codex";
+import { showJobHistory } from "./jobs-ui-helpers";
 
 const art = resolve(
   import.meta.dirname,
@@ -54,6 +55,7 @@ async function generate(page: Page, prompt: string, count: string) {
     .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
     .click();
   await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+  await showJobHistory(page);
 }
 
 async function compareJob(page: Page, title: string, slot?: number) {
@@ -135,6 +137,7 @@ async function reviewSeparatePose(
     .getByRole("button", { name: "Generate 1 candidate", exact: true })
     .click();
   await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+  await showJobHistory(page);
   await expect(
     page.locator(".jobs-rail-row", { hasText: title })
   ).toContainText("1/1 done");
@@ -342,6 +345,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
       page.getByRole("article").filter({ hasText: "Active Revision" })
     ).toBeVisible();
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await showJobHistory(page);
 
     await page.getByRole("button", { name: "Slot 3", exact: true }).click();
     await openApproval(page);

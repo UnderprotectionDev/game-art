@@ -3,12 +3,10 @@ import { Button } from "@gameartcraft/ui/components/button";
 
 import {
   jobTitle,
-  pixelTarget,
   shortJobId,
   slotCandidate,
   slotName,
   slotNames,
-  targetLabel,
 } from "../job-view-model";
 import type { Slot, Tone } from "../job-view-model";
 import type { RailEntry } from "./jobs-rail";
@@ -38,58 +36,47 @@ function JobsEmpty({ openComposer }: { openComposer?: () => void }) {
 }
 
 function ReadyCard({
+  slot,
   ctx,
   entry,
   open,
 }: {
   ctx: JobsContext;
   entry: RailEntry;
+  slot: Slot;
   open: (slot: Slot) => void;
 }) {
-  const { job, counts } = entry;
-  const newest = counts.unapproved.at(-1);
-  const candidate = newest ? slotCandidate(newest) : undefined;
-  if (!newest || !candidate) {
+  const { job } = entry;
+  const candidate = slotCandidate(slot);
+  if (!candidate) {
     return null;
   }
-  const target = pixelTarget(job);
-  const scale = target
-    ? Math.max(1, Math.floor(160 / Math.max(target.width, target.height)))
-    : undefined;
-  const drawing = counts.running.length + counts.waiting.length;
   return (
     <li>
       <Button
         type="button"
         variant="ghost"
         className="jobs-ready-card"
-        aria-label={`Review ${jobTitle(job)}`}
+        title={jobTitle(job)}
+        aria-label={`Review ${jobTitle(job)} · ${slotName(slot)}`}
         onClick={() => {
-          open(newest);
+          open(slot);
         }}
       >
         <span className="jobs-ready-image">
           <CandidateThumb ctx={ctx} jobId={job.id} candidate={candidate} />
-          <span className="jobs-scrim-tag">{slotName(newest)} · newest</span>
-          {target && (
-            <span className="jobs-scrim-tag" data-end>
-              {targetLabel(job)}
-              {scale !== undefined && ` · ${scale}×`}
-            </span>
-          )}
+          <span className="jobs-scrim-tag">
+            {shortJobId(job)} · {slotName(slot)}
+          </span>
         </span>
         <span className="jobs-ready-body">
           <span className="jobs-ready-title">
             <strong>{jobTitle(job)}</strong>
-            <span>{shortJobId(job)}</span>
           </span>
           <span className="jobs-ready-meta">
-            <b>{counts.unapproved.length} to review</b>
-            <span>
-              {drawing > 0
-                ? `${drawing} still drawing`
-                : slotNames(counts.unapproved)}
-            </span>
+            <b>
+              {candidate.width} × {candidate.height} px
+            </b>
           </span>
         </span>
       </Button>
@@ -400,8 +387,7 @@ export function JobsOverview({
               <header>
                 <h3>Ready to review · {readyCount}</h3>
                 <span className="jobs-panel-note">
-                  in {ready.length} {ready.length === 1 ? "job" : "jobs"} ·
-                  newest image per job
+                  in {ready.length} {ready.length === 1 ? "job" : "jobs"}
                 </span>
               </header>
               {ready.length === 0 ? (
@@ -410,16 +396,19 @@ export function JobsOverview({
                 </p>
               ) : (
                 <ol className="jobs-ready">
-                  {ready.slice(0, 3).map((entry) => (
-                    <ReadyCard
-                      key={entry.job.id}
-                      ctx={ctx}
-                      entry={entry}
-                      open={(slot) => {
-                        openSlot(entry.job.id, slot, true);
-                      }}
-                    />
-                  ))}
+                  {ready.flatMap((entry) =>
+                    entry.counts.unapproved.map((candidateSlot) => (
+                      <ReadyCard
+                        key={candidateSlot.id}
+                        slot={candidateSlot}
+                        ctx={ctx}
+                        entry={entry}
+                        open={(slot) => {
+                          openSlot(entry.job.id, slot, true);
+                        }}
+                      />
+                    ))
+                  )}
                 </ol>
               )}
             </section>
@@ -449,19 +438,15 @@ export function JobsOverview({
             </section>
           </div>
           <div className="jobs-overview-status">
-            <section
-              className="jobs-panel jobs-decisions-panel"
-              aria-label="Needs a decision"
-            >
-              <header>
-                <h3>Needs a decision · {decisionSlots}</h3>
-                <span className="jobs-panel-note">newest job first</span>
-              </header>
-              {decisions.length === 0 ? (
-                <p className="jobs-panel-text">
-                  No failed or unknown slots. Nothing needs a decision.
-                </p>
-              ) : (
+            {decisionSlots > 0 && (
+              <section
+                className="jobs-panel jobs-decisions-panel"
+                aria-label="Needs a decision"
+              >
+                <header>
+                  <h3>Needs a decision · {decisionSlots}</h3>
+                  <span className="jobs-panel-note">newest job first</span>
+                </header>
                 <ol className="jobs-decisions">
                   {decisions.map((entry) => (
                     <DecisionItem
@@ -473,9 +458,9 @@ export function JobsOverview({
                     />
                   ))}
                 </ol>
-              )}
-            </section>
-            <RunningNow entry={running} openJob={openJob} />
+              </section>
+            )}
+            {running && <RunningNow entry={running} openJob={openJob} />}
             <AiRequests
               jobs={entries.map(({ job }) => job)}
               usage={usage}

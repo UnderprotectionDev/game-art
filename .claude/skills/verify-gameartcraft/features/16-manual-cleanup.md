@@ -19,3 +19,5 @@ Choose an approved Asset in **Library** and click **Edit locally**. Click **Edit
 ## Gotchas
 
 Input coordinates depend on the fitted canvas size. Calculate the click from the canvas bounds and the fixture dimensions.
+
+Erase a pixel, submit Search assets and choose Keep editing. Try switching to Scale and keep editing again. Check the stroke remains undoable. Repeat with Save as new Candidate and verify Scale uses the saved image.

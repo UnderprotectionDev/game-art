@@ -31,9 +31,17 @@ export function jobStatus(page: Page, title: string | RegExp) {
   return jobRow(page, title).locator(".jobs-rail-status");
 }
 
+export async function showJobHistory(page: Page) {
+  await page
+    .getByRole("navigation", { name: "Generation jobs" })
+    .getByRole("button", { name: /^All/u })
+    .click();
+}
+
 /** Opens the Jobs view and the job detail for `title`. */
 export async function openJob(page: Page, title: string | RegExp) {
   await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+  await showJobHistory(page);
   await jobRow(page, title).first().click();
   await expect(page.getByRole("region", { name: "Slots" })).toBeVisible();
 }

@@ -118,6 +118,18 @@ test("offline grid correction saves 32 × 32 and integer scaling preserves every
     await preset.click();
     await expect(preset).toHaveAttribute("aria-pressed", "true");
     await s.capture("grid-target-32-selected");
+    const area = panel.getByRole("button", {
+      name: "Area sampling",
+      exact: true,
+    });
+    await area.click();
+    await expect(area).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      panel.getByRole("button", { name: "Apply grid" })
+    ).toBeEnabled();
+    await s.capture("area-sampling-preview");
+    await area.click();
+    await expect(area).toHaveAttribute("aria-pressed", "false");
 
     await activate(panel.getByRole("button", { name: "Apply grid" }));
     await expect(active.getByLabel("Lineage")).toContainText(

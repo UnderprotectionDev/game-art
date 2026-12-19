@@ -74,14 +74,14 @@
 }
 .jobs-rail-header span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: right;
+  text-wrap: balance;
   color: var(--color-workbench-label-text);
   font: 11px/14px var(--font-mono);
 }
 .jobs-rail-filters {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px;
   padding: 0 12px 10px;
 }
@@ -1545,11 +1545,11 @@
 }
 .jobs-activity-panel,
 .jobs-decisions-panel {
-  flex: 1;
+  flex: 0 1 auto;
 }
 .jobs-ready {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(155px, 100%), 1fr));
   gap: 12px;
 }
 .jobs-ready-card[data-slot="button"] {
@@ -1575,12 +1575,16 @@
   position: relative;
   display: grid;
   place-items: center;
-  height: 232px;
+  width: 100%;
+  aspect-ratio: 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   background: var(--jobs-checker) 0 0 / 16px 16px;
 }
 .jobs-ready-image img {
-  width: 160px;
-  height: 160px;
+  width: 82%;
+  height: 80%;
+  align-self: end;
+  margin-bottom: 4%;
   object-fit: contain;
   image-rendering: pixelated;
 }
@@ -1601,49 +1605,19 @@
 .jobs-ready-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding: 12px;
+  gap: 4px;
+  padding: 10px 12px;
 }
 .jobs-ready-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.jobs-ready-title strong {
-  min-width: 0;
   overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.jobs-ready-title span {
-  flex: none;
-  white-space: nowrap;
-  color: var(--color-workbench-label-text);
-  font: 11px/14px var(--font-mono);
-}
-.jobs-ready-meta {
-  min-width: 0;
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-workbench-faint-text);
-  font: 12px/16px var(--font-mono);
-}
 .jobs-ready-meta b {
-  flex: none;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 4px;
-  background: rgb(242 242 242 / 8%);
-  color: var(--color-workbench-text);
-  font: 600 13px/16px var(--font-sans);
+  color: var(--color-workbench-label-text);
+  font: 12px/16px var(--font-mono);
 }
 .jobs-activity li {
   display: grid;
@@ -1814,9 +1788,4 @@
   .jobs-overview-body {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.jobs-ready-meta > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }

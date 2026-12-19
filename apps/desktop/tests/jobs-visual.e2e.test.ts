@@ -7,6 +7,7 @@ import { expect, test, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { fakeCodexProvider as provider } from "./fake-codex";
+import { showJobHistory } from "./jobs-ui-helpers";
 
 const paper = process.env.GAC_PAPER_EVIDENCE_DIR;
 const paperSprites = process.env.GAC_APPROVAL_PAPER_ASSETS;
@@ -54,6 +55,7 @@ const generate = async (page: Page, prompt: string, count: number) => {
     .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
     .click();
   await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+  await showJobHistory(page);
 };
 const row = (page: Page, title: string) =>
   page.locator(".jobs-rail-row", { hasText: title });

@@ -197,13 +197,14 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await page.keyboard.press("Escape");
     await expect(leave).toBeHidden();
     await expect(strokes("1 stroke")).toBeVisible();
-    // Another tool hides the draft without discarding it.
+    // Keep editing cancels the tool switch before another tool can save over the stroke.
     await tool(page, "Grid");
-    await expect(canvas).toBeHidden();
-    await back(page);
     await expect(leave).toBeVisible();
     await leave.getByRole("button", { name: "Keep editing" }).press("Enter");
-    await tool(page, "Eraser");
+    await expect(canvas).toBeVisible();
+    await expect
+      .poll(pixels)
+      .toEqual([[0, 0, 0, 0], [0, 0, 0, 0], ...originalPixels.slice(2)]);
     await expect(strokes("1 stroke")).toBeVisible();
     await back(page);
     await leave.getByRole("button", { name: "Discard draft" }).press("Enter");

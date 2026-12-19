@@ -40,6 +40,7 @@ import type { ReactNode, RefObject } from "react";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { ConnectionStatus } from "../../ai-connection/ui/connection-status";
 import { useOnline } from "../../ai-connection/ui/use-online";
+import { useDraftBoundary } from "../../editor/ui/workspace/draft-guard";
 import { jobListOptions } from "../../jobs/ui/job-queries";
 import { jobTitle, shortJobId } from "../../jobs/ui/job-view-model";
 import { useProjectLibraryStore } from "../../library/ui/library-state";
@@ -267,6 +268,7 @@ function TitlebarTools({
   onNavigate: (view: WorkspaceView) => void;
   view: WorkspaceView;
 }) {
+  const drafts = useDraftBoundary();
   const state = useSelector(library, (value) => value);
   const input = useRef<HTMLInputElement>(null);
   const ariaShortcut = useFormatForAria();
@@ -295,8 +297,10 @@ function TitlebarTools({
           className="workbench-search"
           onSubmit={(event) => {
             event.preventDefault();
-            library.actions.submitSearch();
-            onNavigate("library");
+            drafts.request(() => {
+              library.actions.submitSearch();
+              onNavigate("library");
+            });
           }}
         >
           <Search size={14} aria-hidden="true" />
@@ -833,8 +837,11 @@ export function ProjectCreation({
       },
     })
   );
+  const drafts = useDraftBoundary();
   const handleClose = () => {
-    close.mutate();
+    drafts.request(() => {
+      close.mutate();
+    });
   };
   const opening = projectOpening(launcher);
   const busy = close.isPending || launcher.pending || current.isPending;

@@ -883,11 +883,8 @@ function LeaveEraserDraft({
   const { store, onBack, identity } = useEditorEnv();
   useReportDraft("eraser", strokes > 0);
   const requested = useLeaveRequest("eraser");
-  const dismiss = () => {
-    store.setState((state) => ({ ...state, leaveRequested: false }));
-  };
+  const dismiss = useEditorEnv().cancelLeave;
   const handleLeave = () => {
-    dismiss();
     onBack();
   };
   const label =
@@ -909,6 +906,8 @@ function LeaveEraserDraft({
         <AlertDialogHeader>
           <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
           <AlertDialogDescription>
+            {store.get().nextTool &&
+              "Save to use these changes in the next tool, or discard to continue with the original. "}
             The draft on {label} ({plural(strokes, "stroke")}
             {erased === undefined ? "" : `, ${erased} px erased`}) is unsaved.{" "}
             {shortId("SRC", result.sourceId)} and {label} stay unchanged.

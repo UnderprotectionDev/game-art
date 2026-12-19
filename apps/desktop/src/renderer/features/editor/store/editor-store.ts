@@ -28,7 +28,12 @@ export interface EditorStep {
 /** Grid settings an editor starts from, e.g. the grid reviewed in Jobs. */
 export type GridStart = Pick<
   ApplyPixelGridInput,
-  "targetSize" | "manualGrid" | "fit" | "paletteId" | "guideRevisionId"
+  | "sampling"
+  | "targetSize"
+  | "manualGrid"
+  | "fit"
+  | "paletteId"
+  | "guideRevisionId"
 >;
 
 /** Transient UI of one open editor: the Store does not own pixels, edit
@@ -40,6 +45,8 @@ export interface EditorState {
   zoom: StageZoom;
   steps: readonly EditorStep[];
   leaveRequested?: boolean;
+  /** Resume only after the current tool has saved or discarded its draft. */
+  nextTool?: EditorTool;
   /** Tools holding unsaved work; leaving the editor asks first. */
   drafts?: readonly EditorTool[];
   /** An approved Revision opens as a viewer until local editing starts. */
@@ -91,6 +98,9 @@ export function markDraft(
 }
 
 export function selectTool(state: EditorState, tool: EditorTool): EditorState {
+  if (state.tool !== tool && (state.drafts?.length ?? 0) > 0) {
+    return { ...state, leaveRequested: true, nextTool: tool };
+  }
   return state.tool === tool
     ? state
     : {

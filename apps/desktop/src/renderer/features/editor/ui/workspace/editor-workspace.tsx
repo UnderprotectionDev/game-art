@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { hdDeliveryOf } from "../../../image-viewer/ui/hd-delivery-summary";
-import { initialEditorState } from "../../store/editor-store";
+import { initialEditorState, selectTool } from "../../store/editor-store";
 import type { EditorTool } from "../../store/editor-store";
 import { AlphaTool } from "./alpha-tool";
 import { CutoutTool } from "./cutout-tool";
+import { useDraftBoundary } from "./draft-guard";
 import { EditorEnvProvider } from "./editor-env";
 import type { EditorEnv } from "./editor-env";
 import { EraserTool } from "./eraser-tool";
@@ -35,11 +36,70 @@ const tools: Record<EditorTool, () => ReactNode> = {
 
 export type EditorWorkspaceProps = Omit<
   EditorEnv,
-  "store" | "hd" | "hdDelivery" | "hdResizeResultId" | "hdSource"
+  | "cancelLeave"
+  | "store"
+  | "hd"
+  | "hdDelivery"
+  | "hdResizeResultId"
+  | "hdSource"
 > & {
   hd?: boolean;
   initialTool?: EditorTool;
 };
+
+function useEditorLeave(store: EditorEnv["store"], back: () => void) {
+  const dirty = useSelector(store, (state) => Boolean(state.drafts?.length));
+  const boundary = useDraftBoundary();
+  const pending = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect((): (() => void) | undefined => {
+    if (!dirty) {
+      return () => {
+        /* No unsaved work. */
+      };
+    }
+    return boundary.register((proceed) => {
+      pending.current = proceed;
+      store.setState((state) => ({
+        ...state,
+        leaveRequested: true,
+        nextTool: undefined,
+      }));
+    });
+  }, [boundary, dirty, store]);
+
+  const finishLeave = () => {
+    const { nextTool } = store.get();
+    const proceed = pending.current;
+    pending.current = undefined;
+    if (nextTool || proceed) {
+      // Remount the discarded tool. A saved step already has a new result key.
+      store.setState((state) =>
+        selectTool(
+          {
+            ...state,
+            drafts: [],
+            leaveRequested: false,
+            nextTool: undefined,
+            visited: nextTool ? [nextTool] : [state.tool],
+          },
+          nextTool ?? state.tool
+        )
+      );
+      proceed?.();
+    } else {
+      back();
+    }
+  };
+  const cancelLeave = () => {
+    pending.current = undefined;
+    store.setState((state) => ({
+      ...state,
+      leaveRequested: false,
+      nextTool: undefined,
+    }));
+  };
+  return { finishLeave, cancelLeave };
+}
 
 /** One open image editor. Tools keep their drafts while another tool is
  * shown; a tool restarts from the newest saved result when one is added. */
@@ -55,6 +115,7 @@ export function EditorWorkspace({
   );
   const tool = useSelector(store, (state) => state.tool);
   const visited = useSelector(store, (state) => state.visited);
+  const { finishLeave, cancelLeave } = useEditorLeave(store, props.onBack);
   const last = useSelector(store, (state) => state.steps.at(-1));
   const current = last?.result.resultId ?? props.input.resultId;
   const pixelGridApplied = useSelector(store, (state) =>
@@ -82,6 +143,8 @@ export function EditorWorkspace({
   const env = useMemo<EditorEnv>(
     () => ({
       ...props,
+      onBack: finishLeave,
+      cancelLeave,
       store,
       hd,
       hdDelivery,
@@ -89,7 +152,17 @@ export function EditorWorkspace({
       hdResizeResultId,
       target: hdTarget ?? props.target ?? hdDelivery?.targetSize,
     }),
-    [props, store, hd, hdDelivery, hdResizeResultId, hdSource, hdTarget]
+    [
+      props,
+      finishLeave,
+      cancelLeave,
+      store,
+      hd,
+      hdDelivery,
+      hdSource,
+      hdResizeResultId,
+      hdTarget,
+    ]
   );
   return (
     <EditorEnvProvider value={env}>

@@ -29,6 +29,7 @@ fn soft_32_pixel_grid_is_corrected_from_the_immutable_source() {
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
@@ -76,6 +77,7 @@ fn an_explicit_approved_guide_is_pinned_and_used_only_with_supported_edges() {
         height: 8,
     };
     let input = ApplyPixelGridInput {
+        sampling: None,
         guide_revision_id: Some(guide.result_id),
         project_id: project.id,
         result_id: guide.result_id,
@@ -176,6 +178,7 @@ fn uncertain_source_can_be_adjusted_and_exported_at_exact_grid_sizes() {
         None
     );
     let input = ApplyPixelGridInput {
+        sampling: None,
         guide_revision_id: None,
         project_id: project.id,
         result_id: source.result_id,
@@ -346,6 +349,7 @@ fn grid_preparation_optionally_applies_saved_palette_and_alpha_threshold() {
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
@@ -468,6 +472,7 @@ fn crop_warning_considers_the_original_visible_silhouette_not_only_sampled_cente
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
@@ -516,6 +521,7 @@ fn uncertain_area_sampling_weights_visible_colors_and_preserves_sixteen_bit_alph
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
@@ -592,6 +598,7 @@ fn grid_can_be_applied_to_a_saved_generation_source_without_using_a_provider() {
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: source_id,
@@ -632,6 +639,7 @@ fn grid_can_be_applied_to_a_saved_generation_source_without_using_a_provider() {
     let preview = editing::preview_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: source_id,
@@ -702,6 +710,7 @@ fn hd_generation_source_is_not_grid_corrected() {
         editing::apply_pixel_grid(
             &projects,
             ApplyPixelGridInput {
+                sampling: None,
                 guide_revision_id: None,
                 project_id: project.id,
                 result_id: source_id,
@@ -722,6 +731,7 @@ fn hd_generation_source_is_not_grid_corrected() {
         editing::preview_pixel_grid(
             &projects,
             ApplyPixelGridInput {
+                sampling: None,
                 guide_revision_id: None,
                 project_id: project.id,
                 result_id: source_id,
@@ -793,6 +803,7 @@ fn archived_real_candidates_are_prepared_locally_at_exact_target_sizes() {
         }
         for &size in sizes {
             let input = ApplyPixelGridInput {
+                sampling: None,
                 guide_revision_id: None,
                 project_id: project.id,
                 result_id: source.result_id,
@@ -860,6 +871,7 @@ fn trusted_grid_noninteger_fit_uses_only_cell_colors() {
     let result = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
@@ -914,6 +926,7 @@ fn reopen_leaves_out_grid_pitch_larger_than_original_source() {
     let corrected = editing::apply_pixel_grid(
         &projects,
         ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
@@ -989,6 +1002,7 @@ fn fractional_manual_grid_samples_shifted_cells_and_reopens() {
     };
     let source = assets::import_png(&projects, scope, &external).unwrap();
     let input = ApplyPixelGridInput {
+        sampling: None,
         guide_revision_id: None,
         project_id: project.id,
         result_id: source.result_id,
@@ -1063,6 +1077,7 @@ fn saved_palette_lock_candidate_can_be_gridded_from_its_immutable_source() {
     assert_ne!(locked_png, original);
 
     let input = ApplyPixelGridInput {
+        sampling: None,
         guide_revision_id: None,
         project_id: project.id,
         result_id: locked.result_id,
@@ -1185,6 +1200,7 @@ fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source(
         std::path::Path::new("assets/knight/source.png")
     );
     let input = ApplyPixelGridInput {
+        sampling: None,
         guide_revision_id: None,
         project_id: project.id,
         result_id: selected_id,
@@ -1450,6 +1466,7 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
             assert!(evidence.y.unwrap().confidence < 0.5);
         }
         let apply = ApplyPixelGridInput {
+            sampling: None,
             guide_revision_id: None,
             project_id: project.id,
             result_id: source.result_id,
@@ -1539,4 +1556,62 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
     fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
     assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 18);
     assert!(jobs.list(&projects).unwrap().is_empty());
+}
+
+#[test]
+fn area_sampling_recovers_a_tip_between_cell_centers_from_the_source() {
+    use editing::{GridSampling, PixelGrid};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("tip.png");
+    let mut pixels = RgbaImage::new(128, 128);
+    pixels.put_pixel(0, 0, Rgba([255, 0, 0, 255]));
+    for x in 4..128 {
+        for y in 4..128 {
+            pixels.put_pixel(x, y, Rgba([0, 0, 255, 255]));
+        }
+    }
+    pixels.save(&external).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Tip").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    for (area, alpha) in [(false, 0), (true, 16)] {
+        let input = ApplyPixelGridInput {
+            sampling: area.then_some(GridSampling::Area),
+            guide_revision_id: None,
+            project_id: project.id,
+            result_id: source.result_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: (!area).then_some(PixelGrid {
+                pitch_x: 4.0,
+                pitch_y: 4.0,
+                phase_x: 0.0,
+                phase_y: 0.0,
+            }),
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        };
+        let result = editing::apply_pixel_grid(&projects, input).unwrap();
+        let actual = image::open(folder.join(result.candidate.image_path))
+            .unwrap()
+            .into_rgba8();
+        assert_eq!(actual.get_pixel(0, 0)[3], alpha);
+        assert_eq!(actual.get_pixel(1, 1), &Rgba([0, 0, 255, 255]));
+    }
+    assert_eq!(
+        fs::read(folder.join(source.image_path)).unwrap(),
+        fs::read(external).unwrap()
+    );
 }

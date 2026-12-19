@@ -1047,6 +1047,19 @@
   background: var(--color-workbench-background);
   overflow: auto;
 }
+.export-receipt-identity {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  background: var(--color-workbench-strip);
+  font-size: 13px;
+}
+.export-receipt-identity code {
+  color: var(--color-workbench-muted-text);
+  font: 12px/16px var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .export-ledger header {
   display: flex;
   align-items: baseline;

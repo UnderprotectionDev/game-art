@@ -68,7 +68,7 @@ Sonraya ya da yalnız referans: [pixel-art-night](https://www.originkit.dev/comp
 ### 1.3 Bileşen kuralları
 
 - **İçerikten bağımsız.** Görsel, metin, renk ve süre prop olarak gelir. Bileşen içinde sabit içerik, sabit renk ya da ürün özelliğine bağlı mantık olmaz.
-- **Teknik.** React 19, GSAP 3.15 + `@gsap/react`, Canvas 2D. WebGL, three, ogl, motion yok. GSAP dışında yeni bağımlılık gerekiyorsa önce [Tech Stack](../../tech-stack.md)'e yazılır.
+- **Teknik.** React 19, GSAP 3.15 + `@gsap/react`, Canvas 2D. WebGL, three, ogl yok. `motion` yalnız kodu Motion ile gelen ücretsiz bileşenlerde (OriginKit) kullanılır; kendi yazdıklarımız GSAP ile. GSAP ve `motion` dışında yeni bağımlılık gerekiyorsa önce [Tech Stack](../../tech-stack.md)'e yazılır.
 - **Piksel netliği.** Sprite'lar tam sayı ölçekte, `image-rendering: pixelated`; piksel değişimleri `steps()` ile.
 - **Erişilebilirlik.** Native kontroller (button, radio, range), görünür odak, klavye ve dokunma. `prefers-reduced-motion`'da bitmiş hâl. Global durdurma çağrısına uyar.
 - **Performans.** Ekran dışında ve boşta rAF yok; sekme gizlenince durur.

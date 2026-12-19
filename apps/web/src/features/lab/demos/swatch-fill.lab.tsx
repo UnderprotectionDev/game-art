@@ -7,21 +7,6 @@ import type {
   SwatchLayers,
 } from "@/features/product/ui/components/swatch-fill/swatch-fill";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "SwatchFill",
-  kind: "paid",
-  source: "own (GSAP + Canvas 2D), behaviour from Kokonut Collection Feature",
-  refs: [
-    "/lab-refs/swatch-fill/01-start.webp",
-    "/lab-refs/swatch-fill/02-mid.webp",
-    "/lab-refs/swatch-fill/03-end.webp",
-    "/lab-refs/swatch-fill/sequence.webp",
-  ],
-  note: "Fill lerps in 200 ms cubic-bezier(0,0,0.2,1); shadow and outline layers stay fixed; the ring slides in ~100 ms; the caption swaps instantly.",
-};
-
 const SWATCHES: Swatch[] = [
   { color: "#b48a5f", label: "Swatch A", value: "a" },
   { color: "#3c3c3f", label: "Swatch B", value: "b" },

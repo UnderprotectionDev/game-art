@@ -226,7 +226,7 @@ impl GenerationProvider for CodexProvider {
     fn restore_rate_limit_scope(&self, scope: Option<&str>) {
         if let Some(scope) = scope {
             let mut state = self.connection.state.lock().unwrap();
-            if state.image_limit_id.is_none() {
+            if state.image_limit_id.as_deref() != Some(scope) {
                 state.image_limit_id = Some(scope.to_owned());
             }
         }

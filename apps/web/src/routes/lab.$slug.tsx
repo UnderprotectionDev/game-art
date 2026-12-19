@@ -1,5 +1,5 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 import { findLabEntry } from "@/features/lab/lab-registry";
 
@@ -11,6 +11,7 @@ function LabDemoPage() {
     return <p className="p-8 text-neutral-400">Unknown lab entry: {slug}</p>;
   }
   const { Demo } = entry;
+  const loading = <p className="text-neutral-500">Loading demo…</p>;
   return (
     <div className="p-8">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -36,8 +37,10 @@ function LabDemoPage() {
           Replay
         </button>
       </header>
-      <ClientOnly fallback={<p className="text-neutral-500">Loading demo…</p>}>
-        <Demo key={run} />
+      <ClientOnly fallback={loading}>
+        <Suspense fallback={loading}>
+          <Demo key={run} />
+        </Suspense>
       </ClientOnly>
       {entry.refs !== undefined && entry.refs.length > 0 ? (
         <section className="mt-10">
@@ -63,7 +66,14 @@ function LabDemoPage() {
 
 export const Route = createFileRoute("/lab/$slug")({
   component: LabDemoPage,
-  head: ({ params }) => ({
-    meta: [{ title: `${findLabEntry(params.slug)?.title ?? "Lab"} · Lab` }],
-  }),
+  head: async ({ params }) => {
+    const registry = await import("@/features/lab/lab-registry");
+    return {
+      meta: [
+        {
+          title: `${registry.findLabEntry(params.slug)?.title ?? "Lab"} · Lab`,
+        },
+      ],
+    };
+  },
 });

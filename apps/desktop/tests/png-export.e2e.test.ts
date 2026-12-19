@@ -15,6 +15,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import type { BaseWindow, MessageBoxOptions } from "electron";
+import { PNG } from "pngjs";
 import { z } from "zod";
 
 import { captureApproval } from "./approval-evidence";
@@ -376,6 +377,17 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         return thirtyTwo.slice(offset, offset + 4);
       }).flat();
       expect(sixtyFour).toEqual(repeated);
+      const small = PNG.sync.read(previous);
+      const large = PNG.sync.read(readFileSync(output64));
+      expect([small.width, small.height, large.width, large.height]).toEqual([
+        32, 32, 64, 64,
+      ]);
+      const scaled = Buffer.alloc(64 * 64 * 4);
+      for (let i = 0; i < 64 * 64; i += 1) {
+        const sourceIndex = Math.floor(i / 128) * 32 + Math.floor((i % 64) / 2);
+        scaled.writeUInt32BE(small.data.readUInt32BE(sourceIndex * 4), i * 4);
+      }
+      expect(large.data).toEqual(scaled);
       expect(readFileSync(output32)).toEqual(previous);
       expect(readFileSync(source)).toEqual(readFileSync(sword));
       await closeExport();

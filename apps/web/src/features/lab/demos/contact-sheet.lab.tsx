@@ -4,15 +4,6 @@ import { testSpriteUrl } from "@/features/lab/test-image";
 import ContactSheet from "@/features/product/ui/components/kokonutui/contact-sheet";
 import type { ContactFrame } from "@/features/product/ui/components/kokonutui/contact-sheet";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "ContactSheet",
-  kind: "free",
-  source: "npx shadcn@latest add https://kokonutui.com/r/contact-sheet.json",
-  note: "Follows the kokonutui.com docs usage (<ContactSheet /> with its built-in demo roll) on the docs' light preview surface.",
-};
-
 const FRAME_COUNT = 8;
 
 function makeFrames(src: string): ContactFrame[] {

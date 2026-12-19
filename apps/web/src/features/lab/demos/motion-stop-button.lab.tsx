@@ -8,15 +8,6 @@ import {
   useStaticMotion,
 } from "@/features/product/ui/motion/motion-control";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Motion stop button",
-  kind: "own",
-  source: "own (GSAP + Canvas 2D)",
-  note: "Toggles the global stop: the GSAP bar and the canvas loop below halt and show their finished state.",
-};
-
 const SIZE = 160;
 const CELL = 8;
 

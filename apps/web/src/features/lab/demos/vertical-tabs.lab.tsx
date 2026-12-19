@@ -1,14 +1,5 @@
 import VerticalTabs from "@/features/product/ui/components/vertical-tabs";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "VerticalTabs",
-  kind: "free",
-  source: "bunx --bun shadcn@latest add @uselayouts/vertical-tabs",
-  note: "Follows the uselayouts.com docs usage (<VerticalTabs />, no props) on the docs' dark full-height stage with the site's dark theme tokens.",
-};
-
 export default function VerticalTabsLab() {
   return (
     // uselayouts.com preview: dark theme, 1000px-tall #0a0a0a stage, content centered vertically.

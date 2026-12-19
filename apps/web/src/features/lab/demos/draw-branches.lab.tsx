@@ -2,16 +2,6 @@ import { useState } from "react";
 
 import { DrawBranches } from "@/features/product/ui/components/draw-branches/draw-branches";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Draw branches",
-  kind: "gsap",
-  source:
-    "gsap/DrawSVGPlugin (https://gsap.com/docs/v3/Plugins/DrawSVGPlugin/)",
-  note: "A root node splits into orthogonal branches drawn in steps; leaf nodes pop in after their branch.",
-};
-
 export default function DrawBranchesLab() {
   const [count, setCount] = useState(4);
   const [steps, setSteps] = useState(8);

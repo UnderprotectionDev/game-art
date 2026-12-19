@@ -1,14 +1,5 @@
 import PixelTrail from "@/features/product/ui/components/PixelTrail";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "PixelTrail",
-  kind: "free",
-  source: "bun x --bun shadcn@latest add @react-bits/PixelTrail-TS-TW",
-  note: "Follows the reactbits.dev docs usage and default preview (Classic preset). Move the pointer over the box.",
-};
-
 export default function PixelTrailLab() {
   return (
     // reactbits.dev preview container: 764x400, #0b0b0c, 1px white/5 border, 20px radius

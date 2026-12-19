@@ -4,7 +4,12 @@ import type {
   Project,
   StyleProfile,
 } from "@gameartcraft/contracts";
-import { jobErrorSchema, jobErrors } from "@gameartcraft/contracts";
+import {
+  trimUnicodeWhitespace,
+  jobErrorSchema,
+  jobErrors,
+  PROMPT_MAX_UTF16_UNITS as promptLimit,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   DropdownMenu,
@@ -41,7 +46,6 @@ import {
   acceptedJob,
   directionField,
   matchesSubmittedDraft,
-  promptLimit,
   settingsForProfile,
   useComposerReference,
   useGenerationForm,
@@ -330,7 +334,8 @@ function ComposerPrompt({
       <form.Field name="prompt">
         {(field) => {
           const invalid =
-            field.state.meta.isTouched && field.state.value.trim() === "";
+            field.state.meta.isTouched &&
+            trimUnicodeWhitespace(field.state.value) === "";
           return (
             <Field className="composer-prompt-field">
               <FieldLabel htmlFor="generation-prompt">
@@ -703,7 +708,7 @@ export function GenerateForm(props: ComposerProps) {
   const direction = directionField(draft.mode);
   const settings = draft[direction][settingsField];
   const edit = draft.mode === "edit";
-  const prompt = draft.prompt.trim();
+  const prompt = trimUnicodeWhitespace(draft.prompt);
   const count = edit ? 1 : requestedCount(draft.candidateCount);
   const accepted = acceptedJob(
     draft,

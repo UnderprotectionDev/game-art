@@ -1,6 +1,36 @@
+/// <reference types="node" />
+import { builtinModules } from "node:module";
+
 import core from "ultracite/oxlint/core";
 import react from "ultracite/oxlint/react";
 import vitest from "ultracite/oxlint/vitest";
+
+const noNative = ["@gameartcraft/native", "@gameartcraft/native/*"];
+const noNode = ["node:*"];
+const noElectron = ["electron", "electron/*"];
+const noUi = ["@gameartcraft/ui", "@gameartcraft/ui/*"];
+const noApplication = [
+  "**/apps/**",
+  "@gameartcraft/desktop",
+  "@gameartcraft/web",
+];
+
+/**
+ * @param {string} root Source directory owning the imports.
+ * @param {string[]} patterns Module paths outside that boundary.
+ */
+function restrictImports(root, patterns) {
+  return {
+    files: [`${root}/**/*.{ts,tsx}`],
+    rules: {
+      "import/no-dynamic-require": ["error", { esmodule: true }],
+      "no-restricted-imports": [
+        "error",
+        { patterns, paths: patterns.includes("node:*") ? builtinModules : [] },
+      ],
+    },
+  };
+}
 
 export default {
   extends: [core, react, vitest],
@@ -19,23 +49,53 @@ export default {
   // Registry code and legacy report tooling retain their upstream idioms.
   // These scoped exceptions are removed when those files are intentionally refactored.
   overrides: [
-    {
-      files: ["apps/desktop/src/renderer/**/*.{ts,tsx}"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              "node:*",
-              "electron",
-              "electron/*",
-              "@gameartcraft/native",
-              "@gameartcraft/native/*",
-            ],
-          },
-        ],
-      },
-    },
+    restrictImports("apps/desktop/src/renderer", [
+      ...noNode,
+      ...noElectron,
+      ...noNative,
+      "**/main/**",
+      "**/preload/**",
+      "**/worker/**",
+    ]),
+    restrictImports("apps/desktop/src/main", [
+      ...noNative,
+      ...noUi,
+      "**/renderer/**",
+      "**/preload/**",
+      "**/worker/**",
+    ]),
+    restrictImports("apps/desktop/src/preload", [
+      ...noNode,
+      ...noNative,
+      ...noUi,
+      "**/renderer/**",
+      "**/main/**",
+      "**/worker/**",
+    ]),
+    restrictImports("apps/desktop/src/worker", [
+      ...noElectron,
+      ...noUi,
+      "**/renderer/**",
+      "**/main/**",
+      "**/preload/**",
+    ]),
+    restrictImports("packages/contracts/src", [
+      ...noApplication,
+      ...noNode,
+      ...noElectron,
+      ...noNative,
+      ...noUi,
+      "**/packages/ui/**",
+      "**/ui/src/**",
+    ]),
+    restrictImports("packages/ui/src", [
+      ...noApplication,
+      ...noNode,
+      ...noElectron,
+      ...noNative,
+      "@gameartcraft/contracts",
+      "**/contracts/src/**",
+    ]),
     {
       files: [
         "packages/ui/src/components/calendar.tsx",

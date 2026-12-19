@@ -11,6 +11,7 @@ import { resolve } from "node:path";
 
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
+import { PNG } from "pngjs";
 
 import { offlineCodexEnvironment } from "./offline-codex-environment";
 
@@ -69,7 +70,7 @@ async function exportedPixels(revision: Locator) {
   ]);
 }
 
-test("opens an existing Project offline and delivers a locally edited PNG across reopen", async () => {
+async function deliverOffline(background: "chroma" | "alpha") {
   test.setTimeout(60_000);
 
   const desktop = resolve(import.meta.dirname, "..");
@@ -112,24 +113,25 @@ test("opens an existing Project offline and delivers a locally edited PNG across
   try {
     const page = await app.firstWindow();
     await page.context().setOffline(true);
-    const source = await page.evaluate(() => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 128;
-      canvas.height = 128;
-      const context = canvas.getContext("2d");
-      if (!context) {
-        throw new Error("Could not create the input PNG");
+    const pixels = new PNG({ width: 128, height: 128 });
+    for (let y = 0; y < 128; y += 1) {
+      for (let x = 0; x < 128; x += 1) {
+        const inside = x >= 32 && x < 96 && y >= 32 && y < 96;
+        const offset = 4 * (y * 128 + x);
+        if (inside) {
+          pixels.data.set([128, 0, 0, 255], offset);
+        } else if (background === "chroma") {
+          pixels.data.set([0, 255, 0, 255], offset);
+        }
       }
-      context.fillStyle = "#00ff00";
-      context.fillRect(0, 0, 128, 128);
-      context.fillStyle = "#800000";
-      context.fillRect(32, 32, 64, 64);
-      return canvas.toDataURL("image/png");
-    });
-    const sourceBytes = Buffer.from(
-      source.slice("data:image/png;base64,".length),
-      "base64"
-    );
+    }
+    const edge = (32 * pixels.width + 32) * 4;
+    if (background === "alpha") {
+      pixels.data[edge - 1] = 63;
+      pixels.data[edge + 3] = 64;
+      pixels.data[edge + 7] = 65;
+    }
+    const sourceBytes = PNG.sync.write(pixels);
     writeFileSync(external, sourceBytes);
     const open = async () => {
       await choosePath(app, folder);
@@ -171,18 +173,39 @@ test("opens an existing Project offline and delivers a locally edited PNG across
       ".editor-tool-mount:not([hidden]) .editor-inspector"
     );
     const lineage = active.locator(".editor-lineage");
-    await tool("Cutout");
-    await inspector
-      .getByRole("textbox", { name: "Background color (hex)" })
-      .fill("00FF00");
-    await inspector.getByRole("button", { name: "Apply cutout" }).click();
-    await expect(
-      active.getByRole("status", { name: "Editor status" })
-    ).toContainText(/Cutout applied · C-/u);
+    if (background === "chroma") {
+      await tool("Cutout");
+      await inspector
+        .getByRole("textbox", { name: "Background color (hex)" })
+        .fill("00FF00");
+      await inspector.getByRole("button", { name: "Apply cutout" }).click();
+      await expect(
+        active.getByRole("status", { name: "Editor status" })
+      ).toContainText(/Cutout applied · C-/u);
+    }
     await tool("Alpha");
+    if (background === "alpha") {
+      await inspector.getByRole("button", { name: "Set threshold" }).click();
+    }
+    await expect(inspector.getByLabel("Alpha cutoff (0–255)")).toBeVisible();
     await inspector.getByLabel("Alpha cutoff (0–255)").fill("64");
+    const inputId = await editor.getAttribute("data-result-id");
     await inspector.getByRole("button", { name: "Apply 64" }).click();
-    await expect(lineage).toContainText("saved");
+    await expect
+      .poll(async () => await editor.getAttribute("data-result-id"))
+      .not.toBe(inputId);
+    const alphaId = await editor.getAttribute("data-result-id");
+    if (alphaId === null) {
+      throw new Error("Alpha correction was not saved");
+    }
+    const threshold = PNG.sync.read(
+      readFileSync(resolve(folder, "assets", alphaId, "result.png"))
+    );
+    expect([
+      threshold.data[edge - 1],
+      threshold.data[edge + 3],
+      threshold.data[edge + 7],
+    ]).toEqual([0, 255, 255]);
     await tool("Grid");
     const preset32 = inspector
       .getByRole("group", { name: "Target size" })
@@ -329,6 +352,18 @@ test("opens an existing Project offline and delivers a locally edited PNG across
       return inSprite && !erased ? [0, 0, 128, 255] : [0, 0, 0, 0];
     }).flat();
     expect(await exportedPixels(receipts)).toEqual(expected);
+    const disk = PNG.sync.read(delivered);
+    expect([disk.width, disk.height]).toEqual([64, 64]);
+    const raw = Buffer.from(expected);
+    for (const index of [
+      32 * 64 + 32,
+      32 * 64 + 33,
+      33 * 64 + 32,
+      33 * 64 + 33,
+    ]) {
+      raw[index * 4 + 2] = 128;
+    }
+    expect(disk.data).toEqual(raw);
     await receipts
       .getByRole("navigation", { name: "Export breadcrumb" })
       .getByRole("button", { name: "Library", exact: true })
@@ -384,4 +419,12 @@ test("opens an existing Project offline and delivers a locally edited PNG across
   } finally {
     await app.close();
   }
+}
+
+test("opens an existing Project offline and delivers a locally edited PNG across reopen", async () => {
+  await deliverOffline("chroma");
+});
+
+test("offline alpha cutoff preserves the boundary through delivery and reopen", async () => {
+  await deliverOffline("alpha");
 });

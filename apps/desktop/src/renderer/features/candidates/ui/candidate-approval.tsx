@@ -1,6 +1,7 @@
 import {
   approvalErrorSchema,
   approvalErrors,
+  trimUnicodeWhitespace,
   assetNameSchema,
   ASSET_NAME_MAX_LENGTH,
 } from "@gameartcraft/contracts";
@@ -714,7 +715,7 @@ export function CandidateApproval(props: CandidateApprovalProps) {
     validators: {
       onSubmit: ({ value }) => {
         const error =
-          value.name.trim() === ""
+          trimUnicodeWhitespace(value.name) === ""
             ? "Enter an Asset name."
             : `Use at most ${ASSET_NAME_MAX_LENGTH} characters without control characters.`;
         return assetNameSchema.safeParse(value.name).success
@@ -726,7 +727,7 @@ export function CandidateApproval(props: CandidateApprovalProps) {
       nameInput.current?.focus();
     },
     onSubmit: ({ value, meta }) => {
-      state.handleApprove(meta.separate, value.name.trim());
+      state.handleApprove(meta.separate, trimUnicodeWhitespace(value.name));
     },
   });
   const name = useSelector(form.store, (current) => current.values.name);
@@ -738,11 +739,12 @@ export function CandidateApproval(props: CandidateApprovalProps) {
     props.projects.current.queryOptions({ networkMode: "always", retry: false })
   );
   const records = project.data?.generationRecords ?? [];
-  const trimmed = name.trim();
+  const trimmed = trimUnicodeWhitespace(name);
   const duplicate = records.find(
     (entry) =>
       entry.assetName !== undefined &&
-      entry.assetName.trim().toLowerCase() === trimmed.toLowerCase() &&
+      trimUnicodeWhitespace(entry.assetName).toLowerCase() ===
+        trimmed.toLowerCase() &&
       entry.approvedRevision !== undefined
   )?.approvedRevision?.assetId;
   const nameField =

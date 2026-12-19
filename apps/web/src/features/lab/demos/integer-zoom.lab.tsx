@@ -3,15 +3,6 @@ import { useMemo, useState } from "react";
 import { testSpriteUrl } from "@/features/lab/test-image";
 import { IntegerZoom } from "@/features/product/ui/components/integer-zoom/integer-zoom";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Integer zoom",
-  kind: "own",
-  source: "own (Canvas 2D)",
-  note: "1× to 16× in whole steps only, nearest-neighbour pixels, pixel grid from the threshold scale.",
-};
-
 export default function IntegerZoomLab() {
   const src = useMemo(() => testSpriteUrl(48), []);
   const [showGrid, setShowGrid] = useState(true);

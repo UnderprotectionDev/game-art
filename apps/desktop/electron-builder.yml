@@ -2,6 +2,7 @@ appId: com.gameartcraft.desktop
 productName: GameArtCraft
 asar: true
 electronFuses:
+  grantFileProtocolExtraPrivileges: false
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false

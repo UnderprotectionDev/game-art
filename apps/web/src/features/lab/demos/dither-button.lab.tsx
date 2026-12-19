@@ -4,15 +4,6 @@ import { DitherButton } from "@/features/product/ui/components/dither-kit/button
 import type { ButtonVariant } from "@/features/product/ui/components/dither-kit/button";
 import type { DitherColor } from "@/features/product/ui/components/dither-kit/palette";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Dither Button",
-  kind: "substitute",
-  source: "bun x --bun shadcn@latest add https://tripwire.sh/r/button.json",
-  note: "Substitute for Vibrant Pixel Ripple Button (prompt-only, no code). Follows the tripwire.sh/dither-kit button preview: gradient, blue, aura bloom, with the same variant, color and bloom pickers.",
-};
-
 const VARIANTS: ButtonVariant[] = ["gradient", "dotted", "hatched", "solid"];
 const COLORS: DitherColor[] = [
   "blue",

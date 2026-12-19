@@ -15,6 +15,8 @@ import { resolve } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
 
+import { tabTo } from "./jobs-ui-helpers";
+
 const fixture = resolve(
   import.meta.dirname,
   "../../../crates/core/tests/fixtures/populated-project"
@@ -68,8 +70,8 @@ test("close and reopen a populated project from a moved folder", async () => {
     }, folder);
     // Existing projects open directly without entering the creation form.
     await expect(open).toBeEnabled();
-    await open.focus();
-    await open.press("Enter");
+    await tabTo(page, open);
+    await page.keyboard.press("Enter");
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
     await expect(

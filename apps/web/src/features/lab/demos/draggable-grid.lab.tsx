@@ -3,15 +3,6 @@ import { useMemo, useState } from "react";
 import { testSpriteUrl } from "@/features/lab/test-image";
 import DraggableGrid from "@/features/product/ui/components/draggable-grid/draggable-grid";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Draggable Grid",
-  kind: "free",
-  source: "OriginKit draggable-grid (user-supplied code)",
-  note: "Follows the originkit.dev base preset (8 items, 15 columns, 200x200, rounded 3, gap 5, wheel off) on the docs' 794x602 stage. Drag inside the box.",
-};
-
 // The component's own default items (originkit.dev base preset). Its props type marks every
 // prop as required, so the preset values are passed explicitly.
 const ORIGINAL_ITEMS = [

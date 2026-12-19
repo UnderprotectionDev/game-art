@@ -1,6 +1,24 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
+export async function tabTo(page: Page, target: Locator) {
+  await expect(target).toBeVisible();
+  await expect
+    .poll(
+      async () => {
+        if (
+          await target.evaluate((element) => element === document.activeElement)
+        ) {
+          return true;
+        }
+        await page.keyboard.press("Tab");
+        return false;
+      },
+      { intervals: [30], message: `Tab should reach ${target.toString()}` }
+    )
+    .toBe(true);
+}
+
 /** Jobs rail row for the job whose prompt starts with `title`. */
 export function jobRow(page: Page, title: string | RegExp) {
   return page

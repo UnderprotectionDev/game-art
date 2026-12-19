@@ -4,15 +4,6 @@ import { drawTestSprite } from "@/features/lab/test-image";
 import { Loader } from "@/features/product/ui/components/loader/loader";
 import type { LoaderDoneReason } from "@/features/product/ui/components/loader/loader";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Loader",
-  kind: "own",
-  source: "own (GSAP + Canvas 2D)",
-  note: "Boot log, logo gathered from dots and a counter that follows real progress; Skip calls onDone.",
-};
-
 const LINES = [
   "Lorem ipsum 01",
   "Lorem ipsum 02",

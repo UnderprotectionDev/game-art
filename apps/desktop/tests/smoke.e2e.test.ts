@@ -257,6 +257,17 @@ test("compiled Electron round trip and worker recovery", async () => {
       buffer: "undefined",
     });
     if (packaged) {
+      expect(page.url()).toBe("gac://desktop/index.html");
+      expect(
+        await page.evaluate(`Promise.all(["clipboard-write", "clipboard-read"].map(async name =>
+        (await navigator.permissions.query({name})).state))`)
+      ).toEqual(["granted", "denied"]);
+      expect(
+        await page.evaluate(async () => {
+          const response = await fetch("/package.json");
+          return response.status;
+        })
+      ).toBe(404);
       const entries = await desktopApp.evaluate(({ app }) => {
         const fs = process.getBuiltinModule("node:fs");
         if (fs === undefined) {

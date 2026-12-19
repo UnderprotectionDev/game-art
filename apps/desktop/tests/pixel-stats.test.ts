@@ -20,10 +20,14 @@ describe("pixel stats", () => {
       data[index * 4 + 3] = alphaAt(index % width);
     }
     const stats = pixelStats({ width, height, data });
-    expect(stats.transparent).toBe(200 * height);
-    expect(stats.partial).toBe(200 * height);
-    expect(stats.opaque).toBe(736 * height);
-    expect(stats.partialRange).toStrictEqual([128, 128]);
-    expect(stats.partialEdge).toBe("interior");
+    expect(stats).toMatchObject({
+      transparent: 200 * height,
+      partial: 200 * height,
+      opaque: 736 * height,
+      partialRange: [128, 128],
+      partialEdge: "interior",
+    });
+    expect([...stats.colors]).toStrictEqual([["#c80000", 936 * height]]);
+    expect([...stats.opaqueColors]).toStrictEqual([["#c80000", 736 * height]]);
   });
 });

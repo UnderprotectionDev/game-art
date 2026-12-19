@@ -2,15 +2,6 @@ import { useRef } from "react";
 
 import Crosshair from "@/features/product/ui/components/Crosshair";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "Crosshair",
-  kind: "free",
-  source: "bun x --bun shadcn@latest add @react-bits/Crosshair-TS-TW",
-  note: "Follows the reactbits.dev docs usage and preview: container-scoped crosshair that locks onto the heading and buttons.",
-};
-
 export default function CrosshairLab() {
   const containerRef = useRef<HTMLDivElement>(null);
   return (

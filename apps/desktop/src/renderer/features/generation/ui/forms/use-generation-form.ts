@@ -44,7 +44,6 @@ export interface DraftProps {
   editLaunch?: { revisionId: string; mode?: "reference" };
 }
 
-export const promptLimit = 8192;
 type DirectionDraft = Pick<
   StartJob,
   "settings" | "styleProfileId" | "paletteId" | "paletteLock"

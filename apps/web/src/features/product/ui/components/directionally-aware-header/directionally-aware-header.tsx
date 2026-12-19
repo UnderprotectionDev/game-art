@@ -77,5 +77,3 @@ export function DirectionallyAwareHeader({
     </header>
   );
 }
-
-export default DirectionallyAwareHeader;

@@ -107,12 +107,10 @@ export default function VerticalTabs() {
                     <div className="absolute left-[-16px] md:left-[-24px] top-0 bottom-0 w-[2px] bg-muted">
                       {isActive && (
                         <motion.div
-                          key={`progress-${index}-${isPaused}`}
-                          className="absolute top-0 left-0 w-full bg-foreground origin-top"
-                          initial={{ height: "0%" }}
-                          animate={
-                            isPaused ? { height: "0%" } : { height: "100%" }
-                          }
+                          key={`progress-${service.id}-${isPaused}`}
+                          className="absolute inset-0 bg-foreground origin-top"
+                          initial={{ scaleY: 0 }}
+                          animate={{ scaleY: isPaused ? 0 : 1 }}
                           transition={{
                             duration: AUTO_PLAY_DURATION / 1000,
                             ease: "linear",
@@ -138,8 +136,12 @@ export default function VerticalTabs() {
                       <AnimatePresence mode="wait">
                         {isActive && (
                           <motion.div
+                            // The disclosure expands the row to fit its wrapped text.
+                            // react-doctor-disable-next-line no-layout-property-animation
                             initial={{ opacity: 0, height: 0 }}
+                            // react-doctor-disable-next-line no-layout-property-animation
                             animate={{ opacity: 1, height: "auto" }}
+                            // react-doctor-disable-next-line no-layout-property-animation
                             exit={{ opacity: 0, height: 0 }}
                             transition={{
                               duration: 0.3,
@@ -168,12 +170,14 @@ export default function VerticalTabs() {
             >
               <div className="relative aspect-4/5 overflow-hidden rounded-3xl border border-border/40 bg-muted/30 md:aspect-4/3 md:rounded-[2.5rem] @min-[720px]:aspect-16/11">
                 <AnimatePresence initial={false}>
-                  <GallerySlide
-                    key={active.id}
-                    service={active}
-                    onClick={handleNext}
-                  />
+                  <GallerySlide key={active.id} service={active} />
                 </AnimatePresence>
+                <button
+                  type="button"
+                  aria-label="Next slide"
+                  className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-foreground"
+                  onClick={handleNext}
+                />
 
                 <div className="absolute bottom-6 right-6 md:bottom-8 md:right-8 flex gap-2 md:gap-3 z-20">
                   <button
@@ -206,13 +210,7 @@ export default function VerticalTabs() {
   );
 }
 
-function GallerySlide({
-  service,
-  onClick,
-}: {
-  service: (typeof SERVICES)[number];
-  onClick: () => void;
-}) {
+function GallerySlide({ service }: { service: (typeof SERVICES)[number] }) {
   return (
     <motion.div
       variants={slideVariants}
@@ -220,8 +218,7 @@ function GallerySlide({
       animate="center"
       exit="exit"
       transition={slideTransition}
-      className="absolute inset-0 h-full w-full cursor-pointer"
-      onClick={onClick}
+      className="absolute inset-0 h-full w-full"
     >
       <img
         src={service.image}

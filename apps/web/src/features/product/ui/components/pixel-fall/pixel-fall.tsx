@@ -191,5 +191,3 @@ export function PixelFall({
     </div>
   );
 }
-
-export default PixelFall;

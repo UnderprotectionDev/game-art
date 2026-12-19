@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 gsap.registerPlugin(useGSAP, Flip, ScrollTrigger, ExpoScaleEase);
 
-export interface BentoItem {
+interface BentoItem {
   src: string;
   alt?: string;
 }
@@ -146,5 +146,3 @@ export function ScrubbedBentoGallery({
     </div>
   );
 }
-
-export default ScrubbedBentoGallery;

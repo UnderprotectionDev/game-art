@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
 
-export interface ShaderOnScrollFrame {
+interface ShaderOnScrollFrame {
   from: string;
   to: string;
   /** Text alternative for the frame (describes the end image). */
@@ -290,5 +290,3 @@ export function ShaderOnScroll({
     </div>
   );
 }
-
-export default ShaderOnScroll;

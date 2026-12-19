@@ -2,10 +2,10 @@ import type { ComponentPropsWithoutRef, CSSProperties, ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-export type NotchedButtonVariant = "solid" | "outline";
+type NotchedButtonVariant = "solid" | "outline";
 export type NotchedButtonSize = "sm" | "md";
 
-export interface NotchedButtonColors {
+interface NotchedButtonColors {
   /** Face color. */
   fill: string;
   /** Face color on hover (reference: 90% of the solid fill, muted for outline). */

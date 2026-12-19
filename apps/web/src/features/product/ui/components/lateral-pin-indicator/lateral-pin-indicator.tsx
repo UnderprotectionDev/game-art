@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
 
-export interface LateralPinItem {
+interface LateralPinItem {
   label: string;
   src: string;
   alt?: string;
@@ -167,5 +167,3 @@ export function LateralPinIndicator({
     </section>
   );
 }
-
-export default LateralPinIndicator;

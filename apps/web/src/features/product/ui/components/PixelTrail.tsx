@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 
 const TRAIL_SIZE = 512;
 const AGE_SIZE = 256;
@@ -319,9 +319,7 @@ export default function PixelTrail({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
-  const settingsRef = useRef<Settings>(null as unknown as Settings);
-
-  settingsRef.current = {
+  const settings: Settings = {
     gridSize: Math.max(1, gridSize),
     trailSize: Math.max(0, trailSize),
     maxAge: Math.max(1, maxAge),
@@ -341,6 +339,11 @@ export default function PixelTrail({
     glow: Math.min(Math.max(glow, 0), 1),
     dpr
   };
+  const settingsRef = useRef(settings);
+
+  useLayoutEffect(() => {
+    settingsRef.current = settings;
+  });
 
   useEffect(() => {
     const container = containerRef.current;

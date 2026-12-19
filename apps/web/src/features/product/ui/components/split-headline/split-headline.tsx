@@ -83,5 +83,3 @@ export function SplitHeadline({
     </Tag>
   );
 }
-
-export default SplitHeadline;

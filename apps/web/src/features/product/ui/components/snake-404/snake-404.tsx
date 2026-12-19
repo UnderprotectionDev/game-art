@@ -160,14 +160,14 @@ interface FontValue {
     lineHeight?: string | number
 }
 
-export interface Snake404Content {
+interface Snake404Content {
     /** The tiles drawn big in the middle: digits, letters, ? ! - . (up to 8). */
     code: string
     /** Centred on the veil after a round; a tap anywhere (or Space) starts the next. */
     again: string
 }
 
-export interface Snake404Board {
+interface Snake404Board {
     /** The scattered wall pieces inside the board. */
     obstacles: boolean
     /** The code's tiles stop the snake like any wall. */
@@ -176,7 +176,7 @@ export interface Snake404Board {
     gaps: boolean
 }
 
-export interface Snake404Tiles {
+interface Snake404Tiles {
     wall: string
     code: string
     snake: string
@@ -184,14 +184,14 @@ export interface Snake404Tiles {
     apple: string
 }
 
-export interface Snake404Placement {
+interface Snake404Placement {
     x: number
     y: number
     angle: number
     tilt: number
 }
 
-export interface Snake404Entrance {
+interface Snake404Entrance {
     animate: boolean
     /** s before the code starts sweeping in. */
     delay: number
@@ -199,7 +199,7 @@ export interface Snake404Entrance {
     stagger: number
 }
 
-export interface Snake404Play {
+interface Snake404Play {
     /** Step jumps a cell per move, as in the reference; Glide slides between cells. */
     movement: "step" | "glide"
     /** The snake plays itself behind the intro until someone starts a round. */
@@ -208,7 +208,7 @@ export interface Snake404Play {
     keys: "page" | "focus" | "off"
 }
 
-export interface Snake404Advanced {
+interface Snake404Advanced {
     gap: number
     apple: number
     popFrom: number
@@ -220,7 +220,7 @@ export interface Snake404Advanced {
     veilDelay: number
 }
 
-export interface Snake404Props {
+interface Snake404Props {
     content?: Partial<Snake404Content>
     background?: string
     font?: FontValue

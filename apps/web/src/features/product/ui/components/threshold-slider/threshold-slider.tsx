@@ -134,14 +134,10 @@ function useImagePixels(src: string) {
   const [pixels, setPixels] = useState<ImageData | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    let cancelled = false;
     const image = new Image();
     image.crossOrigin = "anonymous";
     image.decoding = "async";
-    image.addEventListener("load", () => {
-      if (cancelled) {
-        return;
-      }
+    const onLoad = () => {
       const canvas = document.createElement("canvas");
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
@@ -158,15 +154,16 @@ function useImagePixels(src: string) {
         // Tainted canvas: the image is cross-origin without CORS.
         setFailed(true);
       }
-    });
-    image.addEventListener("error", () => {
-      if (!cancelled) {
-        setFailed(true);
-      }
-    });
+    };
+    const onError = () => {
+      setFailed(true);
+    };
+    image.addEventListener("load", onLoad);
+    image.addEventListener("error", onError);
     image.src = src;
     return () => {
-      cancelled = true;
+      image.removeEventListener("load", onLoad);
+      image.removeEventListener("error", onError);
     };
   }, [src]);
 
@@ -276,5 +273,3 @@ export function ThresholdSlider(props: ThresholdSliderProps) {
     </div>
   );
 }
-
-export default ThresholdSlider;

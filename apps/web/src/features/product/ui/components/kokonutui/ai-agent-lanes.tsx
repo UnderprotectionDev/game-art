@@ -14,6 +14,7 @@ import { Check, Pause, Play, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   type CSSProperties,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -21,9 +22,9 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 
-export type ToolKind = "think" | "search" | "read" | "write";
+type ToolKind = "think" | "search" | "read" | "write";
 
-export interface AgentStep {
+interface AgentStep {
   tool: ToolKind;
   label: string;
   /** Seconds from the start of the run. */
@@ -34,7 +35,7 @@ export interface AgentStep {
   result?: string;
 }
 
-export interface AgentLane {
+interface AgentLane {
   id: string;
   name: string;
   steps: AgentStep[];
@@ -269,7 +270,7 @@ export default function AIAgentLanes({
     elapsed ?? 0,
     ...lanes.flatMap((l) => l.steps.map((s) => s.end))
   );
-  const [played, setNow] = useState(0);
+  const [played, setPlayed] = useState(0);
   const now = elapsed ?? played;
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState(lanes[0]?.id ?? "");
@@ -277,7 +278,10 @@ export default function AIAgentLanes({
     null
   );
   const nowRef = useRef(0);
-  nowRef.current = now;
+  const setNow = useCallback((time: number) => {
+    nowRef.current = time;
+    setPlayed(time);
+  }, []);
   const rootRef = useRef<HTMLDivElement>(null);
   // The run plays only while the card is on screen: it starts the first time
   // it scrolls into view and holds its place while scrolled away.
@@ -313,7 +317,7 @@ export default function AIAgentLanes({
     }
     const id = setTimeout(() => setPlaying(true), 500);
     return () => clearTimeout(id);
-  }, [live, reduceMotion, total, seen]);
+  }, [live, reduceMotion, total, seen, setNow]);
 
   useEffect(() => {
     if (!(playing && visible) || live) {
@@ -333,7 +337,7 @@ export default function AIAgentLanes({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, visible, total, live]);
+  }, [playing, visible, total, live, setNow]);
 
   const done = now >= total && lanes.every((l) => now >= laneEnd(l));
   const lead = lanes[0];

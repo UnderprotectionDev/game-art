@@ -350,5 +350,3 @@ export function AutoAdvanceTabs({
     </div>
   );
 }
-
-export default AutoAdvanceTabs;

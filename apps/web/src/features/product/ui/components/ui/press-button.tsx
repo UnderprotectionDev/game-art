@@ -23,7 +23,7 @@ const buttonVariants = cva(
   }
 );
 
-export interface PressButtonProps
+interface PressButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
@@ -43,4 +43,4 @@ const PressButton = React.forwardRef<HTMLButtonElement, PressButtonProps>(
 );
 PressButton.displayName = "PressButton";
 
-export { PressButton, buttonVariants };
+export { PressButton };

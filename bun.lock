@@ -98,6 +98,7 @@
         "@playwright/test": "1.65.1",
         "@tailwindcss/vite": "4.3.5",
         "@vitejs/plugin-react": "6.3.0",
+        "tailwindcss": "4.3.5",
         "vite": "8.4.2",
       },
     },

@@ -15,14 +15,14 @@ import { cn } from "@/lib/utils";
 
 gsap.registerPlugin(useGSAP, Flip);
 
-export interface FlipGridItem {
+interface FlipGridItem {
   id: string;
   /** Group used by the filter; `null` filter shows every item. */
   group?: string;
   content: ReactNode;
 }
 
-export interface FlipGridLayout {
+interface FlipGridLayout {
   id: string;
   label: string;
   /** Tailwind classes for the container (grid, columns, gap…). */
@@ -157,5 +157,3 @@ export function FlipGrid({
     </div>
   );
 }
-
-export default FlipGrid;

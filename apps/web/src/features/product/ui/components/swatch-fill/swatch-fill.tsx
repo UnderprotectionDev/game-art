@@ -334,5 +334,3 @@ export function SwatchFill({
     </div>
   );
 }
-
-export default SwatchFill;

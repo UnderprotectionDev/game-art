@@ -12,7 +12,7 @@ export const BAYER4 = [
 export const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t)
 
 /** 32-bit FNV-1a hash — turns any string seed into a stable uint32. */
-export function fnv1a(str: string): number {
+function fnv1a(str: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i)
@@ -22,7 +22,7 @@ export function fnv1a(str: string): number {
 }
 
 /** Tiny deterministic PRNG (xorshift32) — returns floats in [0, 1). */
-export function xorshift32(seed: number): () => number {
+function xorshift32(seed: number): () => number {
   let s = seed || 0x9e3779b9
   return () => {
     s ^= s << 13
@@ -38,7 +38,7 @@ export function xorshift32(seed: number): () => number {
 export type PixelColor = DitherColor | number
 
 /** Hue (0–360) → an rgb fill tuned to sit alongside the chart palette. */
-export function hueFill(hue: number): Rgb {
+function hueFill(hue: number): Rgb {
   const h = ((hue % 360) + 360) % 360
   const s = 0.85
   const l = 0.58

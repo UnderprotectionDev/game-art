@@ -378,7 +378,7 @@ const useStages = (
     }, 60);
 
     image.decoding = "async";
-    image.addEventListener("load", () => {
+    const onLoad = () => {
       cancelBuild = buildStagesInSteps(
         image,
         {
@@ -393,13 +393,15 @@ const useStages = (
           handlers.current.onReady(stages);
         },
       );
-    });
-    image.addEventListener("error", () => {
-      handlers.current.onUnreadable();
-    });
+    };
+    const onError = () => handlers.current.onUnreadable();
+    image.addEventListener("load", onLoad);
+    image.addEventListener("error", onError);
 
     return () => {
       clearTimeout(timer);
+      image.removeEventListener("load", onLoad);
+      image.removeEventListener("error", onError);
       cancelBuild();
     };
   }, [box.height, box.width, coarseCell, ink, paper, src]);

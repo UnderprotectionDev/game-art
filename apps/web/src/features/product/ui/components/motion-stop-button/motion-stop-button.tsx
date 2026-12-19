@@ -56,5 +56,3 @@ export function MotionStopButton({
     </button>
   );
 }
-
-export default MotionStopButton;

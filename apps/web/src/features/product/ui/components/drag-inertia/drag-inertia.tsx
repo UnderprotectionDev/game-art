@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 gsap.registerPlugin(useGSAP, Draggable, InertiaPlugin);
 
-export interface DragInertiaItem {
+interface DragInertiaItem {
   id: string;
   label: string;
   content: ReactNode;
@@ -146,5 +146,3 @@ export function DragInertia({
     </div>
   );
 }
-
-export default DragInertia;

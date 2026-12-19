@@ -35,13 +35,13 @@ type Timing = {
   order: SplitFlapOrder;
 };
 
-export type SplitFlapAlign = 'left' | 'center' | 'right';
+type SplitFlapAlign = 'left' | 'center' | 'right';
 
-export type SplitFlapOrder = 'left' | 'right' | 'center' | 'random';
+type SplitFlapOrder = 'left' | 'right' | 'center' | 'random';
 
-export type SplitFlapTileStyle = 'board' | 'minimal';
+type SplitFlapTileStyle = 'board' | 'minimal';
 
-export interface SplitFlapTextProps extends HTMLAttributes<HTMLDivElement> {
+interface SplitFlapTextProps extends HTMLAttributes<HTMLDivElement> {
   words?: string[];
   text?: string;
   flipDuration?: number;

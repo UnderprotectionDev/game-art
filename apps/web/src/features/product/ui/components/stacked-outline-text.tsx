@@ -317,5 +317,3 @@ export const StackedOutlineText = ({
     </section>
   );
 };
-
-export default StackedOutlineText;

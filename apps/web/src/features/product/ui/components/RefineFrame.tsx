@@ -5,7 +5,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { Alert02Icon, Loading03Icon, RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons';
 export type RefineFrameStatus = 'queued' | 'generating' | 'refining' | 'complete' | 'error';
 
-export interface RefineFrameProps {
+interface RefineFrameProps {
   status?: RefineFrameStatus;
   children?: ReactNode;
   aspectRatio?: string;

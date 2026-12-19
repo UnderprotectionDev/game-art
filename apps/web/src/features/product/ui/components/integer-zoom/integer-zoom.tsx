@@ -306,5 +306,3 @@ export function IntegerZoom({
     </div>
   );
 }
-
-export default IntegerZoom;

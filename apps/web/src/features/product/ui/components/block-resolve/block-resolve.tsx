@@ -11,7 +11,7 @@ import { useOnScreen } from "./use-on-screen";
 
 gsap.registerPlugin(useGSAP);
 
-export type { BlockResolveImage, BlockResolveMode } from "./resolve";
+export type { BlockResolveMode } from "./resolve";
 
 export interface BlockResolveProps {
   /** Image URL, or an already drawn canvas / image / bitmap. */

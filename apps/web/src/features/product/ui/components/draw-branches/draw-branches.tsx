@@ -180,5 +180,3 @@ export function DrawBranches({
     </svg>
   );
 }
-
-export default DrawBranches;

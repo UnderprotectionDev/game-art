@@ -2,8 +2,8 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
-export type LatticeStatus = 'working' | 'done' | 'error';
-export type LatticePatternName =
+type LatticeStatus = 'working' | 'done' | 'error';
+type LatticePatternName =
   | 'arrow'
   | 'dots'
   | 'orbit'
@@ -14,16 +14,16 @@ export type LatticePatternName =
   | 'spin'
   | 'rain'
   | 'pulse';
-export type LatticeGrid = 3 | 4;
+type LatticeGrid = 3 | 4;
 
-export interface LatticePattern {
+interface LatticePattern {
   cells: (number | null)[];
   loop?: number;
   scale?: number;
   lit?: 0.25 | 0.35 | 0.45 | 0.62;
 }
 
-export interface LatticeLoaderProps {
+interface LatticeLoaderProps {
   label?: string;
   doneLabel?: string;
   errorLabel?: string;
@@ -141,9 +141,9 @@ const LatticeLoader: React.FC<LatticeLoaderProps> = ({
 
   const timerRef = useRef<HTMLSpanElement>(null);
   const dsRef = useRef(0);
-  const markRef = useRef<'done' | 'error'>('done');
-  const mark = status === 'working' ? markRef.current : status;
-  markRef.current = mark;
+  const [lastMark, setLastMark] = useState<'done' | 'error'>('done');
+  const mark = status === 'working' ? lastMark : status;
+  if (mark !== lastMark) setLastMark(mark);
   const [announce, setAnnounce] = useState(`${label}, in progress`);
 
   const paint = (ds: number) => {

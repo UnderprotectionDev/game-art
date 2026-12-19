@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 
-export type CrosshairLineStyle = 'solid' | 'dashed' | 'dotted';
+type CrosshairLineStyle = 'solid' | 'dashed' | 'dotted';
 
-export type CrosshairTargetEffect = 'lock' | 'glitch' | 'none';
+type CrosshairTargetEffect = 'lock' | 'glitch' | 'none';
 
-export type CrosshairProps = {
+type CrosshairProps = {
   color?: string;
   containerRef?: React.RefObject<HTMLElement | null> | null;
   thickness?: number;
@@ -100,12 +100,14 @@ const Crosshair = ({
     hideCursor
   };
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    settingsRef.current = settings;
     wakeRef.current?.();
   });
 
+  // Cleanup cancels the frame and removes listeners from the selected host.
+  // react-doctor-disable-next-line effect-needs-cleanup
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');

@@ -35,7 +35,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function isMotionStopped() {
+function isMotionStopped() {
   return stopped;
 }
 
@@ -52,7 +52,7 @@ export function setMotionStopped(next: boolean) {
   emit();
 }
 
-export function prefersReducedMotion() {
+function prefersReducedMotion() {
   if (reducedOverride !== null) {
     return reducedOverride;
   }

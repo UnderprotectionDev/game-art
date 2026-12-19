@@ -312,6 +312,8 @@ export default function RewriteDiff({
         aria-hidden={complete}
         className="overflow-hidden"
         initial={false}
+        // Collapse the controls' space so the completed card fits its content.
+        // react-doctor-disable-next-line no-layout-property-animation
         animate={{ height: complete ? 0 : 'auto', opacity: complete ? 0 : 1 }}
         transition={{ ...spring, opacity: fade }}
       >

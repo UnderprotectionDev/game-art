@@ -5,6 +5,7 @@ import {
   type CSSProperties,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -433,16 +434,20 @@ export function DitheredLogo({
   const ripplesRef = useRef<Ripple[]>([]);
   const animFrameRef = useRef(0);
   const runningRef = useRef(false);
-  const prevConfigRef = useRef("");
+  const colorRef = useRef(particleColor);
   const [isMobile, setIsMobile] = useState(false);
 
-  const resolveParticleColor = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return particleColor;
-    return particleColor === "currentColor"
-      ? getComputedStyle(canvas).color
-      : particleColor;
+  useLayoutEffect(() => {
+    colorRef.current = particleColor;
   }, [particleColor]);
+
+  const resolveParticleColor = useCallback(() => {
+    const color = colorRef.current;
+    const canvas = canvasRef.current;
+    return canvas && color === "currentColor"
+      ? getComputedStyle(canvas).color
+      : color;
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 640px)");
@@ -500,13 +505,18 @@ export function DitheredLogo({
     animFrameRef.current = requestAnimationFrame(tick);
   }, [resolveParticleColor]);
 
+  useEffect(() => {
+    if (systemRef.current) startLoop();
+  }, [particleColor, startLoop]);
+
   const rebuild = useCallback(
-    async (src: string) => {
+    async (src: string, signal: AbortSignal) => {
       const canvas = canvasRef.current;
       if (!canvas || !src) return;
 
       try {
         const img = await fetchImage(src);
+        if (signal.aborted) return;
         const rect = canvas.getBoundingClientRect();
         const processed = toGrayscaleGrid(img, gridSize, contrast, gamma, blur);
         const { width: gridW, height: gridH } = processed;
@@ -546,7 +556,9 @@ export function DitheredLogo({
         );
         startLoop();
       } catch (error) {
-        console.error("DitheredLogo: failed to process image", error);
+        if (!signal.aborted) {
+          console.error("DitheredLogo: failed to process image", error);
+        }
       }
     },
     [
@@ -567,42 +579,13 @@ export function DitheredLogo({
   );
 
   useEffect(() => {
-    const key = JSON.stringify([
-      imageSrc,
-      gridSize,
-      scale,
-      dotScale,
-      invert,
-      cornerRadius,
-      threshold,
-      contrast,
-      gamma,
-      blur,
-      diffusionStrength,
-      serpentine,
-      isMobile,
-    ]);
+    const controller = new AbortController();
+    rebuild(imageSrc, controller.signal);
+    return () => controller.abort();
+  }, [imageSrc, rebuild]);
 
-    if (key === prevConfigRef.current) return;
-    prevConfigRef.current = key;
-    rebuild(imageSrc);
-  }, [
-    imageSrc,
-    gridSize,
-    scale,
-    dotScale,
-    invert,
-    cornerRadius,
-    threshold,
-    contrast,
-    gamma,
-    blur,
-    diffusionStrength,
-    serpentine,
-    isMobile,
-    rebuild,
-  ]);
-
+  // Cleanup clears the resize timer, disconnects observers and removes pointer listeners.
+  // react-doctor-disable-next-line effect-needs-cleanup
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -610,7 +593,8 @@ export function DitheredLogo({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+    const controller = new AbortController();
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
     let lastW = 0;
     let lastH = 0;
 
@@ -635,8 +619,8 @@ export function DitheredLogo({
       const w = Math.round(rect.width);
       const h = Math.round(rect.height);
       if (lastW !== 0 && (w !== lastW || h !== lastH)) {
-        if (resizeTimer) clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => rebuild(imageSrc), 200);
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => rebuild(imageSrc, controller.signal), 200);
       }
       lastW = w;
       lastH = h;
@@ -687,9 +671,10 @@ export function DitheredLogo({
     canvas.addEventListener("pointerup", onPointerUp);
 
     return () => {
+      controller.abort();
       cancelAnimationFrame(animFrameRef.current);
       runningRef.current = false;
-      if (resizeTimer) clearTimeout(resizeTimer);
+      clearTimeout(resizeTimer);
       resizeObserver.disconnect();
       themeObserver.disconnect();
       canvas.removeEventListener("pointermove", onPointerMove);
@@ -713,5 +698,3 @@ export function DitheredLogo({
     </div>
   );
 }
-
-export default DitheredLogo;

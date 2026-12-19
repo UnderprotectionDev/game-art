@@ -212,5 +212,3 @@ export function ScrollMultiply({
     </section>
   );
 }
-
-export default ScrollMultiply;

@@ -50,16 +50,14 @@ interface LoadedImage {
 function useLoadedImage(src: string) {
   const [loaded, setLoaded] = useState<LoadedImage | null>(null);
   useEffect(() => {
-    let isCurrent = true;
     const image = new Image();
-    image.addEventListener("load", () => {
-      if (isCurrent) {
-        setLoaded({ image, src });
-      }
-    });
+    const onLoad = () => {
+      setLoaded({ image, src });
+    };
+    image.addEventListener("load", onLoad);
     image.src = src;
     return () => {
-      isCurrent = false;
+      image.removeEventListener("load", onLoad);
     };
   }, [src]);
   return loaded?.src === src ? loaded.image : null;
@@ -196,5 +194,3 @@ export function PixelDisintegrate({
     </div>
   );
 }
-
-export default PixelDisintegrate;

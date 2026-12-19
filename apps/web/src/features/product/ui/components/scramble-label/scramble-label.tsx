@@ -95,5 +95,3 @@ export function ScrambleLabel({
     </Tag>
   );
 }
-
-export default ScrambleLabel;

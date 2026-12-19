@@ -7,7 +7,7 @@ import { DitherUpload } from "./dither-upload";
 import { useAutoTour } from "./use-auto-tour";
 import { useSimulatedUpload } from "./use-simulated-upload";
 
-export const controls = {
+const controls = {
   autoplay: { default: true, group: "Demo", label: "Auto tour", type: "boolean" },
   scene: {
     default: "cycle",

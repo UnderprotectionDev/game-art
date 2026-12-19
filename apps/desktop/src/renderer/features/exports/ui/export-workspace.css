@@ -93,8 +93,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 18px;
 }
 .export-phases li + li::before {
   content: "";
@@ -125,6 +126,10 @@
 }
 .export-phases li[data-state="done"] {
   color: var(--color-workbench-muted-text);
+}
+.export-workspace[data-just-written] .export-phases li[data-state="done"] {
+  color: var(--color-workbench-success-soft);
+  font-weight: 600;
 }
 .export-phases li[data-state="current"] > span {
   color: var(--color-workbench-nav-ink);
@@ -258,9 +263,9 @@
 }
 .export-grounds [data-slot="toggle-group-item"] {
   border: 0;
-  width: 20px;
-  height: 20px;
-  min-width: 20px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
   padding: 0;
   border-radius: 5px;
   box-shadow: none;
@@ -275,10 +280,10 @@
     var(--color-workbench-preview);
 }
 .export-grounds [data-slot="toggle-group-item"][data-ground="dark"] {
-  background: var(--color-neutral-900);
+  background: var(--color-workbench-preview);
 }
 .export-grounds [data-slot="toggle-group-item"][data-ground="green"] {
-  background: #5e7d4a;
+  background: var(--color-canvas-matte-green);
 }
 .export-grounds [data-slot="toggle-group-item"][aria-pressed="true"] {
   outline: 1.5px solid var(--color-workbench-text);
@@ -300,13 +305,13 @@
   background: var(--color-workbench-preview);
 }
 .export-workspace [data-ground="light"] {
-  background: var(--color-workbench-checker-light);
+  background: var(--color-canvas-matte-light);
 }
 .export-workspace [data-ground="mid"] {
   background: var(--color-neutral-550);
 }
 .export-workspace [data-ground="green"] {
-  background: #5e7d4a;
+  background: var(--color-canvas-matte-green);
 }
 .export-stage-frame {
   min-height: 0;
@@ -1074,13 +1079,15 @@
   table-layout: fixed;
 }
 .export-ledger thead {
-  background: var(--color-workbench-surface-quiet);
+  background: var(--color-workbench-panel);
 }
 .export-ledger :is(th, td) {
   border-top: 1px solid var(--color-workbench-divider);
-  padding: 5px 8px;
+  padding: 8px;
   text-align: start;
   overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 18px;
 }
 .export-ledger[aria-label="Compare exports"] td[title] {
   overflow: hidden;
@@ -1096,7 +1103,7 @@
   text-align: end;
 }
 .export-ledger thead th {
-  color: var(--color-workbench-muted-text);
+  color: var(--color-workbench-text);
   font: 600 13px/18px var(--font-sans);
   letter-spacing: 0.04em;
 }
@@ -1161,7 +1168,7 @@
 .export-rail {
   display: flex;
   flex-direction: column;
-  background: var(--color-workbench-strip);
+  background: var(--color-workbench-surface-quiet);
   border-left: 1px solid var(--color-pixel-edge);
   min-width: 0;
   min-height: 0;
@@ -1187,6 +1194,11 @@
   gap: 16px;
   padding: 20px;
 }
+.export-workspace[data-just-written]
+  .export-rail-details
+  > section.export-receipt {
+  background: var(--color-workbench-success-wash);
+}
 .export-rail-details > section.export-comparison-context {
   gap: 14px;
   padding: 20px;
@@ -1207,6 +1219,9 @@
 .export-rail :is(.export-receipt-heading h2, .export-comparison-context > h2) {
   font: 600 16px/20px var(--font-heading);
   color: var(--color-workbench-text);
+}
+.export-rail .export-receipt-heading h2 {
+  font-size: 17px;
 }
 .export-rail .export-receipt-context h2 {
   font: 600 14px/20px var(--font-sans);
@@ -1336,13 +1351,15 @@
 }
 .export-facts dt {
   color: var(--color-workbench-label-text);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
 }
 .export-facts dd {
   color: var(--color-workbench-muted-text);
   font: 12px/16px var(--font-mono);
   overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 18px;
 }
 .export-facts dd[data-emphasis="true"] {
   color: var(--color-workbench-text);

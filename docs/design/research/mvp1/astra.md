@@ -1,0 +1,19 @@
+# GPT‑6.3 Astra · Medium / ilk inceleme
+
+İlk tur gözlemlerini derlenmiş ürün, CSS, yerel belgeler ve DOM örnekleri üzerinden çıkardım. Opus'un sonuç bildirimi bu metni dosyaya geçirmeden hemen önce geldi. Aşağıda yalnız o ana kadar kendi incelediğim örnekleri ve onlardan çıkardığım yönü kaydediyorum. Bu, zaman damgalı kör bir deney değil.
+
+## Bir projede üç ayrı dikkat biçimi var
+
+1. Başlatırken atölyeyi tanımak. Açılıştaki şelale, ev ve kalem ile Import'taki fotoğraf makinesi ürüne ait. Açılıştan boş Library'ye gelince görsel süreklilik bitiyor. Yeni kullanıcıya anlamadan kullanamayacağı Fit, 2×, 3×, Shelves, List ve iki arama sunuluyor. Buradaki boşluk tuval değil. Tek küçük, özgün ve hareketsiz bir nesne ile Import / Generate başlangıcı, boş koleksiyonda daha az araç öneririm. Generate sahnesinde aynı resmi kullanmam. Kesik hedef sınırı gerçek bir ölçü sözleşmesi.
+2. Karar verirken insanın gözünü aynı yerde tutmak. Alevli profiliyle üretimde 50 metin öğesinin 36'sı en çok 12 px. Başlıca sorun gri harflerin tonundan önce aynı küçük puntoda hem talimat hem bilgi hem durum anlatılması. Üç sonuç hazır, dördüncü başarısız iken merkezdeki turuncu tekrar deneme yeni istek başlatıyor. Hazır üç adayı değerlendirmek daha ucuz ve geri alınabilir. Bu durumda Review varsayılan yüksek ağırlıkta, Retry açık bedeliyle ikincil olmalı. Tam hata durumunda bu kural tersine döner. İş sürerken Art Direction'a geçince küçük durum özeti iyi çalışıyor. Kalıcı yeni bir şerit istemem.
+3. Görseli incelerken sessiz bir çevre. Grid ile yan yana inceleme ve dört kartta aynı ölçekte Prepared güçlü. Geniş renkli zemin veya canlı temaya geçmeden önce çalışma alanının tarafsızlığını koruyup gerçek oyun zemini provasını ayrı tutarım. 1:1 alanını büyütmek gerçek boyutu bozabilir. Yanındaki büyütmeyi ve sınırı açık gösteririm. HD'de Contain/Cover çizimlerinin etkilenen kenarlarla ilişkisini belirginleştiririm.
+
+## Risk sıram
+
+- Onaydan önce tam olarak neyi gördüğümü bilmeliyim. Approval yolculuğu Before durumunu ve 64 px önizleme altında 32 px kaydı özellikle kuruyor. Veriyi değiştirmeden onay sırasında merkezi sahneyi geçici olarak kayıtlı adaya bağlayıp önceki bakışa Cancel ile dönmeyi denerim. Başka aday veya taslak varken kimliği gizlemem. Yakın plan, karşılaştırma konumu veya taslak kayboluyorsa bu yaklaşımı elerim. Daha küçük seçenek sağda açık kapsam cümlesi ve gerçek eylemde boyut.
+- Library'de aynı sorgu hem üstte hem koleksiyon içinde görünüyor. Etiket filtresi yalnız aşağıda. Sorgunun kapsamı, seçilen R ve export ilişkisi aynı başlıkta okunmalı. Arama için ayrılan ikinci alanın net kazancını test ederim. Aynı genişlikte adlar kısalırken arayüzde boş zemin çok. Bir raf hücresinde ad ve görsel ölçeğini bağımsız tutarım.
+- Arka plan, panel ve çizgi basamakları küçük. Aktif beyaz sekme, mavi seçim, turuncu eylem ve durumlar zaten bir dil kuruyor. Hiyerarşiyi boşluk, yüzey ve tipografi ile düzeltip yeni semantik renk eklemeyi ertelerim. İlk prova yalnız kritik kapsam / sonuç metinlerinde 13–14 px ve sık dokunulan küçük hedeflerde daha geniş hit alanı. Satır kaybını, yanlış seçimleri ve kaydırmayı ölçerim.
+- Export'ta diski geri okuma çok değerli. PNG'den geri okunan ölçü, alfa, doğru Revision, dosya ve istisnalar ilk katmanda. Başarıda eşleşen tüm teknik satırları tekrar okumadan dosyaya ulaşılmalı. Hata ve belirsizlikte gereken kanıt kendiliğinden açılmalı.
+- Bağlantı teşhisinde Unknown göstergesinin boş bir sayaç gibi okunma riskini metinle çözmek, çevrimdışı düzenleme sırasında tekrar eden AI uyarısının dikkat maliyetini azaltmak gerekir. Yerel yazma engeli bağımsız ve güçlü kalmalı.
+
+Karar deneyi olarak aynı çalışma setinde ilk açılış, 20 ardışık varlık ve bir yarım kalan iş kullanırım. Kimlik soruları, gereksiz yeniden üretim, fark edilmeyen halo ve kullanıcı tercihlerini ayrı ölçerim. İlk bakıştaki beğeni tek başına yeterli değil.

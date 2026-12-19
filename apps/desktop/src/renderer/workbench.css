@@ -522,15 +522,22 @@ p.project-ownership-notice {
 }
 .import-complete {
   align-items: center;
+  background: var(--color-workbench-success-wash);
+  border-color: var(--color-workbench-success);
 }
 .import-complete > div {
-  min-width: 160px;
+  min-width: 0;
   flex: 1;
   font-size: 14px;
+  color: var(--color-workbench-success-soft);
 }
-.import-complete > div + div {
-  border-left: 1px solid var(--color-workbench-border);
-  padding-left: 20px;
+.import-complete strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  color: var(--color-workbench-text);
 }
 .import-error-plate {
   width: 100%;

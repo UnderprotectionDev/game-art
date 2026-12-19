@@ -304,10 +304,10 @@ interface ConfirmationProps {
 }
 
 function ImportComplete({
-  saved,
+  name,
   onContinue,
 }: {
-  saved: Candidate;
+  name: string;
   onContinue: () => void;
 }) {
   useEffect(() => {
@@ -320,21 +320,13 @@ function ImportComplete({
   return (
     <output className="import-control-plate import-complete">
       <div>
-        <p>Project Source</p>
-        <p className="font-mono break-all">{saved.sourceId} · Saved locally</p>
+        <span className="sr-only">Import complete</span>
+        <strong title={name}>{name}</strong>
+        <p>Saved locally</p>
       </div>
-      <div>
-        <p>Prepared Candidate</p>
-        <p className="text-workbench-review font-mono break-all">
-          {saved.resultId} · Awaiting approval
-        </p>
-      </div>
-      <div className="ml-auto text-right">
-        <p className="text-workbench-success">Import complete</p>
-        <Button variant="ghost" onClick={onContinue}>
-          Opening in Editor…
-        </Button>
-      </div>
+      <Button variant="ghost" onClick={onContinue}>
+        Opening in Editor…
+      </Button>
     </output>
   );
 }
@@ -354,7 +346,7 @@ function ImportOutcome({
     return (
       <ImportComplete
         key={saved.resultId}
-        saved={saved}
+        name={fileName(draft.file)}
         onContinue={onContinue}
       />
     );

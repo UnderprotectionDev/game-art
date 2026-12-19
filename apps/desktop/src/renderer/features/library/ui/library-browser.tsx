@@ -841,7 +841,7 @@ function LibraryEmpty({
     );
   }
   return (
-    <div className="library-empty">
+    <div className="library-empty library-empty-start">
       <h2>Your Library starts here</h2>
       <p>
         Import an existing PNG or generate a Candidate. Approved Assets will

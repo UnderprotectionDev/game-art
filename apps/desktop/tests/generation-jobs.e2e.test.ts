@@ -677,6 +677,23 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(candidates.nth(2)).toContainText("Grid uncertain");
     await expect(candidates.nth(3)).not.toContainText("Grid uncertain");
 
+    // The last card must leave its selection and badge inside the viewport.
+    const last = candidates.last();
+    await last.press("Enter");
+    await expect(last).toHaveAttribute("aria-pressed", "true");
+    await expect(last.getByText("Selected", { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    expect(
+      await last.evaluate((card) => {
+        const row = card.closest("ol");
+        return (
+          row !== null &&
+          row.scrollWidth <= row.clientWidth &&
+          card.scrollWidth <= card.clientWidth
+        );
+      })
+    ).toBe(true);
     // Selecting a Candidate moves the single selection.
     await candidates.nth(0).press("Enter");
     await expect(candidates.nth(0)).toHaveAttribute("aria-pressed", "true");
@@ -1336,12 +1353,12 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await previewTools.getByRole("button", { name: "Green matte" }).click();
     await expect(page.locator(".composer-image-canvas")).toHaveCSS(
       "background-color",
-      "rgb(94, 140, 49)"
+      "rgb(94, 125, 74)"
     );
     await previewTools.getByRole("button", { name: "Light matte" }).click();
     await expect(page.locator(".composer-image-canvas")).toHaveCSS(
       "background-color",
-      "rgb(233, 228, 216)"
+      "rgb(217, 217, 217)"
     );
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await choice.selectOption("");
@@ -1963,6 +1980,22 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       source.getByRole("img", { name: "Selected approved Revision" })
     ).toHaveAttribute("src", sourcePreview);
     await expect(source.getByRole("combobox")).toHaveCount(0);
+    const revisionPreviewTools = page.getByRole("toolbar", {
+      name: "Revision preview tools",
+    });
+    const preview = page.locator(
+      ".composer-image-canvas:has(.composer-edit-real-size)"
+    );
+    const checkMatte = async (name: string, color: string) => {
+      await revisionPreviewTools.getByRole("button", { name }).click();
+      await expect(preview).toHaveCSS("background-color", color);
+      await expect(preview.locator(".composer-edit-real-size img")).toHaveCSS(
+        "background-color",
+        color
+      );
+    };
+    await checkMatte("Green matte", "rgb(94, 125, 74)");
+    await checkMatte("Light matte", "rgb(217, 217, 217)");
     await expect(page.getByText(/can change the entire image/u)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveValue(
       prompt
@@ -2205,13 +2238,32 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     ).toBeDisabled();
     await current.getByRole("button", { name: "Edit locally" }).click();
     await importEditor.getByRole("button", { name: "Edit locally" }).click();
-    const tools = importEditor.getByRole("toolbar", { name: "Editor tools" });
-    const active = page.locator(".editor-tool-mount:not([hidden])");
-    await tools.getByRole("button", { name: "Scale", exact: true }).click();
-    await active.getByRole("button", { name: "Apply 2×" }).click();
-    await expect(active.locator(".editor-lineage")).toContainText(
-      "2× scale · saved"
+    const editorTools = importEditor.getByRole("toolbar", {
+      name: "Editor tools",
+    });
+    const active = importEditor.locator(".editor-tool-mount:not([hidden])");
+    const lineage = active.getByLabel("Lineage");
+    await editorTools
+      .getByRole("button", { name: "Grid", exact: true })
+      .click();
+    await active
+      .getByRole("group", { name: "Target size" })
+      .getByRole("button", { name: "32", exact: true })
+      .click();
+    await active.getByRole("button", { name: "Apply grid" }).click();
+    await expect(lineage).toContainText("grid 32×32 · saved");
+    const gridResultId = await importEditor.getAttribute("data-result-id");
+    if (gridResultId === null) {
+      throw new Error("Offline grid Candidate was not saved");
+    }
+    const gridPng = readFileSync(
+      resolve(folder, "assets", gridResultId, "result.png")
     );
+    await editorTools
+      .getByRole("button", { name: "Scale", exact: true })
+      .click();
+    await active.getByRole("button", { name: "Apply 2×" }).click();
+    await expect(lineage).toContainText("2× scale · saved");
     await importEditor.getByRole("button", { name: /^Approve C-/u }).click();
     await correction
       .getByRole("button", { name: "Approve new Revision", exact: true })
@@ -2244,7 +2296,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       localRevision,
       test.info().outputPath("knight-2x.png")
     );
-    expectDoubledPng(corrected, offlineDelivery);
+    expectDoubledPng(gridPng, offlineDelivery);
     expect(readFileSync(delivery)).toEqual(delivered);
     expect(readFileSync(originalPng)).toEqual(originalBytes);
     expect(readFileSync(originalSidecar)).toEqual(originalRecord);

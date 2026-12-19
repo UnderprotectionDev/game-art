@@ -1,0 +1,13 @@
+state,label,button_css,transparent,dark25,dark35,dark64,white_alpha128,black_alpha128,grass,gray217,1x-transparent,1x-white128
+ed0,Checkerboard,"rgba(0, 0, 0, 0)",#262626,#191919,#232323,#404040,#9c9c9c,#1a1a1a,#5e7d4a,#d9d9d9,,
+ed1,Dark,"rgb(28, 28, 28)",#1c1c1c,#191919,#232323,#404040,#989898,#0a0a0a,#5e7d4a,#d9d9d9,,
+ed2,Light,"rgb(217, 217, 217)",#d9d9d9,#191919,#232323,#404040,#ededed,#757575,#5e7d4a,#d9d9d9,,
+ed3,Grass,"rgb(94, 125, 74)",#5e7d4a,#191919,#232323,#404040,#b2c1aa,#2e4123,#5e7d4a,#d9d9d9,,
+ai0,Checkerboard,"rgba(0, 0, 0, 0)",#262626,#191919,#232323,#404040,#9c9c9c,#0f0f0f,#5e7d4a,#d9d9d9,#333333,#a0a0a0
+ai1,Dark matte,"rgb(20, 20, 20)",#141414,#191919,#232323,#404040,#959595,#060606,#5e7d4a,#d9d9d9,#333333,#a0a0a0
+ai2,Light matte,"rgb(233, 228, 216)",#e9e4d8,#191919,#232323,#404040,#f5f2ec,#7e7b74,#5e7d4a,#d9d9d9,#333333,#a0a0a0
+ai3,Green matte,"rgb(94, 140, 49)",#5e8c31,#191919,#232323,#404040,#b2c79f,#2e4915,#5e7d4a,#d9d9d9,#333333,#a0a0a0
+ex0,Checkerboard,"rgb(20, 20, 20)",#232323,#191919,#232323,#404040,#9b9b9b,#1a1a1a,#5e7d4a,#d9d9d9,,
+ex1,Dark background,"rgb(28, 28, 28)",#141414,#191919,#232323,#404040,#959595,#060606,#5e7d4a,#d9d9d9,,
+ex2,Light background,"rgb(217, 217, 217)",#d9d9d9,#191919,#232323,#404040,#ededed,#757575,#5e7d4a,#d9d9d9,,
+ex3,Green background,"rgb(94, 125, 74)",#5e7d4a,#191919,#232323,#404040,#b2c1aa,#2e4123,#5e7d4a,#d9d9d9,,

@@ -75,7 +75,6 @@ Ek güçlü adaylar (ilk 25'e sığmadı):
 | 10 | [Download, CTA ve footer](10-download-cta-footer.md) | 30 | İndirme blokları, butonlar, CTA ve footer kompozisyonları. |
 | 11 | [Küçük etkileşimler ve sürprizler](11-kucuk-etkilesimler.md) | 30 | İmleç oyuncakları, parçacıklar, dock, mikro polish. |
 | 12 | [Awwwards, rakipler ve önceki araştırmalar](12-awwwards-ve-ilham.md) | 8 tablo | Awwwards, rakipler ve önceki araştırmalar. |
-| 13 | [Önerilen bileşenler ve sayfa planı](13-onerilen.md) | 10 bölüm | **Benim önerim:** bölüm bölüm ana bileşen + yedek. |
 | 14 | [Ücretli olup benzerini yapacaklarımız, lisans özeti, elenenler](14-ucretli-lisans-elenenler.md) | 3 tablo | Ücretli kalemler, lisanslar ve elenenler. |
 | 15 | [GSAP demoları (derin inceleme)](15-gsap-demolari.md) | ≤30 | Resmi GSAP demolarından en iyi 30, çalışır halde incelendi. |
 | 16 | [Kesin seçim (v4)](16-secim.md) | 15 bölüm | **Kullanılacaklar:** Astra + Opus incelemeleri ve PRD ile doğrulanmış set, 3 imza anı, gereken asset'ler. |

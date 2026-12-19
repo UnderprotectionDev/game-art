@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as R404RouteImport } from './routes/404'
+import { Route as DownloadsRouteImport } from './routes/downloads'
 import { Route as LabRouteImport } from './routes/lab'
 import { Route as LabIndexRouteImport } from './routes/lab.index'
 import { Route as LabSlugRouteImport } from './routes/lab.$slug'
@@ -17,6 +19,16 @@ import { Route as LabSlugRouteImport } from './routes/lab.$slug'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const R404Route = R404RouteImport.update({
+  id: '/404',
+  path: '/404',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DownloadsRoute = DownloadsRouteImport.update({
+  id: '/downloads',
+  path: '/downloads',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LabRoute = LabRouteImport.update({
@@ -37,32 +49,40 @@ const LabSlugRoute = LabSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/404': typeof R404Route
+  '/downloads': typeof DownloadsRoute
   '/lab': typeof LabRouteWithChildren
   '/lab/$slug': typeof LabSlugRoute
   '/lab/': typeof LabIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/404': typeof R404Route
+  '/downloads': typeof DownloadsRoute
   '/lab/$slug': typeof LabSlugRoute
   '/lab': typeof LabIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/404': typeof R404Route
+  '/downloads': typeof DownloadsRoute
   '/lab': typeof LabRouteWithChildren
   '/lab/$slug': typeof LabSlugRoute
   '/lab/': typeof LabIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/lab' | '/lab/$slug' | '/lab/'
+  fullPaths: '/' | '/404' | '/downloads' | '/lab' | '/lab/$slug' | '/lab/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/lab/$slug' | '/lab'
-  id: '__root__' | '/' | '/lab' | '/lab/$slug' | '/lab/'
+  to: '/' | '/404' | '/downloads' | '/lab/$slug' | '/lab'
+  id: '__root__' | '/' | '/404' | '/downloads' | '/lab' | '/lab/$slug' | '/lab/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  R404Route: typeof R404Route
+  DownloadsRoute: typeof DownloadsRoute
   LabRoute: typeof LabRouteWithChildren
 }
 
@@ -73,6 +93,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/404': {
+      id: '/404'
+      path: '/404'
+      fullPath: '/404'
+      preLoaderRoute: typeof R404RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/downloads': {
+      id: '/downloads'
+      path: '/downloads'
+      fullPath: '/downloads'
+      preLoaderRoute: typeof DownloadsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/lab': {
@@ -113,6 +147,8 @@ const LabRouteWithChildren = LabRoute._addFileChildren(LabRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  R404Route: R404Route,
+  DownloadsRoute: DownloadsRoute,
   LabRoute: LabRouteWithChildren,
 }
 export const routeTree = rootRouteImport

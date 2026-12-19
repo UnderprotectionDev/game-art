@@ -162,7 +162,7 @@
 | 9 | [fancycomponents Parallax Floating](https://www.fancycomponents.dev/docs/components/image/parallax-floating) | Download çevresinde derinlikli süzülen görseller (lerp 0.05) | Kullanıldı (final), final yeniden yapılacak |
 | 10 | [cult-ui Dynamic Island](https://www.cult-ui.com/docs/components/dynamic-island) | Boyut değiştiren prompt hapı (yay 400/30) | Alternatif 2'de kullanıldı, silindi |
 | 11 | [Originkit Voxel Sunset Meadow](https://www.originkit.dev/components/still-sunset-meadow?preset=base) | Voksel çayır, imleçle ayrılan çimen (three.js: Tech Stack dışı) | Kullanıldı (final çayırı), reddedildi: fazla yeşil |
-| 12 | [fancycomponents Sticky Footer](https://www.fancycomponents.dev/docs/components/blocks/sticky-footer) | Kullanıcı seçimi (Tur 7) | Planda (13-onerilen: footer) |
+| 12 | [fancycomponents Sticky Footer](https://www.fancycomponents.dev/docs/components/blocks/sticky-footer) | Kullanıcı seçimi (Tur 7) | Sticky Footer referansı |
 | 13 | [fancycomponents Pixelate SVG Filter](https://www.fancycomponents.dev/docs/components/filter/pixelate-svg-filter) | Seçildi; Safari'de çalışmıyor, Canvas ile yapılmalı | Bekliyor |
 | 14 | [fancycomponents Box Carousel](https://www.fancycomponents.dev/docs/components/carousel/box-carousel) | Tur 7 görsel incelemede seçildi | Bekliyor |
 | 15 | [fancycomponents Marquee Along SVG Path](https://www.fancycomponents.dev/docs/components/blocks/marquee-along-svg-path) | Tur 7'de seçildi | Bekliyor |

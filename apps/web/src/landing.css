@@ -131,3 +131,18 @@ h1,
 p {
   margin: 0;
 }
+
+/* Expose the shared Button's action tokens without resetting the lab theme. */
+@source "../../../packages/ui/src/components/button.tsx";
+@theme {
+  --color-workbench-action: #ff7b38;
+  --color-workbench-action-hover: #ff8f55;
+  --color-workbench-action-pressed: #ea6a2a;
+  --color-workbench-on-action: #191919;
+  --color-pixel-edge: #0a0a0a;
+  --radius-button: 7px;
+  --text-action: 15px;
+  --shadow-button-action: inset 0 1px 0 #ffb385, inset 0 -2px 0 #b94a16;
+  --shadow-raised-action-pressed:
+    inset 0 2px 2px #10151d66, inset 0 -1px 0 #8f3710;
+}

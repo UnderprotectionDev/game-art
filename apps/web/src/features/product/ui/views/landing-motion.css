@@ -1,0 +1,371 @@
+.landing:has(.editor-flight:not([hidden])) .studio-viewport img {
+  opacity: 0;
+}
+.landing {
+  & .transfer img,
+  & .asset-wall .editor-flight {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 128px;
+    height: 128px;
+    max-width: none;
+    padding: 0;
+    image-rendering: pixelated;
+    pointer-events: none;
+    z-index: 9;
+    filter: drop-shadow(0 8px 4px #180f2755);
+  }
+  & .asset-wall:has(.editor-flight:not([hidden])) {
+    z-index: 5;
+  }
+  & .transfer img[hidden],
+  & .editor-flight[hidden] {
+    display: none;
+  }
+  & .souvenirs {
+    display: flex;
+    gap: 14px;
+    justify-content: center;
+    margin: 12px auto -22px;
+    image-rendering: pixelated;
+  }
+  & .roll a {
+    position: relative;
+  }
+  & .coin-shower {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    opacity: 0;
+  }
+  & .coin-shower img {
+    width: 11.8cqw;
+    image-rendering: pixelated;
+  }
+  & .fire:active:before {
+    background: #bc410c;
+    box-shadow: inset 0 0.5cqw 0.4cqw #60200099;
+    translate: 0 0.2cqw;
+  }
+  & .pointer-trail {
+    opacity: 0.48;
+  }
+  &:has(
+      :is(
+        .monitor-demo,
+        .cartridge,
+        .methods,
+        .specimen,
+        .turntable,
+        footer
+      ):hover
+    )
+    .pointer-trail {
+    opacity: 0;
+  }
+}
+.landing[data-motion="true"] {
+  & .lcd[data-started="true"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    background: linear-gradient(#080715 49%, #fff 50%, #080715 51%);
+    animation: crt-open 0.65s cubic-bezier(0.62, 0, 0.18, 1) both;
+  }
+  & .lcd[data-started="true"] .entry input {
+    animation: print-prompt 0.62s steps(22) 0.34s backwards;
+  }
+  & .lcd[data-started="true"] .roll {
+    animation: signal-in 0.35s ease-out 0.65s backwards;
+  }
+  & .horizon {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  & .horizon i {
+    position: absolute;
+    top: 21%;
+    left: -6%;
+    width: 1.4%;
+    aspect-ratio: 3;
+    background: #fff2ce;
+    clip-path: polygon(0 0, 50% 45%, 100% 0, 50% 100%);
+    animation:
+      migrate 24s linear infinite -8s,
+      flutter 1.2s steps(3) infinite;
+  }
+  & .horizon i:nth-child(2) {
+    top: 17%;
+    animation-delay: -7s, -0.4s;
+  }
+  & .horizon i:nth-child(3) {
+    top: 23%;
+    animation-delay: -6s, -0.8s;
+  }
+  & .cloudscape:before,
+  & .cloudscape:after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  & .cloudscape:before {
+    background: url(/art/cloud.webp) center 55%/cover;
+    mask-image: linear-gradient(transparent 20%, black 80%);
+    translate: var(--float-x, 0) var(--float-y, 0);
+    transition: translate 0.65s ease-out;
+    animation: drift 26s ease-in-out infinite alternate;
+  }
+  & .cloudscape:after {
+    background: radial-gradient(ellipse at 80% 42%, #ffc8774a, transparent 42%);
+    animation: sunlight 7s ease-in-out infinite alternate;
+  }
+  & .cloudscape .horizon {
+    top: 17%;
+    opacity: 0.65;
+  }
+  & .roll:not([data-moving]) a:is(:hover, :focus-visible) .coin-shower {
+    opacity: 1;
+  }
+  &
+    .roll:not([data-moving])
+    a:is(:hover, :focus-visible):has(.coin-shower img)
+    figure {
+    opacity: 0 !important;
+  }
+  & .roll a:is(:hover, :focus-visible) .coin-shower:before {
+    content: "";
+    position: absolute;
+    top: 45%;
+    font-size: 0.46cqw;
+    width: 1em;
+    height: 1em;
+    box-shadow:
+      -6em 0 #ffa31b,
+      -3em -4em #ffd544,
+      2em -2em #ffec80,
+      6em 1em #ff9b16;
+    animation: gold-pop 0.72s steps(10) both;
+  }
+  & .fizz {
+    position: absolute;
+    inset: 52% 39% 21%;
+    overflow: hidden;
+  }
+  & .fizz i {
+    position: absolute;
+    bottom: -24%;
+    left: 16%;
+    width: 10%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    box-shadow:
+      inset 1px 1px 1px white,
+      inset -1px -1px 1px #fff6;
+    animation: effervesce 2.6s ease-in infinite;
+  }
+  & .fizz i:nth-child(2) {
+    left: 53%;
+    animation-delay: -1.2s;
+    width: 6%;
+    animation-duration: 2s;
+  }
+  & .fizz i:nth-child(3) {
+    left: 75%;
+    animation-delay: -0.65s;
+  }
+  & .viewfinder[data-rest="true"] .lens-flare {
+    position: absolute;
+    width: 8%;
+    aspect-ratio: 1;
+    left: 47%;
+    top: 46%;
+    border-radius: 50%;
+    translate: var(--eye-x, 0) var(--eye-y, 0);
+    background: radial-gradient(
+      circle at 32% 29%,
+      white 3%,
+      #ffbe75 10%,
+      #99401255 24%,
+      #04020b99 50%,
+      transparent 72%
+    );
+    transition: translate 0.18s ease-out;
+  }
+  &
+    .pose-frame[aria-hidden="false"]
+    > div:has(img:is([src$="coupe-0.webp"], [src$="coupe-1.webp"])):after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        circle at 37% 66%,
+        #fffedd 0.7%,
+        #ffe692cc 1.6%,
+        transparent 7%
+      ),
+      radial-gradient(
+        circle at 17% 64%,
+        #fffedd 0.55%,
+        #ffc265aa 1.3%,
+        transparent 6%
+      );
+    animation: headlamps 1.7s ease both;
+  }
+  & .lantern[data-state="done"] img {
+    animation: ignite 0.68s ease-out backwards;
+  }
+  & .lantern:nth-child(2) img {
+    animation-delay: 0.18s;
+  }
+  & .lantern:nth-child(4) img {
+    animation-delay: 0.46s;
+  }
+  &
+    :is(.bar, .footer-top):has(a[href^="/downloads"]:is(:hover, :focus-visible))
+    :is(.mark img, .footer-brand canvas) {
+    animation: mascot-hop 0.6s ease-out;
+  }
+  &
+    .footer-top:has(a[href^="/downloads"]:is(:hover, :focus-visible))
+    + .souvenirs
+    img {
+    animation: mascot-hop 0.48s ease-out;
+  }
+  & .footer-top + .souvenirs img:nth-child(even) {
+    animation-delay: 0.12s;
+  }
+}
+@keyframes crt-open {
+  0%,
+  20% {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  }
+  21% {
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% 49.8%,
+      0 49.8%,
+      0 50.2%,
+      100% 50.2%,
+      100% 100%,
+      0 100%
+    );
+  }
+  100% {
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% 0,
+      0 0,
+      0 100%,
+      100% 100%,
+      100% 100%,
+      0 100%
+    );
+  }
+}
+@keyframes print-prompt {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes signal-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes migrate {
+  to {
+    transform: translateX(7950%);
+  }
+}
+@keyframes flutter {
+  50% {
+    scale: 1 -0.65;
+  }
+}
+@keyframes drift {
+  from {
+    transform: scale(1.07) translateX(-2%);
+  }
+  to {
+    transform: scale(1.07) translateX(2%);
+  }
+}
+@keyframes sunlight {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes gold-pop {
+  0% {
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+    translate: 0 -4cqw;
+    scale: 1.4;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -2cqw;
+    scale: 1.8;
+  }
+}
+@keyframes effervesce {
+  0% {
+    opacity: 0;
+  }
+  38% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    bottom: 100%;
+    translate: 70% 0;
+  }
+}
+@keyframes headlamps {
+  0%,
+  25%,
+  100% {
+    opacity: 0;
+  }
+  35%,
+  68% {
+    opacity: 1;
+  }
+}
+@keyframes ignite {
+  from {
+    filter: brightness(0.3) saturate(0.35);
+  }
+  60% {
+    filter: brightness(1.42) drop-shadow(0 0 14px var(--halo));
+  }
+}
+@keyframes mascot-hop {
+  35% {
+    transform: translateY(-10px) rotate(-9deg);
+  }
+  65% {
+    transform: translateY(0) rotate(6deg);
+  }
+}

@@ -4,28 +4,6 @@ import { drawTestSprite } from "@/features/lab/test-image";
 import BlockResolve from "@/features/product/ui/components/block-resolve/block-resolve";
 import type { BlockResolveMode } from "@/features/product/ui/components/block-resolve/block-resolve";
 
-import type { LabMeta } from "../lab-registry";
-
-const REF = "/lab-refs/block-resolve";
-
-export const meta: LabMeta = {
-  kind: "paid",
-  note: "Image resolves from coarse blocks to sharp in 30 discrete steps (~1.65 s) with a step counter; dither variant uses an ordered Bayer pattern.",
-  refs: [
-    `${REF}/kokonut-imagegen-01-start.webp`,
-    `${REF}/kokonut-imagegen-02-mid.webp`,
-    `${REF}/kokonut-imagegen-03-end.webp`,
-    `${REF}/kokonut-imagegen-sequence.webp`,
-    `${REF}/kokonut-dither-01-start.webp`,
-    `${REF}/kokonut-dither-02-mid.webp`,
-    `${REF}/kokonut-dither-03-end.webp`,
-    `${REF}/kokonut-dither-sequence.webp`,
-  ],
-  source:
-    "own (GSAP + Canvas 2D), from Kokonut Image Generation Card + Dither Reveal Hero references",
-  title: "BlockResolve",
-};
-
 const MODES: BlockResolveMode[] = ["mosaic", "dither"];
 const SIZES = [16, 32, 64];
 const SCALES = [4, 8, 12];

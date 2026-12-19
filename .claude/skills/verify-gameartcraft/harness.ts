@@ -176,10 +176,50 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
       writeFileSync(resolve(home, `release-${n}`), "yes");
     },
     close: async () => {
-      // Close only the instance this session started, then its scratch root.
-      // Evidence lives in the Playwright output folder and is kept.
-      await app.close().catch(() => null);
-      rmSync(root, { recursive: true, force: true });
+      const child = app.process();
+      let forced = false;
+      const deadline = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) {
+          forced = child.kill("SIGKILL");
+        }
+      }, 10_000);
+      try {
+        await app.close();
+      } finally {
+        clearTimeout(deadline);
+        rmSync(root, { recursive: true, force: true });
+      }
+      if (forced) {
+        throw new Error(
+          "The test Electron process failed to exit within 10 seconds"
+        );
+      }
     },
   };
+}
+
+export async function resize(
+  app: ElectronApplication,
+  page: Page,
+  [width, height]: readonly [number, number]
+) {
+  const window = await app.browserWindow(page);
+  await window.evaluate(
+    (native: BrowserWindow, size) => {
+      native.setContentSize(size.width, size.height);
+    },
+    { width, height }
+  );
+  await expect
+    .poll(async () => await page.evaluate(() => [innerWidth, innerHeight]))
+    .toEqual([width, height]);
+  // Layout for the new size is read after fonts settle.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const frame = Promise.withResolvers<number>();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(frame.resolve);
+    });
+    await frame.promise;
+  });
 }

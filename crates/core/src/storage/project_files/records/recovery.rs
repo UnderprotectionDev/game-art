@@ -47,21 +47,29 @@ pub(crate) fn recover(folder: &Path) -> Result<Recovery, ProjectError> {
         }
     }
 
-    let mut ids = HashSet::new();
+    let mut index = HashMap::new();
     let mut source_hashes = HashMap::new();
-    for (_, record) in &parsed {
+    for (relative, record) in &parsed {
         let hash = source_hashes
             .entry(record.source_id)
             .or_insert(&record.source_sha256);
-        if !ids.insert(record.result_id) || **hash != record.source_sha256 {
+        if index
+            .insert(record.result_id, Some(folder.join(relative)))
+            .is_some()
+            || **hash != record.source_sha256
+        {
             return Err(ProjectError::RecordInvalid);
         }
     }
 
     let cancellation = tokio_util::sync::CancellationToken::new();
+    let records = super::RecordLookup {
+        folder,
+        index: Some(&index),
+    };
     let mut usable = Vec::new();
     for (relative, record) in parsed {
-        match check_record(folder, &record, &cancellation)? {
+        match check_record(records, &record, &cancellation)? {
             Some(reason) => damage.add(relative, &record, reason),
             None => usable.push((relative, record)),
         }
@@ -86,10 +94,11 @@ pub(crate) fn recover(folder: &Path) -> Result<Recovery, ProjectError> {
 /// The record's own files and lineage, in the order a reader would hit them.
 /// A link or a path outside the project is not damage but an unsafe folder.
 fn check_record(
-    folder: &Path,
+    records: super::RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<DamageReason>, ProjectError> {
+    let folder = records.folder;
     let own = check_png(
         folder,
         &record.image_path,
@@ -119,7 +128,7 @@ fn check_record(
         (Ok(()), Err(_)) => Some(DamageReason::BrokenLineage),
         (Ok(()), Ok(())) => {
             let lineage =
-                validate_record_lineage(folder, record, cancellation, RecordMedia::Required);
+                validate_record_lineage(records, record, cancellation, RecordMedia::Required);
             let preparation = superseded_preparation(folder, record, read_record);
             (lineage.is_err() || preparation.is_err()).then_some(DamageReason::BrokenLineage)
         }

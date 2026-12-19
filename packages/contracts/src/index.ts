@@ -60,6 +60,7 @@ export {
   jobResultSchema,
   jobListResultSchema,
   startJobDraftSchema,
+  PROMPT_MAX_UTF16_UNITS,
   startJobInputSchema,
   generationSettingsSchema,
   cancelJobInputSchema,
@@ -434,3 +435,4 @@ export type {
 
 export { quitImpactSchema } from "./system/quit";
 export type { QuitImpact } from "./system/quit";
+export { trimUnicodeWhitespace } from "./text";

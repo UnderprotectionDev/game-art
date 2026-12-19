@@ -20,6 +20,7 @@ import {
   openJob,
   slotCard,
   slotFacts,
+  tabTo,
 } from "./jobs-ui-helpers";
 
 function provider(home: string, png: string) {
@@ -172,7 +173,8 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
       .getByRole("button", { name: /^Generate [1-4] candidates?$/u })
       .click();
     await openJob(page, "Knight");
-    await slotCard(page, 1).click();
+    await tabTo(page, slotCard(page, 1));
+    await page.keyboard.press("Enter");
     await expect(slotFacts(page)).toContainText("Still open");
     // The slot can show an open attempt before turn/start reaches the provider.
     await expect
@@ -187,8 +189,8 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
       includeHidden: true,
     });
     const cancel = page.getByRole("button", { name: "Cancel job" });
-    await cancel.focus();
-    await cancel.press("Enter");
+    await tabTo(page, cancel);
+    await page.keyboard.press("Enter");
     const confirmation = page.getByRole("alertdialog", { name: /^Cancel J-/u });
     const keepRunning = confirmation.getByRole("button", {
       name: "Keep running",

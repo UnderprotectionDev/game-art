@@ -662,7 +662,7 @@ fn validate_palette_lock_lineage(
 }
 
 fn validate_palette_remap_lineage(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     media: RecordMedia,
@@ -675,11 +675,11 @@ fn validate_palette_remap_lineage(
         return Ok(());
     };
     let recipe = PaletteRemapRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let lineage = records.walk(record.result_id, cancellation)?;
     validate_palette_remap_parent(record, &recipe, &lineage)?;
     let input = &lineage[1];
     media.verify_png(
-        folder,
+        records.folder,
         &input.image_path,
         &input.sha256,
         Some((input.width, input.height, input.has_alpha)),
@@ -737,7 +737,12 @@ fn read_record_cancellable(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<GenerationRecord, ProjectError> {
     let record = read_record_metadata(folder, path)?;
-    validate_record_lineage(folder, &record, cancellation, RecordMedia::Required)?;
+    validate_record_lineage(
+        RecordLookup::disk(folder),
+        &record,
+        cancellation,
+        RecordMedia::Required,
+    )?;
     read_png(
         folder,
         &record.image_path,
@@ -809,27 +814,27 @@ fn read_record_with_media(
         RecordMedia::Required => read_record_cancellable(folder, path, cancellation),
         RecordMedia::SavedMetadata => {
             let record = read_record_metadata(folder, path)?;
-            validate_record_lineage(folder, &record, cancellation, media)?;
+            validate_record_lineage(RecordLookup::disk(folder), &record, cancellation, media)?;
             Ok(record)
         }
     }
 }
 
 fn validate_record_lineage(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     media: RecordMedia,
 ) -> Result<(), ProjectError> {
-    validate_background_lineage(folder, record, cancellation, media)?;
-    validate_palette_lock_lineage(folder, record)?;
-    validate_palette_remap_lineage(folder, record, cancellation, media)?;
-    validate_grid_lineage(folder, record, cancellation, media)?;
-    validate_scale_lineage(folder, record, cancellation, media)?;
-    validate_hd_resize_lineage(folder, record, cancellation, media)?;
-    validate_color_variant_lineage(folder, record, cancellation, media)?;
-    validate_cleanup_lineage(folder, record, cancellation, media)?;
-    validate_approval_lineage(folder, record)?;
+    validate_background_lineage(records, record, cancellation, media)?;
+    validate_palette_lock_lineage(records.folder, record)?;
+    validate_palette_remap_lineage(records, record, cancellation, media)?;
+    validate_grid_lineage(records, record, cancellation, media)?;
+    validate_scale_lineage(records, record, cancellation, media)?;
+    validate_hd_resize_lineage(records, record, cancellation, media)?;
+    validate_color_variant_lineage(records, record, cancellation, media)?;
+    validate_cleanup_lineage(records, record, cancellation, media)?;
+    validate_approval_lineage(records, record)?;
     let parent = record.correction_parent.as_ref();
     let approval_input = if let Some(parent) = parent {
         if record.asset_id != Some(parent.asset_id)
@@ -846,15 +851,12 @@ fn validate_record_lineage(
     };
     if let Some(input_id) = approval_input {
         let input = ApprovalCandidate {
-            record: record_by_id(folder, input_id)?,
+            record: records.get(input_id)?,
         };
-        if !input
-            .local_input(folder, cancellation)?
-            .matches_approval_parent(
-                parent,
-                parent.is_some_and(|parent| input.references_revision(parent)),
-            )
-        {
+        if !local_input(records, &input.record, cancellation)?.matches_approval_parent(
+            parent,
+            parent.is_some_and(|parent| input.references_revision(parent)),
+        ) {
             return Err(ProjectError::RecordInvalid);
         }
     }
@@ -1384,7 +1386,11 @@ pub(crate) fn publish_palette_remap(
     let folder = &project.project.folder;
     let parent = load_approval_candidate(folder, input.result_id, &project.cancellation)?;
     if parent.identity() != *input
-        || !prepared_edit_eligible(folder, &parent.record, &project.cancellation)?
+        || !prepared_edit_eligible(
+            RecordLookup::disk(folder),
+            &parent.record,
+            &project.cancellation,
+        )?
         || recipe.input_result_id != input.result_id
     {
         return Err(ProjectError::RecordInvalid);
@@ -1679,7 +1685,7 @@ fn publish_background(
 }
 
 fn validate_background_lineage(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     media: RecordMedia,
@@ -1692,7 +1698,7 @@ fn validate_background_lineage(
         return Ok(());
     };
     let recipe = BackgroundRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-    let parent = record_by_id(folder, recipe.input_result_id)?;
+    let parent = records.get(recipe.input_result_id)?;
     if parent.source_id != record.source_id
         || parent.source_path != record.source_path
         || parent.source_sha256 != record.source_sha256
@@ -1702,12 +1708,12 @@ fn validate_background_lineage(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    grid_origin(folder, record, cancellation, true)?;
+    grid_origin(records, record, cancellation, true)?;
     if recipe.threshold.is_some() {
         if !threshold_input_eligible(&lineage_step(&parent)) {
             return Err(ProjectError::RecordInvalid);
         }
-        let lineage = lineage_walk(folder, parent.result_id, cancellation)?;
+        let lineage = records.walk(parent.result_id, cancellation)?;
         let steps: Vec<_> = lineage.iter().map(lineage_step).collect();
         let origin = &lineage[threshold_ancestor(&steps).ok_or(ProjectError::RecordInvalid)?];
         let original = origin
@@ -1723,7 +1729,7 @@ fn validate_background_lineage(
             return Err(ProjectError::RecordInvalid);
         }
         media.verify_png(
-            folder,
+            records.folder,
             &original.preserved_path,
             &original.preserved_sha256,
             Some((origin.width, origin.height, true)),
@@ -1731,14 +1737,14 @@ fn validate_background_lineage(
         )?;
     }
     media.verify_png(
-        folder,
+        records.folder,
         &parent.image_path,
         &parent.sha256,
         Some((parent.width, parent.height, parent.has_alpha)),
         cancellation,
     )?;
     media.verify_png(
-        folder,
+        records.folder,
         &recipe.preserved_path,
         &recipe.preserved_sha256,
         Some((record.width, record.height, true)),
@@ -1824,8 +1830,11 @@ fn is_palette_lock_candidate(record: &GenerationRecord) -> bool {
 
 /// Resolve a Grid input. Palette Lock Candidates use the preserved Source
 /// pixels with their saved palette inherited through lineage.
-fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, ProjectError> {
-    let record = record_by_id(folder, id)?;
+fn grid_input_record(
+    records: RecordLookup<'_>,
+    id: Uuid,
+) -> Result<GenerationRecord, ProjectError> {
+    let record = records.get(id)?;
     if (!matches!(record.kind, RecordKind::Import | RecordKind::Ai)
         && approved_revision(&record).is_none()
         && !is_palette_lock_candidate(&record)
@@ -1839,17 +1848,17 @@ fn grid_input_record(folder: &Path, id: Uuid) -> Result<GenerationRecord, Projec
     {
         return Err(ProjectError::RecordInvalid);
     }
-    validate_palette_lock_lineage(folder, &record)?;
+    validate_palette_lock_lineage(records.folder, &record)?;
     Ok(record)
 }
 
 fn grid_origin(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     include_remap: bool,
 ) -> Result<(GenerationRecord, Option<Palette>), ProjectError> {
-    let mut lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let mut lineage = records.walk(record.result_id, cancellation)?;
     let origin = lineage.pop().ok_or(ProjectError::RecordInvalid)?;
     let palette = lineage
         .iter()
@@ -1880,8 +1889,8 @@ pub(crate) fn grid_source_mode(
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<Grid>, ProjectError> {
-    let record = grid_input_record(folder, id)?;
-    let (origin, _) = grid_origin(folder, &record, cancellation, true)?;
+    let record = grid_input_record(RecordLookup::disk(folder), id)?;
+    let (origin, _) = grid_origin(RecordLookup::disk(folder), &record, cancellation, true)?;
     // Older projects can contain a Palette Lock Candidate from an HD import.
     if is_palette_lock_candidate(&record) && origin.art_type() == Some(ArtType::Hd) {
         return Ok(None);
@@ -1932,7 +1941,12 @@ fn approved_grid_recipe(
     }
     if let Some(candidate_id) = approved_candidate_result_id(record) {
         let candidate = record_by_id(folder, candidate_id)?;
-        validate_grid_lineage(folder, &candidate, cancellation, RecordMedia::Required)?;
+        validate_grid_lineage(
+            RecordLookup::disk(folder),
+            &candidate,
+            cancellation,
+            RecordMedia::Required,
+        )?;
         return Ok(candidate.local.as_ref().and_then(grid_recipe_with_version));
     }
     Ok(None)
@@ -1943,7 +1957,7 @@ pub(crate) fn grid_input_bytes(
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<GridInputData, ProjectError> {
-    let record = grid_input_record(folder, id)?;
+    let record = grid_input_record(RecordLookup::disk(folder), id)?;
     if approved_revision(&record).is_some()
         || record.local.as_ref().is_some_and(|local| {
             BackgroundRecipe::is_operation(local) || PaletteRemapRecipe::is_operation(local)
@@ -1983,7 +1997,12 @@ pub(crate) fn grid_input_bytes(
     let include_remap = starting
         .as_ref()
         .is_none_or(|start| start.algorithm_version == PixelGridRecipe::REMAP_VERSION);
-    let (_, palette) = grid_origin(folder, &record, cancellation, include_remap)?;
+    let (_, palette) = grid_origin(
+        RecordLookup::disk(folder),
+        &record,
+        cancellation,
+        include_remap,
+    )?;
     // A prepared result and its immutable Source are distinct. Do not offer
     // a new preview for a missing or corrupted selected result.
     if record.image_path != record.source_path {
@@ -2002,8 +2021,12 @@ pub(crate) fn grid_input_bytes(
             cancellation,
         )?;
     }
-    let (source, preparation_input, bytes, uses_remap) =
-        effective_grid_source(folder, &record, cancellation, include_remap)?;
+    let (source, preparation_input, bytes, uses_remap) = effective_grid_source(
+        RecordLookup::disk(folder),
+        &record,
+        cancellation,
+        include_remap,
+    )?;
     Ok(GridInputData {
         result: result_metadata(&record),
         source,
@@ -2027,7 +2050,12 @@ fn background_ancestor(
             .as_ref()
             .is_some_and(BackgroundRecipe::is_operation)
         {
-            validate_background_lineage(folder, &current, cancellation, RecordMedia::Required)?;
+            validate_background_lineage(
+                RecordLookup::disk(folder),
+                &current,
+                cancellation,
+                RecordMedia::Required,
+            )?;
             return Ok(Some(current));
         }
     }
@@ -2043,14 +2071,14 @@ fn is_grid_preparation(record: &GenerationRecord, include_remap: bool) -> bool {
 }
 
 fn effective_grid_source(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     include_remap: bool,
 ) -> Result<(GridSource, Option<Candidate>, Vec<u8>, bool), ProjectError> {
-    let (source, bytes) = grid_source_for_record(folder, record)?;
+    let (source, bytes) = grid_source_for_record(records.folder, record)?;
     // Re-grid the newest local pixel edit, so erased or removed pixels stay so.
-    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let lineage = records.walk(record.result_id, cancellation)?;
     let remapped = include_remap
         && lineage.iter().any(|step| {
             step.local
@@ -2061,12 +2089,15 @@ fn effective_grid_source(
         .into_iter()
         .find(|step| is_grid_preparation(step, include_remap));
     if let Some(edited) = edited {
-        validate_background_lineage(folder, &edited, cancellation, RecordMedia::Required)?;
-        validate_cleanup_lineage(folder, &edited, cancellation, RecordMedia::Required)?;
-        validate_palette_remap_lineage(folder, &edited, cancellation, RecordMedia::Required)?;
+        validate_background_lineage(records, &edited, cancellation, RecordMedia::Required)?;
+        validate_cleanup_lineage(records, &edited, cancellation, RecordMedia::Required)?;
+        validate_palette_remap_lineage(records, &edited, cancellation, RecordMedia::Required)?;
         let candidate = result_metadata(&edited);
-        let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
-            .map_err(record_error)?;
+        let bytes = read_bounded(
+            &project_file(records.folder, &candidate.image_path)?,
+            MAX_PNG_BYTES,
+        )
+        .map_err(record_error)?;
         verified_candidate_decoder(&candidate, &bytes)?;
         return Ok((source, Some(candidate), bytes, remapped));
     }
@@ -2101,7 +2132,7 @@ fn grid_source_for_record(
 }
 
 fn validate_grid_lineage(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     media: RecordMedia,
@@ -2116,12 +2147,12 @@ fn validate_grid_lineage(
     let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
     let include_remap = local.algorithm_version == PixelGridRecipe::REMAP_VERSION;
     if media == RecordMedia::Required {
-        validated_grid_source(folder, record, &settings, cancellation, include_remap)?;
+        validated_grid_source(records, record, &settings, cancellation, include_remap)?;
         return Ok(());
     }
 
-    let input = grid_input_record(folder, settings.input_result_id)?;
-    let lineage = lineage_walk(folder, input.result_id, cancellation)?;
+    let input = grid_input_record(records, settings.input_result_id)?;
+    let lineage = records.walk(input.result_id, cancellation)?;
     let edited = lineage
         .iter()
         .find(|step| is_grid_preparation(step, include_remap));
@@ -2137,13 +2168,13 @@ fn validate_grid_lineage(
 }
 
 fn validated_grid_source(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     settings: &PixelGridRecipe,
     cancellation: &tokio_util::sync::CancellationToken,
     include_remap: bool,
 ) -> Result<GridSource, ProjectError> {
-    let input = grid_input_record(folder, settings.input_result_id)?;
+    let input = grid_input_record(records, settings.input_result_id)?;
     if input.source_id != record.source_id
         || input.source_path != record.source_path
         || input.source_sha256 != record.source_sha256
@@ -2151,7 +2182,7 @@ fn validated_grid_source(
         return Err(ProjectError::RecordInvalid);
     }
     let (source, preparation_input, _, _) =
-        effective_grid_source(folder, &input, cancellation, include_remap)?;
+        effective_grid_source(records, &input, cancellation, include_remap)?;
     let (width, height) = preparation_input
         .as_ref()
         .map_or((source.width, source.height), |input| {
@@ -2196,7 +2227,12 @@ pub(crate) fn list_grid_results(
             continue;
         }
         let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-        validate_grid_lineage(folder, &record, cancellation, RecordMedia::Required)?;
+        validate_grid_lineage(
+            RecordLookup::disk(folder),
+            &record,
+            cancellation,
+            RecordMedia::Required,
+        )?;
         results.push(PixelGridResult {
             candidate: result_metadata(&record),
             settings,
@@ -2225,6 +2261,55 @@ fn local_record_by_id(
 ) -> Result<GenerationRecord, ProjectError> {
     let record = record_by_id(folder, id)?;
     if record.asset_id.is_some() || !record.local.as_ref().is_some_and(matches_operation) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(record)
+}
+
+#[derive(Clone, Copy)]
+struct RecordLookup<'a> {
+    folder: &'a Path,
+    index: Option<&'a HashMap<Uuid, Option<PathBuf>>>,
+}
+
+impl<'a> RecordLookup<'a> {
+    fn disk(folder: &'a Path) -> Self {
+        Self {
+            folder,
+            index: None,
+        }
+    }
+
+    fn get(self, id: Uuid) -> Result<GenerationRecord, ProjectError> {
+        match self.index {
+            Some(index) => indexed_record(self.folder, index, id),
+            None => record_by_id(self.folder, id),
+        }
+    }
+
+    fn walk(
+        self,
+        id: Uuid,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<Vec<GenerationRecord>, ProjectError> {
+        match self.index {
+            Some(index) => walk_indexed_lineage(self.folder, id, cancellation, index),
+            None => lineage_walk(self.folder, id, cancellation),
+        }
+    }
+}
+
+fn indexed_record(
+    folder: &Path,
+    index: &HashMap<Uuid, Option<PathBuf>>,
+    id: Uuid,
+) -> Result<GenerationRecord, ProjectError> {
+    let entry = index
+        .get(&id)
+        .and_then(Option::as_ref)
+        .ok_or(ProjectError::RecordInvalid)?;
+    let record = read_record_metadata(folder, entry)?;
+    if record.result_id != id {
         return Err(ProjectError::RecordInvalid);
     }
     Ok(record)
@@ -2276,18 +2361,12 @@ fn walk_indexed_lineage(
         if cancellation.is_cancelled() || !visited.insert(id) {
             return Err(ProjectError::RecordInvalid);
         }
-        let entry = index
-            .get(&id)
-            .and_then(Option::as_ref)
-            .ok_or(ProjectError::RecordInvalid)?;
-        let record = read_record_metadata(folder, entry)?;
-        if record.result_id != id
-            || path.last().is_some_and(|child| {
-                child.source_id != record.source_id
-                    || child.source_path != record.source_path
-                    || child.source_sha256 != record.source_sha256
-            })
-        {
+        let record = indexed_record(folder, index, id)?;
+        if path.last().is_some_and(|child| {
+            child.source_id != record.source_id
+                || child.source_path != record.source_path
+                || child.source_sha256 != record.source_sha256
+        }) {
             return Err(ProjectError::RecordInvalid);
         }
         let parent = if matches!(record.kind, RecordKind::Local) {
@@ -2341,14 +2420,14 @@ fn result_metadata(record: &GenerationRecord) -> ResultMetadata {
 // The pixels being enlarged are those of the selected Candidate. A grid
 // preparation can be followed by size-preserving edits or an approval.
 fn scale_input_lineage(
-    folder: &Path,
+    records: RecordLookup<'_>,
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
     media: RecordMedia,
 ) -> Result<Vec<GenerationRecord>, ProjectError> {
-    let lineage = lineage_walk(folder, id, cancellation)?;
+    let lineage = records.walk(id, cancellation)?;
     let input = &lineage[0];
-    if input.asset_id.is_some() {
+    if input.asset_id.is_some() && approved_revision(input).is_none() {
         return Err(ProjectError::RecordInvalid);
     }
     for step in &lineage {
@@ -2357,11 +2436,11 @@ fn scale_input_lineage(
         }
         match local_operation(step) {
             LocalOperation::Grid => {
-                validate_grid_lineage(folder, step, cancellation, media)?;
+                validate_grid_lineage(records, step, cancellation, media)?;
                 return Ok(lineage);
             }
             LocalOperation::Cleanup | LocalOperation::Background | LocalOperation::Palette => {
-                validate_record_lineage(folder, step, cancellation, media)?;
+                validate_record_lineage(records, step, cancellation, media)?;
             }
             LocalOperation::Other
                 if step
@@ -2369,7 +2448,7 @@ fn scale_input_lineage(
                     .as_ref()
                     .is_some_and(|local| local.operation == "approveCandidate") =>
             {
-                validate_approval_lineage(folder, step)?;
+                validate_approval_lineage(records, step)?;
             }
             _ => break,
         }
@@ -2382,7 +2461,12 @@ pub(crate) fn read_scale_candidate(
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(Candidate, DynamicImage), ProjectError> {
-    let lineage = scale_input_lineage(folder, id, cancellation, RecordMedia::Required)?;
+    let lineage = scale_input_lineage(
+        RecordLookup::disk(folder),
+        id,
+        cancellation,
+        RecordMedia::Required,
+    )?;
     let candidate = result_metadata(&lineage[0]);
     let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
         .map_err(record_error)?;
@@ -2403,8 +2487,12 @@ pub(crate) fn publish_scaled_result(
 ) -> Result<Candidate, ProjectError> {
     let folder = &project.project.folder;
     let cancellation = &project.cancellation;
-    let lineage =
-        scale_input_lineage(folder, input.result_id, cancellation, RecordMedia::Required)?;
+    let lineage = scale_input_lineage(
+        RecordLookup::disk(folder),
+        input.result_id,
+        cancellation,
+        RecordMedia::Required,
+    )?;
     let record = &lineage[0];
     if result_metadata(record) != *input {
         return Err(ProjectError::RecordInvalid);
@@ -2422,7 +2510,7 @@ pub(crate) fn publish_scaled_result(
 }
 
 fn validate_scale_lineage(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     media: RecordMedia,
@@ -2435,7 +2523,7 @@ fn validate_scale_lineage(
         return Ok(());
     };
     let settings = IntegerScaleRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-    let lineage = scale_input_lineage(folder, settings.input_result_id, cancellation, media)?;
+    let lineage = scale_input_lineage(records, settings.input_result_id, cancellation, media)?;
     let input = &lineage[0];
     if input.source_id != record.source_id
         || input.source_path != record.source_path
@@ -2521,7 +2609,7 @@ pub(crate) fn hd_resize_preview(
     let folder = &project.project.folder;
     let record = local_record_by_id(folder, result_id, HdResizeRecipe::is_operation)?;
     validate_hd_resize_lineage(
-        folder,
+        RecordLookup::disk(folder),
         &record,
         &project.cancellation,
         RecordMedia::SavedMetadata,
@@ -2530,7 +2618,7 @@ pub(crate) fn hd_resize_preview(
 }
 
 fn validate_hd_resize_lineage(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     media: RecordMedia,
@@ -2543,7 +2631,7 @@ fn validate_hd_resize_lineage(
         return Ok(());
     };
     let recipe = HdResizeRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let lineage = records.walk(record.result_id, cancellation)?;
     let input = lineage.get(1).ok_or(ProjectError::RecordInvalid)?;
     let origin = lineage.last().ok_or(ProjectError::RecordInvalid)?;
     if !hd_resize_lineage_facts(&lineage, origin).supports_hd_resize()
@@ -2557,13 +2645,13 @@ fn validate_hd_resize_lineage(
         return Err(ProjectError::RecordInvalid);
     }
     if matches!(media, RecordMedia::Required) {
-        let (source, _) = grid_source_for_record(folder, record)?;
+        let (source, _) = grid_source_for_record(records.folder, record)?;
         if (source.width, source.height) != (recipe.source_size.width, recipe.source_size.height) {
             return Err(ProjectError::RecordInvalid);
         }
     }
     media.verify_png(
-        folder,
+        records.folder,
         &input.image_path,
         &input.sha256,
         Some((input.width, input.height, input.has_alpha)),
@@ -2594,7 +2682,12 @@ pub(crate) fn list_scale_results(
         if record.asset_id.is_some() || settings.input_result_id != id {
             continue;
         }
-        validate_scale_lineage(folder, &record, cancellation, RecordMedia::Required)?;
+        validate_scale_lineage(
+            RecordLookup::disk(folder),
+            &record,
+            cancellation,
+            RecordMedia::Required,
+        )?;
         results.push(IntegerScaleResult {
             candidate: result_metadata(&record),
             settings,
@@ -2610,7 +2703,12 @@ pub(crate) fn scale_result_preview(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Vec<u8>, ProjectError> {
     let record = local_record_by_id(folder, id, IntegerScaleRecipe::is_operation)?;
-    validate_scale_lineage(folder, &record, cancellation, RecordMedia::Required)?;
+    validate_scale_lineage(
+        RecordLookup::disk(folder),
+        &record,
+        cancellation,
+        RecordMedia::Required,
+    )?;
     read_verified_candidate_png(folder, &result_metadata(&record))
 }
 
@@ -2726,7 +2824,7 @@ pub(crate) fn read_palette_remap_result(
 ) -> Result<(PaletteRemapResult, DynamicImage), ProjectError> {
     let record = local_record_by_id(folder, result_id, PaletteRemapRecipe::is_operation)?;
     validate_palette_remap_lineage(
-        folder,
+        RecordLookup::disk(folder),
         &record,
         &tokio_util::sync::CancellationToken::new(),
         RecordMedia::Required,
@@ -3666,16 +3764,16 @@ fn local_operation(record: &GenerationRecord) -> LocalOperation {
 }
 
 fn local_input(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<LocalInput, ProjectError> {
     if matches!(local_operation(record), LocalOperation::Other) {
         return Ok(LocalInput(vec![local_input_step(record)]));
     }
-    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let lineage = records.walk(record.result_id, cancellation)?;
     for step in lineage.iter().skip(1) {
-        validate_scale_lineage(folder, step, cancellation, RecordMedia::SavedMetadata)?;
+        validate_scale_lineage(records, step, cancellation, RecordMedia::SavedMetadata)?;
     }
     Ok(LocalInput(lineage.iter().map(local_input_step).collect()))
 }
@@ -3703,7 +3801,7 @@ impl ApprovalCandidate {
         folder: &Path,
         cancellation: &tokio_util::sync::CancellationToken,
     ) -> Result<LocalInput, ProjectError> {
-        local_input(folder, &self.record, cancellation)
+        local_input(RecordLookup::disk(folder), &self.record, cancellation)
     }
     pub(crate) fn references_revision(&self, parent: &RevisionReference) -> bool {
         self.record
@@ -3734,12 +3832,12 @@ impl ApprovalCandidate {
         folder: &Path,
         cancellation: &tokio_util::sync::CancellationToken,
     ) -> Result<PreparationLineage, ProjectError> {
-        preparation_lineage(folder, &self.record, cancellation)
+        preparation_lineage(RecordLookup::disk(folder), &self.record, cancellation)
     }
 }
 
 fn preparation_lineage(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<PreparationLineage, ProjectError> {
@@ -3753,9 +3851,13 @@ fn preparation_lineage(
     else {
         return Ok(PreparationLineage::Direct(record.art_type()));
     };
-    let parent = record_by_id(folder, recipe.input_result_id)?;
+    let parent = records.get(recipe.input_result_id)?;
     Ok(PreparationLineage::Background {
-        input: lineage(folder, parent.result_id, cancellation)?,
+        input: records
+            .walk(parent.result_id, cancellation)?
+            .iter()
+            .map(lineage_step)
+            .collect(),
         threshold: recipe.threshold.is_some(),
     })
 }
@@ -3947,7 +4049,10 @@ pub(crate) fn publish_approved_revision(
 /// New direct approvals preserve the selected Candidate's exact bytes and
 /// immutable Source. Its real Generation Attempt (if any) remains on that
 /// Candidate record and is never copied with a synthetic terminal outcome.
-fn validate_approval_lineage(folder: &Path, record: &GenerationRecord) -> Result<(), ProjectError> {
+fn validate_approval_lineage(
+    records: RecordLookup<'_>,
+    record: &GenerationRecord,
+) -> Result<(), ProjectError> {
     let Some(local) = record
         .local
         .as_ref()
@@ -3969,7 +4074,7 @@ fn validate_approval_lineage(folder: &Path, record: &GenerationRecord) -> Result
     {
         return Err(ProjectError::RecordInvalid);
     }
-    let parent = record_by_id(folder, *parent_id)?;
+    let parent = records.get(*parent_id)?;
     if parent.asset_id.is_some()
         || parent.source_id != record.source_id
         || parent.source_path != record.source_path
@@ -4043,7 +4148,7 @@ pub(crate) fn publish_color_variant(
 }
 
 fn validate_color_variant_lineage(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     media: RecordMedia,
@@ -4056,7 +4161,7 @@ fn validate_color_variant_lineage(
         return Ok(());
     };
     let recipe = ColorVariantRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let lineage = records.walk(record.result_id, cancellation)?;
     let parent = lineage.get(1).ok_or(ProjectError::RecordInvalid)?;
     if !color_variant_input_facts(parent).eligible()
         || parent.result_id != recipe.input_result_id
@@ -4067,7 +4172,7 @@ fn validate_color_variant_lineage(
         return Err(ProjectError::RecordInvalid);
     }
     media.verify_png(
-        folder,
+        records.folder,
         &parent.image_path,
         &parent.sha256,
         Some((parent.width, parent.height, parent.has_alpha)),
@@ -4138,7 +4243,7 @@ pub(crate) fn prepared_edit_input(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(Candidate, Vec<u8>), ProjectError> {
     let candidate = load_approval_candidate(folder, id, cancellation)?;
-    if !prepared_edit_eligible(folder, &candidate.record, cancellation)? {
+    if !prepared_edit_eligible(RecordLookup::disk(folder), &candidate.record, cancellation)? {
         return Err(ProjectError::RecordInvalid);
     }
     let identity = candidate.identity();
@@ -4151,7 +4256,7 @@ pub(crate) fn prepared_edit_input(
 }
 
 fn prepared_edit_eligible(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<bool, ProjectError> {
@@ -4162,7 +4267,7 @@ fn prepared_edit_eligible(
             .as_ref()
             .and_then(|ai| ai.preparation)
             .is_some_and(Preparation::incomplete),
-        preparation: preparation_lineage(folder, record, cancellation)?.facts(),
+        preparation: preparation_lineage(records, record, cancellation)?.facts(),
         width: record.width,
         height: record.height,
     }
@@ -4180,7 +4285,7 @@ pub(crate) fn publish_cleanup(
     let parent = load_approval_candidate(folder, input.result_id, cancellation)?;
     let recipe = CleanupRecipe::from_record(&local).ok_or(ProjectError::RecordInvalid)?;
     if parent.identity() != *input
-        || !prepared_edit_eligible(folder, &parent.record, cancellation)?
+        || !prepared_edit_eligible(RecordLookup::disk(folder), &parent.record, cancellation)?
         || recipe.input_result_id != input.result_id
         || recipe.input_sha256 != input.sha256
         || !recipe.valid_for(input.width, input.height)
@@ -4200,7 +4305,7 @@ pub(crate) fn publish_cleanup(
 }
 
 fn validate_cleanup_lineage(
-    folder: &Path,
+    records: RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     media: RecordMedia,
@@ -4213,9 +4318,9 @@ fn validate_cleanup_lineage(
         return Ok(());
     };
     let recipe = CleanupRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-    let lineage = lineage_walk(folder, record.result_id, cancellation)?;
+    let lineage = records.walk(record.result_id, cancellation)?;
     let parent = lineage.get(1).ok_or(ProjectError::RecordInvalid)?;
-    if !prepared_edit_eligible(folder, parent, cancellation)?
+    if !prepared_edit_eligible(records, parent, cancellation)?
         || parent.result_id != recipe.input_result_id
         || parent.sha256 != recipe.input_sha256
         || parent.target_size != record.target_size
@@ -4224,7 +4329,7 @@ fn validate_cleanup_lineage(
         return Err(ProjectError::RecordInvalid);
     }
     media.verify_png(
-        folder,
+        records.folder,
         &parent.image_path,
         &parent.sha256,
         Some((parent.width, parent.height, parent.has_alpha)),
@@ -4389,7 +4494,12 @@ pub(crate) fn export_revision(
                     .is_some_and(HdResizeRecipe::is_operation)
             })
             .ok_or(ProjectError::RecordInvalid)?;
-        validate_hd_resize_lineage(folder, step, cancellation, RecordMedia::Required)?;
+        validate_hd_resize_lineage(
+            RecordLookup::disk(folder),
+            step,
+            cancellation,
+            RecordMedia::Required,
+        )?;
     }
     let palette = effective_palette_lock(steps);
 

@@ -3,21 +3,7 @@ import { useMemo } from "react";
 import { ScrollMultiply } from "@/features/product/ui/components/scroll-multiply/scroll-multiply";
 import type { ScrollMultiplyItem } from "@/features/product/ui/components/scroll-multiply/scroll-multiply";
 
-import type { LabMeta } from "../lab-registry";
 import { drawTestSprite } from "../test-image";
-
-export const meta: LabMeta = {
-  title: "ScrollMultiply",
-  kind: "paid",
-  source: "own (GSAP ScrollTrigger), behaviour from Imageworks template",
-  refs: [
-    "/lab-refs/scroll-multiply/01-start.webp",
-    "/lab-refs/scroll-multiply/02-mid.webp",
-    "/lab-refs/scroll-multiply/03-end.webp",
-    "/lab-refs/scroll-multiply/sequence.webp",
-  ],
-  note: "Scroll down: one card fades in, multiplies into a 4×3 grid (ease-out), holds, then card 6 grows while the rest fade. Pinned for 3.2 viewports, scrubbed.",
-};
 
 /** Per-variant RGB multipliers: tone shifts of one test sprite. */
 const TONES: [number, number, number][] = [

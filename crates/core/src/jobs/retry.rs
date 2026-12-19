@@ -104,17 +104,7 @@ impl Jobs {
             // A duplicate or stale command must never create another attempt.
             return Ok(());
         };
-        if let Err(error) = gate.preflight(provider, cancellation) {
-            if error == JobError::JournalUnavailable {
-                return Err(PersistenceFailure {
-                    error,
-                    slot_id: Some(input.slot_id),
-                    attempt_id: None,
-                });
-            }
-            // The explicit retry was still queued when exhaustion arrived;
-            // never replay it automatically after reopening. Its last attempt
-            // remains eligible for another explicit retry.
+        if !gate.can_submit(provider, cancellation) {
             return Ok(());
         }
         if !provider.accepts_submissions() {

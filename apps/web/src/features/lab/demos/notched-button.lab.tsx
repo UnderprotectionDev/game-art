@@ -3,23 +3,6 @@ import { useState } from "react";
 import NotchedButton from "@/features/product/ui/components/notched-button/notched-button";
 import type { NotchedButtonSize } from "@/features/product/ui/components/notched-button/notched-button";
 
-import type { LabMeta } from "../lab-registry";
-
-const REF = "/lab-refs/notched-button";
-
-export const meta: LabMeta = {
-  kind: "paid",
-  note: "Pixel-notched corners (8×8, two 4 px steps), two-layer edge on outline, 150 ms cubic-bezier(0.4,0,0.2,1) hover, no press motion.",
-  refs: [
-    `${REF}/01-start.webp`,
-    `${REF}/02-mid.webp`,
-    `${REF}/03-end.webp`,
-    `${REF}/sequence.webp`,
-  ],
-  source: "own (Tailwind + clip-path), from 8-bit template reference",
-  title: "NotchedButton",
-};
-
 const SIZES: NotchedButtonSize[] = ["sm", "md"];
 
 export default function NotchedButtonLab() {

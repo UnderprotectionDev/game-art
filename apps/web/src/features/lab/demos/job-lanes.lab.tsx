@@ -3,27 +3,6 @@ import { useState } from "react";
 import JobLanes from "@/features/product/ui/components/job-lanes/job-lanes";
 import type { JobLane } from "@/features/product/ui/components/job-lanes/job-lanes";
 
-import type { LabMeta } from "../lab-registry";
-
-const REF = "/lab-refs/job-lanes";
-
-export const meta: LabMeta = {
-  kind: "paid",
-  note: "One node fans out into lanes that start 150 ms apart, finish at different times, one errors and retries, then results join (~5 s, Agent Flow time scale).",
-  refs: [
-    `${REF}/fleet-01-start.webp`,
-    `${REF}/fleet-02-mid.webp`,
-    `${REF}/fleet-03-end.webp`,
-    `${REF}/fleet-sequence.webp`,
-    `${REF}/kokonut-agentflow-01-start.webp`,
-    `${REF}/kokonut-agentflow-02-mid.webp`,
-    `${REF}/kokonut-agentflow-03-end.webp`,
-    `${REF}/kokonut-agentflow-sequence.webp`,
-  ],
-  source: "own (GSAP), from Fleet template + Kokonut Agent Flow references",
-  title: "JobLanes",
-};
-
 const ALL_LANES: JobLane[] = [
   { duration: 1.4, id: "a", label: "Item 1" },
   { duration: 1.9, id: "b", label: "Item 2" },

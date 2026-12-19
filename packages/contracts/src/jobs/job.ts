@@ -6,6 +6,7 @@ import { hdTargetSizeSchema } from "../editing/hd-resize";
 import { targetSizeSchema } from "../editing/pixel-grid";
 import { paletteSchema } from "../styles/palette";
 import { styleProfileSchema } from "../styles/style-profile";
+import { trimUnicodeWhitespace } from "../text";
 import { artTypeSchema } from "./art-type";
 import { usageLimitSchema } from "./usage-limit";
 
@@ -40,10 +41,16 @@ const newGenerationSettingsSchema = generationSettingsSchema.refine(
   }
 );
 
+export const PROMPT_MAX_UTF16_UNITS = 8192;
+
 const startJobFields = z.strictObject({
   projectId: z.uuid(),
   requestId: z.uuid(),
-  prompt: z.string().trim().min(1).max(8192),
+  prompt: z
+    .string()
+    .overwrite(trimUnicodeWhitespace)
+    .min(1)
+    .refine((value) => value.length <= PROMPT_MAX_UTF16_UNITS),
   candidateCount: z.number().int().min(1).max(4),
   settings: newGenerationSettingsSchema,
   referenceRevisionId: z.uuid().optional(),
@@ -54,6 +61,7 @@ const startJobFields = z.strictObject({
 });
 
 const savedJobFields = startJobFields.extend({
+  prompt: z.string().min(1),
   settings: generationSettingsSchema.nullable(),
 });
 

@@ -29,48 +29,41 @@ pub enum UsageLimitStatus {
     AwaitingContinuation,
 }
 
-struct GateState {
-    status: UsageLimitStatus,
-    epoch: u64,
-    image_limit_id: Option<String>,
+impl UsageLimitStatus {
+    pub(crate) fn requires_recheck(self) -> bool {
+        matches!(self, Self::Blocked { .. })
+    }
 }
 
 pub(super) struct UsageLimitGate {
-    state: Mutex<GateState>,
     reads: Mutex<()>,
     journal: Arc<JobJournal>,
 }
 
 impl UsageLimitGate {
     pub(super) fn new(journal: Arc<JobJournal>) -> Result<Self, JobError> {
-        let (status, image_limit_id) = journal.usage_limit()?;
+        journal.usage_limit()?;
         Ok(Self {
-            state: Mutex::new(GateState {
-                status,
-                epoch: 0,
-                image_limit_id,
-            }),
             reads: Mutex::new(()),
             journal,
         })
     }
-    fn persist(&self, state: &mut GateState) -> Result<(), JobError> {
-        if let Err(error) = self
-            .journal
-            .save_usage_limit(state.status, state.image_limit_id.as_deref())
-        {
-            state.status = UsageLimitStatus::Blocked { resets_at: None };
-            return Err(error);
+
+    fn current(&self) -> Result<UsageLimitStatus, JobError> {
+        let state = self.journal.usage_limit()?;
+        if !state.recovery.is_empty() {
+            return Err(JobError::JournalUnavailable);
         }
-        Ok(())
+        Ok(state.status)
     }
 
     pub(super) fn status(&self) -> UsageLimitStatus {
-        self.state.lock().unwrap().status
+        self.current()
+            .unwrap_or(UsageLimitStatus::Blocked { resets_at: None })
     }
 
     pub(super) fn ensure_allowed(&self) -> Result<(), JobError> {
-        if self.status() == UsageLimitStatus::Available {
+        if self.current()? == UsageLimitStatus::Available {
             Ok(())
         } else {
             Err(JobError::UsageLimitReached)
@@ -82,13 +75,18 @@ impl UsageLimitGate {
         reading: RateLimitReading,
         image_limit_id: Option<String>,
     ) -> Result<(), JobError> {
-        let mut state = self.state.lock().unwrap();
-        if image_limit_id.is_some() {
-            state.image_limit_id = image_limit_id;
-        }
-        Self::apply(&mut state.status, reading);
-        state.epoch = state.epoch.wrapping_add(1);
-        self.persist(&mut state)
+        self.journal
+            .update_usage_limit(image_limit_id.as_deref(), false, |state| {
+                if !state.recovery.is_empty() && reading == RateLimitReading::Available {
+                    return Ok(false);
+                }
+                if image_limit_id.is_some() {
+                    state.image_limit_id.clone_from(&image_limit_id);
+                }
+                Self::apply(&mut state.status, reading);
+                Ok(true)
+            })?;
+        Ok(())
     }
 
     fn apply(status: &mut UsageLimitStatus, reading: RateLimitReading) {
@@ -104,13 +102,13 @@ impl UsageLimitGate {
     }
 
     pub(super) fn terminal_limit(&self) -> Result<(), JobError> {
-        let mut state = self.state.lock().unwrap();
-        // A preceding update may have supplied the real reset timestamp.
-        if !matches!(state.status, UsageLimitStatus::Blocked { .. }) {
-            state.status = UsageLimitStatus::Blocked { resets_at: None };
-        }
-        state.epoch = state.epoch.wrapping_add(1);
-        self.persist(&mut state)
+        self.journal.update_usage_limit(None, false, |state| {
+            if !matches!(state.status, UsageLimitStatus::Blocked { .. }) {
+                state.status = UsageLimitStatus::Blocked { resets_at: None };
+            }
+            Ok(true)
+        })?;
+        Ok(())
     }
 
     pub(super) fn recheck(
@@ -138,59 +136,89 @@ impl UsageLimitGate {
                 Err(TryLockError::Poisoned(_)) => return Err(JobError::RateLimitUnavailable),
             }
         };
-        let (epoch, image_limit_id) = {
-            let state = self.state.lock().unwrap();
-            (state.epoch, state.image_limit_id.clone())
-        };
-        provider.restore_rate_limit_scope(image_limit_id.as_deref());
+        let before = self.journal.usage_limit()?;
+        provider.restore_rate_limit_scope(before.image_limit_id.as_deref());
         let reading = provider
             .read_rate_limits_with_cancellation(cancellation)
             .ok_or(JobError::RateLimitUnavailable)?;
-        let mut state = self.state.lock().unwrap();
-        if state.epoch == epoch {
-            Self::apply(&mut state.status, reading);
-            state.epoch = state.epoch.wrapping_add(1);
-        } else if matches!(reading, RateLimitReading::Exhausted { .. }) {
-            // Do not ignore positive exhaustion merely because another event
-            // arrived during the metadata read.
-            Self::apply(&mut state.status, reading);
-            state.epoch = state.epoch.wrapping_add(1);
+        if let Some(scope) = before.unversioned_scope.as_deref() {
+            if let RateLimitReading::Exhausted { resets_at } = reading {
+                return Ok(UsageLimitStatus::Blocked { resets_at });
+            }
+            provider.restore_rate_limit_scope(Some(scope));
+            let other = provider.read_rate_limits_with_cancellation(cancellation);
+            provider.restore_rate_limit_scope(before.image_limit_id.as_deref());
+            if let RateLimitReading::Exhausted { resets_at } =
+                other.ok_or(JobError::RateLimitUnavailable)?
+            {
+                return Ok(UsageLimitStatus::Blocked { resets_at });
+            }
         }
-        self.persist(&mut state)?;
-        Ok(state.status)
+        self.journal
+            .update_usage_limit(None, reading == RateLimitReading::Available, |state| {
+                if !state.recovery.is_empty() {
+                    state.status = UsageLimitStatus::Blocked { resets_at: None };
+                }
+                if (state.epoch == before.epoch && state.recovery == before.recovery)
+                    || matches!(reading, RateLimitReading::Exhausted { .. })
+                {
+                    Self::apply(&mut state.status, reading);
+                    return Ok(true);
+                }
+                Ok(false)
+            })
     }
 
-    pub(super) fn preflight(
+    pub(super) fn can_submit(
         &self,
         provider: &dyn GenerationProvider,
         cancellation: &CancellationToken,
-    ) -> Result<(), JobError> {
-        self.ensure_allowed()?;
-        // Missing quota information is neither quota exhaustion nor proof of
-        // reopening. In an unblocked connection it does not prevent local work.
-        if let Err(JobError::JournalUnavailable) =
-            self.recheck_with_cancellation(provider, cancellation)
-        {
-            return Err(JobError::JournalUnavailable);
-        }
-        if cancellation.is_cancelled() {
-            return Err(JobError::ProjectRequired);
-        }
-        self.ensure_allowed()
+    ) -> bool {
+        self.ensure_allowed().is_ok()
+            && matches!(
+                self.recheck_with_cancellation(provider, cancellation),
+                Ok(UsageLimitStatus::Available) | Err(JobError::RateLimitUnavailable)
+            )
+            && !cancellation.is_cancelled()
+            && self.ensure_allowed().is_ok()
     }
 
-    pub(super) fn continue_with(
-        &self,
-        enqueue: impl FnOnce() -> Result<(), JobError>,
-    ) -> Result<UsageLimitStatus, JobError> {
-        let mut state = self.state.lock().unwrap();
-        if state.status != UsageLimitStatus::AwaitingContinuation {
-            return Err(JobError::UsageLimitReached);
-        }
-        enqueue()?;
-        state.status = UsageLimitStatus::Available;
-        self.persist(&mut state)?;
-        state.epoch = state.epoch.wrapping_add(1);
-        Ok(state.status)
+    pub(super) fn continue_after_limit(&self) -> Result<UsageLimitStatus, JobError> {
+        self.journal.update_usage_limit(None, false, |state| {
+            if !state.recovery.is_empty() || state.status != UsageLimitStatus::AwaitingContinuation
+            {
+                return Err(JobError::UsageLimitReached);
+            }
+            state.status = UsageLimitStatus::Available;
+            Ok(true)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diagnostic_exhaustion_preserves_conflicting_recovery_scope() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("jobs.sqlite3");
+        let jobs = super::super::Jobs::new(&path).unwrap();
+        let blocked = RateLimitReading::Exhausted { resets_at: None };
+        jobs.gate.observe(blocked, Some("B".into())).unwrap();
+        let marker = path.with_added_extension("usage-limit");
+        std::fs::write(
+            marker,
+            serde_json::json!({"id":uuid::Uuid::new_v4(),"image_limit_id":"A","base_epoch":null})
+                .to_string(),
+        )
+        .unwrap();
+        let before = jobs.journal.usage_limit().unwrap();
+        jobs.observe_diagnostic_limit(blocked).unwrap();
+        let after = jobs.journal.usage_limit().unwrap();
+        assert_eq!(after.image_limit_id.as_deref(), Some("B"));
+        assert_eq!(after.unversioned_scope.as_deref(), Some("A"));
+        assert_ne!(before.recovery, after.recovery);
+        assert!(jobs.ensure_submission_allowed().is_err());
     }
 }

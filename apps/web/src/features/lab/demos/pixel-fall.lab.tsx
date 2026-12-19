@@ -2,16 +2,7 @@ import { useMemo, useState } from "react";
 
 import { PixelFall } from "@/features/product/ui/components/pixel-fall/pixel-fall";
 
-import type { LabMeta } from "../lab-registry";
 import { testSpriteUrl } from "../test-image";
-
-export const meta: LabMeta = {
-  title: "Pixel fall",
-  kind: "gsap",
-  source:
-    "gsap/Physics2DPlugin (https://gsap.com/docs/v3/Plugins/Physics2DPlugin/)",
-  note: "The image is split into cells that launch and fall under gravity; reset reassembles them in steps.",
-};
 
 export default function PixelFallLab() {
   const src = useMemo(() => testSpriteUrl(32), []);

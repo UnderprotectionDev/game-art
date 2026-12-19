@@ -1,14 +1,5 @@
 import { PressButton } from "@/features/product/ui/components/ui/press-button";
 
-import type { LabMeta } from "../lab-registry";
-
-export const meta: LabMeta = {
-  title: "PressButton",
-  kind: "free",
-  source: "https://grootstudio.dev/components/press-button",
-  note: "Follows the grootstudio.dev preview code verbatim (Custom Pink, Default, Custom Indigo) on the site's dark theme tokens.",
-};
-
 export default function PressButtonLab() {
   return (
     // grootstudio.dev preview: 788x400, dark theme, set through the site's own token values.

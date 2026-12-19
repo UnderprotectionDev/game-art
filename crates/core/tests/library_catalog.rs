@@ -81,12 +81,16 @@ fn benchmark_library_catalog() {
             .unwrap();
         }
     }
-    projects.close();
-    projects.open(&folder).unwrap();
-
+    let mut open_ms = Vec::new();
     let mut cold_ms = Vec::new();
     let mut search_ms = Vec::new();
     for run in 0..5 {
+        projects.close();
+        let start = Instant::now();
+        let project = projects.open(&folder).unwrap();
+        open_ms.push(start.elapsed().as_secs_f64() * 1000.0);
+        assert_eq!(project.generation_records.len(), 1_000);
+        assert!(project.damaged_records.is_empty());
         let library = Library::new(&root.path().join(format!("device-{run}")));
         let start = Instant::now();
         let needs_rebuild = library
@@ -122,13 +126,22 @@ fn benchmark_library_catalog() {
         }
         search_ms.push(start.elapsed().as_secs_f64() * 1000.0);
     }
+    open_ms.sort_by(f64::total_cmp);
     cold_ms.sort_by(f64::total_cmp);
     search_ms.sort_by(f64::total_cmp);
     println!(
-        "500 assets, median of 5 runs (ms): cold Library {:.2}, 10 searches {:.2}",
-        cold_ms[2], search_ms[2]
+        "500 assets, median of 5 runs (ms): project open {:.2}, cold Library {:.2}, 10 searches {:.2}",
+        open_ms[2], cold_ms[2], search_ms[2]
     );
-    println!("Cold Library samples: {cold_ms:.2?}; search samples: {search_ms:.2?}");
+    println!(
+        "Open samples: {open_ms:.2?}; cold Library samples: {cold_ms:.2?}; search samples: {search_ms:.2?}"
+    );
+    assert!(open_ms[2] < 10_000.0, "500-asset recovery exceeded 10 s");
+    assert!(
+        search_ms[2] < 750.0,
+        "500-asset search batch exceeded 750 ms: {:.2} ms",
+        search_ms[2]
+    );
 }
 
 fn copy_knight_project(folder: &Path) {
@@ -951,4 +964,138 @@ fn rebuilds_only_a_corrupt_catalog_when_browsing_a_reopened_project() {
         Err(GalleryError::CatalogUnavailable)
     );
     assert_eq!(fs::read(&path).unwrap(), future);
+}
+
+#[test]
+fn incomplete_or_changed_catalog_rows_are_rebuilt_from_the_project() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    let device = root.path().join("device");
+    copy_knight_project(&folder);
+    let mut projects = Projects::default();
+    let project_id = projects.open(&folder).unwrap().id;
+    let input = ProjectAssetsInput { project_id };
+    let original = Library::new(&device).list(&projects, input).unwrap();
+    assert_eq!(original.candidates.len(), 2);
+    let path = device.join(format!("catalog/{project_id}.sqlite3"));
+    for statement in [
+        "DELETE FROM results WHERE result_id = ?1",
+        "UPDATE results SET section = NULL WHERE result_id = ?1",
+        "UPDATE results SET result_id = 'wrong-id' WHERE result_id = ?1",
+    ] {
+        projects.close();
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        assert_eq!(
+            connection
+                .execute(statement, [SAVED_LOCAL.to_string()])
+                .unwrap(),
+            1
+        );
+        drop(connection);
+        let project = projects.open(&folder).unwrap();
+        assert_eq!(project.generation_records.len(), 2);
+        assert!(project.damaged_records.is_empty());
+        let library = Library::new(&device);
+        let needs_rebuild = || {
+            library
+                .prepare(&projects, project_id)
+                .unwrap()
+                .catalog_needs_rebuild(&library)
+                .unwrap()
+        };
+        assert!(needs_rebuild());
+        assert_eq!(library.list(&projects, input).unwrap(), original);
+        assert!(!needs_rebuild());
+    }
+}
+
+#[test]
+fn rebuilds_catalog_when_valid_json_metadata_loses_saved_tags() {
+    use gameartcraft_core::library::SaveAssetTagsInput;
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    let device = root.path().join("device");
+    copy_knight_project(&folder);
+    let mut projects = Projects::default();
+    let project_id = projects.open(&folder).unwrap().id;
+    let input = ProjectAssetsInput { project_id };
+    let source =
+        assets::import_png(&projects, input, &folder.join("assets/knight/source.png")).unwrap();
+    let approval = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id,
+            result_id: source.result_id,
+            expected_sha256: source.sha256,
+            correction_parent: None,
+            name: Some("Knight".into()),
+            operation_id: None,
+            prepared: None,
+        },
+    )
+    .unwrap();
+    let library = Library::new(&device);
+    let tags = vec!["Playable".to_owned()];
+    library
+        .save_asset_tags(
+            &projects,
+            SaveAssetTagsInput {
+                project_id,
+                asset_id: approval.asset_id,
+                tags: tags.clone(),
+            },
+        )
+        .unwrap();
+    let search = |projects: &Projects, library: &Library| {
+        library
+            .browse(
+                projects,
+                GalleryListInput {
+                    project_id,
+                    filter: Some(GalleryFilter {
+                        text: Some("knight".into()),
+                        tag: Some("playable".into()),
+                    }),
+                },
+            )
+            .unwrap()
+    };
+    let original = search(&projects, &library);
+    assert_eq!(original.asset_tags[&approval.asset_id], Some(tags));
+    assert_eq!(original.tag_options.len(), 1);
+    assert_eq!(
+        original.matched_results,
+        Some(vec![approval.revision.result_id])
+    );
+    let tag_path = folder.join(format!("asset-tags/{}.json", approval.asset_id));
+    let saved_tags = fs::read(&tag_path).unwrap();
+
+    projects.close();
+    let path = device.join(format!("catalog/{project_id}.sqlite3"));
+    let connection = rusqlite::Connection::open(path).unwrap();
+    assert_eq!(
+        connection
+            .execute(
+                "UPDATE projections SET metadata = json_set(metadata, '$.metadata', json('{}'))",
+                [],
+            )
+            .unwrap(),
+        1
+    );
+    drop(connection);
+    assert!(projects.open(&folder).unwrap().damaged_records.is_empty());
+    let library = Library::new(&device);
+    let needs_rebuild = || {
+        library
+            .prepare(&projects, project_id)
+            .unwrap()
+            .catalog_needs_rebuild(&library)
+            .unwrap()
+    };
+
+    assert!(needs_rebuild());
+    assert_eq!(search(&projects, &library), original);
+    assert!(!needs_rebuild());
+    assert_eq!(fs::read(tag_path).unwrap(), saved_tags);
 }

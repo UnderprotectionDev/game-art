@@ -574,113 +574,157 @@ function useLandingMotion() {
     { scope, dependencies: [still], revertOnUpdate: true }
   );
   useGSAP(
-    () => {
-      if (still) {
-        return;
+    (context) => {
+      const root = scope.current;
+      if (still || !root) {
+        return null;
       }
 
-      gsap.from(".feature-line button", {
-        scrollTrigger: { trigger: ".methods", start: "top 90%", once: true },
-        y: 32,
-        opacity: 0,
-        stagger: 0.07,
-        duration: 0.55,
-        ease: "back.out(1.8)",
-      });
-
-      gsap.from(".methods", {
-        scrollTrigger: {
-          trigger: ".methods",
-          start: "top bottom",
-          end: "top 48%",
-          scrub: true,
+      const sceneSetups = {
+        ".methods": () => {
+          gsap.from(".feature-line button", {
+            scrollTrigger: {
+              trigger: ".methods",
+              start: "top 90%",
+              once: true,
+            },
+            y: 32,
+            opacity: 0,
+            stagger: 0.07,
+            duration: 0.55,
+            ease: "back.out(1.8)",
+          });
+          gsap.from(".methods", {
+            scrollTrigger: {
+              trigger: ".methods",
+              start: "top bottom",
+              end: "top 48%",
+              scrub: true,
+            },
+            clipPath: "ellipse(8% 8% at 50% 0%)",
+            ease: "power2.out",
+          });
+          gsap.fromTo(
+            ".cloudscape",
+            { yPercent: -7 },
+            {
+              yPercent: 6,
+              ease: "none",
+              scrollTrigger: {
+                trigger: ".methods",
+                start: "top bottom",
+                end: "bottom top",
+                scrub: true,
+              },
+            }
+          );
         },
-        clipPath: "ellipse(8% 8% at 50% 0%)",
-        ease: "power2.out",
-      });
-      gsap.from(".studio-step i", {
-        scrollTrigger: {
-          trigger: ".variations",
-          start: "top 102%",
-          end: "top 59%",
-          scrub: 0.25,
+        ".variations": () => {
+          gsap.from(".studio-step i", {
+            scrollTrigger: {
+              trigger: ".variations",
+              start: "top 102%",
+              end: "top 59%",
+              scrub: 0.25,
+            },
+            scaleY: 0,
+            stagger: { from: "center", each: 0.035 },
+            ease: "steps(5)",
+          });
+          gsap.from(".coast-print", {
+            scrollTrigger: {
+              trigger: ".variations",
+              start: "top 84%",
+              end: "top 32%",
+              scrub: true,
+            },
+            rotation: 13,
+            xPercent: -20,
+            filter: "sepia(1) brightness(1.5)",
+          });
+          gsap.from(".turntable", {
+            scrollTrigger: {
+              trigger: ".variations",
+              start: "top 85%",
+              once: true,
+            },
+            y: 70,
+            scale: 0.92,
+            opacity: 0,
+            duration: 0.75,
+            ease: "power3.out",
+          });
         },
-        scaleY: 0,
-        stagger: { from: "center", each: 0.035 },
-        ease: "steps(5)",
-      });
-      gsap.from(".coast-print", {
-        scrollTrigger: {
-          trigger: ".variations",
-          start: "top 84%",
-          end: "top 32%",
-          scrub: true,
+        ".ink-lab": () => {
+          gsap.from(".specimen", {
+            scrollTrigger: {
+              trigger: ".ink-lab",
+              start: "top 90%",
+              end: "center 66%",
+              scrub: true,
+            },
+            yPercent: 18,
+            rotation: -3,
+            scale: 0.83,
+            ease: "power2.out",
+          });
         },
-        rotation: 13,
-        xPercent: -20,
-        filter: "sepia(1) brightness(1.5)",
-      });
-      gsap.from(".specimen", {
-        scrollTrigger: {
-          trigger: ".ink-lab",
-          start: "top 90%",
-          end: "center 66%",
-          scrub: true,
+        ".panorama": () => {
+          gsap.from(".panorama > img", {
+            clipPath: "inset(24% 38% 24% 38%)",
+            ease: "steps(28)",
+            scrollTrigger: {
+              trigger: ".panorama",
+              start: "top 75%",
+              end: "center 50%",
+              scrub: true,
+            },
+          });
         },
-        yPercent: 18,
-        rotation: -3,
-        scale: 0.83,
-        ease: "power2.out",
-      });
-      gsap.from(".turntable", {
-        scrollTrigger: { trigger: ".variations", start: "top 85%", once: true },
-        y: 70,
-        scale: 0.92,
-        opacity: 0,
-        duration: 0.75,
-        ease: "power3.out",
-      });
-      gsap.fromTo(
-        ".cloudscape",
-        { yPercent: -7 },
-        {
-          yPercent: 6,
-          ease: "none",
-          scrollTrigger: {
-            trigger: ".methods",
-            start: "top bottom",
-            end: "bottom top",
-            scrub: true,
-          },
-        }
+      };
+      const pending = new Map<Element, () => void>();
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const { isIntersecting, target } of entries) {
+            const startScene = pending.get(target);
+            if (isIntersecting && startScene) {
+              observer.unobserve(target);
+              pending.delete(target);
+              context.add(startScene);
+            }
+          }
+        },
+        { rootMargin: "320px 0px" }
       );
-      gsap.from(".panorama > img", {
-        clipPath: "inset(24% 38% 24% 38%)",
-        ease: "steps(28)",
-        scrollTrigger: {
-          trigger: ".panorama",
-          start: "top 75%",
-          end: "center 50%",
-          scrub: true,
-        },
-      });
+      for (const [selector, startScene] of Object.entries(sceneSetups)) {
+        const section = root.querySelector(selector);
+        if (section) {
+          pending.set(section, startScene);
+          observer.observe(section);
+        }
+      }
+      return () => {
+        observer.disconnect();
+        pending.clear();
+      };
     },
     { scope, dependencies: [still], revertOnUpdate: true }
   );
   useGSAP(
     () => {
       const content = scope.current?.querySelector(".landing-content");
-      const layout = new ResizeObserver(() => {
-        ScrollTrigger.refresh();
-      });
-      if (content) {
-        layout.observe(content);
+      if (still || !content) {
+        return null;
       }
+      const layout = new ResizeObserver(() => {
+        ScrollTrigger.refresh(true);
+      });
+      layout.observe(content);
       return () => {
         layout.disconnect();
       };
     },
-    { scope }
+    { scope, dependencies: [still], revertOnUpdate: true }
   );
   return scope;
 }

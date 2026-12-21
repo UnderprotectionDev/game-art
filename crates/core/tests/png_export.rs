@@ -344,8 +344,8 @@ fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() 
     let preserved = folder.join(&approval.revision.image_path);
     let before = fs::read(&preserved).unwrap();
     assert_eq!(
-        export(&preserved, None),
-        Err(PngExportError::InvalidDestination)
+        serde_json::to_value(export(&preserved, None).unwrap_err()).unwrap(),
+        serde_json::json!("DESTINATION_INSIDE_PROJECT")
     );
 
     let alias = root.path().join("alias.png");

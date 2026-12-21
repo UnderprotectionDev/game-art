@@ -238,8 +238,9 @@ describe("Approved Revision export", () => {
     writePng.mockRejectedValueOnce(new ORPCError("WRITE_FAILED"));
     await user.click(button);
     await screen.findByRole("heading", { name: "Export failed" });
+    expect(screen.getByText("Write").dataset.state).toBe("failed");
     screen.getByText(
-      "Retry opens the Save dialog so you can pick a writable folder."
+      "Retry opens the Save dialog so you can choose another location."
     );
     await user.click(screen.getByRole("button", { name: "Retry export" }));
     await screen.findByRole("heading", { name: "Decoded from disk" });

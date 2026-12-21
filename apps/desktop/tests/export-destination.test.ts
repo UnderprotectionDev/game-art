@@ -1,28 +1,37 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { WritePngInput, WritePngRequest } from "@gameartcraft/contracts";
-import type { BrowserWindow } from "electron";
+import type { BrowserWindow, SaveDialogOptions } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createExportDestinationChooser } from "../src/main/ipc/export-destination";
 import { createExportSelection } from "../src/worker/export-selection";
 
 const electron = vi.hoisted(() => ({
+  getPath: vi.fn<(name: string) => string>(),
   showSaveDialog:
-    vi.fn<() => Promise<{ canceled: boolean; filePath?: string }>>(),
+    vi.fn<
+      (
+        window: unknown,
+        options: SaveDialogOptions
+      ) => Promise<{ canceled: boolean; filePath?: string }>
+    >(),
   showMessageBox:
     vi.fn<
       (
         window: unknown,
-        options: { detail?: string }
+        options: { detail?: string; message: string }
       ) => Promise<{ response: number; checkboxChecked: boolean }>
     >(),
 }));
 
 // oxlint-disable-next-line vitest/prefer-import-in-mock -- the stub replaces only dialog, not Electron's full Dialog type.
-vi.mock("electron", () => ({ dialog: electron }));
+vi.mock("electron", () => ({
+  app: { getPath: electron.getPath },
+  dialog: electron,
+}));
 
 const projectId = "0f0f8c8e-8f6b-4a55-9a3c-6f1f2b2c9d01";
 const revisionId = "0fd6f459-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -33,12 +42,25 @@ function onPlatform(value: NodeJS.Platform) {
   Object.defineProperty(process, "platform", { value });
 }
 
-function setup() {
+function setup(folder: string) {
+  const projectFolder = join(folder, "Downloads");
+  const saveFolder = join(folder, "Desktop");
+  mkdirSync(projectFolder);
+  mkdirSync(saveFolder);
+  electron.getPath.mockImplementation((name) =>
+    name === "desktop" ? saveFolder : join(folder, "Pictures")
+  );
   const worker = createExportSelection(
     async () => await Promise.resolve(true),
     async () => await Promise.resolve(null)
   );
   const bridge = {
+    getExportSaveFolder: vi
+      .fn<() => Promise<{ projectFolder: string; saveFolder: string }>>()
+      .mockResolvedValue({ projectFolder, saveFolder }),
+    checkExportDestination: vi
+      .fn<() => Promise<{ Ok: null } | { Err: "DESTINATION_INSIDE_PROJECT" }>>()
+      .mockResolvedValue({ Ok: null }),
     getExportReceipt: vi.fn<() => Promise<null>>().mockResolvedValue(null),
     async reserveExport(input: WritePngInput, retry?: string) {
       const result = await worker.receive({
@@ -75,6 +97,8 @@ function setup() {
   };
   return {
     bridge,
+    projectFolder,
+    saveFolder,
     choose: createExportDestinationChooser(window, bridge),
     close: () => {
       worker.clear();
@@ -108,6 +132,50 @@ describe("Export destination chooser", () => {
     vi.resetAllMocks();
   });
 
+  it("opens Save with an absolute filename outside the project", async () => {
+    const { choose, saveFolder } = setup(folder);
+    electron.showSaveDialog.mockResolvedValue({ canceled: true });
+    await choose({ projectId, revisionId, suggestedName: "knight.png" });
+    expect(electron.showSaveDialog.mock.lastCall?.[1].defaultPath).toBe(
+      join(saveFolder, "knight.png")
+    );
+  });
+
+  it.each(["save", "cancel"])(
+    "warns about the project folder and reopens Save before the user can %s",
+    async (action) => {
+      const { bridge, choose, projectFolder, saveFolder } = setup(folder);
+      const file = join(saveFolder, "knight.png");
+      bridge.checkExportDestination.mockResolvedValueOnce({
+        Err: "DESTINATION_INSIDE_PROJECT",
+      });
+      electron.showSaveDialog
+        .mockResolvedValueOnce({
+          canceled: false,
+          filePath: join(projectFolder, "knight.png"),
+        })
+        .mockResolvedValueOnce(
+          action === "cancel"
+            ? { canceled: true }
+            : { canceled: false, filePath: file }
+        );
+      const result = await choose({
+        projectId,
+        revisionId,
+        suggestedName: "knight.png",
+      });
+      expect(electron.showSaveDialog).toHaveBeenCalledTimes(2);
+      expect(electron.showMessageBox.mock.lastCall?.[1].message).toContain(
+        "Downloads"
+      );
+      expect(electron.showSaveDialog.mock.lastCall?.[1].defaultPath).toBe(file);
+      expect(result?.path ?? null).toBe(action === "cancel" ? null : file);
+      expect(bridge.selectExportDestination.mock.calls).toStrictEqual(
+        action === "cancel" ? [] : [[result?.selectionId, file, null]]
+      );
+    }
+  );
+
   it("trusts the macOS save panel's replace confirmation", async () => {
     onPlatform("darwin");
     const file = join(folder, "knight.png");
@@ -116,7 +184,7 @@ describe("Export destination chooser", () => {
       canceled: false,
       filePath: file,
     });
-    const { choose } = setup();
+    const { choose } = setup(folder);
     const selection = await choose({ projectId, revisionId });
     expect(selection).toStrictEqual(
       expect.objectContaining({ path: file, replacesExisting: true })
@@ -132,7 +200,7 @@ describe("Export destination chooser", () => {
       canceled: false,
       filePath: file,
     });
-    const { choose } = setup();
+    const { choose } = setup(folder);
     await choose({ projectId, revisionId, revisionLabel: "R1" });
     expect(electron.showMessageBox).toHaveBeenCalledOnce();
     expect(electron.showMessageBox.mock.lastCall?.[1].detail).toBe(
@@ -148,7 +216,7 @@ describe("Export destination chooser", () => {
       canceled: false,
       filePath: file,
     });
-    const { bridge, choose, failValidation } = setup();
+    const { bridge, choose, failValidation } = setup(folder);
     const first = await choose({ projectId, revisionId, revisionLabel: "R1" });
     const retrySelectionId = first?.selectionId ?? "";
     await failValidation(retrySelectionId);
@@ -178,7 +246,7 @@ describe("Export destination chooser", () => {
       canceled: false,
       filePath: join(folder, "knight.png"),
     });
-    const { choose } = setup();
+    const { choose } = setup(folder);
     const first = await choose({ projectId, revisionId });
     await expect(
       choose({ projectId, revisionId, retrySelectionId: first?.selectionId })
@@ -192,7 +260,7 @@ describe("Export destination chooser", () => {
       canceled: false,
       filePath: file,
     });
-    const { choose, failValidation } = setup();
+    const { choose, failValidation } = setup(folder);
     const first = await choose({ projectId, revisionId });
     await failValidation(first?.selectionId ?? "");
     writeFileSync(file, "appeared meanwhile");
@@ -205,7 +273,7 @@ describe("Export destination chooser", () => {
   });
 
   it("refuses a retry for a selection it did not issue", async () => {
-    const { choose } = setup();
+    const { choose } = setup(folder);
     await expect(
       choose({
         projectId,
@@ -222,7 +290,7 @@ describe("Export destination chooser", () => {
       canceled: false,
       filePath: file,
     });
-    const { choose, close, failValidation } = setup();
+    const { choose, close, failValidation } = setup(folder);
     const first = await choose({ projectId, revisionId });
     const retrySelectionId = first?.selectionId ?? "";
     await failValidation(retrySelectionId);

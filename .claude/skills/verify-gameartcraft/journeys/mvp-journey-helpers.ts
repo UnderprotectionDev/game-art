@@ -108,7 +108,7 @@ export async function approve(
 export async function selectAsset(page: Page, name: string) {
   await library(page).click();
   await activate(page.getByRole("button", { name: /^All assets \d+$/u }));
-  await activate(tile(page, name));
+  await tile(page, name).press("Space");
   return page
     .getByRole("complementary", { name: "Selected result" })
     .getByRole("article", { name: /^Revision /u });

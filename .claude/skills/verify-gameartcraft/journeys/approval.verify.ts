@@ -166,7 +166,7 @@ test("approves a new Asset and adds a correction Revision while preserving the S
       name: "Amber knight",
       exact: true,
     });
-    await activate(asset);
+    await asset.press("Space");
     const active = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });

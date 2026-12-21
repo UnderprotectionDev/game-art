@@ -63,6 +63,19 @@ export function createLibraryStore() {
 
 export type LibraryStore = ReturnType<typeof createLibraryStore>;
 
+/** Returns from a detail to the gallery, keeping filters and the selected card. */
+export function closeLibraryDetail(library: LibraryStore) {
+  const { selectedId } = library.state;
+  library.setState((state) => ({ ...state, detail: undefined }));
+  requestAnimationFrame(() => {
+    const row = document.querySelector<HTMLButtonElement>(
+      `#library-result-${selectedId ?? ""}`
+    );
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+}
+
 export function useProjectLibraryStore(projectId: string | undefined) {
   const [scope, setScope] = useState(() => ({
     projectId,

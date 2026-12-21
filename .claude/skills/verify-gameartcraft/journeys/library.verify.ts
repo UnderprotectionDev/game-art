@@ -413,7 +413,7 @@ test("keeps the selected Asset and tag actions reachable at three Library widths
     ).toBeVisible();
     await s.capture("wide-selected-asset");
     await resize(s.app, page, [1037, 820]);
-    const open = page.getByRole("button", { name: "Open selected" });
+    const open = page.getByRole("button", { name: "Open Asset" });
     await expect(open).toBeVisible();
     const shelvesBounds = await open.boundingBox();
     expect(shelvesBounds).not.toBeNull();
@@ -473,6 +473,104 @@ test("keeps the selected Asset and tag actions reachable at three Library widths
     await page.getByRole("button", { name: "Shelves", exact: true }).click();
     await expect(open).toBeVisible();
     await s.capture("after-detail-return");
+  } finally {
+    await s.close();
+  }
+});
+
+test("opens a selected Candidate and Asset by mouse and keyboard at 1280 and 1440 px", async () => {
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Create project", exact: true })
+    );
+    await page.getByRole("textbox", { name: "Project name" }).fill("Open");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await s.pickPath(
+      resolve(fixture, "../background-transparency/real/potion/gradual-64.png")
+    );
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    const editor = page.getByRole("region", { name: "Image editor" });
+    const toLibrary = async () => {
+      await editor
+        .getByRole("navigation", { name: "Editor location" })
+        .getByRole("button", { name: "Library" })
+        .click();
+    };
+    await toLibrary();
+    const inspector = page.getByRole("complementary", {
+      name: "Selected result",
+    });
+    const libraryTab = page.getByRole("tab", { name: "Library", exact: true });
+    const proveOpen = async (
+      tile: ReturnType<typeof page.getByRole>,
+      detail: ReturnType<typeof page.getByRole>,
+      action: string,
+      width: number
+    ) => {
+      await tile.click();
+      await expect(tile).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByText(/double-click to open/iu)).toHaveCount(0);
+      await s.capture(`${width}-${action}-in-inspector`);
+      await activate(
+        inspector.getByRole("button", { name: action, exact: true })
+      );
+      await expect(detail).toBeVisible();
+      await s.capture(`${width}-${action}-by-inspector`);
+      await page.keyboard.press("Escape");
+      await expect(detail).toBeHidden();
+      await expect(tile).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(detail).toBeVisible();
+      await libraryTab.click();
+      await expect(detail).toBeHidden();
+      await expect(tile).toBeFocused();
+      await expect(tile).toHaveAttribute("aria-pressed", "true");
+      s.note(
+        `${width} px: ${action} opened the detail, Escape and the Library tab returned focus to the selected card, Enter reopened it.`
+      );
+    };
+
+    const candidates = page.getByRole("button", { name: /^Candidates 1$/u });
+    const candidate = page.locator(".library-candidate-tile").first();
+    const candidateDetail = page.getByRole("region", {
+      name: "Candidate detail",
+    });
+    const candidateAt = async (width: number) => {
+      await resize(s.app, page, [width, 880]);
+      await candidates.click();
+      await proveOpen(candidate, candidateDetail, "Open", width);
+      await expect(candidates).toHaveAttribute("aria-pressed", "true");
+    };
+    await candidateAt(1440);
+    await candidateAt(1280);
+
+    await activate(inspector.getByRole("button", { name: "Open in Editor" }));
+    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Amber Potion");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await toLibrary();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    const asset = page.getByRole("button", { name: /^Amber Potion/u });
+    const assetDetail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
+    });
+    const assetAt = async (width: number) => {
+      await resize(s.app, page, [width, 880]);
+      await proveOpen(asset, assetDetail, "Open Asset", width);
+    };
+    await assetAt(1440);
+    await assetAt(1280);
   } finally {
     await s.close();
   }

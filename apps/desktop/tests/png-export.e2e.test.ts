@@ -235,11 +235,11 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
           .getByRole("navigation", { name: "Editor location" })
           .getByRole("button", { name: "Library" })
       );
-      await activate(
-        page.getByRole("button", {
+      await page
+        .getByRole("button", {
           name: `Local Candidate ${scaledId.slice(0, 8)}`,
         })
-      );
+        .press("Space");
       const asset64 = await approve(
         page,
         page
@@ -284,7 +284,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       expect(existsSync(output32)).toBe(false);
       expect(existsSync(output64)).toBe(false);
 
-      await activate(page.getByRole("button", { name: asset32 }));
+      await page.getByRole("button", { name: asset32 }).press("Space");
       const openExport = async () => {
         await activate(article.getByRole("button", { name: "Export PNG…" }));
         await expect(receipts).toBeVisible();
@@ -358,7 +358,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       expect(visibleColors).toEqual(new Set(["19,43,91", "255,212,71"]));
       await closeExport();
 
-      await activate(page.getByRole("button", { name: asset64 }));
+      await page.getByRole("button", { name: asset64 }).press("Space");
       await openExport();
       await chooseOutput(app, output64, 1);
       await activate(exportPng);
@@ -496,7 +496,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await expect(
         page.getByRole("button", { name: /^Previous revisions 1/u })
       ).toBeVisible();
-      await activate(page.getByRole("button", { name: asset32 }));
+      await page.getByRole("button", { name: asset32 }).press("Space");
       await expect(
         page
           .getByRole("complementary", { name: "Selected result" })

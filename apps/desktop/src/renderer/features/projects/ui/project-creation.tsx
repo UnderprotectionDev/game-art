@@ -43,7 +43,10 @@ import { useOnline } from "../../ai-connection/ui/use-online";
 import { useDraftBoundary } from "../../editor/ui/workspace/draft-guard";
 import { jobListOptions } from "../../jobs/ui/job-queries";
 import { jobTitle, shortJobId } from "../../jobs/ui/job-view-model";
-import { useProjectLibraryStore } from "../../library/ui/library-state";
+import {
+  closeLibraryDetail,
+  useProjectLibraryStore,
+} from "../../library/ui/library-state";
 import type { LibraryStore } from "../../library/ui/library-state";
 import {
   projectError,
@@ -607,7 +610,17 @@ function ProjectTitlebar({
           }}
         >
           <TabsList aria-label="Project workspace">
-            <TabsTrigger value="library">Library</TabsTrigger>
+            <TabsTrigger
+              value="library"
+              onClick={() => {
+                // Reselecting the active tab fires no value change.
+                if (view === "library" && library.state.detail !== undefined) {
+                  closeLibraryDetail(library);
+                }
+              }}
+            >
+              Library
+            </TabsTrigger>
             <TabsTrigger value="generate">Generate</TabsTrigger>
             <TabsTrigger value="jobs">
               Jobs

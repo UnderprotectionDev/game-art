@@ -7,10 +7,11 @@ Spec folder `docs/specs/mvp-01-single-image-production/17-library/` · Journey `
 - Browse pending Candidates and approved Assets after reopening.
 - Search by Asset name and filter by a saved tag.
 - Read the approved Asset's prompt, settings and preserved Source.
+- Open the selected Candidate or Asset by mouse and keyboard at 1280 and 1440 px, then return to its card.
 
 ## How to get to it (user POV)
 
-In **Library**, switch between **Candidates** and **All assets**. Double-click the approved Asset and use **Edit tags**. After reopening, use **Filter library** and select the tag under **Shelves**. Open the Asset's **Record** tab, select **Show full prompt** and expand **Original Source · preserved**.
+In **Library**, switch between **Candidates** and **All assets**. Select a card and use the inspector's **Open Asset** (**Open** for a Candidate), press Enter on the card, or double-click it. Escape or the active **Library** tab returns to the selected card. Below 1151 px the inspector folds into the **Open Asset** bar above the shelves. In the Asset detail, use **Edit tags**. After reopening, use **Filter library** and select the tag under **Shelves**. Open the Asset's **Record** tab, select **Show full prompt** and expand **Original Source · preserved**.
 
 ## Driving it with Playwright (verify-gameartcraft)
 

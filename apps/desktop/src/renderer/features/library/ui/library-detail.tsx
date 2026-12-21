@@ -13,7 +13,13 @@ import {
   Columns2Icon,
   ImageOffIcon,
 } from "lucide-react";
-import { Fragment, useCallback, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
 import type { ReactNode, Ref } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -1574,6 +1580,43 @@ function DetailHeader({
   );
 }
 
+/** Whether Escape belongs to the shown detail, not a field or portaled layer. */
+function escapesDetail(target: EventTarget | null) {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+  const detail =
+    target === document.body
+      ? document.querySelector(".library-detail")
+      : target.closest(".library-detail");
+  return (
+    detail !== null &&
+    detail.closest("[hidden]") === null &&
+    target.closest("input, textarea, select, [contenteditable]") === null
+  );
+}
+
+function useEscapeBack(onBack: () => void) {
+  const back = useEffectEvent(onBack);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        !escapesDetail(event.target)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      back();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+}
+
 export function LibraryDetail(props: DetailProps) {
   const {
     item,
@@ -1585,6 +1628,7 @@ export function LibraryDetail(props: DetailProps) {
     onRevision,
     onShowFolder,
   } = props;
+  useEscapeBack(props.onBack);
   const [tab, setTab] = useState<"preview" | "record">(initialTab ?? "preview");
   const media = useDetailMedia(props);
   return (

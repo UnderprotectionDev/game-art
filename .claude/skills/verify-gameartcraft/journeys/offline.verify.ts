@@ -203,7 +203,7 @@ test("open an existing project offline, finish and export a PNG, then reopen its
     await approve("Approve new Asset", "Approve new Asset", "Red Sprite");
     await activate(back);
     await activate(approvedTiles);
-    await activate(page.getByRole("button", { name: "Red Sprite" }));
+    await page.getByRole("button", { name: "Red Sprite" }).press("Space");
     await expect(
       selection.getByRole("button", { name: "AI edit…", exact: true })
     ).toBeDisabled();
@@ -276,7 +276,7 @@ test("open an existing project offline, finish and export a PNG, then reopen its
     await activate(back);
     await activate(approvedTiles);
     const tile = page.getByRole("button", { name: assetName });
-    await activate(tile);
+    await tile.press("Space");
     const revision = selection.getByRole("article", { name: /^Revision /u });
     await activate(revision.getByRole("button", { name: "Export PNG…" }));
     const receipts = page.getByRole("region", { name: "PNG export" });

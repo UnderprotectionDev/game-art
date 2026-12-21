@@ -70,6 +70,11 @@ const gallery: Gallery = {
 };
 
 function renderLibrary() {
+  // jsdom does not lay out, so returning to a card cannot scroll to it.
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    value: vi.fn<Element["scrollIntoView"]>(),
+  });
   const client = createTanstackQueryUtils({
     assets: {
       importPng: vi.fn<Client["assets"]["importPng"]>(),

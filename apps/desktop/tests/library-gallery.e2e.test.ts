@@ -386,7 +386,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
         name: /Local Candidate 77777777.*Preview unavailable/u,
       })
     ).toBeVisible();
-    await ai.press("Enter");
+    await ai.press("Space");
     const inspector = page.getByRole("complementary", {
       name: "Selected result",
     });

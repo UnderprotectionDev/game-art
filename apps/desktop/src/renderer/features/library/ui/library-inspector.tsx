@@ -1,7 +1,7 @@
 import type { Candidate, LibraryRecord } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
@@ -36,13 +36,15 @@ function InspectorHead({
   title,
   id,
   status,
+  onOpen,
 }: {
-  kind: string;
+  kind: "Asset" | "Candidate";
   chip: string;
   tone: "warning" | "success" | "review" | "muted" | "danger";
   title: string;
   id?: string;
   status?: string;
+  onOpen: () => void;
 }) {
   return (
     <header className="library-inspector-head">
@@ -63,6 +65,10 @@ function InspectorHead({
         )}
       </h2>
       {status !== undefined && <span className="sr-only">{status}</span>}
+      <Button size="compact" onClick={onOpen}>
+        {kind === "Asset" ? "Open Asset" : "Open"}
+        <ArrowUpRightIcon aria-hidden="true" />
+      </Button>
     </header>
   );
 }
@@ -358,6 +364,7 @@ function useInspectorData(
 }
 
 export interface InspectorActions {
+  onOpen: () => void;
   onRecord: () => void;
   onRevision: (item: LibraryItem) => void;
   onEdit: () => void;
@@ -533,6 +540,9 @@ function AssetInspector({
   const handleRecord = () => {
     handlers.onRecord();
   };
+  const handleOpen = () => {
+    handlers.onOpen();
+  };
   const head = (
     <InspectorHead
       kind="Asset"
@@ -544,6 +554,7 @@ function AssetInspector({
       title={item.name}
       id={shortId("A", assetId)}
       status={active ? "Active Revision" : "Previous Revision"}
+      onOpen={handleOpen}
     />
   );
   if (!active && handlers.renderPrevious) {
@@ -747,6 +758,9 @@ function CandidateInspector({
   const handleEdit = () => {
     handlers.onEdit();
   };
+  const handleOpen = () => {
+    handlers.onOpen();
+  };
   return (
     <>
       <div className="library-inspector-body">
@@ -758,6 +772,7 @@ function CandidateInspector({
           }
           tone={candidateInspectorTone(handlers.approved, data.missing)}
           title={item.name}
+          onOpen={handleOpen}
         />
         <InspectorPreview
           item={item}

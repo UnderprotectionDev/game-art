@@ -1615,3 +1615,116 @@ fn area_sampling_recovers_a_tip_between_cell_centers_from_the_source() {
         fs::read(external).unwrap()
     );
 }
+
+fn prepare_64(
+    projects: &Projects,
+    project_id: uuid::Uuid,
+    result_id: uuid::Uuid,
+    manual_grid: Option<editing::PixelGrid>,
+) -> RgbaImage {
+    let preview = editing::preview_pixel_grid(
+        projects,
+        ApplyPixelGridInput {
+            sampling: None,
+            guide_revision_id: None,
+            project_id,
+            result_id,
+            target_size: TargetSize {
+                width: 64,
+                height: 64,
+            },
+            manual_grid,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap();
+    image::load_from_memory(&preview.target_png)
+        .unwrap()
+        .into_rgba8()
+}
+
+#[test]
+fn prepared_real_ai_sources_have_only_binary_alpha() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Binary alpha").unwrap();
+    for (name, bytes) in [
+        (
+            "unguided-gem",
+            include_bytes!("fixtures/real-grid/unguided-gem.png").as_slice(),
+        ),
+        (
+            "character-b",
+            include_bytes!("fixtures/real-grid/character-b.png").as_slice(),
+        ),
+    ] {
+        let external = root.path().join(format!("{name}.png"));
+        fs::write(&external, bytes).unwrap();
+        let source = assets::import_png(
+            &projects,
+            ProjectAssetsInput {
+                project_id: project.id,
+            },
+            &external,
+        )
+        .unwrap();
+        let prepared = prepare_64(&projects, project.id, source.result_id, None);
+        let partial = prepared
+            .pixels()
+            .filter(|pixel| pixel[3] != 0 && pixel[3] != 255)
+            .count();
+        assert_eq!(partial, 0, "{name}: partial alpha pixels");
+        assert!(
+            prepared.pixels().any(|pixel| pixel[3] == 255),
+            "{name}: no fully opaque pixels"
+        );
+    }
+}
+
+#[test]
+fn phase_only_manual_grid_keeps_the_source_aspect_ratio() {
+    use editing::PixelGrid;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("wide.png");
+    RgbaImage::from_pixel(1312, 1199, Rgba([200, 30, 60, 255]))
+        .save(&external)
+        .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Aspect").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let expected_height = 64.0 * 1199.0 / 1312.0;
+    // Square estimate (long side / target long side) and the previous
+    // per-axis estimate, each with only the phase moved.
+    for (pitch_x, pitch_y) in [(20.5, 20.5), (20.5, 18.75)] {
+        for (phase_x, phase_y) in [(0.0, 0.0), (5.0, 0.0), (0.0, 7.0)] {
+            let grid = PixelGrid {
+                pitch_x,
+                pitch_y,
+                phase_x,
+                phase_y,
+            };
+            let prepared = prepare_64(&projects, project.id, source.result_id, Some(grid));
+            let opaque = |x: u32, y: u32| prepared.get_pixel(x, y)[3] != 0;
+            let width = (0..64).filter(|&x| (0..64).any(|y| opaque(x, y))).count();
+            let height = (0..64).filter(|&y| (0..64).any(|x| opaque(x, y))).count();
+            assert_eq!(width, 64, "{grid:?}: width");
+            assert!(
+                (height as f64 - expected_height).abs() <= 1.0,
+                "{grid:?}: height {height}, expected {expected_height:.2}"
+            );
+        }
+    }
+}

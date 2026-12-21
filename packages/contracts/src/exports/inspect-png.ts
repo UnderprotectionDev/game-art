@@ -2,12 +2,23 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { projectAssetsInputSchema } from "../assets/import-png";
+import { approvedRevisionSchema } from "../projects/project";
 
 export const exportDimensionsSchema = z.strictObject({
   width: z.number().int().positive().max(16_384),
   height: z.number().int().positive().max(16_384),
 });
-export const inspectedPngSchema = exportDimensionsSchema.extend({
+const exportInspectionMetadataSchema = exportDimensionsSchema.extend({
+  receipt: z
+    .strictObject({
+      exportId: z.uuid(),
+      revision: approvedRevisionSchema,
+      sourceSize: exportDimensionsSchema,
+      targetSize: exportDimensionsSchema.nullable(),
+    })
+    .optional(),
+});
+export const inspectedPngSchema = exportInspectionMetadataSchema.extend({
   preview: z.string().startsWith("data:image/png;base64,"),
 });
 export type InspectedPng = z.infer<typeof inspectedPngSchema>;
@@ -30,7 +41,7 @@ export const exportInspectionErrorSchema = z.enum([
   "INVALID_PNG",
 ]);
 export const exportDimensionsResultSchema = z.union([
-  z.strictObject({ Ok: exportDimensionsSchema }),
+  z.strictObject({ Ok: exportInspectionMetadataSchema }),
   z.strictObject({ Err: exportInspectionErrorSchema }),
 ]);
 export type InspectPngResult =

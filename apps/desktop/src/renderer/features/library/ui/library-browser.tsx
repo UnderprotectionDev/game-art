@@ -435,11 +435,27 @@ function LibraryNotices({
   );
 }
 
+function scopeName(filter: string, count: number) {
+  switch (filter) {
+    case "candidates": {
+      return "awaiting review";
+    }
+    case "previous": {
+      return count === 1 ? "previous revision" : "previous revisions";
+    }
+    case "imported": {
+      return count === 1 ? "imported PNG" : "imported PNGs";
+    }
+    default: {
+      return "approved";
+    }
+  }
+}
+
 function toolbarSummary(
   ready: boolean,
   filter: string,
-  approved: number,
-  pending: number,
+  total: number,
   layout: LibraryState["layout"],
   zoom: LibraryState["zoom"],
   matches?: { count: number; filters: number },
@@ -448,31 +464,25 @@ function toolbarSummary(
   if (!ready) {
     return rebuilding ? "Rebuilding local catalog" : "Opening saved catalog…";
   }
-  if (filter === "candidates") {
-    return `${pending} awaiting review`;
-  }
+  const count =
+    matches === undefined ? String(total) : `${matches.count} of ${total}`;
+  const scope = `${count} ${scopeName(filter, total)}`;
   if (matches !== undefined) {
-    const filters =
-      matches.filters === 0
-        ? ""
-        : ` · ${matches.filters} filter${matches.filters === 1 ? "" : "s"}`;
-    return matches.count === 0
-      ? `0 of ${approved} approved`
-      : `${matches.count} approved${filters}`;
+    return matches.filters === 0
+      ? scope
+      : `${scope} · ${matches.filters} filter${matches.filters === 1 ? "" : "s"}`;
   }
-  if (approved === 0) {
-    return "0 approved";
+  if (total === 0 || filter === "candidates") {
+    return scope;
   }
-  if (layout === "list") {
-    return `${approved} approved · List`;
-  }
-  return `${approved} approved · ${zoom === "fit" ? "fit" : `${zoom}×`} previews`;
+  return layout === "list"
+    ? `${scope} · List`
+    : `${scope} · ${zoom === "fit" ? "fit" : `${zoom}×`} previews`;
 }
 
 function LibraryToolbar({
   heading,
-  approvedCount,
-  candidateCount,
+  scopeTotal,
   searchFilters,
   layout,
   zoom,
@@ -489,11 +499,10 @@ function LibraryToolbar({
     heading?: string;
     /** Inspect PNG has no gallery to search, zoom or lay out. */
     inspecting?: boolean;
-    /** Set while a search or tag narrows the approved Assets. */
+    /** Set when a search or tag narrows the current view. */
     matches?: { count: number; filters: number };
     rebuilding: boolean;
-    approvedCount: number;
-    candidateCount: number;
+    scopeTotal: number;
     searchFilters: ReactNode;
     enabled: boolean;
     filter: string;
@@ -511,8 +520,7 @@ function LibraryToolbar({
             : toolbarSummary(
                 enabled,
                 filter,
-                approvedCount,
-                candidateCount,
+                scopeTotal,
                 layout,
                 zoom,
                 matches,
@@ -974,12 +982,10 @@ function GalleryResults({
   return (
     <>
       {/* Shown by CSS only once the inspector column collapses. */}
-      {layout === "shelves" && selected !== undefined && (
+      {selected !== undefined && (
         <div className="library-narrow-note library-narrow-open">
           <p>
-            <strong>Inspector collapsed at narrow width.</strong> Open the
-            selected {selected.kind === "revision" ? "Asset" : "Candidate"} to
-            inspect it.
+            Selected · <strong>{selected.name}</strong>
           </p>
           <Button
             size="compact"
@@ -1038,11 +1044,11 @@ function ActiveFilters({
   onClearTag: () => void;
   onClear: () => void;
 }) {
-  const { inspecting, filtered, filter, active, candidates } = model;
+  const { inspecting, filtered, visibleGroups } = model;
   if (
     !filtered ||
     inspecting ||
-    (model.visibleGroups.length === 0 && visibleTag === undefined)
+    (visibleGroups.length === 0 && visibleTag === undefined)
   ) {
     return null;
   }
@@ -1059,7 +1065,7 @@ function ActiveFilters({
           Tag: {visibleTag} <XIcon aria-hidden="true" />
         </Button>
       )}
-      {model.visibleGroups.length > 0 && (
+      {visibleGroups.length > 0 && (
         <Button
           size="compact"
           variant="secondary"
@@ -1069,19 +1075,7 @@ function ActiveFilters({
           Clear filters
         </Button>
       )}
-      {model.visibleGroups.length > 0 && (
-        <small>
-          {model.visibleGroups.reduce(
-            (total, group) => total + group.items.length,
-            0
-          )}{" "}
-          of{" "}
-          {filter === "candidates"
-            ? `${candidates.length} Candidates`
-            : `${active.length} approved`}{" "}
-          · Double-click to open
-        </small>
-      )}
+      {visibleGroups.length > 0 && <small>Double-click to open</small>}
     </div>
   );
 }
@@ -1165,14 +1159,13 @@ function GalleryContents({
     filter,
     filtered,
     assetScope,
-    active,
-    candidates,
     filters,
     saved,
     gallery,
     update,
   } = model;
   const { search, tag, layout, zoom } = model.state;
+  const scope = filters.find((option) => option.id === filter);
   const visibleTag = assetScope ? tag : undefined;
   const handleClear = () => {
     update({ search: "", tag: undefined });
@@ -1190,14 +1183,8 @@ function GalleryContents({
       }
     >
       <LibraryToolbar
-        heading={galleryHeading(
-          ready,
-          filtered,
-          inspecting,
-          filters.find((option) => option.id === filter)?.name
-        )}
-        approvedCount={active.length}
-        candidateCount={candidates.length}
+        heading={galleryHeading(ready, filtered, inspecting, scope?.name)}
+        scopeTotal={scope?.count ?? 0}
         searchFilters={
           <LibraryFilters
             assetScope={assetScope}
@@ -1397,11 +1384,11 @@ export function LibraryBrowser(props: LibraryBrowserProps) {
               projectId={props.projectId}
               actions={props.detailActions}
               revisions={records
-                .filter(
-                  (entry) =>
-                    selected.kind === "revision" &&
-                    entry.approvedRevision.assetId ===
+                .filter((entry) =>
+                  selected.kind === "revision"
+                    ? entry.approvedRevision.assetId ===
                       selected.entry.approvedRevision.assetId
+                    : entry.sourceId === selected.candidate.sourceId
                 )
                 .map((entry) => revisionItem(entry, saved?.assetTags, records))
                 .toSorted(

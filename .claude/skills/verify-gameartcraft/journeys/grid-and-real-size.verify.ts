@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
+import { PNG } from "pngjs";
 
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, resize } from "../harness";
 import type { Session } from "../harness";
 
 const fixtures = resolve(
@@ -118,18 +119,31 @@ test("offline grid correction saves 32 × 32 and integer scaling preserves every
     await preset.click();
     await expect(preset).toHaveAttribute("aria-pressed", "true");
     await s.capture("grid-target-32-selected");
-    const area = panel.getByRole("button", {
+    await resize(s.app, s.page, [774, 820]);
+    const sampling = panel.getByRole("group", { name: "Grid sampling" });
+    const auto = sampling.getByRole("button", { name: "Auto", exact: true });
+    await s.capture("sampling-auto-at-774");
+    await expect(auto).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      panel.getByText("Auto samples grid centers", { exact: false })
+    ).toBeInViewport({ ratio: 0.99 });
+    const area = sampling.getByRole("button", {
       name: "Area sampling",
       exact: true,
     });
     await area.click();
     await expect(area).toHaveAttribute("aria-pressed", "true");
     await expect(
+      panel.getByText("Blends covered pixels", { exact: false })
+    ).toBeInViewport({ ratio: 0.99 });
+    await expect(
       panel.getByRole("button", { name: "Apply grid" })
     ).toBeEnabled();
     await s.capture("area-sampling-preview");
-    await area.click();
+    await auto.click();
     await expect(area).toHaveAttribute("aria-pressed", "false");
+    await expect(auto).toHaveAttribute("aria-pressed", "true");
+    await resize(s.app, s.page, [1440, 900]);
 
     await activate(panel.getByRole("button", { name: "Apply grid" }));
     await expect(active.getByLabel("Lineage")).toContainText(
@@ -185,7 +199,19 @@ test("offline grid correction saves 32 × 32 and integer scaling preserves every
       panel.getByRole("group", { name: "Scale factor" }).locator("output")
     ).toHaveText("2×");
     await expect(panel.getByLabel("Output")).toContainText("64×64");
+    const scaleApprove = active.getByRole("button", { name: /^Approve C-/u });
+    await activate(scaleApprove);
+    const scaleApproval = active.getByRole("dialog", {
+      name: "Approve new Asset",
+    });
+    await expect(scaleApproval).toContainText(/Saved Candidate C-.*32 × 32/u);
+    await expect(
+      scaleApproval.getByRole("img", { name: "Candidate to approve" })
+    ).toHaveJSProperty("naturalWidth", 32);
     await s.capture("scale-2x-preview");
+    await scaleApproval
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
     await activate(panel.getByRole("button", { name: "Apply 2×" }));
     await expect(active.getByLabel("Lineage")).toContainText(
       "2× scale · saved"
@@ -208,6 +234,16 @@ test("offline grid correction saves 32 × 32 and integer scaling preserves every
       test.info().outputPath("scaled-64.png"),
       readFileSync(scaledPath)
     );
+    await s.capture("scale-after-save");
+    const scaleAfter = active.getByRole("region", { name: "After image" });
+    await expect(scaleAfter).toContainText(/C-.*64×64.*saved/u);
+    await expect(scaleAfter).not.toContainText("128×128");
+    await activate(scaleApprove);
+    await expect(scaleApproval).toContainText("64 × 64 px");
+    await s.capture("saved-scale-approval");
+    await scaleApproval
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
     await dock.getByRole("button", { name: "Inspect", exact: true }).click();
     await actual.click();
     await expectRealSize(result, 64, 64);
@@ -286,6 +322,31 @@ test("lowering a saved alpha threshold restores the knight tip at 1:1 without a 
     await cutoff.fill("32");
     await expect.poll(tip).toEqual([209, 226, 235, 255]);
     await s.capture("tip-visible-at-32-cutoff");
+    const after = active.getByRole("region", { name: "After image" });
+    const approve = active.getByRole("button", { name: /^Approve C-/u });
+    await activate(approve);
+    const approval = active.getByRole("dialog", { name: "Approve new Asset" });
+    await expect(approval).toBeVisible();
+    await s.capture("unapplied-alpha-approval");
+    await expect(after).toContainText(/32×32.*not applied/u);
+    await expect(approval).toContainText(/Saved Candidate C-.*32 × 32/u);
+    const savedPreview = approval.getByRole("img", {
+      name: "Candidate to approve",
+    });
+    await expect(savedPreview).toHaveJSProperty("naturalWidth", 32);
+    const savedPixel = await savedPreview.evaluate(
+      (image: HTMLImageElement) => {
+        const context = new OffscreenCanvas(
+          image.naturalWidth,
+          image.naturalHeight
+        ).getContext("2d");
+        context?.drawImage(image, 0, 0);
+        return context?.getImageData(30, 6, 1, 1).data[3];
+      }
+    );
+    expect(savedPixel).toBe(64);
+    await approval.getByRole("button", { name: "Cancel", exact: true }).click();
+
     await cutoff.fill("128");
     await expect.poll(tip).toEqual([0, 0, 0, 0]);
     await s.capture("tip-hidden-at-128-cutoff");
@@ -355,6 +416,121 @@ test("lowering a saved alpha threshold restores the knight tip at 1:1 without a 
     );
     await s.capture("restored-threshold-saved");
     await expectNoJobs(s, editor);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Scale guides an alpha-only potion to Grid and exports identical RGBA blocks", async () => {
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    const { editor, dock, active, panel } = await importIntoEditor(
+      s,
+      "Potion scale",
+      resolve(fixtures, "background-transparency/real/potion/gradual-32.png")
+    );
+    const assets = resolve(s.projectFolder, "assets");
+    await dock.getByRole("button", { name: "Alpha", exact: true }).click();
+    await activate(panel.getByRole("button", { name: "Set threshold" }));
+    await activate(panel.getByRole("button", { name: "Apply 128" }));
+    await expect(active.getByLabel("Lineage")).toContainText(
+      "Alpha 128 · saved"
+    );
+    await dock.getByRole("button", { name: "Scale", exact: true }).click();
+    const scale = panel.getByRole("button", { name: "Apply 2×" });
+    await s.capture("scale-after-alpha");
+    if (await scale.isEnabled()) {
+      await activate(scale);
+      await expect(
+        panel.getByText("The corrected Candidate is unavailable", {
+          exact: false,
+        })
+      ).toBeVisible();
+      await s.capture("scale-rejected-on-save");
+    }
+    await expect(scale).toBeDisabled();
+    await activate(panel.getByRole("button", { name: "Open Grid" }));
+    await activate(panel.getByRole("button", { name: "Apply grid" }));
+    await expect(active.getByLabel("Lineage")).toContainText(
+      "grid 32×32 · saved"
+    );
+    const grid = PNG.sync.read(
+      readFileSync(resolve(await currentResult(editor, assets), "result.png"))
+    );
+    await dock.getByRole("button", { name: "Scale", exact: true }).click();
+    await expect(scale).toBeEnabled();
+    await activate(scale);
+    await expect(active.getByLabel("Lineage")).toContainText(
+      "2× scale · saved"
+    );
+    await activate(active.getByRole("button", { name: /^Approve C-/u }));
+    const approval = active.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Amber Potion");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await activate(
+      editor
+        .getByRole("navigation", { name: "Editor location" })
+        .getByRole("button", { name: "Library" })
+    );
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page
+      .getByRole("button", { name: "Amber Potion", exact: true })
+      .click();
+    const output = resolve(s.root, "potion-64.png");
+    await s.saveTo(output);
+    await activate(
+      page
+        .getByRole("complementary", { name: "Selected result" })
+        .getByRole("button", { name: "Export PNG…" })
+    );
+    const receipt = page.getByRole("region", { name: "PNG export" });
+    await activate(
+      receipt.getByRole("button", { name: "Export PNG", exact: true })
+    );
+    await expect(
+      receipt.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    const exported = PNG.sync.read(readFileSync(output));
+    expect([grid.width, grid.height, exported.width, exported.height]).toEqual([
+      32, 32, 64, 64,
+    ]);
+    const repeated = Buffer.from(
+      exported.data.map((_, index) => {
+        const x = Math.floor(index / 4) % 64;
+        const y = Math.floor(index / (64 * 4));
+        return (
+          grid.data[
+            4 * (Math.floor(y / 2) * 32 + Math.floor(x / 2)) + (index % 4)
+          ] ?? 0
+        );
+      })
+    );
+    expect(exported.data).toEqual(repeated);
+    writeFileSync(
+      test.info().outputPath("potion-64.png"),
+      readFileSync(output)
+    );
+    await s.capture("potion-export-readback");
+    await activate(
+      receipt.getByRole("button", { name: "Library", exact: true })
+    );
+    await page.getByRole("button", { name: /^Imported PNGs/u }).click();
+    const related = page.getByRole("region", {
+      name: "Approvals from this Source",
+    });
+    await expect(
+      related.getByRole("button", { name: /^Amber Potion/u })
+    ).toBeVisible();
+    await s.capture("import-to-approved-potion");
+
+    s.note(
+      "Decoded the written PNG as straight RGBA and compared all 1,024 blocks against the saved 32 × 32 grid."
+    );
   } finally {
     await s.close();
   }

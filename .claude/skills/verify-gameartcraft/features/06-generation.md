@@ -20,3 +20,7 @@ Use `launchApp({ codex: "fake" })`. Check four separate turns and four `assets/<
 Target Size describes the local output. The fake provider returns its fixture at the fixture's original dimensions.
 
 Focus Describe it before typing. Check the empty field has no premature error, the counter uses 8192 and the text stays clear of the counter.
+
+The Art Direction journey opens **Approved Revision Reference (optional)** at 1440 and 774 px. It checks the selected thumbnail, name, size and **What’s sent**, then resolves a profile reference conflict.
+
+Check **Draft request** before sending. After changing the inputs, the Stage labels the earlier result **Previous job**. A new AI edit opens with its own change prompt.

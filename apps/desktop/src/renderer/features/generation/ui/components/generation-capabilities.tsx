@@ -19,6 +19,7 @@ import { dimensions } from "./generation-settings-fields";
 type Availability = ReturnType<typeof generationAvailability>;
 
 export const sessionMessages: Record<Availability, string> = {
+  disabled: "Codex is off. Enable it in AI Connection.",
   offline: "Offline. Generation and AI Edit require a connection.",
   notVerified: "Session capability not verified. Check AI Connection.",
   unavailable: "Image generation unavailable in this session.",
@@ -51,6 +52,7 @@ export function GenerationCapabilities({
   count,
   profile,
   reference,
+  referenceConflict,
   edit,
   palette,
   paletteLock,
@@ -63,6 +65,7 @@ export function GenerationCapabilities({
   count: number;
   profile?: string;
   reference?: string;
+  referenceConflict: boolean;
   edit: boolean;
   palette?: string;
   paletteLock: boolean;
@@ -117,8 +120,12 @@ export function GenerationCapabilities({
               Style Profile rules{profile === undefined ? "" : ` · ${profile}`}
             </CapabilityRow>
             <CapabilityRow
-              detail={reference ?? "none"}
-              active={Boolean(reference)}
+              detail={
+                referenceConflict
+                  ? "Choose one reference first"
+                  : (reference ?? "none")
+              }
+              active={!referenceConflict && Boolean(reference)}
             >
               {edit ? "Source Revision image" : "Reference image"}
             </CapabilityRow>

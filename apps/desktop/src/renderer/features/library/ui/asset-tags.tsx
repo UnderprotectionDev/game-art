@@ -98,31 +98,29 @@ function AssetTagForm({
         void form.handleSubmit();
       }}
     >
-      {values.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {values.tags.map((tag, index) => (
-            <Badge
-              className="library-tag-token max-w-full gap-1"
-              key={tag}
-              variant="outline"
+      <div className="library-tag-draft-list">
+        {values.tags.map((tag, index) => (
+          <Badge
+            className="library-tag-token max-w-full gap-1"
+            key={tag}
+            variant="outline"
+          >
+            <span className="truncate">{tag}</span>
+            <Button
+              type="button"
+              size={null}
+              variant="ghost"
+              aria-label={`Remove tag ${tag}`}
+              disabled={saving}
+              onClick={() => {
+                void form.removeFieldValue("tags", index);
+              }}
             >
-              <span className="truncate">{tag}</span>
-              <Button
-                type="button"
-                size={null}
-                variant="ghost"
-                aria-label={`Remove tag ${tag}`}
-                disabled={saving}
-                onClick={() => {
-                  void form.removeFieldValue("tags", index);
-                }}
-              >
-                <XIcon />
-              </Button>
-            </Badge>
-          ))}
-        </div>
-      )}
+              <XIcon />
+            </Button>
+          </Badge>
+        ))}
+      </div>
       {!failed && (
         <div className="flex">
           <Input

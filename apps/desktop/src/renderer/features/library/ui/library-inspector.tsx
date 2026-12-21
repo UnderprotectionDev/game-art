@@ -676,14 +676,53 @@ function candidateInspectorTone(approved: boolean, missing: boolean) {
   return approved ? "success" : "review";
 }
 
+function targetPreviewAvailable(item: LibraryItem, missing: boolean) {
+  return !missing && item.kind === "saved" && item.saved.artType === "pixelArt";
+}
+
+function SourceApprovals({
+  revisions,
+  handleRevision,
+}: {
+  revisions: RevisionItem[];
+  handleRevision: InspectorActions["onRevision"];
+}) {
+  if (revisions.length === 0) {
+    return null;
+  }
+  return (
+    <section
+      className="library-inspector-details"
+      aria-label="Approvals from this Source"
+    >
+      <h3 className="library-inspector-heading">Approved from this Source</h3>
+      {revisions.map((item) => (
+        <Button
+          key={item.candidate.resultId}
+          variant="link"
+          title={item.entry.approvedRevision.revisionId}
+          onClick={() => {
+            handleRevision(item);
+          }}
+        >
+          {item.name} · {shortId("A", item.entry.approvedRevision.assetId)}/R
+          {item.ordinal ?? 1}
+        </Button>
+      ))}
+    </section>
+  );
+}
+
 function CandidateInspector({
   item,
+  revisions,
   catalog,
   projectId,
   actions,
   handlers,
 }: {
   item: Exclude<LibraryItem, { kind: "revision" }>;
+  revisions: RevisionItem[];
   catalog: Catalog;
   projectId: string;
   actions?: LibraryDetailActions;
@@ -695,6 +734,9 @@ function CandidateInspector({
     data.record?.steps[0].targetSize ??
     (item.kind === "saved" ? item.saved.targetSize : undefined);
   const sourceOnly = item.kind === "saved" && item.saved.sourceOnly === true;
+  const isSource = data.record?.source.imagePath === candidate.imagePath;
+  const inspectTarget =
+    handlers.awaitingTarget && targetPreviewAvailable(item, data.missing);
   // Stays mounted after approval: the open dialog shows its saved result and
   // the trigger then reads Approved.
   const canApprove =
@@ -735,7 +777,9 @@ function CandidateInspector({
               {candidateOrigin(item)}
             </DetailRow>
             {target && <DetailRow label="Target">{px(target)}</DetailRow>}
-            <DetailRow label={data.missing ? "Saved actual" : "Actual"}>
+            <DetailRow
+              label={isSource ? "Source pixels" : "Saved result pixels"}
+            >
               {px(candidate)}
               {candidate.hasAlpha && " · alpha"}
             </DetailRow>
@@ -751,10 +795,14 @@ function CandidateInspector({
             onRecord={handleRecord}
           />
         </section>
+        <SourceApprovals
+          revisions={revisions}
+          handleRevision={handlers.onRevision}
+        />
         <p className="library-inspector-note">
           {handlers.approved
             ? "Approved as a new Revision"
-            : "No Asset or Revision yet"}
+            : "This Candidate can still be reviewed"}
         </p>
         {handlers.awaitingTarget && (
           <p className="library-inspector-note">
@@ -780,7 +828,7 @@ function CandidateInspector({
             disabled={data.src === undefined && !data.missing}
             onClick={handleEdit}
           >
-            Open in Editor
+            {inspectTarget ? "Inspect target size" : "Open in Editor"}
           </Button>
         </div>
       </footer>
@@ -827,6 +875,7 @@ export function LibraryInspector({
           ) : (
             <CandidateInspector
               item={item}
+              revisions={revisions}
               catalog={catalog}
               projectId={projectId}
               actions={actions}

@@ -4,9 +4,10 @@ import {
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { ORPCError } from "@orpc/client";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 
+import { selectTool } from "../../store/editor-store";
 import {
   useAddStep,
   useEditorCurrent,
@@ -136,7 +137,8 @@ function scaleTrueSize(
 
 function scaleBlocker(
   env: ReturnType<typeof useEditorEnv>,
-  current: ReturnType<typeof useEditorCurrent>
+  current: ReturnType<typeof useEditorCurrent>,
+  record: { data?: { hasScaleInput: boolean }; isError: boolean }
 ) {
   const { result, steps, edited } = current;
   if (env.identity.kind === "revision" && !edited) {
@@ -161,7 +163,73 @@ function scaleBlocker(
       message: `Integer scale accepts inputs up to ${MAX_INPUT}×${MAX_INPUT} px.`,
     };
   }
+  if (record.data === undefined) {
+    const title = record.isError
+      ? "Could not check scale input"
+      : "Checking scale input…";
+    return { detail: title, title, message: undefined };
+  }
+  if (!record.data.hasScaleInput) {
+    return {
+      detail: "Grid preparation required",
+      title: "Prepare the pixel grid first",
+      message: "Apply Grid to the current Candidate before scaling it.",
+      openGrid: true,
+    };
+  }
   return null;
+}
+
+function scalePanes(
+  result: { resultId: string; width: number; height: number },
+  image: ReturnType<typeof useResultImage>,
+  output: { width: number; height: number },
+  factor: number,
+  supported: boolean
+) {
+  const resultLabel = shortId("C", result.resultId);
+  const afterCaption = supported
+    ? ["Preview", dims(output), "not applied"]
+    : [resultLabel, dims(result), "saved"];
+
+  const before: StagePane | undefined = image.isSuccess
+    ? {
+        role: "Before",
+        caption: ["Input", dims(result)],
+        canvasLabel: `${resultLabel} input`,
+        src: image.data,
+        width: result.width,
+        height: result.height,
+        identity: `${result.resultId}-input`,
+        pixelGrid: true,
+      }
+    : undefined;
+  // Nearest repetition adds no detail, so the input frame is an exact preview
+  // of the scaled look; the caption carries the output size.
+  const after: StagePane = image.isSuccess
+    ? {
+        role: "After",
+        caption: afterCaption,
+        zoomFactor: supported ? factor : undefined,
+        canvasLabel: supported
+          ? `Preview at ${factor}×`
+          : `${resultLabel} saved result`,
+        src: image.data,
+        width: result.width,
+        height: result.height,
+        identity: `${result.resultId}-scale-preview`,
+        pixelGrid: true,
+      }
+    : {
+        role: "After",
+        caption: afterCaption,
+        message: image.isError
+          ? "Input preview unavailable."
+          : "Reading image…",
+        alert: image.isError,
+      };
+
+  return { before, after };
 }
 
 export function ScaleTool() {
@@ -176,7 +244,14 @@ export function ScaleTool() {
   const readOnly = useSelector(env.store, (state) => state.readOnly);
   const longest = Math.max(result.width, result.height);
   const max = Math.min(MAX_FACTOR, Math.floor(MAX_OUTPUT / longest));
-  const blocker = scaleBlocker(env, current);
+  const record = useQuery(
+    env.catalog.record.queryOptions({
+      input: { projectId: env.projectId, resultId: result.resultId },
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const blocker = scaleBlocker(env, current, record);
   const supported = blocker === null;
   const candidateLabel = prepared ? "Prepared Candidate" : "Candidate";
   const inputLabel =
@@ -199,47 +274,18 @@ export function ScaleTool() {
     width: result.width * factor,
     height: result.height * factor,
   };
-  const resultLabel = shortId("C", result.resultId);
-
-  const before: StagePane | undefined = image.isSuccess
-    ? {
-        role: "Before",
-        caption: ["Input", dims(result)],
-        canvasLabel: `${resultLabel} input`,
-        src: image.data,
-        width: result.width,
-        height: result.height,
-        identity: `${result.resultId}-input`,
-        pixelGrid: true,
-      }
-    : undefined;
-  // Nearest repetition adds no detail, so the input frame is an exact preview
-  // of the scaled look; the caption carries the output size.
-  const after: StagePane = image.isSuccess
-    ? {
-        role: "After",
-        caption: ["Preview", dims(output)],
-        zoomFactor: factor,
-        canvasLabel: `Preview at ${factor}×`,
-        src: image.data,
-        width: result.width,
-        height: result.height,
-        identity: `${result.resultId}-scale-preview`,
-        pixelGrid: true,
-      }
-    : {
-        role: "After",
-        caption: ["Preview", dims(output)],
-        message: image.isError
-          ? "Input preview unavailable."
-          : "Reading image…",
-        alert: image.isError,
-      };
+  const { before, after } = scalePanes(
+    result,
+    image,
+    output,
+    factor,
+    supported
+  );
 
   let status: StageStatus = {
     tone: "success",
-    title: `${factor}× nearest preview · verified blocks`,
-    detail: "No draft · Apply starts one",
+    title: `${factor}× nearest preview`,
+    detail: "Apply saves and verifies the PNG",
   };
   if (apply.isPending) {
     status = {
@@ -276,7 +322,10 @@ export function ScaleTool() {
             settings.setState(() => ({ factor: next }));
           }}
         />
-        <Facts label="Output" rows={[["Output", dims(output)]]} />
+        <Facts
+          label="Output"
+          rows={[["Output", dims(supported ? output : result)]]}
+        />
       </InspectorSection>
       {supported && (
         <InspectorSection label="VALIDATION">
@@ -291,6 +340,15 @@ export function ScaleTool() {
           <Notice tone="warning" title={blocker.title}>
             {blocker.message}
           </Notice>
+        )}
+        {blocker?.openGrid === true && (
+          <ActionButton
+            onClick={() => {
+              env.store.setState((state) => selectTool(state, "grid"));
+            }}
+          >
+            Open Grid
+          </ActionButton>
         )}
         {apply.isError && (
           <Notice tone="danger" title="Scale failed" role="alert">
@@ -326,6 +384,7 @@ export function ScaleTool() {
   return (
     <EditorFrame
       tool="scale"
+      unapplied={supported}
       status={status}
       before={before}
       after={after}

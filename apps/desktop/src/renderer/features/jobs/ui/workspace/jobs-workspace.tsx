@@ -2,6 +2,7 @@ import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useEffect } from "react";
 
+import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
   jobCounts,
   jobTitle,
@@ -133,6 +134,17 @@ function JobsEditor({
     selection?.preview.inputCandidate ??
     candidate;
   const label = shortCandidateId(input);
+  const editRevision = job.request.editRevisionId;
+  const parent =
+    editRevision === undefined
+      ? undefined
+      : ctx.generationRecords?.find(
+          (entry) => entry.approvedRevision?.revisionId === editRevision
+        );
+  const origin =
+    input.resultId === candidate.resultId
+      ? "AI Candidate"
+      : "Prepared Candidate";
   return (
     <div className="jobs-editor-surface">
       {ctx.renderCandidateTools?.(
@@ -144,9 +156,9 @@ function JobsEditor({
           breadcrumb: `Jobs › ${shortJobId(job)} ${jobTitle(job)} › ${slotName(slot)}`,
           title: `Edit ${label}`,
           subtitle:
-            input.resultId === candidate.resultId
-              ? "Candidate"
-              : "Prepared Candidate",
+            parent === undefined
+              ? origin
+              : `${origin} · Edit of ${referenceDisplayName(parent)}`,
           inputLabel: label,
           onBack,
         },
@@ -164,6 +176,7 @@ function JobsEditor({
 }
 
 export function JobsWorkspace({
+  active,
   ctx: baseCtx,
   listing,
   usage,
@@ -172,6 +185,7 @@ export function JobsWorkspace({
   openComposer,
   listingError,
 }: {
+  active: boolean;
   ctx: JobsContext;
   listing: GenerationJob[] | undefined;
   usage: UsageLimit | undefined;
@@ -188,6 +202,15 @@ export function JobsWorkspace({
       store.setState((current) => ({ ...current, editor }));
     },
   };
+  useEffect(() => {
+    if (!active) {
+      store.setState((current) =>
+        current.editor === undefined
+          ? current
+          : { ...current, editor: undefined }
+      );
+    }
+  }, [active, store]);
   const viewStore = useCreateStore<StageView>({
     image: "prepared",
     zoom: null,

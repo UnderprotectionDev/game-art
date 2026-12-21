@@ -90,6 +90,9 @@ export function JobsRail({
       matchesFilter(entry, filter) ||
       (filter === "active" && entry.job.id === selectedJobId)
   );
+  const selected = entries.find(({ job }) => job.id === selectedJobId);
+  const outside = selected !== undefined && !matchesFilter(selected, filter);
+  const filterLabel = filters.find(({ id }) => id === filter)?.label;
   return (
     <nav aria-label="Generation jobs" className="jobs-rail">
       <header className="jobs-rail-header">
@@ -124,6 +127,17 @@ export function JobsRail({
           </Button>
         ))}
       </div>
+      {outside && (
+        <output className="jobs-rail-empty" aria-label="Selected job filter">
+          {shortJobId(selected.job)} is outside {filterLabel}. View it in All.
+        </output>
+      )}
+      {filter === "reviewable" && (
+        <p className="jobs-rail-empty">
+          Saved results you can review, including Sources with approved
+          editions.
+        </p>
+      )}
       <ol className="jobs-rail-list">
         {visible.map(({ job, counts }) => {
           const status = jobStatus(job, counts, ctx.paused);

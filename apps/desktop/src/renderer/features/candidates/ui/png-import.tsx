@@ -201,6 +201,9 @@ export function PngImport({
     return (
       <CandidateEditor
         editor={editor}
+        project={project}
+        projectId={projectId}
+        catalog={catalog}
         renderCandidateTools={renderCandidateTools}
         onBack={() => {
           setEditor(undefined);

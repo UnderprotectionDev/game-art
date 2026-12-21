@@ -6,6 +6,7 @@ use crate::{
 use image::ImageDecoder;
 use serde::{Deserialize, Serialize};
 use std::{path::Path, sync::Arc};
+use uuid::Uuid;
 
 /// Actual dimensions of the decoded delivery file, independent of Target Size.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -15,10 +16,24 @@ pub struct ExportDimensions {
     pub height: u32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InspectedPng {
+    #[serde(flatten)]
     pub dimensions: ExportDimensions,
+    #[serde(skip)]
     pub png: Vec<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<InspectedReceipt>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InspectedReceipt {
+    pub export_id: Uuid,
+    pub revision: crate::generation::RevisionReference,
+    pub source_size: ExportDimensions,
+    pub target_size: Option<ExportDimensions>,
 }
 
 impl InspectedPng {
@@ -67,6 +82,13 @@ impl ExportInspection {
         }
     }
 
+    pub fn run_with_receipt(self, path: &Path) -> Result<InspectedPng, ExportInspectionError> {
+        let project = Arc::clone(&self.project);
+        let mut file = self.run(path)?;
+        file.receipt = history::match_inspected_file(project, path, &file);
+        Ok(file)
+    }
+
     /// Decode all pixels of the external file outside the Projects mutex.
     pub fn run(self, path: &Path) -> Result<InspectedPng, ExportInspectionError> {
         let result = (|| {
@@ -86,6 +108,7 @@ impl ExportInspection {
             Ok(InspectedPng {
                 dimensions: ExportDimensions { width, height },
                 png,
+                receipt: None,
             })
         })();
         result.inspect_err(|error| {
@@ -100,7 +123,7 @@ pub fn inspect_png(
     input: ProjectAssetsInput,
     path: &Path,
 ) -> Result<InspectedPng, ExportInspectionError> {
-    prepare_png_inspection(projects, input)?.run(path)
+    prepare_png_inspection(projects, input)?.run_with_receipt(path)
 }
 
 mod history;

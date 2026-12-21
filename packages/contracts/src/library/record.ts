@@ -92,6 +92,7 @@ const libraryRecordSchema = z.strictObject({
   steps: z.tuple([recordStepSchema], recordStepSchema),
   generation: recordGenerationSchema.nullable(),
   editSource: approvedRevisionSchema.optional(),
+  hasScaleInput: z.boolean(),
   hdDelivery: z
     .strictObject({
       sourceSize: hdResizeRecipeSchema.shape.sourceSize,

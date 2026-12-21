@@ -13,8 +13,8 @@ Select an approved Asset in **Library** and choose **AI edit…**. Verify **Sour
 
 ## Driving it with Playwright (verify-gameartcraft)
 
-- Launch with fake Codex and return a deterministic blue-sword PNG for the prompt. Export the original Revision before submitting the edit.
-- Confirm the new Candidate can be reviewed. Its `assets/<source-id>/source.png` matches the fake output and `source.generation.json` records the prompt, output hash and reference Revision. Compare the original Revision and earlier delivery byte for byte.
+- Launch with fake Codex and replay the archived 1254 × 1254 knight PNG. Export the original Revision before submitting the edit.
+- Confirm the new Candidate can be reviewed. Its `assets/<source-id>/source.png` matches the fake output and `source.generation.json` records the prompt, output hash and reference Revision. Compare the original Revision and earlier delivery byte for byte. Open the same Candidate in Jobs and in **Library → Candidates → Inspect target size**. Check the 32 × 32 preview and the named source Revision in Editor and Approval.
 
 ## Gotchas
 

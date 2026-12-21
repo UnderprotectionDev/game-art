@@ -23,7 +23,10 @@ const resultSchema = z.strictObject({
   inputResultId: z.uuid(),
   palette: paletteSchema,
 });
-const previewMetadataSchema = z.strictObject({ sha256: sha256Schema });
+const previewMetadataSchema = z.strictObject({
+  sha256: sha256Schema,
+  changed: z.boolean(),
+});
 const previewSchema = previewMetadataSchema.extend({
   beforePng: pngSchema,
   afterPng: pngSchema,
@@ -35,12 +38,16 @@ export const paletteRemapErrorSchema = z.enum([
   "WRITE_FAILED",
   "PROCESSING_LIMIT",
   "STALE_PREVIEW",
+  "NO_CHANGES",
 ]);
 export const paletteRemapErrors = {
   ...paletteLockErrors,
   WRITE_FAILED: {
     message:
       "Could not save the remapped candidate. Check storage and permissions.",
+  },
+  NO_CHANGES: {
+    message: "All visible colors already match this palette.",
   },
   STALE_PREVIEW: {
     message: "The palette preview changed. Preview again before applying.",

@@ -27,3 +27,5 @@ Library → **All assets** → select the Asset → in **Selected result**, the 
 - Exported files live outside the project folder by design; the export record lists only writes made from GameArtCraft, the folder is not watched.
 
 Check the export receipt against the saved Revision, PNG dimensions and destination path, including a subsequent export to the same path.
+
+Set `GAC_VERIFY_ALPHA_PNG` to the archived 32 × 32 Forest Knight R2. The approval and decoded receipt report that no pixels are fully opaque. Verify all exported alpha values against the imported image and use the light and dark backgrounds to inspect the result.

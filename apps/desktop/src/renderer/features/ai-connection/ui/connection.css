@@ -212,7 +212,7 @@
 }
 /* Only a shown email needs the wide first column. */
 .connection-account-summary[data-email="true"] > div:first-child {
-  flex: 1.8;
+  flex: 1.8 1 11rem;
 }
 .connection-account-summary dd.connection-account-date {
   white-space: nowrap;

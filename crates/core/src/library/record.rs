@@ -24,6 +24,7 @@ pub struct LibraryRecord {
     pub edit_source: Option<RevisionReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hd_delivery: Option<RecordHdDelivery>,
+    pub has_scale_input: bool,
 }
 
 /// Present only while the selected result follows HD delivery rules.

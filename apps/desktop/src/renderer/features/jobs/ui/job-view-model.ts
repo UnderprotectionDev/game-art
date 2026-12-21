@@ -350,7 +350,7 @@ export function approvalFact(slot: Slot, approved: ReadonlySet<string>): Fact {
     ? { label: "Approval", value: "Approved", tone: "success", mark: "✓" }
     : {
         label: "Approval",
-        value: "Not yet · ready to approve",
+        value: "Pending · review result",
         tone: "muted",
         mark: "○",
       };

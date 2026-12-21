@@ -649,6 +649,7 @@ function previewPane(
     role: "After",
     caption: [
       "preview",
+      dims(preview),
       ...(threshold === null ? [] : [`cutoff ${threshold}`]),
       "not applied",
     ],
@@ -663,10 +664,72 @@ function previewPane(
   };
 }
 
+function usablePreview(
+  preview: {
+    isSuccess: boolean;
+    isPlaceholderData: boolean;
+    isFetching: boolean;
+  },
+  applying: boolean
+) {
+  return (
+    preview.isSuccess &&
+    !preview.isPlaceholderData &&
+    !preview.isFetching &&
+    !applying
+  );
+}
+
+function alphaTargetNotice(
+  target: { width: number; height: number } | undefined,
+  preview: ThresholdPreview | undefined
+) {
+  if (
+    target === undefined ||
+    preview === undefined ||
+    dims(preview) === dims(target)
+  ) {
+    return null;
+  }
+  return (
+    <Notice tone="data" title={`Grid target · ${dims(target)}`}>
+      Alpha preview · {dims(preview)}
+    </Notice>
+  );
+}
+
+function alphaStatus(
+  saved: string | undefined,
+  draft: Parameters<typeof thresholdStatus>[0],
+  stats: PixelStats | undefined
+): StageStatus {
+  if (saved !== undefined) {
+    return {
+      tone: "success",
+      title: `Alpha ${draft.threshold} · saved`,
+      detail: saved,
+    };
+  }
+  return thresholdStatus({
+    ...draft,
+    cleared:
+      stats === undefined || draft.threshold === null
+        ? undefined
+        : clearedBelow(stats, draft.threshold).count,
+  });
+}
+
 /** A background-prepared result: recompute a binary cutoff from the
  * preserved pre-threshold PNG the core resolves through lineage. */
-function Threshold({ input, initial }: { input: Candidate; initial: number }) {
-  const { editing, projectId, hd } = useEditorEnv();
+function Threshold({
+  input,
+  savedThreshold,
+}: {
+  input: Candidate;
+  savedThreshold: number | null;
+}) {
+  const initial = savedThreshold ?? DEFAULT_THRESHOLD;
+  const { editing, projectId, hd, target } = useEditorEnv();
   const addStep = useAddStep();
   const queries = useQueryClient();
   const label = useInputLabel(input);
@@ -676,9 +739,13 @@ function Threshold({ input, initial }: { input: Candidate; initial: number }) {
   const png = useResultImage(input);
   const stats = usePixelStats(png.data);
   const { resultId } = input;
+  const showingSaved = threshold !== null && threshold === savedThreshold;
   const request = useMemo(
-    () => (threshold === null ? undefined : { projectId, resultId, threshold }),
-    [projectId, resultId, threshold]
+    () =>
+      threshold === null || showingSaved
+        ? undefined
+        : { projectId, resultId, threshold },
+    [projectId, resultId, showingSaved, threshold]
   );
   const { previewAlphaThreshold } = editing;
   const settled = useSettledPreviewInput(
@@ -722,28 +789,24 @@ function Threshold({ input, initial }: { input: Candidate; initial: number }) {
   const waiting = request !== settled;
   const previewError = waiting ? null : preview.error;
   const blocked = thresholdNotice(previewError);
-  const shown = blocked === null ? preview.data : undefined;
+  const shown = blocked === null && !showingSaved ? preview.data : undefined;
   const ready =
-    threshold !== null &&
-    !waiting &&
-    preview.isSuccess &&
-    !preview.isPlaceholderData &&
-    !preview.isFetching &&
-    !apply.isPending;
+    threshold !== null && !waiting && usablePreview(preview, apply.isPending);
   return (
     <EditorFrame
       tool="alpha"
-      status={thresholdStatus({
-        blocked,
-        threshold,
-        fetching: waiting || preview.isFetching,
-        pending: apply.isPending,
-        error: apply.error,
-        cleared:
-          stats.data === undefined || threshold === null
-            ? undefined
-            : clearedBelow(stats.data, threshold).count,
-      })}
+      unapplied={!showingSaved && shown !== undefined}
+      status={alphaStatus(
+        showingSaved ? `${label} · ${dims(input)}` : undefined,
+        {
+          blocked,
+          threshold,
+          fetching: waiting || preview.isFetching,
+          pending: apply.isPending,
+          error: apply.error,
+        },
+        stats.data
+      )}
       before={resultPane(
         "Before",
         input,
@@ -751,14 +814,18 @@ function Threshold({ input, initial }: { input: Candidate; initial: number }) {
         png,
         hd
       )}
-      after={previewPane(
-        input,
-        shown,
-        preview.isPlaceholderData ? null : (settled?.threshold ?? null),
-        previewMessage(blocked, previewError, threshold),
-        previewError !== null,
-        hd
-      )}
+      after={
+        showingSaved
+          ? resultPane("After", input, [label, dims(input), "saved"], png, hd)
+          : previewPane(
+              input,
+              shown,
+              preview.isPlaceholderData ? null : (settled?.threshold ?? null),
+              previewMessage(blocked, previewError, threshold),
+              previewError !== null,
+              hd
+            )
+      }
       dockHint={threshold === null ? "—" : String(threshold)}
       inspector={
         <ThresholdInspector
@@ -780,17 +847,7 @@ function Threshold({ input, initial }: { input: Candidate; initial: number }) {
           }}
         />
       }
-      trueSize={
-        shown === undefined
-          ? undefined
-          : {
-              label: `Preview · ${dims(shown)}`,
-              src: shown.png,
-              width: shown.width,
-              height: shown.height,
-              smooth: hd,
-            }
-      }
+      notice={alphaTargetNotice(target, shown)}
     />
   );
 }
@@ -848,9 +905,7 @@ export function AlphaTool() {
     return <Inspecting error={inspection.error} />;
   }
   if (data.backgroundPrepared === true && !env.hd) {
-    return (
-      <Threshold input={result} initial={data.threshold ?? DEFAULT_THRESHOLD} />
-    );
+    return <Threshold input={result} savedThreshold={data.threshold ?? null} />;
   }
   return (
     <NativeAlpha

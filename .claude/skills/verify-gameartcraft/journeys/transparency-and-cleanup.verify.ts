@@ -31,7 +31,12 @@ const tool = (page: Page, name: string) =>
     .getByRole("toolbar", { name: "Editor tools" })
     .getByRole("button", { name, exact: true });
 
-async function importPng(s: Session, title: string, path: string) {
+async function importPng(
+  s: Session,
+  title: string,
+  path: string,
+  target?: string
+) {
   const { page } = s;
   await s.pickPath(s.projectFolder);
   await page
@@ -42,6 +47,10 @@ async function importPng(s: Session, title: string, path: string) {
   await activate(page.getByRole("button", { name: "Create Project" }));
   await s.pickPath(path);
   await activate(page.getByRole("button", { name: "Import PNG" }).first());
+  if (target !== undefined) {
+    await page.getByRole("spinbutton", { name: "Target width" }).fill(target);
+    await page.getByRole("spinbutton", { name: "Target height" }).fill(target);
+  }
   await activate(page.getByRole("button", { name: "Import and edit" }));
   await expect(editor(page)).toBeVisible();
 }
@@ -88,7 +97,7 @@ test("chroma-key removes the sampled background and writes transparent PNG pixel
   const s = await launchApp();
   try {
     const { page } = s;
-    await importPng(s, "Knight cutout", knight);
+    await importPng(s, "Knight cutout", knight, "64");
     const assets = resolve(s.projectFolder, "assets");
     const [sourceId] = readdirSync(assets);
     if (sourceId === undefined) {
@@ -144,6 +153,17 @@ test("chroma-key removes the sampled background and writes transparent PNG pixel
     ).toEqual(readFileSync(result));
     expect(readFileSync(source)).toEqual(readFileSync(knight));
     expect(readFileSync(sourceRecord)).toEqual(original);
+    await tool(page, "Alpha").click();
+    await expect(
+      active(page).getByRole("region", { name: "After image" })
+    ).toContainText(/32×32.*not applied/u);
+    await expect(active(page).getByText("Grid target · 64×64")).toBeVisible();
+    await s.capture("alpha-preview-and-grid-target");
+    await tool(page, "Grid").click();
+    await expect(
+      active(page).getByRole("region", { name: "After image" })
+    ).toContainText(/64×64.*not applied/u);
+    await s.capture("grid-target-64");
     copyFileSync(result, test.info().outputPath("cutout.png"));
     s.note(
       `Preview wrote no Candidate. assets/${candidate}/result.png decodes with alpha 0 for the background and alpha 255 for the knight and sword tip. Pre-threshold PNG matches, and Source PNG and record are unchanged.`

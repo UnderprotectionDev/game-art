@@ -4,7 +4,9 @@ import { useRef } from "react";
 import type { ReactNode } from "react";
 
 import { ApprovalPlacement } from "../../../candidates/ui/approval-placement";
+import { isRevisionEntry } from "../../../candidates/ui/import-session";
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
+import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
   approvalFact,
   attemptHistory,
@@ -74,12 +76,27 @@ function FactTile({ fact }: { fact: Fact }) {
 
 export function SlotFacts({ ctx, slot }: { ctx: JobsContext; slot: Slot }) {
   const paletteLock = paletteLockFact(slot);
+  const candidate = slotCandidate(slot);
+  const revisions = (ctx.generationRecords ?? [])
+    .filter(isRevisionEntry)
+    .filter((entry) => entry.sourceId === candidate?.sourceId);
   return (
     <ul className="jobs-facts" aria-label="Slot facts">
       <FactTile fact={pngFact(slot)} />
       <FactTile fact={turnFact(slot)} />
       {paletteLock && <FactTile fact={paletteLock} />}
       <FactTile fact={approvalFact(slot, ctx.approved)} />
+      {revisions.map((entry) => (
+        <FactTile
+          key={entry.resultId}
+          fact={{
+            label: "Approved from this Source",
+            value: `${referenceDisplayName(entry)}${entry.approvedCandidateResultId === undefined ? "" : ` · ${shortCandidateId({ resultId: entry.approvedCandidateResultId })}`}`,
+            tone: "success",
+            mark: "✓",
+          }}
+        />
+      ))}
     </ul>
   );
 }

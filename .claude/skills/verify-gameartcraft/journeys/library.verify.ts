@@ -4,7 +4,11 @@ import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { activate, launchApp } from "../harness";
+import {
+  openJob,
+  slotFacts,
+} from "../../../../apps/desktop/tests/jobs-ui-helpers";
+import { activate, launchApp, resize } from "../harness";
 
 const fixture = resolve(
   import.meta.dirname,
@@ -63,6 +67,27 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     await activate(
       approval.getByRole("button", { name: "Close", exact: true }).last()
     );
+    const published = readdirSync(resolve(projectFolder, "assets"));
+    const receipt = approval.locator(".approval-receipt-asset");
+    await activate(
+      editor.getByRole("button", { name: "Approved", exact: true })
+    );
+    await expect(receipt).toContainText(assetName);
+    await expect(
+      approval.getByRole("button", { name: "Approve new Asset", exact: true })
+    ).toHaveCount(0);
+    expect(readdirSync(resolve(projectFolder, "assets"))).toEqual(published);
+    await s.capture("reopened-approval-keeps-one-asset");
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Jobs" })
+      .click();
+    await openJob(page, prompt);
+    await s.capture("job-source-after-derived-approval");
+    await expect(slotFacts(page)).toContainText(assetName);
     await page.getByRole("tab", { name: "Library", exact: true }).click();
 
     const tile = page.getByRole("button", { name: assetName });
@@ -216,6 +241,36 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     s.note(
       "The approved PNG, Generation Record and original Source were byte-identical after reopening."
     );
+    await openJob(page, prompt);
+    await page.getByRole("button", { name: /^Review C-/u }).click();
+    await activate(page.getByRole("button", { name: "Open in Editor" }));
+    await editor
+      .getByRole("toolbar", { name: "Editor tools" })
+      .getByRole("button", { name: "Grid", exact: true })
+      .click();
+    await inspector
+      .getByRole("group", { name: "Target size" })
+      .getByRole("button", { name: "64", exact: true })
+      .click();
+    await activate(inspector.getByRole("button", { name: "Apply grid" }));
+    await expect(active.getByLabel("Lineage")).toContainText(
+      "grid 64×64 · saved"
+    );
+    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await approval.getByLabel("Asset name").fill("Knight alternate size");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Jobs" })
+      .click();
+    await openJob(page, prompt);
+    await expect(slotFacts(page)).toContainText("Blue Shield Knight");
+    await expect(slotFacts(page)).toContainText("Knight alternate size");
+    await s.capture("both-approved-results-from-one-source");
   } finally {
     await s.close();
   }
@@ -311,6 +366,113 @@ test("large Candidate fits on open and pans to the corners without scrollbars", 
         .getByRole("button", { name: "1:1", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
     await s.capture("large-candidate-actual-size-after-reopen");
+  } finally {
+    await s.close();
+  }
+});
+
+test("keeps the selected Asset and tag actions reachable at three Library widths", async () => {
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Create project", exact: true })
+    );
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Narrow Library");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await s.pickPath(
+      resolve(fixture, "../background-transparency/real/potion/gradual-64.png")
+    );
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Amber Potion");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    const tile = page.getByRole("button", {
+      name: /^Amber Potion/u,
+    });
+    await tile.click();
+    await resize(s.app, page, [1440, 880]);
+    await expect(
+      page.getByRole("complementary", { name: "Selected result" })
+    ).toBeVisible();
+    await s.capture("wide-selected-asset");
+    await resize(s.app, page, [1037, 820]);
+    const open = page.getByRole("button", { name: "Open selected" });
+    await expect(open).toBeVisible();
+    const shelvesBounds = await open.boundingBox();
+    expect(shelvesBounds).not.toBeNull();
+    await s.capture("selected-asset-in-narrow-shelves");
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    await s.capture("selected-asset-in-narrow-list");
+    await expect(open).toBeVisible();
+    const listBounds = await open.boundingBox();
+    expect(listBounds?.x).toBe(shelvesBounds?.x);
+    expect(listBounds?.y).toBe(shelvesBounds?.y);
+    await resize(s.app, page, [774, 820]);
+    await activate(open);
+    const detail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
+    });
+    const preview = detail.getByRole("region", { name: "Image preview" });
+    const notice = detail.locator(".library-ai-notice");
+    const previewBounds = await preview.boundingBox();
+    const noticeBounds = await notice.boundingBox();
+    expect(previewBounds).not.toBeNull();
+    expect(noticeBounds).not.toBeNull();
+    expect(
+      (noticeBounds?.y ?? 0) + (noticeBounds?.height ?? 0)
+    ).toBeLessThanOrEqual(previewBounds?.y ?? 0);
+    await s.capture("detail-at-774");
+    await activate(detail.getByRole("button", { name: "Edit tags" }));
+    const tags = page.getByRole("dialog", { name: "Edit Asset tags" });
+    const draft = tags.getByRole("textbox", { name: "New tag" });
+    const save = tags.getByRole("button", { name: "Save tags" });
+    await draft.fill("Loot");
+    const oldSave = await save.evaluate((button) =>
+      button instanceof HTMLElement ? button.offsetTop : null
+    );
+    await draft.press("Enter");
+    await expect(draft).toBeFocused();
+    await expect
+      .poll(
+        async () =>
+          await save.evaluate((button) =>
+            button instanceof HTMLElement ? button.offsetTop : null
+          )
+      )
+      .toBe(oldSave);
+    await s.capture("tag-draft-keeps-save-position");
+    await activate(save);
+    await expect(
+      detail.getByRole("region", { name: "Asset tags" }).getByText("Loot")
+    ).toBeVisible();
+    await activate(
+      detail
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByRole("button", { name: "Library" })
+    );
+    await expect(tile).toBeFocused();
+    await expect(open).toBeVisible();
+    await page.getByRole("button", { name: "Shelves", exact: true }).click();
+    await expect(open).toBeVisible();
+    await s.capture("after-detail-return");
   } finally {
     await s.close();
   }

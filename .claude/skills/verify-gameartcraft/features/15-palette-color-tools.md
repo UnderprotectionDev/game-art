@@ -14,8 +14,10 @@ Save a palette in **Art Direction**. Import a PNG, open **Palette**, choose that
 ## Driving it with Playwright (verify-gameartcraft)
 
 - Use **Split** and **1:1** for the remap preview. Compare it with the decoded `assets/<candidate-id>/result.png` and check the `paletteRemap` record in `result.generation.json`.
-- Verify four matches including the cork, then constrain **Painted area** to the liquid row and verify three matches. Decode the saved variant and check that its separate Revision points to the Candidate. Compare the original Source and Revision bytes and look for both Assets in **All assets**.
+- Verify four matches including the cork, then constrain **Painted area** to the liquid row and verify three matches. In a 64 × 64 image, verify the height error for Y = 30 and height = 64, then draw a valid area in **Before** and save with the same mappings. Decode the saved variant and check that its separate Revision points to the Candidate. Compare the original Source and Revision bytes and look for both Assets in **All assets**.
 
 ## Gotchas
 
 One source tone appears in both cork and liquid. Use the `1× preview` to sample the rendered pixels without the painted-area outline. Canvas rounds some RGB values when reading partially transparent pixels.
+
+Set `GAC_VERIFY_POTION_SOURCE` to the archived 32 × 32 Potion 16 Source for the no-change journey. Verify that **Apply remap** and **Save remap Candidate** stay disabled, then choose **Reset** and check that the project still contains only the import.

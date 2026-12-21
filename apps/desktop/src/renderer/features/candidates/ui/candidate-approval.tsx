@@ -29,10 +29,11 @@ import {
 } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useContext, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ContextType, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { shortId } from "../../editor/ui/workspace/editor-env";
+import { referenceDisplayName } from "../../styles/ui/profile-reference";
 import {
   ApprovalHeading,
   ApprovalNotice,
@@ -557,15 +558,16 @@ function ApprovalBody({
   label: string;
   nameField: ReactNode;
   assetName?: string;
-  onCanvas?: string;
+  onCanvas: ContextType<typeof ApprovalOnCanvas>;
 }) {
   const { candidate, selection, correctionParent, variantReferenceRevisionId } =
     props;
   // The canvas already shows a new Asset's result; a correction keeps its
   // previous-vs-proposed comparison.
   const canvasPreview =
-    onCanvas !== undefined &&
-    onCanvas === state.image &&
+    onCanvas?.png !== undefined &&
+    !onCanvas.unapplied &&
+    onCanvas.png === state.image &&
     correctionParent === undefined;
   const { saved, block } = state;
   const preview = selection?.preview;
@@ -573,6 +575,14 @@ function ApprovalBody({
   const size = saved ? (state.revision ?? target) : target;
   return (
     <div className="approval-body">
+      {onCanvas?.unapplied === true && saved === undefined && (
+        <ApprovalNotice
+          tone="warning"
+          title={`Saved Candidate ${label} · ${size.width} × ${size.height} px`}
+        >
+          Apply the After preview to approve its pixels.
+        </ApprovalNotice>
+      )}
       <ApprovalPreflight
         candidate={candidate}
         image={{ png: state.previewAvailable ? state.image : undefined, size }}
@@ -881,14 +891,14 @@ export function RecordedCandidateApproval({
     props.projects.current.queryOptions({ networkMode: "always", retry: false })
   );
   const generationRecords = project.data?.generationRecords ?? [];
+  const parent = generationRecords.find(
+    (entry) =>
+      editSource !== undefined &&
+      entry.approvedRevision?.revisionId === editSource.revisionId
+  );
   // A later Revision replaced the source of this still unapproved AI Edit.
   const superseded =
-    editSource !== undefined &&
-    generationRecords.some(
-      (entry) =>
-        entry.approvedRevision?.revisionId === editSource.revisionId &&
-        entry.activeRevision === false
-    ) &&
+    parent?.activeRevision === false &&
     !generationRecords.some(
       (entry) => entry.approvedCandidateResultId === candidate.resultId
     );
@@ -942,10 +952,8 @@ export function RecordedCandidateApproval({
           ? {
               identity: editSource,
               png: previous.data,
-              size: generationRecords.find(
-                (entry) =>
-                  entry.approvedRevision?.revisionId === editSource.revisionId
-              )?.revisionResult,
+              size: parent?.revisionResult,
+              label: parent && referenceDisplayName(parent),
             }
           : undefined
       }

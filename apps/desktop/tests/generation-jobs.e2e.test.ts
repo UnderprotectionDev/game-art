@@ -1230,7 +1230,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     });
     await expect(page.getByText(/Choose one Reference/u)).toBeVisible();
     await expect(generate).toBeDisabled();
-    await reference.selectOption({ label: "Use profile reference" });
+    await reference.selectOption("");
     await expect(reference).toHaveValue("");
     await expect(
       page
@@ -1649,7 +1649,7 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     // AI Edit keeps its own stage alert; the footer only says the draft stays.
     await expect(
       page
-        .getByText("The AI tool can’t be reached. Your edit draft is kept.", {
+        .getByText("Offline. Generation and AI Edit require a connection.", {
           exact: true,
         })
         .filter({ visible: true })
@@ -2004,9 +2004,9 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await checkMatte("Green matte", "rgb(94, 125, 74)");
     await checkMatte("Light matte", "rgb(217, 217, 217)");
     await expect(page.getByText(/can change the entire image/u)).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveValue(
-      prompt
-    );
+    const editPrompt = page.getByRole("textbox", { name: "Prompt" });
+    await expect(editPrompt).toHaveValue("");
+    await editPrompt.fill(prompt);
     if (approvalArt !== undefined) {
       await page
         .getByRole("group", { name: "Target Size" })

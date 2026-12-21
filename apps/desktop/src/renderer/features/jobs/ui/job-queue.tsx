@@ -35,6 +35,7 @@ export function JobQueue({
   styles,
   projectId,
   diagnosis,
+  codexEnabled,
   generationRecords = emptyGenerationRecords,
   projectName = "",
   view,
@@ -54,6 +55,7 @@ export function JobQueue({
   projectName?: string;
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
+  codexEnabled?: boolean;
   view: "generate" | "jobs";
   openJob?: (jobId: string) => void;
   openConnection?: () => void;
@@ -66,8 +68,8 @@ export function JobQueue({
   renderCandidateApproval?: RenderCandidateApproval;
 }) {
   const online = useOnline();
-  const availability = generationAvailability(diagnosis, online);
-  const canGenerate = allowsGeneration(diagnosis, online);
+  const availability = generationAvailability(diagnosis, online, codexEnabled);
+  const canGenerate = allowsGeneration(diagnosis, online, codexEnabled);
   const usage = useQuery(usageLimitOptions(jobs));
   const generationAllowed =
     canGenerate && usage.data?.state === "available" && !usage.isError;
@@ -164,6 +166,7 @@ export function JobQueue({
           </output>
         )}
         <JobsWorkspace
+          active={view === "jobs"}
           ctx={{
             jobs,
             editing,

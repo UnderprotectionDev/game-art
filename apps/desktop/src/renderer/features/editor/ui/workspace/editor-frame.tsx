@@ -98,6 +98,7 @@ export interface EditorFrameProps {
   /** Replaces the Approve action while an unsaved draft is open. */
   actions?: ReactNode;
   trueSize?: TrueSizeImage;
+  unapplied?: boolean;
   notice?: ReactNode;
 }
 
@@ -249,7 +250,7 @@ function identitySubtitle(
   if (readOnly || prepared === undefined) {
     return identity.subtitle;
   }
-  const ready = `Result ${shortId("C", prepared)} ready to approve`;
+  const ready = `Result ${shortId("C", prepared)} saved`;
   // A Revision keeps its status ("Active Revision · read-only") visible.
   return identity.kind === "revision"
     ? `${identity.subtitle} · ${ready}`
@@ -921,6 +922,7 @@ export function EditorFrame({
   draft,
   actions,
   trueSize,
+  unapplied = false,
   notice,
 }: EditorFrameProps) {
   const outlet = useRef<HTMLDivElement>(null);
@@ -951,7 +953,10 @@ export function EditorFrame({
   return (
     <ApprovalPlacement value={outlet}>
       <ApprovalOnCanvas
-        value={!showBefore && isImage(after) ? after.src : undefined}
+        value={{
+          png: !showBefore && isImage(after) ? after.src : undefined,
+          unapplied: !showBefore && unapplied,
+        }}
       >
         <div className="editor-frame" data-tool={tool}>
           <IdentityBar draft={draft} actions={actions} />

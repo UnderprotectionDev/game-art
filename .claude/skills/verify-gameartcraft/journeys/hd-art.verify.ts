@@ -17,6 +17,7 @@ import {
   jobStatus,
   openJob,
   reviewSelected,
+  slotFacts,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
 import { activate, launchApp } from "../harness";
 
@@ -190,6 +191,11 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
       exportPanel.getByRole("heading", { name: "Decoded from disk" })
     ).toBeVisible();
     await expect(
+      exportPanel.getByText("Partial alpha is preserved in HD.", {
+        exact: true,
+      })
+    ).toBeVisible();
+    await expect(
       exportPanel
         .locator(".export-facts")
         .getByText("4 × 2 px", { exact: true })
@@ -248,6 +254,9 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     expect(readFileSync(resolve(assets, source, "source.png"))).toEqual(
       sourcePng
     );
+    await openJob(page, title);
+    await expect(slotFacts(page)).toContainText("HD red cape");
+    await s.capture("hd-source-to-approved-delivery");
     copyFileSync(output, test.info().outputPath("red-cape-4k.png"));
     s.note(
       `The hdResize Candidate record is at assets/${prepared}/result.generation.json. Exported red-cape-4k.png decoded as 3840 × 2160 with alpha samples 0, 128, 0, 128. The generated 4 × 2 Source PNG remained byte-identical.`

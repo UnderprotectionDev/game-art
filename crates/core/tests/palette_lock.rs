@@ -481,6 +481,7 @@ fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_c
         PaletteRemapError::ProjectRequired
     );
     let preview = editing::preview_palette_remap(&projects, input).unwrap();
+    assert!(preview.changed);
     assert_eq!(
         image::load_from_memory(&preview.before_png)
             .unwrap()
@@ -554,6 +555,24 @@ fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_c
             .unwrap()
             .is_empty()
     );
+    let remap_again = PaletteRemapInput {
+        result_id: result.candidate.result_id,
+        ..input
+    };
+    let unchanged = editing::preview_palette_remap(&projects, remap_again).unwrap();
+    assert!(!unchanged.changed);
+    assert_eq!(unchanged.before_png, unchanged.after_png);
+    assert_eq!(
+        editing::apply_palette_remap(
+            &projects,
+            ApplyPaletteRemapInput {
+                remap: remap_again,
+                expected_sha256: unchanged.sha256,
+            }
+        ),
+        Err(PaletteRemapError::NoChanges)
+    );
+    assert_eq!(fs::read_dir(folder.join("assets")).unwrap().count(), 2);
     projects.close();
     projects.open(&folder).unwrap();
     assert_eq!(

@@ -233,14 +233,16 @@ function DraftPaletteActions({
   draft,
   onCancel,
   canSave,
+  saved,
 }: {
   draft: PaletteDraft;
   onCancel: () => void;
   canSave: boolean;
+  saved: boolean;
 }) {
   return (
     <div className="ad-actions">
-      <SaveStatus>Not saved yet</SaveStatus>
+      <SaveStatus saved={saved} />
       <Button
         variant="secondary"
         type="button"
@@ -261,11 +263,13 @@ function ColourEditor({
   colour,
   onCancel,
   canSave,
+  saved,
 }: {
   draft: PaletteDraft;
   colour: Colour;
   onCancel: () => void;
   canSave: boolean;
+  saved: boolean;
 }) {
   const { values, form, save } = draft;
   const hex = validHex(colour.hex) ? colour.hex : "#000000";
@@ -378,6 +382,7 @@ function ColourEditor({
           draft={draft}
           onCancel={onCancel}
           canSave={canSave}
+          saved={saved}
         />
       </div>
     </ColorPicker>
@@ -539,6 +544,7 @@ export function PaletteEditor({
             colour={selected}
             onCancel={onCancel}
             canSave={canSave}
+            saved={!changed}
           />
         </div>
       ) : (
@@ -549,6 +555,7 @@ export function PaletteEditor({
               draft={draft}
               onCancel={onCancel}
               canSave={canSave}
+              saved={!changed}
             />
           ) : (
             <>

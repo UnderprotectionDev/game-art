@@ -2,8 +2,10 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   cpSync,
+  existsSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statSync,
 } from "node:fs";
 import { relative, resolve } from "node:path";
@@ -17,6 +19,8 @@ import { activate, launchApp } from "../harness";
  * project. The journey copies it again, so the given folder is never opened.
  */
 const damagedProject = process.env.GAC_VERIFY_DAMAGED_PROJECT;
+const healthyAsset =
+  process.env.GAC_VERIFY_HEALTHY_ASSET ?? /^Asset [0-9a-f]{8}$/u;
 
 function hashes(root: string) {
   const files = new Map<string, string>();
@@ -44,7 +48,7 @@ test("a project with damaged records opens, lists them and still edits and expor
   );
   const s = await launchApp();
   try {
-    const { page } = s;
+    const { app, page } = s;
     const folder = resolve(s.root, "damaged-project");
     cpSync(damagedProject ?? "", folder, { recursive: true });
     const before = hashes(folder);
@@ -68,24 +72,108 @@ test("a project with damaged records opens, lists them and still edits and expor
       .getByRole("list")
       .getByRole("listitem");
     await expect(rows).toHaveCount(count);
+    const missing = notice.getByRole("list", { name: "Image file is missing" });
+    const dependent = notice.getByRole("list", {
+      name: "Built from a damaged record",
+    });
+    const missingCount = await missing.getByRole("listitem").count();
+    if (missingCount > 0) {
+      await expect(
+        notice.getByText("Restore the missing PNGs", { exact: false })
+      ).toBeVisible();
+      const paths = await missing
+        .getByRole("listitem")
+        .evaluateAll((items) =>
+          items.map((row) => row.querySelector("code")?.textContent ?? "")
+        );
+      for (const path of paths) {
+        expect(path).toMatch(/\.png$/u);
+        expect(existsSync(resolve(folder, path))).toBe(false);
+      }
+      const marker = test.info().outputPath("revealed-folder.txt");
+      await app.evaluate(({ shell }, markerPath) => {
+        shell.openPath = async (currentFolder) => {
+          const fs = process.getBuiltinModule("node:fs");
+          if (fs === undefined) {
+            throw new Error("Missing filesystem module");
+          }
+          fs.writeFileSync(markerPath, currentFolder);
+          return await Promise.resolve("");
+        };
+      }, marker);
+      await activate(
+        page.getByRole("button", { name: "Show project in Finder" })
+      );
+      await expect.poll(() => existsSync(marker)).toBe(true);
+      expect(readFileSync(marker, "utf-8")).toBe(realpathSync(folder));
+    }
+    s.note(
+      `${missingCount} missing PNGs and ${await dependent.getByRole("listitem").count()} dependent records.`
+    );
     await s.capture("damaged-records-listed");
     const example = (await rows.first().textContent()) ?? "";
     s.note(
       `Open succeeded with ${count} damaged records listed, for example: ${example}`
     );
 
+    await activate(
+      page.getByRole("button", { name: "AI Connection", exact: true })
+    );
+    const connection = page.getByRole("region", {
+      name: "AI Connection",
+      exact: true,
+    });
+    const enable = connection.getByRole("switch", { name: "Enable Codex" });
+    if ((await enable.getAttribute("aria-checked")) === "true") {
+      await activate(enable);
+      await expect(enable).toHaveAttribute("aria-checked", "false");
+    }
+    await activate(connection.getByRole("button", { name: "Back to Library" }));
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await expect(
+      page
+        .getByText("Codex is off. Enable it in AI Connection.", { exact: true })
+        .filter({ visible: true })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Open AI Connection", exact: true })
+    ).toBeVisible();
+    await s.capture("generate-codex-off");
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+
     // A healthy approved Asset opens in the editor.
     await page.getByRole("button", { name: /^All assets/u }).click();
-    const asset = page
-      .getByRole("button", { name: /^Asset [0-9a-f]{8}$/u })
-      .first();
-    const label = await asset.textContent();
-    const assetName = label?.trim() ?? "";
+    const asset = page.getByRole("button", { name: healthyAsset }).first();
+    const assetName =
+      (await asset.getAttribute("aria-label")) ?? "Healthy Asset";
     await activate(asset);
     const active = page
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
     await expect(active).toHaveCount(1);
+    const aiEdit = active.getByRole("button", { name: "AI edit…" });
+    await expect(aiEdit).toBeDisabled();
+    await expect(aiEdit).toHaveAttribute(
+      "title",
+      "Codex is off. Enable it in AI Connection."
+    );
+    await asset.dblclick();
+    const detail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
+    });
+    await expect(
+      detail.getByText("Codex is off. Enable it in AI Connection.", {
+        exact: true,
+      })
+    ).toBeVisible();
+    await s.capture("healthy-asset-codex-off");
+    await activate(
+      page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByRole("button", { name: "Library", exact: true })
+    );
+    await activate(asset);
     await activate(active.getByRole("button", { name: "Edit locally" }));
     const editor = page.getByRole("region", { name: "Image editor" });
     await expect(
@@ -132,6 +220,66 @@ test("a project with damaged records opens, lists them and still edits and expor
     const added = [...after.keys()].filter((path) => !before.has(path));
     s.note(
       `${before.size} existing files are byte-identical after open, edit and export. New files: ${added.join(", ") || "none"}.`
+    );
+  } finally {
+    await s.close();
+  }
+});
+
+test("Library summarizes Previous revisions and Imported PNGs in their own search scopes", async () => {
+  test.skip(
+    damagedProject === undefined,
+    "Set GAC_VERIFY_DAMAGED_PROJECT to the Ember project copy"
+  );
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    const folder = resolve(s.root, "library-scope");
+    cpSync(damagedProject ?? "", folder, { recursive: true });
+    await s.pickPath(folder);
+    await activate(
+      page.getByRole("button", { name: "Open project…", exact: true })
+    );
+    const toolbar = page.locator(".library-toolbar");
+    const views = page.getByRole("navigation", { name: "Library views" });
+    const previous = views.getByRole("button", {
+      name: /^Previous revisions/u,
+    });
+    await activate(previous);
+    const previousCount = (await previous.locator("small").textContent()) ?? "";
+    const revisionNoun =
+      previousCount === "1" ? "previous revision" : "previous revisions";
+    expect(Number(previousCount)).toBeGreaterThan(0);
+    await s.capture("previous-revisions-count");
+    await expect(
+      toolbar.getByText(`${previousCount} ${revisionNoun}`, { exact: false })
+    ).toBeVisible();
+
+    const search = page.getByRole("textbox", { name: "Filter library" });
+    await search.fill("no-such-asset-00000");
+    await expect(
+      toolbar.getByText(`0 of ${previousCount} ${revisionNoun}`, {
+        exact: true,
+      })
+    ).toBeVisible();
+    await s.capture("no-previous-revisions-match");
+    await search.fill("");
+    const imported = views.getByRole("button", { name: /^Imported PNGs/u });
+    await activate(imported);
+    const importCount = (await imported.locator("small").textContent()) ?? "";
+    expect(Number(importCount)).toBeGreaterThan(0);
+    const importedNoun = importCount === "1" ? "imported PNG" : "imported PNGs";
+    await s.capture("imported-pngs-count");
+    await expect(
+      toolbar.getByText(`${importCount} ${importedNoun}`, { exact: false })
+    ).toBeVisible();
+    await search.fill("no-such-asset-00000");
+    await expect(
+      toolbar.getByText(`0 of ${importCount} ${importedNoun}`, { exact: true })
+    ).toBeVisible();
+    await s.capture("no-imports-match");
+    s.note(
+      `Reopened project has ${previousCount} ${revisionNoun} and ${importCount} ${importedNoun}.`
     );
   } finally {
     await s.close();

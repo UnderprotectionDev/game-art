@@ -37,11 +37,7 @@ function ConnectionAlert({
   availability: Availability;
   openConnection?: () => void;
 }) {
-  if (
-    availability !== "offline" &&
-    availability !== "notVerified" &&
-    availability !== "unavailable"
-  ) {
+  if (availability === "verified" || availability === "firstGeneration") {
     return null;
   }
   return (
@@ -246,14 +242,14 @@ function WaitingSlots({
 
 function EditStage({
   draft,
-  connectionAvailable,
+  availability,
   openConnection,
   jobs,
   projectId,
   generationRecords,
 }: {
   draft: ComposerDraftState;
-  connectionAvailable: boolean;
+  availability: Availability;
   openConnection?: () => void;
   jobs: Jobs;
   projectId: string;
@@ -269,18 +265,10 @@ function EditStage({
         </div>
         <output>Not sent</output>
       </header>
-      {!connectionAvailable && (
-        <div className="composer-edit-alert">
-          <strong>
-            The AI tool can’t be reached. Your edit draft is kept.
-          </strong>
-          {openConnection && (
-            <Button size="compact" variant="secondary" onClick={openConnection}>
-              Open AI Connection
-            </Button>
-          )}
-        </div>
-      )}
+      <ConnectionAlert
+        availability={availability}
+        openConnection={openConnection}
+      />
       <EditRevisionPreview
         key={source?.revisionId}
         source={source}
@@ -325,11 +313,13 @@ function JobStageHeader({
   openJob,
   checking,
   ready,
+  previous,
 }: {
   job: GenerationJob;
   openJob: (id: string) => void;
   checking: boolean;
   ready: boolean;
+  previous: boolean;
 }) {
   const hd = job.request.settings?.artType === "hd";
   const target = dimensions(job.request.settings?.targetSize ?? null);
@@ -343,6 +333,7 @@ function JobStageHeader({
       <div>
         <h2 title={job.request.prompt}>{job.request.prompt}</h2>
         <p>
+          {previous && "Previous job · "}
           {job.id.slice(0, 8)} · {hd ? "HD" : "pixel art"} · {target} ·{" "}
           {job.slots.length} candidates
         </p>
@@ -425,6 +416,7 @@ function WaitingStage({
 
 function JobStage({
   job,
+  previous,
   jobs,
   editing,
   projectId,
@@ -435,6 +427,7 @@ function JobStage({
   openConnection,
 }: {
   job: GenerationJob;
+  previous: boolean;
   jobs: Jobs;
   editing: Editing;
   projectId: string;
@@ -477,6 +470,7 @@ function JobStage({
         openJob={openJob}
         checking={checking}
         ready={candidate !== undefined}
+        previous={previous}
       />
       <ConnectionAlert
         availability={availability}
@@ -611,9 +605,7 @@ export function GenerationStage({
         jobs={jobs}
         projectId={projectId}
         generationRecords={generationRecords}
-        connectionAvailable={
-          availability === "verified" || availability === "firstGeneration"
-        }
+        availability={availability}
         openConnection={openConnection}
       />
     );
@@ -623,6 +615,7 @@ export function GenerationStage({
       <JobStage
         key={job.id}
         job={job}
+        previous={draft.submittedJobId !== job.id}
         jobs={jobs}
         editing={editing}
         projectId={projectId}

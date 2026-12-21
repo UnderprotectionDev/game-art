@@ -1,10 +1,12 @@
 import type { Project } from "@gameartcraft/contracts";
+import { useQuery } from "@tanstack/react-query";
 
 import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type {
   EditorSelection,
   PngImportProps,
 } from "../../candidates/ui/import-session";
+import { referenceDisplayName } from "../../styles/ui/profile-reference";
 import { shortId } from "./workspace/editor-env";
 
 /** The Library's full-surface editor for an approved Revision. */
@@ -60,12 +62,39 @@ export function RevisionEditor({
 export function CandidateEditor({
   editor,
   renderCandidateTools,
+  project,
+  projectId,
+  catalog,
   onBack,
-}: Pick<PngImportProps, "renderCandidateTools"> & {
+}: Pick<
+  PngImportProps,
+  "renderCandidateTools" | "project" | "projectId" | "catalog"
+> & {
   editor: EditorSelection;
   onBack: () => void;
 }) {
-  const label = shortId("C", editor.candidate.resultId);
+  const { candidate, savedCandidate } = editor;
+  const label = shortId("C", candidate.resultId);
+  const record = useQuery(
+    catalog.record.queryOptions({
+      input: { projectId, resultId: candidate.resultId },
+      enabled: savedCandidate !== undefined,
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const parentId = record.data?.editSource?.revisionId;
+  const parent =
+    parentId === undefined
+      ? undefined
+      : project?.generationRecords.find(
+          (entry) => entry.approvedRevision?.revisionId === parentId
+        );
+  const origin = {
+    ai: "AI Candidate",
+    local: "Local Candidate",
+    import: "Imported Candidate",
+  }[savedCandidate?.origin ?? "import"];
   return (
     <div className="library-editor-surface">
       {renderCandidateTools?.(
@@ -75,9 +104,9 @@ export function CandidateEditor({
           breadcrumb: `Library › ${editor.name} › Candidate`,
           title: `Edit ${label}`,
           subtitle:
-            editor.settings?.artType === "hd"
-              ? "HD Candidate"
-              : "Imported Candidate",
+            parent === undefined
+              ? origin
+              : `${origin} · Edit of ${referenceDisplayName(parent)}`,
           inputLabel: label,
           onBack,
         },

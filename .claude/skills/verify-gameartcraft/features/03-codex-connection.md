@@ -19,3 +19,5 @@ Launch with `codex: "fake"`. Use `pickPath()` to select a missing executable, th
 ## Gotchas
 
 The fake starts with a signed-in ChatGPT account. This journey covers executable selection and first-turn verification. The separate `codex-login.e2e.test.ts` exercises the Terminal command for a selected executable with spaces and an apostrophe in its path. Real sign-in and CLI compatibility require separate evidence.
+
+After a verified job, turn **Enable Codex** off and back on. **Last image job in this session** should show no observation when the new connection is ready. The previous job should still open from **Jobs**.

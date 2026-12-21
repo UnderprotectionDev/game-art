@@ -13,6 +13,12 @@ import {
 import { FileWarningIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
+const kinds: Record<DamagedRecord["kind"], string> = {
+  source: "Source",
+  candidate: "Candidate",
+  revision: "Revision",
+};
+
 const reasons: Record<DamagedRecord["reason"], string> = {
   missingImage: "Image file is missing",
   imageMismatch: "Image file doesn't match its record",
@@ -65,6 +71,14 @@ export function DamagedRecordsNotice({
               {open ? "Hide files" : "Show files"}
             </CollapsibleTrigger>
             <CollapsibleContent>
+              {groups.has("missingImage") && (
+                <p>
+                  Use <strong>Show project in Finder</strong> to locate the
+                  project. Restore the missing PNGs from a backup at the paths
+                  below, then close and reopen the project. Leave the record
+                  files and dependent results in place.
+                </p>
+              )}
               <ul aria-label="Damaged records" className="library-damaged-list">
                 {[...groups].map(([reason, files]) => (
                   <li key={reason}>
@@ -74,6 +88,15 @@ export function DamagedRecordsNotice({
                     <ul aria-label={reasons[reason]}>
                       {files.map((record) => (
                         <li key={record.recordPath}>
+                          <span>{kinds[record.kind]} · </span>
+                          {record.imagePath !== undefined && (
+                            <>
+                              <code>
+                                <BreakablePath path={record.imagePath} />
+                              </code>
+                              <span> · Record </span>
+                            </>
+                          )}
                           <code>
                             <BreakablePath path={record.recordPath} />
                           </code>

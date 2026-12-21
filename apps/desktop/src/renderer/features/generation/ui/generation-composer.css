@@ -197,23 +197,20 @@ html:has(
   font-size: 11px;
 }
 .composer-reference-card {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 8px;
   background: var(--color-workbench-preview);
   border: 1px solid var(--color-pixel-edge);
   border-radius: 7px;
   box-shadow: var(--shadow-recessed);
 }
-.composer-reference-card:not([data-selected="true"])
-  [data-slot="native-select-wrapper"] {
+.composer-reference-card [data-slot="native-select-wrapper"] {
+  grid-column: 1 / -1;
   width: 100%;
-}
-.composer-reference-card[data-selected="true"]
-  [data-slot="native-select-wrapper"] {
   min-width: 0;
-  max-width: 38%;
 }
 .composer-reference-image {
   display: grid;
@@ -976,32 +973,6 @@ html:has(
   color: var(--color-workbench-text);
   font: 11px/14px var(--font-mono);
 }
-.composer-reference-card[data-selected="true"]
-  [data-slot="native-select-wrapper"] {
-  flex: none;
-  width: 68px;
-}
-.composer-reference-card[data-selected="true"]
-  [data-slot="native-select-wrapper"]::after {
-  content: "Change";
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--color-workbench-link);
-  font-weight: 600;
-  pointer-events: none;
-}
-.composer-reference-card[data-selected="true"] [data-slot="native-select"] {
-  color: transparent;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-.composer-reference-card[data-selected="true"]
-  [data-slot="native-select-icon"] {
-  display: none;
-}
 .composer-stage-header [data-slot="button"],
 .composer-edit-alert [data-slot="button"],
 .composer-retry [data-slot="button"] {
@@ -1153,4 +1124,11 @@ html:has(
   .composer-prompt > span {
     padding: 1px 10px 4px;
   }
+}
+
+.composer-submit .composer-draft-request {
+  margin-bottom: 6px;
+  color: var(--color-workbench-muted-text);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }

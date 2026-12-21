@@ -24,3 +24,5 @@ For damaged Source recovery, close a project with a completed job and remove its
 A slot can show **Drawing…** before fake Codex receives the request. Poll `codex-home/count` before releasing or cancelling it.
 
 Open Jobs after reopening a project. Active keeps running and unresolved jobs. All includes completed and cancelled jobs. Reviewable retains checked candidates. Check that each card opens its own slot.
+
+After cancellation, select **Running** and check why the selected job is outside that filter. Open its preserved Candidate in Editor, switch to Library and return to **Jobs** to resume job review. **Jobs overview** returns to the overview.

@@ -219,10 +219,12 @@ test("open a project with a missing Source and list what was left out", async ()
     const list = page.getByRole("list", { name: "Damaged records" });
     await expect(
       list.getByRole("list", { name: "Built from a damaged record" })
-    ).toHaveText("assets/knight/candidate.generation.json");
+    ).toHaveText("Candidate · assets/knight/candidate.generation.json");
     await expect(
       list.getByRole("list", { name: "Image file is missing" })
-    ).toHaveText("assets/knight/source.generation.json");
+    ).toHaveText(
+      "Source · assets/knight/source.png · Record assets/knight/source.generation.json"
+    );
     for (const path of files) {
       expect(readFileSync(resolve(folder, path))).toEqual(
         readFileSync(resolve(fixture, path))

@@ -197,9 +197,8 @@ test("an offline imported PNG uses a reopened named palette and publishes a lock
     expect(rgba).toEqual([
       0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 127, 0, 0, 0, 0,
     ]);
-    // The new editor saves nothing while Palette Lock is off: the switch
-    // returns to off after saving and the lock action is disabled again.
-    await expect(lock).not.toBeChecked();
+    await expect(lock).toBeChecked();
+    await expect(lock).toBeDisabled();
     await expect(apply).toBeDisabled();
     expect(readdirSync(resolve(folder, "assets"))).toHaveLength(2);
     expect(readFileSync(source)).toEqual(original);

@@ -572,6 +572,22 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
         }),
         export_contract_fixture()["reopened"]
     );
+    let inspected = exports::inspect_png(&projects, scope, &path).unwrap();
+    assert_eq!(inspected.dimensions, second.actual_size);
+    let bound = inspected.receipt.unwrap();
+    assert_eq!(bound.export_id, second.export_id);
+    assert_eq!(bound.revision, second.revision);
+    assert_eq!(bound.source_size, second.source_size);
+    assert_eq!(bound.target_size, second.target_size);
+    let copied = root.path().join("copied-delivery.png");
+    fs::copy(&path, &copied).unwrap();
+    assert!(
+        exports::inspect_png(&projects, scope, &copied)
+            .unwrap()
+            .receipt
+            .is_none()
+    );
+
     let latest = image::load_from_memory(&current.png).unwrap().into_rgba8();
     let previous = image::load_from_memory(&previous_bytes)
         .unwrap()

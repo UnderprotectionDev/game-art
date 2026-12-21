@@ -79,9 +79,23 @@ function ReferenceStatus({
   ) : null;
 }
 
-function referencePlaceholder(profileReference: boolean, empty: boolean) {
-  if (profileReference) {
-    return "Use profile reference";
+function referenceOption(
+  entry: Project["generationRecords"][number],
+  names: StyleProfile["referenceNames"] | undefined
+) {
+  const name = referenceDisplayName(entry, names);
+  const size = entry.revisionResult;
+  return size === undefined
+    ? name
+    : `${name} · ${size.width} × ${size.height} px`;
+}
+
+function referencePlaceholder(
+  profileOption: string | undefined,
+  empty: boolean
+) {
+  if (profileOption !== undefined) {
+    return `Profile · ${profileOption}`;
   }
   return empty ? "No approved Revisions yet" : "Choose an approved Revision";
 }
@@ -89,7 +103,7 @@ function referencePlaceholder(profileReference: boolean, empty: boolean) {
 export function ReferenceField({
   records,
   names,
-  profileReference,
+  profileRevisionId,
   disabled,
   value,
   onSelect,
@@ -100,7 +114,7 @@ export function ReferenceField({
 }: {
   records: Project["generationRecords"];
   names?: StyleProfile["referenceNames"];
-  profileReference: boolean;
+  profileRevisionId?: string;
   disabled: boolean;
   value?: string;
   onSelect: (id: string | undefined) => void;
@@ -112,10 +126,19 @@ export function ReferenceField({
   const empty = !records.some(
     (record) => record.approvedRevision?.revisionId !== undefined
   );
+  const profileEntry = records.find(
+    (record) =>
+      profileRevisionId !== undefined &&
+      record.approvedRevision?.revisionId === profileRevisionId
+  );
+  const profileOption =
+    profileEntry === undefined
+      ? undefined
+      : referenceOption(profileEntry, names);
   let sourceLabel = "Approved Revision";
   if (edit) {
     sourceLabel = "Source · read-only";
-  } else if (profileReference && value === undefined) {
+  } else if (profileRevisionId !== undefined && value === undefined) {
     sourceLabel = "From the Style Profile";
   }
   return (
@@ -164,10 +187,10 @@ export function ReferenceField({
               onSelect(event.target.value || undefined);
             }}
             onBlur={onBlur}
-            disabled={disabled || (empty && !profileReference)}
+            disabled={disabled || (empty && profileRevisionId === undefined)}
           >
             <NativeSelectOption value="">
-              {referencePlaceholder(profileReference, empty)}
+              {referencePlaceholder(profileOption, empty)}
             </NativeSelectOption>
             {records.flatMap((record) => {
               const id = record.approvedRevision?.revisionId;
@@ -177,7 +200,7 @@ export function ReferenceField({
                 ? []
                 : [
                     <NativeSelectOption key={id} value={id}>
-                      {referenceDisplayName(record, names)}
+                      {referenceOption(record, names)}
                       {edit ? ` · ${status}` : ""}
                     </NativeSelectOption>,
                   ];
@@ -185,7 +208,7 @@ export function ReferenceField({
           </NativeSelect>
         )}
       </div>
-      {empty && !pinned && !profileReference && (
+      {empty && !pinned && profileRevisionId === undefined && (
         <p className="composer-reference-empty">
           Approve a Candidate in Jobs or the Library first.
         </p>

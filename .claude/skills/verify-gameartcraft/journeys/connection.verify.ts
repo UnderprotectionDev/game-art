@@ -84,6 +84,32 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
     ).toBeVisible();
     await s.capture("image-tool-verified");
 
+    const enable = connection.getByRole("switch", { name: "Enable Codex" });
+    await activate(enable);
+    await expect(enable).toHaveAttribute("aria-checked", "false");
+    await s.capture("codex-disabled");
+    await activate(enable);
+    await expect(
+      status.getByText("Verify on first job", { exact: true })
+    ).toBeVisible();
+    await s.capture("codex-reenabled");
+    await expect(
+      connection.getByText("Last image job in this session", { exact: true })
+    ).toBeVisible();
+    await expect(
+      connection.getByText("No job observed", {
+        exact: true,
+      })
+    ).toBeVisible();
+    await activate(connection.getByRole("button", { name: "Back to Jobs" }));
+    await expect(
+      page.getByRole("region", { name: "Job detail" })
+    ).toBeVisible();
+    await expect(
+      page.getByText("1/1 done", { exact: true }).first()
+    ).toBeVisible();
+    await s.capture("job-history-still-present");
+
     expect(readFileSync(resolve(s.root, "codex-home/count"), "utf-8")).toBe(
       "1"
     );

@@ -19,3 +19,5 @@ Compare the canvas buffer and its device-pixel bounds with the decoded PNG size.
 ## Gotchas
 
 The hidden Electron run measures the current display scale. Physical monitor transitions remain a manual check. The threshold journey uses `knight-native.png` for its soft-alpha tip.
+
+The PNG export journey also opens **Compare last exported** in Library. It checks both cards in Fit, 1:1 and a fixed zoom against the rendered image sizes.

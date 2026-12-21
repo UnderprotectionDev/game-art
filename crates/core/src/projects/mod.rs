@@ -29,6 +29,8 @@ pub struct DamagedRecord {
     pub result_id: Option<Uuid>,
     pub kind: DamagedRecordKind,
     pub record_path: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_path: Option<PathBuf>,
     pub reason: DamageReason,
 }
 

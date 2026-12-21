@@ -7,5 +7,6 @@ export const ApprovalPlacement = createContext<
   RefObject<HTMLDivElement | null> | undefined
 >(undefined);
 
-/** The visible canvas PNG, if any. Approval can omit an identical preview. */
-export const ApprovalOnCanvas = createContext<string | undefined>(undefined);
+export const ApprovalOnCanvas = createContext<
+  { png: string | undefined; unapplied: boolean } | undefined
+>(undefined);

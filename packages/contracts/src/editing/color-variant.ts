@@ -49,6 +49,7 @@ const metadata = z.strictObject({
   height: positive,
   sha256: resultMetadataSchema.shape.sha256,
   matchedPixels: z.number().int().nonnegative(),
+  changedPixels: z.number().int().nonnegative(),
 });
 const png = z.string().startsWith("data:image/png;base64,");
 const preview = metadata.extend({ png, matchesPng: png });

@@ -3,8 +3,12 @@ import type { CodexDiagnosis } from "@gameartcraft/contracts";
 // Present the current diagnosis and the renderer's existing network status.
 export function generationAvailability(
   diagnosis: CodexDiagnosis | undefined,
-  online = true
+  online = true,
+  enabled = true
 ) {
+  if (!enabled) {
+    return "disabled";
+  }
   if (!online) {
     return "offline";
   }
@@ -28,8 +32,9 @@ export function generationAvailability(
 
 export function allowsGeneration(
   diagnosis: CodexDiagnosis | undefined,
-  online = true
+  online = true,
+  enabled = true
 ) {
-  const availability = generationAvailability(diagnosis, online);
+  const availability = generationAvailability(diagnosis, online, enabled);
   return availability === "firstGeneration" || availability === "verified";
 }

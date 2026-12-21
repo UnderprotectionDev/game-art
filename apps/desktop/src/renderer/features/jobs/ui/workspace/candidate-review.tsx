@@ -27,6 +27,7 @@ import type { PreparedSelection } from "../../../candidates/ui/prepared-selectio
 import { aspectRatio } from "../../../generation/ui/components/generation-settings-fields";
 import { useCandidateImage } from "../../../generation/ui/components/generation-stage-preview";
 import {
+  estimateSquareGrid,
   gridIsValid,
   initialGridSettings,
   manualGrid,
@@ -653,12 +654,7 @@ const quarter = (value: number) => Math.round(value * 4) / 4;
 
 function baseGrid(preview: GridPreview, target: Target): PixelGrid {
   return (
-    preview.settings.detectedGrid ?? {
-      pitchX: Math.max(1, quarter(preview.source.width / target.width)),
-      pitchY: Math.max(1, quarter(preview.source.height / target.height)),
-      phaseX: 0,
-      phaseY: 0,
-    }
+    preview.settings.detectedGrid ?? estimateSquareGrid(preview.source, target)
   );
 }
 
@@ -1014,7 +1010,7 @@ function GridEditor({
     display,
     (display * source.width) / Math.max(source.width, source.height)
   );
-  const unsure = initial.settings.detectedGrid === null;
+  const estimated = initial.settings.detectedGrid === null;
   const update = (value: Partial<GridDraft>) => {
     if (value.fit) {
       form.setFieldValue("fit", value.fit);
@@ -1097,14 +1093,14 @@ function GridEditor({
             <b>{base.pitchX} px</b>
             <span
               className="jobs-badge"
-              data-tone={unsure ? "warning" : "success"}
+              data-tone={estimated ? "warning" : "success"}
             >
-              {unsure ? "Unsure" : "Detected"}
+              {estimated ? "Estimated" : "Detected"}
             </span>
           </p>
           <p className="jobs-inspector-text">
-            {unsure
-              ? "No reliable grid was detected. Nudge pitch or phase until the overlay sits on pixel edges."
+            {estimated
+              ? "No reliable grid was detected. Pitch is estimated from the target size. Nudge pitch or phase until the overlay sits on pixel edges."
               : "Detected pitch shown. Adjust only if the overlay drifts off pixel edges."}
           </p>
         </section>

@@ -342,11 +342,15 @@ fn decision_fixtures_round_trip_through_product_pixels_without_ai_jobs() {
             let target_path = folder.join(&grid.candidate.image_path);
             let target = image::open(&target_path).unwrap().into_rgba8();
             assert_eq!(target.dimensions(), (32, 32));
-            // The existing pixel-grid path normalizes invisible RGB to zero.
+            // The pixel-grid target has binary alpha even when the input has gradients.
             for (x, y, pixel) in thresholded.to_rgba8().enumerate_pixels() {
                 assert_eq!(
                     *target.get_pixel(x, y),
-                    if pixel[3] == 0 { Rgba([0; 4]) } else { *pixel }
+                    if pixel[3] < 128 {
+                        Rgba([0; 4])
+                    } else {
+                        Rgba([pixel[0], pixel[1], pixel[2], 255])
+                    }
                 );
             }
             if label == "low" {

@@ -288,7 +288,7 @@ fn integer_scale_shared_contract() {
 }
 
 #[test]
-fn rectangular_grid_enlarges_transparent_and_partial_alpha_pixels_and_rejects_corruption() {
+fn rectangular_grid_enlarges_binary_alpha_pixels_and_rejects_corruption() {
     use gameartcraft_core::editing::{ApplyIntegerScaleInput, IntegerScaleError, PixelGrid};
     use image::{Rgba, RgbaImage};
     let root = tempfile::tempdir().unwrap();
@@ -350,8 +350,16 @@ fn rectangular_grid_enlarges_transparent_and_partial_alpha_pixels_and_rejects_co
         .unwrap()
         .into_rgba8();
     assert_eq!(image.dimensions(), (9, 6));
+    let prepared = [
+        Rgba([230, 40, 30, 255]),
+        Rgba([0; 4]),
+        Rgba([0; 4]),
+        Rgba([0; 4]),
+        Rgba([240, 50, 17, 255]),
+        Rgba([0; 4]),
+    ];
     for (x, y, pixel) in image.enumerate_pixels() {
-        assert_eq!(*pixel, literal[(y / 3 * 3 + x / 3) as usize]);
+        assert_eq!(*pixel, prepared[(y / 3 * 3 + x / 3) as usize]);
     }
     let bytes = fs::read(folder.join(&result.candidate.image_path)).unwrap();
     fs::write(folder.join(&grid.image_path), b"damaged").unwrap();
@@ -414,7 +422,11 @@ proptest! {
         prop_assert_eq!(expanded.dimensions(), (width * factor, height * factor));
         for (x, y, pixel) in grid.enumerate_pixels() {
             let expected = pixels[(y * width + x) as usize];
-            prop_assert_eq!(pixel.0, if expected[3] == 0 { [0; 4] } else { expected });
+            prop_assert_eq!(pixel.0, if expected[3] < 128 {
+                [0; 4]
+            } else {
+                [expected[0], expected[1], expected[2], 255]
+            });
             for dy in 0..factor {
                 for dx in 0..factor {
                     prop_assert_eq!(expanded.get_pixel(x * factor + dx, y * factor + dy), pixel);

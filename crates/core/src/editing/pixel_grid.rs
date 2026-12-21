@@ -661,21 +661,9 @@ impl PixelGridOperation {
             });
         }
         let grid = input.manual_grid.or(detected_grid);
-        let sampled = grid
-            .map(|grid| sample_cells(&image, grid, token))
-            .transpose()?;
-        let logical = sampled.as_ref().unwrap_or(&image);
         let (mut result, silhouette_cropped) =
-            fit_image(logical, &image, grid, input.target_size, input.fit, token)?;
-        if let Some(threshold) = input.alpha_threshold {
-            for pixel in result.pixels_mut() {
-                pixel[3] = if pixel[3] != 0 && pixel[3] >= u16::from(threshold) * 257 {
-                    u16::MAX
-                } else {
-                    0
-                };
-            }
-        }
+            fit_image(&image, grid, input.target_size, input.fit, token)?;
+        binarize_alpha(&mut result, input.alpha_threshold);
         let mut output = dynamic(result, sixteen_bit);
         if let Some(palette) = &palette {
             output = super::constrain_colors(output, palette, token)
@@ -1082,17 +1070,18 @@ fn sample_cells(
     Ok(logical)
 }
 
-/// Resample the logical cells (or the untrusted Source directly) into the
-/// exact target: nearest for trusted cells, alpha-weighted area otherwise.
+/// Fit in Source space so phase and pitch affect sampling, not framing.
 fn fit_image(
-    image: &Rgba16Image,
     source: &Rgba16Image,
     grid: Option<PixelGrid>,
     target: TargetSize,
     fit: GridFit,
     token: &CancellationToken,
 ) -> Result<(Rgba16Image, bool), PixelGridError> {
-    let (w, h) = (f64::from(image.width()), f64::from(image.height()));
+    let sampled = grid
+        .map(|grid| sample_cells(source, grid, token).map(|cells| (grid, cells)))
+        .transpose()?;
+    let (w, h) = (f64::from(source.width()), f64::from(source.height()));
     let (tw, th) = (f64::from(target.width), f64::from(target.height));
     let scale = match fit {
         GridFit::Pad => (tw / w).min(th / h),
@@ -1107,17 +1096,24 @@ fn fit_image(
             let top = (f64::from(y) - oy) / scale;
             let right = (f64::from(x + 1) - ox) / scale;
             let bottom = (f64::from(y + 1) - oy) / scale;
-            let pixel = if grid.is_some() {
+            let pixel = if let Some((grid, cells)) = &sampled {
                 let cx = (left + right) / 2.0;
                 let cy = (top + bottom) / 2.0;
                 if cx >= 0.0 && cx < w && cy >= 0.0 && cy < h {
-                    let p = *image.get_pixel(cx.floor() as u32, cy.floor() as u32);
-                    if p[3] == 0 { Rgba([0; 4]) } else { p }
+                    let cell = |position: f64, pitch, phase, count: u32| {
+                        let index = ((position.floor() + 0.5 - cell_origin(pitch, phase)) / pitch)
+                            .floor() as u32;
+                        index.min(count - 1)
+                    };
+                    *cells.get_pixel(
+                        cell(cx, grid.pitch_x, grid.phase_x, cells.width()),
+                        cell(cy, grid.pitch_y, grid.phase_y, cells.height()),
+                    )
                 } else {
                     Rgba([0; 4])
                 }
             } else {
-                sample_area(image, left, top, right, bottom, token)?
+                sample_area(source, left, top, right, bottom, token)?
             };
             output.put_pixel(x, y, pixel);
         }
@@ -1126,21 +1122,10 @@ fn fit_image(
     if fit == GridFit::Crop {
         // Check the Source, not only sampled cell centers: a thin silhouette
         // may disappear when sampling and must not hide an explicit crop risk.
-        let logical_pixel = |x, y| {
-            grid.map_or((x, y), |grid| {
-                (
-                    ((f64::from(x) + 0.5 - cell_origin(grid.pitch_x, grid.phase_x)) / grid.pitch_x)
-                        .floor() as u32,
-                    ((f64::from(y) + 0.5 - cell_origin(grid.pitch_y, grid.phase_y)) / grid.pitch_y)
-                        .floor() as u32,
-                )
-            })
-        };
         for (x, y, pixel) in source.enumerate_pixels() {
             if x == 0 {
                 ensure_open(token)?;
             }
-            let (x, y) = logical_pixel(x, y);
             if pixel[3] != 0
                 && (f64::from(x) * scale + ox < -1e-9
                     || f64::from(y) * scale + oy < -1e-9
@@ -1153,6 +1138,19 @@ fn fit_image(
         }
     }
     Ok((output, cropped))
+}
+
+const DEFAULT_ALPHA_THRESHOLD: u8 = 128;
+
+fn binarize_alpha(image: &mut Rgba16Image, threshold: Option<u8>) {
+    let cutoff = u16::from(threshold.unwrap_or(DEFAULT_ALPHA_THRESHOLD)) * 257;
+    for pixel in image.pixels_mut() {
+        if pixel[3] != 0 && pixel[3] >= cutoff {
+            pixel[3] = u16::MAX;
+        } else {
+            *pixel = Rgba([0; 4]);
+        }
+    }
 }
 
 fn sample_area(
@@ -1216,12 +1214,7 @@ pub(super) fn alpha_target_preview(
             .map_err(map_error)?
             .trusted_grid(),
     };
-    let sampled = grid
-        .map(|grid| sample_cells(&source, grid, token))
-        .transpose()
-        .map_err(map_error)?;
-    let (output, _) = fit_image(
-        sampled.as_ref().unwrap_or(&source),
+    let (mut output, _) = fit_image(
         &source,
         grid,
         target,
@@ -1229,6 +1222,10 @@ pub(super) fn alpha_target_preview(
         token,
     )
     .map_err(map_error)?;
+    binarize_alpha(
+        &mut output,
+        settings.and_then(|settings| settings.alpha_threshold),
+    );
     let output = dynamic(output, sixteen_bit);
     if let Some(palette) = settings.and_then(|settings| settings.palette.as_ref()) {
         return super::constrain_colors(output, palette, token).map_err(|_| Error::ProcessingLimit);

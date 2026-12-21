@@ -6,8 +6,8 @@
   "processing": {
     "gradual32": {
       "height": 32,
-      "opaque": 2,
-      "partial": 224,
+      "opaque": 226,
+      "partial": 0,
       "width": 32,
       "zero": 798
     },

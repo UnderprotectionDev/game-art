@@ -25,6 +25,7 @@ import type { Store } from "@tanstack/react-store";
 import { useId, useMemo } from "react";
 
 import {
+  estimateSquareGrid,
   gridIsValid,
   initialGridSettings,
   manualGrid,
@@ -232,37 +233,26 @@ function pitchText(value: number) {
   return Number.isInteger(value) ? value.toFixed(1) : String(value);
 }
 
-function estimate(size: number, cells: number | undefined) {
-  return Math.max(1, Math.round((size / (cells ?? 32)) * 4) / 4);
-}
-
 function pitchInvalid(value: string) {
   return !(numericValue(value) >= 1);
 }
 
-/** Detected settings, or an even split of the input into the target as the
- * starting estimate when detection is uncertain. */
 function startingGrid(
   inspection: PixelGridInspection,
   target: { width: number; height: number } | undefined,
   start: GridStart | undefined
 ): GridSettings {
+  const input = inspection.preparationInput ?? inspection.source;
   const settings = initialGridSettings(
-    inspection.detectedGrid,
+    inspection.detectedGrid ??
+      estimateSquareGrid(input, target ?? { width: 32, height: 32 }),
     start?.manualGrid
   );
-  const input = inspection.preparationInput ?? inspection.source;
-  return inspection.detectedGrid === null && !settings.manual
-    ? {
-        ...settings,
-        pitchX: pitchText(estimate(input.width, target?.width)),
-        pitchY: pitchText(estimate(input.height, target?.height)),
-      }
-    : {
-        ...settings,
-        pitchX: pitchText(Number(settings.pitchX)),
-        pitchY: pitchText(Number(settings.pitchY)),
-      };
+  return {
+    ...settings,
+    pitchX: pitchText(Number(settings.pitchX)),
+    pitchY: pitchText(Number(settings.pitchY)),
+  };
 }
 
 function aspectDiffers(

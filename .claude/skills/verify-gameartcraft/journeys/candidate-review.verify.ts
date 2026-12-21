@@ -120,6 +120,11 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     ).toBeCloseTo(32);
     const before = await cardPixels();
     expect(before.map((data) => data.length)).toEqual([4096, 4096, 4096, 4096]);
+    for (const rgba of before) {
+      expect(
+        rgba.every((value, i) => i % 4 !== 3 || value === 0 || value === 255)
+      ).toBe(true);
+    }
     expect(await pixels(enlarged)).toEqual(before[0]);
     const tip = (5 * 32 + 25) * 4;
     expect(before[0]?.slice(tip, tip + 4)).toEqual([255, 240, 0, 255]);
@@ -134,6 +139,20 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
       page.getByRole("button", { name: "Adjust grid", exact: true })
     );
     const grid = page.getByRole("region", { name: "Pixel grid" });
+    await expect(page.getByText("Estimated", { exact: true })).toHaveAttribute(
+      "data-tone",
+      "warning"
+    );
+    await expect(
+      page.getByText(/Pitch is estimated from the target size/u)
+    ).toBeVisible();
+    await expect(grid.getByLabel("Pitch X", { exact: true })).toHaveValue(
+      "39.25"
+    );
+    await expect(grid.getByLabel("Pitch Y", { exact: true })).toHaveValue(
+      "39.25"
+    );
+    await s.capture("estimated-square-pitch");
     await grid.getByLabel("Pitch X", { exact: true }).fill("19");
     await grid.getByLabel("Pitch Y", { exact: true }).fill("20");
     await grid.getByLabel("Phase X", { exact: true }).fill("0.5");
@@ -156,6 +175,9 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
       .toBe(true);
     const adjusted = await pixels(adjustedPreview);
     expect(adjusted).toHaveLength(4096);
+    expect(
+      adjusted.every((value, i) => i % 4 !== 3 || value === 0 || value === 255)
+    ).toBe(true);
     expect(adjusted).not.toEqual(before[2]);
     await s.capture("manual-grid-preview");
     await activate(page.getByRole("button", { name: "Compare", exact: true }));
@@ -177,7 +199,7 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     expect(snapshot()).toEqual(beforeFiles);
     expect(readFileSync(count, "utf-8")).toBe("4");
     s.note(
-      "Compared four 32 × 32 RGBA previews and confirmed the sword-tip pixel is visible in only the first of the two sword fixtures. Manual pitch and phase produced different pixels only for Slot 3. Approval received those exact pixels. All Source PNGs and sidecars stayed byte-for-byte unchanged and fake Codex remained at four requests."
+      "Compared four 32 × 32 previews with binary alpha and confirmed the sword-tip pixel is visible in only the first of the two sword fixtures. Slot 3 displayed an Estimated badge and matching 39.25 px pitches. Manual pitch and phase produced different pixels only for Slot 3 and retained binary alpha. Approval received those exact pixels. All Source PNGs and sidecars stayed byte-for-byte unchanged and fake Codex remained at four requests."
     );
   } finally {
     await s.close();

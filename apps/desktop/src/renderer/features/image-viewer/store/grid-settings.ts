@@ -1,5 +1,15 @@
 import { pixelGridSchema } from "@gameartcraft/contracts";
-import type { PixelGrid } from "@gameartcraft/contracts";
+import type { ApplyPixelGridInput, PixelGrid } from "@gameartcraft/contracts";
+
+type Size = ApplyPixelGridInput["targetSize"];
+
+export function estimateSquareGrid(source: Size, target: Size): PixelGrid {
+  const ratio =
+    Math.max(source.width, source.height) /
+    Math.max(target.width, target.height);
+  const pitch = Math.max(1, Math.round(ratio * 4) / 4);
+  return { pitchX: pitch, pitchY: pitch, phaseX: 0, phaseY: 0 };
+}
 
 /** Only the grid measurement the canvas overlay shares with the inputs; the
  * remaining apply fields are TanStack Form drafts. */

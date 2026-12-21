@@ -16,7 +16,7 @@ fn soft_32_pixel_grid_is_corrected_from_the_immutable_source() {
     let folder = root.path().join("art");
     fs::create_dir(&folder).unwrap();
     let external = root.path().join("source.png");
-    let colors = [Rgba([230, 40, 30, 255]), Rgba([25, 90, 220, 127])];
+    let colors = [Rgba([230, 40, 30, 255]), Rgba([0; 4])];
     // Versioned fixture with softened outermost cell pixels, but stable cell centers.
     let original = include_bytes!("fixtures/pixel-grid-soft.png");
     fs::write(&external, original).unwrap();
@@ -496,17 +496,13 @@ fn crop_warning_considers_the_original_visible_silhouette_not_only_sampled_cente
 }
 
 #[test]
-fn uncertain_area_sampling_weights_visible_colors_and_preserves_sixteen_bit_alpha() {
+fn uncertain_area_sampling_keeps_sixteen_bit_color_with_binary_alpha() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("art");
     fs::create_dir(&folder).unwrap();
     let external = root.path().join("source.png");
-    let image = image::ImageBuffer::<Rgba<u16>, _>::from_raw(
-        2,
-        1,
-        vec![34_567, 123, 45, 33_333, 0, 60_000, 32_000, 0],
-    )
-    .unwrap();
+    let mut image = image::ImageBuffer::from_pixel(2, 2, Rgba([34_567_u16, 123, 45, 60_000]));
+    image.put_pixel(1, 1, Rgba([0, 60_000, 32_000, 0]));
     image.save(&external).unwrap();
     let mut projects = Projects::default();
     let project = projects.create(&folder, "Grid").unwrap();
@@ -540,7 +536,7 @@ fn uncertain_area_sampling_weights_visible_colors_and_preserves_sixteen_bit_alph
     assert_eq!(image.color(), image::ColorType::Rgba16);
     assert_eq!(
         image.into_rgba16().get_pixel(0, 0).0,
-        [34_567, 123, 45, 16_667]
+        [34_567, 123, 45, u16::MAX]
     );
     let scaled = editing::apply_integer_scale(
         &projects,
@@ -556,7 +552,7 @@ fn uncertain_area_sampling_weights_visible_colors_and_preserves_sixteen_bit_alph
     let decoded = decoded.into_rgba16();
     assert_eq!(decoded.dimensions(), (3, 3));
     for pixel in decoded.pixels() {
-        assert_eq!(pixel.0, [34_567, 123, 45, 16_667]);
+        assert_eq!(pixel.0, [34_567, 123, 45, u16::MAX]);
     }
 }
 
@@ -852,7 +848,7 @@ fn trusted_grid_noninteger_fit_uses_only_cell_colors() {
     let external = root.path().join("grid.png");
     let colors = [
         Rgba([255, 0, 0, 255]),
-        Rgba([0, 0, 255, 127]),
+        Rgba([0, 0, 255, 240]),
         Rgba([10, 20, 30, 255]),
     ];
     RgbaImage::from_fn(6, 2, |x, _| colors[(x / 2) as usize])
@@ -898,7 +894,13 @@ fn trusted_grid_noninteger_fit_uses_only_cell_colors() {
     for y in 0..2 {
         assert_eq!(
             (0..5).map(|x| *decoded.get_pixel(x, y)).collect::<Vec<_>>(),
-            vec![colors[0], colors[0], colors[1], colors[2], colors[2]]
+            vec![
+                colors[0],
+                colors[0],
+                Rgba([0, 0, 255, 255]),
+                colors[2],
+                colors[2],
+            ]
         );
     }
 }
@@ -1024,7 +1026,10 @@ fn fractional_manual_grid_samples_shifted_cells_and_reopens() {
     let decoded = image::open(folder.join(&corrected.candidate.image_path))
         .unwrap()
         .into_rgba8();
-    assert_eq!(decoded.pixels().copied().collect::<Vec<_>>(), colors);
+    assert_eq!(
+        decoded.pixels().copied().collect::<Vec<_>>(),
+        [colors[0], Rgba([40, 80, 120, 255]), colors[2]]
+    );
     projects.close();
     projects.open(&folder).unwrap();
     assert_eq!(
@@ -1103,7 +1108,7 @@ fn saved_palette_lock_candidate_can_be_gridded_from_its_immutable_source() {
     assert_eq!(output, preview.target_png);
     let decoded = image::load_from_memory(&output).unwrap().into_rgba8();
     assert_eq!(decoded.dimensions(), (32, 32));
-    let colors = [Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 127])];
+    let colors = [Rgba([255, 0, 0, 255]), Rgba([0; 4])];
     for (x, y, pixel) in decoded.enumerate_pixels() {
         assert_eq!(*pixel, colors[((x + y) % 2) as usize]);
     }
@@ -1497,7 +1502,8 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
             let path = folder.join(&result.candidate.image_path);
             let decoded = image::open(&path).unwrap().into_rgba8();
             assert_eq!(decoded.dimensions(), (32, 32));
-            assert!(decoded.pixels().any(|p| p[3] != 0));
+            assert!(decoded.pixels().any(|p| p[3] == 255));
+            assert!(decoded.pixels().all(|p| matches!(p[3], 0 | 255)));
             assert_eq!(result.candidate.source_id, source.source_id);
             assert_eq!(result.settings.detected_grid, inspection.detected_grid);
             let record_path = folder.join(&result.candidate.record_path);
@@ -1508,14 +1514,6 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
             if name == "clean-guided" && mode == "auto" {
                 legacy_record = Some((record_path, record));
             }
-            let expected = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/fixtures/real-grid/calibration")
-                .join(format!("{name}-{mode}.png"));
-            assert_eq!(
-                decoded,
-                image::open(expected).unwrap().into_rgba8(),
-                "{name} {mode}"
-            );
             preserved.push((path.clone(), fs::read(&path).unwrap()));
             eprintln!("{name} {mode}: {}", result.candidate.sha256);
             if let Some(out) = std::env::var_os("GAC_GRID_CALIBRATION_OUTPUT") {
@@ -1524,6 +1522,15 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
                     std::path::Path::new(&out).join(format!("{name}-{mode}.png")),
                 )
                 .unwrap();
+            } else {
+                let expected = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/real-grid/calibration")
+                    .join(format!("{name}-{mode}.png"));
+                assert_eq!(
+                    decoded,
+                    image::open(expected).unwrap().into_rgba8(),
+                    "{name} {mode}"
+                );
             }
         }
         assert_eq!(
@@ -1559,7 +1566,7 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
 }
 
 #[test]
-fn area_sampling_recovers_a_tip_between_cell_centers_from_the_source() {
+fn a_low_coverage_tip_stays_transparent_with_either_sampling_mode() {
     use editing::{GridSampling, PixelGrid};
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("art");
@@ -1583,7 +1590,7 @@ fn area_sampling_recovers_a_tip_between_cell_centers_from_the_source() {
         &external,
     )
     .unwrap();
-    for (area, alpha) in [(false, 0), (true, 16)] {
+    for area in [false, true] {
         let input = ApplyPixelGridInput {
             sampling: area.then_some(GridSampling::Area),
             guide_revision_id: None,
@@ -1607,7 +1614,7 @@ fn area_sampling_recovers_a_tip_between_cell_centers_from_the_source() {
         let actual = image::open(folder.join(result.candidate.image_path))
             .unwrap()
             .into_rgba8();
-        assert_eq!(actual.get_pixel(0, 0)[3], alpha);
+        assert_eq!(actual.get_pixel(0, 0), &Rgba([0; 4]));
         assert_eq!(actual.get_pixel(1, 1), &Rgba([0, 0, 255, 255]));
     }
     assert_eq!(

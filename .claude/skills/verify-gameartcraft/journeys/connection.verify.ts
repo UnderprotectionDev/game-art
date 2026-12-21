@@ -23,15 +23,18 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
       name: "AI Connection",
       exact: true,
     });
+    const unverified =
+      "Image tool availability is not verified. It will be verified with your first generation.";
+    const codexTooltip = page.getByTitle(unverified, { exact: true });
     await activate(entry);
     const connection = page.getByRole("region", {
       name: "AI Connection",
       exact: true,
     });
     const status = connection.getByRole("region", { name: "Codex connection" });
-    await expect(
-      status.getByText("Verify on first job", { exact: true })
-    ).toBeVisible();
+    await expect(status.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(status.getByText(unverified)).toBeVisible();
+    await expect(codexTooltip).toContainText("Connected");
     await s.capture("first-job-verification-pending");
 
     const choose = connection.getByRole("button", {
@@ -51,9 +54,7 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
     await activate(
       status.getByRole("button", { name: "Choose Codex executable…" })
     );
-    await expect(
-      status.getByText("Verify on first job", { exact: true })
-    ).toBeVisible();
+    await expect(status.getByText("Connected", { exact: true })).toBeVisible();
     const diagnostics = connection.getByRole("region", {
       name: "Connection details",
     });
@@ -70,18 +71,53 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
     });
     await expect(generate).toBeEnabled();
     await s.capture("first-generation-ready");
+    s.plan(1, "pending");
     await activate(generate);
-    await activate(page.getByRole("button", { name: "Review candidates" }));
-    await expect(
-      page.getByRole("region", { name: "Job detail" })
-    ).toBeVisible();
-    await expect(
-      page.getByText("1/1 done", { exact: true }).first()
-    ).toBeVisible();
+    const stage = page.getByRole("region", { name: "Generation Jobs" });
+    const slots = stage.getByRole("list", { name: "Candidate slots" });
+    const detail = page.getByRole("region", { name: "Job detail" });
+    try {
+      await expect(slots).toBeVisible();
+      await expect(
+        stage.getByText("Waiting for first candidate", { exact: true })
+      ).toBeVisible();
+      await expect(slots.getByRole("listitem")).toHaveCount(1);
+      await expect(
+        stage.getByText("Checking the image tool", { exact: true })
+      ).toHaveCount(0);
+      const locked = page.getByRole("button", {
+        name: "Generate again",
+        exact: true,
+      });
+      await expect(locked).toBeDisabled();
+      await expect(
+        page.getByText("Waiting for the first job to verify the image tool.", {
+          exact: true,
+        })
+      ).toBeVisible();
+      await expect(locked).toHaveAccessibleDescription(
+        "Waiting for the first job to verify the image tool."
+      );
+      await s.capture("first-job-waiting");
+      await activate(
+        stage.getByRole("button", { name: "View job", exact: true })
+      );
+      await expect(detail).toBeVisible();
+      await s.capture("opened-first-job-before-verification");
+    } finally {
+      s.release(1);
+      await expect(
+        stage
+          .getByRole("button", { name: "Review candidates" })
+          .or(page.getByText("1/1 done", { exact: true }).first())
+          .first()
+      ).toBeVisible();
+    }
     await activate(entry);
     await expect(
       connection.getByText(/Image tool verified in a turn/u)
     ).toBeVisible();
+    await expect(codexTooltip).toHaveCount(0);
     await s.capture("image-tool-verified");
 
     const enable = connection.getByRole("switch", { name: "Enable Codex" });
@@ -89,9 +125,7 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
     await expect(enable).toHaveAttribute("aria-checked", "false");
     await s.capture("codex-disabled");
     await activate(enable);
-    await expect(
-      status.getByText("Verify on first job", { exact: true })
-    ).toBeVisible();
+    await expect(status.getByText("Connected", { exact: true })).toBeVisible();
     await s.capture("codex-reenabled");
     await expect(
       connection.getByText("Last image job in this session", { exact: true })
@@ -112,6 +146,9 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
 
     expect(readFileSync(resolve(s.root, "codex-home/count"), "utf-8")).toBe(
       "1"
+    );
+    s.note(
+      "The first unverified turn used the normal waiting stage. View job opened its detail before the fake returned an image."
     );
     s.note("The isolated fake Codex recorded exactly one submitted turn.");
   } finally {

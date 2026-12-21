@@ -82,6 +82,7 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
         stage.getByText("Waiting for first candidate", { exact: true })
       ).toBeVisible();
       await expect(slots.getByRole("listitem")).toHaveCount(1);
+      await expect(slots.getByText("drawing", { exact: true })).toBeVisible();
       await expect(
         stage.getByText("Checking the image tool", { exact: true })
       ).toHaveCount(0);

@@ -30,8 +30,16 @@ pub enum PngExportError {
     ProjectRequired,
     #[error("Choose a destination for this Revision first")]
     DestinationRequired,
-    #[error("Choose an external PNG file in an existing folder")]
+    #[error("Choose a valid file destination")]
     InvalidDestination,
+    #[error("Choose a filename ending in .png")]
+    InvalidDestinationExtension,
+    #[error("The destination folder does not exist")]
+    DestinationFolderMissing,
+    #[error("Choose a destination outside the project folder")]
+    DestinationInsideProject,
+    #[error("Permission denied writing to the PNG destination")]
+    DestinationPermissionDenied,
     #[error("The destination already exists or changed after confirmation")]
     DestinationChanged,
     #[error("The approved Revision is unavailable")]
@@ -185,16 +193,16 @@ impl PngExport {
             .ok_or(PngExportError::InvalidDestination)?;
         let export_id = Uuid::new_v4();
         let staged_path = parent.join(format!(".gac-export-{export_id}.tmp"));
-        let mut file = File::create_new(&staged_path).map_err(|_| PngExportError::WriteFailed)?;
+        let mut file = File::create_new(&staged_path).map_err(write_error)?;
         let staging = StagedPng(staged_path);
         file.write_all(&content.bytes)
             .and_then(|_| file.sync_all())
-            .map_err(|_| PngExportError::WriteFailed)?;
-        let metadata = file.metadata().map_err(|_| PngExportError::WriteFailed)?;
+            .map_err(write_error)?;
+        let metadata = file.metadata().map_err(write_error)?;
         drop(file);
 
         let bytes = project_files::read_bounded(&staging.0, project_files::MAX_PNG_BYTES)
-            .map_err(|_| PngExportError::ValidationFailed)?;
+            .map_err(|error| permission_or(error, PngExportError::ValidationFailed))?;
         let (actual_size, validation) = validate_png(&bytes, &content, token)?;
         let _gate = self
             .project
@@ -274,27 +282,65 @@ fn ensure_open(token: &CancellationToken) -> Result<(), PngExportError> {
     Ok(())
 }
 
-pub(super) fn external_destination(path: &Path, project: &Path) -> Result<PathBuf, PngExportError> {
-    if !path.is_absolute()
-        || !path
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
-    {
+fn write_error(error: io::Error) -> PngExportError {
+    permission_or(error, PngExportError::WriteFailed)
+}
+
+fn destination_access_error(error: io::Error) -> PngExportError {
+    permission_or(error, PngExportError::InvalidDestination)
+}
+
+fn permission_or(error: io::Error, fallback: PngExportError) -> PngExportError {
+    if error.kind() == io::ErrorKind::PermissionDenied {
+        PngExportError::DestinationPermissionDenied
+    } else {
+        fallback
+    }
+}
+
+fn folder_access_error(error: io::Error) -> PngExportError {
+    match error.kind() {
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => {
+            PngExportError::DestinationFolderMissing
+        }
+        _ => destination_access_error(error),
+    }
+}
+
+pub(super) fn external_folder(path: &Path, project: &Path) -> Result<PathBuf, PngExportError> {
+    if !path.is_absolute() {
         return Err(PngExportError::InvalidDestination);
     }
-    let parent = path
-        .parent()
-        .and_then(|parent| parent.canonicalize().ok())
-        .filter(|parent| parent.is_dir() && !parent.starts_with(project))
-        .ok_or(PngExportError::InvalidDestination)?;
+    let folder = path.canonicalize().map_err(folder_access_error)?;
+    if folder.starts_with(project) {
+        return Err(PngExportError::DestinationInsideProject);
+    }
+    if !folder.metadata().map_err(folder_access_error)?.is_dir() {
+        return Err(PngExportError::DestinationFolderMissing);
+    }
+    Ok(folder)
+}
+
+pub(super) fn external_destination(path: &Path, project: &Path) -> Result<PathBuf, PngExportError> {
+    let parent = external_folder(
+        path.parent().ok_or(PngExportError::InvalidDestination)?,
+        project,
+    )?;
+    if !path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
+    {
+        return Err(PngExportError::InvalidDestinationExtension);
+    }
     let chosen = parent.join(path.file_name().ok_or(PngExportError::InvalidDestination)?);
     // Resolve existing filename aliases so receipt identity follows the
     // directory entry on case-insensitive volumes. Never resolve a symlink.
     let destination = match fs::symlink_metadata(&chosen) {
-        Ok(metadata) if metadata.is_file() => chosen
-            .canonicalize()
-            .map_err(|_| PngExportError::InvalidDestination)?,
+        Ok(metadata) if metadata.is_file() => {
+            chosen.canonicalize().map_err(destination_access_error)?
+        }
         Err(error) if error.kind() == io::ErrorKind::NotFound => chosen,
+        Err(error) => return Err(destination_access_error(error)),
         _ => return Err(PngExportError::InvalidDestination),
     };
     if destination.parent() != Some(parent.as_path()) || destination.to_str().is_none() {
@@ -313,7 +359,7 @@ fn publish_destination(
     if external_destination(destination, project)? != destination {
         return Err(PngExportError::InvalidDestination);
     }
-    let current = fs::symlink_metadata(staged).map_err(|_| PngExportError::WriteFailed)?;
+    let current = fs::symlink_metadata(staged).map_err(write_error)?;
     if !current.is_file() || file_version(&current) != file_version(staged_metadata) {
         return Err(PngExportError::ValidationFailed);
     }
@@ -329,7 +375,7 @@ fn publish_destination(
         } else if error.kind() == io::ErrorKind::Unsupported {
             PngExportError::UnsupportedDestination
         } else {
-            PngExportError::WriteFailed
+            write_error(error)
         }
     })
 }
@@ -388,7 +434,7 @@ fn check_destination(path: &Path, confirmed_version: Option<&str>) -> Result<(),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             Err(PngExportError::DestinationChanged)
         }
-        Err(_) => Err(PngExportError::InvalidDestination),
+        Err(error) => Err(destination_access_error(error)),
     }
 }
 

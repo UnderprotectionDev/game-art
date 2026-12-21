@@ -150,7 +150,8 @@ function useExportNavigation(
     write.reset();
   };
   const code = pngExportErrorSchema.safeParse(errorCode(write.error));
-  const verificationFailed = code.success && code.data === "VALIDATION_FAILED";
+  const writeErrorCode = code.success ? code.data : undefined;
+  const verificationFailed = writeErrorCode === "VALIDATION_FAILED";
   // Failed validation leaves the destination untouched: retry the same path.
   // Any other failure may be the folder itself, so Retry asks for a path.
   const retryPath =
@@ -191,6 +192,8 @@ function useExportNavigation(
     writing: write.isPending,
     busy: write.isPending || choose.isPending,
     written: write.data,
+    writeFailed: write.isError && !verificationFailed,
+    writeErrorCode: choose.isError ? undefined : writeErrorCode,
     verificationFailed,
     retryPath: retryPath?.path,
     error,

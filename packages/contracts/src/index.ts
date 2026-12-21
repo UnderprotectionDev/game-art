@@ -303,6 +303,9 @@ export {
 export type { InspectPngResult, InspectedPng } from "./exports/inspect-png";
 export {
   exportDestinationInputSchema,
+  exportDestinationCheckSchema,
+  exportDialogRequestSchema,
+  exportSaveFolderResultSchema,
   exportHistoryErrors,
   exportHistoryResultSchema,
   exportReceiptInputSchema,
@@ -320,6 +323,9 @@ export {
 } from "./exports/write-png";
 export type {
   ExportDestinationInput,
+  ExportDestinationCheck,
+  ExportSaveFolder,
+  PngExportError,
   ExportHistoryEntry,
   ExportHistoryResult,
   ExportReceiptInput,

@@ -1,3 +1,4 @@
+import type { PngExportError } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
 import { formatPath } from "@gameartcraft/ui/lib/data-format";
@@ -46,7 +47,11 @@ function Phases({
   writing,
   receipt,
   verificationFailed,
-}: Pick<ExportFlow, "writing" | "receipt" | "verificationFailed">) {
+  writeFailed,
+}: Pick<
+  ExportFlow,
+  "writing" | "receipt" | "verificationFailed" | "writeFailed"
+>) {
   const status = ["current", "waiting", "waiting"];
   if (writing) {
     status.splice(0, 2, "done", "writing");
@@ -54,6 +59,8 @@ function Phases({
     status.fill("done");
   } else if (verificationFailed) {
     status.splice(0, 3, "done", "done", "failed");
+  } else if (writeFailed) {
+    status.splice(0, 2, "done", "failed");
   }
   return (
     <ol className="export-phases" aria-label="Export progress">
@@ -201,6 +208,7 @@ function ExportHeading({ props, flow, media, revisions }: SurfaceProps) {
         writing={flow.writing}
         receipt={flow.receipt}
         verificationFailed={flow.verificationFailed}
+        writeFailed={flow.writeFailed}
       />
     </header>
   );
@@ -235,7 +243,7 @@ function Ledger({ revisions, flow, media }: BenchProps) {
       facts={media.ledgerFacts}
       writing={flow.writing}
       verificationFailed={flow.verificationFailed}
-      writeFailed={flow.error !== undefined}
+      writeFailed={flow.writeFailed}
       historical={flow.replacementId !== null}
       reopened={flow.file.opened !== undefined}
       showRecordedLenses={flow.file.opened === undefined || media.matches}
@@ -540,6 +548,31 @@ function ComparisonActions({
   );
 }
 
+const retryNotes: Record<PngExportError, string> = {
+  PROJECT_REQUIRED: "Open the project before retrying.",
+  DESTINATION_REQUIRED: "Choose a save location before retrying.",
+  INVALID_DESTINATION: "Choose a different file when the Save dialog reopens.",
+  INVALID_DESTINATION_EXTENSION:
+    "Use a filename ending in .png when the Save dialog reopens.",
+  DESTINATION_FOLDER_MISSING:
+    "Choose an existing folder when the Save dialog reopens.",
+  DESTINATION_INSIDE_PROJECT:
+    "Choose a location outside the project folder when the Save dialog reopens.",
+  DESTINATION_PERMISSION_DENIED:
+    "Choose a writable folder when the Save dialog reopens.",
+  DESTINATION_CHANGED: "Choose the file again to confirm the replacement.",
+  REVISION_UNAVAILABLE: "Return to the asset and select an available Revision.",
+  WRITE_FAILED:
+    "Retry opens the Save dialog so you can choose another location.",
+  UNSUPPORTED_DESTINATION:
+    "Choose a folder on a different volume when the Save dialog reopens.",
+  VALIDATION_FAILED:
+    "Choose a save location to write and verify the PNG again.",
+  RECEIPT_UNAVAILABLE: "Check the project's write access before retrying.",
+  RECEIPT_UNCERTAIN:
+    "Check the destination and export receipts before retrying.",
+};
+
 function PrepareActions({
   props,
   flow,
@@ -561,7 +594,10 @@ function PrepareActions({
   } else if (flow.retryPath !== undefined) {
     note = `Retry writes ${fileName(flow.retryPath)} again and verifies the newly written bytes.`;
   } else if (flow.error !== undefined) {
-    note = "Retry opens the Save dialog so you can pick a writable folder.";
+    note =
+      flow.writeErrorCode === undefined
+        ? "Retry opens the Save dialog again."
+        : retryNotes[flow.writeErrorCode];
   }
   const [status, tone] = pathStatus(flow, formatLabel(media.frame));
   return (

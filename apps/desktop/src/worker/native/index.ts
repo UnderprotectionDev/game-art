@@ -51,6 +51,8 @@ import {
   preparePngResultSchema,
   exportHistoryResultSchema,
   exportReceiptResultSchema,
+  exportSaveFolderResultSchema,
+  exportDestinationCheckSchema,
   importedCandidatesResultSchema,
   jobListResultSchema,
   usageLimitResultSchema,
@@ -239,6 +241,8 @@ export const loadCore = (directory: string, appData: string) => {
       "openWrittenPng",
       "listExports",
       "getExportReceipt",
+      "getExportSaveFolder",
+      "checkExportDestination",
       "applyPaletteLock",
       "previewCleanup",
       "undoCleanup",
@@ -326,6 +330,8 @@ export const loadCore = (directory: string, appData: string) => {
     openWrittenPng,
     listExports,
     getExportReceipt,
+    getExportSaveFolder,
+    checkExportDestination,
     applyPaletteLock,
     previewCleanup,
     undoCleanup,
@@ -655,6 +661,23 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await getExportReceipt(JSON.stringify(input), verifyReplacement))
       );
       return "Ok" in result ? result.Ok : null;
+    },
+    async getExportSaveFolder(projectId: string, fallbackFolders: string[]) {
+      return exportSaveFolderResultSchema.parse(
+        decode(
+          await getExportSaveFolder(
+            JSON.stringify({ projectId }),
+            fallbackFolders
+          )
+        )
+      );
+    },
+    async checkExportDestination(projectId: string, file: string) {
+      return exportDestinationCheckSchema.parse(
+        decode(
+          await checkExportDestination(JSON.stringify({ projectId }), file)
+        )
+      );
     },
     async writeExportPng(
       input: WritePngInput,

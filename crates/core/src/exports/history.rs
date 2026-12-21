@@ -1,3 +1,4 @@
+use super::write_png::{PngExportError, external_destination, external_folder};
 use super::{ExportInspection, ExportInspectionError, InspectedPng, InspectedReceipt, WrittenPng};
 use crate::{
     projects::{OwnedProject, Projects},
@@ -39,6 +40,13 @@ pub struct ExportHistoryEntry {
 pub struct ExportReceiptDestination {
     path: PathBuf,
     verified_version: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSaveFolder {
+    pub project_folder: PathBuf,
+    pub save_folder: PathBuf,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, thiserror::Error)]
@@ -151,6 +159,36 @@ impl ExportHistory {
             }
         }
         Ok(entries)
+    }
+
+    pub fn save_folder(
+        &self,
+        fallback_folders: &[PathBuf],
+    ) -> Result<Option<ExportSaveFolder>, ExportHistoryError> {
+        let latest = match self.access(ExportReceipts::list) {
+            Ok(records) => records.into_iter().next().map(|record| record.receipt.path),
+            Err(ExportHistoryError::HistoryUnavailable) => None,
+            Err(error) => return Err(error),
+        };
+        let project_folder = &self.project.project.folder;
+        let save_folder = latest
+            .as_deref()
+            .and_then(Path::parent)
+            .into_iter()
+            .chain(fallback_folders.iter().map(PathBuf::as_path))
+            .chain(project_folder.parent())
+            .find_map(|candidate| external_folder(candidate, project_folder).ok());
+        Ok(save_folder.map(|save_folder| ExportSaveFolder {
+            project_folder: project_folder.clone(),
+            save_folder,
+        }))
+    }
+
+    pub fn check_destination(&self, path: &Path) -> Result<(), PngExportError> {
+        if self.project.cancellation.is_cancelled() {
+            return Err(PngExportError::ProjectRequired);
+        }
+        external_destination(path, &self.project.project.folder).map(|_| ())
     }
 
     fn receipt(&self, export_id: Uuid) -> Result<Option<WrittenPng>, ExportHistoryError> {

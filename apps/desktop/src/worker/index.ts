@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { exportDialogRequestSchema } from "@gameartcraft/contracts";
 import type {
   ImportInspectionResult,
   ImportResult,
@@ -131,6 +132,19 @@ const destinationSelection = createExportSelection(
   async (input, verifyReplacement) =>
     shuttingDown ? null : await core.getExportReceipt(input, verifyReplacement)
 );
+
+async function readExportDialog(
+  request: ReturnType<typeof exportDialogRequestSchema.parse>
+) {
+  if (request.type === "export:save-folder") {
+    return await core.getExportSaveFolder(
+      request.projectId,
+      request.fallbackFolders
+    );
+  }
+  return await core.checkExportDestination(request.projectId, request.file);
+}
+
 const handler = new RPCHandler(
   createRouter(
     appVersion,
@@ -458,7 +472,10 @@ process.parentPort.on("message", (event) => {
     })();
     return;
   }
-  const exportReply = destinationSelection.receive(message);
+  const exportDialog = exportDialogRequestSchema.safeParse(message);
+  const exportReply = exportDialog.success
+    ? readExportDialog(exportDialog.data)
+    : destinationSelection.receive(message);
   if (exportReply !== undefined) {
     const [reply] = event.ports;
     void (async () => {

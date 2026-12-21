@@ -6,6 +6,8 @@ import {
   workerShutdownResultSchema,
   exportReceiptDestinationSchema,
   exportRetryDestinationSchema,
+  exportSaveFolderResultSchema,
+  exportDestinationCheckSchema,
 } from "@gameartcraft/contracts";
 import type {
   ExportReceiptInput,
@@ -144,6 +146,18 @@ export const createCoreWorker = () => {
     async getExportRetryDestination(input: WritePngRequest) {
       const result = exportRetryDestinationSchema.safeParse(
         await ask({ type: "export:retry-destination", input })
+      );
+      return result.success ? result.data : null;
+    },
+    async getExportSaveFolder(projectId: string, fallbackFolders: string[]) {
+      const result = exportSaveFolderResultSchema.safeParse(
+        await ask({ type: "export:save-folder", projectId, fallbackFolders })
+      );
+      return result.success && "Ok" in result.data ? result.data.Ok : null;
+    },
+    async checkExportDestination(projectId: string, file: string) {
+      const result = exportDestinationCheckSchema.safeParse(
+        await ask({ type: "export:check-destination", projectId, file })
       );
       return result.success ? result.data : null;
     },

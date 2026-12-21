@@ -229,19 +229,30 @@ describe("Approved Revision export", () => {
     expect(writePng).toHaveBeenCalledTimes(2);
   });
 
-  it("reopens Save on retry after a write error", async () => {
+  it.each([
+    [
+      "WRITE_FAILED",
+      "Retry opens the Save dialog so you can choose another location.",
+    ],
+    [
+      "DESTINATION_INSIDE_PROJECT",
+      "Choose a location outside the project folder when the Save dialog reopens.",
+    ],
+    [
+      "DESTINATION_PERMISSION_DENIED",
+      "Choose a writable folder when the Save dialog reopens.",
+    ],
+  ])("reopens Save on retry after %s", async (code, note) => {
     const { user, chooseDestination, writePng } = setup();
     const button = screen.getByRole("button", { name: "Export PNG" });
     await waitFor(() => {
       expect(button.hasAttribute("disabled")).toBeFalsy();
     });
-    writePng.mockRejectedValueOnce(new ORPCError("WRITE_FAILED"));
+    writePng.mockRejectedValueOnce(new ORPCError(code));
     await user.click(button);
     await screen.findByRole("heading", { name: "Export failed" });
     expect(screen.getByText("Write").dataset.state).toBe("failed");
-    screen.getByText(
-      "Retry opens the Save dialog so you can choose another location."
-    );
+    screen.getByText(note);
     await user.click(screen.getByRole("button", { name: "Retry export" }));
     await screen.findByRole("heading", { name: "Decoded from disk" });
     expect(chooseDestination).toHaveBeenCalledTimes(2);

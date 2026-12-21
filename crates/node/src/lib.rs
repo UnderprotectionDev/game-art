@@ -1429,6 +1429,72 @@ pub fn get_export_receipt(
     Ok(AsyncTask::new(GetExportReceipt(input, verify_replacement)))
 }
 
+pub struct GetExportSaveFolder(ProjectAssetsInput, Vec<PathBuf>);
+
+impl Task for GetExportSaveFolder {
+    type Output =
+        std::result::Result<Option<exports::ExportSaveFolder>, exports::ExportHistoryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_export_history(projects, self.0.project_id))?
+                .and_then(|history| history.save_folder(&self.1)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("PNG export save folder encoding failed"))
+    }
+}
+
+#[napi]
+pub fn get_export_save_folder(
+    input: String,
+    fallback_folders: Vec<String>,
+) -> Result<AsyncTask<GetExportSaveFolder>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export save folder input"))?;
+    Ok(AsyncTask::new(GetExportSaveFolder(
+        input,
+        fallback_folders.into_iter().map(PathBuf::from).collect(),
+    )))
+}
+
+pub struct CheckExportDestination(ProjectAssetsInput, PathBuf);
+
+impl Task for CheckExportDestination {
+    type Output = std::result::Result<(), exports::PngExportError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| exports::prepare_export_history(projects, self.0.project_id))?
+                .map_err(|_| exports::PngExportError::ProjectRequired)
+                .and_then(|history| history.check_destination(&self.1)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("PNG export destination check encoding failed"))
+    }
+}
+
+#[napi]
+pub fn check_export_destination(
+    input: String,
+    file: String,
+) -> Result<AsyncTask<CheckExportDestination>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid export destination check input"))?;
+    Ok(AsyncTask::new(CheckExportDestination(
+        input,
+        PathBuf::from(file),
+    )))
+}
+
 pub struct PrepareExportPng(exports::WritePngInput);
 
 impl Task for PrepareExportPng {

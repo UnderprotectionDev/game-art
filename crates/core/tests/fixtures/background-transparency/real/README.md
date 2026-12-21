@@ -28,6 +28,8 @@ The AI knight omitted the diagonal sword tip **at Source**, so lowering a thresh
 
 ## Reproduce without quota
 
+The replay PNGs and the `processing.gradual32` counts reflect the binary-alpha targets from issue #131. The historical comparison and experiment counts above show the original results. On replay the green pixel count for Potion is 1.
+
 ```sh
 cargo test -p gameartcraft-core --locked --test background_transparency
 cargo test -p gameartcraft-core --locked --test background_transparency_real \

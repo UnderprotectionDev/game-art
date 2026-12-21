@@ -244,12 +244,14 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     });
     await expect(cutoff).toBeVisible({ timeout: 20_000 });
     await cutoff.fill("168");
-    await expect(inspector(page).getByText("5 px clear at 168")).toBeVisible({
-      timeout: 20_000,
-    });
+    // The grid-prepared input already has binary alpha (#131), so no
+    // cutoff clears a pixel.
+    await expect(
+      page.getByRole("status", { name: "Editor status" })
+    ).toContainText("Previewing alpha 168 · 0 px cleared", { timeout: 20_000 });
     await page.waitForTimeout(800);
     await shot(page, "06.4-alpha-168");
-    await inspector(page).getByRole("button", { name: "Set 128" }).click();
+    await cutoff.fill("128");
     await page.waitForTimeout(1200);
     await shot(page, "06.4-alpha-128");
 

@@ -483,7 +483,7 @@ fn captured_background_evidence_replays_without_ai() {
                 0,
                 Some(("gradient-background-low-32.png", 0)),
             ),
-            "potion" => ([30, 210, 80], 3, None),
+            "potion" => ([30, 210, 80], 1, None),
             _ => unreachable!(),
         };
         assert_eq!(

@@ -5,7 +5,7 @@ Spec [12-target-size-candidate-review](../../../../docs/specs/mvp-01-single-imag
 ## Sub-features
 
 - Original Source and 32 × 32 prepared Candidate shown side by side with 1:1 and enlarged previews.
-- **Grid uncertain** marking, manual pixel pitch and phase, and preview handoff to approval.
+- **Grid uncertain** marking, an **Estimated** pitch badge in the inspector, manual pixel pitch and phase, and preview handoff to approval.
 
 ## How to get to it (user POV)
 
@@ -13,7 +13,7 @@ Open a job, select a ready slot, then choose **Review C-…** and **Compare**. S
 
 ## Driving it with Playwright (verify-gameartcraft)
 
-Give fake Codex the two sword fixtures, the uncertain draft and a clean grid fixture. Inspect the **Source / Prepared** region. Check dimensions and decoded pixels, then confirm only the selected prepared view changes and approval displays its exact pixels.
+Give fake Codex the two sword fixtures, the uncertain draft and a clean grid fixture. Inspect the **Source / Prepared** region. Check dimensions, decoded pixels and binary alpha. Confirm the **Estimated** badge, target-size help text and matching X and Y pitches before editing. Confirm only the selected prepared view changes and approval displays its exact pixels.
 
 ## Gotchas
 

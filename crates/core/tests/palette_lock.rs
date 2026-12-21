@@ -621,7 +621,10 @@ fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_c
     let pixels = image::open(folder.join(&regridded.candidate.image_path))
         .unwrap()
         .into_rgba8();
-    assert_eq!(pixels.into_raw()[..12], expected[..12]);
+    assert_eq!(
+        pixels.into_raw(),
+        [0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
     assert_eq!(
         regridded.settings.input_result_id,
         result.candidate.result_id

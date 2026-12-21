@@ -1,6 +1,15 @@
 # 21 · World & Game Art
 
-[Paper dosyası](https://app.paper.design/file/01MABXWDT30F9NH1KA7JX2M02G/Pa1) hazır, ekran artboard’ları planlandı. [Generation Composer](../mvp-01-single-image-production/04-generation-composer.md) ve [Candidate Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) aynı form ve inceleme ailesinde yeni 2D türleri taşır.
+Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Candidate Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md). Konsept, çevre, modüler parça ve birinci şahıs görünümü gibi yeni 2D türleri.
+
+**Yüzey sınırı:** 21.1 ve 21.2, 04 Composer ve 05 Candidate Review ile aynı form ve inceleme ailesinde yeni 2D türleri taşır; ayrı üretim veya inceleme uygulaması çizilmez. Seçilen orman arka planının katman hazırlığı 23’te başlar.
+
+**Paper çizim durumu (21 Aralık 2026):** [21 · World & Game Art](https://app.paper.design/file/01MABXWDT30F9NH1KA7JX2M02G/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 21.1 · Concept and environment | Konsept/key art adayları, orman arka planı |
+| 21.2 · Modular pieces and first-person view | Oda modülleri ve birleşim, el ve nesne |
 
 ## 21.1 · Concept and environment
 

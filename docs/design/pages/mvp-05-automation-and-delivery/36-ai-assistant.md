@@ -1,6 +1,15 @@
 # 36 · AI Assistant
 
-[Paper dosyası](https://app.paper.design/file/01MABXX6HV0YGTSJA7ZJTQVYPY/Pa1) hazır, ekran artboard’ları planlandı. Sohbet bağlamı uygun [Recipe Short Form](33-recipes-and-short-forms.md) veya [Generation Composer](../mvp-01-single-image-production/04-generation-composer.md) ile sonuçlanır. Üretim normal Job kaydına düşer.
+Ortak: [DS](../design-system.md) · [Recipe Short Form](33-recipes-and-short-forms.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md). Sohbet isteği uygun kısa formu veya Generation Composer’ı doldurur; üretim normal Job kaydına düşer.
+
+**Yüzey sınırı:** 36.1 ve 36.2 aynı asistan sohbetinin iki sonucudur: eşleşen Recipe için [33](33-recipes-and-short-forms.md) kısa formu, eşleşme yoksa [04](../mvp-01-single-image-production/04-generation-composer.md) Composer doldurulur. Kullanıcı Başlat’a basana kadar Generation Job ya da sağlayıcı gönderimi oluşmaz. Sohbet isteğinin AI uygunluğu, görsel üretim formunun gönderiminden ayrı görünür.
+
+**Paper çizim durumu (21 Aralık 2026):** [36 · AI Assistant](https://app.paper.design/file/01MABXX6HV0YGTSJA7ZJTQVYPY/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 36.1 · Fill a recipe form | Eşleşen Recipe, doldurulmuş form, açık Başlat |
+| 36.2 · Fill the generation form | Doldurulmuş Composer, isteğe bağlı Recipe kaydı |
 
 ## 36.1 · Fill a recipe form
 

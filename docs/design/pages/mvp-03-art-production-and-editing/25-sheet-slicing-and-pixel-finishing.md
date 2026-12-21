@@ -1,6 +1,15 @@
 # 25 · Sheet Slicing & Pixel Finishing
 
-[Paper dosyası](https://app.paper.design/file/01MABXWN6MGVFTBPWNS76HPRWM/Pa1) hazır, ekran artboard’ları planlandı. [Image Editor](../mvp-01-single-image-production/06-image-editor.md) yerel araç, [Approval](../mvp-01-single-image-production/07-approval.md) ve [PNG Export](../mvp-01-single-image-production/09-png-export.md) onaylı çıktı bağlamını taşır.
+Ortak: [DS](../design-system.md) · [Image Editor](../mvp-01-single-image-production/06-image-editor.md) · [Onay](../mvp-01-single-image-production/07-approval.md) · [PNG Export](../mvp-01-single-image-production/09-png-export.md). Düzensiz sprite sheet kesimi ve yerel piksel bitirme.
+
+**Yüzey sınırı:** Image Editor yerel aracı, Approval ve PNG Export onaylı çıktı bağlamını taşır. 25.1 düzensiz sheet kesimi, 25.2 aynı Candidate üzerindeki yerel görünüm ayarlarıdır.
+
+**Paper çizim durumu (21 Aralık 2026):** [25 · Sheet Slicing & Pixel Finishing](https://app.paper.design/file/01MABXWN6MGVFTBPWNS76HPRWM/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 25.1 · Irregular sprite sheet slicing | Önerilen kesimler, elle sahiplik, ayrı PNG’ler |
+| 25.2 · Outlines, shadows and dithering | Kontur, gölge, dithering önce/sonra |
 
 ## 25.1 · Irregular sprite sheet slicing
 

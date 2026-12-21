@@ -1,6 +1,16 @@
 # 23 · Layered Art & Parallax
 
-[Paper dosyası](https://app.paper.design/file/01MABXWGV866FDBTHB4N7FQ0TE/Pa1) hazır, ekran artboard’ları planlandı. Katman ayırma, parallax önizlemesi ve format teslimi aynı onaylı katman ilişkilerini kullanır. [Editör kabuğu](../mvp-01-single-image-production/00-shared-shell.md) ve [Godot Delivery](../mvp-02-godot-game-assets/13-godot-delivery.md) ortak desenlerdir.
+Ortak: [DS](../design-system.md) · [Editör kabuğu](../mvp-01-single-image-production/00-shared-shell.md) · [Godot Delivery](../mvp-02-godot-game-assets/13-godot-delivery.md). Görseli katmanlara ayırır, parallax’ta önizler ve katmanlı formatlarda teslim eder.
+
+**Yüzey sınırı:** Katman ayırma (23.1), parallax önizlemesi (23.2) ve format teslimi (23.3) aynı onaylı katman ilişkilerini kullanır. Editör kabuğu ve 13 Godot Delivery ortak desenlerdir. Orman arka planı 21.1’den gelir.
+
+**Paper çizim durumu (21 Aralık 2026):** [23 · Layered Art & Parallax](https://app.paper.design/file/01MABXWGV866FDBTHB4N7FQ0TE/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 23.1 · Layer separation | Ağaç/dağ/gökyüzü rolleri, maske düzeltme, birleşim |
+| 23.2 · Parallax preview and replacement | Kamera konumu, açılan boşluk, dağ değişimi |
+| 23.3 · Layered delivery | Parallax2D sahnesi, adlı katmanlı PSD |
 
 ## 23.1 · Layer separation
 

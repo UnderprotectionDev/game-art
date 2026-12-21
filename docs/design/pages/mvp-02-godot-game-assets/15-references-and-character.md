@@ -1,6 +1,17 @@
 # 15 · References & Character
 
-[Paper dosyası](https://app.paper.design/file/01MABXDF45WP1ZH5EPV9B97E6V/Pa1) hazır, ekran artboard’ları planlandı. [Subject workspace](../mvp-01-single-image-production/00-shared-shell.md#004--subject-workspace-mvp-2-genişleme-sözleşmesi) Views ve Animations için yerleşim referansıdır. Library, Composer, Review ve Clip Editor bağlı Asset/Revision bağlamıyla kullanılır.
+Ortak: [DS](../design-system.md) · [Subject workspace](../mvp-01-single-image-production/00-shared-shell.md#004--subject-workspace-mvp-2-genişleme-sözleşmesi) · [Library](../mvp-01-single-image-production/08-library-and-asset-detail.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [Clip Editor](12-clip-editor-and-sprite-sheet.md). Referans girdileri, karakter kartı, yönler ve reskin.
+
+**Yüzey sınırı:** 15.1 Library’deki referans setleri ve Composer’daki gönderim girdileridir. 15.2 ve 15.3 Subject workspace içinde aynı Character Card’ın bölümleridir (kart, Views ve Animations). 15.4 Composer ve Review’da ayrı bir hedef karakter klibidir. Oynatma ve düzenleme için 12 kullanılır; ayrı karakter editörü çizilmez.
+
+**Paper çizim durumu (21 Aralık 2026):** [15 · References & Character](https://app.paper.design/file/01MABXDF45WP1ZH5EPV9B97E6V/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 15.1 · Reference sets & submission | Rol atanmış setler, gönderilen girdiler, kapasite |
+| 15.2 · Character card | Poz, görünüm, portre, ekipman, yürüyüş |
+| 15.3 · Direction views and animations | Yön ızgarası, klip × yön, tek yön yenileme |
+| 15.4 · Animation reskin | Goblin hedefi, Knight kareleri, ayrı klip |
 
 ## 15.1 · Reference sets & submission
 

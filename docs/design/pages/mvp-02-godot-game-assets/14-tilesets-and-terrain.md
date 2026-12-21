@@ -1,6 +1,16 @@
 # 14 · Tilesets & Terrain
 
-[Paper dosyası](https://app.paper.design/file/01MABXDCQTXCP50SEZQ0F02D6F/Pa1) hazır, ekran artboard’ları planlandı. Üretim [Composer ve Review](../mvp-01-single-image-production/04-generation-composer.md) bağlamını kullanır. Dikiş ve geçiş hazırlığı seçili kaynakların yerel çalışma yüzeyidir. Godot çıktısı [13.4](13-godot-delivery.md#134--tileset-delivery) kapsamındadır.
+Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [TileSet teslimi](13-godot-delivery.md#134--tileset-delivery). Tile üretimi, dikiş incelemesi ve bağlı geçiş atlası.
+
+**Yüzey sınırı:** 14.1 üretimi ortak Composer ve Review bağlamında yapar. 14.2 ve 14.3 seçili kaynakların aynı yerel dikiş/geçiş çalışma yüzeyidir; 14.3 bu yüzeyin kaynak değişimi durumudur. Godot çıktısı 13.4’e aittir.
+
+**Paper çizim durumu (21 Aralık 2026):** [14 · Tilesets & Terrain](https://app.paper.design/file/01MABXDCQTXCP50SEZQ0F02D6F/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 14.1 · Tile generation & seam preview | Hedef ölçü, tekrarlı komşuluk, dikiş |
+| 14.2 · Connected transitions | İki kaynak, atlas hücreleri, uyumlu kenarlar |
+| 14.3 · Changed source & rebuild | Eski atlas, yeniden hazırlama, yeni sonuç |
 
 ## 14.1 · Tile generation & seam preview
 

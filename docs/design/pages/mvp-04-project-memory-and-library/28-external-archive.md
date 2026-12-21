@@ -1,6 +1,15 @@
 # 28 · External Archive
 
-[Paper dosyası](https://app.paper.design/file/01MABXWSWE0SPN370TP5DVZF0F/Pa1) hazır, ekran artboard’ları planlandı. Arşiv kaynakları [Library](../mvp-01-single-image-production/08-library-and-asset-detail.md) ve [Asset Tasks](27-design-document-and-asset-tasks.md) bağlamından incelenir. [Clip Editor](../mvp-02-godot-game-assets/12-clip-editor-and-sprite-sheet.md) ortak oynatma desenini sağlar.
+Ortak: [DS](../design-system.md) · [Library](../mvp-01-single-image-production/08-library-and-asset-detail.md) · [Asset Tasks](27-design-document-and-asset-tasks.md#272--asset-task-progress-and-fulfillment) · [Oynatıcı](../mvp-02-godot-game-assets/12-clip-editor-and-sprite-sheet.md#122--playback--loop-comparison). Harici arşiv klasörü yerinde kataloglanır, seçilen sürüm projeye alınır.
+
+**Yüzey sınırı:** 28.1 arşiv bağlama ve katalog yüzeyidir; 28.2 bir ihtiyaç için arşiv adaylarını karşılaştırma ve seçileni içe alma akışıdır. Arşiv kaynakları Library ve Asset Tasks bağlamından incelenir; ortak oynatma deseni Clip Editor’den gelir. Kataloglama harici dosyaları taşımaz veya düzenlemez.
+
+**Paper çizim durumu (21 Aralık 2026):** [28 · External Archive](https://app.paper.design/file/01MABXWSWE0SPN370TP5DVZF0F/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 28.1 · Link and browse an archive | Klasör bağlama, katalog, kaynak yolu ve erişilebilirlik |
+| 28.2 · Compare and import a selected version | İki aday, oynatma, içe alma ve ihtiyaca bağlama |
 
 ## 28.1 · Link and browse an archive
 

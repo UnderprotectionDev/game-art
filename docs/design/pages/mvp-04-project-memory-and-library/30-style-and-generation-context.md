@@ -1,6 +1,16 @@
 # 30 · Style & Generation Context
 
-[Paper dosyası](https://app.paper.design/file/01MABXWXF7702PYJ4KFD4YP98G/Pa1) hazır, ekran artboard’ları planlandı. [Art Direction](../mvp-01-single-image-production/03-art-direction.md), [Composer](../mvp-01-single-image-production/04-generation-composer.md) ve [Generation Record](../mvp-01-single-image-production/08-library-and-asset-detail.md) farklı anlarda aynı girdileri gösterir.
+Ortak: [DS](../design-system.md) · [Art Direction](../mvp-01-single-image-production/03-art-direction.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Generation Record](../mvp-01-single-image-production/08-library-and-asset-detail.md#083--generation-record--lineage). Stil profilleri, işe gönderilen girdiler ve önceki ayarların yeniden kullanımı.
+
+**Yüzey sınırı:** Art Direction, Composer ve Generation Record farklı anlarda aynı girdileri gösterir. 30.1 Art Direction’daki profil ve tema varsayılanı, 30.2 formdaki gönderim bağlamı ve kayıttaki gönderim kanıtı, 30.3 Generation Record’dan ayarların yeni forma yüklenmesidir. Proje kuralları 29.2’de kaydedilir.
+
+**Paper çizim durumu (21 Aralık 2026):** [30 · Style & Generation Context](https://app.paper.design/file/01MABXWXF7702PYJ4KFD4YP98G/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 30.1 · Profiles and theme defaults | Alevli/Buz profilleri, tema varsayılanı, iş için Off |
+| 30.2 · Review and pin input versions | Referans sürümü, kural, gönderilen girdi kanıtı |
+| 30.3 · Reuse generation settings | Yüklenen ayarlar, desteklenmeyen alanlar, saklı çıktı |
 
 ## 30.1 · Profiles and theme defaults
 

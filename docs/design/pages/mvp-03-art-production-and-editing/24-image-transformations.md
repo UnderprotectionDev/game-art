@@ -1,6 +1,16 @@
 # 24 · Image Transformations
 
-[Paper dosyası](https://app.paper.design/file/01MABXWJDRJ6AGM36B3S16MGBV/Pa1) hazır, ekran artboard’ları planlandı. [Image Editor](../mvp-01-single-image-production/06-image-editor.md), [AI Prompt Edit](../mvp-01-single-image-production/04-generation-composer.md) ve [Approval](../mvp-01-single-image-production/07-approval.md) işlemin türüne göre kullanılır. Source, hazırlanan Candidate ve onaylı Revision kimlikleri görünür kalır.
+Ortak: [DS](../design-system.md) · [Image Editor](../mvp-01-single-image-production/06-image-editor.md) · [AI Prompt Edit](../mvp-01-single-image-production/04-generation-composer.md) · [Onay](../mvp-01-single-image-production/07-approval.md). Maskeli yerel düzenleme, AI prompt dönüşümleri ve büyütme.
+
+**Yüzey sınırı:** Image Editor, AI Prompt Edit ve Approval işlemin türüne göre kullanılır: 24.1 yerel maskeli düzenleme, 24.2 tek AI Edit akışındaki dönüşümler, 24.3 büyütme ve yerel karşılaştırmadır. Source, hazırlanan Candidate ve onaylı Revision kimlikleri görünür kalır.
+
+**Paper çizim durumu (21 Aralık 2026):** [24 · Image Transformations](https://app.paper.design/file/01MABXWJDRJ6AGM36B3S16MGBV/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 24.1 · Local masked edit | Miğfer maskesi, RGB-only iksir, hizalama engeli |
+| 24.2 · AI prompt transformations | Kenar genişletme, ışık, tabela metni, onarım |
+| 24.3 · Upscale and local comparison | AI/klasik/hibrit büyütme, exact 2K/4K çıktı |
 
 ## 24.1 · Local masked edit
 

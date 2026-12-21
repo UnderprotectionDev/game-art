@@ -1,6 +1,15 @@
 # 34 · Workflow Editor
 
-[Paper dosyası](https://app.paper.design/file/01MABXX3G2K0QJNJJP4P71S4E7/Pa1) hazır, ekran artboard’ları planlandı. Workflow Editor adım yapılandırması içindir. [Project Canvas](../mvp-04-project-memory-and-library/29-project-canvas-and-memory.md) proje öğeleri arasındaki ilişkileri taşır. İş durumları mevcut Jobs yüzeyinde [35](35-workflow-runs-and-approvals.md) üzerinden çizilir.
+Ortak: [DS](../design-system.md) · [Project Canvas](../mvp-04-project-memory-and-library/29-project-canvas-and-memory.md) · [Recipes](33-recipes-and-short-forms.md) · [Workflow Runs](35-workflow-runs-and-approvals.md). Workflow Editor adım yapılandırması içindir: düğümler bağlanır, kısa form girdisi ve teslim seçilir.
+
+**Yüzey sınırı:** 34.1 ve 34.2 aynı Workflow Editor’ın odaklarıdır (düğüm yapılandırma ve kısa form yayımlama). Proje öğeleri arasındaki ilişkiler [Project Canvas](../mvp-04-project-memory-and-library/29-project-canvas-and-memory.md)’ta kalır; iş durumları mevcut Jobs yüzeyinde [35](35-workflow-runs-and-approvals.md) üzerinden, kısa formun kendisi [33](33-recipes-and-short-forms.md)’te çizilir. Yürütme kuralları Rust core’a aittir.
+
+**Paper çizim durumu (21 Aralık 2026):** [34 · Workflow Editor](https://app.paper.design/file/01MABXX3G2K0QJNJJP4P71S4E7/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 34.1 · Build and run a workflow | Üretme, temizleme, paketleme düğümleri; bağımlılıklar |
+| 34.2 · Publish short-form inputs and deliverable | Düzenlenebilir girdi, teslim, kısa form önizlemesi |
 
 ## 34.1 · Build and run a workflow
 

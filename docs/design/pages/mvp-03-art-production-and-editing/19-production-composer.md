@@ -1,6 +1,17 @@
 # 19 · Production Composer
 
-[Paper dosyası](https://app.paper.design/file/01MABXWAMCH2PGPS6VV09XZR22/Pa1) hazır, ekran artboard’ları planlandı. [Generation Composer](../mvp-01-single-image-production/04-generation-composer.md) ve [Jobs & Candidate Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) genişler. Üretim girdileri formda, araç ve turn durumu Job Detail’da gösterilir.
+Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Jobs/Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md). Generation Composer ve Jobs & Candidate Review’ı yeni üretim girdileri, aşamalı iş ve paket incelemesiyle genişletir.
+
+**Yüzey sınırı:** 19.1 ve 19.2 04 Composer formunun genişlemeleridir; üretim girdileri formda kalır. 19.3 araç ve turn durumunu 05’in Job Detail’ında gösterir. 19.4 tek brief’ten çıkan adayların paket incelemesidir; reçeteli ilk örnek onayı MVP 5’te Workflow Runs yüzeyine aittir.
+
+**Paper çizim durumu (21 Aralık 2026):** [19 · Production Composer](https://app.paper.design/file/01MABXWAMCH2PGPS6VV09XZR22/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 19.1 · Sketch and presets | Eskiz referansı, proje stili, kayıtlı preset |
+| 19.2 · Prompt and quality controls | Özgün/iyileştirilmiş/gönderilen prompt, kalite durumu |
+| 19.3 · Staged generation | Item/turn olayları, final PNG, taslak/refine işleri |
+| 19.4 · Asset pack | Tek brief, set halinde eşya adayları |
 
 ## 19.1 · Sketch and presets
 

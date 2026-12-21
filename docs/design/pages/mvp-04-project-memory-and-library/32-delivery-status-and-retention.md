@@ -1,6 +1,15 @@
 # 32 · Delivery Status & Retention
 
-[Paper dosyası](https://app.paper.design/file/01MABXX0FM1XE39JH632HJXCX2/Pa1) hazır, ekran artboard’ları planlandı. Delivery Status [Library](../mvp-01-single-image-production/08-library-and-asset-detail.md) içinde görünür. Saklama ayarı proje bakımına aittir. Receipt için mevcut [Export](../mvp-01-single-image-production/09-png-export.md) deseni kullanılır.
+Ortak: [DS](../design-system.md) · [Library](../mvp-01-single-image-production/08-library-and-asset-detail.md) · [Export](../mvp-01-single-image-production/09-png-export.md) · [Trash](31-library-history-and-reuse.md#312--trash-and-restore). Elle işaretlenen teslim durumu ve proje saklama ayarı.
+
+**Yüzey sınırı:** 32.1 Library içinde görünen Delivery Status, 32.2 proje bakımına ait saklama ve temizlik ayarıdır. Receipt için mevcut Export deseni kullanılır. Trash geri yükleme akışı 31.2 kapsamında kalır.
+
+**Paper çizim durumu (21 Aralık 2026):** [32 · Delivery Status & Retention](https://app.paper.design/file/01MABXX0FM1XE39JH632HJXCX2/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 32.1 · Manual delivery status | Onay, dışa aktarım, elle teslim işareti |
+| 32.2 · Retention and cleanup | Saklama süresi, süresi dolan ve korunan dosyalar |
 
 ## 32.1 · Manual delivery status
 

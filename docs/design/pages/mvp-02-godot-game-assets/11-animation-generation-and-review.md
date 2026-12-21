@@ -1,6 +1,16 @@
 # 11 · Animation Generation & Review
 
-[Paper dosyası](https://app.paper.design/file/01MABXD69NKTHR28M5NVPEZ6CS/Pa1) hazır, ekran artboard’ları planlandı. Ortak yüzeyler [Generation Composer](../mvp-01-single-image-production/04-generation-composer.md), [Jobs & Candidate Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) ve [Approval](../mvp-01-single-image-production/07-approval.md). Bu dosya onların klip varyantlarını gösterir. Yerel kare düzeni ve oynatma [12](12-clip-editor-and-sprite-sheet.md) kapsamındadır.
+Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Jobs/Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [Onay](../mvp-01-single-image-production/07-approval.md) · [Oynatıcı](12-clip-editor-and-sprite-sheet.md#122--playback--loop-comparison). Tek görsel üretiminin klip varyantı: hareket tarif edilir, klip adayı incelenir, bozuk kare tek başına yenilenir.
+
+**Yüzey sınırı:** 11.1, 04 Composer’ın hareket girişi; 11.2 ve 11.3 aynı seçili klip adayının 05 inceleme yüzeyindeki odaklarıdır (klip incelemesi ve tek kare yenileme). Ayrı animasyon uygulaması, ikinci oynatıcı veya ayrı onay ekranı çizilmez. Döngü oynatma 12.2’nin ortak oynatıcısını, kabul edilen kare 23 klip düzenleme ve 07 onay akışını kullanır. Kare düzeni, süre ve pivot 12 kapsamındadır.
+
+**Paper çizim durumu (21 Aralık 2026):** [11 · Animation Generation & Review](https://app.paper.design/file/01MABXD69NKTHR28M5NVPEZ6CS/Pa1) üzerinde tek yön olarak 11.1–11.3 ana ekranları çizildi: klip açılınca döngü oynar, kare şeridi oynatma çizgisini gösterir, kareye tıklamak durdurur ve o kareyi sağda inceler. Aşağıdaki durum artboard’ları henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 11.1 · Motion composer | Onaylı referans, 10 hareket preseti veya serbest tarif, gönderim |
+| 11.2 · Clip candidate review | Oynayan döngü, kare şeridi, kaynak sheet, hareket ve kimlik ayrı inceleme |
+| 11.3 · Regenerate one frame | Tek kare tarifi, önceki/yeni kare, kimlik ve poz incelemesi |
 
 ## 11.1 · Motion composer
 

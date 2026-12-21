@@ -1,6 +1,15 @@
 # 22 · Pixel Fonts
 
-[Paper dosyası](https://app.paper.design/file/01MABXWFAEK5DFCBXGKF703Q8X/Pa1) hazır, ekran artboard’ları planlandı. Bitmap glif çalışma yüzeyi kullanıcı metnini, ölçüleri ve ayrı glif düzenlemesini bir arada tutar. [Godot Delivery](../mvp-02-godot-game-assets/13-godot-delivery.md) BMFont hazırlama ve doğrulama desenini taşır.
+Ortak: [DS](../design-system.md) · [Godot Delivery](../mvp-02-godot-game-assets/13-godot-delivery.md). Bitmap glif çalışma yüzeyi kullanıcı metnini, ölçüleri ve ayrı glif düzenlemesini bir arada tutar.
+
+**Yüzey sınırı:** 22.1 glif seti, metin önizlemesi ve tek glif onarımının çalışma yüzeyidir. 22.2 BMFont teslimidir ve 13 Godot Delivery’nin hazırlama ve doğrulama desenini taşır.
+
+**Paper çizim durumu (21 Aralık 2026):** [22 · Pixel Fonts](https://app.paper.design/file/01MABXWFAEK5DFCBXGKF703Q8X/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 22.1 · Glyph set and text preview | Örnek metin, atlas, eksik glif, tek glif onarımı |
+| 22.2 · BMFont delivery | Atlas ve FNT, yerel/Godot ölçü karşılaştırması |
 
 ## 22.1 · Glyph set and text preview
 

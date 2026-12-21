@@ -1,6 +1,15 @@
 # 29 · Project Canvas & Memory
 
-[Paper dosyası](https://app.paper.design/file/01MABXWVCS8NVKZE601GFS8K1H/Pa1) hazır, ekran artboard’ları planlandı. Project Canvas proje öğeleri arasındaki ilişkileri gösterir. Üretimde kullanılacak bağlamın seçimi [30.2](30-style-and-generation-context.md) üzerinden yapılır.
+Ortak: [DS](../design-system.md) · [Bağlam seçimi](30-style-and-generation-context.md#302--review-and-pin-input-versions) · [Composer](../mvp-01-single-image-production/04-generation-composer.md). Proje öğeleri arasındaki ilişkiler ve kalıcı proje kuralları burada tutulur.
+
+**Yüzey sınırı:** 29.1 Project Canvas ve 29.2 proje hafızası ayrı yüzeylerdir. Canvas proje öğeleri arasındaki ilişkileri gösterir; düğümden ilgili öğe açılır. Üretimde kullanılacak bağlamın seçimi 30.2 üzerinden yapılır; iş için yapılan seçim kalıcı kuralı değiştirmez.
+
+**Paper çizim durumu (21 Aralık 2026):** [29 · Project Canvas & Memory](https://app.paper.design/file/01MABXWVCS8NVKZE601GFS8K1H/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 29.1 · Project canvas | Doküman, referans, not, görsel ve ihtiyaç ilişkileri |
+| 29.2 · Project memory and rules | Kayıtlı kural, sürüm, sonraki işte seçim |
 
 ## 29.1 · Project canvas
 

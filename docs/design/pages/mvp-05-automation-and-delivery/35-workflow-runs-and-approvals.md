@@ -1,6 +1,16 @@
 # 35 · Workflow Runs & Approvals
 
-[Paper dosyası](https://app.paper.design/file/01MABXX51VYW8D1FY93NCN348E/Pa1) hazır, ekran artboard’ları planlandı. [Jobs & Candidate Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) ve [ortak durumlar](../mvp-01-single-image-production/10-shared-dialogs-and-states.md), Recipe Run ve adım bağlamıyla kullanılır.
+Ortak: [DS](../design-system.md) · [Jobs/Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [Durumlar](../mvp-01-single-image-production/10-shared-dialogs-and-states.md) · [Workflow Editor](34-workflow-editor.md). Recipe Run’ın bağımlılık, ara onay, örnekli toplu iş ve devam durumları.
+
+**Yüzey sınırı:** 35.1–35.3 ayrı bir çalıştırma ekranı değildir; [Jobs & Candidate Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) ve [ortak durumlar](../mvp-01-single-image-production/10-shared-dialogs-and-states.md) Recipe Run ve adım bağlamıyla kullanılır. Reçete dışındaki işi önkoşul olarak bağlama yeri Composer ve Jobs üzerinde değerlendirilir. Adım yapısı [34](34-workflow-editor.md)’e aittir.
+
+**Paper çizim durumu (21 Aralık 2026):** [35 · Workflow Runs & Approvals](https://app.paper.design/file/01MABXX51VYW8D1FY93NCN348E/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 35.1 · Dependencies and intermediate approval | Bekleyen bağlı iş, ara sonuç ret ve onay |
+| 35.2 · First sample in a conditional batch | 1:1 sandık örneği, bekleyen dokuz iş |
+| 35.3 · Resume from existing artifacts | Paketleme hatası, yeniden kullanılan kareler, geçersiz adım |
 
 ## 35.1 · Dependencies and intermediate approval
 

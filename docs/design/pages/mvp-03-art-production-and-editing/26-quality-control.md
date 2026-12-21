@@ -1,6 +1,14 @@
 # 26 · Quality Control
 
-[Paper dosyası](https://app.paper.design/file/01MABXWPRDTW5GECZ2P4H2GK62/Pa1) hazır, ekran artboard’ları planlandı. Teslim öncesi kontroller [PNG Export](../mvp-01-single-image-production/09-png-export.md) ve [Godot Delivery](../mvp-02-godot-game-assets/13-godot-delivery.md) içinde gösterilir. Bu Paper sayfası ortak denetim bileşiminin sahibidir.
+Ortak: [DS](../design-system.md) · [PNG Export](../mvp-01-single-image-production/09-png-export.md) · [Godot Delivery](../mvp-02-godot-game-assets/13-godot-delivery.md). Teslim öncesi kontrollerin ortak denetim bileşimi.
+
+**Yüzey sınırı:** 26.1 ayrı bir teslim ekranı değildir; kontroller PNG Export ve Godot Delivery içinde gösterilir, bu Paper sayfası ortak denetim bileşiminin sahibidir. Düzeltme mevcut editöre veya açık hedefli AI yeniden üretimine yönlenir.
+
+**Paper çizim durumu (21 Aralık 2026):** [26 · Quality Control](https://app.paper.design/file/01MABXWPRDTW5GECZ2P4H2GK62/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 26.1 · Pre-delivery checks | Ölçü, alfa, loop ve atlas kontrolleri, düzeltme yolu |
 
 ## 26.1 · Pre-delivery checks
 

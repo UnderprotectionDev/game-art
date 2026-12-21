@@ -1,6 +1,15 @@
 # 17 · VFX
 
-[Paper dosyası](https://app.paper.design/file/01MABXDKBMW2SC4K06QXVGVJNY/Pa1) hazır, ekran artboard’ları planlandı. Üretim ortak [Composer](../mvp-01-single-image-production/04-generation-composer.md) ve [Jobs/Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) bağlamını kullanır. [Clip Editor ve Sprite Sheet](12-clip-editor-and-sprite-sheet.md) oynatma ve paketlemeyi taşır. [Image Editor alfa aracı](../mvp-01-single-image-production/06-image-editor.md#064--background--alpha) ortak inceleme desenidir.
+Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Jobs/Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [Alfa aracı](../mvp-01-single-image-production/06-image-editor.md#064--background--alpha) · [Clip Editor](12-clip-editor-and-sprite-sheet.md). Şeffaf efekt üretimi, parça tekrar kullanımı ve alfa incelemesi.
+
+**Yüzey sınırı:** 17.1 ortak Composer ve Jobs/Review bağlamında üretim ve parça seçimidir. 17.2 Image Editor alfa aracının iki zeminli inceleme varyantıdır. Oynatma ve paketleme 12, Godot teslimi 13 tarafından taşınır; ayrı efekt oynatıcısı çizilmez.
+
+**Paper çizim durumu (21 Aralık 2026):** [17 · VFX](https://app.paper.design/file/01MABXDKBMW2SC4K06QXVGVJNY/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 17.1 · Effect generation and reusable parts | Büyü tarifi, kayıtlı parçalar, aday oynatma |
+| 17.2 · Dual-background alpha review | Kar/mağara zemini, saçak temizliği, alfa |
 
 ## 17.1 · Effect generation and reusable parts
 

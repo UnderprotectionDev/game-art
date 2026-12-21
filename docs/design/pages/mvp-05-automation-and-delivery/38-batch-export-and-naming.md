@@ -1,6 +1,15 @@
 # 38 · Batch Export & Naming
 
-[Paper dosyası](https://app.paper.design/file/01MABXX9HKB9E09MBWNQ3V70BX/Pa1) hazır, ekran artboard’ları planlandı. [Export Formats](37-export-formats.md) formatların önizleme ve doğrulamasını, Library seçili onaylı Revision’ları sağlar. Bu sayfa teslim planını ve sonuç listesini toplar.
+Ortak: [DS](../design-system.md) · [Export Formats](37-export-formats.md) · [Library](../mvp-01-single-image-production/08-library-and-asset-detail.md) · [Godot Delivery](../mvp-02-godot-game-assets/13-godot-delivery.md). Bu sayfa teslim planını ve sonuç listesini toplar.
+
+**Yüzey sınırı:** 38.1 teslim planındaki hedef dosya listesinde ad şablonu önizlemesidir; 38.2 aynı planın toplu dışa aktarma ve sonuç listesidir. Formatların önizleme ve doğrulaması [37](37-export-formats.md)’den, seçili onaylı Revision’lar Library’den gelir. Sabit Godot res:// yolları ve manifest kendi teslim akışında kalır.
+
+**Paper çizim durumu (21 Aralık 2026):** [38 · Batch Export & Naming](https://app.paper.design/file/01MABXX9HKB9E09MBWNQ3V70BX/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 38.1 · Filename templates | Şablon önizlemesi, geçersiz ad, çakışma |
+| 38.2 · Batch export | Seçili Revision’lar, formatlar, sonuç satırları, kısmi hata |
 
 ## 38.1 · Filename templates
 

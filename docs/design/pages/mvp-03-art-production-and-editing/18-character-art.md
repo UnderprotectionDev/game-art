@@ -1,6 +1,16 @@
 # 18 · Character Art
 
-[Paper dosyası](https://app.paper.design/file/01MABXW9V2MJJ9MTJSMKX13SYC/Pa1) hazır, ekran artboard’ları planlandı. [Character Card](../mvp-02-godot-game-assets/15-references-and-character.md) bağlı görselleri toplar. Adaylar ortak Composer, Review ve Approval üzerinden seçilir.
+Ortak: [DS](../design-system.md) · [Character Card](../mvp-02-godot-game-assets/15-references-and-character.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Jobs/Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [Onay](../mvp-01-single-image-production/07-approval.md). Karakterin portre, ekipman ve eşya görselleri üretilir; Character Card bağlı görselleri toplar.
+
+**Yüzey sınırı:** 18.1 portre/ifade incelemesi, 18.2 ekipman katmanı, 18.3 eşya kompozisyonu ve Variant yüzeyidir. Adaylar ortak Composer, Review ve Approval üzerinden seçilir; ayrı üretim veya onay ekranı çizilmez. Hareketli pelerin 20.1’in klip varyantına aittir.
+
+**Paper çizim durumu (21 Aralık 2026):** [18 · Character Art](https://app.paper.design/file/01MABXW9V2MJJ9MTJSMKX13SYC/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 18.1 · Portraits and expressions | Portre ve ifade şeridi, ifade başına onay |
+| 18.2 · Equipment layers | Omuza hizalı pelerin, katman aç/kapat |
+| 18.3 · Item composition and variants | Şövalye + kılıç bileşimi, kış Variant’ı |
 
 ## 18.1 · Portraits and expressions
 

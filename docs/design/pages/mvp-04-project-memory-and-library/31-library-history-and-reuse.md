@@ -1,6 +1,16 @@
 # 31 · Library History & Reuse
 
-[Paper dosyası](https://app.paper.design/file/01MABXWYZZ9ZAV6301V1H9PBM8/Pa1) hazır, ekran artboard’ları planlandı. [Library ve Asset Detail](../mvp-01-single-image-production/08-library-and-asset-detail.md) kalıcı kimlikleri, seçili Revision’ı ve bağlı proje bağlamını taşır.
+Ortak: [DS](../design-system.md) · [Library ve Asset Detail](../mvp-01-single-image-production/08-library-and-asset-detail.md). Asset sürüm geçmişi, Trash ve projeler arası kullanım.
+
+**Yüzey sınırı:** 31.1 sürüm geçmişi, 31.2 Trash, 31.3 projeler arası bağlı Asset görünümüdür. Üçü de Library ve Asset Detail’in taşıdığı kalıcı kimlikleri, seçili Revision’ı ve bağlı proje bağlamını kullanır. Asset projeler arasında kopyalanmaz; her proje kendi seçili Revision’ını tutar.
+
+**Paper çizim durumu (21 Aralık 2026):** [31 · Library History & Reuse](https://app.paper.design/file/01MABXWYZZ9ZAV6301V1H9PBM8/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 31.1 · Version history | Revision karşılaştırma, etkin Revision seçimi |
+| 31.2 · Trash and restore | Silinen öğe, geri yükleme sonucu |
+| 31.3 · Use across projects | Projeye göre seçili Revision, açık yükseltme |
 
 ## 31.1 · Version history
 

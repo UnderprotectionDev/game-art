@@ -1,6 +1,18 @@
 # 13 · Godot Delivery
 
-[Paper dosyası](https://app.paper.design/file/01MABXDA2248HNFX5FMD2HSMZW/Pa1) hazır, ekran artboard’ları planlandı. Bu dosya [PNG Export](../mvp-01-single-image-production/09-png-export.md) desenini Godot hedefiyle genişletir. Project bağlamı kök seçimini, onaylı Asset/Revision bağlamı hazırlama ve teslimi taşır. Format satırları aynı teslim yüzeyinin varyantlarıdır.
+Ortak: [DS](../design-system.md) · [PNG Export](../mvp-01-single-image-production/09-png-export.md) · [Asset Detail](../mvp-01-single-image-production/08-library-and-asset-detail.md) · [Durumlar](../mvp-01-single-image-production/10-shared-dialogs-and-states.md). PNG Export desenini Godot proje hedefiyle genişletir.
+
+**Yüzey sınırı:** 13.1 Project bağlamında hedef kök seçimidir. 13.2–13.5 onaylı Asset/Revision için aynı teslim yüzeyinin format varyantlarıdır (SpriteFrames, aynı yola yeniden teslim, TileSet, Theme/manifest); her format için ayrı teslim uygulaması çizilmez. Kaynak hazırlığı 12, 14 ve 16’da kalır.
+
+**Paper çizim durumu (21 Aralık 2026):** [13 · Godot Delivery](https://app.paper.design/file/01MABXDA2248HNFX5FMD2HSMZW/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 13.1 · Project target | Godot kökü, teslim klasörü, `res://` yolu |
+| 13.2 · SpriteFrames delivery | Klip Revision, kare sırası, süre, pivot |
+| 13.3 · Same-path redelivery & receipt | Önceki/yeni teslim, korunan bağlantılar, receipt |
+| 13.4 · TileSet delivery | Atlas, terrain komşuluğu, aynı TileSet |
+| 13.5 · Theme & asset manifest | 9-slice, durum eşlemesi, manifest yolları |
 
 ## 13.1 · Project target
 

@@ -1,6 +1,14 @@
 # 39 · External Access States
 
-[Paper dosyası](https://app.paper.design/file/01MABXXB17Y6KYJ65HY36KXXMV/Pa1) hazır, ekran artboard’ları planlandı. CLI, MCP, REST ve SDK aynı ürün komutlarına ulaşır. Artboard’lar [Shared Shell](../mvp-01-single-image-production/00-shared-shell.md), [Jobs](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) ve [Shared Dialogs & States](../mvp-01-single-image-production/10-shared-dialogs-and-states.md) örnekleridir. Host yerleşimi ve varsa kullanıcıya açılacak kontrol yüzeyi 94.04 kararına bağlıdır.
+Ortak: [DS](../design-system.md) · [Shell](../mvp-01-single-image-production/00-shared-shell.md) · [Jobs](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [Durumlar](../mvp-01-single-image-production/10-shared-dialogs-and-states.md). CLI, MCP, REST ve SDK aynı ürün komutlarına ulaşır; bu sayfa dış isteğin masaüstündeki sonucunu gösterir.
+
+**Yüzey sınırı:** 39.1 ayrı bir dış erişim ekranı değildir; artboard’lar [Shared Shell](../mvp-01-single-image-production/00-shared-shell.md), [Jobs](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) ve [Shared Dialogs & States](../mvp-01-single-image-production/10-shared-dialogs-and-states.md) örnekleridir. Host yerleşimi ve varsa kullanıcıya açılacak kontrol yüzeyi 94.04 kararına bağlıdır.
+
+**Paper çizim durumu (21 Aralık 2026):** [39 · External Access States](https://app.paper.design/file/01MABXXB17Y6KYJ65HY36KXXMV/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 39.1 · External request ownership | Korunan iş, yönlendirme veya açıklamalı engel |
 
 ## 39.1 · External request ownership
 

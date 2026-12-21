@@ -1,6 +1,16 @@
 # 37 · Export Formats
 
-[Paper dosyası](https://app.paper.design/file/01MABXX828K0SPEBWBQBM6PGJK/Pa1) hazır, ekran artboard’ları planlandı. [PNG Export](../mvp-01-single-image-production/09-png-export.md), [Godot Delivery](../mvp-02-godot-game-assets/13-godot-delivery.md) ve [Quality Control](../mvp-03-art-production-and-editing/26-quality-control.md) ortak teslim, önizleme ve receipt davranışını sağlar.
+Ortak: [DS](../design-system.md) · [PNG Export](../mvp-01-single-image-production/09-png-export.md) · [Godot Delivery](../mvp-02-godot-game-assets/13-godot-delivery.md) · [Quality Control](../mvp-03-art-production-and-editing/26-quality-control.md) · [Batch Export](38-batch-export-and-naming.md). Onaylı klipten animasyon medyası, atlas/JSON, PNG dizisi ve Aseprite teslimi.
+
+**Yüzey sınırı:** Bu sayfa formatların önizleme ve doğrulamasını çizer; ortak teslim, önizleme ve receipt davranışı 09, 13 ve 26’dan gelir. Teslim planı ve sonuç listesi [38](38-batch-export-and-naming.md)’de toplanır. Aseprite yazıcı seçimi ve gerçek açma koşulu 91.02’ye bağlıdır.
+
+**Paper çizim durumu (21 Aralık 2026):** [37 · Export Formats](https://app.paper.design/file/01MABXX828K0SPEBWBQBM6PGJK/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 37.1 · Animation media | GIF, WebP, video; kare sırası, süre, döngü |
+| 37.2 · Atlas, JSON and frame sequence | Atlas hücresi, JSON kaydı, PNG dizisi |
+| 37.3 · Aseprite delivery | Walk/attack etiketleri, kare süreleri, doğrulama |
 
 ## 37.1 · Animation media
 

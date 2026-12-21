@@ -1,6 +1,15 @@
 # 27 · Design Document & Asset Tasks
 
-[Paper dosyası](https://app.paper.design/file/01MABXWRCQZ3B2GR3KCDWF4QZB/Pa1) hazır, ekran artboard’ları planlandı. Proje dokümanı ve Asset Task List, proje planlama yüzeyidir. [Generation Composer](../mvp-01-single-image-production/04-generation-composer.md) ve [Jobs](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) görev bağlamıyla açılır.
+Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Jobs](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [Arşiv eşleşmesi](28-external-archive.md#282--compare-and-import-a-selected-version). Proje dokümanı ve Asset Task List, proje planlama yüzeyidir.
+
+**Yüzey sınırı:** 27.1 proje dokümanı, 27.2 Asset Task List yüzeyidir; dokümandan çıkarılan ve kullanıcının girdiği ihtiyaçlar aynı listede izlenir. Üretim mevcut Generation Composer ve Jobs ekranlarının görev bağlamıyla açılmasıyla yapılır. Arşiv adaylarının incelenmesi 28.2 kapsamındadır.
+
+**Paper çizim durumu (21 Aralık 2026):** [27 · Design Document & Asset Tasks](https://app.paper.design/file/01MABXWRCQZ3B2GR3KCDWF4QZB/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 27.1 · Design document | Oyun fikri, görsel ihtiyaçlar, kayıtlı sürüm |
+| 27.2 · Asset task progress and fulfillment | İhtiyaç durumu, bağlı Job/Revision, üretim başlatma |
 
 ## 27.1 · Design document
 

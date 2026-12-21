@@ -1,6 +1,15 @@
 # 16 · UI Kit & Nine-Slice
 
-[Paper dosyası](https://app.paper.design/file/01MABXDH7DPYMYQC3Y50PWMNVV/Pa1) hazır, ekran artboard’ları planlandı. Kit kompozisyonu ortak [Composer](../mvp-01-single-image-production/04-generation-composer.md), [Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) ve [Approval](../mvp-01-single-image-production/07-approval.md) üzerinde kurulur. Panel aracı yerel editör deseniyle açılır. Theme ve manifest [13.5](13-godot-delivery.md#135--theme--asset-manifest) kapsamındadır.
+Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [Onay](../mvp-01-single-image-production/07-approval.md) · [Theme teslimi](13-godot-delivery.md#135--theme--asset-manifest). Yazısız panel, ayrı durum görselleri ve 9-slice.
+
+**Yüzey sınırı:** 16.1 kit kompozisyonudur ve ortak Composer, Review ve Approval üzerinde kurulur; her durum ayrı onaylanır. 16.2 panel için yerel editör deseninde açılan dilim aracıdır. Theme ve manifest 13.5’e aittir.
+
+**Paper çizim durumu (21 Aralık 2026):** [16 · UI Kit & Nine-Slice](https://app.paper.design/file/01MABXDH7DPYMYQC3Y50PWMNVV/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 16.1 · Kit composer and state review | Panel, çerçeve, üç düğme durumu, kısmi onay |
+| 16.2 · Nine-slice panel preview | Dilim payları, dar/geniş panel, metin sığması |
 
 ## 16.1 · Kit composer and state review
 

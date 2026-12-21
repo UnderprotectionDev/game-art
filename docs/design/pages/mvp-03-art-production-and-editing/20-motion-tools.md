@@ -1,6 +1,16 @@
 # 20 · Motion Tools
 
-[Paper dosyası](https://app.paper.design/file/01MABXWC6D5TW1ZSKYR15RK3MT/Pa1) hazır, ekran artboard’ları planlandı. [Clip Editor & Sprite Sheet](../mvp-02-godot-game-assets/12-clip-editor-and-sprite-sheet.md) oynatma, kare ve paket önizlemesini sağlar. Godot varyantı mevcut [teslim yüzeyinde](../mvp-02-godot-game-assets/13-godot-delivery.md) açılır.
+Ortak: [DS](../design-system.md) · [Clip Editor](../mvp-02-godot-game-assets/12-clip-editor-and-sprite-sheet.md) · [Oynatıcı](../mvp-02-godot-game-assets/12-clip-editor-and-sprite-sheet.md#122--playback--loop-comparison) · [Godot Delivery](../mvp-02-godot-game-assets/13-godot-delivery.md). Ekipman, UI ve çoklu klip hareketleri ile videodan sprite sheet üretimi.
+
+**Yüzey sınırı:** 20.1 ve 20.2, 12 Clip Editor & Sprite Sheet’in oynatma, kare ve paket önizlemesini kullanır; 20.3 video içe aktarma yüzeyidir. Godot varyantı mevcut 13 teslim yüzeyinde açılır. Pelerinin durağan hizası 18.2’ye aittir.
+
+**Paper çizim durumu (21 Aralık 2026):** [20 · Motion Tools](https://app.paper.design/file/01MABXWC6D5TW1ZSKYR15RK3MT/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 20.1 · Equipment and UI playback | Gövde + pelerin sheet’i, altın ikon parlaması |
+| 20.2 · Cross-clip alignment and motion packs | Klip ölçeği ve ayak hizası, adlı klip paketi |
+| 20.3 · Video to sprite sheet | Video bilgisi, kare seçimi, sıralı sheet |
 
 ## 20.1 · Equipment and UI playback
 

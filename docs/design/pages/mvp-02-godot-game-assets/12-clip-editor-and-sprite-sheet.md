@@ -1,6 +1,17 @@
 # 12 · Clip Editor & Sprite Sheet
 
-[Paper dosyası](https://app.paper.design/file/01MABXD7T9975P82WJQWTJPVR7/Pa1) hazır, ekran artboard’ları planlandı. [Editor shell](../mvp-01-single-image-production/00-shared-shell.md#002--editor-shell), [ortak viewer](../mvp-01-single-image-production/06-image-editor.md#061--ortak-görsel-inceleme), [Approval](../mvp-01-single-image-production/07-approval.md) ve [ortak durumlar](../mvp-01-single-image-production/10-shared-dialogs-and-states.md) kullanılır. 12.1–12.3 seçili klibin editör bağlamını paylaşır. 12.4 onaylı Revision’dan hazırlanan paket önizlemesidir.
+Ortak: [DS](../design-system.md) · [Editor shell](../mvp-01-single-image-production/00-shared-shell.md#002--editor-shell) · [Viewer](../mvp-01-single-image-production/06-image-editor.md#061--ortak-görsel-inceleme) · [Onay](../mvp-01-single-image-production/07-approval.md) · [Durumlar](../mvp-01-single-image-production/10-shared-dialogs-and-states.md). Seçili klibin kareleri, oynatması, hizası ve paket önizlemesi.
+
+**Yüzey sınırı:** 12.1–12.3 seçili klibin aynı editör bağlamının odaklarıdır (timeline, oynatma, hiza ve onay). 12.4 onaylı Revision’dan hazırlanan paket önizlemesidir; ayrı bir düzenleme ekranı değildir. 12.2 oynatıcısı 11.2 ve 15.3 tarafından da kullanılır; ikinci oynatıcı çizilmez. Godot teslimi 13’e aittir.
+
+**Paper çizim durumu (21 Aralık 2026):** [12 · Clip Editor & Sprite Sheet](https://app.paper.design/file/01MABXD7T9975P82WJQWTJPVR7/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 12.1 · Timeline & onion skin | Kare sırası, süre, gizleme, onion skin |
+| 12.2 · Playback & loop comparison | Aday döngüleri, son–ilk geçiş, takılma uyarısı |
+| 12.3 · Alignment & clip approval | Pivot, ayak çizgisi, root offset, onay |
+| 12.4 · Sprite sheet preview | Sabit hücre düzeni, görünür kareler, PNG |
 
 ## 12.1 · Timeline & onion skin
 

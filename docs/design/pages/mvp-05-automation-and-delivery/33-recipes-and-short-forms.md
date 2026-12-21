@@ -1,6 +1,15 @@
 # 33 · Recipes & Short Forms
 
-[Paper dosyası](https://app.paper.design/file/01MABXX213T5E3QADYVT1A91BY/Pa1) hazır, ekran artboard’ları planlandı. Kayıtlı ve uygulamayla gelen Recipe’ler aynı kısa formu kullanır. [Generation Context](../mvp-04-project-memory-and-library/30-style-and-generation-context.md) gönderim girdilerini, [34](34-workflow-editor.md) adım yapısını tanımlar.
+Ortak: [DS](../design-system.md) · [Generation Context](../mvp-04-project-memory-and-library/30-style-and-generation-context.md) · [Workflow Editor](34-workflow-editor.md). Kayıtlı ve uygulamayla gelen Recipe’ler aynı kısa formla tek çalıştırma için hazırlanır.
+
+**Yüzey sınırı:** 33.1 kayıtlı ve hazır Recipe’lerin seçimidir; 33.2 seçilen Recipe’nin açtığı tek kısa formdur, hazır Recipe için ayrı form çizilmez. Gönderim girdileri [Generation Context](../mvp-04-project-memory-and-library/30-style-and-generation-context.md)’ten, adım yapısı ve sıra değişikliği [34](34-workflow-editor.md)’ten gelir.
+
+**Paper çizim durumu (21 Aralık 2026):** [33 · Recipes & Short Forms](https://app.paper.design/file/01MABXX213T5E3QADYVT1A91BY/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+
+| Ekran | Ne çizilir |
+| --- | --- |
+| 33.1 · Saved and built-in recipes | Kayıtlı sıra, hazır karakter–yürüyüş–sheet |
+| 33.2 · Short form for one recipe run | Karakter alanı, referans ve kurallar, teslim, Başlat |
 
 ## 33.1 · Saved and built-in recipes
 

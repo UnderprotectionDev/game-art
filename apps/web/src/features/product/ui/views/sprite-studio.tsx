@@ -81,16 +81,18 @@ export function SpriteStudio({
 
   return (
     <section id="zoom" className="studio" data-still={still} ref={region}>
-      <div className="studio-step" aria-hidden="true">
-        {Array.from({ length: 48 }, (_, n) => (
-          <i key={n} />
-        ))}
-      </div>
       <header>
         <div>
+          <small className="chapter">04 / Try the editor</small>
           <h2>
-            Pixel workshop<span>.</span>
+            {hd ? "Prep a game asset" : "Edit a sprite"}
+            <span>.</span>
           </h2>
+          <p>
+            {hd
+              ? "Choose a sample. Check its edges on the grid, then export a transparent PNG."
+              : "Select a palette or erase stray pixels. Export your sprite at the scale you need."}
+          </p>
         </div>
         <div>
           <div className="file-actions">
@@ -161,7 +163,7 @@ export function SpriteStudio({
         <Suspense fallback={<output>Loading pixel editor…</output>}>
           {(showEditor || !hd) && (
             <PixelEditor
-              key={url}
+              key={url || path}
               name={url && file ? file.name.replace(/\.png$/iu, "") : name}
               imageUrl={url || `/art/${path}.png`}
             />

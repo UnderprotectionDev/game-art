@@ -17,7 +17,7 @@ import "./intro.css";
 const sessionKey = "gac-intro-v3";
 const sharedFiles = [
   "/art/logo.svg",
-  ...[1, 2, 3, 4].map((n) => `/art/chests/0${n}.png`),
+  ...[1, 2, 3, 4].map((n) => `/art/emberwood/${n}-large.png`),
 ];
 const compactFiles = [
   ...sharedFiles,

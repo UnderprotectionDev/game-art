@@ -5,6 +5,9 @@ import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
   ChevronDown,
+  Download,
+  Pause,
+  Play,
   ArrowLeft,
   ArrowDown,
   RotateCcw,
@@ -17,8 +20,9 @@ import { DirectionallyAwareHeader } from "../components/directionally-aware-head
 import { MotionStopButton } from "../components/motion-stop-button/motion-stop-button";
 import { ScrambleLabel } from "../components/scramble-label/scramble-label";
 import { SplitHeadline } from "../components/split-headline/split-headline";
-import { useStaticMotion } from "../motion/motion-control";
-import { assets, collections } from "./collections";
+import { useFrameLoop, useStaticMotion } from "../motion/motion-control";
+import type { assets } from "./collections";
+import { NightSwitch, useEmberwood } from "./emberwood";
 import { Footer02 } from "./footer-02";
 import {
   cartridgeArt,
@@ -30,17 +34,20 @@ import {
   monitorSky,
 } from "./monitor-art";
 import { prompts, matchSample, sampleChoices } from "./prompt-samples";
+import { RobotCycle } from "./robot-cycle";
 import { connectCartridges } from "./sprite-flight";
 import { SpriteStudio } from "./sprite-studio";
 import { useNearViewport } from "./use-near-viewport";
-import { DownloadLink, Variation, Panorama, Library } from "./workshop";
+import { DownloadLink, Library } from "./workshop";
 
 import "./landing.css";
 import "./workshop-stage.css";
 import "./landing-motion.css";
+import "./reel.css";
+import "./journey.css";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
-const PixelTrail = lazy(async () => await import("../components/PixelTrail"));
+const PixelTrail = lazy(async () => await import("./cursor-sparks"));
 const Jobs = lazy(async () => await import("./jobs"));
 const Intro = lazy(async () => {
   const { Intro: Boot } = await import("./intro");
@@ -66,7 +73,7 @@ function watchPointer(update: () => void) {
     media.removeEventListener("change", update);
   };
 }
-function CursorPixels() {
+function CursorPixels({ night }: { night: boolean }) {
   const fine = useSyncExternalStore(
     watchPointer,
     () => window.matchMedia(pointerQuery).matches,
@@ -77,20 +84,7 @@ function CursorPixels() {
   }
   return (
     <div aria-hidden="true" className="pointer-trail">
-      <PixelTrail
-        gridSize={215}
-        trailSize={0.01}
-        maxAge={145}
-        interpolate={0.34}
-        color="#ff7b38"
-        trailColor="#ffa447"
-        gap={0.15}
-        decay="shrink"
-        shine={0.15}
-        glow={0}
-        gooeyFilter={false}
-        dpr={1}
-      />
+      <PixelTrail night={night} />
     </div>
   );
 }
@@ -99,11 +93,17 @@ function inkName(swatch: { label: string }) {
   return <strong aria-live="polite">{swatch.label}</strong>;
 }
 
-function ColourLab() {
+function ColourLab({
+  onSelect,
+}: {
+  onSelect: (asset: (typeof assets)[number]) => void;
+}) {
   const [tone, setTone] = useState("ruby");
   const [shape, setShape] = useState(3);
   const section = useRef<HTMLElement>(null);
   const nearby = useNearViewport(section);
+  const path = `potions/${slots[shape]}${tone === "ruby" ? "" : `-${tone}`}`;
+  const name = `${swatches.find((s) => s.value === tone)?.label} ${["Drop", "Flask", "Heart", "Flight"][shape]}`;
   const specimen = (
     <>
       <img
@@ -136,13 +136,16 @@ function ColourLab() {
       data-still={useStaticMotion()}
     >
       <div className="mix-copy">
-        <ScrambleLabel as="small" text="Local colour" />
+        <ScrambleLabel as="small" text="05 / Potion lab · 12 recipes" />
         <h2>
-          Mix your
+          Brew your
           <br />
-          own magic.
+          own loot.
         </h2>
-        <p>Choose a bottle. Press a colour on the base to change the liquid.</p>
+        <p>
+          Pick a bottle, then press a colour on the machine. Take the pixel
+          sprite into your game.
+        </p>
         <div className="bottles">
           {slots.map((number, i) => (
             <button
@@ -162,6 +165,30 @@ function ColourLab() {
               />
             </button>
           ))}
+        </div>
+        <div className="recipe">
+          <img
+            key={path}
+            width="64"
+            height="64"
+            alt=""
+            src={`/art/${path}.png`}
+          />
+          <div>
+            <output>{name}</output>
+            <small>32 × 32 · PNG</small>
+          </div>
+          <a
+            href="#zoom"
+            onClick={() => {
+              onSelect({ path, name, group: "Potions" });
+            }}
+          >
+            Edit pixels ↗
+          </a>
+          <a download={`${name}.png`} href={`/art/${path}.png`}>
+            Save PNG ↓
+          </a>
         </div>
       </div>
       <div className="specimen">
@@ -185,385 +212,462 @@ function ColourLab() {
     </section>
   );
 }
-const modes = [
+const shipEdits = [
   {
-    title: "Text to image",
-    icon: "grove/23",
-    phrase: ["A world in", "one line."],
-    copy: "Pick a detail on the island to see its sprite and the words behind it.",
-    href: "#top",
-    action: "Try a prompt",
+    name: "Koi courier",
+    zone: "Cloudport",
+    prompt: "Replace the sail with a koi balloon. Load the deck with mail.",
   },
   {
-    title: "PNG reference",
-    icon: "orbit/30",
-    phrase: ["One little", "lens."],
-    copy: "Start with one PNG. Ask for a leap, a nap or a sprint. Look for the same brass joints and twin red antennae in every pose.",
-    href: "#pose",
-    action: "Compare angles",
+    name: "Salvage sub",
+    zone: "Sunken ruins",
+    prompt: "Seal the cabin in glass and add a salvage claw for deep dives.",
+  },
+  {
+    name: "Raven scout",
+    zone: "Aurora pass",
+    prompt: "Give the hull raven wings and twin jets for night flights.",
+  },
+];
+const classes = [
+  { name: "Knight", gear: "Ivory armour & a broadsword" },
+  { name: "Mage", gear: "Starry robes & a crystal staff" },
+  { name: "Ranger", gear: "Forest leathers & a longbow" },
+];
+const reels = [
+  {
+    title: "8 Views",
+    art: "turn",
+    label: "8 Views",
+    frames: [
+      "Front",
+      "Front right",
+      "Right",
+      "Back right",
+      "Back",
+      "Back left",
+      "Left",
+      "Front left",
+    ],
+    caption: "Character turnaround study · 45° between views.",
+    duration: 1050,
+  },
+  {
+    title: "Motion",
+    art: "bot",
+    label: "Animation",
+    frames: ["Idle", "Jump", "Sleep", "Run"],
+    caption: "Preview four character loops.",
+    duration: 3200,
   },
   {
     title: "AI Edit",
-    icon: "transit/17",
-    phrase: ["Make it", "airborne."],
-    copy: "Keep the walnut hull and brass portholes. Swap the sails for a balloon, butterfly wings or a midnight sky.",
-    href: "#edit",
-    action: "Review a change",
+    art: "fleet",
+    label: "AI Edit",
+    frames: shipEdits.map((edit) => edit.name),
+    caption: "Refit a skiff for three missions.",
+    duration: 3500,
   },
   {
-    title: "Project style",
-    icon: "pantry/45",
-    phrase: ["Keep the", "family look."],
-    copy: "Switch collections. Each set shares a scale, outline and light direction so the pieces read together at 32 × 32.",
-    href: "#library",
-    action: "Explore the sets",
+    title: "Batch",
+    art: "lantern",
+    label: "Background jobs",
+    frames: [],
+    caption: "Retry the missing lantern.",
+    duration: 8500,
   },
   {
-    title: "Offline tools",
-    icon: "potions/01",
-    phrase: ["Lose the sky.", "Keep the glass."],
-    copy: "Drag the seam to check the silhouette on transparency. In the editor, clean up stray pixels and export a PNG offline.",
-    href: "#zoom",
-    action: "Open the editor",
-  },
-  {
-    title: "Background jobs",
-    icon: "lights/01",
-    phrase: ["Light up", "the night."],
-    copy: "If one lantern goes dark, retry just that slot. The other three keep glowing while you work.",
-    href: "#jobs",
-    action: "",
+    title: "PNG Reference",
+    art: "cinder",
+    label: "PNG Reference",
+    frames: classes.map((role) => role.name),
+    caption: "Keep the character, change the class.",
+    duration: 3500,
   },
 ];
+const shipStyles = ["Pixel Art", "HD Art"] as const;
+type ShipStyle = (typeof shipStyles)[number];
 
-const studioSets = [
-  { label: "Bakery", items: collections.Kitchen.slice(40, 49) },
-  { label: "Woodland", items: collections.Forest.slice(0, 9) },
-  { label: "Orbit", items: collections.Space.slice(0, 9) },
-];
-const scenes = [
-  ["Island", "Cottage", "Maple", "Waterfall"],
-  ["Reference", "Leap", "Sleep", "Run"],
-  ["Original", "Balloon", "Wings", "Moonlight"],
-  studioSets.map((set) => set.label),
-];
-const samplePrompts = [
-  [
-    "A floating island with a mossy cottage, a red maple and a waterfall.",
-    "A tiny woodland cottage with a steep moss roof and warm windows. 32 × 32 pixel art.",
-    "A single autumn maple with a fiery orange crown. 32 × 32 pixel art.",
-    "A grassy rock floating in midair, with a narrow waterfall spilling over the edge.",
-  ],
-  [
-    "An ivory camera robot with a brass lens, red antennae and two short legs.",
-    "Keep the same lens and antennae. Show the robot leaping with both feet off the ground.",
-    "Fold the legs away and close the lens cap. Keep the antennae upright.",
-    "Show the robot running to the right, in profile, with one foot stretched forward.",
-  ],
-  [
-    "A carved walnut sailing ship with ivory sails and round brass portholes.",
-    "Replace the sails with a red and cream balloon. Keep the wooden hull.",
-    "Give the ship two luminous butterfly wings in place of its sails.",
-    "Paint the sails midnight blue with gold stars and crescent moons.",
-  ],
-  [
-    "Nine bakery treats in warm pixel art. Use dark outlines and light from the upper left.",
-    "Nine woodland buildings and props. Use the same pixel scale and warm highlights.",
-    "Nine spacecraft and orbital tools. Keep each silhouette readable at 32 × 32.",
-  ],
-];
-const forestParts = [1, 23, 20];
-
-function ModeArtwork({ index }: { index: number }) {
-  const [pick, setPick] = useState(index === 2 ? 1 : 0);
-  const [edge, setEdge] = useState(48);
-  const choices = scenes[index];
-  const still = useStaticMotion();
-  function source(n: number) {
-    if (index === 0) {
-      return n === 0
-        ? "/art/island.webp"
-        : `/art/grove/${forestParts[n - 1]}.png`;
-    }
-    return `/art/showcase/${index === 1 ? "bot" : "fleet"}-${n}.webp`;
-  }
-  function artwork() {
-    if (index === 3) {
-      return (
-        <div className="sample-set">
-          {studioSets[pick].items.map(({ name, path }) => (
-            <img key={path} alt={name} src={`/art/${path}.png`} />
-          ))}
-        </div>
-      );
-    }
-    if (index === 0 && pick > 0) {
-      return (
-        <BlockResolve
-          image={source(pick)}
-          alt={choices[pick]}
-          playing={!still}
-          showProgress={false}
-          duration={0.55}
-          steps={16}
-        />
-      );
-    }
-    if (index === 2) {
-      return (
-        <div className="air-parade">
-          {[-1, 0, 1].map((offset) => {
-            const n = (pick + offset + choices.length) % choices.length;
-            if (!offset) {
-              return <img key={n} src={source(n)} alt={choices[n]} />;
-            }
-            return (
-              <button
-                key={n}
-                type="button"
-                aria-label={`Preview ${choices[n]}`}
-                onClick={() => {
-                  setPick(n);
-                }}
-              >
-                <img src={source(n)} alt="" />
-              </button>
-            );
-          })}
-        </div>
-      );
-    }
-    if (index === 1) {
-      return (
-        <div
-          className="viewfinder"
-          data-rest={pick === 0}
-          onPointerMove={(event) => {
-            if (still || pick !== 0) {
-              return;
-            }
-            const node = event.currentTarget;
-            const box = node.getBoundingClientRect();
-            node.style.setProperty(
-              "--eye-x",
-              `${((event.clientX - box.left) / box.width - 0.5) * 60}%`
-            );
-            node.style.setProperty(
-              "--eye-y",
-              `${((event.clientY - box.top) / box.height - 0.5) * 60}%`
-            );
-          }}
-        >
-          <img src={source(pick)} alt={`Camera robot · ${choices[pick]}`} />
-          <i aria-hidden="true" className="lens-flare" />
-          <span aria-hidden="true">0{pick + 1} / 04</span>
-        </div>
-      );
-    }
-    return (
-      <>
-        {pick === 0 ? (
-          <img
-            src={source(pick)}
-            srcSet="/art/island-700.webp 700w, /art/island.webp 1060w"
-            sizes="(max-width: 700px) 80vw, 800px"
-            alt={choices[pick]}
-            loading="lazy"
-          />
-        ) : (
-          <img src={source(pick)} alt={choices[pick]} loading="lazy" />
-        )}
-        {forestParts.map((part, i) => (
-          <button
-            key={part}
-            type="button"
-            className="map-point"
-            aria-label={`Inspect ${choices[i + 1]}`}
-            onClick={() => {
-              setPick(i + 1);
-            }}
-          >
-            <span>+</span>
-          </button>
-        ))}
-      </>
-    );
-  }
+function ReferenceStudy({
+  frame,
+  choose,
+  playing,
+}: {
+  frame: number;
+  choose: (index: number) => void;
+  playing: boolean;
+}) {
+  const role = classes[frame];
   return (
-    <div className="mode-scene" data-example={index}>
-      {index === 4 ? (
-        <div className="cut-glass">
-          <div style={{ width: `${edge}%` }} />
+    <div className="reference-study" data-role={role.name}>
+      <div className="reference-brief">
+        <small>PNG Reference</small>
+        <h2>Class change.</h2>
+        <p>
+          Keep Cinder’s mint eyes, red scarf and gold star. Choose a new class.
+        </p>
+        <figure>
           <img
-            src="/art/ruby.webp"
-            alt="Ruby potion on sky and transparent backgrounds"
+            src="/art/showcase/cinder-0.webp"
+            alt="Cinder wearing a red scarf with a gold star"
           />
-          <span style={{ left: `${edge}%` }} aria-hidden="true">
-            ↔
-          </span>
-          <input
-            aria-label="Transparency comparison"
-            type="range"
-            value={edge}
-            min={0}
-            max={100}
-            onChange={(event) => {
-              setEdge(event.currentTarget.valueAsNumber);
-            }}
-          />
-        </div>
-      ) : (
-        <>
-          <div key={pick} className="exhibit">
-            {artwork()}
-          </div>
-          <fieldset
-            className="scene-choices"
-            aria-label={`${modes[index].title} samples`}
-          >
-            {choices.map((label, n) => (
-              <button
-                type="button"
-                key={label}
-                aria-pressed={n === pick}
-                onClick={() => {
-                  setPick(n);
-                }}
-              >
-                {index !== 3 && (
-                  <img
-                    src={
-                      index === 0 && n === 0
-                        ? "/art/island-700.webp"
-                        : source(n)
-                    }
-                    alt=""
-                    loading="lazy"
-                  />
-                )}{" "}
-                {label}
-              </button>
-            ))}
-          </fieldset>
-          <div className="sample-prompt" aria-live="polite">
-            <span key={pick}>“{samplePrompts[index][pick]}”</span>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-function GenerationGuide() {
-  const [index, setIndex] = useState(0);
-  const mode = modes[index];
-  const still = useStaticMotion();
-  const section = useRef<HTMLElement>(null);
-  const nearby = useNearViewport(section);
-  return (
-    <section
-      className="methods"
-      id="generate"
-      aria-label="Generation tools"
-      data-still={still}
-      ref={section}
-      onPointerMove={(event) => {
-        if (still || event.pointerType !== "mouse") {
-          return;
-        }
-        const area = event.currentTarget.getBoundingClientRect();
-        event.currentTarget.style.setProperty(
-          "--float-x",
-          `${((event.clientX - area.left) / area.width - 0.5) * 30}px`
-        );
-        event.currentTarget.style.setProperty(
-          "--float-y",
-          `${((event.clientY - area.top) / area.height - 0.5) * 20}px`
-        );
-      }}
-      onPointerLeave={(event) => {
-        event.currentTarget.style.removeProperty("--float-x");
-        event.currentTarget.style.removeProperty("--float-y");
-      }}
-    >
-      <div className="cloudscape" aria-hidden="true">
-        <div className="horizon">
-          <i />
-          <i />
-          <i />
-        </div>
+          <figcaption>cinder.png</figcaption>
+        </figure>
       </div>
-      <fieldset
-        className="feature-line"
-        aria-label="Studio tools"
-        data-station={index}
-      >
-        <span className="station-track" aria-hidden="true" />
-        {modes.map((m, i) => (
+      <figure className="class-result" aria-live={playing ? "off" : "polite"}>
+        <img
+          key={role.name}
+          src={`/art/showcase/cinder-${frame + 1}.webp`}
+          alt={`Cinder the ${role.name}`}
+        />
+        <figcaption>{role.name}</figcaption>
+      </figure>
+      <fieldset aria-label="Choose Cinder’s class">
+        {classes.map(({ name, gear }, i) => (
           <button
-            key={m.title}
+            aria-label={`${name} · ${gear}`}
             type="button"
-            aria-pressed={index === i}
-            aria-controls="feature-stage"
+            key={name}
+            aria-pressed={frame === i}
             onClick={() => {
-              setIndex(i);
+              choose(i);
             }}
           >
-            <img
-              src={`/art/${m.icon}.png`}
-              alt=""
-              width={32}
-              height={32}
-              loading="lazy"
-            />
-            <span>{m.title}</span>
+            <img alt="" src={`/art/showcase/cinder-${i + 1}.webp`} />
+            <span>
+              <strong>{name}</strong>
+              <small>{gear}</small>
+            </span>
           </button>
         ))}
       </fieldset>
-      <div id="feature-stage" key={mode.title}>
-        <div className="signal-wipe" aria-hidden="true">
-          {Array.from({ length: 12 }, (_, i) => (
-            <i key={i} />
-          ))}
-        </div>
-        <div className="mode-story">
-          <ScrambleLabel
-            as="small"
-            text={`0${index + 1} / ${mode.title}`}
-            duration={0.6}
+    </div>
+  );
+}
+function ShipEdit({
+  style,
+  setStyle,
+  frame,
+  choose,
+  playing,
+}: {
+  style: ShipStyle;
+  setStyle: (style: ShipStyle) => void;
+  frame: number;
+  choose: (i: number) => void;
+  playing: boolean;
+}) {
+  const selected = shipEdits[frame];
+  const pixel = style === "Pixel Art";
+  function source(index: number) {
+    return pixel
+      ? `/art/showcase/fleet-pixel-${index}.png`
+      : `/art/showcase/fleet-${index}.webp`;
+  }
+  const image = source(frame + 1);
+  return (
+    <div className="ship-edit" data-pixel={pixel} data-route={frame}>
+      <div className="ship-window" aria-live={playing ? "off" : "polite"}>
+        {shipEdits.map(({ zone }, i) => (
+          <div
+            key={zone}
+            className="biome"
+            aria-hidden="true"
+            data-active={i === frame}
+            style={{ backgroundImage: `url(/art/showcase/route-${i}.webp)` }}
           />
-          <h2>
-            {mode.phrase.map((line) =>
-              nearby ? (
-                <SplitHeadline
-                  as="span"
-                  by="words"
-                  steps={8}
-                  key={line}
-                  text={line}
-                />
-              ) : (
-                <span className="block" key={line}>
-                  {line}
-                </span>
-              )
-            )}
-          </h2>
-          <p>{mode.copy}</p>
-          {mode.action && (
-            <a className={buttonVariants()} href={mode.href}>
-              {mode.action}
-              <ArrowRight size={16} />
-            </a>
-          )}
+        ))}
+        <figure className="ship-source">
+          <img alt="Sun sail skiff" src={source(0)} />
+          <figcaption>Original</figcaption>
+        </figure>
+        <svg className="flight-path" viewBox="0 0 360 110" aria-hidden="true">
+          <path d="M5 74 C96 49 140 101 152 56 C163 12 106 24 138 57 S265 68 348 26" />
+          <path d="M327 22 L349 25 L339 45" />
+        </svg>
+        <div className="ship-caption">
+          <small>
+            AI Edit <span aria-hidden="true">✦</span> {selected.zone}
+          </small>
+          <h2>{selected.name}</h2>
+          <p className="ship-prompt">“{selected.prompt}”</p>
         </div>
-        {index === 5 ? (
-          <div className="job-mode">
+        <fieldset className="ship-copy" aria-label="Choose an edit">
+          <button
+            aria-label="Previous edit"
+            type="button"
+            onClick={() => {
+              choose(frame - 1);
+            }}
+          >
+            <ArrowLeft size={19} />
+          </button>
+          <span>0{frame + 1}</span>
+          <div className="ship-meter" aria-hidden="true">
+            {shipEdits.map(({ name }, i) => (
+              <i key={name} data-active={frame === i} />
+            ))}
+          </div>
+          <span>0{shipEdits.length}</span>
+          <button
+            aria-label="Next edit"
+            type="button"
+            onClick={() => {
+              choose(frame + 1);
+            }}
+          >
+            <ArrowRight size={19} />
+          </button>
+        </fieldset>
+        <img key={selected.zone} alt={selected.name} src={image} />
+        <div className="ship-tools">
+          <fieldset aria-label="Ship art style">
+            {shipStyles.map((option) => (
+              <button
+                type="button"
+                key={option}
+                aria-pressed={style === option}
+                onClick={() => {
+                  choose(frame);
+                  setStyle(option);
+                }}
+              >
+                {option}
+              </button>
+            ))}
+          </fieldset>
+        </div>
+      </div>
+    </div>
+  );
+}
+interface Slide {
+  index: number;
+  frame: number;
+  paused: boolean;
+}
+function ArtReel({
+  slide,
+  change,
+}: {
+  slide: Slide;
+  change: (value: Slide) => void;
+}) {
+  const [shipStyle, setShipStyle] = useState<ShipStyle>("Pixel Art");
+  const { index, frame, paused } = slide;
+  const reel = reels[index];
+  const count = reel.frames.length;
+  const storyboard = reel.art === "turn" || reel.art === "bot";
+  const still = useStaticMotion();
+  const playing = !still && !paused;
+  const stage = useRef<HTMLDivElement>(null);
+  const progress = useRef<HTMLSpanElement>(null);
+  const start = useRef<number | null>(null);
+  function choose(next: number) {
+    change({ index, frame: (next + count) % count, paused: true });
+  }
+  useFrameLoop(
+    (_, delta) => {
+      const line = progress.current;
+      if (!line) {
+        return;
+      }
+      const time = Number(line.dataset.elapsed ?? 0) + delta;
+      line.dataset.elapsed = String(time);
+      line.style.transform = `scaleX(${Math.min(1, time / reel.duration)})`;
+      if (time >= reel.duration) {
+        const end = frame + 1 >= count;
+        change({
+          index: end ? (index + 1) % reels.length : index,
+          frame: end ? 0 : frame + 1,
+          paused: false,
+        });
+      }
+    },
+    { target: stage, enabled: playing }
+  );
+  return (
+    <section
+      id="generate"
+      className="reel"
+      data-still={still}
+      data-art={reel.art}
+      aria-label="Art reel"
+      aria-roledescription="carousel"
+      onPointerMove={(e) => {
+        if (still || e.pointerType !== "mouse") {
+          return;
+        }
+        const rect = e.currentTarget.getBoundingClientRect();
+        e.currentTarget.style.setProperty(
+          "--light",
+          `${(100 * (e.clientX - rect.left)) / rect.width}% ${(100 * (e.clientY - rect.top)) / rect.height}%`
+        );
+      }}
+    >
+      <div className="reel-head">
+        <div className="reel-status">
+          {!still && (
+            <button
+              type="button"
+              aria-label={playing ? "Pause slideshow" : "Play slideshow"}
+              onClick={() => {
+                change({ index, frame, paused: !paused });
+              }}
+            >
+              {playing ? <Pause size={16} /> : <Play size={16} />}
+            </button>
+          )}
+          <small>03 / Explore the tools</small>
+        </div>
+        <fieldset aria-label="Choose an example">
+          {reels.map((r, i) => (
+            <button
+              key={r.art}
+              type="button"
+              aria-pressed={index === i}
+              onClick={() => {
+                change({ index: i, frame: 0, paused: true });
+              }}
+            >
+              {r.label}
+            </button>
+          ))}
+        </fieldset>
+        <span
+          className="reel-time"
+          key={reel.art + frame}
+          ref={progress}
+          aria-hidden="true"
+        />
+      </div>
+      <div ref={stage} className="reel-body">
+        {reel.art === "cinder" && (
+          <ReferenceStudy frame={frame} choose={choose} playing={playing} />
+        )}
+        {reel.art === "fleet" && (
+          <ShipEdit
+            style={shipStyle}
+            setStyle={setShipStyle}
+            frame={frame}
+            choose={choose}
+            playing={playing}
+          />
+        )}{" "}
+        {count === 0 && (
+          <div
+            className="job-mode"
+            onFocus={() => {
+              if (playing) {
+                change({ ...slide, paused: true });
+              }
+            }}
+          >
             <Suspense fallback={<output>Loading background jobs…</output>}>
               <Jobs />
             </Suspense>
           </div>
-        ) : (
-          <ModeArtwork index={index} />
+        )}{" "}
+        {storyboard && (
+          <>
+            <div
+              className="reel-stage"
+              onTouchStart={(e) => {
+                start.current = e.touches[0].clientX;
+              }}
+              onTouchEnd={(e) => {
+                if (start.current !== null) {
+                  const dx = e.changedTouches[0].clientX - start.current;
+                  if (Math.abs(dx) > 40) {
+                    choose(frame + (dx < 0 ? 1 : -1));
+                  }
+                }
+                start.current = null;
+              }}
+            >
+              <h2 className="reel-title" key={reel.art}>
+                {reel.title}
+              </h2>
+              {index === 0 && (
+                <div className="turn-base" aria-hidden="true">
+                  <span style={{ rotate: `${frame * 45}deg` }} />
+                </div>
+              )}
+              <div className="reel-object" key={reel.art + frame}>
+                {reel.art === "bot" ? (
+                  <RobotCycle frame={frame} name={reel.frames[frame]} />
+                ) : (
+                  <img
+                    draggable={false}
+                    alt={reel.frames[frame]}
+                    src={`/art/showcase/${reel.art}-${frame}.webp`}
+                    loading="lazy"
+                  />
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Previous frame"
+                onClick={() => {
+                  choose(frame - 1);
+                }}
+              >
+                <ArrowLeft />
+              </button>
+              <button
+                type="button"
+                aria-label="Next frame"
+                onClick={() => {
+                  choose(frame + 1);
+                }}
+              >
+                <ArrowRight />
+              </button>
+            </div>
+            <div className="reel-controls">
+              <div aria-live={playing ? "off" : "polite"}>
+                <small>
+                  {index === 0
+                    ? `VIEW / ${frame * 45}°`
+                    : `${reel.art === "bot" ? "LOOP" : "FRAME"} / 0${frame + 1}`}
+                </small>
+                <h3>{reel.frames[frame]}</h3>
+              </div>
+              <div className="reel-track">
+                <fieldset aria-label="Frames">
+                  {reel.frames.map((name, i) => (
+                    <button
+                      type="button"
+                      aria-label={name}
+                      aria-pressed={frame === i}
+                      key={name}
+                      onClick={() => {
+                        choose(i);
+                      }}
+                    >
+                      <img
+                        alt=""
+                        loading="lazy"
+                        src={`/art/showcase/${reel.art}-${i}.webp`}
+                      />
+                    </button>
+                  ))}
+                </fieldset>
+                <input
+                  aria-label="Scrub frames"
+                  type="range"
+                  min="0"
+                  max={count - 1}
+                  value={frame}
+                  aria-valuetext={reel.frames[frame]}
+                  onChange={(e) => {
+                    choose(e.currentTarget.valueAsNumber);
+                  }}
+                />
+              </div>
+              <p>{reel.caption}</p>
+            </div>
+          </>
         )}
       </div>
     </section>
@@ -589,81 +693,23 @@ function useLandingMotion() {
         return null;
       }
 
+      const desktop = gsap.matchMedia();
+      desktop.add("(min-width: 801px)", () => {
+        gsap.to(".hero-exhibit", {
+          xPercent: (i) => (i % 2 === 0 ? -85 : 85),
+          yPercent: (i) => (i < 2 ? -55 : 35),
+          rotation: (i) => (i % 2 === 0 ? -32 : 32),
+          opacity: 0,
+          ease: "power1.in",
+          scrollTrigger: {
+            trigger: ".masthead",
+            start: "top top",
+            end: "55% top",
+            scrub: true,
+          },
+        });
+      });
       const sceneSetups = {
-        ".methods": () => {
-          gsap.from(".feature-line button", {
-            scrollTrigger: {
-              trigger: ".methods",
-              start: "top 90%",
-              once: true,
-            },
-            y: 32,
-            opacity: 0,
-            stagger: 0.07,
-            duration: 0.55,
-            ease: "back.out(1.8)",
-          });
-          gsap.from(".methods", {
-            scrollTrigger: {
-              trigger: ".methods",
-              start: "top bottom",
-              end: "top 48%",
-              scrub: true,
-            },
-            clipPath: "ellipse(8% 8% at 50% 0%)",
-            ease: "power2.out",
-          });
-          gsap.fromTo(
-            ".cloudscape",
-            { yPercent: -7 },
-            {
-              yPercent: 6,
-              ease: "none",
-              scrollTrigger: {
-                trigger: ".methods",
-                start: "top bottom",
-                end: "bottom top",
-                scrub: true,
-              },
-            }
-          );
-        },
-        ".variations": () => {
-          gsap.from(".studio-step i", {
-            scrollTrigger: {
-              trigger: ".variations",
-              start: "top 102%",
-              end: "top 59%",
-              scrub: 0.25,
-            },
-            scaleY: 0,
-            stagger: { from: "center", each: 0.035 },
-            ease: "steps(5)",
-          });
-          gsap.from(".coast-print", {
-            scrollTrigger: {
-              trigger: ".variations",
-              start: "top 84%",
-              end: "top 32%",
-              scrub: true,
-            },
-            rotation: 13,
-            xPercent: -20,
-            filter: "sepia(1) brightness(1.5)",
-          });
-          gsap.from(".turntable", {
-            scrollTrigger: {
-              trigger: ".variations",
-              start: "top 85%",
-              once: true,
-            },
-            y: 70,
-            scale: 0.92,
-            opacity: 0,
-            duration: 0.75,
-            ease: "power3.out",
-          });
-        },
         ".ink-lab": () => {
           gsap.from(".specimen", {
             scrollTrigger: {
@@ -676,18 +722,6 @@ function useLandingMotion() {
             rotation: -3,
             scale: 0.83,
             ease: "power2.out",
-          });
-        },
-        ".panorama": () => {
-          gsap.from(".panorama > img", {
-            clipPath: "inset(24% 38% 24% 38%)",
-            ease: "steps(28)",
-            scrollTrigger: {
-              trigger: ".panorama",
-              start: "top 75%",
-              end: "center 50%",
-              scrub: true,
-            },
           });
         },
       };
@@ -714,6 +748,7 @@ function useLandingMotion() {
       }
       return () => {
         observer.disconnect();
+        desktop.revert();
         pending.clear();
       };
     },
@@ -738,9 +773,25 @@ function useLandingMotion() {
   return scope;
 }
 
+const exhibits = [
+  { art: "bot", name: "8 Views", mode: 0 },
+  { art: "fleet", name: "AI Edit", mode: 2 },
+  { art: "lantern", name: "Background jobs", shortName: "Jobs", mode: 3 },
+  { art: "cinder", name: "PNG Reference", shortName: "PNG", mode: 4 },
+];
+
 export function Landing() {
-  const [selected, setSelected] = useState(
-    assets.find((asset) => asset.path === "lights/02") ?? assets[0]
+  const [preview, setPreview] = useState<(typeof exhibits)[number] | null>(
+    null
+  );
+  const world = useEmberwood();
+  const [slide, setSlide] = useState<Slide>({
+    index: 0,
+    frame: 0,
+    paused: false,
+  });
+  const [selected, setSelected] = useState<(typeof assets)[number] | null>(
+    null
   );
   const [hd, setHd] = useState(true);
   function selectSprite(asset: (typeof assets)[number]) {
@@ -761,6 +812,10 @@ export function Landing() {
   const item = prompts[index];
   const choices = sampleChoices(item, submitted);
   const choice = choices[slot];
+  const editorAsset = selected ?? choice;
+  function previewPath(path: string) {
+    return `/art/${path}${item.name === "Heroes" ? "-large" : ""}.png`;
+  }
   const display = useRef<HTMLFieldSetElement>(null);
   function revealDisplay() {
     const screen = display.current;
@@ -781,6 +836,9 @@ export function Landing() {
     setSubmitted(text.trim());
     setRun(run + 1);
     setSlot(match.slot);
+    world.insertCartridge(
+      sampleChoices(prompts[match.index], text)[match.slot]
+    );
   }
   function cycle(delta: number) {
     const next = prompts[(index + delta + prompts.length) % prompts.length];
@@ -792,10 +850,16 @@ export function Landing() {
     setRun(run + 1);
   }
   return (
-    <main className="landing" data-motion={!still} ref={scope} id="top">
+    <main
+      className="landing"
+      data-motion={!still}
+      data-night={world.night}
+      ref={scope}
+      id="top"
+    >
       {!still && (
         <Suspense fallback={null}>
-          <CursorPixels />
+          <CursorPixels night={world.night} />
         </Suspense>
       )}
       {!still && (
@@ -819,10 +883,18 @@ export function Landing() {
           GAC
         </a>
         <nav aria-label="Sections">
-          <a href="#compare">Pick</a>
-          <a href="#library">Gallery</a>
+          <a href="#compare">Sprites</a>
+          <a href="#library">Scene</a>
+          <a
+            href="#generate"
+            onClick={() => {
+              setSlide({ index: 2, frame: 0, paused: true });
+            }}
+          >
+            AI Edit
+          </a>
           <a href="#zoom">Try editor</a>
-          <a href="#hd">HD art</a>
+          <a href="#colour">Potions</a>
         </nav>
         {!still && (
           <button
@@ -833,7 +905,7 @@ export function Landing() {
               setBoot(boot + 1);
             }}
           >
-            Loading
+            Replay startup
           </button>
         )}
         <MotionStopButton
@@ -844,11 +916,15 @@ export function Landing() {
       </DirectionallyAwareHeader>
       <div aria-hidden="true" className="transfer">
         {choices.map((asset, i) => (
-          <img key={slots[i]} hidden alt="" src={`/art/${asset.path}.png`} />
+          <img key={slots[i]} hidden alt="" src={previewPath(asset.path)} />
         ))}
       </div>
       <div className="landing-content">
         <section className="masthead">
+          <p className="pitch">
+            Create game sprites on your Mac<span> · </span>Export transparent
+            PNGs
+          </p>
           <SplitHeadline
             text="GameArtCraft"
             as="h1"
@@ -895,11 +971,31 @@ export function Landing() {
                   />
                   <img src={monitorSky} alt="" fetchPriority="low" />
                 </picture>
+                <div className="night-sky" aria-hidden="true" />
                 <div className="horizon" aria-hidden="true">
                   <i />
                   <i />
                   <i />
                 </div>
+                {preview && (
+                  <div
+                    className="exhibit-screen"
+                    key={preview.art}
+                    aria-hidden="true"
+                  >
+                    <strong>{preview.name}</strong>
+                    <div>
+                      {slots.map((slotNumber, i) => (
+                        <img
+                          key={slotNumber}
+                          src={`/art/showcase/${reels[preview.mode].art}-${preview.mode === 0 ? i * 2 : i}.webp`}
+                          alt=""
+                        />
+                      ))}
+                    </div>
+                    <span>Open example ↗</span>
+                  </div>
+                )}
                 <div className="hud">
                   <label className="channel">
                     <img
@@ -924,7 +1020,7 @@ export function Landing() {
                     </select>
                   </label>
                   <span>
-                    DEMO · 0{index + 1} / 0{prompts.length}
+                    DEMO · {index + 1} / {prompts.length}
                   </span>
                 </div>
                 <div className="roll" data-chests={item.name === "Chest"}>
@@ -936,6 +1032,7 @@ export function Landing() {
                       aria-label={`Pick ${choices[i].name}`}
                       onClick={() => {
                         setSlot(i);
+                        world.insertCartridge(choices[i]);
                       }}
                     >
                       {item.name === "Chest" && (
@@ -944,7 +1041,7 @@ export function Landing() {
                         </span>
                       )}
                       <BlockResolve
-                        image={`/art/${choices[i].path}.png`}
+                        image={previewPath(choices[i].path)}
                         alt={choices[i].name}
                         scale={3}
                         mode="dither"
@@ -1019,13 +1116,54 @@ export function Landing() {
               />
             </div>
           </form>
+          <div className="exhibits">
+            {exhibits.map((exhibit) => (
+              <a
+                key={exhibit.art}
+                className={`hero-exhibit exhibit-${exhibit.art}`}
+                aria-label={exhibit.name}
+                href="#generate"
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "mouse") {
+                    setPreview(exhibit);
+                  }
+                }}
+                onPointerLeave={() => {
+                  setPreview(null);
+                }}
+                onFocus={(event) => {
+                  if (event.currentTarget.matches(":focus-visible")) {
+                    setPreview(exhibit);
+                  }
+                }}
+                onBlur={() => {
+                  setPreview(null);
+                }}
+                onClick={() => {
+                  setPreview(null);
+                  setSlide({ index: exhibit.mode, frame: 0, paused: true });
+                }}
+              >
+                <img
+                  alt=""
+                  width="160"
+                  height="160"
+                  fetchPriority="low"
+                  src={`/art/showcase/${exhibit.art}-0.webp`}
+                />
+                <span>{exhibit.shortName ?? exhibit.name} ↗</span>
+              </a>
+            ))}
+          </div>
           <div className="monitor-bottom">
+            <NightSwitch world={world} />
             <a href="#compare">
-              Compare results <ArrowDown size={16} />
+              Pick a sprite <ArrowDown size={16} />
             </a>
           </div>
         </section>
         <section className="collection" id="compare">
+          <small className="chapter">01 / Choose a sprite</small>
           <h2>Pick a cartridge.</h2>
           <fieldset ref={display} className="candidates">
             <legend className="sr-only">Choose a candidate</legend>
@@ -1050,11 +1188,12 @@ export function Landing() {
                   checked={i === slot}
                   onChange={() => {
                     setSlot(i);
+                    world.insertCartridge(choices[i]);
                   }}
                 />
                 <span className="stamp">{choices[i].name}</span>
                 <BlockResolve
-                  image={`/art/${choices[i].path}.png`}
+                  image={previewPath(choices[i].path)}
                   alt={choices[i].name}
                   scale={4}
                   mode="dither"
@@ -1080,7 +1219,7 @@ export function Landing() {
               </button>
               <div className="command" aria-live="polite">
                 <small>
-                  Prompt · 0{index + 1} / 0{prompts.length}
+                  Prompt · {index + 1} / {prompts.length}
                 </small>
                 <ScrambleLabel
                   key={run}
@@ -1129,9 +1268,13 @@ export function Landing() {
           </div>
           <div className="subline">
             <p>
-              Make game art on your Mac.
-              <br />
-              From a prompt to a transparent PNG.
+              {choice.name} <span>·</span>{" "}
+              <a
+                download={`${choice.name}.png`}
+                href={`/art/${choice.path}.png`}
+              >
+                Save sprite ↓
+              </a>
             </p>
             {!still && (
               <button
@@ -1146,25 +1289,48 @@ export function Landing() {
               </button>
             )}
             <a href="#library">
-              Drag through the gallery <ArrowDown size={16} />
+              {choice.group === "Emberwood"
+                ? `Play with ${choice.name}`
+                : "Explore Emberwood"}{" "}
+              <ArrowDown size={16} />
             </a>
           </div>
         </section>
-        <GenerationGuide />
-        <Library onSelect={selectSprite} />
+        <Library onSelect={selectSprite} world={world} />
+        <ArtReel slide={slide} change={setSlide} />
         <SpriteStudio
           hd={hd}
           setHd={setHd}
-          key={selected.path}
-          name={selected.name}
-          path={selected.path}
+          key={selected?.path ?? "sample"}
+          name={editorAsset.name}
+          path={editorAsset.path}
         />
-        <Variation />
-        <ColourLab />
-        <Panorama />
+
+        <ColourLab onSelect={selectSprite} />
+        <section className="sendoff" aria-label="Get GameArtCraft">
+          <div>
+            <small>GameArtCraft / macOS · Apple silicon</small>
+            <h2>Make it yours.</h2>
+            <p>
+              Take your sample sprite, or download GameArtCraft to create your
+              own.
+            </p>
+            <DownloadLink />
+          </div>
+          <a
+            className="takeaway"
+            download={`${choice.name}.png`}
+            href={`/art/${choice.path}.png`}
+          >
+            <img src={previewPath(choice.path)} alt="" loading="lazy" />
+            <span>
+              Save {choice.name} <Download size={16} />
+            </span>
+          </a>
+        </section>
       </div>
 
-      <Footer02 sprites={choices} selected={selected} />
+      <Footer02 />
     </main>
   );
 }

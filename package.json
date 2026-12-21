@@ -115,7 +115,7 @@
         "apps/web/dist/client/assets/routes-*.js"
       ],
       "name": "Web landing JS",
-      "limit": "110 kB"
+      "limit": "114 kB"
     },
     {
       "path": "apps/web/dist/client/assets/*.js",

@@ -218,28 +218,87 @@
   & .studio[data-still="false"] .editor-shell:not([hidden]) .editor-dock {
     animation: dock-in 0.48s cubic-bezier(0.16, 1, 0.3, 1);
   }
-  & .studio-step {
-    position: absolute;
-    bottom: -1px;
-    inset-inline: 0;
-    display: flex;
-    align-items: end;
-    pointer-events: none;
+  @media (max-width: 1040px) {
+    & .studio .hd-studio {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "roll" "toolbar" "canvas" "controls" "dock";
+      padding: 10px;
+      gap: 10px;
+    }
+    & .negative-strip,
+    & .studio .hd-studio .editor-dock {
+      flex-direction: row;
+    }
+    & .negative-strip {
+      gap: 8px;
+    }
+    & .studio .negative-strip button {
+      width: min(20%, 100px);
+      padding: 3px;
+      gap: 2px;
+    }
+    & .negative-strip img {
+      height: 42px;
+    }
+    & .studio .hd-studio .editor-dock a {
+      border: 0;
+    }
+    & .studio header {
+      gap: 20px;
+    }
   }
-  & .studio-step i {
-    flex: 1;
-    height: clamp(30px, 4vw, 72px);
-    background: var(--ivory);
-    transform-origin: bottom;
+  @media (max-width: 700px) {
+    & .studio .hd-studio {
+      padding: 8px 5px;
+    }
+    & .studio .hd-studio .workspace-tools {
+      gap: 6px;
+    }
+    & .hd-studio .workspace-tools > button {
+      font-size: 11px;
+      padding: 4px 6px;
+    }
+    & .studio .hd-studio .draft-state {
+      padding: 0 5px;
+    }
+    & .hd-studio .hd-stage {
+      padding: 52px 0 16px;
+    }
+    & .preview-paper span:last-child {
+      display: none;
+    }
+    & .studio .file-actions {
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    & .studio .file-actions button {
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+    & .studio h2 {
+      font-size: 10.5vw;
+    }
   }
-  & .studio-step i:nth-child(3n) {
-    height: 2vw;
+}
+@keyframes develop {
+  from {
+    filter: brightness(2.8) saturate(0.3);
+    opacity: 0.15;
   }
-  & .studio-step i:nth-child(5n + 1) {
-    height: 1vw;
+}
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
   }
-  & .studio-step i:nth-child(7n + 2) {
-    height: 3vw;
+}
+
+.landing {
+  & .studio[data-still="false"] .hd-sheet canvas {
+    animation: develop 0.48s ease-out;
+  }
+  & .studio[data-still="false"] .editor-shell:not([hidden]) .editor-dock {
+    animation: dock-in 0.48s cubic-bezier(0.16, 1, 0.3, 1);
   }
   @media (max-width: 1040px) {
     & .studio .hd-studio {
@@ -395,6 +454,51 @@
     clip-path: inset(0 100% 0 0);
   }
   to {
+    clip-path: inset(0);
+  }
+}
+.landing .studio header p {
+  font-size: 14px;
+  max-width: 60ch;
+  color: #d6d2c9;
+  margin-top: 14px;
+}
+.landing .studio .proof-toggle {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 3;
+  white-space: nowrap;
+  color: white;
+  background: #141318ee;
+  border: 1px solid #fff6;
+  padding: 8px 14px;
+  border-radius: 24px;
+  font-size: 13px;
+}
+.proof-toggle span {
+  color: #ffb173;
+}
+.landing .hd-studio .hd-stage[data-paper="Grid"] {
+  --paper: repeating-conic-gradient(#50505a 0 25%, #36363e 0 50%) center/32px
+    32px;
+}
+.landing
+  .studio[data-still="false"]
+  .hd-stage[data-paper="Grid"]:not([data-actual="true"])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(/art/cloud.webp) center/cover;
+  animation: uncover-grid 0.54s ease-in-out forwards;
+  pointer-events: none;
+}
+@keyframes uncover-grid {
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+  from {
     clip-path: inset(0);
   }
 }

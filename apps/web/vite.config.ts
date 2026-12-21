@@ -11,7 +11,7 @@ export default defineConfig({
       prerender: {
         enabled: true,
         crawlLinks: true,
-        filter: ({ path }) => !path.endsWith(".png"),
+        filter: ({ path }) => !path.endsWith(".png") && !path.endsWith(".zip"),
       },
     }),
     react(),

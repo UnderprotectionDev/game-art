@@ -61,9 +61,9 @@ export function EditorDock({
           </button>
         );
       })}
-      <a href="#edit" title="Open the AI edit example">
+      <a href="#generate" title="Open the art reel">
         <Sparkles size={17} />
-        AI edit
+        Art reel
       </a>
     </div>
   );

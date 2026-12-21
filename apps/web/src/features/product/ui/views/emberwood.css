@@ -1,0 +1,688 @@
+.landing .emberwood {
+  background: #071820;
+  color: var(--ivory);
+  --sun: #ffb455;
+}
+.wood-stage {
+  isolation: isolate;
+  position: relative;
+  overflow: clip;
+  aspect-ratio: 2.5;
+  background:
+    linear-gradient(#08101cd9, transparent 47%, transparent 80%, #071820 100%),
+    url(/art/emberwood/valley.webp) center / 100% 100%;
+}
+.landing .wood-heading {
+  position: absolute;
+  top: 9%;
+  left: var(--pad);
+  z-index: 2;
+  text-shadow: 0 2px 16px #0006;
+  pointer-events: none;
+  & h2 {
+    margin: 0.08em 0;
+    font-size: 6.3vw;
+    font-weight: 600;
+  }
+  & small {
+    font-weight: 600;
+  }
+}
+.wood-cell {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  background: url(/art/emberwood/atlas.png) 0 0 / 400% 400%;
+  image-rendering: pixelated;
+}
+.wood-piece {
+  position: absolute;
+  bottom: 18%;
+  transform-origin: 50% 97%;
+  left: calc(var(--x) - var(--size) / 2);
+  width: var(--size);
+  &::before {
+    content: "";
+    background: #0413129e;
+    position: absolute;
+    inset: 94% 12% 0;
+    border-radius: 50%;
+    z-index: -1;
+    filter: blur(2px);
+  }
+  &:is(:hover, :focus-visible) .wood-cell {
+    filter: drop-shadow(0 0 6px #fff4cb);
+  }
+}
+.wood-far {
+  --x: 69%;
+  --size: 19%;
+  filter: brightness(0.68);
+}
+.wood-edge {
+  --x: 2%;
+  --size: 20%;
+  filter: brightness(0.63);
+}
+.wood-piece[data-layer="1"] {
+  --x: 24%;
+  --size: 21%;
+}
+.wood-piece[data-layer="2"] {
+  --x: 82%;
+  --size: 22%;
+}
+.wood-piece[data-layer="3"] {
+  --x: 55%;
+  --size: 7.5%;
+  bottom: 19%;
+}
+.wood-piece[data-layer="0"] {
+  --x: 43%;
+  --size: 10%;
+  bottom: 19%;
+}
+.landing[data-motion="true"] {
+  & button.wood-piece .wood-cell {
+    animation: wood-drop 0.38s cubic-bezier(0.2, 0.8, 0.4, 1.4);
+  }
+  & .wood-piece[data-layer="0"] .wood-cell {
+    animation:
+      wood-drop 0.38s ease-out,
+      wood-breathe 2s steps(3) 0.4s infinite alternate;
+    transform-origin: bottom;
+  }
+  & .ink-lab {
+    transition: background-color 0.6s;
+  }
+}
+@keyframes wood-drop {
+  from {
+    translate: 0 -18%;
+    opacity: 0;
+  }
+}
+@keyframes wood-breathe {
+  to {
+    scale: 1.02 0.96;
+  }
+}
+.landing .ink-lab {
+  --glow: #ff6359;
+  background-color: #fff1e6;
+  background-image: radial-gradient(
+    ellipse at 72% 52%,
+    color-mix(in srgb, var(--glow) 44%, transparent),
+    transparent 43%
+  );
+  &[data-tone="blue"] {
+    --glow: #4f9fff;
+    background-color: #e7f3ff;
+  }
+  &[data-tone="violet"] {
+    --glow: #b26bf5;
+    background-color: #f1ebff;
+  }
+  & .vial {
+    filter: drop-shadow(
+      0 0 16px color-mix(in srgb, var(--glow) 55%, transparent)
+    );
+  }
+}
+@media (max-width: 760px) {
+  .wood-stage {
+    aspect-ratio: 1.16;
+    background-size: cover;
+  }
+  .landing .wood-heading {
+    top: 8%;
+    & h2 {
+      font-size: 11vw;
+    }
+  }
+  .wood-far {
+    --size: 35%;
+    --x: 101%;
+  }
+  .wood-edge {
+    --size: 33%;
+    --x: -6%;
+  }
+  .wood-piece[data-layer="1"] {
+    --x: 19%;
+    --size: 38%;
+  }
+  .wood-piece[data-layer="2"] {
+    --x: 83%;
+    --size: 37%;
+  }
+  .wood-piece[data-layer="3"] {
+    --size: 14%;
+  }
+  .wood-piece[data-layer="0"] {
+    --x: 37%;
+    --size: 20%;
+  }
+}
+.landing[data-motion="true"] {
+  & .wood-piece[data-fire="true"] .wood-cell {
+    background-image: url(/art/emberwood/bonfire.png);
+    background-size: 400% 100%;
+    background-position-y: 0;
+    animation: wood-flame 0.56s steps(4) infinite;
+    filter: drop-shadow(0 0 14px #ff872baa);
+  }
+}
+@media (max-width: 700px) {
+  .landing .lcd-sky img {
+    transform: scaleY(0.86);
+    transform-origin: top;
+  }
+}
+.landing .monitor-bottom {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.landing .night-switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 30px;
+  color: #fff;
+  background: #20232e;
+  isolation: isolate;
+  width: 174px;
+  padding: 4px;
+  min-height: 44px;
+  font: 600 13px var(--mono);
+  & button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 50%;
+    min-height: 36px;
+    border-radius: 20px;
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 4px 50% 4px 4px;
+    border-radius: 24px;
+    background: #ffb455;
+    z-index: -1;
+  }
+  &[data-night="true"]::before {
+    translate: 100% 0;
+    background: #9bd8ff;
+  }
+  & button[aria-pressed="true"] {
+    color: #151413;
+  }
+}
+.wood-stage .night-switch {
+  position: absolute;
+  top: 9%;
+  right: var(--pad);
+  z-index: 3;
+  outline: 1px solid #ffffff55;
+}
+.night-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background: url(/art/emberwood/night.webp) center/cover;
+  clip-path: circle(0% at 62% 15%);
+}
+.wood-stage .night-sky {
+  background-image:
+    linear-gradient(#08092240, transparent 70%, #071820),
+    url(/art/emberwood/night.webp);
+}
+.landing[data-night="true"] {
+  & .night-sky {
+    clip-path: circle(130% at 62% 15%);
+  }
+  & .masthead {
+    background: radial-gradient(ellipse at 50% 55%, #263c81, #080e27 72%);
+    color: #fff5d7;
+  }
+  & .hardware > picture > .shell {
+    filter: drop-shadow(0 8px 36px #448eff80);
+  }
+  & .wood-piece:not([data-fire="true"]) {
+    filter: brightness(0.85) drop-shadow(0 -2px 0 #8deaff);
+  }
+  & .wood-piece[data-fire="true"] {
+    filter: drop-shadow(0 0 30px #ff9555);
+  }
+  & .hero-exhibit span {
+    color: white;
+  }
+}
+.landing[data-motion="true"] {
+  & .night-sky {
+    transition: clip-path 0.85s cubic-bezier(0.22, 0.7, 0.15, 1);
+  }
+  & .night-switch::before {
+    transition:
+      translate 0.28s cubic-bezier(0.2, 1.45, 0.5, 1),
+      background-color 0.3s;
+  }
+}
+@keyframes wood-flame {
+  from {
+    background-position-x: 0%;
+  }
+  to {
+    background-position-x: 133.3333%;
+  }
+}
+.landing .wood-deck,
+.landing .wood-files {
+  background: #faf6eb;
+  color: #201c19;
+}
+.wood-deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 256px;
+  grid-template-rows: auto auto;
+  column-gap: clamp(40px, 7vw, 120px);
+  padding: 38px max(var(--pad), (100% - 1080px) / 2) 32px;
+  align-items: center;
+}
+.wood-index small {
+  display: none;
+}
+.wood-layers,
+.wood-options {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  min-width: 0;
+}
+.wood-layers {
+  border-bottom: 1px solid #201c193d;
+}
+.wood-layers button {
+  font:
+    500 clamp(18px, 2vw, 30px)/1.35 Mitr,
+    sans-serif;
+  letter-spacing: -0.045em;
+  color: #706961;
+  padding: 10px 0;
+  border-bottom: 4px solid transparent;
+}
+.wood-layers button:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--cta);
+  color: #151413;
+}
+.wood-inspector {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 20px;
+  padding-top: 22px;
+}
+.wood-options {
+  grid-column: 1/-1;
+  grid-row: 1;
+  gap: 10px;
+}
+.wood-options button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px 0;
+  border-radius: 10px;
+  border: 1px solid #d6cfc3;
+  background: #fffcf5;
+  font-size: 13px;
+}
+.wood-options button[aria-pressed="true"] {
+  background: #ffddba;
+  border-color: #201c19;
+  box-shadow: 0 3px #201c19;
+}
+.wood-options button:hover {
+  border-color: #201c19;
+}
+.wood-options .wood-cell {
+  width: 64px;
+}
+.landing[data-motion="true"] .wood-options button:hover .wood-cell {
+  animation: wood-drop 0.3s ease-out;
+}
+.wood-inspector h3 {
+  font:
+    500 clamp(22px, 2.6vw, 42px)/1.1 Mitr,
+    sans-serif;
+  letter-spacing: -0.05em;
+}
+.wood-edit {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--cta);
+  border: 1px solid #171613;
+  box-shadow: 0 2px #171613;
+  border-radius: 7px;
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.wood-edit:active {
+  translate: 0 2px;
+  box-shadow: none;
+}
+.pixel-study {
+  grid-column: 2;
+  grid-row: 1/3;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  font: 13px var(--mono);
+}
+.pixel-study canvas {
+  width: 256px;
+  height: 256px;
+  image-rendering: pixelated;
+  background:
+    radial-gradient(#cfc7bb 1px, transparent 1px) center/12px 12px,
+    #efeade;
+  border-radius: 12px;
+}
+.pixel-study span:last-child {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.wood-files {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  border-top: 1px solid #201c1933;
+  padding: 14px;
+  font-size: 14px;
+}
+.wood-files a,
+.wood-files select {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.wood-files a:hover {
+  text-decoration: underline;
+}
+.wood-files select {
+  background: transparent;
+  width: 15ch;
+}
+@media (max-width: 1000px) {
+  .wood-deck {
+    grid-template-columns: minmax(0, 1fr) 192px;
+    column-gap: 28px;
+  }
+  .pixel-study canvas {
+    width: 192px;
+    height: 192px;
+  }
+  .pixel-study {
+    font-size: 11px;
+  }
+  .wood-options button {
+    font-size: 11px;
+  }
+}
+@media (max-width: 760px) {
+  .lcd .night-sky {
+    transform: scaleY(0.86);
+    transform-origin: top;
+  }
+  .landing .monitor-bottom {
+    gap: 10px;
+    font-size: 12px;
+  }
+  .landing .night-switch {
+    width: 148px;
+    font-size: 12px;
+  }
+  .wood-stage .night-switch {
+    top: auto;
+    bottom: 2%;
+    right: var(--pad);
+  }
+  .wood-deck {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 14px 4vw 24px;
+  }
+  .pixel-study {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .wood-inspector {
+    padding: 0;
+    gap: 18px 6px;
+  }
+  .wood-options {
+    gap: 6px;
+  }
+  .wood-options button {
+    font-size: 10px;
+    line-height: 1.1;
+    padding: 6px 0;
+  }
+  .wood-options .wood-cell {
+    max-width: 100%;
+  }
+  .wood-edit {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .wood-files {
+    flex-wrap: wrap;
+    gap: 0 18px;
+    font-size: 12px;
+  }
+  .wood-files select {
+    width: 100%;
+    text-align: center;
+  }
+  .wood-layers button {
+    font-size: clamp(15px, 4.4vw, 20px);
+  }
+}
+.forest-front,
+.wood-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.forest-front {
+  right: -5%;
+  background: url(/art/emberwood/ferns.webp) bottom center/100% 83% no-repeat;
+}
+.wood-sparks i {
+  position: absolute;
+  background: #fff9bf;
+  box-shadow: 0 0 7px 2px #ffc44299;
+  width: 3px;
+  height: 3px;
+}
+.landing .wood-heading {
+  inset: 6% 0 0 var(--pad);
+}
+.landing .wood-heading h2 {
+  font-size: clamp(38px, 5vw, 88px);
+}
+.trail-task {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  position: absolute;
+  bottom: 4%;
+  left: calc(50% - var(--pad) / 2);
+  translate: -50% 0;
+  pointer-events: auto;
+  white-space: nowrap;
+  color: #fff5de;
+  background: #121320e8;
+  border: 1px solid #d7af69;
+  border-radius: 6px;
+  padding: 9px 16px;
+  font: 600 clamp(12px, 1.1vw, 16px) var(--mono);
+}
+.trail-task span,
+.trail-task button {
+  color: #ffcf77;
+}
+.wood-stage .wood-far {
+  --x: 68%;
+  --size: 14%;
+  filter: brightness(0.48);
+  opacity: 0.85;
+}
+.wood-stage .wood-edge {
+  --size: 16%;
+  --x: 5%;
+  opacity: 0.8;
+}
+.wood-stage .wood-piece[data-layer="1"] {
+  --size: 18%;
+  --x: 25%;
+}
+.wood-stage .wood-piece[data-layer="0"] {
+  --size: 8%;
+  z-index: 1;
+}
+
+.wood-stage[data-stop="1"] [data-layer="0"] {
+  --x: 34%;
+}
+.wood-stage[data-stop="3"] [data-layer="0"] {
+  --x: 48%;
+}
+.wood-stage[data-stop="2"] [data-layer="0"] {
+  --x: 69%;
+}
+.player-name,
+.trail-marker {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  bottom: 102%;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.player-name {
+  font: 600 clamp(10px, 1vw, 16px) var(--mono);
+  text-shadow: 1px 1px 2px black;
+  color: #fff;
+  border-bottom: 3px solid #77f4b0;
+  padding: 0 4px 2px;
+}
+.trail-marker {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #ffda63;
+  border: 2px solid #37250b;
+  box-shadow:
+    0 0 0 2px #ffe9ab,
+    0 4px 20px #ffae36;
+  color: #452800;
+  font:
+    600 24px/1 Mitr,
+    sans-serif;
+}
+.landing[data-night="true"] .wood-stage .wood-piece:not([data-fire="true"]) {
+  filter: none;
+}
+.landing[data-night="true"]
+  .wood-stage
+  .wood-piece:not([data-fire="true"])
+  .wood-cell {
+  filter: brightness(0.79) saturate(0.85);
+}
+.landing[data-night="true"]
+  .wood-stage
+  .wood-piece:is([data-target="true"], [data-layer="0"])
+  .wood-cell {
+  filter: drop-shadow(0 0 10px #ffce7244);
+}
+.landing[data-motion="true"] {
+  & .wood-piece[data-layer="0"] {
+    transition: left 0.75s cubic-bezier(0.25, 0.7, 0.25, 1);
+  }
+  & .trail-marker {
+    animation: trail-hop 1s ease-in-out alternate infinite;
+  }
+  & .wood-sparks i {
+    animation: drift-light 5s ease-in-out infinite alternate;
+  }
+}
+@keyframes trail-hop {
+  to {
+    translate: -50% -7px;
+  }
+}
+@keyframes drift-light {
+  from {
+    opacity: 0.1;
+  }
+  to {
+    opacity: 1;
+    translate: 22px -30px;
+  }
+}
+@media (max-width: 760px) {
+  .landing .wood-heading h2 {
+    font-size: 9vw;
+  }
+  .wood-stage .wood-piece[data-layer="1"] {
+    --size: 30%;
+    --x: 18%;
+  }
+  .wood-stage .wood-piece[data-layer="0"] {
+    --size: 15%;
+    --x: 38%;
+  }
+  .wood-stage[data-stop="3"] [data-layer="0"] {
+    --x: 42%;
+  }
+  .wood-stage[data-stop="2"] [data-layer="0"] {
+    --x: 70%;
+  }
+
+  .wood-stage .wood-far,
+  .wood-stage .wood-edge {
+    display: none;
+  }
+  .wood-stage .night-switch {
+    top: 4%;
+    bottom: auto;
+    right: 2%;
+    scale: 0.86;
+    transform-origin: right;
+  }
+  .trail-task {
+    bottom: 3%;
+    padding: 7px 10px;
+  }
+  .trail-marker {
+    width: 23px;
+    height: 23px;
+    font-size: 18px;
+  }
+  .forest-front {
+    background-size: 100% 50%;
+  }
+}

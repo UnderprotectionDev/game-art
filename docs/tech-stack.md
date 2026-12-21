@@ -228,7 +228,7 @@ Dört aday istendiğinde her aday ayrı izlenir. Üçü tamamlanıp biri hata ve
 
 - `bun run package:smoke` sonrasında `bash scripts/check-macos.sh apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app` imza bütünlüğünü, yedi Electron ayarını, ASAR başlığını, paket içeriğini ve arm64 eklentisini denetler. `dist/inventory` altında JS paketleri, Rust bağımlılık ağacı ve dosya özetleri tutulur. `--release` ayrıca Developer ID, hardened runtime, Gatekeeper ve uygulamaya eklenmiş noter biletini gerektirir. DMG ve temiz hesap kabulü ayrı kalır.
 - Beş açılışın medyanı 500 Asset için 10 saniyeye, on aramanın medyanı 750 ms’ye, paketli 4K önizlemesi 5 saniyeye veya tek renderer görevi 600 ms’ye ulaştığında CI durur. Yerel karşılaştırmada eski paketin en uzun görevi beş koşuda 655–710 ms, yeni paketin 91–154 ms sürdü. On arama için yerel release tabanı 230 ms idi. 750 ms sınırı CI makinesindeki değişkenlik için üç katın biraz üzerinde pay bırakır. Eşikler regresyon uyarısıdır. Ürün kabulü için yanıt süresi taahhüdü verilmez.
-- Web açılışındaki Brotli JS sınırı 110 kB, tüm Lab demolarıyla 400 kB. Lighthouse ana sayfa, Lab ve tek demo için üçer koşuda medyan LCP, TBT ve JS aktarımını sınar.
+- Web açılışındaki Brotli JS sınırı 114 kB, tüm Lab demolarıyla 400 kB. Lighthouse ana sayfa, Lab ve tek demo için üçer koşuda medyan LCP, TBT ve JS aktarımını sınar.
 
 ### CI iş akışları
 

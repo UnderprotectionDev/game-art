@@ -96,3 +96,10 @@ export const collections = {
 };
 
 export const catalogue = Object.values(collections).flat();
+
+export const emberwood = collection("Emberwood", "emberwood", [
+  "Fox Blade|Fox Guard|Fox Lance|Fox Hammer",
+  "Green oak|Blue spruce|Fire maple|Pink cherry",
+  "Gatehouse|Hillside inn|Windmill|Watchtower",
+  "Toadstools|Bonfire|Ice shards|Gold cache",
+]);

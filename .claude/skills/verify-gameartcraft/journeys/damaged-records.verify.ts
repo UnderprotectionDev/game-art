@@ -12,7 +12,7 @@ import { relative, resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, resize } from "../harness";
 
 /**
  * A project folder with damaged records, for example a copy of a user's
@@ -58,6 +58,7 @@ test("a project with damaged records opens, lists them and still edits and expor
       page.getByRole("button", { name: "Open project…", exact: true })
     );
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    await resize(app, page, [774, 820]);
     const notice = page
       .getByRole("status")
       .filter({ hasText: "couldn't be read" });
@@ -101,9 +102,12 @@ test("a project with damaged records opens, lists them and still edits and expor
           return await Promise.resolve("");
         };
       }, marker);
-      await activate(
-        page.getByRole("button", { name: "Show project in Finder" })
-      );
+      const reveal = page.getByRole("button", {
+        name: "Show project in Finder",
+        exact: true,
+      });
+      await expect(reveal).toBeInViewport();
+      await activate(reveal);
       await expect.poll(() => existsSync(marker)).toBe(true);
       expect(readFileSync(marker, "utf-8")).toBe(realpathSync(folder));
     }
@@ -111,6 +115,7 @@ test("a project with damaged records opens, lists them and still edits and expor
       `${missingCount} missing PNGs and ${await dependent.getByRole("listitem").count()} dependent records.`
     );
     await s.capture("damaged-records-listed");
+    await resize(app, page, [1440, 900]);
     const example = (await rows.first().textContent()) ?? "";
     s.note(
       `Open succeeded with ${count} damaged records listed, for example: ${example}`

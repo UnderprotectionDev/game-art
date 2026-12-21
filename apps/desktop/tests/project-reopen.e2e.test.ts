@@ -14,6 +14,7 @@ import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
+import type { BrowserWindow } from "electron";
 
 import { tabTo } from "./jobs-ui-helpers";
 
@@ -190,7 +191,7 @@ test("close and reopen a populated project from a moved folder", async () => {
   }
 });
 
-test("open a project with a missing Source and list what was left out", async () => {
+test("open a project with a missing Source and show the recovery path in a narrow window", async () => {
   const desktopApp = await launchDesktop();
   const folder = test.info().outputPath("damaged-art");
   cpSync(fixture, folder, { recursive: true });
@@ -211,6 +212,13 @@ test("open a project with a missing Source and list what was left out", async ()
     await expect(open).toBeEnabled();
     await open.press("Enter");
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    const window = await desktopApp.browserWindow(page);
+    await window.evaluate((native: BrowserWindow) => {
+      native.setContentSize(774, 820);
+    });
+    await expect
+      .poll(async () => await page.evaluate(() => innerWidth))
+      .toBe(774);
     const notice = page.getByRole("status").filter({
       hasText: "2 records couldn't be read",
     });
@@ -225,6 +233,9 @@ test("open a project with a missing Source and list what was left out", async ()
     ).toHaveText(
       "Source · assets/knight/source.png · Record assets/knight/source.generation.json"
     );
+    await expect(
+      page.getByRole("button", { name: "Show project in Finder", exact: true })
+    ).toBeInViewport();
     for (const path of files) {
       expect(readFileSync(resolve(folder, path))).toEqual(
         readFileSync(resolve(fixture, path))

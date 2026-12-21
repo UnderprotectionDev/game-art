@@ -1713,9 +1713,14 @@
   }
 
   .library-sidebar-group[aria-label="Shelves"],
-  .library-sidebar-label,
-  .library-sidebar-footer {
+  .library-sidebar-label {
     display: none;
+  }
+
+  .library-sidebar-footer {
+    margin: 0 0 0 auto;
+    padding: 0 8px;
+    border-top: 0;
   }
 
   .library-gallery-wide {

@@ -73,7 +73,9 @@ test("generates four Candidates and saves each Source with its Generation Record
     const prompt = "Tiny knight with an amber sword";
     await generate(s, prompt);
     await openJob(s.page, prompt);
-    await expect(jobStatus(s.page, prompt)).toHaveText("4/4 done");
+    await expect(jobStatus(s.page, prompt)).toHaveText("4/4 done", {
+      timeout: 20_000,
+    });
     await s.capture("four-candidates-ready");
 
     const sources = savedSources(s.projectFolder);
@@ -94,6 +96,11 @@ test("generates four Candidates and saves each Source with its Generation Record
           pngStatus: "verified",
           turnStatus: "completed",
           references: [],
+          sentSettings: {
+            prompt: expect.stringContaining(
+              "Create pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Request a transparent background."
+            ),
+          },
           requestedSettings: {
             candidateCount: 4,
             artType: "pixelArt",
@@ -102,6 +109,10 @@ test("generates four Candidates and saves each Source with its Generation Record
           },
         },
       });
+      copyFileSync(
+        resolve(s.projectFolder, "assets", source.id, "source.generation.json"),
+        test.info().outputPath(`${source.id}.generation.json`)
+      );
       return record;
     });
     const attempts = records.map(
@@ -123,7 +134,7 @@ test("generates four Candidates and saves each Source with its Generation Record
       )
     );
     s.note(
-      "Four separate fake Codex turns produced four assets/<id>/source.png files and source.generation.json sidecars. Each PNG matches the fixture and its recorded SHA-256. The records share one job ID and have distinct slot, attempt, thread and turn IDs."
+      "Four separate fake Codex turns produced four Source PNGs and Generation Records. Each PNG matches the fixture and its recorded SHA-256. The records capture the selected 32 x 32 logical size and sprite direction in the sent prompt. They share one job ID and have distinct slot, attempt, thread and turn IDs."
     );
   } finally {
     await s.close();

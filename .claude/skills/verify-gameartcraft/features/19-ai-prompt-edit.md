@@ -1,6 +1,6 @@
 # AI prompt edit
 
-Spec folder `docs/specs/1-mvp/19-ai-prompt-edit/` · Journey `journeys/prompt-edit.verify.ts`.
+Spec folder `docs/specs/mvp-01-single-image-production/19-ai-prompt-edit/` · Journey `journeys/prompt-edit.verify.ts`.
 
 ## Sub-features
 

@@ -1,6 +1,6 @@
 # Offline Local Work
 
-Spec folder `docs/specs/1-mvp/21-offline-local-work/` · Journey `journeys/offline.verify.ts`
+Spec folder `docs/specs/mvp-01-single-image-production/21-offline-local-work/` · Journey `journeys/offline.verify.ts`
 
 ## Sub-features
 

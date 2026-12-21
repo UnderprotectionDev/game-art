@@ -1,6 +1,6 @@
 # Projects and Project Folders
 
-Spec folder `docs/specs/1-mvp/04-projects/` · Journeys `journeys/projects.verify.ts`, `journeys/damaged-records.verify.ts`
+Spec folder `docs/specs/mvp-01-single-image-production/04-projects/` · Journeys `journeys/projects.verify.ts`, `journeys/damaged-records.verify.ts`
 
 ## Sub-features
 

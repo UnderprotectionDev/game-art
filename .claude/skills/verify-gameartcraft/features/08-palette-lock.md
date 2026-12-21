@@ -1,6 +1,6 @@
 # Palette lock
 
-Spec [08-palette-lock](../../../../docs/specs/1-mvp/08-palette-lock/spec.md) · Journey [art-direction.verify.ts](../journeys/art-direction.verify.ts).
+Spec [08-palette-lock](../../../../docs/specs/mvp-01-single-image-production/08-palette-lock/spec.md) · Journey [art-direction.verify.ts](../journeys/art-direction.verify.ts).
 
 ## Sub-features
 

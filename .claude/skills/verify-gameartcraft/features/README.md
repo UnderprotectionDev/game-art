@@ -1,6 +1,6 @@
 # Feature map: MVP 1
 
-One file per spec area in `docs/specs/1-mvp/`. Each says what the feature is from the user's side, how to reach it, how a journey drives it, and what proves it works. A proof of a change covers every entry point its file lists, not only the convenient one.
+One file per spec area in `docs/specs/mvp-01-single-image-production/`. Each says what the feature is from the user's side, how to reach it, how a journey drives it, and what proves it works. A proof of a change covers every entry point its file lists, not only the convenient one.
 
 | Spec area | Feature file | Journey |
 | --- | --- | --- |

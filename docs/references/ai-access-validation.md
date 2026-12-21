@@ -2,7 +2,7 @@
 
 ## Amaç
 
-Ürünün dayandığı AI yolunun çalıştığını kanıtlamak: GameArtCraft, kullanıcının Mac'teki kendi Codex oturumunu programdan çalıştırarak, API anahtarı olmadan GPT Image ile görsel üretebilmeli ve bu kullanım OpenAI kullanım koşullarına uygun olmalı. Teknik doğrulama [MVP](../prd/1-mvp.md) geliştirmesinin temelidir; yerel geliştirme için güncel karar [Kullanım izni](#kullanım-izni) bölümündedir.
+Ürünün dayandığı AI yolunun çalıştığını kanıtlamak: GameArtCraft, kullanıcının Mac'teki kendi Codex oturumunu programdan çalıştırarak, API anahtarı olmadan GPT Image ile görsel üretebilmeli ve bu kullanım OpenAI kullanım koşullarına uygun olmalı. Teknik doğrulama [MVP](../prd/mvp-01-single-image-production.md) geliştirmesinin temelidir; yerel geliştirme için güncel karar [Kullanım izni](#kullanım-izni) bölümündedir.
 
 ## Kapsam
 
@@ -29,7 +29,7 @@ Dört aday ayrı isteklerle üretilebiliyorsa tek istekte birden fazla aday üre
 
 **02.12.2026 — Teknik spike tamamlandı, NO-GO.** Ürün için teknik tercih yerel `codex app-server` (stdio JSON-RPC); kurulu CLI binary’si süreç başlatma, sürüm ve oturum tanılaması için kullanılır. Exec ve SDK karşılaştırma yollarıdır. İlk dört teknik ölçüt sağlandı; ürünün abonelik temelli erişim izni belirsiz olduğundan beşinci koşul açık. Yedi değerlendirme ticket’ı tamamlandı; deney fazı arşivlendi, MVP başlamadı. Ürün gereksinimleri doğrudan ilgili MVP/MVP 2 spec ve ticket’larına aktarıldı.
 
-- **Geçilseydi:** [MVP](../prd/1-mvp.md) geliştirmesine başlanacaktı. Kaydedilen kontrol listesi MVP'deki yetenek listesinin (GEN-016) temelidir. Native kalite/maske/ara görsel koşulları ile yerel alternatiflerin zorunlu ürün kabulü [MVP 2](../prd/2-mvp-2.md) belgesinde ayrılır.
+- **Geçilseydi:** [MVP](../prd/mvp-01-single-image-production.md) geliştirmesine başlanacaktı. Kaydedilen kontrol listesi MVP'deki yetenek listesinin (GEN-016) temelidir. Native kalite/maske/ara görsel koşulları ile yerel alternatiflerin zorunlu ürün kabulü [MVP 3 kapsamı](../prd/mvp-03-art-production-and-editing.md#kapsam) ve [son bütünleşik kabul](../prd/mvp-05-automation-and-delivery.md#ek-kabul-ölçütleri) içinde ayrılır.
 - **Geçilemedi:** [AI erişim riski](../prd/open-decisions.md#risk) açık kaldı. Ayrı Images API anahtarı, abonelikle verilen API kredisi dahil, kullanıcı kararıyla seçilmedi. Bu nedenle o tarihte MVP’ye geçilmedi.
 
 ## Bilinen bulgular
@@ -65,16 +65,16 @@ Aşağıdaki bağlantılar deney fazı değil, ürünün doğrudan uygulanacak s
 
 | Yetenek | Yöntem ve sınır | Ürün spec'i |
 | --- | --- | --- |
-| Pixel art 16/32/64/128 hedef | Kaynak ölçüsü ayrı; guide, grid pitch/phase, palet/alfa, exact ölçü; belirsizde manuel. Nearest tam sayı büyütme, yapay detay yok | [Grid](../specs/1-mvp/10-pixel-grid-scaling/spec.md), [aday inceleme](../specs/1-mvp/12-target-size-candidate-review/spec.md) |
-| HD / kalite | Yerel oran korumalı ölçek, isteğe bağlı ücretsiz SR + kaynak-sadakati; gerçek 2K/4K teslim, native çözünürlük değil | [HD](../specs/1-mvp/20-hd-art/spec.md), [büyütme](../specs/2-mvp-2/59-ai-image-edits/spec.md) |
-| Seed / tekrar | 25/25 yerel PNG aynı seed+source+mask+tarif ile birebir; farklı örnek seed 25/25 farklı; aynı AI prompt/seed isteğinde iki farklı çıktı | [Renk varyantı](../specs/1-mvp/15-palette-color-tools/spec.md), [ayar tekrarı](../specs/2-mvp-2/75-reuse-generation-settings/spec.md) |
-| Karakter ve animasyon | Sheet-first, hedefli kare/yön, ortak palet/pivot/ayak, tam/ölçekli/kısmi piksel kilidi; 8 yön zıplama 24 yeni keypose, 40 playback hücresi. Her yeni poz/kimlik onayı | [Animasyon](../specs/2-mvp-2/22-animation-generation/spec.md), [yönler](../specs/2-mvp-2/33-multi-direction/spec.md) |
-| Seamless ve UI | İki doku, 32 tile, 512 uyumlu kenar exact; iki UI ölçüsünde 4 köşe exact; genelleme ve estetik onay | [Terrain](../specs/2-mvp-2/28-terrain-transitions/spec.md), [nine-slice](../specs/2-mvp-2/36-nine-slice/spec.md) |
-| VFX | Kısmi alfa, iki zemin/matte temizleme; tek nesne binary alfa genellenmez | [VFX](../specs/2-mvp-2/39-vfx/spec.md) |
-| Katman ve dilimleme | Görünür ownership, marker/core + elle düzeltme; kontrollü aynı renk temas %99,98, overlap %96,64, review sonrası %100; gizli piksel geri gelmez | [Katman](../specs/2-mvp-2/54-layer-separation/spec.md), [dilimleme](../specs/2-mvp-2/64-irregular-sheet-slicing/spec.md) |
-| Maske | Hizalanmış edit, yerel RGB-only gradyan; 64×64, 629 seçili piksel, dışı/alfa exact, sınır delta hata ~%37,6 azalma. Native değil, semantik onay | [Maske](../specs/2-mvp-2/58-masked-edit/spec.md) |
-| Özgün pixel font | AI metin bitmap glif + yerel atlas/aksan/kerning; 107 glif, 288 çift, Godot 7 metin ölçüsü eşit; kullanıcı onayı | [Font](../specs/2-mvp-2/53-pixel-font/spec.md) |
-| Godot 4 | 4.7.2 gerçek import/save/reload, sekiz yön playback, TileSet, Theme, font ve VFX; ürün alt sürüm sınırı ayrı | [Motor teslimi](../specs/2-mvp-2/26-godot-clip/spec.md) |
+| Pixel art 16/32/64/128 hedef | Kaynak ölçüsü ayrı; guide, grid pitch/phase, palet/alfa, exact ölçü; belirsizde manuel. Nearest tam sayı büyütme, yapay detay yok | [Grid](../specs/mvp-01-single-image-production/10-pixel-grid-scaling/spec.md), [aday inceleme](../specs/mvp-01-single-image-production/12-target-size-candidate-review/spec.md) |
+| HD / kalite | Yerel oran korumalı ölçek, isteğe bağlı ücretsiz SR + kaynak-sadakati; gerçek 2K/4K teslim, native çözünürlük değil | [HD](../specs/mvp-01-single-image-production/20-hd-art/spec.md), [büyütme](../specs/mvp-03-art-production-and-editing/59-ai-image-edits/spec.md) |
+| Seed / tekrar | 25/25 yerel PNG aynı seed+source+mask+tarif ile birebir; farklı örnek seed 25/25 farklı; aynı AI prompt/seed isteğinde iki farklı çıktı | [Renk varyantı](../specs/mvp-01-single-image-production/15-palette-color-tools/spec.md), [ayar tekrarı](../specs/mvp-04-project-memory-and-library/75-reuse-generation-settings/spec.md) |
+| Karakter ve animasyon | Sheet-first, hedefli kare/yön, ortak palet/pivot/ayak, tam/ölçekli/kısmi piksel kilidi; 8 yön zıplama 24 yeni keypose, 40 playback hücresi. Her yeni poz/kimlik onayı | [Animasyon](../specs/mvp-02-godot-game-assets/22-animation-generation/spec.md), [yönler](../specs/mvp-02-godot-game-assets/33-multi-direction/spec.md) |
+| Seamless ve UI | İki doku, 32 tile, 512 uyumlu kenar exact; iki UI ölçüsünde 4 köşe exact; genelleme ve estetik onay | [Terrain](../specs/mvp-02-godot-game-assets/28-terrain-transitions/spec.md), [nine-slice](../specs/mvp-02-godot-game-assets/36-nine-slice/spec.md) |
+| VFX | Kısmi alfa, iki zemin/matte temizleme; tek nesne binary alfa genellenmez | [VFX](../specs/mvp-02-godot-game-assets/39-vfx/spec.md) |
+| Katman ve dilimleme | Görünür ownership, marker/core + elle düzeltme; kontrollü aynı renk temas %99,98, overlap %96,64, review sonrası %100; gizli piksel geri gelmez | [Katman](../specs/mvp-03-art-production-and-editing/54-layer-separation/spec.md), [dilimleme](../specs/mvp-03-art-production-and-editing/64-irregular-sheet-slicing/spec.md) |
+| Maske | Hizalanmış edit, yerel RGB-only gradyan; 64×64, 629 seçili piksel, dışı/alfa exact, sınır delta hata ~%37,6 azalma. Native değil, semantik onay | [Maske](../specs/mvp-03-art-production-and-editing/58-masked-edit/spec.md) |
+| Özgün pixel font | AI metin bitmap glif + yerel atlas/aksan/kerning; 107 glif, 288 çift, Godot 7 metin ölçüsü eşit; kullanıcı onayı | [Font](../specs/mvp-03-art-production-and-editing/53-pixel-font/spec.md) |
+| Godot 4 | 4.7.2 gerçek import/save/reload, sekiz yön playback, TileSet, Theme, font ve VFX; ürün alt sürüm sınırı ayrı | [Motor teslimi](../specs/mvp-02-godot-game-assets/26-godot-clip/spec.md) |
 
 64×64 pixel art öncelikli olmakla birlikte diğer 2D sanat türleri ve HD kapsamı korunur. Native 2K/4K, kalite, seed ve partial gereksinim değil. Teknik spike 140/140 otomatik test başarılı; prototip kodu ve ham kanıtlar ürün reposuna dahil edilmedi. Ham deney kanıtlarının geliştirme makinesinde arşiv kopyası vardır; bu depo üzerinden taşınabilir kanıt olarak sunulmaz. Buradaki tarihli sonuçlar teknik karar özetidir; ürün kabulünde yeni, proje ile taşınabilir kanıt kaydedilir. Ürün ticket'larının kabulü kendi aşamasında yapılır.
 

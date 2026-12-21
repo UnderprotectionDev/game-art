@@ -6,7 +6,7 @@ Amaç: oyunda kullanılabilir ilk şeffaf PNG'ye giden masaüstü çalışma ak�
 
 ## Kaynak ve karar sınırı
 
-- Bağlayıcı davranış: [PRD 1](../prd/1-mvp.md), [MVP spec/ticket'ları](../specs/1-mvp), [ürün kararları](../prd/decisions.md), [GLOSSARY](../../GLOSSARY.md) ve [teknoloji yığını](../tech-stack.md).
+- Bağlayıcı davranış: [PRD 1](../prd/mvp-01-single-image-production.md), [MVP spec/ticket'ları](../specs/mvp-01-single-image-production), [ürün kararları](../prd/decisions.md), [GLOSSARY](../../GLOSSARY.md) ve [teknoloji yığını](../tech-stack.md).
 - [Açık kararlar](../prd/open-decisions.md): grid güven ölçütü (12.03), arka plan ayırma ve eşik öncesi kaynak (14.03), Retina 1:1 doğrulaması, Codex sözleşmesi (03.01) ve kullanıcı deneyimi kararları. Paper bu deneylerin sonucunu icat etmez.
 - Bu dokümanlarda **öneri** çizim başlangıcıdır; navigasyon, yerleşim, kontrol tipi, renk, tipografi, metin ve henüz açık kullanıcı etkileşimleri Paper'da birlikte tasarlanır. Mevcut kesinleşmiş ürün kısıtları bağlayıcıdır; yeni veya değişen davranış önce Paper'da değerlendirilir, kullanıcıyla anlaşılır ve sonrasında ilgili PRD/spec/ticket'lara işlenir. Çizime başlamak için önceden bir karar turu gerekmez.
 - UI dili henüz ürün kararı değil. Artboard adları ve örnek kontrol etiketleri İngilizce; açıklamalar Türkçe. Domain anlamları GLOSSARY'ye uyar; UI dili Paper'da kararlaştırılır.
@@ -17,9 +17,9 @@ Bunlar **ön hazırlıkta kapatılacak karar listesi değil**, ilgili ekranı ç
 
 | Paper konusu | Çizimde incelenecek davranış ve mevcut sınır | İlgili yüzey |
 | --- | --- | --- |
-| Yerel düzenlemede Candidate kimliği ve kalıcılık | 14.01 ve 15.01 yeni aday sonucu ister; 14.02 aynı adayın eşik öncesi kaynağıyla yeniden değerlendirme, 16.01 açık düzenleme üzerinde Undo ister. Paper’da kullanıcı düzenleme, Apply/otomatik kayıt, Undo ve kapanış akışını görerek karar verir: her ara adım için ayrı kalıcı Candidate mı, açık düzenleme oturumu mu, kayıt ne zaman yapılır? Mevcut kalıcı Candidate ile hesaplanan önizleme ayrıdır; onay yalnız kesinleşen geçerli aday sonucuna bağlanır. | [06.1](pages/1-mvp/06-image-editor.md#061--ortak-görsel-inceleme), [07.4](pages/1-mvp/07-approval.md#074--approval-states), [10.3](pages/1-mvp/10-shared-dialogs-and-states.md#103--confirmation-ve-kapanış) |
-| Aday sayısı sınırı | 4 aday kabul örneğidir. Paper’da sayı kontrolü, varsayılan ve izinli aralık kullanım akışıyla değerlendirilir; seçim ürüne işlenir. Sağlayıcı kotası ve core uygunluğu ayrı teknik kısıtlardır. | [04.1](pages/1-mvp/04-generation-composer.md#041--generate-composer) |
-| Profil referansı + açık referans | MVP tek referans yolunu kullanır. İkisi birlikte seçildiğinde görünür referans seçimi/önceliği Paper’da tasarlanır; iki görseli sessizce gönderme. Kullanıcı gönderilecek kesin referansı görür. | [03.2](pages/1-mvp/03-art-direction.md#032--style-profile), [04.1](pages/1-mvp/04-generation-composer.md#041--generate-composer) |
+| Yerel düzenlemede Candidate kimliği ve kalıcılık | 14.01 ve 15.01 yeni aday sonucu ister; 14.02 aynı adayın eşik öncesi kaynağıyla yeniden değerlendirme, 16.01 açık düzenleme üzerinde Undo ister. Paper’da kullanıcı düzenleme, Apply/otomatik kayıt, Undo ve kapanış akışını görerek karar verir: her ara adım için ayrı kalıcı Candidate mı, açık düzenleme oturumu mu, kayıt ne zaman yapılır? Mevcut kalıcı Candidate ile hesaplanan önizleme ayrıdır; onay yalnız kesinleşen geçerli aday sonucuna bağlanır. | [06.1](pages/mvp-01-single-image-production/06-image-editor.md#061--ortak-görsel-inceleme), [07.4](pages/mvp-01-single-image-production/07-approval.md#074--approval-states), [10.3](pages/mvp-01-single-image-production/10-shared-dialogs-and-states.md#103--confirmation-ve-kapanış) |
+| Aday sayısı sınırı | 4 aday kabul örneğidir. Paper’da sayı kontrolü, varsayılan ve izinli aralık kullanım akışıyla değerlendirilir; seçim ürüne işlenir. Sağlayıcı kotası ve core uygunluğu ayrı teknik kısıtlardır. | [04.1](pages/mvp-01-single-image-production/04-generation-composer.md#041--generate-composer) |
+| Profil referansı + açık referans | MVP tek referans yolunu kullanır. İkisi birlikte seçildiğinde görünür referans seçimi/önceliği Paper’da tasarlanır; iki görseli sessizce gönderme. Kullanıcı gönderilecek kesin referansı görür. | [03.2](pages/mvp-01-single-image-production/03-art-direction.md#032--style-profile), [04.1](pages/mvp-01-single-image-production/04-generation-composer.md#041--generate-composer) |
 
 Grid belirsizliğinin kullanıcıya sunumu (05.3/06.2) ve arka plan temizleme/eşik etkileşimi (06.4) de Paper’da çizilir. 12.03 ve 14.03 gerçek örneklerle yöntem ve güven ölçütlerini belirlemeye devam eder; sonuçları önceden varsayılmaz.
 
@@ -29,34 +29,34 @@ Tasarım birimi spec değil, kullanıcının yaptığı iştir. Yeni bir spec me
 
 | Çalışma yüzeyi | Birleştirilen davranışlar | Çizim sahibi |
 | --- | --- | --- |
-| Generation Composer | Metinden üretim, referanslı üretim, isteğe bağlı stil/palet, HD/pixel art, AI prompt edit; aynı form, farklı bağlam | [04](pages/1-mvp/04-generation-composer.md) |
-| Job Detail & Candidate Review | Job/Slot/Attempt ilerlemesi, kısmi sonuç, grid ve hedef ölçüde aday karşılaştırması; tek iş yüzeyi. İş detayları ve görsel inceleme aynı seçili job/slot/candidate bağlamında | [05.2–05.4](pages/1-mvp/05-jobs-and-candidate-review.md#052--job-detail) |
-| Image Editor | Grid, ölçü, alfa, palet, renk eşleme, silgi ve HD. Tek editör, aktif araca göre değişen inspector; Review'daki grid kontrolü bunun compact instance'ı | [06](pages/1-mvp/06-image-editor.md) |
-| Image inspection | Source, prepared Candidate, Revision ve teslim PNG'si aynı viewer'ın farklı rolleri. Review, Editor, Asset Detail ve Export kendi kimlik bağlamıyla kullanır | [06.1](pages/1-mvp/06-image-editor.md#061--ortak-görsel-inceleme) |
-| Approval | Yeni Asset, düzeltme Revision'ı, bağımsız Variant; aynı onay yüzeyinin amaç ve durum varyantları | [07](pages/1-mvp/07-approval.md) |
-| Library & Asset Detail | Onaylı Asset ve Candidate erişimi, arama, etiket, kayıt, lineage; önceki Revision ve export bağlantısı aynı detay yüzeyinde | [08](pages/1-mvp/08-library-and-asset-detail.md) |
-| PNG Export | Pixel art/HD, doğrulama, receipt ve yeniden teslim aynı onaylı Revision bağlamında | [09](pages/1-mvp/09-png-export.md) |
+| Generation Composer | Metinden üretim, referanslı üretim, isteğe bağlı stil/palet, HD/pixel art, AI prompt edit; aynı form, farklı bağlam | [04](pages/mvp-01-single-image-production/04-generation-composer.md) |
+| Job Detail & Candidate Review | Job/Slot/Attempt ilerlemesi, kısmi sonuç, grid ve hedef ölçüde aday karşılaştırması; tek iş yüzeyi. İş detayları ve görsel inceleme aynı seçili job/slot/candidate bağlamında | [05.2–05.4](pages/mvp-01-single-image-production/05-jobs-and-candidate-review.md#052--job-detail) |
+| Image Editor | Grid, ölçü, alfa, palet, renk eşleme, silgi ve HD. Tek editör, aktif araca göre değişen inspector; Review'daki grid kontrolü bunun compact instance'ı | [06](pages/mvp-01-single-image-production/06-image-editor.md) |
+| Image inspection | Source, prepared Candidate, Revision ve teslim PNG'si aynı viewer'ın farklı rolleri. Review, Editor, Asset Detail ve Export kendi kimlik bağlamıyla kullanır | [06.1](pages/mvp-01-single-image-production/06-image-editor.md#061--ortak-görsel-inceleme) |
+| Approval | Yeni Asset, düzeltme Revision'ı, bağımsız Variant; aynı onay yüzeyinin amaç ve durum varyantları | [07](pages/mvp-01-single-image-production/07-approval.md) |
+| Library & Asset Detail | Onaylı Asset ve Candidate erişimi, arama, etiket, kayıt, lineage; önceki Revision ve export bağlantısı aynı detay yüzeyinde | [08](pages/mvp-01-single-image-production/08-library-and-asset-detail.md) |
+| PNG Export | Pixel art/HD, doğrulama, receipt ve yeniden teslim aynı onaylı Revision bağlamında | [09](pages/mvp-01-single-image-production/09-png-export.md) |
 
 Örnek: spec 05'teki çalışan job ekranı, spec 10'daki grid düzeltmesi ve spec 12'deki hedef ölçüde aday incelemesi üç ayrı ekran olarak tasarlanmaz. Kullanıcı 05.3'te aynı job'un adaylarını karşılaştırırken 06.2 grid kontrolünün compact instance'ını kullanır. Bir adayın kapsamlı düzenlemesine geçerse 06 aynı sonuç/ayarlarla açılır. Yerel grid ayarı Job veya Attempt kimliğini değiştirmez. Job queue (05.1) yalnız birden çok iş arasında gezinmek içindir; aday karşılaştırmasının yeniden tasarlandığı ikinci galeri değildir.
 
 ## Paper sayfaları ve çizim sırası
 
-Ortak Design System, `pages/design-system.md` altında; MVP 1 ekran dokümanları `pages/1-mvp/` altında tutulur. Her satır bir Paper sayfası (DS üç ayrı sayfa); spec numarası ekran numarası değildir. Aynı yüzeyi etkileyen ticket'lar aynı tanımı genişletir.
+Ortak Design System, `pages/design-system.md` altında; MVP 1 ekran dokümanları `pages/mvp-01-single-image-production/` altında tutulur. Her satır bir Paper sayfası (DS üç ayrı sayfa); spec numarası ekran numarası değildir. Aynı yüzeyi etkileyen ticket'lar aynı tanımı genişletir.
 
 | Sıra | Sayfa | Ekran grupları | Grup | Artboard | Paper |
 | --- | --- | --- | ---: | ---: | --- |
 | 1 | [Design System](pages/design-system.md) | DS · Logo / Foundations / Components (desenler Components içinde) | 3 DS sayfası | TBD | [Paper](https://app.paper.design/file/01M8V0XST8H6PV3H7BSVM1S3FB) |
-| 2 | [00 · Shared Shell](pages/1-mvp/00-shared-shell.md) | Pencere kabuğu, proje içi navigasyon, çalışma bağlamı | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5SRB5T1TG1A89SG5W56AH/p-1-0) |
-| 2 | [10 · Shared Dialogs & States](pages/1-mvp/10-shared-dialogs-and-states.md) | Kalıcılık, hata, erişim, onay ve kurtarma desenleri | 5 | 14 | [Paper](https://app.paper.design/file/01M8Y5VNSGEVCPV3PMEBJQYY9E/p-1-0) |
-| 3 | [01 · Projects & Import](pages/1-mvp/01-projects-and-import.md) | Proje seçimi/oluşturma/açma, PNG içe aktarma | 3 | 9 | [Paper](https://app.paper.design/file/01M8Y5TNAE7WH3Y1GT4A232885/p-1-0) |
-| 3 | [02 · AI Connection](pages/1-mvp/02-ai-connection.md) | Yerel Codex tanısı, oturum, araç kabiliyeti | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5TRVMCHXS585A2RP9V05N/p-1-0) |
-| 4 | [03 · Art Direction](pages/1-mvp/03-art-direction.md) | Palette, Style Profile | 2 | 6 | [Paper](https://app.paper.design/file/01M8Y5TW85Q6EN74NFVMFDD353/p-1-0) |
-| 5 | [04 · Generation Composer](pages/1-mvp/04-generation-composer.md) | Metin, referans, AI prompt edit — tek form ailesi | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5TZVQKM8YWNMKX2R8HFG5/p-1-0) |
-| 5 | [05 · Jobs & Candidate Review](pages/1-mvp/05-jobs-and-candidate-review.md) | Kuyruk, slot/attempt detayları, hedef ölçüde karşılaştırma | 4 | 19 | [Paper](https://app.paper.design/file/01M8Y5V35GSYN0E6VNV1BXF9Y8/p-1-0) |
-| 6 | [06 · Image Editor](pages/1-mvp/06-image-editor.md) | Yerel grid, alfa, renk, silgi, boyut, ortak görsel inceleme | 6 | 24 | [Paper](https://app.paper.design/file/01M8Y5V6ZZVMYE6ACWXEMP2DC3/p-1-0) |
-| 6 | [07 · Approval](pages/1-mvp/07-approval.md) | Yeni Asset, düzeltme Revision'ı, bağımsız Variant, onay durumları | 4 | 13 | [Paper](https://app.paper.design/file/01M8Y5VACTD7AVHCTCXFZ9BQJK/p-1-0) |
-| 7 | [08 · Library & Asset Detail](pages/1-mvp/08-library-and-asset-detail.md) | Galeri, arama, kayıt ve soy ilişkisi | 3 | 25 | [Paper](https://app.paper.design/file/01M8Y5VE3YSGDE3N74K13SJ61S/p-1-0) |
-| 8 | [09 · PNG Export](pages/1-mvp/09-png-export.md) | Revizyona bağlı PNG teslimi, doğrulama, yeniden açma | 3 | 11 | [Paper](https://app.paper.design/file/01M8Y5VHNK06DWCS39CFMQ3N56/p-1-0) |
+| 2 | [00 · Shared Shell](pages/mvp-01-single-image-production/00-shared-shell.md) | Pencere kabuğu, proje içi navigasyon, çalışma bağlamı | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5SRB5T1TG1A89SG5W56AH/p-1-0) |
+| 2 | [10 · Shared Dialogs & States](pages/mvp-01-single-image-production/10-shared-dialogs-and-states.md) | Kalıcılık, hata, erişim, onay ve kurtarma desenleri | 5 | 14 | [Paper](https://app.paper.design/file/01M8Y5VNSGEVCPV3PMEBJQYY9E/p-1-0) |
+| 3 | [01 · Projects & Import](pages/mvp-01-single-image-production/01-projects-and-import.md) | Proje seçimi/oluşturma/açma, PNG içe aktarma | 3 | 9 | [Paper](https://app.paper.design/file/01M8Y5TNAE7WH3Y1GT4A232885/p-1-0) |
+| 3 | [02 · AI Connection](pages/mvp-01-single-image-production/02-ai-connection.md) | Yerel Codex tanısı, oturum, araç kabiliyeti | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5TRVMCHXS585A2RP9V05N/p-1-0) |
+| 4 | [03 · Art Direction](pages/mvp-01-single-image-production/03-art-direction.md) | Palette, Style Profile | 2 | 6 | [Paper](https://app.paper.design/file/01M8Y5TW85Q6EN74NFVMFDD353/p-1-0) |
+| 5 | [04 · Generation Composer](pages/mvp-01-single-image-production/04-generation-composer.md) | Metin, referans, AI prompt edit — tek form ailesi | 3 | 10 | [Paper](https://app.paper.design/file/01M8Y5TZVQKM8YWNMKX2R8HFG5/p-1-0) |
+| 5 | [05 · Jobs & Candidate Review](pages/mvp-01-single-image-production/05-jobs-and-candidate-review.md) | Kuyruk, slot/attempt detayları, hedef ölçüde karşılaştırma | 4 | 19 | [Paper](https://app.paper.design/file/01M8Y5V35GSYN0E6VNV1BXF9Y8/p-1-0) |
+| 6 | [06 · Image Editor](pages/mvp-01-single-image-production/06-image-editor.md) | Yerel grid, alfa, renk, silgi, boyut, ortak görsel inceleme | 6 | 24 | [Paper](https://app.paper.design/file/01M8Y5V6ZZVMYE6ACWXEMP2DC3/p-1-0) |
+| 6 | [07 · Approval](pages/mvp-01-single-image-production/07-approval.md) | Yeni Asset, düzeltme Revision'ı, bağımsız Variant, onay durumları | 4 | 13 | [Paper](https://app.paper.design/file/01M8Y5VACTD7AVHCTCXFZ9BQJK/p-1-0) |
+| 7 | [08 · Library & Asset Detail](pages/mvp-01-single-image-production/08-library-and-asset-detail.md) | Galeri, arama, kayıt ve soy ilişkisi | 3 | 25 | [Paper](https://app.paper.design/file/01M8Y5VE3YSGDE3N74K13SJ61S/p-1-0) |
+| 8 | [09 · PNG Export](pages/mvp-01-single-image-production/09-png-export.md) | Revizyona bağlı PNG teslimi, doğrulama, yeniden açma | 3 | 11 | [Paper](https://app.paper.design/file/01M8Y5VHNK06DWCS39CFMQ3N56/p-1-0) |
 
 Toplam **39 ekran grubu, 151 artboard** (DS, Base shell ve satır başlıkları hariç; 1 koşullu yerel kayıt artboard’u dahil). Bu sayı Paper kararlarıyla değişebilir; ürün kapsamı değişmez.
 
@@ -86,7 +86,7 @@ Toplam **39 ekran grubu, 151 artboard** (DS, Base shell ve satır başlıkları 
 - Koşullu artboard'lar Paper'da ilgili davranışı tartışmak ve alternatifleri denemek için kullanılabilir; örneğin kaydedilmemiş yerel düzenleme uyarısı seçilecek kayıt modeline bağlıdır. Seçilen davranış gerektirmiyorsa bu artboard çizim planından çıkarılabilir. Onay öncesi mevcut Candidate, hesaplanan önizleme ve yeni aday sonucu ayrımı 06.1'de kanoniktir.
 - Yalnız anlamlı kompozisyon, işlem veya durum değişiminde ayrı artboard. Küçük varyantlar aynı artboard'da component state olarak gösterilebilir. Numaralar kalıcı; kaldırılan numara yeniden kullanılmaz.
 - Paper sayfası oluşturulunca bu dosyaya sayfa bağlantısı eklenir. Çizim, etkileşim alternatiflerini değerlendirme ve karar verme aynı Paper oturumunda yürür. Kullanıcıyla seçilen değerler DS.0 ve ilgili ekranın Paper kararlarına yazılır; ürün davranışı etkileniyorsa ilgili PRD/spec/ticket da bu seçimle güncellenir. Çizim tamamlandıkça checklist işaretlenir. Her artboard'da örnek veri, etkileşim notu, bağlı ekran ve durum kaynağı belirtilir.
-- Çizim tamamlanmış sayılmak için checklist, erişilebilir klavye rotası, kaynak/sonuç kimliği, işlem uygunluğu, dar pencere ve ilgili ticket kabul ölçütleri birlikte kontrol edilir. Uygulama yalnız ilgili ticket'ın kapsamını uygulayacak; tam harita erken MVP 2 özelliği ekleme gerekçesi değildir.
+- Çizim tamamlanmış sayılmak için checklist, erişilebilir klavye rotası, kaynak/sonuç kimliği, işlem uygunluğu, dar pencere ve ilgili ticket kabul ölçütleri birlikte kontrol edilir. Uygulama yalnız ilgili ticket'ın kapsamını uygulayacak; tam harita daha sonraki MVP’nin özelliğini erken ekleme gerekçesi değildir.
 
 ## Ortak örnek proje (kurgusal)
 
@@ -108,10 +108,10 @@ Tüm sayfalarda aynı kimlikler kullanılır; boyutlar gerçek sağlayıcı gara
 
 ## Ayrı ürün ekranı gerektirmeyen ticket’lar
 
-- [03.04 · Desktop walking skeleton](../specs/1-mvp/03-codex-connection/tickets/04-desktop-walking-skeleton.md): uygulama/çekirdek sürümü 00.1 ve worker recovery 10.4; IPC, paket smoke ve CI ayrı kalıcı ürün arayüzü değildir.
-- [12.03 · Grid detection evaluation](../specs/1-mvp/12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md): örnek aday deney ve karar kaydı; 05.3/06.2 belirsizlik uyarısı ve elle ayarın kanonik tasarımıdır.
-- [14.03 · Background removal method](../specs/1-mvp/14-background-transparency/tickets/03-decide-the-background-removal-method.md): yöntem ve eşik öncesi kaynak araştırması; deney sonucu 06.4’te mevcut aracın davranışını belirler.
-- [21.03 · Packaged MVP acceptance](../specs/1-mvp/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md): PRD 1’in uçtan uca senaryosu, paketlenmiş macOS uygulaması, gerçek izinli AI oturumu, fiziksel ekran/klavye, Godot 4 PNG doğrulaması ve başarı ölçümlerinin kabulüdür. Mevcut yüzeyler üzerinde yürütülür; test, telemetri veya kabul yönetimi için ayrı ürün ekranı yoktur. Paper çizimleri kabul kanıtı yerine geçmez.
+- [03.04 · Desktop walking skeleton](../specs/mvp-01-single-image-production/03-codex-connection/tickets/04-desktop-walking-skeleton.md): uygulama/çekirdek sürümü 00.1 ve worker recovery 10.4; IPC, paket smoke ve CI ayrı kalıcı ürün arayüzü değildir.
+- [12.03 · Grid detection evaluation](../specs/mvp-01-single-image-production/12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md): örnek aday deney ve karar kaydı; 05.3/06.2 belirsizlik uyarısı ve elle ayarın kanonik tasarımıdır.
+- [14.03 · Background removal method](../specs/mvp-01-single-image-production/14-background-transparency/tickets/03-decide-the-background-removal-method.md): yöntem ve eşik öncesi kaynak araştırması; deney sonucu 06.4’te mevcut aracın davranışını belirler.
+- [21.03 · Packaged MVP acceptance](../specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md): PRD 1’in uçtan uca senaryosu, paketlenmiş macOS uygulaması, gerçek izinli AI oturumu, fiziksel ekran/klavye, Godot 4 PNG doğrulaması ve başarı ölçümlerinin kabulüdür. Mevcut yüzeyler üzerinde yürütülür; test, telemetri veya kabul yönetimi için ayrı ürün ekranı yoktur. Paper çizimleri kabul kanıtı yerine geçmez.
 
 ## MVP dışı
 

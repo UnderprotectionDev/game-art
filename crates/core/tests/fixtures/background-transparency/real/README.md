@@ -53,4 +53,4 @@ GAC_BACKGROUND_CAPTURED_CASE=/tmp/captured-case-copy \
   replay_captured_background -- --ignored --exact
 ```
 
-No account is read by offline replay. See [ticket 14.03](../../../../../../docs/specs/1-mvp/14-background-transparency/tickets/03-decide-the-background-removal-method.md) for which criteria remain open and the method decision.
+No account is read by offline replay. See [ticket 14.03](../../../../../../docs/specs/mvp-01-single-image-production/14-background-transparency/tickets/03-decide-the-background-removal-method.md) for which criteria remain open and the method decision.

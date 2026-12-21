@@ -1,6 +1,6 @@
 # Background transparency
 
-Spec folder `docs/specs/1-mvp/14-background-transparency/` · Journey `journeys/transparency-and-cleanup.verify.ts`.
+Spec folder `docs/specs/mvp-01-single-image-production/14-background-transparency/` · Journey `journeys/transparency-and-cleanup.verify.ts`.
 
 ## Sub-features
 

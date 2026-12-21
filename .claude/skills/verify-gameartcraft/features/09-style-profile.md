@@ -1,6 +1,6 @@
 # Style profile
 
-Spec [09-style-profile](../../../../docs/specs/1-mvp/09-style-profile/spec.md) · Journey [art-direction.verify.ts](../journeys/art-direction.verify.ts).
+Spec [09-style-profile](../../../../docs/specs/mvp-01-single-image-production/09-style-profile/spec.md) · Journey [art-direction.verify.ts](../journeys/art-direction.verify.ts).
 
 ## Sub-features
 

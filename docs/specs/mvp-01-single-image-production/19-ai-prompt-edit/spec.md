@@ -1,0 +1,48 @@
+# 19 — Prompt-Based Image Editing
+
+## Problem Statement
+
+Onaylı şövalyeyi AI ile değiştirirken önceki teslimi korumam gerekiyor.
+
+## Solution
+
+Kullanıcı onaylı görseli yazılı bir istekle AI'a düzenletir; sonuç onaylı revizyonu değiştirmeden yeni aday olur.
+
+## User Stories
+
+1. Oyun geliştiricisi olarak kılıcın rengini tarif etmek istiyorum. Böylece düzenlenmiş adayı inceleyebilirim.
+2. Oyun geliştiricisi olarak onayı ayrı vermek istiyorum. Böylece deneme sırasında mevcut Revision’ı kullanabilirim.
+
+## Implementation Decisions
+
+Düzenleme onaylı Revision’dan başlar. AI sonucu onay bekleyen yeni bir Candidate olarak kaydedilir.
+
+### Uygulama kuralları
+
+App-server referanslı tam görsel düzenlemesi doğrulandı. Kaynak korunur, seçim dışı eşitliği native AI’dan beklenmez; MVP 3 yerel maske ayrı işlem.
+
+## Testing Decisions
+
+Kılıç rengi değiştirildikten sonra yeni aday, önceki revizyon ve mevcut teslim birlikte açılır.
+
+- Onaylı şövalyede kılıcı mavi yap tarifi uygulanır, ayrı Candidate elde edilir; kullanıcı onay vermedikçe önceki Revision ve teslim PNG'si değişmez.
+
+### Test Seams
+
+- İyi test dışarıdan gözlenen davranışı sınar; iç yapıya veya çağrı sırasına bağlanmaz.
+- Core testi: `generation` davranışı Rust entegrasyon testleriyle geçici proje klasöründe sınanır; sağlayıcı yerine sahte sağlayıcı kullanılır ve aldığı istek sayısı doğrulanır.
+- Sözleşme testi: fazın eklediği oRPC komutları, girdi/çıktı şemaları ve hata kodları aynı örneklerle TS ve Rust tarafında sınanır.
+- Arayüz testi: ilgili renderer feature’ı sahte oRPC istemcisine karşı Vitest ve React Testing Library ile; yalnız kullanıcıya görünen durumlar, hata mesajları ve klavye kullanımı sınanır.
+- Önceki altyapı: Faz 05’in sahte sağlayıcısı.
+
+## Out of Scope
+
+- Maske dışı piksel koruma garantisi bu tam görsel işlemi için yoktur. AI işi bağlantı gerektirir; maske desteği MVP 3’te koşulludur.
+
+## Further Notes
+
+- [Product Requirements](../../../prd/mvp-01-single-image-production.md)
+
+### Local Tickets
+
+- [01 — Prompt-Based Image Editing](tickets/01-prompt-based-image-editing.md)

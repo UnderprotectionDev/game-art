@@ -200,8 +200,11 @@
 │       └── package.json
 ├── docs/
 │   ├── prd/
-│   │   ├── 1-mvp.md
-│   │   ├── 2-mvp-2.md
+│   │   ├── mvp-01-single-image-production.md
+│   │   ├── mvp-02-godot-game-assets.md
+│   │   ├── mvp-03-art-production-and-editing.md
+│   │   ├── mvp-04-project-memory-and-library.md
+│   │   ├── mvp-05-automation-and-delivery.md
 │   │   ├── decisions.md
 │   │   ├── open-decisions.md
 │   │   ├── out-of-scope.md
@@ -211,6 +214,12 @@
 │   │   ├── feature-catalog.md
 │   │   ├── README.md
 │   │   └── research.md
+│   ├── specs/
+│   │   ├── mvp-01-single-image-production/
+│   │   ├── mvp-02-godot-game-assets/
+│   │   ├── mvp-03-art-production-and-editing/
+│   │   ├── mvp-04-project-memory-and-library/
+│   │   └── mvp-05-automation-and-delivery/
 │   └── tech-stack.md
 ├── packages/
 │   ├── contracts/

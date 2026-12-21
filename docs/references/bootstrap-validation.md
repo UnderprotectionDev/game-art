@@ -1,6 +1,6 @@
 # Başlangıç kurulumu — doğrulama kaydı
 
-**Tarih:** 3 Aralık 2026 · **Yerel hedef:** macOS 26.2, arm64 · **Kapsam:** [03.04 Desktop Walking Skeleton](../specs/1-mvp/03-codex-connection/tickets/04-desktop-walking-skeleton.md)
+**Tarih:** 3 Aralık 2026 · **Yerel hedef:** macOS 26.2, arm64 · **Kapsam:** [03.04 Desktop Walking Skeleton](../specs/mvp-01-single-image-production/03-codex-connection/tickets/04-desktop-walking-skeleton.md)
 
 Bu teslim başlangıç altyapısıdır, MVP ürün geliştirmesi veya yayın onayı değildir. [Kullanım izni](ai-access-validation.md#kullanım-izni) No-Go kapısı korunur.
 
@@ -39,10 +39,10 @@ Genel unused denetimi etkin. Aşağıdaki ön kurulum paketleri henüz ürün ak
 | Desktop `@orpc/tanstack-query` | 05 üretim işleri oRPC Query entegrasyonu; skeleton sürüm okuması QueryClient ile çalışır. |
 | Desktop `@tanstack/react-hotkeys`, `@tanstack/react-store`, `@tanstack/store` | 10–16 editör durumu ve kısayollar. |
 | Desktop `@tanstack/react-table`, `@tanstack/react-virtual` | 05 job listesi ve 17 Library tablosu/galerisi. |
-| Desktop `@xyflow/react` | MVP 2: 71 Project Canvas veya 82 Recipes. |
+| Desktop `@xyflow/react` | MVP 4: 71 Project Canvas. MVP 5: 82 Recipes. |
 | Desktop `electron-updater` | 21.03 ve yayın kararı; şimdilik ağ kontrolü yok. |
 | Desktop `@gameartcraft/native` | Dinamik native dosya yolu `createRequire(...).resolve` ve paket kaynakları; statik analiz bağımlılığı görmüyor. Gerçek eklenti smoke ile doğrulanır. |
-| Contracts `@orpc/openapi`, `@orpc/zod` | MVP 2: 94.03 gerçek dış erişim sözleşmesi; HTTP host yok. |
+| Contracts `@orpc/openapi`, `@orpc/zod` | MVP 5: 94.03 gerçek dış erişim sözleşmesi; HTTP host yok. |
 | UI `clsx`, `tailwind-merge` | Onaylı ön kurulum; güncel Base Nova registry doğrudan `cn` kullanır. Design System uygulanırken gerçek kullanım/stack kararı yeniden değerlendirilir. |
 | UI `@vitejs/plugin-react` | Storybook React-Vite presetinin Vite eklentisi; Storybook build/test ile kullanımı doğrulanır. |
 | `actionlint`, `zizmor`, `rustfmt` | npm paketi değil, sistem CLI/toolchain ikilileri. |

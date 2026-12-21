@@ -1,6 +1,6 @@
 # Pixel grid correction and integer scaling
 
-Spec [10-pixel-grid-scaling](../../../../docs/specs/1-mvp/10-pixel-grid-scaling/spec.md) · Journey [grid-and-real-size.verify.ts](../journeys/grid-and-real-size.verify.ts).
+Spec [10-pixel-grid-scaling](../../../../docs/specs/mvp-01-single-image-production/10-pixel-grid-scaling/spec.md) · Journey [grid-and-real-size.verify.ts](../journeys/grid-and-real-size.verify.ts).
 
 ## Sub-features
 

@@ -1,6 +1,6 @@
 # GameArtCraft — Özellik havuzu
 
-Bu dosya bir seçenek havuzudur; seçilen özellikler [MVP](../prd/1-mvp.md) ve [MVP 2](../prd/2-mvp-2.md) PRD'lerindedir. Seçili 16 referansın özellikleri tekilleştirilerek kullanım alanlarına göre toplandı; ayrıntılı kanıtlar [araştırma arşivinde](research.md) korunur.
+Bu dosya bir seçenek havuzudur; seçilen özellikler [MVP 1–5 PRD’lerinde](../prd/vision.md#belgeler) yer alır. Seçili 16 referansın özellikleri tekilleştirilerek kullanım alanlarına göre toplandı; ayrıntılı kanıtlar [araştırma arşivinde](research.md) korunur.
 
 - Her madde `GEN-001` gibi sabit bir kimlikle anılır. Kutular işaretlenmez. Eski ve birleştirilmiş kimliklerin karşılıkları dosyanın sonundadır.
 - Referanslar örneklerdir, eksiksiz destek matrisi değildir. Beta, erken erişim, tanıtım veya harici araç ayrımları ilgili maddede belirtilir.

@@ -38,8 +38,11 @@ Pixel art ve sprite ile sınırlı değildir; tüm 2D oyun görsellerini kapsar:
 
 - [Domain sözlüğü — GLOSSARY.md](../../GLOSSARY.md)
 - [Teknoloji yığını](../tech-stack.md) ve [hedef depo ağacı](../../structure.md)
-- [PRD 1 — MVP](1-mvp.md)
-- [PRD 2 — MVP 2](2-mvp-2.md)
+- [MVP 1 — Tekil görsel üretimi](mvp-01-single-image-production.md)
+- [MVP 2 — Godot için oyun görselleri](mvp-02-godot-game-assets.md)
+- [MVP 3 — Görsel üretim ve düzenleme](mvp-03-art-production-and-editing.md)
+- [MVP 4 — Proje hafızası ve kütüphane](mvp-04-project-memory-and-library.md)
+- [MVP 5 — Otomasyon ve teslim](mvp-05-automation-and-delivery.md)
 - [Kararlar](decisions.md)
 - [Kapsam dışı](out-of-scope.md)
 - [Açık kararlar](open-decisions.md)

@@ -14,7 +14,7 @@
 
 ## 1. Kullanıcının kaybettiği şey
 
-[Ürün vizyonu](../../../prd/vision.md) ve [Ayşe'nin senaryosu](../../../prd/1-mvp.md) için başarı, örneğin şövalyenin ince kılıç ucunu 32 × 32'de koruyup doğru sürümü oyuna taşıyabilmek. Üretim sadece bir aşama. Yerel PNG ile başlayabilen, daha sonra bir varyant üretebilen ve bağlantı kesilince çalışmaya devam edebilen bir araçtan söz ediyoruz. Arayüzün asıl değeri her adımda görsel ile kayıt arasındaki bağı korumak.
+[Ürün vizyonu](../../../prd/vision.md) ve [Ayşe'nin senaryosu](../../../prd/mvp-01-single-image-production.md) için başarı, örneğin şövalyenin ince kılıç ucunu 32 × 32'de koruyup doğru sürümü oyuna taşıyabilmek. Üretim sadece bir aşama. Yerel PNG ile başlayabilen, daha sonra bir varyant üretebilen ve bağlantı kesilince çalışmaya devam edebilen bir araçtan söz ediyoruz. Arayüzün asıl değeri her adımda görsel ile kayıt arasındaki bağı korumak.
 
 **Kanıt dili.** “Gözlem” çalışan uygulama veya Paper'da görüleni, “ölçüm” sayılan veya hesaplanan değeri, “yorum” kullanıcı açısından olası sonucu, “öneri” sınanacak değişikliği ifade ediyor. Kullanıcı görüşmesi yapılmadı. Yorgunluğun nedeni, hata oranı ve hız kazanımı hakkındaki yorumlar hipotez.
 
@@ -63,13 +63,13 @@ Apply yeni sonucu oluşturur. Onay ayrı kalır. Kayıtlı adayı seçen kişi o
 
 [Palette remap görüntüsünde](kanit/02-palette-before.png) üstte Save remap Candidate ve sağda Apply remap aynı [handleSaveRemap](../../../../apps/desktop/src/renderer/features/editor/ui/workspace/palette-tool.tsx#L862) işlevine bağlı. Reset ve Discard draft da aynı audit görünümüne dönüyor. Çağrılma koşulları birebir aynı değil. Kullanıcı iki adım varmış gibi düşünebilir. Tek kayıt adı ve tek birincil konum seç. İkinci erişim gerekiyorsa aynı fiil ve aynı uygunluk koşulu kullan.
 
-[HD örneğinde](kanit/hd.png) Prepare HD delivery ile Approve gerçekten iki farklı işlemdir. Hedef ve ayarlar kayıtla eşleştiğinde Approve, ayrıştığında Prepare öne çıksın. Ölçü aynı kalıp Cover değişebileceği için yalnız genişlik ve yükseklik eşitliğine güvenme. [Onay yaşam döngüsü](../../../workflow/1-mvp/13-candidate-approval/phase-context.md) uyarınca yeni Candidate, aynı Asset için yeni Revision, bağımsız Asset ve diske PNG yazma ayrımları korunmalı.
+[HD örneğinde](kanit/hd.png) Prepare HD delivery ile Approve gerçekten iki farklı işlemdir. Hedef ve ayarlar kayıtla eşleştiğinde Approve, ayrıştığında Prepare öne çıksın. Ölçü aynı kalıp Cover değişebileceği için yalnız genişlik ve yükseklik eşitliğine güvenme. [Onay yaşam döngüsü](../../../specs/mvp-01-single-image-production/13-candidate-approval/spec.md) uyarınca yeni Candidate, aynı Asset için yeni Revision, bağımsız Asset ve diske PNG yazma ayrımları korunmalı.
 
 ## 3. Yolculuk boyunca tasarım incelemesi
 
 | Yüzey ve kanıt | İyi çalışan bölüm | Sürtünme ve önerilen davranış |
 |---|---|---|
-| 00 · [Proje kabuğu](../../pages/1-mvp/00-shared-shell.md) | Dört çalışma yüzeyi ve üstte arka plan işi. Proje, worker ve AI birbirinden ayrılabiliyor. | Kısalmış proje yolu, aktif sekme, iş ve seçili aday farklı yerlere yayılıyor. Proje adını ve gelinen yolu koru. Dosya yolu doğrulama veya aynı adlı proje ayrımında tam erişilebilir olsun. Sürüm bilgisi en düşük önemde. |
+| 00 · [Proje kabuğu](../../pages/mvp-01-single-image-production/00-shared-shell.md) | Dört çalışma yüzeyi ve üstte arka plan işi. Proje, worker ve AI birbirinden ayrılabiliyor. | Kısalmış proje yolu, aktif sekme, iş ve seçili aday farklı yerlere yayılıyor. Proje adını ve gelinen yolu koru. Dosya yolu doğrulama veya aynı adlı proje ayrımında tam erişilebilir olsun. Sürüm bilgisi en düşük önemde. |
 | 01 · [Başlangıç ve sahiplik](kanit/01-second-writer.png) | Sahne, klasör modeli, Retry ve başka klasör yolu anlaşılır. | İkinci yazıcı engeli gerçek bir durma nedeni. Bu uyarı yerel işi etkilemeyen Codex Offline'dan daha baskın kalmalı. Boş Library'de geniş üst araç setini ilk içerik gelene kadar sadeleştir. |
 | 01 · [Import ve Inspect](kanit/01-external-png.png) | Dosya ve gerçek ölçü gösteriliyor. Fotoğraf nesneleri ürüne özel. | 2 × 2 örnekte sahne dekoru dosyadan daha tanınır. İlk kullanımda koru, tekrar ve dar alanda ölçü, orijinal ve hedefe yer aç. Inspect'in yalnız dosyaya baktığını, Import'un projeye kopyaladığını eylem yanında belirt. |
 | 02 · [AI Connection](kanit/02-missing-executable.png) | Seçilebilir executable, kopyalanabilir komut ve yerel çalışmanın sürmesi açık. | Bilinmeyen kota boş sayaçla %0 gibi okunabilir. Veri gelene kadar yalnız “Usage unavailable” ve nedenini göster. Ayrıntı isteyen için sürüm, oturum ve tanı kaydı korunur. |
@@ -127,7 +127,7 @@ Dört çalışan prototipte aynı sonuçsuz sorguyu karşılaştırdım. [Mevcut
 | Dama desenli, az renkli pixel art | Dama, grid ve örüntü aynı frekansta yarışabilir. Küçültülmüş ekran görüntüsü de renkleri karıştırır. | Düz zemine hızla geç, 1:1 ve 4× tam sayıda tekrar bak. Görselin kaynağıyla küçültülmüş rapor resmini renk ölçümünde karıştırma. |
 | Yarı saydam HD ve 4K | [Geri okunan alfa](kanit/ihrac.png) teknik kanıt sunuyor. [Dar HD paneli](kanit/hd-dar.png) kırpma kararını saklayabiliyor. | Tam kadraj, merkezin 1:1 kesiti ve kırpılacak kenarı ayır. Contain boş alanı, Cover kesilen alanı sayıyla ve sınırla göstersin. Maskeyi çıktıya yazma. |
 
-İlk denemede tuval ve kabuk temasını ayıran mevcut mimari yeterli. Tüm uygulamayı seçili görselden renklendirmek her seçimde çevreyi değiştirir ve adaylar arasında sabit karşılaştırmayı bozar. Monitör profili, fiziksel ölçek ve motorun filtrelemesi bu araştırmada ölçülmedi. [Açık Retina kabulü](../../../specs/1-mvp/11-real-size-view/tickets/01-view-at-1-1-while-editing.md) hâlâ ayrı iş.
+İlk denemede tuval ve kabuk temasını ayıran mevcut mimari yeterli. Tüm uygulamayı seçili görselden renklendirmek her seçimde çevreyi değiştirir ve adaylar arasında sabit karşılaştırmayı bozar. Monitör profili, fiziksel ölçek ve motorun filtrelemesi bu araştırmada ölçülmedi. [Açık Retina kabulü](../../../specs/mvp-01-single-image-production/11-real-size-view/tickets/01-view-at-1-1-while-editing.md) hâlâ ayrı iş.
 
 ## 6. Üç gelişim yönü
 
@@ -156,7 +156,7 @@ Dört çalışan prototipte aynı sonuçsuz sorguyu karşılaştırdım. [Mevcut
 | P2.2 | Nötr prova, odak ve geri bildirim deneyleri. | Görüntüleyiciler · orta · orta | Halo bulma ve renk eşleme iyileşiyorsa yaygınlaştır. Reduced motion'da aynı bilgi korunur. |
 | Beklet | Tam ekran inceleme kipi, sıcak tema, kalıcı süreç şeridi. | Tüm kabuk · düşük–orta · büyük | Ancak önceki adımlardan sonra kalan ölçülebilir kayba yanıt veriyorsa yeniden değerlendir. |
 
-**Sahiplik.** Sonraki geliştirmede [Tech Stack](../../../tech-stack.md) ve [yapı](../../../../structure.md) geçerli. Token, Button ve genel odak davranışı packages/ui'da. Candidate ve iş ilişkisi renderer'ın ilgili özelliğinde, mevcut form, Store ve Query değerlerinden türetilmeli. Pan, yakınlaştırma ve geçici çizim canvas sahibinde kalmalı. Kayıt doğruluğu, tekrar güvenliği ve PNG verisi Rust çekirdeğinin sorumluluğunda. Salt görsel değişiklik için yeni IPC veya kayıt formatı önermiyorum. [03–21 spec'leri](../../../specs/1-mvp), [faz bağlamı](../../../workflow/1-mvp) ve [kapsam sınırları](../../../prd/out-of-scope.md) korunuyor. Bu öneriler herhangi bir açık ticket'ı kapatmıyor.
+**Sahiplik.** Sonraki geliştirmede [Tech Stack](../../../tech-stack.md) ve [yapı](../../../../structure.md) geçerli. Token, Button ve genel odak davranışı packages/ui'da. Candidate ve iş ilişkisi renderer'ın ilgili özelliğinde, mevcut form, Store ve Query değerlerinden türetilmeli. Pan, yakınlaştırma ve geçici çizim canvas sahibinde kalmalı. Kayıt doğruluğu, tekrar güvenliği ve PNG verisi Rust çekirdeğinin sorumluluğunda. Salt görsel değişiklik için yeni IPC veya kayıt formatı önermiyorum. [03–21 spec'leri](../../../specs/mvp-01-single-image-production) ve [kapsam sınırları](../../../prd/out-of-scope.md) korunuyor. Bu öneriler herhangi bir açık ticket'ı kapatmıyor.
 
 ## 8. Karar vermek için kullanıcı çalışması
 

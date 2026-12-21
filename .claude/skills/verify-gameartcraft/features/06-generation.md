@@ -1,6 +1,6 @@
 # AI Candidate Generation
 
-Spec [06-generation](../../../../docs/specs/1-mvp/06-generation/spec.md) · Journey [generation.verify.ts](../journeys/generation.verify.ts)
+Spec [06-generation](../../../../docs/specs/mvp-01-single-image-production/06-generation/spec.md) · Journey [generation.verify.ts](../journeys/generation.verify.ts)
 
 ## Sub-features
 

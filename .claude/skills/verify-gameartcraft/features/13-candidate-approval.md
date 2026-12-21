@@ -1,6 +1,6 @@
 # Candidate Approval and Asset Lifecycle
 
-Spec [13-candidate-approval](../../../../docs/specs/1-mvp/13-candidate-approval/spec.md) · Journey [approval.verify.ts](../journeys/approval.verify.ts)
+Spec [13-candidate-approval](../../../../docs/specs/mvp-01-single-image-production/13-candidate-approval/spec.md) · Journey [approval.verify.ts](../journeys/approval.verify.ts)
 
 ## Sub-features
 

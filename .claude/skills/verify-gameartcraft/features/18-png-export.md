@@ -1,6 +1,6 @@
 # PNG export
 
-Spec: `docs/specs/1-mvp/18-png-export/`. Journey: `journeys/png-export.verify.ts`.
+Spec: `docs/specs/mvp-01-single-image-production/18-png-export/`. Journey: `journeys/png-export.verify.ts`.
 
 ## Sub-features
 

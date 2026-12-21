@@ -1,6 +1,6 @@
 # HD artwork preparation
 
-Spec folder `docs/specs/1-mvp/20-hd-art/` · Journey `journeys/hd-art.verify.ts`.
+Spec folder `docs/specs/mvp-01-single-image-production/20-hd-art/` · Journey `journeys/hd-art.verify.ts`.
 
 ## Sub-features
 

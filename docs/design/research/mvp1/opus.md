@@ -6,7 +6,7 @@ Tarih: 19 Aralık 2026 · Kapsam: MVP1'in tüm akışları · Yöntem: yerel ür
 
 | Kaynak | Ne okundu |
 | --- | --- |
-| Ürün | `docs/prd/vision.md`, `docs/prd/1-mvp.md` (Ayşe senaryosu + ek kabul ölçütleri), `docs/design/README.md`, `docs/design/pages/design-system.md`, `00-shared-shell.md` |
+| Ürün | `docs/prd/vision.md`, `docs/prd/mvp-01-single-image-production.md` (Ayşe senaryosu + ek kabul ölçütleri), `docs/design/README.md`, `docs/design/pages/design-system.md`, `00-shared-shell.md` |
 | Token | `packages/ui/src/styles/globals.css` (renk, font, motion token'ları), `packages/ui/src/components/button.tsx` |
 | Renderer | `apps/desktop/src/renderer/main.tsx`, `features/projects/ui/project-creation.tsx`, `create-project-form.tsx`, `library-browser.tsx`, `editor-frame.tsx`, `editor-store.ts`; tüm feature `*.tsx` dosyalarında görünür metin taraması; tüm renderer `*.css` dosyalarında renk/tipografi/hareket sayımı |
 | Görüntü | `gacstudy` altında: approval (6), art-direction (9), candidate-review (4), color-tools (3+1) |

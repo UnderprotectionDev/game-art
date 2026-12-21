@@ -1,6 +1,6 @@
 # Kapsam dışı
 
-MVP ve MVP 2 kapsamında olmayan maddeler.
+MVP 1–5 kapsamına alınmayan maddeler.
 
 ## Sonra değerlendirilecek
 
@@ -24,8 +24,8 @@ MVP ve MVP 2 kapsamında olmayan maddeler.
 | Hazır tema şablonları | CTX-020 | |
 | Hazır asset kütüphanesi | LIB-015 | |
 | Topluluk galerisi | LIB-016 | |
-| Ayrı üretim istekleri arasında tekrar üretimi önleme | JOB-003 | Kaydedilmiş aynı reçeteye geçerli ara çıktılardan devam etme [MVP 2](2-mvp-2.md) kapsamındadır. |
-| Sihirbaz | JOB-006 | Ayrı ekran yerine hazır reçetelerin kısa formu kullanılır ([MVP 2](2-mvp-2.md)). |
+| Ayrı üretim istekleri arasında tekrar üretimi önleme | JOB-003 | Kaydedilmiş aynı reçeteye geçerli ara çıktılardan devam etme [MVP 5](mvp-05-automation-and-delivery.md) kapsamındadır. |
+| Sihirbaz | JOB-006 | Ayrı ekran yerine hazır reçetelerin kısa formu kullanılır ([MVP 5](mvp-05-automation-and-delivery.md)). |
 | Plan onayı | JOB-018 | |
 | Maliyet ve bütçe | JOB-009 | Yalnız ChatGPT planının Codex limitleri gösterilebilir. |
 | Kota takibi | JOB-013 | Yalnız ChatGPT planının Codex limitleri gösterilebilir. |

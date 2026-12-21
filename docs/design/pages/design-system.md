@@ -1,6 +1,6 @@
 # Design System
 
-Paper'da üç kanonik sayfa: **DS · Logo**, **DS · Foundations**, **DS · Components**. Aşağıdaki Patterns maddeleri ayrı sayfa değil; DS · Components içindeki **Components · Production + library** ve **Components · Editor + import** artboard'larında çizilir. Ürün ekranları bunları instance olarak kullanır. Kaynak: [vizyon](../../prd/vision.md), [PRD 1](../../prd/1-mvp.md), [domain dili](../../../GLOSSARY.md), [teknoloji yığını](../../tech-stack.md).
+Paper'da üç kanonik sayfa: **DS · Logo**, **DS · Foundations**, **DS · Components**. Aşağıdaki Patterns maddeleri ayrı sayfa değil; DS · Components içindeki **Components · Production + library** ve **Components · Editor + import** artboard'larında çizilir. Ürün ekranları bunları instance olarak kullanır. Kaynak: [vizyon](../../prd/vision.md), [PRD 1](../../prd/mvp-01-single-image-production.md), [domain dili](../../../GLOSSARY.md), [teknoloji yığını](../../tech-stack.md).
 
 Önerilen yön: oyun görseli odakta, teknik sonuçlar okunur, araçlar erişilebilir bir masaüstü üretim stüdyosu. Görsel inceleme alanı ürün kromundan ayrılır; kullanıcı pixel art'ı gerçek boyutta görürken büyük Source'u da inceleyebilir. AI bir araçtır, çalışma alanının kendisi değildir. Kütüphaneyi dashboard widget'larına, her durumu tek skora veya editörü sohbet arayüzüne dönüştürme.
 
@@ -66,7 +66,7 @@ Materials örneklerindeki Raised, Quiet, Recessed, Active nav row, Nav chip, Edi
 
 ### DS.5 · Navigation & layers
 - [ ] Navigation item, header/breadcrumb, tabs/segmented control, menu, tooltip, popover, dialog, resizable separator.
-- [ ] Proje kimliği/yol, aktif yüzey, seçili öğe, Jobs özeti, bağımsız AI durumu; kabuk [00](1-mvp/00-shared-shell.md).
+- [ ] Proje kimliği/yol, aktif yüzey, seçili öğe, Jobs özeti, bağımsız AI durumu; kabuk [00](mvp-01-single-image-production/00-shared-shell.md).
 - [ ] Sistem klasör ve dosya seçici tetikleyicisi, seçilen yol, Finder'da gösterme; sahte web upload/indir düğmesi değil.
 
 ### DS.6 · Feedback & collection
@@ -86,7 +86,7 @@ Materials örneklerindeki Raised, Quiet, Recessed, Active nav row, Nav chip, Edi
 - [ ] **Origin / Lineage / Record:** reference revision, source/parent, Generation Record, doğrulanmış/bilinmiyor; yerel işte AI kimliği yok.
 
 ### DS.8 · Image inspection & editor controls
-- [ ] Ortak viewer: kimlik + rol + gerçek ölçü, 1:1 / Fit / zoom; pixel art nearest, HD uygun görüntü örneklemesi; hedef ölçüye göre ayrı görünüm. Kanonik [06.1](1-mvp/06-image-editor.md#061--ortak-görsel-inceleme).
+- [ ] Ortak viewer: kimlik + rol + gerçek ölçü, 1:1 / Fit / zoom; pixel art nearest, HD uygun görüntü örneklemesi; hedef ölçüye göre ayrı görünüm. Kanonik [06.1](mvp-01-single-image-production/06-image-editor.md#061--ortak-görsel-inceleme).
 - [ ] Original / prepared-result karşılaştırması; küçük gerçek boyut inset'i büyütülmüş önizlemeye karışmaz.
 - [ ] Pixel grid X/Y pitch ve phase, pad/crop, zoom grid; alpha threshold, chroma color, etkilenen alan overlay; eraser size ve Undo; palette remap / mapping row.
 - [ ] Kontrollerin dirty/preview pending/applied/invalid görünümü; önizleme henüz güncel değilken veya kesin Candidate sonucu oluşmadan onay edilemez. Dirty ve kayıt modeli, 06.1 editör etkileşimi çizilirken Paper’da değerlendirilir.
@@ -111,13 +111,13 @@ Paper'da ayrı sayfa yok; desenler DS · Components altındaki Production + libr
 
 ### DS.10 · Yerel / AI action availability
 - [ ] Yerel araçlar "Local" bağlamıyla, AI Generate ve AI Edit bağlantı gereksinimiyle ayrılır (etiket/ikon Paper kararı).
-- [ ] AI offline, quota lock, araç yok + yerel proje writable; proje write blocked + AI connected; worker recovering + önceki doğrulanmış veri. [00](1-mvp/00-shared-shell.md), [02](1-mvp/02-ai-connection.md), [10](1-mvp/10-shared-dialogs-and-states.md).
+- [ ] AI offline, quota lock, araç yok + yerel proje writable; proje write blocked + AI connected; worker recovering + önceki doğrulanmış veri. [00](mvp-01-single-image-production/00-shared-shell.md), [02](mvp-01-single-image-production/02-ai-connection.md), [10](mvp-01-single-image-production/10-shared-dialogs-and-states.md).
 - [ ] Disabled gerekçesi erişilebilir; AI'yı açmak için yerel çalışmayı bloke eden modal yok. Bağlantı geri geldiğinde kullanıcı istemeden istek gönderilmez.
 
 ### DS.11 · Form / long work / confirmation
 - [ ] Taslak → doğrulama → gönderim → kalıcı iş kimliği; duplicate submit yok, uydurma ilerleme yok, slot retry hedefli.
 - [ ] Yerel preview pending → hazır → onay/kaydet; hata değerleri ve önceki kalıcı sonuçları korur. Dialog hedef ve etkiyi söyler, Cancel değişiklik yapmaz.
-- [ ] Ortak durumlar [10](1-mvp/10-shared-dialogs-and-states.md); approval içeriği [07](1-mvp/07-approval.md), export [09](1-mvp/09-png-export.md).
+- [ ] Ortak durumlar [10](mvp-01-single-image-production/10-shared-dialogs-and-states.md); approval içeriği [07](mvp-01-single-image-production/07-approval.md), export [09](mvp-01-single-image-production/09-png-export.md).
 
 ### DS.12 · Pixel art / HD ortak yüzey matrisi
 

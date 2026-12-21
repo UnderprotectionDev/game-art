@@ -6,7 +6,7 @@
 
 ## Programı nasıl okudum?
 
-[Ürün senaryosunda](../../../prd/1-mvp.md) geliştirici tek bir görseli birkaç ayrı ölçüte göre değerlendiriyor. Kılıç ucu küçük boyutta seçiliyor mu? Kenar gerçekten şeffaf mı? Yerel düzeltme AI ile üretilmiş aslı koruyor mu? Son PNG doğru sürüm mü? Bu turda aynı nesneyi izleyebilmek için beş katmanı ayırdım.
+[Ürün senaryosunda](../../../prd/mvp-01-single-image-production.md) geliştirici tek bir görseli birkaç ayrı ölçüte göre değerlendiriyor. Kılıç ucu küçük boyutta seçiliyor mu? Kenar gerçekten şeffaf mı? Yerel düzeltme AI ile üretilmiş aslı koruyor mu? Son PNG doğru sürüm mü? Bu turda aynı nesneyi izleyebilmek için beş katmanı ayırdım.
 
 | Katman | Bugünkü davranış | Tasarımın yanıtlaması gereken soru |
 |---|---|---|
@@ -73,7 +73,7 @@ Aynı Grid sonucu adayken 32 → 64 çalıştı. [İkinci Apply](gecis/grid-clea
 
 ## 5 · “1×” aynı görseli üç farklı büyüklükte gösterebiliyor
 
-[Gerçek boyut şartı](../../../specs/1-mvp/11-real-size-view/spec.md) bir görsel pikselini bir çizim yüzeyi pikseliyle eşliyor. Ana tuvalde Fit’ten 1:1’e döndüm. Inspect alanında aynı anda sağdaki True size resimlerinin içerik genişliğini okudum. [32 satır ölçüm](gecis/olcek.csv), 3 kaynak boyutu ve 4 yoğunluğu kapsıyor.
+[Gerçek boyut şartı](../../../specs/mvp-01-single-image-production/11-real-size-view/spec.md) bir görsel pikselini bir çizim yüzeyi pikseliyle eşliyor. Ana tuvalde Fit’ten 1:1’e döndüm. Inspect alanında aynı anda sağdaki True size resimlerinin içerik genişliğini okudum. [32 satır ölçüm](gecis/olcek.csv), 3 kaynak boyutu ve 4 yoğunluğu kapsıyor.
 
 | Kaynak genişliği | Ana 1:1, dört yoğunlukta yaklaşık | Sağ 1×, DPR 1 | DPR 1,25 | DPR 1,5 | DPR 2 |
 |---|---|---|---|---|---|

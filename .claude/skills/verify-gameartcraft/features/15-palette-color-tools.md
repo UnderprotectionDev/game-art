@@ -1,6 +1,6 @@
 # Palette and color tools
 
-Spec folder `docs/specs/1-mvp/15-palette-color-tools/` · Journey `journeys/color-tools.verify.ts`.
+Spec folder `docs/specs/mvp-01-single-image-production/15-palette-color-tools/` · Journey `journeys/color-tools.verify.ts`.
 
 ## Sub-features
 

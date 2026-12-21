@@ -1,6 +1,6 @@
 # Manual cleanup
 
-Spec folder `docs/specs/1-mvp/16-manual-cleanup/` · Journey `journeys/transparency-and-cleanup.verify.ts`.
+Spec folder `docs/specs/mvp-01-single-image-production/16-manual-cleanup/` · Journey `journeys/transparency-and-cleanup.verify.ts`.
 
 ## Sub-features
 

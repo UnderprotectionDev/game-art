@@ -1,6 +1,6 @@
 # Library and Generation History
 
-Spec folder `docs/specs/1-mvp/17-library/` · Journey `journeys/library.verify.ts`
+Spec folder `docs/specs/mvp-01-single-image-production/17-library/` · Journey `journeys/library.verify.ts`
 
 ## Sub-features
 

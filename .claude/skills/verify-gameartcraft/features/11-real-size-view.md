@@ -1,6 +1,6 @@
 # Actual size view
 
-Spec [11-real-size-view](../../../../docs/specs/1-mvp/11-real-size-view/spec.md) · Journey [grid-and-real-size.verify.ts](../journeys/grid-and-real-size.verify.ts).
+Spec [11-real-size-view](../../../../docs/specs/mvp-01-single-image-production/11-real-size-view/spec.md) · Journey [grid-and-real-size.verify.ts](../journeys/grid-and-real-size.verify.ts).
 
 ## Sub-features
 

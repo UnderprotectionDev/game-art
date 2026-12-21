@@ -1,6 +1,6 @@
 # Single PNG import
 
-Spec [07-png-import](../../../../docs/specs/1-mvp/07-png-import/spec.md) · Journey [import.verify.ts](../journeys/import.verify.ts).
+Spec [07-png-import](../../../../docs/specs/mvp-01-single-image-production/07-png-import/spec.md) · Journey [import.verify.ts](../journeys/import.verify.ts).
 
 ## Sub-features
 

@@ -78,7 +78,7 @@ Aykırı olan yalnız editör başlığı (`Edit C-621E`) ve onay butonları (`A
 
 ### 3.2 "Fit, 1:1 niyetiyle çelişir mi?"
 **Çelişmez ve ürün zaten bu ayrımı yapıyor.**
-- PRD `1-mvp.md:69`: "Ayşe yakınlaştırıp 1:1'e dönebilir." 1:1 kullanıcının **seçtiği** bir görünüm.
+- PRD `mvp-01-single-image-production.md:69`: "Ayşe yakınlaştırıp 1:1'e dönebilir." 1:1 kullanıcının **seçtiği** bir görünüm.
 - DS.51 ve 06.33: "1:1 **kendiliğinden** fit'e dönüşmez." Bu, pencere daralınca seçili 1:1'in korunması kuralı.
 - Kod: editör açılışı `fit` (`editor-store.ts:72`). Kullanıcı 1:1'i seçince `grid/04` "Actual size · 1:1 · Viewing only · output remains 32×32" ve inspector'da "Physical pixel view" açıklaması çıkıyor. Gerçek boyut ayrıca True size kuyusunda her zaman görünüyor.
 

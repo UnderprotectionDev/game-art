@@ -4,7 +4,7 @@
 >
 > Bu tamamen kurgusal biçim örneğidir; ürün kodu, gerçek SHA veya çalıştırılmış kabul testi göstermez. Varsayımsal teslimde paketlenmiş uygulama doğrulaması bekleniyor.
 >
-> [Spec 07 · Single PNG Import](1-mvp/07-png-import/spec.md) · [Ticket 07.01 · Single PNG Import](1-mvp/07-png-import/tickets/01-single-png-import.md)
+> [Spec 07 · Single PNG Import](mvp-01-single-image-production/07-png-import/spec.md) · [Ticket 07.01 · Single PNG Import](mvp-01-single-image-production/07-png-import/tickets/01-single-png-import.md)
 >
 > Diff · örnek başlangıç…örnek teslim (SHA'lar kurgusal olduğu için verilmedi)
 
@@ -63,7 +63,7 @@ Bu deneme internet bağlantısı olmadan çalışmayı sınar.
 
 Örnek kararda çekirdek özgün PNG'nin proje kopyasını yönetir; böylece dış dosyanın taşınması iç kaynağı etkilemez.
 
-[Spec'teki karar ve test sınırı](1-mvp/07-png-import/spec.md)
+[Spec'teki karar ve test sınırı](mvp-01-single-image-production/07-png-import/spec.md)
 
 ---
 

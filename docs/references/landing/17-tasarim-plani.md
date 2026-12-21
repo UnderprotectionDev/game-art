@@ -84,7 +84,7 @@ Sonraya ya da yalnız referans: [pixel-art-night](https://www.originkit.dev/comp
 
 Aşama 2'nin ayrıntılı planı Aşama 1 onaylandıktan sonra kullanıcıyla birlikte yazılır. Şimdiden sabit olanlar:
 
-- **Amaç.** macOS uygulaması GameArtCraft'ı MVP 1'in gerçek özellikleriyle anlatmak ve "Download for macOS" tıklatmak. Her bölüm tek özellik gösterir; hikâye ya da karakter yolculuğu yok. Metin İngilizce. MVP'de olmayan davranış gösterilmez ([PRD](../../prd/1-mvp.md)).
+- **Amaç.** macOS uygulaması GameArtCraft'ı MVP 1'in gerçek özellikleriyle anlatmak ve "Download for macOS" tıklatmak. Her bölüm tek özellik gösterir; hikâye ya da karakter yolculuğu yok. Metin İngilizce. MVP'de olmayan davranış gösterilmez ([PRD](../../prd/mvp-01-single-image-production.md)).
 - **Özellikler.** Prompt'tan üretim ve aday seçimi, 32×32'de karşılaştırma, kelimelerle düzenleme, referanstan poz, yerel ton eşleme, alfa temizliği, gerçek boyut ve export ölçüsü, HD görsel, arka plan işleri ve kısmi yeniden deneme, asset galerisi ve PNG export. Hangi bileşenin hangi özelliği göstereceği Aşama 2'de seçilir.
 - **O aşamada kullanıcıyla verilecek kararlar:** sanat yönü ve gösterim asset'leri (Codex imagegen ile sıfırdan), tipografi, palet ve renk rolleri, bölüm sırası ve geçişler, sayfa metni.
 - **Rotalar.** `/`, `/downloads`, 404. TanStack Start ön üretim.

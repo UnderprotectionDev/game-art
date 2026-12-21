@@ -1,6 +1,6 @@
 # Background Generation Jobs and Retries
 
-Spec [05-generation-jobs](../../../../docs/specs/1-mvp/05-generation-jobs/spec.md) · Journey [generation.verify.ts](../journeys/generation.verify.ts)
+Spec [05-generation-jobs](../../../../docs/specs/mvp-01-single-image-production/05-generation-jobs/spec.md) · Journey [generation.verify.ts](../journeys/generation.verify.ts)
 
 ## Sub-features
 

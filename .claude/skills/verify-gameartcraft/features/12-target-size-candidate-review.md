@@ -1,6 +1,6 @@
 # Candidate Comparison at Target Size
 
-Spec [12-target-size-candidate-review](../../../../docs/specs/1-mvp/12-target-size-candidate-review/spec.md) · Journey [candidate-review.verify.ts](../journeys/candidate-review.verify.ts)
+Spec [12-target-size-candidate-review](../../../../docs/specs/mvp-01-single-image-production/12-target-size-candidate-review/spec.md) · Journey [candidate-review.verify.ts](../journeys/candidate-review.verify.ts)
 
 ## Sub-features
 

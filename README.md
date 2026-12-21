@@ -5,8 +5,11 @@ GameArtCraft, 2D oyun geliştiricileri için AI destekli, local-first bir masaü
 ## Belgeler
 
 - [Ürün vizyonu](docs/prd/vision.md)
-- [PRD 1 — MVP](docs/prd/1-mvp.md)
-- [PRD 2 — MVP 2](docs/prd/2-mvp-2.md)
+- [MVP 1 — Tekil görsel üretimi](docs/prd/mvp-01-single-image-production.md)
+- [MVP 2 — Godot için oyun görselleri](docs/prd/mvp-02-godot-game-assets.md)
+- [MVP 3 — Görsel üretim ve düzenleme](docs/prd/mvp-03-art-production-and-editing.md)
+- [MVP 4 — Proje hafızası ve kütüphane](docs/prd/mvp-04-project-memory-and-library.md)
+- [MVP 5 — Otomasyon ve teslim](docs/prd/mvp-05-automation-and-delivery.md)
 - [Ürün kararları](docs/prd/decisions.md) · [Açık kararlar](docs/prd/open-decisions.md) · [Kapsam dışı](docs/prd/out-of-scope.md)
 - [Domain sözlüğü](GLOSSARY.md)
 - [Teknoloji yığını](docs/tech-stack.md)

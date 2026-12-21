@@ -68,4 +68,4 @@ When the app does not do what the spec says, the journey keeps failing and the g
 
 ## 6. Keep the map honest
 
-Each spec area of `docs/specs/1-mvp/` has a file in [`features/`](features/README.md). When a change adds or renames a user-facing control, update the journey and the feature file in the same change. Run `/pstack:maintain-verification-skill` to re-check the map against the app.
+Each spec area of `docs/specs/mvp-01-single-image-production/` has a file in [`features/`](features/README.md). When a change adds or renames a user-facing control, update the journey and the feature file in the same change. Run `/pstack:maintain-verification-skill` to re-check the map against the app.

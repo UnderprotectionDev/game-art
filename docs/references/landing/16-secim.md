@@ -6,7 +6,7 @@ Bu dosya senin beğendiklerinden birbiriyle uyumlu olanları seçiyor. v3 üç b
 - [Astra 6.3 medium · son inceleme](../landing-review/astra-16-final.md)
 - [Opus medium · son inceleme](../landing-review/opus-16-final.md)
 
-Son turun en önemli bulgusu şu: önceki seçim, MVP 1'in gerçek akışıyla ([PRD](../../prd/1-mvp.md)) birkaç yerde çelişiyordu. v3'te her bölüm, PRD'de yazan gerçek bir davranışı gösteriyor. Kim neyi önerdi ve neyi kabul ettiğim en alttaki tabloda.
+Son turun en önemli bulgusu şu: önceki seçim, MVP 1'in gerçek akışıyla ([PRD](../../prd/mvp-01-single-image-production.md)) birkaç yerde çelişiyordu. v3'te her bölüm, PRD'de yazan gerçek bir davranışı gösteriyor. Kim neyi önerdi ve neyi kabul ettiğim en alttaki tabloda.
 
 **Kod kaynağı kısaltmaları:**
 

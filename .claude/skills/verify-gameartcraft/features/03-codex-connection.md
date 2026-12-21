@@ -1,6 +1,6 @@
 # Codex Connection and Status Checks
 
-Spec folder `docs/specs/1-mvp/03-codex-connection/` · Journey `journeys/connection.verify.ts`
+Spec folder `docs/specs/mvp-01-single-image-production/03-codex-connection/` · Journey `journeys/connection.verify.ts`
 
 ## Sub-features
 

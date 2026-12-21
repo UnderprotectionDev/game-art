@@ -98,7 +98,7 @@ test("generates four Candidates and saves each Source with its Generation Record
           references: [],
           sentSettings: {
             prompt: expect.stringContaining(
-              "Create pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Request a transparent background."
+              "logical size of 32 x 32 pixels. Use a clear silhouette"
             ),
           },
           requestedSettings: {

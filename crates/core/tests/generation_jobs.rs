@@ -245,7 +245,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
     );
     assert_eq!(
         record["generation"]["sentSettings"]["prompt"],
-        "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\nCreate pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Request a transparent background.\n\nKnight"
+        "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\nCreate pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Keep the full sprite large in the frame with a small margin. Separate the defining features with high-contrast, solid color clusters and hard edges. Avoid antialiasing, gradients, and fine texture. Request a transparent background.\n\nKnight"
     );
     assert_eq!(
         record["generation"]["actualSettings"]["quality"],
@@ -1271,13 +1271,13 @@ fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
             "A merchant NPC",
             1,
             rectangular_pixel_art,
-            "Create pixel art. Design a sprite that reads clearly at a logical size of 24 x 40 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid.",
+            "Create pixel art. Design a sprite that reads clearly at a logical size of 24 x 40 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Keep the full sprite large in the frame with a small margin. Separate the defining features with high-contrast, solid color clusters and hard edges. Avoid antialiasing, gradients, and fine texture.",
         ),
         (
             "A knight",
             4,
             pixel_art,
-            "Create pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Request a transparent background.",
+            "Create pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Keep the full sprite large in the frame with a small margin. Separate the defining features with high-contrast, solid color clusters and hard edges. Avoid antialiasing, gradients, and fine texture. Request a transparent background.",
         ),
         ("A creature", 1, hd, "Create HD artwork, not pixel art."),
     ] {
@@ -1692,7 +1692,7 @@ fn verified_referenced_candidate_can_be_approved_as_correction_after_incomplete_
     let record_json: serde_json::Value = serde_json::from_slice(&candidate_record).unwrap();
     assert_eq!(
         record_json["generation"]["sentSettings"]["prompt"],
-        "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image. Use the attached Reference to preserve the subject identity while following the requested pose or other changes. Create a new independent image.\n\nCreate pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Request a transparent background.\n\nCorrect the knight"
+        "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image. Use the attached Reference to preserve the subject identity while following the requested pose or other changes. Create a new independent image.\n\nCreate pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Keep the full sprite large in the frame with a small margin. Separate the defining features with high-contrast, solid color clusters and hard edges. Avoid antialiasing, gradients, and fine texture. Request a transparent background.\n\nCorrect the knight"
     );
     let candidate_png = std::fs::read(folder.join(&candidate.image_path)).unwrap();
     let request = ApplyPixelGridInput {

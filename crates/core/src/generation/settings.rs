@@ -1,5 +1,3 @@
-//! Immutable generation intent. Target Size and grid are local preparation
-//! choices; only art direction and background intent belong in the AI prompt.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,11 +63,19 @@ impl GenerationSettings {
     }
 
     pub(crate) fn prompt_direction(self, edit: bool) -> String {
-        let art = match (self.art_type, edit) {
-            (ArtType::PixelArt, false) => "Create pixel art.",
-            (ArtType::Hd, false) => "Create HD artwork, not pixel art.",
-            (ArtType::PixelArt, true) => "Render the edited image as pixel art.",
-            (ArtType::Hd, true) => "Render the edited image as HD artwork.",
+        let art = match (self.art_type, edit, self.target_size) {
+            (ArtType::PixelArt, false, Some(TargetSize { width, height })) => format!(
+                "Create pixel art. Design a sprite that reads clearly at a logical size of \
+                 {width} x {height} pixels. Use a clear silhouette, a limited color palette, \
+                 and large, uniformly sized square pixels on a single grid. Keep the full sprite \
+                 large in the frame with a small margin. Separate the defining features with \
+                 high-contrast, solid color clusters and hard edges. Avoid antialiasing, \
+                 gradients, and fine texture."
+            ),
+            (ArtType::PixelArt, false, None) => "Create pixel art.".into(),
+            (ArtType::Hd, false, _) => "Create HD artwork, not pixel art.".into(),
+            (ArtType::PixelArt, true, _) => "Render the edited image as pixel art.".into(),
+            (ArtType::Hd, true, _) => "Render the edited image as HD artwork.".into(),
         };
         let background = if self.transparent_background {
             " Request a transparent background."

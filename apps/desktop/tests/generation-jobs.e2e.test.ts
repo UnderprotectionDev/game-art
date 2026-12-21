@@ -521,7 +521,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(slotFacts(page)).toContainText("Failed");
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("4");
     const sentPrompt =
-      "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\nCreate pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Request a transparent background.\n\nTiny knight";
+      "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\nCreate pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Keep the full sprite large in the frame with a small margin. Separate the defining features with high-contrast, solid color clusters and hard edges. Avoid antialiasing, gradients, and fine texture. Request a transparent background.\n\nTiny knight";
     for (const number of [1, 2, 3, 4]) {
       const wire: unknown = JSON.parse(
         readFileSync(resolve(home, `request-${number}.json`), "utf-8")

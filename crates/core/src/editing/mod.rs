@@ -239,6 +239,14 @@ pub(crate) fn lock_png(
     palette: &Palette,
     cancellation: &CancellationToken,
 ) -> Result<Vec<u8>, PaletteLockError> {
+    lock_png_with_changes(decoder, palette, cancellation).map(|(png, _)| png)
+}
+
+fn lock_png_with_changes(
+    decoder: impl ImageDecoder,
+    palette: &Palette,
+    cancellation: &CancellationToken,
+) -> Result<(Vec<u8>, bool), PaletteLockError> {
     let rgba_bytes =
         if decoder.color_type().bytes_per_pixel() > decoder.color_type().channel_count() {
             8
@@ -251,9 +259,9 @@ pub(crate) fn lock_png(
     ensure_open(cancellation)?;
     let image =
         DynamicImage::from_decoder(decoder).map_err(|_| PaletteLockError::ArtifactUnavailable)?;
-    let constrained = constrain_colors(image, palette, cancellation)?;
+    let (constrained, changed) = constrain_colors_with_changes(image, palette, cancellation)?;
     ensure_open(cancellation)?;
-    encode_verified_png(&constrained)
+    Ok((encode_verified_png(&constrained)?, changed))
 }
 
 fn check_palette_budget(
@@ -400,6 +408,14 @@ fn constrain_colors(
     palette: &Palette,
     cancellation: &CancellationToken,
 ) -> Result<DynamicImage, PaletteLockError> {
+    constrain_colors_with_changes(image, palette, cancellation).map(|(image, _)| image)
+}
+
+fn constrain_colors_with_changes(
+    image: DynamicImage,
+    palette: &Palette,
+    cancellation: &CancellationToken,
+) -> Result<(DynamicImage, bool), PaletteLockError> {
     let colors = rgb_colors(palette).ok_or(PaletteLockError::WriteFailed)?;
     let sixteen_bit = image.color().bytes_per_pixel() > image.color().channel_count();
     if sixteen_bit {
@@ -408,12 +424,12 @@ fn constrain_colors(
             .map(|rgb| rgb.map(|v| u16::from(v) * 257))
             .collect::<Vec<_>>();
         let mut rgba = image.into_rgba16();
-        map_pixels(rgba.pixels_mut().map(|p| &mut p.0), &colors, cancellation)?;
-        Ok(DynamicImage::ImageRgba16(rgba))
+        let changed = map_pixels(rgba.pixels_mut().map(|p| &mut p.0), &colors, cancellation)?;
+        Ok((DynamicImage::ImageRgba16(rgba), changed))
     } else {
         let mut rgba = image.into_rgba8();
-        map_pixels(rgba.pixels_mut().map(|p| &mut p.0), &colors, cancellation)?;
-        Ok(DynamicImage::ImageRgba8(rgba))
+        let changed = map_pixels(rgba.pixels_mut().map(|p| &mut p.0), &colors, cancellation)?;
+        Ok((DynamicImage::ImageRgba8(rgba), changed))
     }
 }
 
@@ -421,9 +437,10 @@ fn map_pixels<'a, T: Copy + Into<i64> + Eq + Default + 'a>(
     pixels: impl Iterator<Item = &'a mut [T; 4]>,
     colors: &[[T; 3]],
     cancellation: &CancellationToken,
-) -> Result<(), PaletteLockError> {
+) -> Result<bool, PaletteLockError> {
     // Check cancellation after at most this many candidate comparisons.
     let chunk = (16_384 / colors.len().max(1)).max(1);
+    let mut changed = false;
     for (index, pixel) in pixels.enumerate() {
         if index % chunk == 0 {
             ensure_open(cancellation)?;
@@ -431,10 +448,11 @@ fn map_pixels<'a, T: Copy + Into<i64> + Eq + Default + 'a>(
         if pixel[3] != T::default() {
             let rgb = nearest([pixel[0], pixel[1], pixel[2]], colors)
                 .ok_or(PaletteLockError::WriteFailed)?;
+            changed |= pixel[..3] != rgb;
             pixel[..3].copy_from_slice(&rgb);
         }
     }
-    Ok(())
+    Ok(changed)
 }
 
 fn nearest<T: Copy + Into<i64>>(rgb: [T; 3], colors: &[[T; 3]]) -> Option<[T; 3]> {

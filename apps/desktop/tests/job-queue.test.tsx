@@ -739,7 +739,7 @@ describe("Job Queue", () => {
           screen.queryByRole("button", { name: "Cancel job" }) !== null,
         canRetry: screen.queryByRole("button", { name: /^Retry S/u }) !== null,
       }).toStrictEqual({
-        facts: ["Checked · 2 × 2", "Still open", "Not yet · ready to approve"],
+        facts: ["Checked · 2 × 2", "Still open", "Pending · review result"],
         slotCorrelated: failed,
         attemptCorrelated: failed,
         canCancel: true,

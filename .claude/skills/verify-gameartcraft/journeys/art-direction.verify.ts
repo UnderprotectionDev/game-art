@@ -12,7 +12,7 @@ import {
   selectProfilePalette,
 } from "../../../../apps/desktop/tests/art-direction-helpers";
 import { jobStatus } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, resize } from "../harness";
 import type { Session } from "../harness";
 
 const fixtures = resolve(
@@ -101,6 +101,16 @@ test("a saved palette survives reopening and its lock carries into the grid resu
     const { page, projectFolder } = s;
     const { id: paletteId, path: palettePath } = await createProjectPalette(s);
     const paletteBytes = readFileSync(palettePath);
+    const swatch = page
+      .getByRole("list", { name: "Selected palette colors" })
+      .getByRole("button")
+      .first();
+    await activate(swatch);
+    await s.capture("saved-swatch-selected");
+    await expect(
+      page.getByText("Saved to project", { exact: true })
+    ).toBeVisible();
+    await activate(page.getByRole("button", { name: "Cancel", exact: true }));
     await activate(page.getByRole("button", { name: "Project switcher" }));
     await activate(page.getByRole("menuitem", { name: "Close Project" }));
     await expect(
@@ -142,6 +152,7 @@ test("a saved palette survives reopening and its lock carries into the grid resu
     await expect(
       active.getByText("Palette Lock · Ember 16 · saved")
     ).toBeVisible();
+    await expect(lock).toBeChecked();
     const lockedId = await editor.getAttribute("data-result-id");
     if (lockedId === null || lockedId === "" || lockedId === sourceId) {
       throw new Error("Palette Lock did not publish a new Candidate");
@@ -228,6 +239,38 @@ test("a saved palette survives reopening and its lock carries into the grid resu
       `Grid sidecar in assets/${gridId}/ records the locked input and saved palette. Every opaque pixel decoded from its PNG used Ember 16. Source, locked PNG and palette were unchanged.`
     );
     await s.capture("grid-saved-with-locked-colors");
+    await activate(active.getByRole("button", { name: /^Approve C-/u }));
+    const approval = active.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Ember Knight");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    await page
+      .getByRole("button", { name: "Ember Knight", exact: true })
+      .click();
+    const output = resolve(s.root, "ember-locked-export.png");
+    await s.saveTo(output);
+    await activate(
+      page
+        .getByRole("complementary", { name: "Selected result" })
+        .getByRole("button", { name: "Export PNG…" })
+    );
+    const receipts = page.getByRole("region", { name: "PNG export" });
+    await activate(
+      receipts.getByRole("button", { name: "Export PNG", exact: true })
+    );
+    await expect(
+      receipts.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    await expectOpaquePaletteColors(page, readFileSync(output));
+    await s.capture("export-palette-lock");
   } finally {
     await s.close();
   }
@@ -363,6 +406,17 @@ test("Alevli applies its art type and locked palette to one fake generation and 
       .click();
     await expect(jobStatus(page, "Styled knight")).toHaveText("1/1 done");
     await s.capture("styled-job-completed");
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await prompt.fill("Next HD scene");
+    await choice.selectOption("");
+    await page.getByRole("button", { name: "HD", exact: true }).click();
+    await s.capture("previous-stage-and-new-hd-draft");
+    await expect(page.getByLabel("Draft request")).toContainText(
+      /1 request.*HD.*Source size/u
+    );
+    await expect(
+      page.getByRole("region", { name: "Generation Jobs" })
+    ).toContainText("Previous job");
 
     const assets = resolve(projectFolder, "assets");
     const [styledId] = readdirSync(assets);
@@ -456,6 +510,123 @@ test("Alevli applies its art type and locked palette to one fake generation and 
       `assets/${offId}/source.generation.json recorded the independent HD settings without profile, palette or lock. Only the original fake PNG was published. The first job's record, profile and palette retained their bytes.`
     );
     await s.capture("both-generation-jobs-completed");
+  } finally {
+    await s.close();
+  }
+});
+
+test("Generate keeps the selected reference readable at wide and narrow widths", async () => {
+  const s = await launchApp({ codex: "fake" });
+  try {
+    const { page } = s;
+    await createProjectPalette(s);
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    const approve = async (kind: string, size: number, name: string) => {
+      await s.pickPath(
+        resolve(
+          fixtures,
+          `background-transparency/real/${kind}/gradual-${size}.png`
+        )
+      );
+      await activate(page.getByRole("button", { name: "Import PNG" }).first());
+      await activate(page.getByRole("button", { name: "Import and edit" }));
+      const editor = page.getByRole("region", { name: "Image editor" });
+      await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+      const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
+      await dialog.getByLabel("Asset name").fill(name);
+      await activate(dialog.getByRole("button", { name: "Approve new Asset" }));
+      const receipt = dialog.locator(".approval-receipt-revision");
+      await expect(receipt).toBeVisible();
+      const id = await receipt.getAttribute("title");
+      if (id === null) {
+        throw new Error("Missing approved Revision");
+      }
+      await activate(
+        dialog.getByRole("button", { name: "Close", exact: true }).last()
+      );
+      await editor
+        .getByRole("navigation", { name: "Editor location" })
+        .getByRole("button", { name: "Library" })
+        .click();
+      return id;
+    };
+    await approve("knight", 32, "Forest Knight");
+    const potionId = await approve("potion", 64, "Amber Potion");
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    await createProfile(page);
+    await page.getByRole("textbox", { name: "Profile name" }).fill("Woodland");
+    await page
+      .getByRole("textbox", { name: "Style rules" })
+      .fill("Keep the silhouette readable");
+    await activate(
+      page.getByRole("button", { name: /Use Forest Knight.* as reference/u })
+    );
+    await activate(page.getByRole("button", { name: "Rename…", exact: true }));
+    const rename = page.getByRole("dialog", { name: "Name this reference" });
+    await expect(rename).toContainText("Done updates the draft");
+    await rename
+      .getByRole("textbox", { name: "Reference name" })
+      .fill("Woodland Knight");
+    await activate(rename.getByRole("button", { name: "Done", exact: true }));
+    await expect(
+      page.getByText("Unsaved changes", { exact: true })
+    ).toBeVisible();
+    await s.capture("reference-name-draft");
+    await activate(page.getByRole("button", { name: "Save profile" }));
+    await expect(
+      page.getByRole("button", { name: "Save profile" })
+    ).toBeDisabled();
+
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page
+      .getByRole("button", { name: "From reference", exact: true })
+      .click();
+    const profile = page.getByLabel("Style Profile for this job");
+    const picker = page.getByLabel("Approved Revision Reference (optional)");
+    const card = page.getByRole("region", { name: "Reference for this job" });
+    const sent = page.getByRole("button", { name: "Capability details" });
+    const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+    await prompt.fill("Paint a woodland prop");
+    const tryReference = async (width: number) => {
+      await resize(s.app, page, [width, 860]);
+      await profile.selectOption({ label: "Woodland" });
+      await picker.selectOption("");
+      await expect(card.getByRole("strong")).toContainText("Woodland Knight");
+      await expect(
+        card.getByRole("img", { name: "Selected approved Revision" })
+      ).toBeVisible();
+      await s.capture(`profile-reference-${width}`);
+      await picker.selectOption(potionId);
+      await expect(page.getByText(/Choose one Reference/u)).toBeVisible();
+      const submit = page.getByRole("button", {
+        name: /^Generate \d+ candidates?$/u,
+      });
+      await expect(submit).toBeDisabled();
+      await s.capture(`reference-conflict-${width}`);
+      await expect(card.getByRole("strong")).toContainText("Amber Potion");
+      await profile.selectOption("");
+      await expect(submit).toBeEnabled();
+      await expect(card.getByRole("strong")).toContainText(
+        `Amber Potion · R-${potionId.slice(0, 4).toUpperCase()}`
+      );
+      await expect(
+        card.getByText("Approved Revision · 64 × 64", { exact: true })
+      ).toBeVisible();
+      const bounds = await picker.boundingBox();
+      expect(bounds?.width).toBeGreaterThanOrEqual(170);
+      await activate(sent);
+      await expect(
+        page
+          .getByText(`Amber Potion · R-${potionId.slice(0, 4).toUpperCase()}`, {
+            exact: true,
+          })
+          .last()
+      ).toBeVisible();
+      await s.capture(`explicit-reference-sent-${width}`);
+      await page.keyboard.press("Escape");
+    };
+    await tryReference(1440);
+    await tryReference(774);
   } finally {
     await s.close();
   }

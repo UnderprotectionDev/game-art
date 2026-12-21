@@ -636,8 +636,8 @@ export const loadCore = (directory: string, appData: string) => {
       if ("Err" in result) {
         return result;
       }
-      const { width, height, preview } = result.Ok;
-      return { Ok: { width, height, preview } };
+      const { matchesWrittenPng: _matches, ...inspection } = result.Ok;
+      return { Ok: inspection };
     },
     async openWrittenPng(input: ExportReceiptInput) {
       return decodeInspectedPng(await openWrittenPng(JSON.stringify(input)));

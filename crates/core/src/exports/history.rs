@@ -1,4 +1,4 @@
-use super::{ExportInspection, ExportInspectionError, InspectedPng, WrittenPng};
+use super::{ExportInspection, ExportInspectionError, InspectedPng, InspectedReceipt, WrittenPng};
 use crate::{
     projects::{OwnedProject, Projects},
     storage::project_files::{self, ExportReceipts, PublicationIdentity},
@@ -79,6 +79,29 @@ pub fn open_written_png(
     prepare_export_history(projects, input.project_id)
         .map_err(|_| ExportInspectionError::ProjectRequired)?
         .open(input.export_id)
+}
+
+pub(super) fn match_inspected_file(
+    project: Arc<OwnedProject>,
+    path: &Path,
+    file: &InspectedPng,
+) -> Option<InspectedReceipt> {
+    let history = ExportHistory { project };
+    let path =
+        super::write_png::external_destination(path, &history.project.project.folder).ok()?;
+    let hash = project_files::png_hash(&file.png);
+    let receipt = history
+        .access(ExportReceipts::list)
+        .ok()?
+        .into_iter()
+        .map(|record| record.receipt)
+        .find(|receipt| receipt.path == path && receipt.revision.sha256 == hash)?;
+    Some(InspectedReceipt {
+        export_id: receipt.export_id,
+        revision: receipt.revision,
+        source_size: receipt.source_size,
+        target_size: receipt.target_size,
+    })
 }
 
 impl ExportHistory {

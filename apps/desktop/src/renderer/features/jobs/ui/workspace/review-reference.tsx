@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { isRevisionEntry } from "../../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../../candidates/ui/import-session";
-import { shortId } from "../../../editor/ui/workspace/editor-env";
+import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import { jobPreviewErrorMessage } from "../job-queries";
 import { ActualPreview } from "./job-stage";
 import type { JobsContext } from "./types";
@@ -63,7 +63,7 @@ export function ReferenceCard({
     <div className="jobs-compare-card" data-reference>
       <div className="jobs-compare-head">
         <span title={`${assetId} / ${revisionId}`}>
-          {shortId("A", assetId)} · {shortId("R", revisionId)}
+          {referenceDisplayName(reference)}
         </span>
         <span className="jobs-badge" data-tone="muted">
           {reference.activeRevision === true ? "Active" : "Previous"}

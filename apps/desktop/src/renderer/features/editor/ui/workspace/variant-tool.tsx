@@ -100,6 +100,37 @@ function maskOf(draft: VariantDraft) {
   };
 }
 
+function areaRange(label: string, value: number, min: number, max: number) {
+  return Number.isInteger(value) && value >= min && value <= max
+    ? undefined
+    : `Area ${label} must be ${min}–${max} px.`;
+}
+
+function maskIssues(state: VariantDraft, size: Candidate) {
+  if (state.scope !== "area") {
+    return {};
+  }
+  const mask = maskOf(state);
+  const x = areaRange("X", mask.x, 0, size.width - 1);
+  const y = areaRange("Y", mask.y, 0, size.height - 1);
+  return {
+    x,
+    y,
+    width: areaRange(
+      "width",
+      mask.width,
+      1,
+      x === undefined ? size.width - mask.x : size.width
+    ),
+    height: areaRange(
+      "height",
+      mask.height,
+      1,
+      y === undefined ? size.height - mask.y : size.height
+    ),
+  };
+}
+
 function request(
   draft: VariantDraft,
   projectId: string,
@@ -109,10 +140,7 @@ function request(
     return null;
   }
   const mask = draft.scope === "area" ? maskOf(draft) : null;
-  if (
-    mask !== null &&
-    (mask.x + mask.width > input.width || mask.y + mask.height > input.height)
-  ) {
+  if (Object.values(maskIssues(draft, input)).some(Boolean)) {
     return null;
   }
   const parsed = colorVariantInputSchema.safeParse({
@@ -394,11 +422,11 @@ function TargetPicker({
 function MaskFields({
   form,
   disabled,
-  invalid,
+  issues,
 }: {
   form: VariantForm;
   disabled: boolean;
-  invalid: boolean;
+  issues: ReturnType<typeof maskIssues>;
 }) {
   const mask = useSelector(form.store, (state) => state.values.mask);
   return (
@@ -410,7 +438,7 @@ function MaskFields({
           prefix={{ x: "X", y: "Y", width: "W", height: "H" }[key]}
           value={mask[key]}
           inputMode="numeric"
-          invalid={invalid}
+          invalid={issues[key] !== undefined}
           disabled={disabled}
           onChange={(value) => {
             form.setFieldValue(`mask.${key}`, value);
@@ -467,20 +495,6 @@ function initialDraft(size: { width: number; height: number }): VariantDraft {
     materialId: "material",
     seed: "0",
   };
-}
-
-function maskIsInvalid(state: VariantDraft, size: Candidate) {
-  if (state.scope !== "area") {
-    return false;
-  }
-  const mask = maskOf(state);
-  return (
-    Object.values(mask).some((value) => Number.isNaN(value)) ||
-    mask.width < 1 ||
-    mask.height < 1 ||
-    mask.x + mask.width > size.width ||
-    mask.y + mask.height > size.height
-  );
 }
 
 function seedIsInvalid(state: VariantDraft) {
@@ -611,11 +625,12 @@ function useVariantTool() {
   );
   const attach = usePickInteraction(form, current.data, result, onPick);
   const stats = usePixelStats(current.data).data;
-  const maskInvalid = maskIsInvalid(state, result);
+  const issues = maskIssues(state, result);
+  const maskError = Object.values(issues).find(Boolean);
   // Input pixels each mapping's source matches, inside the painted area
   // when the variant is limited to it.
   const matches =
-    stats === undefined || maskInvalid
+    stats === undefined || maskError !== undefined
       ? undefined
       : colorMatches(
           stats.pixels,
@@ -653,7 +668,8 @@ function useVariantTool() {
     attach,
     matches,
     outsideArea,
-    maskInvalid,
+    issues,
+    maskError,
     variant: ready ? preview.data : undefined,
     pending: apply.isPending,
     count: state.mappings.length,
@@ -680,7 +696,7 @@ function recoloredText(c: VariantController) {
   const mappings = plural(c.count, "mapping");
   return c.variant === undefined
     ? mappings
-    : `${mappings} · ${px(c.variant.matchedPixels)} recolored`;
+    : `${mappings} · ${px(c.variant.changedPixels)} recolored`;
 }
 
 function beforePane(c: VariantController): StagePane {
@@ -730,7 +746,9 @@ function afterMessage(c: VariantController) {
     return c.current.isError ? "Result preview unavailable." : "Reading image…";
   }
   if (c.input === null) {
-    return "Check the mappings, area and seed.";
+    return c.maskError === undefined
+      ? "Check the mappings and material seed."
+      : "Correct the highlighted area field or redraw in Before.";
   }
   return c.preview.isError
     ? errorMessage(c.preview.error, "Color preview unavailable.")
@@ -807,9 +825,10 @@ function variantStatus(c: VariantController): StageStatus {
       tone: "danger",
       title: "Variant preview unavailable",
       detail:
-        c.input === null
-          ? "Check the mappings, painted area and seed"
-          : errorMessage(c.preview.error, "Preview again to retry"),
+        c.maskError ??
+        (c.input === null
+          ? "Check the mappings and material seed"
+          : errorMessage(c.preview.error, "Preview again to retry")),
     };
   }
   return {
@@ -891,23 +910,18 @@ function Mappings({ c }: { c: VariantController }) {
         </svg>
         Pick a color on canvas to map
       </p>
-      {variant !== undefined &&
-        (state.mappings.some(({ source, target }) => source !== target) ? (
-          <Hint tone="success">
-            {plural(variant.matchedPixels, "matching pixel")} recolored
-          </Hint>
-        ) : (
-          <Hint>
-            {plural(variant.matchedPixels, "pixel")} match · choose a target
-            color
-          </Hint>
-        ))}
+      {variant !== undefined && (
+        <Hint>
+          {plural(variant.matchedPixels, "matching pixel")} ·{" "}
+          {variant.changedPixels} recolored
+        </Hint>
+      )}
     </InspectorSection>
   );
 }
 
 function Scope({ c }: { c: VariantController }) {
-  const invalid = c.maskInvalid;
+  const invalid = c.maskError !== undefined;
   return (
     <InspectorSection label="APPLY TO">
       <Segmented
@@ -925,14 +939,15 @@ function Scope({ c }: { c: VariantController }) {
       />
       {c.state.scope === "area" && (
         <>
-          <MaskFields form={c.form} disabled={c.pending} invalid={invalid} />
+          <MaskFields form={c.form} disabled={c.pending} issues={c.issues} />
           {c.outsideArea !== undefined && c.count > 0 ? (
             <Hint>
               {px(c.outsideArea)} outside the painted area are unchanged.
             </Hint>
           ) : (
             <Hint tone={invalid ? "danger" : undefined}>
-              Drag on Before to paint the area · input pixels from top-left
+              {c.maskError ??
+                "Drag on Before to paint the area · input pixels from top-left"}
             </Hint>
           )}
         </>

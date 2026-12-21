@@ -160,7 +160,13 @@ impl Damage {
         self.result_ids.insert(record.result_id);
         self.revision_ids.extend(record.revision_id);
         self.assets.extend(record.asset_id);
-        self.push(Some(record.result_id), kind, relative, reason);
+        self.push(DamagedRecord {
+            result_id: Some(record.result_id),
+            kind,
+            record_path: relative,
+            image_path: (reason == DamageReason::MissingImage).then(|| record.image_path.clone()),
+            reason,
+        });
     }
 
     /// Salvage identities from a record that failed validation, so its
@@ -210,24 +216,19 @@ impl Damage {
             DamagedRecordKind::Candidate
         };
         self.result_ids.extend(result_id);
-        self.push(result_id, kind, relative, DamageReason::InvalidRecord);
+        self.push(DamagedRecord {
+            result_id,
+            kind,
+            record_path: relative,
+            image_path: None,
+            reason: DamageReason::InvalidRecord,
+        });
         Ok(())
     }
 
-    fn push(
-        &mut self,
-        result_id: Option<Uuid>,
-        kind: DamagedRecordKind,
-        record_path: PathBuf,
-        reason: DamageReason,
-    ) {
-        self.record_paths.insert(record_path.clone());
-        self.records.push(DamagedRecord {
-            result_id,
-            kind,
-            record_path,
-            reason,
-        });
+    fn push(&mut self, record: DamagedRecord) {
+        self.record_paths.insert(record.record_path.clone());
+        self.records.push(record);
     }
 
     /// Exclude, until nothing changes, every record built on damaged

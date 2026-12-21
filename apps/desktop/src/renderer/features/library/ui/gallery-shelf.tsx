@@ -555,6 +555,7 @@ export function GalleryShelf({
             {selected ? "1 selected · " : ""}↑ ↓ navigate
           </small>
           <Button
+            className="library-list-open"
             variant="secondary"
             size="compact"
             disabled={!selected}
@@ -591,14 +592,6 @@ export function GalleryShelf({
           Showing {group.items.length} · Enter opens the selected{" "}
           {candidateCards ? "Candidate" : "Asset"}.
         </small>
-        {/* Shown by CSS only once the inspector column collapses. */}
-        <div className="library-jobs-note library-narrow-note">
-          <h3>Inspector collapsed at narrow width</h3>
-          <p>
-            Open selected or press Enter to inspect the Asset, preserving the
-            Library selection and filter when returning.
-          </p>
-        </div>
       </section>
     );
   }

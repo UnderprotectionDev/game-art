@@ -80,13 +80,15 @@
     "width": 3,
     "height": 2,
     "sha256": "24d4c59530188c1c94ddc6a46c770ef238be5fdf1380a6889b26f519369b034f",
-    "matchedPixels": 3
+    "matchedPixels": 3,
+    "changedPixels": 3
   },
   "preview": {
     "width": 3,
     "height": 2,
     "sha256": "24d4c59530188c1c94ddc6a46c770ef238be5fdf1380a6889b26f519369b034f",
     "matchedPixels": 3,
+    "changedPixels": 3,
     "png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAJUlEQVR4AQEaAOX/AIAAAP8JCAf/gAAAAAAAAMD/AAD/gAAAgP9ZxAfU75oMZwAAAABJRU5ErkJggg==",
     "matchesPng": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAJUlEQVR4AQEaAOX/ACoqKv8ICAj/KioqAAD/AP///wD///8A//92SQwKIFFnvgAAAABJRU5ErkJggg=="
   },

@@ -26,6 +26,9 @@ export function referenceDisplayName(
   if (customName !== undefined && customName !== "") {
     return customName;
   }
+  if (entry.assetName !== undefined && revision !== undefined) {
+    return `${entry.assetName} · R-${revision.revisionId.slice(0, 4).toUpperCase()}`;
+  }
   const parts = entry.imagePath.split("/");
   const file = parts.at(-1)?.replace(/\.png$/iu, "");
   const parent = parts.at(-2);

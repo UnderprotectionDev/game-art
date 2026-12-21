@@ -25,6 +25,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useSelector } from "@tanstack/react-store";
 import { RefreshCwIcon } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
@@ -223,6 +224,7 @@ function OpenWorkspace({
   openProject,
   view,
   diagnosis,
+  codexEnabled,
   aiEditUnavailableReason,
   library,
   onNavigate,
@@ -232,6 +234,7 @@ function OpenWorkspace({
   openProject: Project;
   view: WorkspaceView;
   diagnosis?: CodexDiagnosis;
+  codexEnabled?: boolean;
   aiEditUnavailableReason?: string;
   library: LibraryStore;
   onNavigate: (view: WorkspaceView) => void;
@@ -239,7 +242,9 @@ function OpenWorkspace({
 }) {
   const queries = useQueryClient();
   const catalog = useMemo(() => orpc.library, [orpc]);
+  const browseVersion = useSelector(library, (state) => state.browseVersion);
   const [exportRequest, setExportRequest] = useState<{
+    browseVersion: number;
     revisionId: string;
     intent: ExportIntent;
   }>();
@@ -264,10 +269,10 @@ function OpenWorkspace({
     )
   );
   const openApproved = (entry: RevisionEntry, edit: boolean) => {
-    const browseVersion = library.state.browseVersion + 1;
+    const nextBrowseVersion = library.state.browseVersion + 1;
     library.setState((state) => ({
       ...state,
-      browseVersion,
+      browseVersion: nextBrowseVersion,
       filter: entry.activeRevision === true ? "all" : "previous",
       search: "",
       tag: undefined,
@@ -278,7 +283,7 @@ function OpenWorkspace({
     setRevisionEditorRequest(
       edit
         ? {
-            browseVersion,
+            browseVersion: nextBrowseVersion,
             editor: {
               candidate: entry.revisionResult,
               revisionId: entry.approvedRevision.revisionId,
@@ -290,17 +295,23 @@ function OpenWorkspace({
     onNavigate("library");
   };
   const launchExport = (entry: RevisionEntry, intent: ExportIntent) => {
-    setExportRequest({ revisionId: entry.approvedRevision.revisionId, intent });
+    setExportRequest({
+      browseVersion: library.state.browseVersion,
+      revisionId: entry.approvedRevision.revisionId,
+      intent,
+    });
   };
   const requestedRevision = openProject.generationRecords
     .filter(isRevisionEntry)
     .find(
       (entry) => entry.approvedRevision.revisionId === exportRequest?.revisionId
     );
-  const showExport =
-    view === "library" &&
-    requestedRevision !== undefined &&
-    exportRequest !== undefined;
+  const exportSelection =
+    exportRequest?.browseVersion === browseVersion &&
+    requestedRevision !== undefined
+      ? { request: exportRequest, entry: requestedRevision }
+      : undefined;
+  const showExport = view === "library" && exportSelection !== undefined;
   const approvalActions: ApprovalActions = {
     renderSavedActions: (saved) => {
       const entry = openProject.generationRecords
@@ -403,22 +414,25 @@ function OpenWorkspace({
   } satisfies Partial<EditorWorkspaceProps>;
   return (
     <div className="workspace-surfaces">
-      {showExport && (
-        <ExportWorkspace
-          orpc={orpc}
-          project={openProject}
-          entry={requestedRevision}
-          intent={exportRequest.intent}
-          chooseDestination={chooseExportDestination}
-          showInFolder={showExportInFolder}
-          onBack={() => {
-            setExportRequest(undefined);
-          }}
-          onViewRevision={(entry) => {
-            setExportRequest(undefined);
-            openApproved(entry, false);
-          }}
-        />
+      {exportSelection && (
+        <div className="library-surface" hidden={!showExport}>
+          <ExportWorkspace
+            key={exportSelection.entry.approvedRevision.revisionId}
+            orpc={orpc}
+            project={openProject}
+            entry={exportSelection.entry}
+            intent={exportSelection.request.intent}
+            chooseDestination={chooseExportDestination}
+            showInFolder={showExportInFolder}
+            onBack={() => {
+              setExportRequest(undefined);
+            }}
+            onViewRevision={(entry) => {
+              setExportRequest(undefined);
+              openApproved(entry, false);
+            }}
+          />
+        </div>
       )}
       <div
         hidden={view !== "library" || showExport}
@@ -706,6 +720,7 @@ function OpenWorkspace({
             />
           )}
           diagnosis={diagnosis}
+          codexEnabled={codexEnabled}
         />
       </div>
     </div>
@@ -767,8 +782,16 @@ function ProjectWorkspace({
   const { checked } = connection;
   const usageStatus = usage.isError ? undefined : usage.data;
   const codexStatus = connectionStatus(connection, usageStatus);
-  const aiAvailability = generationAvailability(checked, connection.online);
-  const aiEditUnavailableReason = allowsGeneration(checked, connection.online)
+  const aiAvailability = generationAvailability(
+    checked,
+    connection.online,
+    connection.enabled
+  );
+  const aiEditUnavailableReason = allowsGeneration(
+    checked,
+    connection.online,
+    connection.enabled
+  )
     ? undefined
     : sessionMessages[aiAvailability];
   return (
@@ -797,6 +820,7 @@ function ProjectWorkspace({
           openProject={project}
           view={view}
           diagnosis={checked}
+          codexEnabled={connection.enabled}
           aiEditUnavailableReason={aiEditUnavailableReason}
           library={library}
           onNavigate={navigate}

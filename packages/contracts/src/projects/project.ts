@@ -30,6 +30,7 @@ const damagedRecordSchema = z.strictObject({
   resultId: z.uuid().optional(),
   kind: z.enum(["source", "candidate", "revision"]),
   recordPath: z.string().min(1),
+  imagePath: z.string().min(1).optional(),
   reason: z.enum([
     "missingImage",
     "imageMismatch",

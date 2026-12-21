@@ -213,7 +213,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     await target(2, "#0000c0");
     await target(3, "#0000ff");
     await expect(
-      variant.getByText("4 matching pixels recolored")
+      variant.getByText("4 matching pixels · 4 recolored")
     ).toBeVisible();
     const checkAccessibility = async () => {
       const accessibility = await new AxeBuilder({ page })
@@ -227,7 +227,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     await variant.getByLabel("Area height").fill("1");
     await target(3, "#0020ff");
     await expect(
-      variant.getByText("3 matching pixels recolored")
+      variant.getByText("3 matching pixels · 3 recolored")
     ).toBeVisible();
     // The stage canvas draws the painted-area frame over the preview; the
     // True size well shows the unframed preview PNG.
@@ -327,7 +327,9 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     await again.getByLabel("Local seed").fill("18446744073709551616");
     await expect(save).toBeDisabled();
     await again.getByLabel("Local seed").fill("18446744073709551615");
-    await expect(again.getByText("3 matching pixels recolored")).toBeVisible();
+    await expect(
+      again.getByText("3 matching pixels · 3 recolored")
+    ).toBeVisible();
     await expect(
       again.getByRole("img", {
         name: "Color variant preview · pick colors to map",

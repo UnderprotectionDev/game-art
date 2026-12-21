@@ -1093,8 +1093,15 @@
   color: var(--color-workbench-faint-text);
 }
 
-.library-workbench[data-layout="list"] .library-gallery {
-  padding-inline: 20px;
+@media (min-width: 1151px) {
+  .library-workbench[data-layout="list"] .library-gallery {
+    padding-inline: 20px;
+  }
+
+  .library-workbench[data-layout="list"] .library-toolbar {
+    margin-inline: -20px;
+    padding-inline: 20px;
+  }
 }
 
 /* Inspector */
@@ -1638,6 +1645,10 @@
     grid-template-columns: 228px minmax(0, 1fr);
   }
 
+  .library-workbench[data-layout="list"] .library-list-open {
+    display: none;
+  }
+
   .library-workbench[data-layout="list"] .library-inspector {
     display: none;
   }
@@ -1649,6 +1660,10 @@
 
 /* Shelves need the gallery width sooner than they need the inspector. */
 @media (max-width: 1150px) {
+  .library-toolbar > div:first-child {
+    flex-basis: 100%;
+  }
+
   .library-workbench[data-inspector="true"] {
     grid-template-columns: 228px minmax(0, 1fr);
   }
@@ -1698,9 +1713,14 @@
   }
 
   .library-sidebar-group[aria-label="Shelves"],
-  .library-sidebar-label,
-  .library-sidebar-footer {
+  .library-sidebar-label {
     display: none;
+  }
+
+  .library-sidebar-footer {
+    margin: 0 0 0 auto;
+    padding: 0 8px;
+    border-top: 0;
   }
 
   .library-gallery-wide {
@@ -1768,11 +1788,6 @@
 
 .library-workbench[data-layout="list"] .library-shelf {
   gap: 12px;
-}
-
-.library-workbench[data-layout="list"] .library-toolbar {
-  margin-inline: -20px;
-  padding-inline: 20px;
 }
 
 .library-narrow-note {
@@ -2465,33 +2480,6 @@
   background: var(--color-workbench-background);
 }
 
-.library-detail-stage:has(> .library-ai-notice) {
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-
-.library-detail-stage > .library-ai-notice {
-  justify-self: stretch;
-  margin: 0 24px 16px;
-  gap: 10px;
-  padding: 12px 14px;
-  color: var(--color-workbench-text);
-  background: var(--color-workbench-surface-quiet);
-  border-radius: 8px;
-  font-size: 14px;
-  line-height: 18px;
-}
-
-.library-detail-stage > .library-ai-notice strong {
-  color: var(--color-workbench-warning);
-  font-weight: 600;
-}
-
-.library-detail-stage > .library-ai-notice button {
-  height: 34px;
-  padding-inline: 14px;
-  font-size: 14px;
-}
-
 /* Edit Asset tags popover (Paper 08.2) */
 
 .library-tag-popover {
@@ -2516,6 +2504,15 @@
 
 .library-tag-popover form {
   gap: 12px;
+}
+
+.library-tag-draft-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 4px;
+  height: 52px;
+  overflow-y: auto;
 }
 
 .library-tag-token {

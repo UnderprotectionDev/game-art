@@ -39,6 +39,7 @@ import {
   CandidateCount,
   ComposerRow,
   ComposerSegments,
+  dimensions,
   GenerationSettingsFields,
 } from "../components/generation-settings-fields";
 import type { generationAvailability } from "../generation-availability";
@@ -97,6 +98,7 @@ function submitLabel(
 }
 
 const shortSessionMessages = {
+  disabled: "Codex is off.",
   offline: "Offline.",
   notVerified: "Not verified.",
   unavailable: "Image tool unavailable.",
@@ -109,6 +111,7 @@ function submitHint(
   openConnection?: () => void
 ) {
   if (
+    availability === "disabled" ||
     availability === "offline" ||
     availability === "notVerified" ||
     availability === "unavailable"
@@ -225,10 +228,21 @@ function ComposerIntent({
     edit && reference
       ? `Edit ${reference.name} · ${reference.revisionId.slice(0, 8)}`
       : "Generate";
-  const prompts = [...new Set(listing.map((job) => job.request.prompt))].slice(
-    0,
-    8
+  const sameIntent = listing.filter(
+    (job) => (job.request.editRevisionId !== undefined) === edit
   );
+  const prompts = [
+    ...new Set(sameIntent.map((job) => job.request.prompt)),
+  ].slice(0, 8);
+  const profileReference = selection.profile?.reference?.revisionId;
+  const options =
+    draft.mode === "text" && profileReference !== undefined
+      ? [
+          { value: "text", label: "Text + profile reference" },
+          modes[1],
+          modes[2],
+        ]
+      : modes;
   return (
     <section className="composer-section composer-intent">
       <div className="composer-section-heading">
@@ -255,7 +269,7 @@ function ComposerIntent({
                 <DropdownMenuItem
                   key={recent}
                   onClick={() => {
-                    form.setFieldValue("prompt", recent);
+                    form.setFieldValue(edit ? "editPrompt" : "prompt", recent);
                   }}
                 >
                   {recent}
@@ -269,7 +283,7 @@ function ComposerIntent({
       <ComposerSegments
         label="Start from"
         className="composer-modes"
-        options={modes}
+        options={options}
         value={draft.mode}
         disabled={disabled}
         onChange={(value) => {
@@ -290,7 +304,9 @@ function ComposerIntent({
             <ReferenceField
               records={records}
               names={savedProfile?.referenceNames}
-              profileReference={!edit && Boolean(selection.profile?.reference)}
+              profileRevisionId={
+                edit ? undefined : selection.profile?.reference?.revisionId
+              }
               disabled={disabled}
               value={
                 !edit && draft.mode === "text" ? undefined : field.state.value
@@ -313,7 +329,7 @@ function ComposerIntent({
         <p role="alert">
           {edit
             ? "Turn the Style Profile Off to send only the approved Source Revision."
-            : "Choose one Reference. Select Use profile reference, or turn Style Profile Off."}
+            : "Choose one Reference. Select the Profile option in the reference list, or turn Style Profile Off."}
         </p>
       )}
     </section>
@@ -323,15 +339,17 @@ function ComposerIntent({
 function ComposerPrompt({
   form,
   changePrompt,
+  edit,
   disabled,
 }: {
   form: Form;
   changePrompt: boolean;
+  edit: boolean;
   disabled: boolean;
 }) {
   return (
     <section className="composer-section">
-      <form.Field name="prompt">
+      <form.Field name={edit ? "editPrompt" : "prompt"}>
         {(field) => {
           const invalid =
             field.state.meta.isTouched &&
@@ -672,6 +690,59 @@ function useLaunchPin(launch: ComposerProps["editLaunch"]) {
   };
 }
 
+function DraftRequest({
+  settings,
+  reference,
+  referenceConflict,
+  edit,
+  count,
+}: {
+  settings: Draft["direction"]["settings"];
+  reference?: string;
+  referenceConflict: boolean;
+  edit: boolean;
+  count: number;
+}) {
+  const purpose = edit ? "New Revision" : "New Asset candidate";
+  const artType = settings.artType === "hd" ? "HD" : "Pixel art";
+  const image = referenceConflict
+    ? "Choose a reference"
+    : (reference ?? "No reference");
+  return (
+    <p className="composer-draft-request" aria-label="Draft request">
+      <strong>Draft</strong> · {count || "—"}{" "}
+      {count === 1 ? "request" : "requests"} · {purpose} · {artType} ·{" "}
+      {dimensions(settings.targetSize)} local ·{" "}
+      {settings.transparentBackground
+        ? "Transparent background requested"
+        : "No background preference"}{" "}
+      · {image}
+    </p>
+  );
+}
+
+function submissionStatus(
+  accepted: GenerationJob | undefined,
+  draft: Draft,
+  canGenerate: boolean,
+  availability: ComposerProps["availability"],
+  pending: boolean
+) {
+  const awaitingFirst =
+    accepted?.verifiedCount === 0 && accepted.canCancel && canGenerate;
+  const verifying = awaitingFirst && availability === "firstGeneration";
+  const submittedJobId =
+    accepted !== undefined && matchesSubmittedDraft(draft, accepted)
+      ? accepted.id
+      : undefined;
+  return {
+    verifying,
+    waiting:
+      awaitingFirst && !verifying && !pending && submittedJobId !== undefined,
+    submittedJobId,
+  };
+}
+
 export function GenerateForm(props: ComposerProps) {
   const {
     canGenerate,
@@ -709,7 +780,7 @@ export function GenerateForm(props: ComposerProps) {
   const direction = directionField(draft.mode);
   const settings = draft[direction][settingsField];
   const edit = draft.mode === "edit";
-  const prompt = trimUnicodeWhitespace(draft.prompt);
+  const prompt = trimUnicodeWhitespace(edit ? draft.editPrompt : draft.prompt);
   const count = edit ? 1 : requestedCount(draft.candidateCount);
   const accepted = acceptedJob(
     draft,
@@ -717,14 +788,13 @@ export function GenerateForm(props: ComposerProps) {
     start.data,
     start.variables?.requestId
   );
-  const awaitingFirst =
-    accepted?.verifiedCount === 0 && accepted.canCancel && canGenerate;
-  const verifying = awaitingFirst && availability === "firstGeneration";
-  const waiting =
-    awaitingFirst &&
-    !verifying &&
-    !start.isPending &&
-    matchesSubmittedDraft(draft, accepted);
+  const { verifying, waiting, submittedJobId } = submissionStatus(
+    accepted,
+    draft,
+    canGenerate,
+    availability,
+    start.isPending
+  );
   const submitError =
     start.isError && accepted === undefined ? start.error : null;
   return (
@@ -757,6 +827,7 @@ export function GenerateForm(props: ComposerProps) {
           <ComposerPrompt
             form={form}
             changePrompt={draft.mode !== "text"}
+            edit={edit}
             disabled={start.isPending}
           />
           <ComposerOutput
@@ -780,6 +851,13 @@ export function GenerateForm(props: ComposerProps) {
         </div>
         <div className="composer-submit">
           <SubmitError error={submitError} />
+          <DraftRequest
+            settings={settings}
+            reference={reference?.name}
+            edit={edit}
+            count={count}
+            referenceConflict={selection.referenceConflict}
+          />
           <div className="composer-section-heading">
             <SubmitSummary
               job={edit || waiting ? accepted : undefined}
@@ -793,6 +871,7 @@ export function GenerateForm(props: ComposerProps) {
                 promptLength={prompt.length}
                 profile={selection.profile?.name}
                 reference={reference?.name}
+                referenceConflict={selection.referenceConflict}
                 edit={edit}
                 palette={selection.palette?.name}
                 paletteLock={selection.paletteLock}
@@ -833,11 +912,12 @@ export function GenerateForm(props: ComposerProps) {
       {renderStage(
         {
           mode: draft.mode,
-          prompt: draft.prompt,
+          prompt,
           settings,
           count,
           source: edit ? reference : undefined,
           pending: start.isPending,
+          submittedJobId,
         },
         accepted
       )}

@@ -117,6 +117,118 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
     ).toBeVisible();
     await expect(receipts.getByText("32 × 32 px · decoded")).toBeVisible();
     await s.capture("exported");
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await s.capture("export-after-tab-return");
+    await expect(
+      receipts.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    const topSearch = page.getByRole("textbox", {
+      name: "Search assets",
+      exact: true,
+    });
+    await topSearch.fill("Knight 32");
+    await topSearch.press("Enter");
+    await expect(receipts).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Knight 32", exact: true })
+    ).toBeVisible();
+    await s.capture("search-results-from-export");
+    await activate(
+      page.getByRole("button", { name: "Inspect PNG", exact: true })
+    );
+    await s.pickPath(output);
+    await activate(page.getByRole("button", { name: "Open exported PNG" }));
+    await expect(
+      page.getByText("Decoded Size: 32 × 32 px", { exact: true })
+    ).toBeVisible();
+    await expect(page.getByText(/Verified delivery · E-/u)).toBeVisible();
+    await s.capture("known-path-receipt");
+
+    await page.getByRole("button", { name: /^All assets/u }).click();
+    const knight = page.getByRole("button", { name: /^Knight 32/u }).first();
+    await knight.click();
+    await activate(
+      page
+        .getByRole("complementary", { name: "Selected result" })
+        .getByRole("button", { name: "Edit locally", exact: true })
+    );
+    await activate(
+      workspace.getByRole("button", { name: "Edit locally", exact: true })
+    );
+    await workspace
+      .getByRole("toolbar", { name: "Editor tools" })
+      .getByRole("button", { name: "Grid", exact: true })
+      .click();
+    await panel
+      .getByRole("group", { name: "Target size" })
+      .getByRole("button", { name: "64", exact: true })
+      .click();
+    await activate(panel.getByRole("button", { name: "Apply grid" }));
+    await expect(
+      workspace
+        .locator(".editor-tool-mount:not([hidden])")
+        .getByLabel("Lineage")
+    ).toContainText("grid 64×64 · saved");
+    await activate(workspace.getByRole("button", { name: /^Approve C-/u }));
+    const correction = page.getByRole("dialog", {
+      name: "Approve new Revision",
+    });
+    await activate(
+      correction.getByRole("button", { name: "Approve new Revision" })
+    );
+    await expect(
+      correction.getByText("Approved", { exact: true })
+    ).toBeVisible();
+    await activate(
+      correction.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await workspace
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    const detail = page.getByRole("region", {
+      name: "Asset detail",
+      exact: true,
+    });
+    await s.capture("after-correction-return");
+    if (await detail.isVisible()) {
+      await activate(detail.getByRole("button", { name: /^R2 · active/u }));
+    } else {
+      await page.getByRole("button", { name: /^All assets/u }).click();
+      await knight.dblclick();
+    }
+    await activate(
+      detail.getByRole("button", { name: "Compare last exported" })
+    );
+    const zoom = detail.getByLabel("Preview zoom");
+    const cards = detail.locator(".library-compare-grid figure");
+    await activate(zoom.getByRole("button", { name: "Fit", exact: true }));
+    await s.capture("compare-fit");
+    await expect(cards.nth(0).locator("small")).toHaveText(/32×32 · Fit .*×/u);
+    await expect(cards.nth(1).locator("small")).toHaveText(/64×64 · Fit .*×/u);
+    await activate(zoom.getByRole("button", { name: "1:1", exact: true }));
+    await expect(cards.nth(0).locator("small")).toHaveText("32×32 · 1:1");
+    await expect(cards.nth(1).locator("small")).toHaveText("64×64 · 1:1");
+    const renderedWidths = async () =>
+      await cards
+        .locator("img")
+        .evaluateAll((images) =>
+          images.map((image) =>
+            Math.round(image.getBoundingClientRect().width * devicePixelRatio)
+          )
+        );
+    await expect.poll(renderedWidths).toEqual([32, 64]);
+    await s.capture("compare-actual");
+    await activate(zoom.getByRole("button", { name: "Zoom in" }));
+    await expect(cards.nth(0).locator("small")).not.toContainText("1:1");
+    const fixedScale = await cards
+      .nth(0)
+      .locator("img")
+      .evaluate((image) => image.getBoundingClientRect().width / 32);
+    await expect(cards.nth(0).locator("small")).toContainText(`${fixedScale}×`);
+    await expect(cards.nth(1).locator("small")).toContainText(`${fixedScale}×`);
+    await s.capture("compare-fixed-zoom");
 
     // Side effect: the file on disk is a real 32 × 32 PNG.
     const size = pngSize(readFileSync(output));
@@ -126,6 +238,100 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
     s.note(
       `export written and decoded as a ${size?.width} × ${size?.height} PNG (copy: knight-32.png)`
     );
+  } finally {
+    await s.close();
+  }
+});
+
+test("a knight with no fully opaque pixels retains every alpha value at approval and export", async () => {
+  const source = process.env.GAC_VERIFY_ALPHA_PNG;
+  test.skip(
+    source === undefined,
+    "Set GAC_VERIFY_ALPHA_PNG to the archived 32 × 32 Forest Knight R2"
+  );
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Create project", exact: true })
+    );
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Knight alpha");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await s.pickPath(source ?? "");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await editor
+      .getByRole("toolbar", { name: "Editor tools" })
+      .getByRole("button", { name: "Alpha", exact: true })
+      .click();
+    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await expect(
+      approval.getByText(/^No fully opaque pixels/u).first()
+    ).toBeVisible();
+    await s.capture("partial-alpha-in-approval");
+    await approval.getByLabel("Asset name").fill("Forest Knight alpha");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await activate(
+      editor
+        .getByRole("navigation", { name: "Editor location" })
+        .getByRole("button", { name: "Library", exact: true })
+    );
+    await activate(page.getByRole("button", { name: /^All assets/u }));
+    await activate(page.getByRole("button", { name: "Forest Knight alpha" }));
+    await activate(
+      page
+        .getByRole("complementary", { name: "Selected result" })
+        .getByRole("button", { name: "Export PNG…" })
+    );
+    const panel = page.getByRole("region", { name: "PNG export" });
+    const output = resolve(s.root, "knight-alpha.png");
+    await s.saveTo(output);
+    await activate(
+      panel.getByRole("button", { name: "Export PNG", exact: true })
+    );
+    await expect(
+      panel.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    await expect(
+      panel.getByText("496 partial-alpha pixels", { exact: true })
+    ).toBeVisible();
+    await expect(
+      panel.getByText(
+        "No fully opaque pixels. Compare the image on light and dark backgrounds.",
+        { exact: true }
+      )
+    ).toBeVisible();
+    await s.capture("partial-alpha-in-decoded-export");
+    const alphas = async (path: string) =>
+      await page.evaluate(async (encoded) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${encoded}`;
+        await image.decode();
+        const canvas = new OffscreenCanvas(
+          image.naturalWidth,
+          image.naturalHeight
+        );
+        const context = canvas.getContext("2d");
+        if (!context) {
+          throw new Error("Missing canvas context for alpha readback");
+        }
+        context.drawImage(image, 0, 0);
+        return [
+          ...context.getImageData(0, 0, canvas.width, canvas.height).data,
+        ].filter((_, i) => i % 4 === 3);
+      }, readFileSync(path).toString("base64"));
+    expect(await alphas(output)).toEqual(await alphas(source ?? ""));
+    copyFileSync(output, test.info().outputPath("knight-alpha.png"));
   } finally {
     await s.close();
   }

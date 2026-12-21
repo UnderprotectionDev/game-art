@@ -29,6 +29,7 @@ export interface CorrectionParent {
   identity: SavedApproval;
   png: string;
   size?: Size;
+  label?: string;
 }
 
 export interface ApprovalBlock {
@@ -143,7 +144,7 @@ function CorrectionPreview({
             scale={scale}
           />
           <figcaption>
-            <strong>Previous approved Revision</strong>
+            <strong>{parent.label ?? "Previous approved Revision"}</strong>
             {parentSize && <span>{dimensions(parentSize)}</span>}
           </figcaption>
         </figure>
@@ -286,8 +287,11 @@ function PixelFacts({
   if (stats.data === undefined) {
     return hasAlpha ? "PNG · alpha present" : "PNG · opaque";
   }
-  const { transparent, partial, colors } = stats.data;
+  const { transparent, partial, opaque, colors } = stats.data;
   const count = `${colors.size} ${colors.size === 1 ? "color" : "colors"}`;
+  if (partial > 0 && opaque === 0) {
+    return `No fully opaque pixels · ${count}`;
+  }
   if (saved) {
     return count;
   }

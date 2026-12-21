@@ -28,6 +28,13 @@ pub(crate) fn library_record(
     let approval_lineage = LocalInput(lineage.iter().map(local_input_step).collect());
     let edit_source = approval_lineage.edit_source().cloned();
     let hd_delivery = hd_delivery(&lineage)?;
+    let has_scale_input = super::check_scale_input_lineage(
+        super::RecordLookup::disk(&project.project.folder),
+        &lineage,
+        &project.cancellation,
+        RecordMedia::SavedMetadata,
+    )
+    .is_ok();
     let mut steps = Vec::with_capacity(lineage.len());
     let mut generation = None;
     for record in lineage {
@@ -56,6 +63,7 @@ pub(crate) fn library_record(
         generation,
         edit_source,
         hd_delivery,
+        has_scale_input,
     })
 }
 

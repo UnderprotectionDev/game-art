@@ -1098,19 +1098,22 @@ function GridEditor({
             />
           )}
           <InspectorSection label="SAMPLING">
-            <Toggle
-              pressed={draft.sampling === "area"}
+            <Segmented
+              label="Grid sampling"
+              value={draft.sampling ?? "auto"}
+              options={[
+                ["auto", "Auto"],
+                ["area", "Area sampling"],
+              ]}
               disabled={apply.isPending}
-              onPressedChange={(pressed) => {
-                setTarget({ sampling: pressed ? "area" : "auto" });
+              onChange={(sampling) => {
+                setTarget({ sampling });
               }}
-            >
-              Area sampling
-            </Toggle>
+            />
             <Hint>
               {draft.sampling === "area"
                 ? "Blends covered pixels from the original input. Fine edges can become partially transparent."
-                : "If a thin feature disappears between grid centers, compare with Area sampling."}
+                : "Auto samples grid centers when the grid is reliable and uses area sampling when it is uncertain."}
             </Hint>
           </InspectorSection>
           {draft.sampling !== "area" && (

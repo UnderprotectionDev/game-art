@@ -190,13 +190,13 @@ describe("Library gallery", () => {
       "1 · Record file can't be read",
     ]);
     expect(files("Built from a damaged record")).toStrictEqual([
-      "assets/knight/candidate.generation.json",
+      "Candidate · assets/knight/candidate.generation.json",
     ]);
     expect(files("Image file is missing")).toStrictEqual([
-      "assets/knight/source.generation.json",
+      "Source · assets/knight/source.png · Record assets/knight/source.generation.json",
     ]);
     expect(files("Record file can't be read")).toStrictEqual([
-      "assets/revision-44444444-4444-4444-8444-444444444444/result.generation.json",
+      "Revision · assets/revision-44444444-4444-4444-8444-444444444444/result.generation.json",
     ]);
     within(notice).getByRole("button", { name: "Hide files" });
   });
@@ -258,7 +258,10 @@ describe("Library gallery", () => {
     });
     expect(candidateTile.getAttribute("aria-pressed")).toBe("true");
     expect(
-      screen.queryByRole("button", { name: /^Asset baaaaaaa/u })
+      screen.queryByRole("button", {
+        name: /^Asset baaaaaaa/u,
+        description: `${revision.width} × ${revision.height} px`,
+      })
     ).toBeNull();
     const inspector = screen.getByRole("complementary", {
       name: "Selected result",

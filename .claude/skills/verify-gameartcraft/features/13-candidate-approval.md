@@ -18,4 +18,6 @@ Launch offline and import the fixture through `pickPath`. Verify that approval a
 
 ## Gotchas
 
+In the grid and true size journey, open **Approve C-…** during an unapplied Alpha or Scale preview. The panel identifies the saved Candidate and shows its pixels. After saving Scale, **After** shows the saved result.
+
 Opening a Revision starts in read-only mode. The editor's **Edit locally** action starts the correction Candidate.

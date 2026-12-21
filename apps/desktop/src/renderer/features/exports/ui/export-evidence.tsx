@@ -126,9 +126,12 @@ function alphaNote(facts: ImageFacts, recordedAt: string | undefined) {
   if (recordedAt !== undefined) {
     return `Recorded alpha at ${recordedAt}’s write · not the current PNG`;
   }
-  return facts.partial === 0
-    ? "Every pixel is α 0 or 255"
-    : "The preview includes partial alpha.";
+  if (facts.partial === 0) {
+    return "Every pixel is α 0 or 255.";
+  }
+  return facts.solid === 0 && facts.reducedPrecision !== true
+    ? "No fully opaque pixels. Compare the image on light and dark backgrounds."
+    : "The image includes partial alpha.";
 }
 
 function AlphaEvidence({
@@ -183,7 +186,8 @@ function AlphaEvidence({
             ) : (
               <>
                 <p>
-                  <strong>{numberLabel(facts.partial)}</strong> soft-edge pixels
+                  <strong>{numberLabel(facts.partial)}</strong> partial-alpha
+                  pixels
                 </p>
                 <AlphaCounts facts={facts} />
                 <p className="export-alpha-note">
@@ -366,7 +370,7 @@ function UnchangedFacts({
         </span>
       ),
     current && before && current.partial === before.partial && (
-      <span key="partial">{numberLabel(current.partial)} soft-edge px</span>
+      <span key="partial">{numberLabel(current.partial)} partial-alpha px</span>
     ),
     current && before && clearShare(current) === clearShare(before) && (
       <span key="clear">{clearShare(current)}% clear</span>

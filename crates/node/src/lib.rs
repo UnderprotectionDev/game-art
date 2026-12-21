@@ -1323,7 +1323,7 @@ impl Task for InspectExportPng {
             ExportPngSelection::Chosen { input, path } => {
                 Ok(
                     with_projects(|projects| exports::prepare_png_inspection(projects, *input))?
-                        .and_then(|inspection| inspection.run(path))
+                        .and_then(|inspection| inspection.run_with_receipt(path))
                         .map(|file| (file, None)),
                 )
             }
@@ -1337,7 +1337,7 @@ impl Task for InspectExportPng {
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        let result = serde_json::to_string(&output.as_ref().map(|(file, _)| file.dimensions))
+        let result = serde_json::to_string(&output.as_ref().map(|(file, _)| file))
             .map_err(|_| Error::from_reason("Export inspection encoding failed"))?;
         let (png, matches_written_png) = output
             .ok()
@@ -1841,7 +1841,7 @@ impl Task for PreviewPaletteRemap {
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         let (metadata, before_png, after_png) = match output {
             Ok(preview) => (
-                Ok(serde_json::json!({"sha256": preview.sha256})),
+                Ok(serde_json::json!({"sha256": preview.sha256, "changed": preview.changed})),
                 Some(preview.before_png.into()),
                 Some(preview.after_png.into()),
             ),

@@ -1,5 +1,7 @@
 //! Explicit, local palette transformation, not a persistent Palette Lock.
-use super::{PaletteLockError, active_lease, ensure_open, lock_png, verify_membership};
+use super::{
+    PaletteLockError, active_lease, ensure_open, lock_png_with_changes, verify_membership,
+};
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
     projects::{OwnedProject, Projects},
@@ -39,6 +41,7 @@ pub struct PaletteRemapPreview {
     pub before_png: Vec<u8>,
     pub after_png: Vec<u8>,
     pub sha256: String,
+    pub changed: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
@@ -56,6 +59,8 @@ pub enum PaletteRemapError {
     WriteFailed,
     #[error("The preview no longer matches the remap result")]
     StalePreview,
+    #[error("All visible colors already match the palette")]
+    NoChanges,
 }
 
 impl From<PaletteLockError> for PaletteRemapError {
@@ -99,8 +104,16 @@ pub fn apply_palette_remap(
     prepare_palette_remap(projects, input.remap)?.apply(&input.expected_sha256)
 }
 
+struct ComputedRemap {
+    source: Candidate,
+    palette: Palette,
+    original: Vec<u8>,
+    after: Vec<u8>,
+    changed: bool,
+}
+
 impl PaletteRemapOperation {
-    fn compute(&self) -> Result<(Candidate, Palette, Vec<u8>, Vec<u8>), PaletteRemapError> {
+    fn compute(&self) -> Result<ComputedRemap, PaletteRemapError> {
         let cancellation = &self.project.cancellation;
         ensure_open(cancellation)?;
         let palette = palette_for_project(&self.project.project, self.input.palette_id)
@@ -114,14 +127,26 @@ impl PaletteRemapOperation {
         .map_err(|_| PaletteRemapError::ArtifactUnavailable)?;
         let decoder = project_files::verified_candidate_decoder(&source, &original)
             .map_err(|_| PaletteRemapError::ArtifactUnavailable)?;
-        let after = lock_png(decoder, &palette, cancellation)?;
+        let (after, changed) = lock_png_with_changes(decoder, &palette, cancellation)?;
         ensure_open(cancellation)?;
-        Ok((source, palette, original, after))
+        Ok(ComputedRemap {
+            source,
+            palette,
+            original,
+            after,
+            changed,
+        })
     }
 
     pub fn preview(self) -> Result<PaletteRemapPreview, PaletteRemapError> {
         let result = (|| {
-            let (source, _, original, after_png) = self.compute()?;
+            let ComputedRemap {
+                source,
+                original,
+                after: after_png,
+                changed,
+                ..
+            } = self.compute()?;
             let decoder = project_files::verified_candidate_decoder(&source, &original)
                 .map_err(|_| PaletteRemapError::ArtifactUnavailable)?;
             let before = DynamicImage::from_decoder(decoder)
@@ -132,6 +157,7 @@ impl PaletteRemapOperation {
                 sha256: project_files::png_hash(&after_png),
                 before_png,
                 after_png,
+                changed,
             })
         })();
         result.inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, palette_id = %self.input.palette_id, ?error, "Palette remap preview failed"))
@@ -139,11 +165,20 @@ impl PaletteRemapOperation {
 
     pub fn apply(self, expected_sha256: &str) -> Result<PaletteRemapResult, PaletteRemapError> {
         let result = (|| {
-            let (source, palette, _, after) = self.compute()?;
+            let ComputedRemap {
+                source,
+                palette,
+                after,
+                changed,
+                ..
+            } = self.compute()?;
             if project_files::png_hash(&after) != expected_sha256 {
                 return Err(PaletteRemapError::StalePreview);
             }
             ensure_open(&self.project.cancellation)?;
+            if !changed {
+                return Err(PaletteRemapError::NoChanges);
+            }
             let recipe = PaletteRemapRecipe {
                 input_result_id: source.result_id,
                 palette,

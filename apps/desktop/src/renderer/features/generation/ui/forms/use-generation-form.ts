@@ -60,6 +60,7 @@ export type Draft = Omit<
   direction: DirectionDraft;
   editDirection: DirectionDraft;
   editSettingsFor?: string;
+  editPrompt: string;
 };
 
 export function directionField(mode: Mode) {
@@ -81,6 +82,7 @@ const defaultDirection: DirectionDraft = {
 const defaultValues: Draft = {
   mode: "text",
   prompt: "",
+  editPrompt: "",
   candidateCount: 4,
   direction: defaultDirection,
   editDirection: defaultDirection,
@@ -89,6 +91,7 @@ const defaultValues: Draft = {
 function jobInput(draft: Draft) {
   const {
     mode,
+    editPrompt,
     editRevisionId,
     editSettingsFor: _editSettingsFor,
     direction: _direction,
@@ -100,7 +103,9 @@ function jobInput(draft: Draft) {
     draft[directionField(mode)];
   return {
     ...fields,
-    ...(mode === "edit" ? { candidateCount: 1, editRevisionId } : {}),
+    ...(mode === "edit"
+      ? { prompt: editPrompt, candidateCount: 1, editRevisionId }
+      : {}),
     settings: styleProfileId === undefined ? settings : profileSettings,
     ...(styleProfileId === undefined ? {} : { styleProfileId }),
     ...(paletteId === undefined ? {} : { paletteId }),
@@ -126,7 +131,7 @@ function resolveSelection(
     Boolean(profile?.paletteId) && input.paletteId !== undefined;
   const paletteId = profile?.paletteId ?? input.paletteId;
   const palette = palettes.find((item) => item.id === paletteId);
-  const revisionId = profile?.reference?.revisionId ?? explicitRevisionId;
+  const revisionId = explicitRevisionId ?? profile?.reference?.revisionId;
   const referenceMatches =
     !profile?.reference ||
     isProfileReferenceApproved(profile.reference, records);
@@ -213,6 +218,7 @@ export interface ComposerDraftState {
   count: number;
   source?: ComposerReference;
   pending: boolean;
+  submittedJobId?: string;
 }
 
 function revisionOutput(
@@ -328,6 +334,12 @@ export function useGenerationForm({
   useEffect(() => {
     if (editLaunch) {
       const mode = editLaunch.mode ?? "edit";
+      if (
+        mode === "edit" &&
+        form.getFieldValue("editRevisionId") !== editLaunch.revisionId
+      ) {
+        form.setFieldValue("editPrompt", "");
+      }
       form.setFieldValue(
         mode === "edit" ? "editRevisionId" : "referenceRevisionId",
         editLaunch.revisionId
@@ -417,12 +429,13 @@ export function useComposerReference(
       record.approvedRevision?.revisionId === revisionId &&
       revisionId !== undefined
   );
+  const usesExplicitReference = edit || selection.referenceConflict;
   const preview = useQuery(
     jobs.referencePreview.queryOptions({
       input: { projectId, revisionId: revisionId ?? "" },
       enabled:
         revisionId !== undefined &&
-        (edit || (!selection.referenceConflict && selection.referenceMatches)),
+        (usesExplicitReference || selection.referenceMatches),
       networkMode: "always",
       retry: false,
     })
@@ -444,7 +457,9 @@ export function useComposerReference(
     inactive: edit && revision?.activeRevision === false,
     unavailable:
       preview.isError ||
-      (edit ? revision === undefined : !selection.referenceMatches),
+      (usesExplicitReference
+        ? revision === undefined
+        : !selection.referenceMatches),
   };
   return { reference, ready };
 }

@@ -1,15 +1,8 @@
 import { createHash } from "node:crypto";
-import {
-  copyFileSync,
-  existsSync,
-  readFileSync,
-  readdirSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
 
 import {
   approveButton,
@@ -22,53 +15,23 @@ import { activate, launchApp } from "../harness";
 
 const knight = resolve(
   import.meta.dirname,
-  "../../../../crates/core/tests/fixtures/target-review/sword-tip-kept.png"
+  "../../../../crates/core/tests/fixtures/background-transparency/real/knight/gradual-32.png"
 );
 
 const sha256 = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
 
-async function fakeBlueSword(page: Page) {
-  // The fake Codex returns this deterministic recolor of the test fixture.
-  const result = await page.evaluate(async (png) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${png}`;
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error("Fixture canvas unavailable");
-    }
-    context.drawImage(image, 0, 0);
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    let changed = 0;
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      const [r, g, b, a] = pixels.data.subarray(i, i + 4);
-      if (r === 255 && g === 240 && b === 0 && a === 255) {
-        pixels.data.set([0, 80, 255, 255], i);
-        changed += 1;
-      }
-    }
-    context.putImageData(pixels, 0, 0);
-    return { dataUrl: canvas.toDataURL("image/png"), changed };
-  }, readFileSync(knight).toString("base64"));
-  expect(result.changed).toBeGreaterThan(0);
-  return Buffer.from(
-    result.dataUrl.replace(/^data:image\/png;base64,/u, ""),
-    "base64"
-  );
-}
+const editedKnight = resolve(
+  import.meta.dirname,
+  "../../../../crates/core/tests/fixtures/background-transparency/real/knight/source.png"
+);
 
 test("AI edit makes a separate reviewable Candidate from an approved Revision", async () => {
   const s = await launchApp({ codex: "fake" });
   try {
     const { page } = s;
-    const edited = await fakeBlueSword(page);
-    const fixture = resolve(s.root, "fake-blue-sword.png");
-    writeFileSync(fixture, edited);
-    s.plan(1, "ok", fixture);
+    const edited = readFileSync(editedKnight);
+    s.plan(1, "ok", editedKnight);
     await page
       .getByRole("button", { name: "AI Connection", exact: true })
       .click();
@@ -150,6 +113,11 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
       exportPanel.getByRole("button", { name: "Library", exact: true })
     );
 
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page
+      .getByRole("textbox", { name: "Prompt" })
+      .fill("Generate another knight");
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
     await activate(
       revision.getByRole("button", { name: "AI edit…", exact: true })
     );
@@ -161,8 +129,14 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
       "src",
       `data:image/png;base64,${original.toString("base64")}`
     );
+    await s.capture("edit-entry-prompt");
+    await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveValue("");
+    await expect(page.getByLabel("Draft request")).toContainText(
+      "New Revision"
+    );
     const prompt = "Make the sword blue";
     await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
+    await expect(source).toContainText("Knight");
     await s.capture("edit-composer-with-source-revision");
     const previous = readdirSync(assets);
     await activate(page.getByRole("button", { name: "Generate 1 edit" }));
@@ -174,6 +148,50 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     expect(previous).not.toContain(candidate);
     await expect(approveButton(page)).toBeEnabled();
     await s.capture("blue-sword-candidate-review");
+    await activate(approveButton(page));
+    const proposed = page.getByRole("dialog", { name: "Approve new Revision" });
+    await expect(proposed).toContainText(
+      `Knight · R-${revisionId.slice(0, 4).toUpperCase()}`
+    );
+    await s.capture("named-parent-in-approval");
+    await activate(
+      proposed.getByRole("button", { name: "Cancel", exact: true })
+    );
+    const shortCandidate = `C-${candidate.slice(0, 4).toUpperCase()}`;
+    await expect(page.getByText(/Prepared · 32 × 32/u).first()).toBeVisible();
+    await activate(page.getByRole("button", { name: "Open in Editor" }));
+    await expect(workspace).toHaveAttribute("data-result-id", candidate);
+    await s.capture("same-candidate-from-jobs");
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: /^Candidates [0-9]+$/u }).click();
+    await page
+      .getByRole("button", {
+        name: new RegExp(`AI Candidate ${candidate.slice(0, 8)}`, "u"),
+      })
+      .first()
+      .click();
+    const inspector = page.getByRole("complementary", {
+      name: "Selected result",
+    });
+    await expect(inspector).toContainText(shortCandidate);
+    await expect(inspector).toContainText(/Source pixels.*1,?254.*1,?254/u);
+    await s.capture("same-candidate-in-library");
+    await activate(
+      inspector.getByRole("button", {
+        name: "Inspect target size",
+      })
+    );
+    await expect(workspace).toHaveAttribute("data-result-id", candidate);
+    await s.capture("same-candidate-from-library");
+    const parentLabel = `Knight · R-${revisionId.slice(0, 4).toUpperCase()}`;
+    await expect(
+      workspace.getByText(`AI Candidate · Edit of ${parentLabel}`, {
+        exact: true,
+      })
+    ).toBeVisible();
+    await expect(
+      workspace.getByRole("region", { name: "After image" })
+    ).toContainText("32×32");
 
     const generatedSource = readdirSync(assets).find((entry) => {
       const png = resolve(assets, entry, "source.png");

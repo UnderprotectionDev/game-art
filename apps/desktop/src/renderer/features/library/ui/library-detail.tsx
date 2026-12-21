@@ -13,8 +13,8 @@ import {
   Columns2Icon,
   ImageOffIcon,
 } from "lucide-react";
-import { Fragment, useState } from "react";
-import type { ReactNode } from "react";
+import { Fragment, useCallback, useState } from "react";
+import type { ReactNode, Ref } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { awaitsTargetSize } from "../../candidates/ui/import-session";
@@ -60,15 +60,18 @@ function DetailImage({
   src,
   zoom,
   className,
+  imageRef,
 }: {
   item: LibraryItem;
   src: string;
   zoom: number | "fit";
   className?: string;
+  imageRef?: Ref<HTMLImageElement>;
 }) {
   const { width, height } = item.candidate;
   return (
     <img
+      ref={imageRef}
       className={`library-detail-image ${className ?? ""}`}
       data-fit={zoom === "fit"}
       data-pixel={itemIsPixelArt(item)}
@@ -159,6 +162,64 @@ function PreviewCanvas({
   );
 }
 
+function ComparedRevision({
+  item,
+  src,
+  caption,
+  zoom,
+  actual,
+}: {
+  item: LibraryItem;
+  src: string;
+  caption: ReactNode;
+  zoom: number | "fit";
+  actual: boolean;
+}) {
+  const { width, height } = item.candidate;
+  const [fitZoom, setFitZoom] = useState<number>();
+  const measure = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (!image || zoom !== "fit") {
+        return () => {
+          /* No observer attached. */
+        };
+      }
+      const observer = new ResizeObserver(([entry]) => {
+        if (entry !== undefined && entry.contentRect.width > 0) {
+          setFitZoom(
+            Math.min(
+              entry.contentRect.width / width,
+              entry.contentRect.height / height
+            )
+          );
+        }
+      });
+      observer.observe(image);
+      return () => {
+        observer.disconnect();
+      };
+    },
+    [zoom, width, height]
+  );
+  const fit =
+    fitZoom === undefined ? "Fit" : `Fit · ${Number(fitZoom.toFixed(2))}×`;
+  let displayedZoom = zoom === "fit" ? fit : zoomLabel(zoom);
+  if (actual) {
+    displayedZoom = "1:1";
+  }
+  return (
+    <figure>
+      <figcaption>{caption}</figcaption>
+      <div className="library-preview-scroll">
+        <DetailImage item={item} src={src} zoom={zoom} imageRef={measure} />
+      </div>
+      <small>
+        {dims(item.candidate)} · {displayedZoom}
+      </small>
+    </figure>
+  );
+}
+
 function PreviewBody({
   item,
   src,
@@ -169,13 +230,11 @@ function PreviewBody({
   retrying,
   target,
   exportOf,
-  notice,
   onRetry,
   onShowFolder,
   onRecord,
 }: {
   exportOf: (revisionId: string) => string | undefined;
-  notice?: ReactNode;
   item: LibraryItem;
   src?: string;
   camera: LibraryCamera;
@@ -258,21 +317,14 @@ function PreviewBody({
                 { ...comparison, exported: true },
                 { item, src, exported: false },
               ].map((side) => (
-                <figure key={side.item.candidate.resultId}>
-                  <figcaption>
-                    {compareCaption(side.item, side.exported, exportOf)}
-                  </figcaption>
-                  <div className="library-preview-scroll">
-                    <DetailImage
-                      item={side.item}
-                      src={side.src}
-                      zoom={compareZoom}
-                    />
-                  </div>
-                  <small>
-                    {dims(side.item.candidate)} · {readout}
-                  </small>
-                </figure>
+                <ComparedRevision
+                  key={side.item.candidate.resultId}
+                  item={side.item}
+                  src={side.src}
+                  caption={compareCaption(side.item, side.exported, exportOf)}
+                  zoom={compareZoom}
+                  actual={zoom === "actual"}
+                />
               ))}
             </div>
             <small>
@@ -285,7 +337,6 @@ function PreviewBody({
         ) : (
           <PreviewCanvas item={item} src={src} camera={camera} />
         ))}
-      {notice}
     </section>
   );
 }
@@ -932,10 +983,15 @@ function DetailZoom({
   camera: LibraryCamera;
 }) {
   const { zoom, scale, setZoom } = camera;
+  const compareFits = compare !== undefined && zoom === "fit";
+  const steppingScale = compareFits ? 1 : scale;
   const step = (direction: 1 | -1) => {
-    setZoom(stepZoom(scale, direction));
+    setZoom(stepZoom(steppingScale, direction));
   };
-  const amount = zoom === "actual" ? "1:1" : zoomLabel(scale);
+  let amount = zoom === "actual" ? "1:1" : zoomLabel(scale);
+  if (compareFits) {
+    amount = "Fit";
+  }
   return (
     <div className="library-view-controls">
       <strong data-missing={missing}>
@@ -969,7 +1025,7 @@ function DetailZoom({
           size="sm"
           variant="ghost"
           aria-label="Zoom out"
-          disabled={!available || stepZoom(scale, -1) === scale}
+          disabled={!available || stepZoom(steppingScale, -1) === steppingScale}
           onClick={() => {
             step(-1);
           }}
@@ -983,7 +1039,7 @@ function DetailZoom({
           size="sm"
           variant="ghost"
           aria-label="Zoom in"
-          disabled={!available || stepZoom(scale, 1) === scale}
+          disabled={!available || stepZoom(steppingScale, 1) === steppingScale}
           onClick={() => {
             step(1);
           }}
@@ -1301,6 +1357,19 @@ function DetailPreview({
       />
       <div className="library-detail-grid">
         <div className="library-detail-center">
+          {aiReason !== undefined && active ? (
+            <div className="library-ai-notice" title={aiReason}>
+              <strong>{aiReason}</strong>
+              <Button
+                size="compact"
+                variant="secondary"
+                onClick={actions?.onConnection}
+              >
+                AI Connection ↗
+              </Button>
+              <span>Local editing and PNG export remain available.</span>
+            </div>
+          ) : undefined}
           <PreviewBody
             item={item}
             src={src}
@@ -1311,21 +1380,6 @@ function DetailPreview({
             retrying={preview.isFetching}
             target={media.target}
             exportOf={media.exportOf}
-            notice={
-              aiReason !== undefined && active ? (
-                <div className="library-ai-notice" title={aiReason}>
-                  <strong>{aiReason}</strong>
-                  <Button
-                    size="compact"
-                    variant="secondary"
-                    onClick={actions?.onConnection}
-                  >
-                    AI Connection ↗
-                  </Button>
-                  <span>Local editing and PNG export remain available.</span>
-                </div>
-              ) : undefined
-            }
             onRetry={() => {
               void preview.refetch();
             }}

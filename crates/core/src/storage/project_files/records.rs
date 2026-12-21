@@ -2426,18 +2426,28 @@ fn scale_input_lineage(
     media: RecordMedia,
 ) -> Result<Vec<GenerationRecord>, ProjectError> {
     let lineage = records.walk(id, cancellation)?;
+    check_scale_input_lineage(records, &lineage, cancellation, media)?;
+    Ok(lineage)
+}
+
+fn check_scale_input_lineage(
+    records: RecordLookup<'_>,
+    lineage: &[GenerationRecord],
+    cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
+) -> Result<(), ProjectError> {
     let input = &lineage[0];
     if input.asset_id.is_some() && approved_revision(input).is_none() {
         return Err(ProjectError::RecordInvalid);
     }
-    for step in &lineage {
+    for step in lineage {
         if (step.width, step.height) != (input.width, input.height) {
             break;
         }
         match local_operation(step) {
             LocalOperation::Grid => {
                 validate_grid_lineage(records, step, cancellation, media)?;
-                return Ok(lineage);
+                return Ok(());
             }
             LocalOperation::Cleanup | LocalOperation::Background | LocalOperation::Palette => {
                 validate_record_lineage(records, step, cancellation, media)?;

@@ -296,8 +296,8 @@ function ReferenceNameDialog({
       <DialogContent>
         <DialogTitle>Name this reference</DialogTitle>
         <DialogDescription>
-          The label is saved with this Style Profile. Clear the field to use the
-          original label.
+          Done updates the draft. Choose Save profile to keep the name. Clear
+          the field to use the original label.
         </DialogDescription>
         <label className="grid gap-1">
           Reference name

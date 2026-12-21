@@ -163,10 +163,10 @@ function AccountSummary({ diagnosis }: { diagnosis: CodexDiagnosis }) {
         <dd className="font-mono">ChatGPT</dd>
       </div>
       <div>
-        <dt>Last image job</dt>
+        <dt>Last image job in this session</dt>
         <dd className="connection-account-date font-mono">
           {diagnosis.imageToolObservedAt === undefined
-            ? "None yet"
+            ? "No job observed"
             : formatDateTime(new Date(diagnosis.imageToolObservedAt * 1000))}
         </dd>
       </div>

@@ -212,6 +212,26 @@ test("cancels queued slots and preserves the completed Candidate after reopening
     await activate(dialog.getByRole("button", { name: /^Cancel J-/u }));
     await expect(jobStatus(page, prompt)).toHaveText("cancelled");
     await s.capture("job-cancelled");
+    const rail = page.getByRole("navigation", { name: "Generation jobs" });
+    await rail.getByRole("button", { name: /^Running 0$/u }).click();
+    await s.capture("cancelled-outside-running");
+    await expect(
+      rail.getByRole("status", { name: "Selected job filter" })
+    ).toContainText("outside Running");
+    await rail.getByRole("button", { name: /^All/u }).click();
+    await slotCard(page, 1).click();
+    await page.getByRole("button", { name: /^Review C-/u }).click();
+    await activate(page.getByRole("button", { name: "Open in Editor" }));
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await expect(editor).toBeVisible();
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await s.capture("cancelled-job-after-return");
+    await expect(editor).toBeHidden();
+    await rail.getByRole("button", { name: "Jobs overview" }).click();
+    await expect(
+      rail.getByRole("button", { name: "Jobs overview" })
+    ).toHaveAttribute("aria-pressed", "true");
 
     await activate(page.getByRole("button", { name: "Project switcher" }));
     await page.getByRole("menuitem", { name: "Close Project" }).press("Enter");

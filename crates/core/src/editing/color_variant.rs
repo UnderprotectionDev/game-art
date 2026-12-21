@@ -90,6 +90,7 @@ pub struct ColorVariantPreviewMetadata {
     pub height: u32,
     pub sha256: String,
     pub matched_pixels: u32,
+    pub changed_pixels: u32,
 }
 
 pub struct ColorVariantPreview {
@@ -348,6 +349,7 @@ impl ColorVariantOperation {
         }
         let color_map = recipe.color_map(seed);
         let mut matched_pixels = 0;
+        let mut changed_pixels = 0;
         // All matching, visible colors are changed (or highlighted), alpha
         // and every other RGBA sample remain unmodified, even at 16 bits.
         let mut transform = |x, y, rgb: [u8; 3]| {
@@ -355,6 +357,7 @@ impl ColorVariantOperation {
                 .get(&rgb)
                 .filter(|_| recipe.mask.is_none_or(|m| m.contains(x, y)))?;
             matched_pixels += 1;
+            changed_pixels += u32::from(*target != rgb);
             if let Some(overlay) = &mut overlay {
                 overlay.put_pixel(x, y, Rgba([255, 0, 255, 255]));
             }
@@ -406,6 +409,7 @@ impl ColorVariantOperation {
                     height,
                     sha256: project_files::png_hash(&png),
                     matched_pixels,
+                    changed_pixels,
                 },
                 png,
                 matches_png,

@@ -21,3 +21,7 @@ Start with the populated-project fixture and fake Codex. Generate a knight, appl
 Use the Asset name to search the Library. Use **Show full prompt** after opening the Record.
 
 Open a tile with Enter. Check the full image in Fit, press 1 for actual pixels, scroll to zoom, drag or use arrows to pan and press 0 to fit. Return with the Library arrow and verify the selected tile is visible and focused. Compare Your description and Sent instructions in Record.
+
+In **Candidates**, use **Inspect target size** to open Grid on a pixel-art Candidate awaiting its target preview. The selected result shows the saved image dimensions.
+
+Select an import with a saved derivative to see **Approved from this Source** and open its approved Revision. Jobs shows each approved result sharing a Slot’s Source.

@@ -475,6 +475,8 @@
 
 .library-ai-notice {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
@@ -487,7 +489,7 @@
 
 .library-ai-notice strong {
   color: var(--color-workbench-warning);
-  flex: none;
+  overflow-wrap: anywhere;
 }
 
 .library-image-error {

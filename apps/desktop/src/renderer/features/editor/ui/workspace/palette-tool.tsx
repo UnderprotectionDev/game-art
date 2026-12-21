@@ -3,8 +3,9 @@ import {
   paletteLockErrorSchema,
   paletteRemapErrors,
   paletteRemapErrorSchema,
+  savePaletteResultSchema,
 } from "@gameartcraft/contracts";
-import type { Candidate } from "@gameartcraft/contracts";
+import type { Candidate, LibraryRecord } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   NativeSelect,
@@ -256,6 +257,48 @@ function usePaletteStats(
 
 const noPalette = "00000000-0000-0000-0000-000000000000";
 
+function paletteSnapshot(record: LibraryRecord | undefined) {
+  const local = record?.steps.find(
+    ({ local: step }) =>
+      step?.operation === "paletteRemap" || step?.operation === "paletteLock"
+  )?.local;
+  const parsed = savePaletteResultSchema.safeParse({
+    Ok: local?.parameters.palette,
+  });
+  if (!local || !parsed.success || !("Ok" in parsed.data)) {
+    return null;
+  }
+  return {
+    label:
+      local.operation === "paletteLock" ? "Saved Palette Lock" : "Saved remap",
+    locked: local.operation === "paletteLock",
+    palette: parsed.data.Ok,
+  };
+}
+
+function useAuditPalette(
+  env: ReturnType<typeof useEditorEnv>,
+  resultId: string,
+  saved: readonly Palette[] | undefined,
+  paletteId: string | null
+) {
+  const { projectId } = env;
+  const record = useQuery(
+    env.catalog.record.queryOptions({
+      input: { projectId, resultId },
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const snapshot = paletteSnapshot(record.data);
+  const available: readonly Palette[] = saved ?? [];
+  const palette =
+    available.find((option) => option.id === paletteId) ??
+    snapshot?.palette ??
+    available[0];
+  return { snapshot, available, palette };
+}
+
 function usePaletteTool() {
   const env = useEditorEnv();
   const { editing, styles, assets, projectId } = env;
@@ -276,9 +319,12 @@ function usePaletteTool() {
       networkMode: "always",
     })
   );
-  const available: readonly Palette[] = palettes.data ?? [];
-  const palette =
-    available.find((option) => option.id === state.paletteId) ?? available[0];
+  const { snapshot, available, palette } = useAuditPalette(
+    env,
+    result.resultId,
+    palettes.data,
+    state.paletteId
+  );
   const current = useResultImage(result);
   const imports = useQuery(
     assets.listImports.queryOptions({
@@ -373,6 +419,7 @@ function usePaletteTool() {
     palette,
     current,
     remapping,
+    snapshot,
     lockable,
     preview,
     remap,
@@ -410,10 +457,10 @@ function usePaletteTool() {
       }
     },
     handleSaveRemap: () => {
-      if (remapping && preview.data !== undefined) {
+      if (remap?.changed === true) {
         applyRemap.mutate({
           remap: remapInput,
-          expectedSha256: preview.data.sha256,
+          expectedSha256: remap.sha256,
         });
       }
     },
@@ -589,6 +636,13 @@ function paletteStatus(c: PaletteController): StageStatus {
       detail: "Calculating nearest palette colors…",
     };
   }
+  if (!remap.changed) {
+    return {
+      tone: "success",
+      title: "No colors change",
+      detail: `Visible colors already match ${paletteName}`,
+    };
+  }
   const off = remapOutside(c);
   const detail =
     c.changes === null
@@ -720,7 +774,7 @@ function AuditInspector({ c }: { c: PaletteController }) {
     <InspectorPanel title="Palette" badge="local · color audit">
       <PaletteSection c={c}>
         <LockSwitch
-          checked={state.lock}
+          checked={state.lock || c.snapshot?.locked === true}
           disabled={pending || missing || !c.lockable}
           onChange={(next) => {
             set({ lock: next });
@@ -735,7 +789,12 @@ function AuditInspector({ c }: { c: PaletteController }) {
         ) : (
           <PaletteCheck c={c} />
         )}
-        {!missing && !c.lockable && (
+        {c.snapshot && (
+          <Hint>
+            {c.snapshot.label} · {c.snapshot.palette.name}
+          </Hint>
+        )}
+        {!missing && !c.lockable && c.snapshot?.locked !== true && (
           <Hint>
             Palette Lock is available on an imported PNG before other edits.
           </Hint>
@@ -802,7 +861,10 @@ function ColorChanges({ c }: { c: PaletteController }) {
       <CheckRows
         label="Color change"
         rows={[
-          ["Affected pixels", changes.affected.toLocaleString("en-US")],
+          [
+            "Affected pixels",
+            remap.changed ? changes.affected.toLocaleString("en-US") : "0",
+          ],
           ["Alpha", changes.alphaChanged === 0 ? "unchanged" : "changed"],
         ]}
       />
@@ -825,6 +887,12 @@ function RemapInspector({ c }: { c: PaletteController }) {
           label="Validation"
           rows={[["Off-palette colors", off === undefined ? "—" : String(off)]]}
         />
+        {remap?.changed === false && (
+          <Hint>
+            Visible colors already match {c.paletteName}. No Candidate is
+            needed.
+          </Hint>
+        )}
         {off === 0 && (
           <Hint tone="success">Palette check passed · Source unchanged</Hint>
         )}
@@ -859,7 +927,10 @@ function RemapInspector({ c }: { c: PaletteController }) {
         >
           Reset
         </ActionButton>
-        <ActionButton disabled={!ready || pending} onClick={c.handleSaveRemap}>
+        <ActionButton
+          disabled={remap?.changed !== true || pending}
+          onClick={c.handleSaveRemap}
+        >
           {applyRemap.isPending ? "Applying remap…" : "Apply remap"}
         </ActionButton>
       </InspectorActions>
@@ -882,7 +953,7 @@ function DraftActions({ c }: { c: PaletteController }) {
       </Button>
       <Button
         size="compact"
-        disabled={c.remap === undefined || c.pending}
+        disabled={c.remap?.changed !== true || c.pending}
         onClick={c.handleSaveRemap}
       >
         Save remap Candidate

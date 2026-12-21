@@ -17,6 +17,7 @@ Library → **All assets** → select the Asset → in **Selected result**, the 
 
 - Precondition in the journey: a project, a saved palette, an imported PNG gridded to 32 × 32 with that palette, approved as "Knight 32".
 - `s.saveTo(output)` before pressing **Export PNG**; `saveTo(output, 0)` answers the replace prompt with cancel.
+- `s.saveFromDefault(lastUsedFolder, picks)` behaves like the macOS panel: it opens in the folder of an absolute default path, else in `lastUsedFolder`, and saves the proposed name. `s.dialogLog()` returns the folders it opened in and the message boxes shown. The journey that makes the project folder the last-used folder sets `app.setPath("desktop", …)` to a scratch folder first.
 - Proof on screen: heading **Decoded from disk**, text `32 × 32 px · decoded`, and the **Verified written PNG** table rows passing.
 - Proof on disk: the file exists only after export, starts with the PNG signature, and its IHDR says 32 × 32 (`pngSize`). The journey copies it into the evidence folder as `knight-32.png`.
 
@@ -24,7 +25,7 @@ Library → **All assets** → select the Asset → in **Selected result**, the 
 
 - The Library Export PNG button label ends with an ellipsis (`Export PNG…`); the Revision number is shown in the R-chip and on the export screen.
 - The export is validated against the project's palette files. Editing `assets/<id>/result.generation.json` by hand makes validation fail on purpose (the e2e test does this); a journey must not.
-- Exported files live outside the project folder by design; the export record lists only writes made from GameArtCraft, the folder is not watched.
+- Exported files live outside the project folder by design. The Save panel opens in the last export's folder, then Desktop, then Pictures. A file chosen inside the project shows a message naming the project folder and reopens the panel; the export record lists only writes made from GameArtCraft, the folder is not watched.
 
 Check the export receipt against the saved Revision, PNG dimensions and destination path, including a subsequent export to the same path.
 

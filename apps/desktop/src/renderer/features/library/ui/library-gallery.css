@@ -1170,6 +1170,10 @@
   color: var(--color-workbench-review);
 }
 
+.library-inspector-head > button {
+  align-self: flex-start;
+}
+
 .library-inspector-head h2 {
   color: var(--color-workbench-text);
   font-size: 22px;

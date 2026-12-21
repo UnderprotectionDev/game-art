@@ -2139,7 +2139,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await page.getByRole("button", { name: /^All assets/u }).click();
     // The tile names the Asset and its active R2.
     const assetTile = page.getByRole("button", { name: /^Asset test R2$/u });
-    await assetTile.press("Enter");
+    await assetTile.press("Space");
     await expect(
       current.getByText("Active Revision", { exact: true })
     ).toBeAttached();
@@ -2239,7 +2239,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await expect(page.getByText("Writable", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /^All assets/u }).click();
-    await assetTile.press("Enter");
+    await assetTile.press("Space");
     await expect(
       current.getByRole("button", { name: "AI edit…", exact: true })
     ).toBeDisabled();
@@ -2295,7 +2295,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       .click();
     await page.getByRole("button", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: /^All assets/u }).click();
-    await page.getByRole("button", { name: /^Asset test R3$/u }).press("Enter");
+    await page.getByRole("button", { name: /^Asset test R3$/u }).press("Space");
     const localRevision = page.getByRole("article", {
       name: `Revision ${localId}`,
     });

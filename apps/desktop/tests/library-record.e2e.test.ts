@@ -230,9 +230,9 @@ test("reopens an approved variant's saved AI Record and verified reference offli
     await expect(gallery.getByRole("button", { name: /^Asset /u })).toHaveCount(
       1
     );
-    // Enter selects the tile; the inspector's lineage strip opens the Record.
+    // Space selects the tile; the inspector's lineage strip opens the Record.
     const variantTile = gallery.getByRole("button", { name: "Asset ffffffff" });
-    await variantTile.press("Enter");
+    await variantTile.press("Space");
     await inspector.getByRole("button", { name: /Record$/u }).press("Enter");
     const detail = page.getByRole("region", {
       name: "Asset detail",
@@ -357,7 +357,7 @@ test("reopens an approved variant's saved AI Record and verified reference offli
     await expect(search).toHaveValue("");
     await page
       .getByRole("button", { name: /^Asset aaaaaaaa$/u })
-      .press("Enter");
+      .press("Space");
     await inspector.getByRole("button", { name: /Record$/u }).press("Enter");
     await expect(
       record.getByRole("heading", { name: "Local import · preserved source" })

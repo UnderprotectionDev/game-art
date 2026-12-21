@@ -104,7 +104,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
         .getByRole("button", { name: "Library" })
     );
     await page.getByRole("button", { name: /^All assets/u }).click();
-    await activate(page.getByRole("button", { name: "Knight 32" }));
+    await page.getByRole("button", { name: "Knight 32" }).press("Space");
     await activate(
       page
         .getByRole("complementary", { name: "Selected result" })
@@ -293,7 +293,9 @@ test("a knight with no fully opaque pixels retains every alpha value at approval
         .getByRole("button", { name: "Library", exact: true })
     );
     await activate(page.getByRole("button", { name: /^All assets/u }));
-    await activate(page.getByRole("button", { name: "Forest Knight alpha" }));
+    await page
+      .getByRole("button", { name: "Forest Knight alpha" })
+      .press("Space");
     await activate(
       page
         .getByRole("complementary", { name: "Selected result" })

@@ -2,7 +2,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { ToolbarButton } from "@ui-sdk/react/toolbar";
 import { ArrowUpRightIcon, ChevronRightIcon, ImageIcon } from "lucide-react";
 import { useId, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { shortId } from "../../editor/ui/workspace/editor-env";
@@ -231,6 +231,12 @@ function Tile({
     select();
     onOpen(item);
   };
+  const openOnEnter = (event: KeyboardEvent) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      open();
+    }
+  };
   if (layout === "list") {
     return (
       <ToolbarButton
@@ -240,12 +246,7 @@ function Tile({
         onFocus={select}
         onClick={select}
         onDoubleClick={open}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            open();
-          }
-        }}
+        onKeyDown={openOnEnter}
       >
         <ListTileName
           item={item}
@@ -271,6 +272,7 @@ function Tile({
       aria-describedby={revision ? sizeId : undefined}
       onClick={select}
       onDoubleClick={open}
+      onKeyDown={openOnEnter}
     >
       {thumbnail}
       <TileLabel item={item} tileWidth={tileWidth} />

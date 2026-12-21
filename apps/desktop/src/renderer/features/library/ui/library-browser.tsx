@@ -49,6 +49,7 @@ import { LibraryDetail } from "./library-detail";
 import type { LibraryDetailActions } from "./library-detail";
 import { LibraryFilters } from "./library-filters";
 import { LibraryInspector } from "./library-inspector";
+import { closeLibraryDetail } from "./library-state";
 import type { LibraryItem, LibraryState, LibraryStore } from "./library-state";
 import { SavedCandidateDetail } from "./saved-candidate-detail";
 
@@ -909,6 +910,11 @@ function useLibraryBrowser({
       pinned: item,
     });
   };
+  /** Opens a gallery card and records it as the card the detail returns to. */
+  const openCard = (item: LibraryItem, tab?: "record") => {
+    update({ selectedId: item.candidate.resultId });
+    open(item, tab);
+  };
   return {
     ...view,
     state,
@@ -924,6 +930,7 @@ function useLibraryBrowser({
     opened,
     filtered,
     open,
+    openCard,
   };
 }
 
@@ -961,7 +968,7 @@ function GalleryResults({
     onClear: () => void;
     onImport: () => void;
   }) {
-  const { filter, visibleGroups, filtered, selected, open, update } = model;
+  const { filter, visibleGroups, filtered, selected, openCard, update } = model;
   const { layout, zoom } = model.state;
   if (visibleGroups.length === 0) {
     return (
@@ -991,10 +998,11 @@ function GalleryResults({
             size="compact"
             variant="secondary"
             onClick={() => {
-              open(selected);
+              openCard(selected);
             }}
           >
-            Open selected <ArrowUpRightIcon />
+            {selected.kind === "revision" ? "Open Asset" : "Open"}{" "}
+            <ArrowUpRightIcon />
           </Button>
         </div>
       )}
@@ -1013,7 +1021,7 @@ function GalleryResults({
             update({ filter: "all", tag: name, selectedId: undefined });
           }}
           onOpen={(item) => {
-            open(item);
+            openCard(item);
           }}
           onSelect={(resultId) => {
             update({ selectedId: resultId });
@@ -1075,7 +1083,7 @@ function ActiveFilters({
           Clear filters
         </Button>
       )}
-      {visibleGroups.length > 0 && <small>Double-click to open</small>}
+      {visibleGroups.length > 0 && <small>Enter or double-click to open</small>}
     </div>
   );
 }
@@ -1271,7 +1279,7 @@ function OpenedResult({
     showFolder,
     reveal,
   } = props;
-  const { open, selected, records, items, saved, state, update } = model;
+  const { open, records, items, saved, state } = model;
   const revision =
     opened.kind === "revision" ? opened.entry.approvedRevision : undefined;
   const revisions = records
@@ -1286,14 +1294,7 @@ function OpenedResult({
       actions={detailActions}
       revisions={revisions}
       onBack={() => {
-        update({ detail: undefined });
-        requestAnimationFrame(() => {
-          const row = document.querySelector<HTMLButtonElement>(
-            `#library-result-${selected?.candidate.resultId ?? ""}`
-          );
-          row?.focus({ preventScroll: true });
-          row?.scrollIntoView({ block: "nearest", inline: "nearest" });
-        });
+        closeLibraryDetail(props.library);
       }}
       related={items}
       onRevision={(item) => {
@@ -1327,6 +1328,7 @@ export function LibraryBrowser(props: LibraryBrowserProps) {
     assetScope,
     update,
     open,
+    openCard,
     saved,
     state,
   } = model;
@@ -1396,8 +1398,11 @@ export function LibraryBrowser(props: LibraryBrowserProps) {
                     (second.ordinal ?? 1) - (first.ordinal ?? 1)
                 )}
               handlers={{
+                onOpen: () => {
+                  openCard(selected);
+                },
                 onRecord: () => {
-                  open(selected, "record");
+                  openCard(selected, "record");
                 },
                 onRevision: (item) => {
                   open(item);

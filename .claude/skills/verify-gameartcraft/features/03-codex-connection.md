@@ -10,11 +10,11 @@ Spec folder `docs/specs/mvp-01-single-image-production/03-codex-connection/` · 
 
 ## How to get to it (user POV)
 
-Open a project and select **AI Connection** in the status bar. Use **Choose Codex executable** under **Runtime & account**. A valid connection starts at **Verify on first job**. Submit one candidate from **Generate**, then return to **AI Connection** to confirm the tool was verified in a turn.
+Open a project and select **AI Connection** in the status bar. Use **Choose Codex executable** under **Runtime & account**. The status bar and AI Connection show **Connected**. Before the first successful generation, the Codex status tooltip and AI Connection both say that image tool availability is unverified. Submit one candidate from **Generate**, open **View job** while it runs and return to **AI Connection** to confirm the tool was verified in a turn.
 
 ## Driving it with Playwright (verify-gameartcraft)
 
-Launch with `codex: "fake"`. Use `pickPath()` to select a missing executable, then the fake `bin/codex`. Check the diagnostics and capture both states. After submitting one candidate, check `codex-home/count` in the session scratch directory.
+Launch with `codex: "fake"`. Use `pickPath()` to select a missing executable, then the fake `bin/codex`. Check the diagnostics and capture both states. Use `plan(1, "pending")` to hold the first fake turn before it emits any image evidence. Check the normal waiting stage, the Generate lock reason and **View job**, then release the turn from the open job detail. Check `codex-home/count` in the session scratch directory.
 
 ## Gotchas
 

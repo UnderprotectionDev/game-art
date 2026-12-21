@@ -8,7 +8,7 @@ type ImageEdge =
   | "right edge"
   | "interior";
 
-export interface PixelStats {
+export interface AlphaStats {
   width: number;
   height: number;
   opaque: number;
@@ -19,12 +19,15 @@ export interface PixelStats {
   /** Lowest and highest partial alpha, when any pixel is partial. */
   partialRange?: readonly [number, number];
   partialEdge?: ImageEdge;
+  /** Straight alpha per pixel, row-major. */
+  alpha: Uint8Array;
+}
+
+export interface PixelStats extends AlphaStats {
   /** Visible (alpha > 0) pixel count per lower-case `#rrggbb` color. */
   colors: ReadonlyMap<string, number>;
   /** Fully opaque pixel count per color. */
   opaqueColors: ReadonlyMap<string, number>;
-  /** Straight alpha per pixel, row-major. */
-  alpha: Uint8Array;
   /** The decoded straight RGBA the counts were read from. */
   pixels: StraightPixels;
 }
@@ -82,13 +85,12 @@ function edgeOf(
   return bands.find(([, inside]) => inside)?.[0] ?? "interior";
 }
 
-/** Counts derived from a decoded PNG for inspector facts; the saved pixels
- * themselves are always read and written by the core. */
-export function pixelStats(pixels: StraightPixels): PixelStats {
-  const { width, height, data } = pixels;
+export function alphaStats({
+  width,
+  height,
+  data,
+}: StraightPixels | ImageData): AlphaStats {
   const histogram = Array.from({ length: 16 }, () => 0);
-  let colors: Map<string, number> | undefined;
-  let opaqueColors: Map<string, number> | undefined;
   const alpha = new Uint8Array(width * height);
   const partialBounds = { left: width, top: height, right: -1, bottom: -1 };
   let opaque = 0;
@@ -127,15 +129,25 @@ export function pixelStats(pixels: StraightPixels): PixelStats {
     histogram,
     partialRange: partial > 0 ? [low, high] : undefined,
     partialEdge: edgeOf(partial > 0 ? partialBounds : undefined, width, height),
+    alpha,
+  };
+}
+
+/** Counts derived from a decoded PNG for inspector facts; the saved pixels
+ * themselves are always read and written by the core. */
+export function pixelStats(pixels: StraightPixels): PixelStats {
+  let colors: Map<string, number> | undefined;
+  let opaqueColors: Map<string, number> | undefined;
+  return {
+    ...alphaStats(pixels),
     get colors() {
-      colors ??= countColors(data, false);
+      colors ??= countColors(pixels.data, false);
       return colors;
     },
     get opaqueColors() {
-      opaqueColors ??= countColors(data, true);
+      opaqueColors ??= countColors(pixels.data, true);
       return opaqueColors;
     },
-    alpha,
     pixels,
   };
 }

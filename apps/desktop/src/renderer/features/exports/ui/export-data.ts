@@ -3,7 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
-import { decodeStraightPixels } from "../../editor/canvas/pick-color";
+import {
+  decodeCanvasPixels,
+  decodeStraightPixels,
+} from "../../editor/canvas/pick-color";
 import { pixelStats } from "../../editor/canvas/pixel-stats";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { sizeLabel } from "../../image-viewer/ui/hd-delivery-summary";
@@ -186,17 +189,22 @@ export function useImageFacts(src: string | undefined, measureColors: boolean) {
       if (src === undefined) {
         throw new Error("PNG preview unavailable");
       }
-      const pixels = await decodeStraightPixels(src);
+      const reducedPrecision = reducedPreviewPrecision(src);
+      const needsStraightColors = measureColors && !reducedPrecision;
+      // Canvas 2D preserves alpha without the GPU readback needed for straight RGB.
+      const pixels = needsStraightColors
+        ? await decodeStraightPixels(src)
+        : await decodeCanvasPixels(src);
       if (pixels === undefined) {
         throw new Error("PNG preview could not be decoded");
       }
-      if (reducedPreviewPrecision(src)) {
+      if (reducedPrecision) {
         return {
           ...alphaFacts(pixels.data, pixels.width, pixels.height, 4),
           reducedPrecision: true,
         };
       }
-      if (measureColors) {
+      if (needsStraightColors) {
         const { alpha, colors } = pixelStats(pixels);
         return { ...alphaFacts(alpha, pixels.width, pixels.height, 1), colors };
       }

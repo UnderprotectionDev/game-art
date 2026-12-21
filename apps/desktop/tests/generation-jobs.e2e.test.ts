@@ -2618,6 +2618,19 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
 
     expect(previewMs).toBeLessThan(5000);
     expect(longestTaskMs).toBeLessThan(600);
+    const { data: exportedPixels } = PNG.sync.read(readFileSync(path));
+    let clear = 0;
+    let partial = 0;
+    for (let index = 3; index < exportedPixels.length; index += 4) {
+      const channel = exportedPixels[index];
+      clear += Number(channel === 0);
+      partial += Number(channel !== 0 && channel !== 255);
+    }
+    await expect(
+      exportPanel.getByRole("row", { name: /^Alpha/u })
+    ).toContainText(
+      `${partial.toLocaleString("en-US")} partial · ${clear.toLocaleString("en-US")} clear`
+    );
     const generated = resolve(
       home,
       "generated_images",

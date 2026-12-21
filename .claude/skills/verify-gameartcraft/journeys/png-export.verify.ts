@@ -1,4 +1,10 @@
-import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -332,6 +338,90 @@ test("a knight with no fully opaque pixels retains every alpha value at approval
       }, readFileSync(path).toString("base64"));
     expect(await alphas(output)).toEqual(await alphas(source ?? ""));
     copyFileSync(output, test.info().outputPath("knight-alpha.png"));
+  } finally {
+    await s.close();
+  }
+});
+
+test("a user whose Save dialog defaults to the project folder still writes a verified PNG", async () => {
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    const source = resolve(s.root, "knight-source.png");
+    const desktop = resolve(s.root, "Desktop");
+    mkdirSync(desktop);
+    copyFileSync(sword, source);
+    // Keep Desktop inside the scratch root so the run never writes to the
+    // user's real Desktop.
+    await s.app.evaluate(({ app }, folder) => {
+      app.setPath("desktop", folder);
+    }, desktop);
+
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Create project", exact: true })
+    );
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Default folder");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await s.pickPath(source);
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Knight default");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await activate(
+      editor
+        .getByRole("navigation", { name: "Editor location" })
+        .getByRole("button", { name: "Library", exact: true })
+    );
+    await activate(page.getByRole("button", { name: /^All assets/u }));
+    await activate(page.getByRole("button", { name: "Knight default" }));
+    await activate(
+      page
+        .getByRole("complementary", { name: "Selected result" })
+        .getByRole("button", { name: "Export PNG…" })
+    );
+    const panel = page.getByRole("region", { name: "PNG export" });
+
+    // The project folder is the panel's last-used folder. The user first
+    // navigates into the project on purpose, then accepts the reopened panel.
+    const insideProject = resolve(s.projectFolder, "knight-default.png");
+    await s.saveFromDefault(s.projectFolder, [insideProject]);
+    await activate(
+      panel.getByRole("button", { name: "Export PNG", exact: true })
+    );
+    await expect(
+      panel.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    await s.capture("exported-outside-project");
+
+    const log = await s.dialogLog();
+    s.note(`save dialogs opened in: ${log.opened.join(" | ")}`);
+    s.note(`messages: ${log.messages.join(" | ")}`);
+    expect(log.opened).toHaveLength(2);
+    for (const folder of log.opened) {
+      expect(folder.startsWith(s.projectFolder)).toBe(false);
+    }
+    expect(log.messages).toHaveLength(1);
+    expect(log.messages[0]).toContain("“project” is the project folder.");
+    expect(existsSync(insideProject)).toBe(false);
+    const written = readdirSync(desktop).filter((name) =>
+      name.endsWith(".png")
+    );
+    expect(written).toHaveLength(1);
+    const output = resolve(desktop, written[0] ?? "");
+    expect(pngSize(readFileSync(output))).not.toBeNull();
+    copyFileSync(output, test.info().outputPath("knight-default.png"));
+    s.note(`PNG written outside the project: Desktop/${written[0]}`);
   } finally {
     await s.close();
   }

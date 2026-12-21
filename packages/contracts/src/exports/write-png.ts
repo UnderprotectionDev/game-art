@@ -92,7 +92,19 @@ export const pngExportErrors = {
     message: "Choose a save location for this Revision.",
   },
   INVALID_DESTINATION: {
-    message: "Choose a PNG file in an existing folder outside the project.",
+    message: "Choose a different file for the PNG.",
+  },
+  INVALID_DESTINATION_EXTENSION: {
+    message: "Choose a filename ending in .png.",
+  },
+  DESTINATION_FOLDER_MISSING: {
+    message: "The destination folder no longer exists.",
+  },
+  DESTINATION_INSIDE_PROJECT: {
+    message: "Choose a save location outside the project folder.",
+  },
+  DESTINATION_PERMISSION_DENIED: {
+    message: "The PNG could not be written because permission was denied.",
   },
   DESTINATION_CHANGED: {
     message: "The destination changed. Choose it again to confirm replacement.",
@@ -117,11 +129,15 @@ export const pngExportErrors = {
     message:
       "The PNG did not match the approved Revision. Retry or choose another destination.",
   },
-};
+} satisfies Record<z.infer<typeof pngExportErrorSchema>, { message: string }>;
 export const pngExportErrorSchema = z.enum([
   "PROJECT_REQUIRED",
   "DESTINATION_REQUIRED",
   "INVALID_DESTINATION",
+  "INVALID_DESTINATION_EXTENSION",
+  "DESTINATION_FOLDER_MISSING",
+  "DESTINATION_INSIDE_PROJECT",
+  "DESTINATION_PERMISSION_DENIED",
   "DESTINATION_CHANGED",
   "REVISION_UNAVAILABLE",
   "WRITE_FAILED",
@@ -129,6 +145,14 @@ export const pngExportErrorSchema = z.enum([
   "VALIDATION_FAILED",
   "RECEIPT_UNAVAILABLE",
   "RECEIPT_UNCERTAIN",
+]);
+const exportSaveFolderSchema = z.strictObject({
+  projectFolder: z.string().min(1),
+  saveFolder: z.string().min(1),
+});
+export const exportDestinationCheckSchema = z.union([
+  z.strictObject({ Ok: z.null() }),
+  z.strictObject({ Err: pngExportErrorSchema }),
 ]);
 export const writePngResultSchema = z.union([
   z.strictObject({ Ok: writtenPngSchema }),
@@ -159,6 +183,20 @@ const exportHistoryErrorSchema = z.enum([
   "PROJECT_REQUIRED",
   "HISTORY_UNAVAILABLE",
 ]);
+export const exportSaveFolderResultSchema = z.union([
+  z.strictObject({ Ok: exportSaveFolderSchema.nullable() }),
+  z.strictObject({ Err: exportHistoryErrorSchema }),
+]);
+export const exportDialogRequestSchema = z.discriminatedUnion("type", [
+  projectAssetsInputSchema.extend({
+    type: z.literal("export:save-folder"),
+    fallbackFolders: z.array(z.string().min(1)).max(2),
+  }),
+  projectAssetsInputSchema.extend({
+    type: z.literal("export:check-destination"),
+    file: z.string().min(1),
+  }),
+]);
 export const exportHistoryResultSchema = z.union([
   z.strictObject({ Ok: exportHistorySchema }),
   z.strictObject({ Err: exportHistoryErrorSchema }),
@@ -176,6 +214,11 @@ export type ExportDestinationInput = z.infer<
   typeof exportDestinationInputSchema
 >;
 export type ExportDestination = z.infer<typeof exportDestinationSchema>;
+export type ExportSaveFolder = z.infer<typeof exportSaveFolderSchema>;
+export type ExportDestinationCheck = z.infer<
+  typeof exportDestinationCheckSchema
+>;
+export type PngExportError = z.infer<typeof pngExportErrorSchema>;
 export type ExportReceiptDestination = z.infer<
   typeof exportReceiptDestinationSchema
 >;

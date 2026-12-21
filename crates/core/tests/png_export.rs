@@ -284,7 +284,7 @@ fn export_wire_contract_matches_the_shared_examples() {
 #[test]
 fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() {
     use gameartcraft_core::exports::PngExportError;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
 
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");
@@ -344,9 +344,24 @@ fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() 
     let preserved = folder.join(&approval.revision.image_path);
     let before = fs::read(&preserved).unwrap();
     assert_eq!(
-        export(&preserved, None),
-        Err(PngExportError::InvalidDestination)
+        serde_json::to_value(export(&preserved, None).unwrap_err()).unwrap(),
+        serde_json::json!("DESTINATION_INSIDE_PROJECT")
     );
+    assert_eq!(
+        export(&destination.with_extension("jpg"), None),
+        Err(PngExportError::InvalidDestinationExtension)
+    );
+    assert_eq!(
+        export(&root.path().join("missing/knight.png"), None),
+        Err(PngExportError::DestinationFolderMissing)
+    );
+    let read_only = tempfile::tempdir_in(root.path()).unwrap();
+    let permissions = fs::metadata(read_only.path()).unwrap().permissions();
+    fs::set_permissions(read_only.path(), fs::Permissions::from_mode(0o555)).unwrap();
+    let denied = export(&read_only.path().join("knight.png"), None);
+    fs::set_permissions(read_only.path(), permissions).unwrap();
+    assert_eq!(denied, Err(PngExportError::DestinationPermissionDenied));
+    assert_eq!(fs::read_dir(&read_only).unwrap().count(), 0);
 
     let alias = root.path().join("alias.png");
     symlink(&source, &alias).unwrap();
@@ -388,6 +403,80 @@ fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() 
     assert_eq!(
         pending.run(&destination, None),
         Err(PngExportError::ProjectRequired)
+    );
+}
+
+#[test]
+fn save_folder_prefers_the_latest_receipt_and_skips_missing_or_project_folders() {
+    use gameartcraft_core::exports::PngExportError;
+    use std::os::unix::fs::symlink;
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("Desktop");
+    let images = folder.join("assets/knight");
+    fs::create_dir_all(&images).unwrap();
+    fs::write(
+        images.join("revision.png"),
+        include_bytes!("fixtures/approved-knight/assets/knight/revision.png"),
+    )
+    .unwrap();
+    fs::write(
+        images.join("revision.generation.json"),
+        include_bytes!("fixtures/approved-knight/assets/knight/revision.generation.json"),
+    )
+    .unwrap();
+    let pictures = root.path().join("Pictures");
+    let deliveries = root.path().join("Deliveries");
+    fs::create_dir(&pictures).unwrap();
+    fs::create_dir(&deliveries).unwrap();
+    let desktop_alias = root.path().join("Desktop Alias");
+    symlink(&folder, &desktop_alias).unwrap();
+
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Export check").unwrap();
+    let history = exports::prepare_export_history(&projects, project.id).unwrap();
+    let fallbacks = [desktop_alias.clone(), pictures.clone()];
+    let save_folder = || {
+        let selection = history.save_folder(&fallbacks).unwrap().unwrap();
+        assert_eq!(selection.project_folder, project.folder);
+        selection.save_folder
+    };
+    assert_eq!(save_folder(), pictures.canonicalize().unwrap());
+    let inside = desktop_alias.join("knight.png");
+    assert_eq!(
+        history.check_destination(&inside),
+        Err(PngExportError::DestinationInsideProject)
+    );
+    assert!(!inside.exists());
+
+    let revision = project.generation_records[0]
+        .approved_revision
+        .as_ref()
+        .unwrap();
+    let input = WritePngInput {
+        project_id: project.id,
+        revision_id: revision.revision_id,
+    };
+    for location in [&pictures, &deliveries] {
+        exports::prepare_png_export(&projects, input)
+            .unwrap()
+            .run(&location.join("knight.png"), None)
+            .unwrap();
+    }
+    assert_eq!(save_folder(), deliveries.canonicalize().unwrap());
+
+    fs::remove_dir_all(&deliveries).unwrap();
+    symlink(&folder, &deliveries).unwrap();
+    assert_eq!(save_folder(), pictures.canonicalize().unwrap());
+    fs::remove_file(&deliveries).unwrap();
+    assert_eq!(save_folder(), pictures.canonicalize().unwrap());
+    assert_eq!(
+        history
+            .save_folder(&[desktop_alias, deliveries])
+            .unwrap()
+            .unwrap()
+            .save_folder,
+        root.path().canonicalize().unwrap()
     );
 }
 

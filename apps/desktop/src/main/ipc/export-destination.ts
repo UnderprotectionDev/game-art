@@ -1,18 +1,28 @@
 import { lstat } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 
 import type {
   ExportDestination,
+  ExportDestinationCheck,
   ExportDestinationInput,
   ExportReceiptInput,
   ExportReceiptDestination,
+  ExportSaveFolder,
   WritePngInput,
   WritePngRequest,
 } from "@gameartcraft/contracts";
-import { dialog } from "electron";
+import { app, dialog } from "electron";
 import type { BrowserWindow } from "electron";
 
 interface ExportDestinationBridge {
+  getExportSaveFolder: (
+    projectId: string,
+    fallbackFolders: string[]
+  ) => Promise<ExportSaveFolder | null>;
+  checkExportDestination: (
+    projectId: string,
+    file: string
+  ) => Promise<ExportDestinationCheck | null>;
   getExportReceipt: (
     input: ExportReceiptInput,
     verifyReplacement: boolean
@@ -49,7 +59,13 @@ async function fileVersion(file: string) {
       stats.ctimeNs,
     ].join(":");
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "ENOENT" ||
+        error.code === "EACCES" ||
+        error.code === "EPERM")
+    ) {
       return null;
     }
     throw error;
@@ -97,22 +113,54 @@ export function createExportDestinationChooser(
         nativeConfirmed: false,
       };
     }
-    const result = await dialog.showSaveDialog(window, {
-      title: "Export PNG",
-      defaultPath:
-        input.suggestedName ?? `revision-${input.revisionId.slice(0, 8)}.png`,
-      filters: [{ name: "PNG images", extensions: ["png"] }],
-      properties: ["createDirectory"],
-    });
-    if (result.canceled || result.filePath === undefined) {
-      return null;
+    const name =
+      input.suggestedName ?? `revision-${input.revisionId.slice(0, 8)}.png`;
+    const fallbackFolders = [app.getPath("desktop"), app.getPath("pictures")];
+    /* oxlint-disable eslint/no-await-in-loop -- Each dialog depends on the choice from the previous dialog. */
+    for (;;) {
+      const folders = await bridge.getExportSaveFolder(
+        input.projectId,
+        fallbackFolders
+      );
+      if (folders === null) {
+        throw new Error("No export save folder available outside the project");
+      }
+      const result = await dialog.showSaveDialog(window, {
+        title: "Export PNG",
+        defaultPath: join(folders.saveFolder, name),
+        filters: [{ name: "PNG images", extensions: ["png"] }],
+        properties: ["createDirectory"],
+      });
+      if (result.canceled || result.filePath === undefined) {
+        return null;
+      }
+      const check = await bridge.checkExportDestination(
+        input.projectId,
+        result.filePath
+      );
+      if (
+        check === null ||
+        ("Err" in check && check.Err === "PROJECT_REQUIRED")
+      ) {
+        throw new Error("Core export destination unavailable");
+      }
+      if ("Err" in check && check.Err === "DESTINATION_INSIDE_PROJECT") {
+        await dialog.showMessageBox(window, {
+          type: "warning",
+          title: "Choose a folder outside the project",
+          message: `“${basename(folders.projectFolder) || folders.projectFolder}” is the project folder.`,
+          detail: "Choose a location outside that folder to export your PNG.",
+        });
+        continue;
+      }
+      return {
+        file: result.filePath,
+        acceptedVersion: undefined,
+        // The macOS save panel already asks before replacing an existing file.
+        nativeConfirmed: process.platform === "darwin",
+      };
     }
-    return {
-      file: result.filePath,
-      acceptedVersion: undefined,
-      // The macOS save panel already asks before replacing an existing file.
-      nativeConfirmed: process.platform === "darwin",
-    };
+    /* oxlint-enable eslint/no-await-in-loop */
   };
   return async (
     input: ExportDestinationInput

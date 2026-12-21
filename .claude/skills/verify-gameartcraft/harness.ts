@@ -44,6 +44,15 @@ export interface Session {
   pickPath: (path: string) => Promise<void>;
   /** Next native save dialog returns `path`; a replace prompt answers `button`. */
   saveTo: (path: string, button?: number) => Promise<void>;
+  /**
+   * Save dialogs behave like the macOS panel: each opens in the folder of an
+   * absolute `defaultPath`, otherwise in `lastUsedFolder`, and the user presses
+   * Save on the proposed name. Earlier `picks` are files the user navigated
+   * to instead, one per dialog. Message boxes are acknowledged.
+   */
+  saveFromDefault: (lastUsedFolder: string, picks?: string[]) => Promise<void>;
+  /** Folder each save dialog opened in and every message box text, in order. */
+  dialogLog: () => Promise<{ opened: string[]; messages: string[] }>;
   /** Screenshot of the whole window, kept as evidence. */
   capture: (label: string) => Promise<string>;
   /** One line in `notes.md`, next to the screenshots. */
@@ -154,6 +163,61 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
         { filePath: path, response: button }
       );
     },
+    saveFromDefault: async (lastUsedFolder, picks = []) => {
+      await app.evaluate(
+        ({ dialog }, { last, queue }) => {
+          const path = process.getBuiltinModule("node:path");
+          const fs = process.getBuiltinModule("node:fs");
+          const opened: string[] = [];
+          const messages: string[] = [];
+          Reflect.set(globalThis, "gacDialogLog", { opened, messages });
+          const pending = [...queue];
+          // The options object is the last argument, after an optional window.
+          // oxlint-disable-next-line unicorn/consistent-function-scoping -- app.evaluate serializes this callback, so it cannot reach module scope.
+          const text = (args: unknown[], key: string) => {
+            const settings = args.at(-1);
+            const value: unknown =
+              typeof settings === "object" && settings !== null
+                ? Reflect.get(settings, key)
+                : undefined;
+            return typeof value === "string" ? value : "";
+          };
+          const save = async (...args: unknown[]) => {
+            const proposed = text(args, "defaultPath") || "untitled.png";
+            const folder =
+              path.isAbsolute(proposed) && fs.existsSync(path.dirname(proposed))
+                ? path.dirname(proposed)
+                : last;
+            opened.push(folder);
+            const filePath =
+              pending.shift() ?? path.join(folder, path.basename(proposed));
+            return await Promise.resolve({ canceled: false, filePath });
+          };
+          const message = async (...args: unknown[]) => {
+            messages.push(`${text(args, "message")} ${text(args, "detail")}`);
+            return await Promise.resolve({
+              response: 0,
+              checkboxChecked: false,
+            });
+          };
+          dialog.showSaveDialog = save;
+          dialog.showMessageBox = message;
+        },
+        { last: lastUsedFolder, queue: picks }
+      );
+    },
+    dialogLog: async () =>
+      await app.evaluate(() => {
+        const log: unknown = Reflect.get(globalThis, "gacDialogLog");
+        const list = (key: string) => {
+          const value: unknown =
+            typeof log === "object" && log !== null
+              ? Reflect.get(log, key)
+              : undefined;
+          return Array.isArray(value) ? value.map(String) : [];
+        };
+        return { opened: list("opened"), messages: list("messages") };
+      }),
     capture: async (label) => {
       step += 1;
       const path = test

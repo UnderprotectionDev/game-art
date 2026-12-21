@@ -129,7 +129,8 @@ pub fn inspect_png(
 mod history;
 pub use history::{
     ExportHistory, ExportHistoryEntry, ExportHistoryError, ExportReceiptDestination,
-    ExportReceiptInput, ListExportsInput, list_exports, open_written_png, prepare_export_history,
+    ExportReceiptInput, ExportSaveFolder, ListExportsInput, list_exports, open_written_png,
+    prepare_export_history,
 };
 
 mod write_png;

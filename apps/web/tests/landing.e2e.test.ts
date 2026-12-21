@@ -36,9 +36,12 @@ test("recolour, clean alpha and save a PNG", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "ruby potion 01" })
   ).toHaveAttribute("aria-pressed", "true");
-  await page.locator(".specimen label").nth(2).click();
-  await expect(page.getByRole("radio", { name: "Amethyst" })).toBeChecked();
-  await page.getByRole("radio", { name: "Sapphire" }).focus();
+  await page.locator("#colour .specimen").scrollIntoViewIfNeeded();
+  const palette = page.getByRole("group", { name: "Potion colour" });
+  const amethyst = page.getByRole("radio", { name: "Amethyst" });
+  await palette.locator("label", { has: amethyst }).click();
+  await expect(amethyst).toBeChecked();
+  await palette.getByRole("radio", { name: "Sapphire" }).focus();
   await page.keyboard.press("Space");
   await expect(page.locator(".bottles img").first()).toHaveAttribute(
     "src",
@@ -680,7 +683,8 @@ test("turnaround advances on screen and respects manual controls", async ({
   await page.goto("/");
   await page.getByRole("button", { name: "Skip", exact: true }).click();
   const reel = page.locator("#generate");
-  await reel.scrollIntoViewIfNeeded();
+  const reelBody = reel.locator(".reel-body");
+  await reelBody.scrollIntoViewIfNeeded();
   const position = reel.getByRole("slider");
   await expect(position).toHaveAttribute("max", "7");
   await expect(position).not.toHaveValue("0");
@@ -691,6 +695,7 @@ test("turnaround advances on screen and respects manual controls", async ({
   await position.press("End");
   await expect(position).toHaveValue("7");
   await reel.getByRole("button", { name: "Play slideshow" }).click();
+  await reelBody.scrollIntoViewIfNeeded();
   await expect(reel.locator(".reel-title")).toHaveText("Motion");
   await reel.getByRole("button", { name: "Run", exact: true }).click();
   await expect(reel.locator(".runner-leg")).toHaveCount(2);

@@ -103,12 +103,7 @@ AI durumu [02](02-ai-connection.md) ve limit [05.4](05-jobs-and-candidate-review
 
 ## 00.4 · Subject workspace (MVP 2 genişleme sözleşmesi)
 
-MVP 1 kapsamında uygulanmaz. Bu bölüm, MVP 2 konu yüzeylerinin MVP 1 kabuğunu bozmadan nereye oturacağını sabitlemek için çizilir; [tasarım haritasındaki](../../README.md) "tam harita daha sonraki MVP’nin özelliğini erken ekleme gerekçesi değildir" kuralı geçerlidir.
-
-**Artboard’lar**
-
-- [ ] `00.4 · Subject · Character · Views · 1440` — sekiz yön; onaylı, Review'da bekleyen, reddedilen ve eksik yön durumları.
-- [ ] `00.4 · Subject · Character · Animations · 1440` — klip × yön matrisi, seçili klip inspector'da oynatılır.
+Bu bölüm MVP 2 konu yüzeylerinin ortak kabuktaki yerini tanımlar. Karakter kartının çizimleri [15.2 · Character card](../mvp-02-godot-game-assets/15-references-and-character.md#152--character-card) ve [15.3 · Direction views and animations](../mvp-02-godot-game-assets/15-references-and-character.md#153--direction-views-and-animations) checklist’lerinde izlenir.
 
 ### İçerik ve eylemler
 

@@ -1,8 +1,15 @@
 # GameArtCraft · Paper tasarım haritası
 
-Amaç: oyunda kullanılabilir ilk şeffaf PNG'ye giden masaüstü çalışma akışını, koddan önce Paper'da tasarlamak. The Useful Parts'ın belge organizasyonu (kanonik ortak bileşenler, alan bazlı Paper sayfaları, artboard checklist'i ve ticket izlenebilirliği) örnek alınmıştır; görsel dili, navigasyonu ve web yerleşimi alınmamıştır.
+Bu harita GameArtCraft’ın masaüstü çalışma akışlarını, ortak Paper bileşenlerini, artboard checklist’lerini ve bunların bağlı olduğu ticket’ları gösterir. Aşağıdaki ortak çalışma düzeni ve 00–10 numaralı sayfalar, MVP 1’de ilk şeffaf PNG’ye giden kullanıcı yolunu tanımlar. Sonraki MVP’ler aynı düzeni kendi haritalarında sürdürür.
 
-**Durum:** Paper çalışma rehberi / çizim bekliyor. Tasarım ve kullanıcı etkileşimi seçimleri Paper üzerinde birlikte yapılacak; önceden açık kararları kapatmak çizime başlama şartı değil. Bu harita ürün kabulü veya geliştirme başlangıç onayı değildir. [Teknik deneyler](../references/ai-access-validation.md) teknik spike'ı tamamlanmış ancak kullanım izni No-Go; izin olumlu doğrulanmadan MVP kodu ve gerçek ürün AI bağlantısı başlamaz. Paper'da kurgusal veriler ve durumlar kullanılır.
+Paper’da kurgusal proje verileri kullanılır. Açık tasarım seçimleri ilgili artboard üzerinde değerlendirilir. Yerel MVP geliştirmesi için kayıtlı GO geçerlidir. Her aşamanın ürün başlangıcı ve kabul kanıtları PRD ile ticket’larda izlenir. [Kullanım izni](../references/ai-access-validation.md#kullanım-izni) · [MVP 2 geçiş kararı](../specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md#mvp-2-geçiş-kararı--19-aralık-2026)
+
+| MVP | Tasarım haritası | Paper sayfaları | Klasör |
+| --- | --- | --- | --- |
+| 2 | [Godot Game Assets](pages/mvp-02-godot-game-assets/README.md) | 11–17 | [Paper](https://app.paper.design/files/01MABXD1PRGAFG6TFW0SBPZM5F) |
+| 3 | [Art Production & Editing](pages/mvp-03-art-production-and-editing/README.md) | 18–26 | [Paper](https://app.paper.design/files/01MABXVS8997EE8DPSBFXNC872) |
+| 4 | [Project Memory & Library](pages/mvp-04-project-memory-and-library/README.md) | 27–32 | [Paper](https://app.paper.design/files/01MABXVTK7EXNF2EMK39FY4SZQ) |
+| 5 | [Automation & Delivery](pages/mvp-05-automation-and-delivery/README.md) | 33–39 | [Paper](https://app.paper.design/files/01MABXVVXH617JKQSM91N9V6BY) |
 
 ## Kaynak ve karar sınırı
 
@@ -113,6 +120,6 @@ Tüm sayfalarda aynı kimlikler kullanılır; boyutlar gerçek sağlayıcı gara
 - [14.03 · Background removal method](../specs/mvp-01-single-image-production/14-background-transparency/tickets/03-decide-the-background-removal-method.md): yöntem ve eşik öncesi kaynak araştırması; deney sonucu 06.4’te mevcut aracın davranışını belirler.
 - [21.03 · Packaged MVP acceptance](../specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md): PRD 1’in uçtan uca senaryosu, paketlenmiş macOS uygulaması, gerçek izinli AI oturumu, fiziksel ekran/klavye, Godot 4 PNG doğrulaması ve başarı ölçümlerinin kabulüdür. Mevcut yüzeyler üzerinde yürütülür; test, telemetri veya kabul yönetimi için ayrı ürün ekranı yoktur. Paper çizimleri kabul kanıtı yerine geçmez.
 
-## MVP dışı
+## MVP 1 kapsamı dışı
 
-Animasyon zaman çizgisi, sheet/tileset, UI kit, katmanlar, maskeli AI edit, learned SR, proje canvas'ı, ihtiyaç listesi, çoklu stil profilleri, reçeteler, ajan asistanı, version-history yönetimi, teslim durumu yönetimi, toplu export ve Godot entegrasyon ekranı bu haritada yok. Önceki Revision'a erişim ve Export kaynağının gösterimi MVP kimlik sözleşmesinin parçasıdır; tam Version History değildir. Landing page, bulut hesabı/senkronizasyon ve Windows dağıtımı da kapsam dışı.
+Animasyon zaman çizgisi, sheet/tileset, UI kit, katmanlar, maskeli düzenleme, learned SR, proje canvas’ı, ihtiyaç listesi, çoklu stil profilleri, reçeteler, ajan asistanı, Version History, Delivery Status, toplu export ve Godot teslimi MVP 1’in ekran planı dışındadır. Önceki Revision’a erişim ve Export kaynağını gösterme MVP 1’in kimlik sözleşmesine dahildir. Landing page, bulut hesabı/senkronizasyon ve Windows dağıtımı da MVP 1 kapsamı dışındadır.

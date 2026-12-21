@@ -32,4 +32,11 @@
 
 **Pixel art hedef doğrulaması:** Yeni üretim ve AI Edit işleri, yerel grid’in desteklediği 1–128 piksel kenar aralığını form, sözleşme ve Rust iş kabulünde kullanır. Önceden kaydedilmiş daha büyük işler okunur. Bu işler için kaynak önizlemesi kullanılabilir ve hazırlama sınırı inceleme ekranında belirtilir.
 
+## #133 kabulü (21 Aralık 2026)
+
+- [x] Mantıksal ölçü ve okunabilirlik yönü ürün kararlarına ve 06 spec'ine işlendi.
+- [x] Rust üretim testi, seçilen mantıksal ölçüyü ve sprite yönünü Generation Record'da doğruladı. Paketli Electron, 32×32 metin ve 24×40 referanslı üretimde sağlayıcı prompt'unu ve Generation Record'u karşılaştırdı.
+- [x] 16×16 NPC örneğinde iki incelemenin ortak 1:1 okunabilirlik sonucu 0/4'ten 1/4'e çıktı. İlk prompt'un 32×32 şövalye ve 16×16 NPC sonuçları da kayda alındı. [Karşılaştırma](../../12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md#133-ile-tekrar-kalibrasyon-21-aralık-2026)
+- [x] 12.03 ölçümü yeni Codex Source'larıyla tekrarlandı. [Grid ve önizleme sonuçları](../../12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md#133-ile-tekrar-kalibrasyon-21-aralık-2026)
+
 [Phase Specification](../spec.md)

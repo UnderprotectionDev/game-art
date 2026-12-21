@@ -228,16 +228,22 @@ export async function offlineImport(s: Session) {
   );
   await selectTool(page, "Variant");
   const variant = activeTool(page);
-  const swatch = variant.getByRole("img", { name: /pick colors to map$/u });
-  await expect(swatch).toHaveAttribute("data-interactive", "true");
+  const compare = variant.getByRole("group", { name: "Compare" });
+  await activate(compare.getByRole("button", { name: "Before", exact: true }));
+  const swatch = variant
+    .getByRole("region", { name: "Before image" })
+    .getByRole("img", { name: /pick colors to map$/u });
+  const mappings = variant.getByRole("list", { name: "Color mappings" });
   const mapShade = async (x: number, row: number, target: string) => {
+    await expect(swatch).toHaveAttribute("data-interactive", "true");
     const box = await swatch.boundingBox();
     if (!box) {
       throw new Error("Missing potion preview");
     }
     await swatch.click({
-      position: { x: (box.width * x) / 64, y: box.height / 2 },
+      position: { x: (box.width * (x + 0.5)) / 64, y: box.height / 2 },
     });
+    await expect(mappings.getByRole("listitem")).toHaveCount(row);
     await activate(
       variant.getByRole("button", {
         name: new RegExp(`^Target color ${row}, `, "u"),
@@ -256,6 +262,12 @@ export async function offlineImport(s: Session) {
   await mapShade(32, 1, "#000080");
   await mapShade(20, 2, "#0000c0");
   await mapShade(44, 3, "#0000ff");
+  await activate(compare.getByRole("button", { name: "After", exact: true }));
+  await expect(
+    variant.getByRole("img", {
+      name: "Color variant preview · pick colors to map",
+    })
+  ).toHaveAttribute("data-interactive", "true");
   await s.capture("three-potion-shades-preview");
   await activate(
     activeTool(page).getByRole("button", { name: "Save as variant Candidate" })

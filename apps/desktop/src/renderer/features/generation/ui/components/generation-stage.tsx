@@ -282,25 +282,7 @@ function EditStage({
   );
 }
 
-function ToolCheck() {
-  return (
-    <div className="composer-tool-check">
-      <h3>Checking the image tool</h3>
-      <p>The first generation verifies the tool in a real turn.</p>
-      <ul>
-        <li>Signed in</li>
-        <li>Session offers image generation</li>
-        <li aria-current="step">Waiting for the image tool</li>
-      </ul>
-      <p>The tool status is reflected in AI Connection.</p>
-    </div>
-  );
-}
-
-function stageStatus(job: GenerationJob, checking: boolean, failed: number) {
-  if (checking) {
-    return "Checking image tool";
-  }
+function stageStatus(job: GenerationJob, failed: number) {
   if (job.verifiedCount === 0 && job.canCancel) {
     return "Waiting for first candidate";
   }
@@ -311,13 +293,11 @@ function stageStatus(job: GenerationJob, checking: boolean, failed: number) {
 function JobStageHeader({
   job,
   openJob,
-  checking,
   ready,
   previous,
 }: {
   job: GenerationJob;
   openJob: (id: string) => void;
-  checking: boolean;
   ready: boolean;
   previous: boolean;
 }) {
@@ -327,7 +307,7 @@ function JobStageHeader({
     (slot) => slot.status === "failed" || slot.status === "preparationFailed"
   ).length;
   const unknown = job.slots.some((slot) => slot.status === "unknown");
-  const status = stageStatus(job, checking, failed);
+  const status = stageStatus(job, failed);
   return (
     <header className="composer-stage-header">
       <div>
@@ -345,44 +325,22 @@ function JobStageHeader({
         {status}
         {unknown && " · Outcome unknown"}
       </output>
-      {!checking && (
-        <Button
-          type="button"
-          variant="secondary"
-          size="compact"
-          onClick={() => {
-            openJob(job.id);
-          }}
-        >
-          {ready ? "Review candidates" : "View job"}
-        </Button>
-      )}
+      <Button
+        type="button"
+        variant="secondary"
+        size="compact"
+        onClick={() => {
+          openJob(job.id);
+        }}
+      >
+        {ready ? "Review candidates" : "View job"}
+      </Button>
     </header>
   );
 }
 
-function WaitingStage({
-  job,
-  checking,
-  target,
-}: {
-  job: GenerationJob;
-  checking: boolean;
-  target: string;
-}) {
+function WaitingStage({ job, target }: { job: GenerationJob; target: string }) {
   const { settings } = job.request;
-  if (checking) {
-    return (
-      <>
-        <div className="composer-image-canvas" data-matte="checker">
-          <ToolCheck />
-        </div>
-        <div className="composer-stage-meta">
-          First generation verifies the tool
-        </div>
-      </>
-    );
-  }
   return (
     <>
       <div className="composer-image-canvas">
@@ -456,10 +414,6 @@ function JobStage({
     ) ?? job.slots.find(slotCandidate);
   const candidate = activeSlot && slotCandidate(activeSlot);
   const savedWithLock = activeSlot?.attempts.at(-1)?.preparation === "locked";
-  const checking =
-    availability === "firstGeneration" &&
-    job.canCancel &&
-    job.verifiedCount === 0;
   const canPrepare = hd
     ? Boolean(settings?.targetSize)
     : targetSizeSchema.safeParse(settings?.targetSize).success;
@@ -468,7 +422,6 @@ function JobStage({
       <JobStageHeader
         job={job}
         openJob={openJob}
-        checking={checking}
         ready={candidate !== undefined}
         previous={previous}
       />
@@ -501,7 +454,7 @@ function JobStage({
           />
         </div>
       ) : (
-        <WaitingStage job={job} checking={checking} target={target} />
+        <WaitingStage job={job} target={target} />
       )}
       <CandidateStrip
         jobs={jobs}
@@ -628,7 +581,6 @@ export function GenerationStage({
     );
   }
   if (draft.pending) {
-    const first = availability === "firstGeneration";
     return (
       <section className="composer-stage" aria-label="Generation Jobs">
         <header className="composer-stage-header">
@@ -642,7 +594,7 @@ export function GenerationStage({
         </header>
         <div className="composer-toolbar" />
         <div className="composer-image-canvas" data-matte="checker">
-          {first ? <ToolCheck /> : <output>Starting generation…</output>}
+          <output>Starting generation…</output>
         </div>
         <div className="composer-stage-meta">
           <span>Draft kept</span>

@@ -677,7 +677,7 @@ function StatusBar({
           {project && status.endsWith(" · Writable") ? "Writable" : status}
         </strong>
       </output>
-      <div className="workbench-status-item">
+      <div className="workbench-status-item" title={codex.detail}>
         <span
           className="status-dot connection-status-dot"
           data-tone={codex.tone}

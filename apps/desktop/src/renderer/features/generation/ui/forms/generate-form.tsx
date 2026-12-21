@@ -26,7 +26,7 @@ import { Switch } from "@gameartcraft/ui/components/switch";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -108,6 +108,7 @@ function submitHint(
   availability: ComposerProps["availability"],
   usageError: boolean,
   canGenerate: boolean,
+  verifying: boolean,
   openConnection?: () => void
 ) {
   if (
@@ -127,6 +128,9 @@ function submitHint(
   }
   if (!canGenerate) {
     return "Submission paused. Check the usage status.";
+  }
+  if (verifying) {
+    return "Waiting for the first job to verify the image tool.";
   }
   if (availability === "firstGeneration") {
     return sessionMessages.firstGeneration;
@@ -797,6 +801,7 @@ export function GenerateForm(props: ComposerProps) {
   );
   const submitError =
     start.isError && accepted === undefined ? start.error : null;
+  const hintId = useId();
   return (
     <div className="generation-composer">
       <form
@@ -860,7 +865,7 @@ export function GenerateForm(props: ComposerProps) {
           />
           <div className="composer-section-heading">
             <SubmitSummary
-              job={edit || waiting ? accepted : undefined}
+              job={edit || waiting || verifying ? accepted : undefined}
               count={count}
               openJob={openJob}
             >
@@ -897,15 +902,25 @@ export function GenerateForm(props: ComposerProps) {
                   verifying ||
                   !ready
                 }
+                aria-describedby={verifying ? hintId : undefined}
               >
-                {verifying
-                  ? "Checking image tool…"
-                  : submitLabel(start.isPending, waiting, count, edit)}
+                {submitLabel(
+                  start.isPending,
+                  waiting || verifying,
+                  count,
+                  edit
+                )}
               </Button>
             )}
           </form.Subscribe>
-          <p>
-            {submitHint(availability, usageError, canGenerate, openConnection)}
+          <p id={hintId}>
+            {submitHint(
+              availability,
+              usageError,
+              canGenerate,
+              verifying,
+              openConnection
+            )}
           </p>
         </div>
       </form>

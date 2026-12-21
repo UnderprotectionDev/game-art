@@ -145,7 +145,7 @@ export const connectionScene: Scene = {
     state(
       "Ready",
       "first-generation",
-      "Verify on first job",
+      "Connected, tool not verified",
       checked(
         diagnosis({
           imageToolStatus: "unknown",

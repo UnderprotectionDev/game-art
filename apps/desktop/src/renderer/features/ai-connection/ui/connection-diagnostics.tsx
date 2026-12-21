@@ -31,6 +31,7 @@ import {
   connectionStatus,
   diagnosisStatuses,
   formatPlan,
+  imageToolUnverified,
 } from "./connection-status";
 import type { ConnectionState } from "./use-connection";
 import { displayedDiagnosis } from "./use-connection";
@@ -67,7 +68,7 @@ function description(state: ConnectionState) {
     return "Codex is connected, but the image tool is unavailable. Generation and AI Edit are unavailable. Local editing still works.";
   }
   if (d.imageGenerationCapability === true && d.imageToolStatus === "unknown") {
-    return "ChatGPT session detected. Image tool availability is not verified. It will be verified with your first generation.";
+    return `ChatGPT session detected. ${imageToolUnverified}`;
   }
   if (d.imageToolStatus === "verified") {
     return "Image tool verified in a turn. Availability is not guaranteed in every turn.";
@@ -456,7 +457,7 @@ function ProviderSidebar({
                 <span>{state.version}</span>
               )}
             </div>
-            <p>{status.sidebarLabel ?? status.label}</p>
+            <p>{status.label}</p>
           </div>
           <Switch
             aria-label="Enable Codex"

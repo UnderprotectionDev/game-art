@@ -868,34 +868,10 @@ html:has(
   width: 52px;
   height: 52px;
 }
-.composer-tool-check {
-  display: grid;
-  gap: 8px;
-  width: min(420px, 100%);
-  padding: 16px;
-  border: 1px solid var(--color-pixel-edge);
-  border-radius: 8px;
-  background: var(--color-workbench-panel);
-  box-shadow: var(--shadow-floating);
-}
-.composer-tool-check h3,
 .composer-image-canvas > strong {
   font-weight: 700;
   font-size: 15px;
   line-height: 20px;
-}
-.composer-tool-check li {
-  border-top: 1px solid var(--color-workbench-border);
-  padding: 5px 6px;
-}
-.composer-tool-check li::before {
-  content: "✓";
-  color: var(--color-workbench-success);
-  margin-right: 8px;
-}
-.composer-tool-check li[aria-current="step"]::before {
-  content: "◌";
-  color: var(--color-workbench-data);
 }
 .composer-edit-alert {
   display: flex;

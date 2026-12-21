@@ -188,9 +188,7 @@ test("AI Connection Paper variants use real IPC data and preserve the project wo
       .click();
     await expect(hero.getByText("Checking", { exact: true })).toBeVisible();
     await screenshot("02.1-checking");
-    await expect(
-      hero.getByText("Verify on first job", { exact: true })
-    ).toBeVisible();
+    await expect(hero.getByText("Connected", { exact: true })).toBeVisible();
     await expect(
       surface.getByRole("meter", { name: "5-hour limit" })
     ).toHaveAttribute("aria-valuenow", "38");
@@ -237,9 +235,7 @@ test("AI Connection Paper variants use real IPC data and preserve the project wo
     await expect(toggle).not.toBeChecked();
     await toggle.click();
     await expect(toggle).toBeChecked();
-    await expect(
-      hero.getByText("Verify on first job", { exact: true })
-    ).toBeVisible();
+    await expect(hero.getByText("Connected", { exact: true })).toBeVisible();
 
     mode("unavailable");
     await recheck.click();

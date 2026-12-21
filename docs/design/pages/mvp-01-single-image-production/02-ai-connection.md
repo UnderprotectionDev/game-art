@@ -12,7 +12,9 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10
 
 **Son kontrol:** Kilitli kurulum; bun run verify (227 Vitest, 25 rapor testi ve Rust workspace), package:smoke ve Knip başarılı. Paketlenmiş tüm senaryo koşusunda 21 geçti, 1 geliştirme-only atlandı, 1 pixel-grid testi süre aşımına uğradı; aynı son paket ile izole tekrar geçti. Geliştirme renderer origin testi ayrıca geçti. AI Connection/Jobs ilgili senaryoları paket koşusunda geçti. Gerçek login, Dock kabulü ve imzalı dağıtım denenmedi.
 
-**02 düzeltmesi (11 Aralık 2026):** Account Show/Hide artık değer için ayrılan genişliği tüketmez; uzun e-posta görünür ve seçilebilir, dar yüzeyde Account kendi satırını kullanır. Yalnız Codex'in bildirdiği kota pencereleri gösterilir; hiç pencere okunamadığında Usage limits / Unknown kullanılır. Tek pencere döndüren planda ikinci boş kota satırı ve tekrar eden kota açıklaması yoktur. Sidebar ilk generation uyarısını tekrarlamaz; ChatGPT oturumunu Signed in gösterir, araç doğrulama uyarısı ana tanı kartındadır. Codex switch ortak Paper Switch bileşenini kullanır.
+**02 düzeltmesi (11 Aralık 2026):** Account Show/Hide artık değer için ayrılan genişliği tüketmez; uzun e-posta görünür ve seçilebilir, dar yüzeyde Account kendi satırını kullanır. Yalnız Codex'in bildirdiği kota pencereleri gösterilir; hiç pencere okunamadığında Usage limits / Unknown kullanılır. Tek pencere döndüren planda ikinci boş kota satırı ve tekrar eden kota açıklaması yoktur. Codex switch ortak Paper Switch bileşenini kullanır.
+
+**İlk iş doğrulaması (#134):** Geçerli ChatGPT oturumunda durum çubuğu ve AI Connection içindeki sağlayıcı satırı ile tanı kartı **Connected** gösterir. Görsel aracı henüz doğrulanmadığında Codex durum ipucu ile AI Connection tanı kartı aynı açıklamayı gösterir.
 
 **Yüzey sınırı:** 02.1–02.3 aynı AI Connection tanı yüzeyidir; sign in, capability ve bağlantı/kota durumu bu yüzeyi genişletir. Tarayıcı girişi native Codex akışına aittir. Limit içeriği 05.4, gönderim kontrolü 04.3, ortak kabuk göstergesi 00.3 tarafından tanımlanır.
 

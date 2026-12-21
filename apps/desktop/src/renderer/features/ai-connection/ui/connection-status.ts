@@ -14,9 +14,11 @@ export type ConnectionTone =
 export interface ConnectionStatus {
   label: string;
   tone: ConnectionTone;
-  /** Shorter wording where the hero already carries the detail. */
-  sidebarLabel?: string;
+  detail?: string;
 }
+
+export const imageToolUnverified =
+  "Image tool availability is not verified. It will be verified with your first generation.";
 
 type StatusDescriptor = ConnectionStatus & { message: string } & (
     | { account: string; appServerError?: never }
@@ -136,18 +138,16 @@ export function connectionStatus(
   if (availability === "notVerified") {
     return { label: "Capability check needed", tone: "warning" };
   }
+  const detail =
+    availability === "firstGeneration" ? imageToolUnverified : undefined;
   if (usage?.state === "blocked") {
-    return { label: "Usage limit reached", tone: "warning" };
+    return { label: "Usage limit reached", tone: "warning", detail };
   }
   if (usage?.state === "awaitingContinuation") {
-    return { label: "Continue required", tone: "warning" };
+    return { label: "Continue required", tone: "warning", detail };
   }
-  if (availability === "firstGeneration") {
-    return {
-      label: "Verify on first job",
-      sidebarLabel: "Signed in",
-      tone: "info",
-    };
+  if (detail !== undefined) {
+    return { label: "Connected", tone: "info", detail };
   }
   return diagnosisStatuses.chatgptSession;
 }

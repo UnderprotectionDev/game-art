@@ -69,6 +69,53 @@ const gallery: Gallery = {
   ],
 };
 
+function renderLibrary() {
+  const client = createTanstackQueryUtils({
+    assets: {
+      importPng: vi.fn<Client["assets"]["importPng"]>(),
+      inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
+      discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+      importedSourcePreview: vi.fn<Client["assets"]["importedSourcePreview"]>(),
+    },
+    library: {
+      catalogNeedsRebuild: vi
+        .fn<Client["library"]["catalogNeedsRebuild"]>()
+        .mockResolvedValue(false),
+      saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
+      record: vi.fn<Client["library"]["record"]>(),
+      list: vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
+      preview: vi.fn<Client["library"]["preview"]>().mockResolvedValue(png),
+    },
+  });
+  const library = createLibraryStore();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PngImport
+        library={library}
+        assets={client.assets}
+        catalog={client.library}
+        projectId={examples.input.projectId}
+        choosePng={async () => await Promise.resolve(null)}
+      />
+    </QueryClientProvider>
+  );
+  return library;
+}
+
+function sizedAssetTile() {
+  return screen.getByRole("button", {
+    name: /^Asset baaaaaaa/u,
+    description: `${revision.width} × ${revision.height} px`,
+  });
+}
+
+function detailHeading(prefix: "A" | "C") {
+  return screen.queryByRole("heading", {
+    level: 1,
+    name: new RegExp(`· ${prefix}-`, "u"),
+  });
+}
+
 describe("Library gallery", () => {
   afterEach(() => {
     cleanup();
@@ -272,6 +319,56 @@ describe("Library gallery", () => {
     await expect(
       screen.findByRole("button", { name: /^Asset baaaaaaa/u })
     ).resolves.toBeTruthy();
+  });
+
+  it("opens the selected Asset by Enter and inspector and returns to its card", async () => {
+    const user = userEvent.setup();
+    renderLibrary();
+
+    await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
+    sizedAssetTile().focus();
+    await user.keyboard("{Enter}");
+    expect(detailHeading("A")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(sizedAssetTile());
+    });
+    expect(sizedAssetTile().getAttribute("aria-pressed")).toBe("true");
+
+    await user.click(
+      within(
+        screen.getByRole("complementary", { name: "Selected result" })
+      ).getByRole("button", { name: "Open Asset" })
+    );
+    expect(detailHeading("A")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Library" }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(sizedAssetTile());
+    });
+  });
+
+  it("opens the selected Candidate from the inspector and keeps the Candidates view", async () => {
+    const user = userEvent.setup();
+    const library = renderLibrary();
+
+    await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
+    await user.click(screen.getByRole("button", { name: /^Candidates 1/u }));
+    await user.click(
+      await screen.findByRole("button", { name: /AI Candidate 33333333/u })
+    );
+    await user.click(
+      within(
+        screen.getByRole("complementary", { name: "Selected result" })
+      ).getByRole("button", { name: "Open" })
+    );
+    expect(detailHeading("C")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: /AI Candidate 33333333/u })
+      );
+    });
+    expect(library.state.filter).toBe("candidates");
   });
 
   it("approves a saved Candidate from Library and keeps it mounted after it leaves its shelf", async () => {

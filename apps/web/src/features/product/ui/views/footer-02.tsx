@@ -18,45 +18,35 @@ const MagneticButton = lazy(async () => {
   return { default: Button };
 });
 
-const ivory = ["#fdf9ed"];
+const tiles = ["#fdf9ed"];
 const columns = [
   {
     title: "Create",
     links: [
       ["Candidates", "compare"],
-      ["Prompt edit", "edit"],
-      ["Poses", "pose"],
+      ["Art reel", "generate"],
+      ["Emberwood", "library"],
     ],
   },
   {
     title: "Refine",
     links: [
       ["Palette", "colour"],
-      ["HD art", "hd"],
+      ["Scene builder", "library"],
       ["Try editor", "zoom"],
     ],
   },
   {
     title: "Save",
     links: [
-      ["Local gallery", "library"],
-      ["Generation", "generate"],
+      ["Game pack", "/art/emberwood/emberwood.zip"],
+      ["Sprite sheet", "/art/emberwood/atlas.png"],
       ["Downloads", "/downloads/"],
     ],
   },
 ];
 
-interface Souvenir {
-  path: string;
-  name: string;
-}
-export function Footer02({
-  sprites,
-  selected,
-}: {
-  sprites: readonly Souvenir[];
-  selected: Souvenir;
-}) {
+export function Footer02() {
   const reveal = useRef<HTMLDivElement>(null);
   const edge = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(false);
@@ -83,7 +73,7 @@ export function Footer02({
   }, []);
   const still = useStaticMotion();
   const sticky = fits && !still;
-  // Sticky content intersects the viewport even behind the panorama.
+  // Sticky content intersects the viewport even behind the potion lab.
   const visible = sticky ? atEnd : inView;
   const [round, setRound] = useState(0);
   return (
@@ -121,6 +111,12 @@ export function Footer02({
               </p>
               <div className="footer-actions">
                 <a href="#top">Back to top ↑</a>
+                <a
+                  className="studio-mail"
+                  href="mailto:contact@underprotection.dev"
+                >
+                  Contact us ↗
+                </a>
                 {visible && !still && (
                   <Suspense fallback={null}>
                     <MagneticButton
@@ -151,19 +147,8 @@ export function Footer02({
               ))}
             </nav>
           </div>
-          <div className="souvenirs" aria-hidden="true">
-            {[
-              ...sprites.filter((asset) => asset.path !== selected.path),
-              selected,
-            ].map((asset) => (
-              <img
-                key={asset.path}
-                alt=""
-                src={`/art/${asset.path}.png`}
-                width={32}
-                height={32}
-              />
-            ))}
+          <div className="end-title" aria-hidden="true">
+            GameArtCraft
           </div>
           <div className="blocks" aria-hidden="true">
             {visible && (
@@ -172,10 +157,10 @@ export function Footer02({
                   key={round}
                   paused={still}
                   boardColor="#212121"
-                  colors={ivory}
-                  cellSize={17}
+                  colors={tiles}
+                  cellSize={10}
                   gap={0}
-                  rounded={20}
+                  rounded={10}
                   dropSpeed={3.5}
                   movement={2}
                   startFilled

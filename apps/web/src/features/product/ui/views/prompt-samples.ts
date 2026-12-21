@@ -1,10 +1,30 @@
-import { assets, collections, families } from "./collections";
+import { assets, collections, emberwood, families } from "./collections";
 
 export const prompts = [
-  ...families.map((f) => ({
+  {
+    name: "Heroes",
+    prompt: "A fox knight in a red hood",
+    pattern:
+      /\b(?:heroes?|hero|fox|scout|knight|character)\b|tilki|kahraman|şövalye|karakter/iu,
+    variants: [
+      /sword|blade|kılıç/iu,
+      /shield|guard|kalkan/iu,
+      /spear|lance|mızrak/iu,
+      /hammer|çekiç/iu,
+    ],
+    choices: emberwood.slice(0, 4),
+  },
+  ...[...families.slice(1), families[0]].map((f) => ({
     ...f,
     choices: assets.filter((a) => a.path.startsWith(f.dir)),
   })),
+  {
+    name: "Trees",
+    prompt: "A maple tree in autumn",
+    pattern: /\b(?:trees?|oak|spruce|maple|cherry)\b|ağaç/iu,
+    variants: [/oak/iu, /spruce/iu, /maple/iu, /cherry/iu],
+    choices: emberwood.slice(4, 8),
+  },
   {
     name: "Relics",
     prompt: "Magic relics with a spellbook",

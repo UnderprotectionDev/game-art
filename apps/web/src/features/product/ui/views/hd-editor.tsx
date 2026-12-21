@@ -85,6 +85,33 @@ function draw(
     ctx.stroke();
   }
 }
+function ProofToggle({
+  visible,
+  actual,
+  matte,
+  setMatte,
+}: {
+  visible: boolean;
+  actual: boolean;
+  matte: string;
+  setMatte: (value: string) => void;
+}) {
+  if (!visible || actual) {
+    return null;
+  }
+  return (
+    <button
+      className="proof-toggle"
+      type="button"
+      onClick={() => {
+        setMatte(matte === "Grid" ? "Sunset" : "Grid");
+      }}
+    >
+      {matte === "Grid" ? "View in scene" : "Check transparency"}{" "}
+      <span aria-hidden="true">↔</span>
+    </button>
+  );
+}
 export function HdEditor() {
   const [tool, setTool] = useState<Tool>("Inspect");
   const [actual, setActual] = useState(false);
@@ -235,6 +262,12 @@ export function HdEditor() {
           {name} · {mode === "Before" ? side : draft.size} ×{" "}
           {mode === "Before" ? side : draft.size}
         </span>
+        <ProofToggle
+          visible={tool === "Inspect"}
+          actual={actual}
+          matte={matte}
+          setMatte={setMatte}
+        />
         {tool === "Inspect" && (
           <button
             className="hd-zoom"
@@ -335,7 +368,7 @@ export function HdEditor() {
       </div>
       {tool === "Inspect" && (
         <div className="preview-paper">
-          <span>Backdrop</span>
+          <span>Preview only</span>
           {mattes.map((paper) => (
             <button
               key={paper}
@@ -349,7 +382,7 @@ export function HdEditor() {
               }}
             />
           ))}
-          <span>PNG · transparent</span>
+          <span>Background excluded from PNG</span>
         </div>
       )}
       {tool !== "Inspect" && (

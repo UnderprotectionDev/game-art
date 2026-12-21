@@ -29,37 +29,13 @@ test("change the prompt on the cartridges, pick a candidate and inspect its real
   await expect(img).toHaveAttribute("width", "512");
 });
 
-test("review prompt, switch reference pose, recolour, clean alpha and save a PNG", async ({
-  page,
-}) => {
+test("recolour, clean alpha and save a PNG", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(page.getByAltText("Proposed surfboard")).toBeAttached();
-  await page.locator("#edit").scrollIntoViewIfNeeded();
-  await page.getByRole("button", { name: "Reject", exact: true }).click();
-  await expect(page.getByAltText("Unchanged van")).toBeAttached();
-  await page.locator("#edit").getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByAltText("Proposed surfboard")).toBeAttached();
-  await page.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(page.getByAltText("Surfboard added")).toHaveAttribute(
-    "src",
-    "/art/showcase/coupe-1.webp"
-  );
-  await page.getByAltText("Surfboard added").hover();
-  await expect(page.locator("#edit canvas")).toHaveCount(0);
   await page.getByRole("button", { name: "ruby potion 01" }).click();
   await expect(
     page.getByRole("button", { name: "ruby potion 01" })
   ).toHaveAttribute("aria-pressed", "true");
-  const pose = page.getByRole("tab", { name: "Rear view" });
-  await pose.click();
-  await expect(pose).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Next van view" }).click();
-  await expect(page.getByRole("tab", { name: "Side view" })).toHaveAttribute(
-    "aria-selected",
-    "true"
-  );
-  await expect(page.getByAltText("Van from the side").last()).toBeVisible();
   await page.locator(".specimen label").nth(2).click();
   await expect(page.getByRole("radio", { name: "Amethyst" })).toBeChecked();
   await page.getByRole("radio", { name: "Sapphire" }).focus();
@@ -73,7 +49,9 @@ test("review prompt, switch reference pose, recolour, clean alpha and save a PNG
   const slider = page.getByRole("slider", { name: "Alpha threshold" });
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("73");
-  await page.getByRole("button", { name: "Crystal", exact: true }).click();
+  await page
+    .getByLabel("Open sample in editor")
+    .selectOption({ label: "Crystal" });
   await page.getByRole("button", { name: "Scale", exact: true }).click();
   await page.getByRole("radio", { name: "64 × 64" }).check();
   const saved = page.waitForEvent("download");
@@ -108,7 +86,7 @@ test("stop all motion, navigate the mobile page and reach downloads", async ({
   ).toBeVisible();
 });
 
-test("replay the four generated sprites and use the drag view", async ({
+test("replay the four generated sprites and open a sample from the scene menu", async ({
   page,
 }) => {
   await page.goto("/");
@@ -120,37 +98,15 @@ test("replay the four generated sprites and use the drag view", async ({
     4
   );
   await page.locator("#library").scrollIntoViewIfNeeded();
-  await expect(page.locator(".sprite-rush")).toHaveCount(0);
-  const board = page.locator(".drag-board");
-  await board.hover();
-  await expect(board.locator("img")).toHaveCount(196);
-  const surface = board.locator(":scope > div > div");
-  const position = async () =>
-    await surface.evaluate((node) => {
-      const rect = node.getBoundingClientRect();
-      return { x: rect.left, y: rect.top };
-    });
-  const origin = await position();
-  const tile = board.locator("img").first();
-  const source = await tile.getAttribute("src");
-  await tile.locator("..").click();
+  await expect(page.locator(".drag-board, .sprite-archive")).toHaveCount(0);
+  await page
+    .getByLabel("Open sample in editor")
+    .selectOption({ label: "Taxi" });
   await expect(page.locator("#export img")).toHaveAttribute(
     "src",
-    source ?? "missing"
+    "/art/transit/2.png"
   );
-  await expect(page.locator(".editor-flight")).toBeHidden();
   await expect(page.locator(".studio-viewport img")).toBeInViewport();
-  await board.hover();
-  const start = await position();
-  expect(start.x).toBeCloseTo(origin.x, 0);
-  await page.mouse.down();
-  await page.mouse.move(240, 165, { steps: 12 });
-  await page.mouse.up();
-  await expect(async () => {
-    const end = await position();
-    expect(end.x).toBeLessThan(start.x - 80);
-    expect(end.y).toBeLessThan(start.y - 60);
-  }).toPass({ timeout: 3000 });
 });
 
 test("skip and replay the logo intro, then restart the footer blocks", async ({
@@ -158,7 +114,7 @@ test("skip and replay the logo intro, then restart the footer blocks", async ({
 }) => {
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(60_000);
-  const cartridge = "**/art/chests/04.png";
+  const cartridge = "**/art/emberwood/4-large.png";
   const loading = Promise.withResolvers<undefined>();
   await page.route(cartridge, async (route) => {
     await loading.promise;
@@ -181,7 +137,9 @@ test("skip and replay the logo intro, then restart the footer blocks", async ({
     loading.resolve(undefined);
     await page.clock.resume();
   }
-  await page.getByRole("button", { name: "Loading", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Replay startup", exact: true })
+    .click();
   await expect(skip).toBeVisible();
   await expect(page.locator(".boot-cart")).toHaveCount(3);
   await page.keyboard.press("Escape");
@@ -281,7 +239,7 @@ test("split compares the remapped sprite without changing the export", async ({
   await expect(page.locator(".brush span")).toHaveCSS("width", "32px");
 });
 
-test("the panorama uncovers one stationary footer without hiding links at the end", async ({
+test("the final download section uncovers one stationary footer without hiding links at the end", async ({
   page,
 }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -301,16 +259,16 @@ test("the panorama uncovers one stationary footer without hiding links at the en
     });
     await expect(board).toBeInViewport();
     const before = await top();
-    const panorama = page.locator("#hd");
+    const lab = page.locator(".sendoff");
     expect(
-      await panorama.evaluate((node) => node.getBoundingClientRect().bottom)
+      await lab.evaluate((node) => node.getBoundingClientRect().bottom)
     ).toBeGreaterThan(before + 130);
     await page.evaluate(() => {
       window.scrollTo(0, document.documentElement.scrollHeight);
     });
     expect(Math.abs((await top()) - before)).toBeLessThan(1);
     expect(
-      await panorama.evaluate((node) => node.getBoundingClientRect().bottom)
+      await lab.evaluate((node) => node.getBoundingClientRect().bottom)
     ).toBeLessThanOrEqual(before + 1);
     await footer
       .getByRole("link", { name: "Try editor" })
@@ -320,7 +278,7 @@ test("the panorama uncovers one stationary footer without hiding links at the en
     expect(
       await footer.evaluate(
         (node) =>
-          (node.querySelector(".footer-top")?.getBoundingClientRect().bottom ??
+          (node.querySelector(".end-title")?.getBoundingClientRect().bottom ??
             1) <=
           (node.querySelector(".blocks canvas")?.getBoundingClientRect().top ??
             0)
@@ -395,7 +353,9 @@ test("a local prompt carries the chosen monitor sprite through to the editor", a
   await input.fill("a castle");
   await input.press("Enter");
   await expect(input).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByRole("link", { name: "Pick Chest 03" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Pick Fox Lance" })
+  ).toBeVisible();
   await input.fill("A lantern with a violet flame");
   await page.getByRole("button", { name: "Generate on monitor" }).click();
   await expect(input).toHaveValue("A lantern with a violet flame");
@@ -475,37 +435,44 @@ test("fit a PNG, recolour a region, restore a revision and export at 4x", async 
   await expect(result).toHaveAttribute("src", revision ?? "");
   await expect(result).toHaveJSProperty("naturalWidth", 128);
   await page.getByRole("button", { name: "Back to sample" }).click();
-  await expect(result).toHaveAttribute("src", "/art/lights/02.png");
+  await expect(result).toHaveAttribute("src", "/art/emberwood/1.png");
 });
 
-test("HD sample exports the chosen frame", async ({ page }) => {
+test("night follows the cartridge into the world and returns to daylight", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const hydration = Promise.withResolvers<undefined>();
-  await page.route("**/assets/index-*.js", async (route) => {
-    await hydration.promise;
-    await route.continue();
-  });
-  const dimensions = page.getByLabel("HD dimensions");
-  await page.goto("/", { waitUntil: "commit" });
-  try {
-    await expect(dimensions).toBeDisabled();
-  } finally {
-    hydration.resolve(undefined);
-  }
-  await dimensions.selectOption("1024 × 1024");
-  await expect(dimensions).toHaveValue("1024 × 1024");
-  await page.getByRole("button", { name: "Fit", exact: true }).click();
-  await expect(page.getByAltText("HD export preview")).toHaveCSS(
-    "object-fit",
-    "contain"
-  );
-  const save = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save HD PNG" }).click();
-  const downloaded = await save;
-  expect(downloaded.suggestedFilename()).toBe("Aqueduct-1024x1024.png");
-  const png = await readFile(await downloaded.path());
-  expect(png.toString("ascii", 12, 16)).toBe("IHDR");
-  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1024, 1024]);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Night", exact: true })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "Pick Fox Guard" }).click();
+  const world = page.locator(".emberwood");
+  const toggle = world.getByRole("button", { name: "Night", exact: true });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await world.getByRole("button", { name: "Day", exact: true }).click();
+  await expect(page.locator(".landing")).toHaveAttribute("data-night", "false");
+  await expect(
+    world.getByRole("button", { name: "Fox Guard", exact: true })
+  ).toHaveAttribute("aria-pressed", "true");
+  const study = world.locator(".pixel-study");
+  await study.scrollIntoViewIfNeeded();
+  await expect(study).toBeEnabled();
+  await expect(study).toContainText("64 × 64 PX");
+  await expect(study.locator("img")).toHaveJSProperty("naturalWidth", 256);
+  const pixels = async () =>
+    await study
+      .locator("canvas")
+      .evaluate((node: HTMLCanvasElement) => node.toDataURL());
+  const original = await pixels();
+  await study.click();
+  await expect.poll(pixels).not.toBe(original);
+  await study.click();
+  await expect.poll(pixels).toBe(original);
+  await expect(page.locator("#hd")).toHaveCount(0);
 });
 
 test("every collection contains distinct editable sprites", async ({
@@ -515,7 +482,7 @@ test("every collection contains distinct editable sprites", async ({
   await page.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(page.locator(".pointer-trail canvas")).toHaveCount(1);
   await page.getByRole("button", { name: "AI Edit", exact: true }).click();
-  await expect(page.locator("#feature-stage")).toContainText("wings");
+  await expect(page.locator(".ship-caption")).toContainText("AI Edit");
   async function trySample(prompt: string, choice: string) {
     const input = page.getByLabel("Asset prompt");
     await input.fill(prompt);
@@ -527,80 +494,64 @@ test("every collection contains distinct editable sprites", async ({
   await trySample("red cottage", "Red cottage");
   await trySample("chocolate cake", "Chocolate cake");
   await trySample("space shuttle", "Shuttle");
-  const seen = new Set<string>();
-  await page
-    .getByRole("button", { name: "Browse sprites by keyboard" })
-    .press("Enter");
-  const images = page.locator(".inventory img");
-  await expect(images).toHaveCount(196);
-  const urls = await images.evaluateAll(
-    async (nodes) =>
-      await Promise.all(
-        nodes.map(async (node) => {
-          if (!(node instanceof HTMLImageElement)) {
-            throw new TypeError("Missing sprite");
-          }
-          const img = node;
-          await img.decode();
-          return [img.src, img.naturalWidth, img.naturalHeight] as const;
-        })
-      )
-  );
-  for (const [src, width, height] of urls) {
-    expect([width, height]).toEqual([32, 32]);
-    seen.add(src);
-  }
-  await images.nth(2).click();
+  const menu = page.getByLabel("Open sample in editor");
+  const paths = await menu
+    .locator("optgroup option")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("value")));
+  expect(new Set(paths).size).toBe(196);
+  await menu.selectOption({ label: "Blue cottage" });
   await expect(page.locator("#export img")).toHaveAttribute(
     "src",
-    new URL(urls[2][0]).pathname
+    "/art/grove/3.png"
   );
-  expect(seen.size).toBe(196);
 });
 
-test("studio scenes switch samples and reveal transparency", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
+test("scrub the art reel and reset on a new set", async ({ page }) => {
   await page.goto("/");
-  const scene = page.locator("#generate");
-  const choose = async (name: string) => {
-    await scene.getByRole("button", { name, exact: true }).click();
-  };
-  async function checkScene(tab: string, choice: string, original: string) {
-    await choose(tab);
-    const prompt = scene.locator(".sample-prompt");
-    const initial = (await prompt.textContent()) ?? "";
-    await choose(choice);
-    await expect(prompt).not.toHaveText(initial);
-    await expect(
-      scene.locator(".scene-choices [aria-pressed=true]")
-    ).toHaveText(choice);
-    if (tab === "AI Edit") {
-      await expect(scene.locator(".air-parade > img")).toHaveAttribute(
-        "src",
-        "/art/showcase/fleet-2.webp"
-      );
-    }
-    if (tab === "Project style") {
-      await expect(scene.locator(".sample-set img")).toHaveCount(9);
-    }
-    await choose(original);
-    await expect(prompt).toHaveText(initial);
-    await expect(
-      scene.locator(".scene-choices [aria-pressed=true]")
-    ).toHaveText(original);
-  }
-  await checkScene("Text to image", "Maple", "Island");
-  await checkScene("PNG reference", "Leap", "Reference");
-  await checkScene("AI Edit", "Wings", "Balloon");
-  await checkScene("Project style", "Orbit", "Bakery");
-  await choose("Offline tools");
-  const handle = scene.getByRole("slider");
-  await handle.press("End");
-  await expect(handle).toHaveValue("100");
-  await handle.press("Home");
-  await expect(handle).toHaveValue("0");
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  const reel = page.locator("#generate");
+  const slider = reel.getByRole("slider");
+  await slider.press("End");
+  await expect(reel.locator(".reel-object img")).toHaveAttribute(
+    "src",
+    "/art/showcase/turn-7.webp"
+  );
+  await reel.getByRole("button", { name: "AI Edit" }).click();
+  await expect(slider).toHaveCount(0);
+  await reel.getByRole("button", { name: "Play slideshow" }).click();
+  await expect(
+    reel.getByRole("button", { name: /original|edited/iu })
+  ).toHaveCount(0);
+  const input = reel.locator(".ship-source img");
+  await expect(input).toHaveAttribute("src", "/art/showcase/fleet-pixel-0.png");
+  await expect(reel.locator(".ship-prompt")).toContainText("koi balloon");
+  const options = reel.locator(".ship-copy button");
+  await expect(options).toHaveCount(2);
+  expect(await input.evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(
+    135
+  );
+  expect(
+    await options.first().evaluate((el) => el.clientWidth)
+  ).toBeLessThanOrEqual(68);
+  const ship = reel.locator(".ship-window > img");
+  await reel.getByRole("button", { name: "Next edit" }).click();
+  await expect(ship).toHaveAttribute("src", "/art/showcase/fleet-pixel-2.png");
+  await expect(ship).toHaveCSS("image-rendering", "pixelated");
+  await reel.getByRole("button", { name: "HD Art" }).click();
+  await expect(ship).toHaveAttribute("src", "/art/showcase/fleet-2.webp");
+  await expect(input).toHaveAttribute("src", "/art/showcase/fleet-0.webp");
+  await expect(reel.locator(".ship-caption")).toContainText("Sunken ruins");
+  await expect(reel.locator(".ship-prompt")).toContainText("salvage claw");
+  await reel.getByRole("button", { name: "Pixel Art" }).click();
+  await expect(ship).toHaveAttribute("src", "/art/showcase/fleet-pixel-2.png");
+  await expect(reel.locator("a[download]")).toHaveCount(0);
+  await reel.getByRole("button", { name: "HD Art" }).click();
+  await reel.getByRole("button", { name: "Next edit" }).press("Enter");
+  await expect(reel.locator(".ship-prompt")).toContainText("raven wings");
+  await expect(ship).toHaveAttribute("src", "/art/showcase/fleet-3.webp");
+  await expect(
+    page.locator(".souvenirs,.studio-step,.variations,.methods")
+  ).toHaveCount(0);
 });
 
 test("the four monitor results travel to the cartridges and return on reverse scroll", async ({
@@ -631,4 +582,268 @@ test("the four monitor results travel to the cartridges and return on reverse sc
   });
   await expect(copies).toHaveCount(0);
   await expect(page.locator(".roll figure").first()).toHaveCSS("opacity", "1");
+});
+
+test("hero objects open the corresponding examples", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const prompt = page.getByRole("textbox", { name: "Asset prompt" });
+  const draft = await prompt.inputValue();
+  await page.locator(".exhibit-bot").hover();
+  await expect(page.locator(".exhibit-screen img")).toHaveCount(4);
+  await prompt.hover();
+  await expect(page.locator(".exhibit-screen")).toHaveCount(0);
+  await expect(prompt).toHaveValue(draft);
+  async function visitExample(name: string, mode: string) {
+    await page.locator(".exhibits").getByRole("link", { name }).click();
+    await expect(
+      page.locator(".reel-head button[aria-pressed=true]")
+    ).toContainText(mode);
+  }
+  await visitExample("8 Views", "8 Views");
+  await visitExample("AI Edit", "AI Edit");
+  await visitExample("Background jobs", "Background jobs");
+  await visitExample("PNG Reference", "PNG Reference");
+  const reel = page.locator(".reel");
+  const source = reel.locator(".reference-brief img");
+  const result = reel.locator(".class-result img");
+  await expect(result).toHaveAttribute("src", "/art/showcase/cinder-1.webp");
+  await reel.getByRole("button", { name: /Mage/u }).click();
+  await expect(result).toHaveAttribute("src", "/art/showcase/cinder-2.webp");
+  await reel.getByRole("button", { name: /Ranger/u }).press("Enter");
+  await expect(result).toHaveAttribute("src", "/art/showcase/cinder-3.webp");
+  await expect(source).toHaveAttribute("src", "/art/showcase/cinder-0.webp");
+  await expect(reel.locator("a[download],.ship-edit")).toHaveCount(0);
+  await expect(page.locator(".studio-mail")).toHaveAttribute(
+    "href",
+    "mailto:contact@underprotection.dev"
+  );
+});
+
+test("a cartridge hero joins the scene and the chosen tree opens in the editor", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Pick Fox Guard" }).click();
+  const world = page.locator(".emberwood");
+  await expect(
+    world.getByRole("button", { name: "Fox Guard", exact: true })
+  ).toHaveAttribute("aria-pressed", "true");
+  await world.getByRole("button", { name: "Tree", exact: true }).click();
+  await world.getByRole("button", { name: "Pink cherry" }).click();
+  await expect(world.locator("[data-layer='0']")).toHaveAccessibleName(
+    "Choose Hero: Fox Guard"
+  );
+  await world.getByRole("button", { name: "Edit Pink cherry" }).click();
+  await expect(page.locator(".studio-viewport img")).toHaveAttribute(
+    "src",
+    "/art/emberwood/8.png"
+  );
+  const saved = page.waitForEvent("download");
+  await world.getByRole("link", { name: /Sprite sheet/u }).click();
+  const download = await saved;
+  const bytes = await readFile(await download.path());
+  expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([256, 256]);
+});
+
+test("follow the three landmarks, replay and switch village buildings", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const stage = page.locator(".wood-stage");
+  async function visit(layer: number) {
+    const point = stage.locator("[data-target=true]");
+    await expect(point).toHaveAttribute("data-layer", String(layer));
+    await point.click();
+  }
+  await visit(1);
+  await visit(3);
+  await visit(2);
+  await expect(
+    stage.getByRole("link", { name: /Trail complete/u })
+  ).toHaveAttribute("href", "#generate");
+  await stage.getByRole("button", { name: "Replay", exact: true }).click();
+  await expect(stage.locator(".trail-task")).toContainText("0 / 3");
+  const world = page.locator(".emberwood");
+  await world.getByRole("button", { name: "Building", exact: true }).click();
+  await world.getByRole("button", { name: "Windmill", exact: true }).click();
+  await expect(stage.locator("[data-layer='2']")).toHaveAccessibleName(
+    "Choose Building: Windmill"
+  );
+});
+
+test("turnaround advances on screen and respects manual controls", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  const reel = page.locator("#generate");
+  await reel.scrollIntoViewIfNeeded();
+  const position = reel.getByRole("slider");
+  await expect(position).toHaveAttribute("max", "7");
+  await expect(position).not.toHaveValue("0");
+  await reel.getByRole("button", { name: "Pause slideshow" }).click();
+  await expect(
+    reel.getByRole("button", { name: "Play slideshow" })
+  ).toBeVisible();
+  await position.press("End");
+  await expect(position).toHaveValue("7");
+  await reel.getByRole("button", { name: "Play slideshow" }).click();
+  await expect(reel.locator(".reel-title")).toHaveText("Motion");
+  await reel.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(reel.locator(".runner-leg")).toHaveCount(2);
+  await expect(
+    reel.locator(".runner-leg").first().locator("g").first()
+  ).toHaveAttribute("transform", /rotate/u);
+  await reel.getByRole("button", { name: "Sleep", exact: true }).click();
+  await expect(reel.locator(".sleep-notes i").first()).toBeVisible();
+  await expect(reel.locator(".sleep-notes i").first()).toHaveCSS(
+    "animation-name",
+    "snore"
+  );
+  await reel.getByRole("button", { name: "AI Edit", exact: true }).click();
+  await reel.getByRole("button", { name: "Next edit" }).click();
+  await expect(
+    reel.getByRole("button", { name: "Play slideshow" })
+  ).toBeVisible();
+  await expect(reel.locator(".ship-caption h2")).toHaveText("Salvage sub");
+  await expect(reel.locator(".ship-caption p")).toContainText("salvage claw");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(reel.locator(".reel-status button")).toHaveCount(0);
+  await expect(reel.locator(".ship-window > img")).toHaveAttribute(
+    "alt",
+    "Salvage sub"
+  );
+});
+
+test("check transparency and edit the brewed sprite", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.locator("#zoom").scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: /Check transparency/u }).click();
+  await expect(page.locator(".hd-stage")).toHaveAttribute("data-paper", "Grid");
+  await page.getByRole("button", { name: /View in scene/u }).click();
+  await expect(page.locator(".hd-stage")).toHaveAttribute(
+    "data-paper",
+    "Sunset"
+  );
+  await page.getByRole("button", { name: "ruby potion 02" }).click();
+  await page.locator(".specimen label").nth(2).click();
+  await expect(page.locator(".recipe a[download]")).toHaveAttribute(
+    "href",
+    "/art/potions/02-violet.png"
+  );
+  await page.getByRole("link", { name: /Edit pixels/u }).click();
+  await expect(page.locator(".studio-viewport img")).toHaveAttribute(
+    "src",
+    "/art/potions/02-violet.png"
+  );
+});
+
+test("a red hooded knight keeps the chosen loadout", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const input = page.getByLabel("Asset prompt");
+  await expect(input).toHaveValue("A fox knight in a red hood");
+  await input.fill("A fox scout in a red hood");
+  await input.press("Enter");
+  await expect(page.locator(".roll a")).toHaveCount(4);
+  async function pick(name: string) {
+    await page.getByRole("link", { name: `Pick ${name}` }).click();
+    await expect(page.getByRole("radio", { name })).toBeChecked();
+    await expect(
+      page.locator(".emberwood [data-layer='0']")
+    ).toHaveAccessibleName(`Choose Hero: ${name}`);
+  }
+  await pick("Fox Blade");
+  await pick("Fox Guard");
+  await pick("Fox Lance");
+  await pick("Fox Hammer");
+  await page.getByRole("link", { name: "Inspect Fox Hammer" }).click();
+  await expect(page.locator(".studio-viewport img")).toHaveAttribute(
+    "src",
+    "/art/emberwood/4.png"
+  );
+});
+
+test("a chosen sprite stays available after exploring the three routes", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Pick Fox Lance" }).click();
+  await page.locator(".bar").getByRole("link", { name: "AI Edit" }).click();
+  const stage = page.locator(".ship-window");
+  await expect(stage).toContainText("Cloudport");
+  await page.getByRole("button", { name: "Next edit" }).click();
+  await expect(stage).toContainText("Sunken ruins");
+  await page.getByRole("button", { name: "Next edit" }).click();
+  await expect(stage).toContainText("Aurora pass");
+  await stage.getByRole("button", { name: "Next edit" }).click();
+  await expect(stage).toContainText("Cloudport");
+  await stage.getByRole("button", { name: "Previous edit" }).click();
+  await expect(stage).toContainText("Aurora pass");
+  await page.getByRole("button", { name: "Pixel art", exact: true }).click();
+  await expect(page.locator(".studio-viewport img")).toHaveAttribute(
+    "src",
+    "/art/emberwood/3.png"
+  );
+  await expect(page.locator(".takeaway")).toHaveAttribute(
+    "href",
+    "/art/emberwood/3.png"
+  );
+});
+
+test("pixel trail samples long moves, clears on idle and skips the editor", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  const trail = page.locator(".pointer-trail canvas");
+  await expect(trail).toBeVisible();
+  await page.clock.install();
+  async function stroke(selector: string) {
+    await page
+      .locator(selector)
+      .first()
+      .evaluate((target) => {
+        for (const clientX of [10, 410]) {
+          target.dispatchEvent(
+            new PointerEvent("pointermove", {
+              pointerType: "mouse",
+              clientX,
+              clientY: 100,
+              bubbles: true,
+            })
+          );
+        }
+      });
+    await page.clock.runFor(40);
+  }
+  const width = async () =>
+    await trail.evaluate((canvas: HTMLCanvasElement) => {
+      const ink = canvas.getContext("2d")?.getImageData(0, 30, 220, 40).data;
+      if (!ink) {
+        throw new Error("Missing trail context");
+      }
+      const columns = new Set<number>();
+      for (let i = 3; i < ink.length; i += 4) {
+        if (ink[i]) {
+          columns.add(Math.floor(i / 4) % 220);
+        }
+      }
+      return columns.size ? Math.max(...columns) - Math.min(...columns) : 0;
+    });
+  await stroke("body");
+  const span = await width();
+  expect(span).toBeGreaterThan(35);
+  expect(span).toBeLessThan(75);
+  await stroke(".studio");
+  expect(await width()).toBe(0);
+  await stroke("body");
+  expect(await width()).toBeGreaterThan(0);
+  await page.clock.runFor(260);
+  expect(await width()).toBe(0);
 });

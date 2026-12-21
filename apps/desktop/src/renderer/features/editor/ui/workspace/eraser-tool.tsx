@@ -252,7 +252,8 @@ function useErasedPixels(
   strokes: CleanupBrushStroke[],
   redoNext: CleanupBrushStroke | undefined
 ): ErasedPixels | undefined {
-  const stats = usePixelStats(inputPng);
+  const { hd } = useEditorEnv();
+  const stats = usePixelStats(inputPng, hd);
   const { width, height } = result;
   const alpha =
     stats.data?.width === width && stats.data.height === height

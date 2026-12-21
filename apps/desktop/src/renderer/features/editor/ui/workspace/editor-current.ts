@@ -1,10 +1,15 @@
 import type { Candidate } from "@gameartcraft/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { decodeStraightPixels } from "../../canvas/pick-color";
-import { pixelStats } from "../../canvas/pixel-stats";
+import {
+  decodeCanvasPixels,
+  decodeStraightPixels,
+} from "../../canvas/pick-color";
+import { alphaStats, pixelStats } from "../../canvas/pixel-stats";
+import type { AlphaStats, PixelStats } from "../../canvas/pixel-stats";
 import type { EditorStep } from "../../store/editor-store";
 import { useEditorEnv } from "./editor-env";
 
@@ -195,20 +200,31 @@ export function useSourceImage(result: Candidate) {
 
 /** Inspector counts derived from a decoded PNG; cached per image so every
  * tool reading the same result decodes it once. */
-export function usePixelStats(src: string | undefined) {
+export function usePixelStats(
+  src: string | undefined
+): UseQueryResult<PixelStats>;
+export function usePixelStats(
+  src: string | undefined,
+  alphaOnly: boolean
+): UseQueryResult<AlphaStats | PixelStats>;
+export function usePixelStats(src: string | undefined, alphaOnly = false) {
   return useQuery({
-    queryKey: ["editor-pixel-stats", src],
+    queryKey: ["editor-pixel-stats", src, alphaOnly],
     enabled: src !== undefined,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
     networkMode: "always",
     queryFn: async () => {
-      const pixels =
-        src === undefined ? undefined : await decodeStraightPixels(src);
+      if (src === undefined) {
+        throw new Error("PNG pixels are unavailable");
+      }
+      const pixels = await (alphaOnly
+        ? decodeCanvasPixels(src)
+        : decodeStraightPixels(src));
       if (pixels === undefined) {
         throw new Error("PNG pixels are unavailable");
       }
-      return pixelStats(pixels);
+      return alphaOnly ? alphaStats(pixels) : pixelStats(pixels);
     },
   });
 }

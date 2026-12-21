@@ -13,7 +13,7 @@ Open **Generate** in a writable project. Fill **Prompt**, choose **32** under **
 
 ## Driving it with Playwright (verify-gameartcraft)
 
-Use `launchApp({ codex: "fake" })`. Check four separate turns and four `assets/<id>/source.png` files with adjacent `source.generation.json` files. Assert the source bytes and SHA-256, plus the recorded prompt, requested size, count and turn identifiers.
+Use `launchApp({ codex: "fake" })`. Check four separate turns and four `assets/<id>/source.png` files with adjacent `source.generation.json` files. Assert the Source bytes and SHA-256. Check that `generation.sentSettings.prompt` records the selected logical dimensions and asks for a clear silhouette, a limited palette, and large, uniformly sized square pixels. Check the requested size, count and turn identifiers.
 
 ## Gotchas
 

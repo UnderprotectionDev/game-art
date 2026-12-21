@@ -63,27 +63,39 @@ function readStraight(bitmap: ImageBitmap): StraightPixels | undefined {
   }
 }
 
-/** The exact straight-alpha RGBA of a PNG, as saved; Canvas 2D is the
- * fallback when WebGL is unavailable. */
-export async function decodeStraightPixels(
-  src: string
-): Promise<StraightPixels | undefined> {
+function readCanvas(bitmap: ImageBitmap): ImageData | undefined {
+  const scratch = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const context = scratch.getContext("2d", { willReadFrequently: true });
+  context?.drawImage(bitmap, 0, 0);
+  return context?.getImageData(0, 0, bitmap.width, bitmap.height);
+}
+
+async function decodePixels<T>(
+  src: string,
+  read: (bitmap: ImageBitmap) => T | undefined
+): Promise<T | undefined> {
   const bitmap = await createImageBitmap(await pngBlob(src), {
     premultiplyAlpha: "none",
     colorSpaceConversion: "none",
   });
   try {
-    const straight = readStraight(bitmap);
-    if (straight !== undefined) {
-      return straight;
-    }
-    const scratch = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const context = scratch.getContext("2d", { willReadFrequently: true });
-    context?.drawImage(bitmap, 0, 0);
-    return context?.getImageData(0, 0, bitmap.width, bitmap.height);
+    return read(bitmap);
   } finally {
     bitmap.close();
   }
+}
+
+/** The exact straight-alpha RGBA of a PNG, as saved; Canvas 2D is the
+ * fallback when WebGL is unavailable. */
+export async function decodeStraightPixels(src: string) {
+  return await decodePixels(
+    src,
+    (bitmap) => readStraight(bitmap) ?? readCanvas(bitmap)
+  );
+}
+
+export async function decodeCanvasPixels(src: string) {
+  return await decodePixels(src, readCanvas);
 }
 
 /** Decodes in the background; an undecodable PNG reports nothing, so

@@ -38,6 +38,8 @@ Onaylı görsel referans verilerek aynı karakter farklı pozda aday olarak üre
 
 ### Uygulama kuralları
 
+Metinden ve referanstan yeni Pixel art Candidate üretirken Rust, prompt'a seçili Target Size'ın genişliğini ve yüksekliğini mantıksal sprite ölçüsü olarak ekler. Prompt net silüet, sınırlı renk paleti ve tek bir ızgarada iri, eşit boyutlu kare pikseller ister. Ayrıca sprite'ın küçük bir kenar boşluğuyla kadrajı doldurmasını ve ayırt edici parçaların sert kenarlı, kontrast düz renk gruplarıyla çizilmesini ister. `generation.sentSettings.prompt` sağlayıcıya gönderilen tam metni saklar. Exact Target Size yerel hazırlamada elde edilir. [Ürün kararı](https://github.com/UnderprotectionDev/game-art/issues/133)
+
 App-server metin, referans ve tam görsel prompt edit üretir; şeffaflık doğrulandı; ayrı karakter/poz referansı tek deney örneğinde gözlendi (iki referans arayüzü MVP 2); aktif oturum kabiliyeti ayrıca doğrulanır. Dört aday dört ayrı turn ile istenir. Native quality, exact source size, mask, partial_images ve AI seed alanları sunulmaz; devre dışı kontroller gönderilmez. 16×16, 32×32, 64×64, 128×128 gibi Target Size değerleri kaynak üretim ölçüsü değil yerel hazırlama hedefidir. Source doğrulanıp korunur; prompt, gönderilen/gerçekten kullanılan referanslar ve sonuç kaydı [Generation Record sözleşmesine](../17-library/spec.md#generation-record-sözleşmesi) göre doldurulur. Araç inputImages metadata varsa bildirilen kaynak doğrulanır, yoksa doğrulanamadı olarak kalır. Görsel içerik kullanıcı onayı ister.
 
 ## Testing Decisions

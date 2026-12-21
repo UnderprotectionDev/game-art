@@ -61,4 +61,44 @@ Kalibrasyonda bir hata bulundu: iki yumuşatılmış siluet sınırı, komşu bi
 
 **Nihai entegrasyon:** [12.02 doğrulama kaydı](02-adjust-an-uncertain-grid-manually.md#nihai-entegrasyon-doğrulaması-10-aralık-2026) düzeltilmiş son ürün koduyla bu ticket'ın testlerini de kapsar.
 
+## #133 ile tekrar kalibrasyon (21 Aralık 2026)
+
+Aynı yerel Codex App-server 0.179.0 ve aynı kullanıcı tarifiyle 32×32 hedefte dörder aday üretildi. Eski prompt `ffd4b31e` üzerinden gönderildi. İlk prompt değişikliği Pixel art yönüne mantıksal ölçüyü, net silüeti, sınırlı paleti ve eşit kare pikselleri ekledi. İki işte de saydam zemin istendi. Referans, Style Profile, palet kilidi ve grid guide kullanılmadı. Sekiz turn tamamlandı. Her gerçek Source'un hash'i Generation Record ile doğrulandı.
+
+Aynı Rust `inspect_pixel_grid_with_evidence` ve `preview_pixel_grid` işlevleriyle Pad önizlemesi alındı. Aşağıdaki ölçüler Source pikselidir. Manuel değerler eski grupta uzun kenarın 32'ye oranından, yeni grupta ölçülen kontur adımlarından seçildi. Bunlar yerel denemelerdir. Örneğin Yeni 2'nin üst konturu 60, 93, 128, 162 satırlarında basamak gösterirken gövde kenarları başka aralıklar gösterdi. İlk denemenin 3. Source'unda üst konturda 475, 495, 513 ve 531 sütunları görüldü. Hiçbir Source'ta tutarlı bir global grid doğrulanmadı.
+
+| Source | PNG | Otomatik pitch X/Y | Otomatik phase X/Y | Enerji X/Y | Güven X/Y | Sınır X/Y | Manuel pitch X/Y | Manuel phase X/Y | 1:1 okunabilir |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Eski 1 | 1312×1199 | 16/16 | 3.5/10.5 | .312/.327 | .137/.156 | 4/7 | 41/41 | 0/0 | Evet |
+| Eski 2 | 1300×1210 | 12/13 | 10.5/3.5 | .402/.355 | .179/.140 | 7/7 | 41/41 | 0/0 | Evet |
+| Eski 3 | 1288×1221 | 12/13.5 | 2.5/10.5 | .362/.332 | .125/.120 | 5/6 | 40/40 | 0/0 | Evet |
+| Eski 4 | 1312×1199 | 14/12 | 2.5/11.5 | .340/.387 | .140/.159 | 7/14 | 41/41 | 0/0 | Evet |
+| Yeni 1 | 1261×1247 | 20/12 | 8.5/1.5 | .292/.400 | .155/.177 | 12/12 | 25.5/25.5 | 7/2.5 | Evet |
+| Yeni 2 | 1254×1254 | 12/12 | 2.5/7.5 | .407/.409 | .187/.189 | 12/14 | 33/33.75 | 16/26.25 | Evet |
+| Yeni 3 | 1536×1024 | 18.5/17 | 1.5/3.5 | .434/.464 | .314/.337 | 19/22 | 18.25/18.25 | .5/1.25 | Hayır |
+| Yeni 4 | 1261×1247 | 13/14 | .5/11.5 | .367/.347 | .156/.149 | 11/11 | 24/30.75 | 12/15.5 | Evet |
+
+Otomatik önizlemeler karışık sırada, açık ve koyu zeminde gerçek 32×32 ölçüde incelendi. Kask, kılıç ve kalkan silüetten ayırt edilebiliyorsa aday okunabilir sayıldı. Yeni 3'te geniş saydam kenar boşluğu karakteri küçülttü ve kılıç ayrıntısı kayboldu. Otomatik grid güven kapısı eski ve yeni örneklerde 0/4 kaldı. 1:1 okunabilirlik bu şövalye örneğinde 4/4 ve 3/4 çıktı. Her iki yöntemde de sekiz önizlemenin tümü tam 32×32. Yerel önizlemeler Source'ları değiştirmedi ve yeni AI işi açmadı. [Şövalye karşılaştırması](../evidence/issue-133-knight-comparison.png)
+
+### 16×16 NPC karşılaştırması
+
+İkinci örnek, sivri şapkalı, fener ve eğri asa taşıyan bir bataklık cadısı NPC'siydi. Eski prompt ve ilk değişiklik aynı tarifle, dörder bağımsız turn ve saydam arka planla sınandı. Okunabilirlik için şapkanın, asanın ve fenerin otomatik 16×16 önizlemede birbirinden ayırt edilmesi arandı. İlk karşılaştırmada iki grupta da otomatik grid geçişi ve 1:1 okunabilirlik 0/4 kaldı. İlk değişiklikte en güçlü adayın iki eksen güveni .388/.326'ya ulaştı. Manuel önizlemeler yerel hücre örneklemesinin etkisini gösterdi. [İlk NPC karşılaştırması](../evidence/issue-133-witch-first-prompt.png)
+
+Bunun üzerine prompt, tam silüetin küçük kenar boşluğuyla kadraja yayılmasını ve ayırt edici parçaların kontrast düz renk kümeleriyle çizilmesini istedi. Sert kenar yönü antialiasing, degrade ve ince doku kısıtlarıyla açıklaştırıldı.
+
+Son prompt aynı NPC tarifi ve ayarlarla dört yeni Source üretti. Dört turn tamamlandı. İki inceleme, grup adlarını gizleyerek otomatik önizlemeleri 1:1'de değerlendirdi. Son 4'te sivri şapka, eğri asanın ucu ve karşı taraftaki parlak fener iki incelemede de ayırt edildi. Diğer üç yeni adayda fenerin gövdeden ayrışması konusunda ortak olumlu karar çıkmadı. **Ortak 1:1 okunabilirlik sonucu eski prompt'ta 0/4, son prompt'ta 1/4.** Eski ve son grupta grid güven kapısı 0/4 kaldı. Tek tarifle yapılan bu karşılaştırma örnek düzeyinde kanıttır. [Son NPC karşılaştırması](../evidence/issue-133-witch-final-prompt.png)
+
+| Source | PNG | Otomatik pitch X/Y | Otomatik phase X/Y | Enerji X/Y | Güven X/Y | Sınır X/Y | Manuel pitch X/Y | Ortak 1:1 kararı |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Eski 1 | 1217×1293 | 4/12 | 2/3.5 | .585/.337 | .170/.091 | 0/0 | 81/81 | Belirsiz |
+| Eski 2 | 1192×1320 | 12/12 | 2.5/.5 | .339/.339 | .094/.094 | 0/0 | 83/83 | Belirsiz |
+| Eski 3 | 1218×1291 | 12/4 | 9.5/1 | .338/.586 | .092/.172 | 0/0 | 81/81 | Belirsiz |
+| Eski 4 | 1220×1289 | 12/12 | 1.5/9.5 | .341/.338 | .096/.092 | 0/0 | 81/81 | Belirsiz |
+| Son 1 | 1254×1254 | 24/23 | 13.5/20.5 | .420/.299 | .329/.184 | 15/6 | 78/78 | Sınırda |
+| Son 2 | 1254×1254 | 26/12 | 3.5/9.5 | .276/.420 | .172/.204 | 4/14 | 78/78 | Sınırda |
+| Son 3 | 1254×1254 | 24.5/12 | 3.5/7.5 | .290/.378 | .181/.146 | 8/7 | 78/78 | Sınırda |
+| Son 4 | 1263×1245 | 13/12 | 4.5/4.5 | .369/.393 | .159/.167 | 5/6 | 79/79 | Okunabilir |
+
+Manuel denemede uzun Source kenarının 16'ya oranı en yakın tam piksele yuvarlandı ve iki eksende phase 0 seçildi. Bu değerler ölçülmüş bir global grid değildir. Sekiz Source'un otomatik ve manuel Pad önizlemeleri tam 16×16 olarak decode edildi. Source hash'leri ve Generation Record doğrulandı. Yerel önizleme çalıştırmaları boş bir Job journal ile tamamlandı. 12.03 güven eşiği korundu.
+
 [Phase Specification](../spec.md)

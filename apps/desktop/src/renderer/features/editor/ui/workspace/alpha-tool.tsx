@@ -12,7 +12,7 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useMemo } from "react";
 
 import { clearedBelow } from "../../canvas/pixel-stats";
-import type { PixelStats } from "../../canvas/pixel-stats";
+import type { AlphaStats, PixelStats } from "../../canvas/pixel-stats";
 import { selectTool } from "../../store/editor-store";
 import { backgroundErrorMessage } from "./background-errors";
 import {
@@ -116,7 +116,7 @@ function DecodeFacts({
   stats,
 }: {
   alpha: Alpha;
-  stats: PixelStats | undefined;
+  stats: AlphaStats | undefined;
 }) {
   return (
     <Facts
@@ -178,7 +178,7 @@ function NativeAlpha({
   const addStep = useAddStep();
   const queries = useQueryClient();
   const png = useResultImage(input);
-  const stats = usePixelStats(png.data);
+  const stats = usePixelStats(png.data, hd);
   const label = useInputLabel(input);
   const adopt = useMutation(
     editing.applyBackground.mutationOptions({

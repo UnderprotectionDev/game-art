@@ -521,7 +521,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(slotFacts(page)).toContainText("Failed");
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("4");
     const sentPrompt =
-      "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\nCreate pixel art. Request a transparent background.\n\nTiny knight";
+      "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.\n\nCreate pixel art. Design a sprite that reads clearly at a logical size of 32 x 32 pixels. Use a clear silhouette, a limited color palette, and large, uniformly sized square pixels on a single grid. Keep the full sprite large in the frame with a small margin. Separate the defining features with high-contrast, solid color clusters and hard edges. Avoid antialiasing, gradients, and fine texture. Request a transparent background.\n\nTiny knight";
     for (const number of [1, 2, 3, 4]) {
       const wire: unknown = JSON.parse(
         readFileSync(resolve(home, `request-${number}.json`), "utf-8")
@@ -1258,6 +1258,12 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await expect(
       page.getByRole("switch", { name: "Profile Palette Lock" })
     ).toBeChecked();
+    await page
+      .getByRole("group", { name: "Target Size" })
+      .getByRole("button", { name: "W×H" })
+      .click();
+    await page.getByRole("spinbutton", { name: "Target width" }).fill("24");
+    await page.getByRole("spinbutton", { name: "Target height" }).fill("40");
     await generate.press("Enter");
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await showJobHistory(page);
@@ -1266,12 +1272,18 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     const wireOn: unknown = JSON.parse(
       readFileSync(resolve(home, "request-1.json"), "utf-8")
     );
+    const styledPrompt = z
+      .object({ input: z.tuple([z.object({ text: z.string() }), z.unknown()]) })
+      .parse(wireOn).input[0].text;
+    expect(styledPrompt).toContain("logical size of 24 x 40 pixels");
+    expect(styledPrompt).toContain("Warm outlines; strong silhouettes");
+    expect(styledPrompt).toContain("Palette: Ember 16");
     expect(wireOn).toEqual({
       threadId: "thread-1",
       input: [
         {
           type: "text",
-          text: expect.stringContaining("Warm outlines; strong silhouettes"),
+          text: styledPrompt,
           text_elements: [],
         },
         {
@@ -1280,7 +1292,6 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
         },
       ],
     });
-    expect(JSON.stringify(wireOn)).toContain("Palette: Ember 16");
     expect(JSON.stringify(wireOn)).not.toContain("Woodland knight reference");
     expect(readFileSync(resolve(home, "reference-1.png"))).toEqual(approvedPng);
     const attempt = readdirSync(resolve(folder, "assets")).find((dir) =>
@@ -1306,7 +1317,9 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
             paletteLock: true,
             styleProfile: expect.objectContaining({ name: "Alevli" }),
             palette: expect.objectContaining({ id: paletteId, colors }),
+            targetSize: { width: 24, height: 40 },
           }),
+          sentSettings: { prompt: styledPrompt },
           sentReferences: [expect.objectContaining({ revisionId: revision })],
           turnStatus: "completed",
         }),
@@ -2039,6 +2052,8 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       );
     const sentPrompt = wire.input.find((input) => input.type === "text")?.text;
     expect(sentPrompt).toContain("Edit the attached approved Revision");
+    expect(sentPrompt).toContain("Render the edited image as pixel art.");
+    expect(sentPrompt).not.toContain("logical size");
     expect(sentPrompt).toContain(prompt);
     expect(wire.input.map(({ type }) => type)).toEqual(["text", "localImage"]);
     expect(readFileSync(resolve(home, "reference-1.png"))).toEqual(
@@ -2603,6 +2618,19 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
 
     expect(previewMs).toBeLessThan(5000);
     expect(longestTaskMs).toBeLessThan(600);
+    const { data: exportedPixels } = PNG.sync.read(readFileSync(path));
+    let clear = 0;
+    let partial = 0;
+    for (let index = 3; index < exportedPixels.length; index += 4) {
+      const channel = exportedPixels[index];
+      clear += Number(channel === 0);
+      partial += Number(channel !== 0 && channel !== 255);
+    }
+    await expect(
+      exportPanel.getByRole("row", { name: /^Alpha/u })
+    ).toContainText(
+      `${partial.toLocaleString("en-US")} partial · ${clear.toLocaleString("en-US")} clear`
+    );
     const generated = resolve(
       home,
       "generated_images",

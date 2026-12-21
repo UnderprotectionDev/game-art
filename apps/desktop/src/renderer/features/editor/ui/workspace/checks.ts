@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { offPalette } from "../../canvas/pixel-stats";
-import type { PixelStats } from "../../canvas/pixel-stats";
+import type { AlphaStats, PixelStats } from "../../canvas/pixel-stats";
 import type { EditorTool } from "../../store/editor-store";
 import {
   useEditorCurrent,
@@ -53,7 +53,7 @@ function alphaCheck(
     hasPartialAlpha: boolean;
     hasTransparency: boolean;
   },
-  stats: PixelStats | undefined
+  stats: AlphaStats | undefined
 ): CheckRowProps {
   if (data.hasPartialAlpha) {
     return {
@@ -136,7 +136,7 @@ export function useChecks() {
     })
   );
   const png = useResultImage(result);
-  const stats = usePixelStats(png.data);
+  const stats = usePixelStats(png.data, env.hd);
   const palettes = useQuery(
     env.styles.listPalettes.queryOptions({
       input: { projectId: env.projectId },
@@ -152,7 +152,12 @@ export function useChecks() {
   if (alpha.isSuccess) {
     rows.push(alphaCheck(alpha.data, stats.data));
   }
-  if (!env.hd && stats.data !== undefined && palette !== undefined) {
+  if (
+    !env.hd &&
+    stats.data !== undefined &&
+    "colors" in stats.data &&
+    palette !== undefined
+  ) {
     rows.push(paletteCheck(stats.data, palette));
   }
   const { target } = env;

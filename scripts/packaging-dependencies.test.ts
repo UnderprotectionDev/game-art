@@ -1,10 +1,11 @@
-import { createReadStream, statSync } from "node:fs";
+import { createReadStream, readFileSync, statSync } from "node:fs";
 import type { Stats } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { describe, expect, it } from "vitest";
@@ -17,6 +18,7 @@ const builder = createRequire(desktop.resolve("app-builder-lib/package.json"));
 const universal = createRequire(
   builder.resolve("@electron/universal/package.json")
 );
+const signer = createRequire(builder.resolve("@electron/osx-sign"));
 const rebuild = createRequire(builder.resolve("@electron/rebuild"));
 const gyp = createRequire(rebuild.resolve("node-gyp/package.json"));
 
@@ -81,6 +83,19 @@ function isMinimatchModule(value: unknown): value is MinimatchModule {
   return isRecord(value) && typeof value.minimatch === "function";
 }
 
+interface PlistFileApi {
+  parsePlistFile: (file: string) => Promise<unknown>;
+  savePlistFile: (file: string, data: unknown) => Promise<void>;
+}
+
+function isPlistFileApi(value: unknown): value is PlistFileApi {
+  return (
+    isRecord(value) &&
+    typeof value.parsePlistFile === "function" &&
+    typeof value.savePlistFile === "function"
+  );
+}
+
 describe("temporary package-tool security overrides", () => {
   it("resolves each affected parent to its reviewed stable versions", () => {
     const updater = createRequire(
@@ -95,6 +110,47 @@ describe("temporary package-tool security overrides", () => {
     expect(resolveVersion(gyp, "tar")).toBe("8.1.0");
     expect(resolveVersion(builder, "minimatch")).toBe("11.0.10");
     expect(resolveVersion(universal, "minimatch")).toBe("11.0.10");
+  });
+
+  it("reads and writes Info.plist through the patched ESM-only plist", async () => {
+    for (const parent of [builder, universal, signer]) {
+      // The package does not export its package.json.
+      const manifest = new URL(
+        "../package.json",
+        pathToFileURL(parent.resolve("plist"))
+      );
+      expect(JSON.parse(readFileSync(manifest, "utf-8"))).toMatchObject({
+        name: "plist",
+        version: "5.2.2",
+      });
+      const api: unknown = parent("plist");
+      if (!isRecord(api)) {
+        throw new Error("Missing plist API");
+      }
+      expect(api.build).toBeTypeOf("function");
+      expect(api.parse).toBeTypeOf("function");
+    }
+
+    const directory = await mkdtemp(path.join(tmpdir(), "gac-plist-"));
+    try {
+      const file = path.join(directory, "Info.plist");
+      const info = {
+        CFBundleName: "GameArtCraft & Tools",
+        LSMinimumSystemVersion: "12.0",
+        NSHighResolutionCapable: true,
+        CFBundleURLTypes: [{ CFBundleURLSchemes: ["gac"] }],
+        Count: 3,
+        Empty: "",
+      };
+      const plistFile: unknown = builder("./out/util/plist.js");
+      if (!isPlistFileApi(plistFile)) {
+        throw new Error("Missing builder plist API");
+      }
+      await plistFile.savePlistFile(file, info);
+      await expect(plistFile.parsePlistFile(file)).resolves.toStrictEqual(info);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it("preserves the builder and node-gyp archive operations", async () => {

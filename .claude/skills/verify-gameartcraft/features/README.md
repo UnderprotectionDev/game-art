@@ -14,7 +14,7 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/`. Each say
 | 10 Pixel grid and scaling | [10-pixel-grid-scaling.md](10-pixel-grid-scaling.md) | `journeys/grid-and-real-size.verify.ts` |
 | 11 Real-size view | [11-real-size-view.md](11-real-size-view.md) | `journeys/grid-and-real-size.verify.ts`, `journeys/preview-scale.verify.ts` |
 | 12 Target-size candidate review | [12-target-size-candidate-review.md](12-target-size-candidate-review.md) | `journeys/candidate-review.verify.ts` |
-| 13 Candidate approval | [13-candidate-approval.md](13-candidate-approval.md) | `journeys/approval.verify.ts` |
+| 13 Candidate approval | [13-candidate-approval.md](13-candidate-approval.md) | `journeys/approval.verify.ts`, `journeys/keep-candidates.verify.ts` |
 | 14 Background transparency | [14-background-transparency.md](14-background-transparency.md) | `journeys/transparency-and-cleanup.verify.ts` |
 | 15 Palette colour tools | [15-palette-color-tools.md](15-palette-color-tools.md) | `journeys/color-tools.verify.ts` |
 | 16 Manual cleanup | [16-manual-cleanup.md](16-manual-cleanup.md) | `journeys/transparency-and-cleanup.verify.ts` |

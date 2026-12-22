@@ -191,6 +191,7 @@ export function AssetTagEditor({
   projectId,
   assetId,
   tags = emptyTags,
+  tagOptions,
   inline = false,
   subtitle,
 }: {
@@ -198,6 +199,7 @@ export function AssetTagEditor({
   projectId: string;
   assetId: string;
   tags?: string[] | null;
+  tagOptions?: readonly string[];
   inline?: boolean;
   /** Names the Asset whose Revisions share these tags. */
   subtitle?: string;
@@ -238,11 +240,17 @@ export function AssetTagEditor({
     >
       {!inline && <h3 className="library-inspector-heading">Tags</h3>}
       <div className="library-tag-row">
-        {tags.map((tag) => (
-          <span key={tag} className="library-tag-chip" title={tag}>
-            <span className="truncate">{tag}</span>
-          </span>
-        ))}
+        {tags.map((tag) => {
+          const label =
+            tagOptions?.find(
+              (option) => option.toLowerCase() === tag.toLowerCase()
+            ) ?? tag;
+          return (
+            <span key={tag} className="library-tag-chip" title={label}>
+              <span className="truncate">{label}</span>
+            </span>
+          );
+        })}
         <Popover
           open={open}
           onOpenChange={(next, event) => {

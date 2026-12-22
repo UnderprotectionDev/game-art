@@ -21,7 +21,13 @@ export type LibraryItem =
       ordinal?: number;
     };
 
+export interface LibraryShelfKey {
+  groupId: string;
+  tag?: string | null;
+}
+
 export interface LibraryState {
+  shelf?: LibraryShelfKey;
   selectedId?: string;
   detail?: { resultId: string; tab?: "record" };
   pinned?: LibraryItem;
@@ -56,6 +62,7 @@ export function createLibraryStore() {
         selectedId: undefined,
         filter: "all",
         tag: undefined,
+        shelf: undefined,
       }));
     },
   }));

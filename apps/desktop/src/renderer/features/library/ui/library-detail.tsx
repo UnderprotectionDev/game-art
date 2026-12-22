@@ -44,6 +44,7 @@ import { itemIsPixelArt } from "./gallery-shelf";
 import { useLibraryCamera } from "./library-camera";
 import type { LibraryCamera } from "./library-camera";
 import { LibraryCard } from "./library-card";
+import { candidateOriginLabel } from "./library-provenance";
 import { RecordPanel } from "./library-record";
 import type { LibraryItem } from "./library-state";
 
@@ -350,29 +351,22 @@ function PreviewBody({
   );
 }
 
-function candidateOrigin(item: Exclude<LibraryItem, { kind: "revision" }>) {
-  if (item.kind === "import") {
-    return "Imported PNG";
-  }
-  return item.saved.origin === "ai" ? "AI generation" : "Local edit";
-}
-
 interface IdentityProps {
   item: LibraryItem;
   target?: { width: number; height: number } | null;
   missing: boolean;
   parentLabel?: string;
-  madeWith?: string;
+  originLabel?: string;
 }
 
 function RevisionIdentityRows({
   item,
   parentLabel,
-  madeWith,
+  originLabel,
 }: {
   item: RevisionItem;
   parentLabel?: string;
-  madeWith?: string;
+  originLabel?: string;
 }) {
   const { correctionParent } = item.entry;
   return (
@@ -401,7 +395,7 @@ function RevisionIdentityRows({
           <dt>Made from</dt>
           <dd>
             {shortId("C", item.entry.approvedCandidateResultId)}
-            {madeWith !== undefined && madeWith !== "" ? ` · ${madeWith}` : ""}
+            {originLabel !== undefined && ` · ${originLabel}`}
           </dd>
         </>
       )}
@@ -411,9 +405,11 @@ function RevisionIdentityRows({
 
 function CandidateIdentityRows({
   item,
+  origin,
   target,
 }: {
   item: Exclude<LibraryItem, { kind: "revision" }>;
+  origin?: string;
   target?: { width: number; height: number } | null;
 }) {
   return (
@@ -421,7 +417,7 @@ function CandidateIdentityRows({
       <dt>Candidate</dt>
       <dd>{shortId("C", item.candidate.resultId)}</dd>
       <dt>Origin</dt>
-      <dd>{candidateOrigin(item)}</dd>
+      <dd>{origin}</dd>
       <dt>Target size</dt>
       <dd>{target ? dims(target, " px") : "Not recorded"}</dd>
     </>
@@ -433,7 +429,7 @@ function IdentityFields({
   target,
   missing,
   parentLabel,
-  madeWith,
+  originLabel,
 }: IdentityProps) {
   const { candidate } = item;
   return (
@@ -442,10 +438,14 @@ function IdentityFields({
         <RevisionIdentityRows
           item={item}
           parentLabel={parentLabel}
-          madeWith={madeWith}
+          originLabel={originLabel}
         />
       ) : (
-        <CandidateIdentityRows item={item} target={target} />
+        <CandidateIdentityRows
+          item={item}
+          origin={originLabel}
+          target={target}
+        />
       )}
       {(item.kind !== "revision" || missing) && (
         <>
@@ -466,7 +466,7 @@ function DetailIdentity({
   missing,
   latestExport,
   parentLabel,
-  madeWith,
+  originLabel,
   children,
 }: IdentityProps & {
   latestExport?: ReactNode;
@@ -486,7 +486,7 @@ function DetailIdentity({
           target={target}
           missing={missing}
           parentLabel={parentLabel}
-          madeWith={madeWith}
+          originLabel={originLabel}
         />
       </div>
       <div className="library-card-section">
@@ -630,6 +630,8 @@ interface DetailProps {
   actions?: LibraryDetailActions;
   revisions: LibraryItem[];
   onBack: () => void;
+  shelf?: { name: string; open: () => void };
+  tagOptions?: readonly string[];
   onRevision: (item: LibraryItem) => void;
   related: LibraryItem[];
   onEdit: (initialTool?: EditorTool) => void;
@@ -824,10 +826,6 @@ function detailProvenance(
       entry.kind === "revision" &&
       entry.entry.approvedRevision.revisionId === parent?.revisionId
   );
-  const step =
-    record?.steps.find(
-      (entry) => entry.result.resultId === item.candidate.resultId
-    ) ?? record?.steps.at(-1);
   const stepLabel = {
     ai: parent ? "AI edit" : "AI generation",
     local: parent ? "local fix" : "local edit",
@@ -838,7 +836,10 @@ function detailProvenance(
       parentRevision?.kind === "revision"
         ? `R${parentRevision.ordinal ?? 1}`
         : undefined,
-    madeWith: step ? stepLabel[step.kind] : undefined,
+    originLabel:
+      item.kind === "revision"
+        ? record && stepLabel[record.origin]
+        : candidateOriginLabel(item, record),
   };
 }
 
@@ -1322,7 +1323,7 @@ function DetailInspector({
         missing={missing}
         latestExport={exportSummary}
         parentLabel={media.parentLabel}
-        madeWith={media.madeWith}
+        originLabel={media.originLabel}
       >
         {item.kind === "revision" ? (
           <RevisionActions item={item} props={props} media={media} />
@@ -1488,16 +1489,6 @@ function DetailHeaderActions({
   );
 }
 
-function shelfLabel(item: LibraryItem) {
-  if (item.kind !== "revision") {
-    return "Candidates";
-  }
-  const firstTag = item.tags?.[0];
-  return firstTag === undefined
-    ? undefined
-    : `${firstTag.charAt(0).toUpperCase()}${firstTag.slice(1)}`;
-}
-
 function DetailHeader({
   props,
   tab,
@@ -1509,7 +1500,7 @@ function DetailHeader({
   ready: boolean;
   onReview: () => void;
 }) {
-  const { item, catalog, projectId, onBack, revisions } = props;
+  const { item, catalog, projectId, onBack, revisions, shelf } = props;
   const thumbnail = useGalleryPreview(
     catalog,
     projectId,
@@ -1520,7 +1511,6 @@ function DetailHeader({
   );
   const activeOrdinal =
     activeEntry?.kind === "revision" ? (activeEntry.ordinal ?? 1) : undefined;
-  const shelf = shelfLabel(item);
   const revision =
     item.kind === "revision" ? item.entry.approvedRevision : undefined;
   const label = revision
@@ -1542,7 +1532,22 @@ function DetailHeader({
           {shelf !== undefined && (
             <>
               <span aria-hidden="true">›</span>
-              <span>{shelf}</span>
+              <Button
+                className="library-detail-back"
+                variant="ghost"
+                size={null}
+                onClick={() => {
+                  shelf.open();
+                }}
+              >
+                {shelf.name}
+              </Button>
+            </>
+          )}
+          {item.kind !== "revision" && (
+            <>
+              <span aria-hidden="true">›</span>
+              <span>Candidates</span>
             </>
           )}
           <span aria-hidden="true">›</span>
@@ -1566,6 +1571,7 @@ function DetailHeader({
               projectId={projectId}
               assetId={item.entry.approvedRevision.assetId}
               tags={item.tags}
+              tagOptions={props.tagOptions}
               inline
               subtitle={`${label} · ${item.name} · across Revisions`}
             />

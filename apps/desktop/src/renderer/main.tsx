@@ -284,6 +284,7 @@ function OpenWorkspace({
       filter: entry.activeRevision === true ? "all" : "previous",
       search: "",
       tag: undefined,
+      shelf: undefined,
       pinned: undefined,
       selectedId: entry.revisionResult.resultId,
       detail: undefined,

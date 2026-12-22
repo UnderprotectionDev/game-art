@@ -5,6 +5,7 @@
   },
   "detail": {
     "hasScaleInput": false,
+    "origin": "local",
     "source": {
       "sourceId": "22222222-2222-4222-8222-222222222222",
       "imagePath": "assets/knight/source.png",

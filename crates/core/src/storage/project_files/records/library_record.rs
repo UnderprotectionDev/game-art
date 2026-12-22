@@ -1,13 +1,15 @@
 use super::{
-    AiGeneration, CandidateOrigin, GenerationRecord, LocalGeneration, MAX_PNG_BYTES, RecordKind,
-    RecordMedia, Reference, approved_revision, bounded_png_decoder, encode_preview, hd_delivery,
-    lineage_walk, local_input_step, png_hash, project_file, read_bounded, record_error,
-    reference_record, result_metadata, validate_record_lineage, verified_candidate_decoder,
+    AiGeneration, CandidateOrigin, GenerationRecord, HdResizeRecipe, LocalGeneration,
+    MAX_PNG_BYTES, PixelGridRecipe, RecordKind, RecordMedia, Reference, approved_revision,
+    bounded_png_decoder, effective_palette_lock, encode_preview, hd_delivery, lineage_walk,
+    local_input_step, png_hash, project_file, read_bounded, record_error, reference_record,
+    result_metadata, validate_record_lineage, verified_candidate_decoder,
 };
 use crate::{
     assets::LocalInput,
     library::record::{
-        LibraryRecord, RecordGeneration, RecordLocal, RecordReference, RecordSource, RecordStep,
+        LibraryRecord, RecordGeneration, RecordLocal, RecordOriginStep, RecordReference,
+        RecordSource, RecordStep, record_origin,
     },
     projects::{OwnedProject, ProjectError},
 };
@@ -37,6 +39,17 @@ pub(crate) fn library_record(
     .is_ok();
     let mut steps = Vec::with_capacity(lineage.len());
     let mut generation = None;
+    let origin =
+        record_origin(
+            lineage
+                .iter()
+                .enumerate()
+                .map(|(index, record)| RecordOriginStep {
+                    kind: result_kind(&record.kind),
+                    approved: record.revision_id.is_some(),
+                    preparation_only: preparation_only(record, &lineage[index + 1..]),
+                }),
+        );
     for record in lineage {
         let metadata = result_metadata(&record);
         let revision = approved_revision(&record);
@@ -45,11 +58,7 @@ pub(crate) fn library_record(
         }
         steps.push(RecordStep {
             schema_version: record.schema_version,
-            kind: match record.kind {
-                RecordKind::Ai => CandidateOrigin::Ai,
-                RecordKind::Import => CandidateOrigin::Import,
-                RecordKind::Local => CandidateOrigin::Local,
-            },
+            kind: result_kind(&record.kind),
             result: metadata,
             revision,
             correction_parent: record.correction_parent,
@@ -59,12 +68,36 @@ pub(crate) fn library_record(
     }
     Ok(LibraryRecord {
         source,
+        origin,
         steps,
         generation,
         edit_source,
         hd_delivery,
         has_scale_input,
     })
+}
+
+fn result_kind(kind: &RecordKind) -> CandidateOrigin {
+    match kind {
+        RecordKind::Ai => CandidateOrigin::Ai,
+        RecordKind::Import => CandidateOrigin::Import,
+        RecordKind::Local => CandidateOrigin::Local,
+    }
+}
+
+fn preparation_only(record: &GenerationRecord, inputs: &[GenerationRecord]) -> bool {
+    let Some(local) = &record.local else {
+        return false;
+    };
+    local.operation == "approveCandidate"
+        || HdResizeRecipe::is_operation(local)
+        || PixelGridRecipe::from_record(local).is_some_and(|grid| {
+            grid.manual_grid.is_none()
+                && grid.guide.is_none()
+                && grid.alpha_threshold.is_none()
+                && !grid.silhouette_cropped
+                && grid.palette == effective_palette_lock(inputs.iter())
+        })
 }
 
 pub(crate) fn library_source_preview(

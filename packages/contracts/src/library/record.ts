@@ -89,6 +89,7 @@ const recordGenerationSchema = z.strictObject({
 });
 const libraryRecordSchema = z.strictObject({
   source: recordSourceSchema,
+  origin: recordStepSchema.shape.kind,
   steps: z.tuple([recordStepSchema], recordStepSchema),
   generation: recordGenerationSchema.nullable(),
   editSource: approvedRevisionSchema.optional(),

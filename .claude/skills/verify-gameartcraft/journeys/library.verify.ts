@@ -102,6 +102,9 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     await activate(allAssets);
     await expect(tile.getByText("32 × 32 px", { exact: true })).toBeVisible();
     await expect(tile).toHaveAccessibleDescription("32 × 32 px");
+    await expect(tile.locator("img")).toHaveCSS("width", "96px");
+    await expect(tile.locator("img")).toHaveCSS("image-rendering", "pixelated");
+    await expect(page.getByRole("button", { name: "All 1 ›" })).toHaveCount(0);
     await s.capture("approved-shelf-size");
     await tile.dblclick();
     await activate(detail.getByRole("button", { name: "Edit tags" }));
@@ -112,6 +115,24 @@ test("find a tagged approved knight after reopening and inspect its Generation R
       detail.getByRole("region", { name: "Asset tags" }).getByText("Characters")
     ).toBeVisible();
     await s.capture("knight-tag-saved");
+    const breadcrumb = detail.getByRole("navigation", { name: "Breadcrumb" });
+    await activate(
+      breadcrumb.getByRole("button", { name: "Characters", exact: true })
+    );
+    await expect(
+      page.getByRole("heading", { name: "Characters", level: 1 })
+    ).toBeFocused();
+    await s.capture("characters-shelf");
+    await activate(
+      page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByRole("button", { name: "Library", exact: true })
+    );
+    await expect(tile).toBeVisible();
+    await expect(
+      page.getByRole("complementary", { name: "Selected result" })
+    ).toContainText("AI generation");
+    await tile.dblclick();
     const viewport = detail.getByRole("application", { name: /^Canvas/u });
     const canvas = viewport.locator("canvas").first();
     await expect(canvas).toBeInViewport({ ratio: 0.99 });

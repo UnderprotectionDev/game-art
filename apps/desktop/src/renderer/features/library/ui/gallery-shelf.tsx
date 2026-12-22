@@ -1,7 +1,7 @@
 import { Button } from "@gameartcraft/ui/components/button";
 import { ToolbarButton } from "@ui-sdk/react/toolbar";
-import { ArrowUpRightIcon, ChevronRightIcon, ImageIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { ArrowUpRightIcon, ImageIcon } from "lucide-react";
+import { useId } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -11,7 +11,11 @@ import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryThumbnail } from "./gallery-preview";
 import { VirtualTiles } from "./gallery-viewport";
 import type { TileRow } from "./gallery-viewport";
-import type { LibraryItem, LibraryState } from "./library-state";
+import type {
+  LibraryItem,
+  LibraryShelfKey,
+  LibraryState,
+} from "./library-state";
 
 export interface GalleryGroup {
   id: string;
@@ -289,44 +293,49 @@ function Tile({
   );
 }
 
-function shelfSections(group: GalleryGroup, organizeByTag: boolean) {
+interface ShelfSection {
+  key: LibraryShelfKey;
+  name: string;
+  items: LibraryItem[];
+}
+
+export function shelfSections(
+  group: GalleryGroup,
+  organizeByTag: boolean,
+  tag: string | undefined,
+  tagOptions: readonly string[]
+): ShelfSection[] {
   if (!organizeByTag) {
-    return [{ ...group, tag: undefined as string | undefined }];
+    return [
+      {
+        key: { groupId: group.id },
+        name: tag ?? group.name,
+        items: group.items,
+      },
+    ];
   }
+  const names = new Map(tagOptions.map((name) => [name.toLowerCase(), name]));
   const shelves = Map.groupBy(group.items, (item) =>
-    item.kind === "revision" ? (item.tags?.[0] ?? "Untagged") : "Untagged"
+    item.kind === "revision" ? (item.tags?.[0]?.toLowerCase() ?? null) : null
   );
   return [...shelves]
-    .map(([name, items]) => ({
-      id: name,
-      name,
+    .map(([key, items]) => ({
+      key: { groupId: group.id, tag: key },
+      name: key === null ? "Untagged" : (names.get(key) ?? key),
       items,
-      tag: name === "Untagged" ? undefined : name,
     }))
     .toSorted(
       (first, second) =>
-        Number(first.name === "Untagged") -
-          Number(second.name === "Untagged") ||
+        Number(first.key.tag === null) - Number(second.key.tag === null) ||
         first.name.localeCompare(second.name)
     );
 }
 
 const SHELF_HEIGHT = 96;
-const SHELF_CELL_WIDTH = 132;
 
-/**
- * Fit scales each card to its own cell, so tiny sprites stay readable next to
- * HD Assets. Pixel art keeps whole-pixel scales; HD art only scales down.
- */
 function itemFit(item: LibraryItem) {
   const { width, height } = item.candidate;
-  const ratio = Math.min(
-    SHELF_HEIGHT / Math.max(1, height),
-    SHELF_CELL_WIDTH / Math.max(1, width)
-  );
-  return itemIsPixelArt(item)
-    ? Math.max(1, Math.floor(ratio))
-    : Math.min(1, ratio);
+  return SHELF_HEIGHT / Math.max(1, width, height);
 }
 
 function fitFor(zoom: ShelfProps["zoom"]) {
@@ -349,9 +358,10 @@ const SHELF_GAP = 20;
 const SHELF_INSET = 14;
 const shelfRowStyle = {
   gap: SHELF_GAP,
-  paddingInline: SHELF_INSET,
+  "--shelf-inset": `${SHELF_INSET}px`,
   "--shelf-size-height": `${SHELF_SIZE_HEIGHT}px`,
-} satisfies CSSProperties & { "--shelf-size-height": string };
+} satisfies CSSProperties &
+  Record<"--shelf-inset" | "--shelf-size-height", string>;
 
 function shelfDimensions(
   item: LibraryItem,
@@ -393,87 +403,55 @@ function packShelf(
 }
 
 function shelfRows({
-  group,
-  organizeByTag,
-  tag,
-  onTag,
-  expanded,
-  toggle,
-  focusItem,
+  sections,
+  showAll,
+  onOpenShelf,
   width,
   props,
 }: {
-  group: GalleryGroup;
-  organizeByTag: boolean;
-  tag?: string;
-  onTag?: (tag: string) => void;
-  expanded: ReadonlySet<string>;
-  toggle: (id: string) => void;
-  focusItem: (id: string) => void;
+  sections: ShelfSection[];
+  showAll: boolean;
+  onOpenShelf: (shelf: LibraryShelfKey) => void;
   width: number;
   props: ShelfProps;
 }): TileRow[] {
-  return shelfSections(group, organizeByTag).flatMap((shelf) => {
-    const open = expanded.has(shelf.id);
-    const fit = fitFor(props.zoom);
-    const innerWidth = width - 2 * SHELF_INSET;
+  const fit = fitFor(props.zoom);
+  const innerWidth = Math.max(1, width - 2 * SHELF_INSET);
+  return sections.flatMap((shelf) => {
     const rows = packShelf(shelf.items, innerWidth, props.zoom, fit);
-    const overflow = !open && rows.length > 1;
-    const visible = overflow
-      ? packShelf(rows[0].items, innerWidth - 72, props.zoom, fit).slice(0, 1)
-      : rows;
-    const hidden = overflow ? shelf.items.length - visible[0].items.length : 0;
-    const shelfTag = shelf.tag ?? tag;
+    const visible = showAll ? rows : rows.slice(0, 1);
     const heading: TileRow = {
-      key: `heading-${shelf.id}`,
+      key: `heading-${JSON.stringify(shelf.key)}`,
       height: 30,
       items: [],
       render: () => (
         <div className="library-shelf-title">
           <h3>
-            <span className="library-shelf-name">{shelfTag ?? shelf.name}</span>{" "}
-            <small>{shelf.items.length}</small>
+            <span>{shelf.name}</span> <small>{shelf.items.length}</small>
           </h3>
-          <span>
-            {organizeByTag ? sizeRange(shelf.items) : "Matching Assets"}
-          </span>
-          <Button
-            variant="ghost"
-            size={null}
-            aria-expanded={open}
-            onClick={() => {
-              if (shelfTag !== undefined && onTag && organizeByTag) {
-                onTag(shelfTag);
-              } else {
-                toggle(shelf.id);
-              }
-            }}
-          >
-            All {shelf.items.length} ›
-          </Button>
+          <span>{sizeRange(shelf.items)}</span>
+          {visible.length < rows.length && (
+            <Button
+              variant="ghost"
+              size={null}
+              onClick={() => {
+                onOpenShelf(shelf.key);
+              }}
+            >
+              All {shelf.items.length} ›
+            </Button>
+          )}
         </div>
       ),
     };
     return [
-      heading,
-      ...visible.map(({ items, imageHeight }, index) => ({
+      ...(showAll ? [] : [heading]),
+      ...visible.map(({ items, imageHeight, width: cardsWidth }) => ({
         key: items[0].candidate.resultId,
-        height:
-          imageHeight +
-          46 +
-          SHELF_SIZE_HEIGHT +
-          (index === visible.length - 1 ? 20 : 22),
+        height: imageHeight + 62 + SHELF_SIZE_HEIGHT,
         items,
         render: () => (
-          <div
-            className="library-shelf-row"
-            style={shelfRowStyle}
-            data-single={
-              (shelf.items.length === 1 && props.zoom === "fit") || undefined
-            }
-            data-expanded={open}
-            data-overflow={overflow}
-          >
+          <div className="library-shelf-row" style={shelfRowStyle}>
             {items.map((item) => (
               <Tile
                 key={item.candidate.resultId}
@@ -483,21 +461,11 @@ function shelfRows({
                 tileWidth={shelfDimensions(item, props.zoom, fit(item)).width}
               />
             ))}
-            <span className="library-shelf-ledge" aria-hidden="true" />
-            {hidden > 0 && (
-              <Button
-                variant="quiet"
-                size={null}
-                className="library-shelf-more"
-                aria-label={`Show ${hidden} more`}
-                onClick={() => {
-                  toggle(shelf.id);
-                  focusItem(shelf.items[items.length].candidate.resultId);
-                }}
-              >
-                +{hidden} <ChevronRightIcon aria-hidden="true" />
-              </Button>
-            )}
+            <span
+              className="library-shelf-ledge"
+              style={{ width: Math.min(cardsWidth, innerWidth) }}
+              aria-hidden="true"
+            />
           </div>
         ),
       })),
@@ -507,36 +475,22 @@ function shelfRows({
 
 export function GalleryShelf({
   group,
-  organizeByTag,
-  tag,
-  onTag,
+  sections,
+  showAll,
+  onOpenShelf,
   ...props
 }: ShelfProps & {
   group: GalleryGroup;
-  organizeByTag: boolean;
-  /** The active tag filter names the matching shelf. */
-  tag?: string;
-  onTag?: (tag: string) => void;
+  sections: ShelfSection[];
+  showAll: boolean;
+  onOpenShelf: (shelf: LibraryShelfKey) => void;
 }) {
   const { layout, selectedId, onOpen } = props;
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const selected = group.items.find(
     (item) => item.candidate.resultId === selectedId
   );
   const candidateCards = group.items[0]?.kind !== "revision";
-  // Candidates always use cards: the layout switch applies to Assets only.
   const list = layout === "list" && !candidateCards;
-  const toggle = (id: string) => {
-    setExpanded((previous) => {
-      const next = new Set(previous);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
   if (list) {
     return (
       <section
@@ -657,15 +611,11 @@ export function GalleryShelf({
       </h2>
       <VirtualTiles
         selectedId={selectedId}
-        rowsForWidth={(width, focusItem) =>
+        rowsForWidth={(width) =>
           shelfRows({
-            group,
-            organizeByTag,
-            tag,
-            onTag,
-            expanded,
-            toggle,
-            focusItem,
+            sections,
+            showAll,
+            onOpenShelf,
             width,
             props,
           })

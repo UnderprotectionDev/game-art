@@ -19,6 +19,7 @@ import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
 import type { LibraryDetailActions } from "./library-detail";
+import { candidateOriginLabel } from "./library-provenance";
 import type { LibraryItem } from "./library-state";
 
 type Catalog = CoreQueryUtils["library"];
@@ -256,19 +257,15 @@ function madeWith(
   item: RevisionItem,
   revisions: RevisionItem[]
 ) {
-  const step =
-    record?.steps.find(
-      (entry) => entry.result.resultId === item.candidate.resultId
-    ) ?? record?.steps.at(-1);
-  const parent = item.entry.correctionParent;
-  let label = "Imported PNG";
-  if (step?.kind === "ai") {
-    label = "AI generation";
-  } else if (step?.kind === "local") {
-    label = parent ? "Local fix" : "Local edit";
-  } else if (step === undefined) {
+  if (record === undefined) {
     return null;
   }
+  const parent = item.entry.correctionParent;
+  const label = {
+    ai: parent ? "AI edit" : "AI generation",
+    local: parent ? "Local fix" : "Local edit",
+    import: "Imported PNG",
+  }[record.origin];
   if (!parent) {
     return label;
   }
@@ -547,6 +544,7 @@ function AssetFooter({
 function AssetInspector({
   item,
   revisions,
+  tagOptions,
   catalog,
   projectId,
   actions,
@@ -554,6 +552,7 @@ function AssetInspector({
 }: {
   item: RevisionItem;
   revisions: RevisionItem[];
+  tagOptions?: readonly string[];
   catalog: Catalog;
   projectId: string;
   actions?: LibraryDetailActions;
@@ -640,6 +639,7 @@ function AssetInspector({
           projectId={projectId}
           assetId={assetId}
           tags={item.tags}
+          tagOptions={tagOptions}
           subtitle={`${shortId("A", assetId)} · ${item.name} · across Revisions`}
         />
       </div>
@@ -652,13 +652,6 @@ function AssetInspector({
       />
     </article>
   );
-}
-
-function candidateOrigin(item: Exclude<LibraryItem, { kind: "revision" }>) {
-  if (item.kind === "import") {
-    return "Imported PNG";
-  }
-  return item.saved.origin === "ai" ? "AI generation" : "Local edit";
 }
 
 function reviewBlockedReason(sourceOnly: boolean, awaitingTarget: boolean) {
@@ -818,7 +811,7 @@ function CandidateInspector({
               {shortId("SRC", candidate.sourceId)}
             </DetailRow>
             <DetailRow label="Origin" mono={false}>
-              {candidateOrigin(item)}
+              {candidateOriginLabel(item, data.record)}
             </DetailRow>
             {target && <DetailRow label="Target">{px(target)}</DetailRow>}
             <DetailRow
@@ -883,6 +876,7 @@ function CandidateInspector({
 export function LibraryInspector({
   item,
   revisions,
+  tagOptions,
   catalog,
   projectId,
   actions,
@@ -891,6 +885,7 @@ export function LibraryInspector({
 }: {
   item?: LibraryItem;
   revisions: RevisionItem[];
+  tagOptions?: readonly string[];
   catalog: Catalog;
   projectId: string;
   actions?: LibraryDetailActions;
@@ -911,6 +906,7 @@ export function LibraryInspector({
             <AssetInspector
               item={item}
               revisions={revisions}
+              tagOptions={tagOptions}
               catalog={catalog}
               projectId={projectId}
               actions={actions}

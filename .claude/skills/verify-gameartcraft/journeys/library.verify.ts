@@ -33,7 +33,9 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     await page.getByLabel("Candidate count (1–4)").fill("1");
     await page.getByLabel("Prompt", { exact: true }).fill(prompt);
     await activate(page.getByRole("button", { name: "Generate 1 candidate" }));
-    await activate(page.getByRole("button", { name: "Review candidates" }));
+    await activate(
+      page.getByRole("button", { name: "Review candidates", exact: true })
+    );
     await expect(
       page.getByText("1/1 done", { exact: true }).first()
     ).toBeVisible();

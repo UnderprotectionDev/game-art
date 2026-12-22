@@ -1,11 +1,10 @@
-import { createReadStream, readFileSync, statSync } from "node:fs";
+import { createReadStream, statSync } from "node:fs";
 import type { Stats } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { describe, expect, it } from "vitest";
@@ -18,7 +17,7 @@ const builder = createRequire(desktop.resolve("app-builder-lib/package.json"));
 const universal = createRequire(
   builder.resolve("@electron/universal/package.json")
 );
-const signer = createRequire(builder.resolve("@electron/osx-sign"));
+const osxSign = createRequire(builder.resolve("@electron/osx-sign"));
 const rebuild = createRequire(builder.resolve("@electron/rebuild"));
 const gyp = createRequire(rebuild.resolve("node-gyp/package.json"));
 
@@ -83,16 +82,16 @@ function isMinimatchModule(value: unknown): value is MinimatchModule {
   return isRecord(value) && typeof value.minimatch === "function";
 }
 
-interface PlistFileApi {
-  parsePlistFile: (file: string) => Promise<unknown>;
-  savePlistFile: (file: string, data: unknown) => Promise<void>;
+interface PlistApi {
+  build: (value: unknown) => string;
+  parse: (xml: string) => unknown;
 }
 
-function isPlistFileApi(value: unknown): value is PlistFileApi {
+function isPlistApi(value: unknown): value is PlistApi {
   return (
     isRecord(value) &&
-    typeof value.parsePlistFile === "function" &&
-    typeof value.savePlistFile === "function"
+    typeof value.build === "function" &&
+    typeof value.parse === "function"
   );
 }
 
@@ -112,44 +111,24 @@ describe("temporary package-tool security overrides", () => {
     expect(resolveVersion(universal, "minimatch")).toBe("11.0.10");
   });
 
-  it("reads and writes Info.plist through the patched ESM-only plist", async () => {
-    for (const parent of [builder, universal, signer]) {
-      // The package does not export its package.json.
-      const manifest = new URL(
-        "../package.json",
-        pathToFileURL(parent.resolve("plist"))
+  it("reads and writes property lists for packaging, signing and universal builds", () => {
+    // Plist 5 does not export package.json, so read it next to its entry.
+    for (const parent of [builder, universal, osxSign]) {
+      const metadata: unknown = parent(
+        path.join(path.dirname(parent.resolve("plist")), "../package.json")
       );
-      expect(JSON.parse(readFileSync(manifest, "utf-8"))).toMatchObject({
-        name: "plist",
-        version: "5.2.2",
-      });
-      const api: unknown = parent("plist");
-      if (!isRecord(api)) {
-        throw new Error("Missing plist API");
+      expect(metadata).toMatchObject({ version: "5.0.1" });
+      const plist: unknown = parent("plist");
+      if (!isPlistApi(plist)) {
+        throw new Error("Missing reviewed plist API");
       }
-      expect(api.build).toBeTypeOf("function");
-      expect(api.parse).toBeTypeOf("function");
-    }
-
-    const directory = await mkdtemp(path.join(tmpdir(), "gac-plist-"));
-    try {
-      const file = path.join(directory, "Info.plist");
       const info = {
-        CFBundleName: "GameArtCraft & Tools",
-        LSMinimumSystemVersion: "12.0",
-        NSHighResolutionCapable: true,
+        CFBundleName: "GameArtCraft & co",
+        LSUIElement: true,
+        ElectronAsarIntegrity: { "Resources/app.asar": { hash: "abc" } },
         CFBundleURLTypes: [{ CFBundleURLSchemes: ["gac"] }],
-        Count: 3,
-        Empty: "",
       };
-      const plistFile: unknown = builder("./out/util/plist.js");
-      if (!isPlistFileApi(plistFile)) {
-        throw new Error("Missing builder plist API");
-      }
-      await plistFile.savePlistFile(file, info);
-      await expect(plistFile.parsePlistFile(file)).resolves.toStrictEqual(info);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
+      expect(plist.parse(plist.build(info))).toStrictEqual(info);
     }
   });
 

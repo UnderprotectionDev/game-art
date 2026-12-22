@@ -20,7 +20,16 @@ pub const BACKGROUND_ALGORITHM_VERSION: &str = "2";
 pub enum BackgroundMethod {
     Auto,
     NativeAlpha,
-    ChromaKey { color: [u8; 3], tolerance: u8 },
+    ChromaKey {
+        color: [u8; 3],
+        tolerance: u8,
+        #[serde(
+            rename = "removePieces",
+            default,
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        remove_pieces: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +124,24 @@ pub fn prepare_background(
     profile: AlphaProfile,
     token: &CancellationToken,
 ) -> Result<DynamicImage, BackgroundError> {
+    let (image, pieces) = separate_background(input, method, profile, token)?;
+    if pieces.is_some() {
+        return Err(BackgroundError::AmbiguousBackground);
+    }
+    Ok(image)
+}
+
+pub(super) struct SeparatePieces {
+    pub count: u32,
+    pub mask: DynamicImage,
+}
+
+pub(super) fn separate_background(
+    input: &DynamicImage,
+    method: BackgroundMethod,
+    profile: AlphaProfile,
+    token: &CancellationToken,
+) -> Result<(DynamicImage, Option<SeparatePieces>), BackgroundError> {
     validate(input, token)?;
     let inspection = inspect_background(input);
     let mut image = input.to_rgba16();
@@ -124,52 +151,59 @@ pub fn prepare_background(
         if !inspection.has_transparency {
             return Err(BackgroundError::NoNativeAlpha);
         }
-    } else {
-        if profile == AlphaProfile::PreserveGradients {
-            return Err(BackgroundError::UnsupportedProfile);
+        if profile == AlphaProfile::SingleObject {
+            single_object(&mut image, false, token)?;
         }
-        if inspection.has_transparency {
-            // Explicit keying is for opaque backgrounds, not partial native alpha.
-            return Err(BackgroundError::AmbiguousBackground);
-        }
-        let (color, tolerance) = match method {
-            BackgroundMethod::Auto => {
-                let color = image.get_pixel(0, 0).0;
-                let color = [color[0], color[1], color[2]];
-                (color, 0)
-            }
-            BackgroundMethod::ChromaKey { color, tolerance } => (
-                color.map(|value| u16::from(value) * 257),
-                u16::from(tolerance) * 257,
-            ),
-            BackgroundMethod::NativeAlpha => unreachable!(),
-        };
-        // A partial border match cannot distinguish a connected gradient from
-        // foreground. Refuse instead of claiming a successful separation.
-        if border(&image).any(|(x, y)| {
-            let pixel = image.get_pixel(x, y);
-            (0..3).any(|i| pixel[i].abs_diff(color[i]) > tolerance)
-        }) {
-            return Err(BackgroundError::AmbiguousBackground);
-        }
-        let flat_border = border(&image).all(|(x, y)| image.get_pixel(x, y).0[..3] == color);
-        remove_border(&mut image, color, tolerance, token)?;
-        if flat_border {
-            refine_composited_edges(&mut image, color, token)?;
-        }
+        check(token)?;
+        return Ok((rgba_output(image, input), None));
     }
-    if profile == AlphaProfile::SingleObject {
-        single_object(&mut image, false, token)?;
+    if profile == AlphaProfile::PreserveGradients {
+        return Err(BackgroundError::UnsupportedProfile);
     }
+    if inspection.has_partial_alpha {
+        return Err(BackgroundError::AmbiguousBackground);
+    }
+    let (color, tolerance, remove_pieces) = match method {
+        BackgroundMethod::Auto => {
+            let [r, g, b, _] = image.get_pixel(0, 0).0;
+            ([r, g, b], 0, false)
+        }
+        BackgroundMethod::ChromaKey {
+            color,
+            tolerance,
+            remove_pieces,
+        } => (
+            color.map(|value| u16::from(value) * 257),
+            u16::from(tolerance) * 257,
+            remove_pieces,
+        ),
+        BackgroundMethod::NativeAlpha => unreachable!(),
+    };
+    // A partial border match cannot distinguish a connected gradient from foreground.
+    if border(image.width(), image.height()).any(|(x, y)| {
+        let pixel = image.get_pixel(x, y);
+        pixel[3] != 0 && (0..3).any(|i| pixel[i].abs_diff(color[i]) > tolerance)
+    }) {
+        return Err(BackgroundError::AmbiguousBackground);
+    }
+    let flat_border = border(image.width(), image.height()).all(|(x, y)| {
+        let pixel = image.get_pixel(x, y);
+        pixel[3] == 0 || pixel.0[..3] == color
+    });
+    remove_border(&mut image, color, tolerance, token)?;
+    if flat_border {
+        refine_composited_edges(&mut image, color, token)?;
+    }
+    let pieces = separate_keyed_pieces(&mut image, remove_pieces, token)?;
     check(token)?;
-    Ok(rgba_output(image, input))
+    Ok((rgba_output(image, input), pieces))
 }
 
-fn border(image: &Rgba16Image) -> impl Iterator<Item = (u32, u32)> {
-    let (w, h) = image.dimensions();
+pub(super) fn border(w: u32, h: u32) -> impl Iterator<Item = (u32, u32)> {
     (0..w)
-        .flat_map(move |x| [(x, 0), (x, h - 1)])
-        .chain((0..h).flat_map(move |y| [(0, y), (w - 1, y)]))
+        .map(|x| (x, 0))
+        .chain((1..h - 1).flat_map(move |y| [(0, y), (w - 1, y)]))
+        .chain((0..w).map(move |x| (x, h - 1)))
 }
 
 fn remove_border(
@@ -180,22 +214,22 @@ fn remove_border(
 ) -> Result<(), BackgroundError> {
     let (w, h) = image.dimensions();
     let mut queue = VecDeque::new();
-    let visit = |image: &mut Rgba16Image, queue: &mut VecDeque<u32>, x, y| {
+    let mut seen = vec![false; (w * h) as usize];
+    let mut matched = false;
+    let mut visit = |image: &mut Rgba16Image, queue: &mut VecDeque<u32>, x, y| {
+        let index = y * w + x;
         let p = image.get_pixel_mut(x, y);
-        if p[3] != 0 && (0..3).all(|i| p[i].abs_diff(color[i]) <= tolerance) {
+        if !seen[index as usize]
+            && (p[3] == 0 || (0..3).all(|i| p[i].abs_diff(color[i]) <= tolerance))
+        {
+            seen[index as usize] = true;
+            matched |= p[3] != 0;
             p[3] = 0;
-            queue.push_back(y * w + x);
+            queue.push_back(index);
         }
     };
-    // Edge pixels may be visited twice at corners; alpha marks them visited.
-    for (x, y) in (0..w)
-        .flat_map(|x| [(x, 0), (x, h - 1)])
-        .chain((0..h).flat_map(|y| [(0, y), (w - 1, y)]))
-    {
+    for (x, y) in border(w, h) {
         visit(image, &mut queue, x, y);
-    }
-    if queue.is_empty() {
-        return Err(BackgroundError::AmbiguousBackground);
     }
     let mut processed = 0;
     while let Some(index) = queue.pop_front() {
@@ -217,7 +251,7 @@ fn remove_border(
             visit(image, &mut queue, x, y + 1);
         }
     }
-    if processed == w * h {
+    if !matched || processed == w * h {
         return Err(BackgroundError::AmbiguousBackground);
     }
     Ok(())
@@ -342,6 +376,88 @@ pub fn apply_alpha_threshold(
     }
     check(token)?;
     Ok(rgba_output(result, preserved))
+}
+
+// A pixel label identifies its eight-connected component. Faint noise is
+// relabeled in place so the final pass only needs the winning label.
+fn separate_keyed_pieces(
+    image: &mut Rgba16Image,
+    remove: bool,
+    token: &CancellationToken,
+) -> Result<Option<SeparatePieces>, BackgroundError> {
+    let (w, h) = image.dimensions();
+    let mut labels = vec![0; (w * h) as usize];
+    let mut frontier = VecDeque::new();
+    let mut main = 0;
+    let mut main_area = 0;
+    let mut count = 0;
+    for index in 0..w * h {
+        if index % 1024 == 0 {
+            check(token)?;
+        }
+        if labels[index as usize] != 0 || image.get_pixel(index % w, index / w)[3] == 0 {
+            continue;
+        }
+        let label = index + 1;
+        labels[index as usize] = label;
+        frontier.push_back(index);
+        let (mut area, mut peak, mut tiny) = (0, 0, [0; 4]);
+        while let Some(current) = frontier.pop_front() {
+            if area % 1024 == 0 {
+                check(token)?;
+            }
+            let (x, y) = (current % w, current / w);
+            peak = peak.max(image.get_pixel(x, y)[3]);
+            if area < tiny.len() {
+                tiny[area] = current;
+            }
+            area += 1;
+            for ny in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                for nx in x.saturating_sub(1)..=(x + 1).min(w - 1) {
+                    let adjacent = ny * w + nx;
+                    if labels[adjacent as usize] == 0 && image.get_pixel(nx, ny)[3] != 0 {
+                        labels[adjacent as usize] = label;
+                        frontier.push_back(adjacent);
+                    }
+                }
+            }
+        }
+        if peak <= 32 * 257 && area <= tiny.len() {
+            for pixel in &tiny[..area] {
+                labels[*pixel as usize] = u32::MAX;
+            }
+            continue;
+        }
+        count += 1;
+        if peak >= 128 * 257 && area > main_area {
+            main = label;
+            main_area = area;
+        }
+    }
+    if main == 0 {
+        return Err(BackgroundError::AmbiguousBackground);
+    }
+    if count == 1 {
+        return Ok(None);
+    }
+    let mut mask = (!remove).then(|| image::GrayAlphaImage::new(w, h));
+    for (index, label) in labels.into_iter().enumerate() {
+        if index % 1024 == 0 {
+            check(token)?;
+        }
+        if label != 0 && label != main && label != u32::MAX {
+            let (x, y) = (index as u32 % w, index as u32 / w);
+            if let Some(mask) = &mut mask {
+                mask.put_pixel(x, y, image::LumaA([255, 255]));
+            } else {
+                image.get_pixel_mut(x, y)[3] = 0;
+            }
+        }
+    }
+    Ok(mask.map(|mask| SeparatePieces {
+        count: count - 1,
+        mask: DynamicImage::ImageLumaA8(mask),
+    }))
 }
 
 // Eight-connected positive alpha preserves one-pixel diagonal features. The

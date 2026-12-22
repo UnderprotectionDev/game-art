@@ -7,7 +7,7 @@ import { expect, test, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { fakeCodexProvider as provider } from "./fake-codex";
-import { showJobHistory } from "./jobs-ui-helpers";
+import { showJobHistory, slotFacts } from "./jobs-ui-helpers";
 
 const paper = process.env.GAC_PAPER_EVIDENCE_DIR;
 const paperSprites = process.env.GAC_APPROVAL_PAPER_ASSETS;
@@ -362,11 +362,15 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     await shot(page, "05.4-continue");
     plan(18, "hold", sprites.clean);
     plan(19, "pending");
-    await resume.click();
-    await expect(tray(page, 3)).toContainText("Drawing…");
-    await tray(page, 3).click();
-    await shot(page, "05.2-awaiting-turn");
-    release(18);
+    try {
+      await resume.click();
+      await expect(tray(page, 3)).toContainText("Ready to review");
+      await tray(page, 3).click();
+      await expect(slotFacts(page)).toContainText("Still open");
+      await shot(page, "05.2-awaiting-turn");
+    } finally {
+      release(18);
+    }
     await expect(tray(page, 4)).toContainText("Drawing…");
     // The slot can show Drawing before turn/start reaches the fake provider.
     await expect
@@ -461,6 +465,16 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
       page.getByRole("button", { name: "Open Project" })
     ).toBeEnabled();
   } finally {
-    await app.close();
+    const child = app.process();
+    const deadline = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+      }
+    }, 10_000);
+    try {
+      await app.close();
+    } finally {
+      clearTimeout(deadline);
+    }
   }
 });

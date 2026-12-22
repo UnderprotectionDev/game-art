@@ -16,7 +16,7 @@ function boundedText(limit: number) {
 const tagSchema = boundedText(MAX_ASSET_TAG_LENGTH).refine((value) =>
   /\P{White_Space}/u.test(value)
 );
-const tagsSchema = z.array(tagSchema).max(MAX_ASSET_TAGS);
+export const assetTagsSchema = z.array(tagSchema).max(MAX_ASSET_TAGS);
 
 export const galleryListInputSchema = projectAssetsInputSchema.extend({
   filter: z
@@ -29,14 +29,14 @@ export const galleryListInputSchema = projectAssetsInputSchema.extend({
 export type GalleryListInput = z.infer<typeof galleryListInputSchema>;
 
 export const galleryTagFields = {
-  assetTags: z.record(z.uuid(), tagsSchema.nullable()).optional(),
+  assetTags: z.record(z.uuid(), assetTagsSchema.nullable()).optional(),
   tagOptions: z.array(tagSchema).optional(),
   matchedResults: z.array(z.uuid()).optional(),
 };
 
 export const saveAssetTagsInputSchema = projectAssetsInputSchema.extend({
   assetId: z.uuid(),
-  tags: tagsSchema,
+  tags: assetTagsSchema,
 });
 export type SaveAssetTagsInput = z.infer<typeof saveAssetTagsInputSchema>;
 
@@ -51,7 +51,7 @@ export const saveAssetTagsErrors = {
 };
 
 export const saveAssetTagsResultSchema = z.union([
-  z.strictObject({ Ok: tagsSchema }),
+  z.strictObject({ Ok: assetTagsSchema }),
   z.strictObject({
     Err: z.enum([
       "PROJECT_REQUIRED",
@@ -68,5 +68,5 @@ export const assetTagsContract = {
   saveAssetTags: oc
     .errors(saveAssetTagsErrors)
     .input(saveAssetTagsInputSchema)
-    .output(tagsSchema),
+    .output(assetTagsSchema),
 };

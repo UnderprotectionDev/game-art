@@ -128,6 +128,7 @@ fn approved_asset(projects: &Projects, project_id: Uuid, root: &Path, name: &str
             }),
             correction_parent: None,
             name: Some(name.into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -160,6 +161,7 @@ fn corrected(projects: &Projects, project_id: Uuid, parent: &Approval) -> Approv
             prepared: None,
             correction_parent: Some(reference(parent)),
             name: None,
+            tags: vec![],
             operation_id: None,
         },
     )

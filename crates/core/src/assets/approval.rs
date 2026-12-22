@@ -3,7 +3,8 @@ use crate::{
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
     generation::{ArtType, RevisionReference},
     jobs::Preparation,
-    projects::{OwnedProject, Projects},
+    library::normalize_tags,
+    projects::{OwnedProject, ProjectError, Projects},
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,10 @@ pub struct ApprovalInput {
     /// the name of the Asset it revises and ignores this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Saved with a new Asset or independent variant; a correction keeps the
+    /// tags of the Asset it revises and ignores these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     /// Client-chosen correlation ID for one approval attempt. It is logged
     /// with the outcome so a visible Log ID can be matched to diagnostics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,6 +101,8 @@ pub enum ApprovalError {
     WriteFailed,
     #[error("Enter an Asset name of 1 to 80 characters")]
     NameRequired,
+    #[error("Enter valid Asset tags")]
+    TagsInvalid,
 }
 
 /// Operation and approval facts from a verified result lineage, newest first.
@@ -361,27 +368,41 @@ impl ApprovalOperation {
         if self.project.cancellation.is_cancelled() {
             return Err(ApprovalError::ProjectRequired);
         }
-        let (asset_id, asset_name) = if let Some(parent) = parent {
+        let (asset_id, asset_name, tags) = if let Some(parent) = parent {
             let Some(entry) = entries.iter().find(|entry| {
                 entry.active_revision == Some(true)
                     && entry.approved_revision.as_ref() == Some(&parent)
             }) else {
                 return Err(ApprovalError::CorrectionParentInvalid);
             };
-            (parent.asset_id, entry.asset_name.clone())
+            (parent.asset_id, entry.asset_name.clone(), vec![])
         } else {
             (
                 Uuid::new_v4(),
                 Some(valid_asset_name(self.input.name.as_deref())?),
+                normalize_tags(&self.input.tags).map_err(|_| ApprovalError::TagsInvalid)?,
             )
         };
+        // Tags first: the Asset must never be visible without them. A crash in
+        // between leaves a tag file that no Revision references.
+        if !tags.is_empty() {
+            project_files::save_asset_tags(folder, asset_id, &tags, |replace| {
+                replace().map_err(|_| ProjectError::WriteFailed)
+            })
+            .map_err(|_| ApprovalError::WriteFailed)?;
+        }
         let approval = project_files::publish_approved_revision(
             folder,
             content.with_asset_name(asset_name),
             asset_id,
             Uuid::new_v4(),
         )
-        .map_err(|_| ApprovalError::WriteFailed)?;
+        .map_err(|_| {
+            if !tags.is_empty() {
+                project_files::discard_asset_tags(folder, asset_id);
+            }
+            ApprovalError::WriteFailed
+        })?;
         self.project
             .known_approvals
             .remember(&approval)

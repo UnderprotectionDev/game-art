@@ -5,6 +5,7 @@ import {
   applyPixelGridInputSchema,
   gridPreviewMetadataSchema,
 } from "../editing/pixel-grid";
+import { assetTagsSchema } from "../library/tags";
 import { approvedRevisionSchema } from "../projects/project";
 import { trimUnicodeWhitespace } from "../text";
 import { resultMetadataSchema } from "./candidate";
@@ -32,6 +33,8 @@ export const assetNameSchema = z
 export const approvalInputSchema = importedSourceInputSchema.extend({
   /** Required for a new Asset or separate variant; corrections keep the name. */
   name: assetNameSchema.optional(),
+  /** Saved with a new Asset or separate variant; corrections keep the tags. */
+  tags: assetTagsSchema.optional(),
   /** Correlates one approval attempt with core diagnostics (the Log ID). */
   operationId: z.uuid().optional(),
   expectedSha256: resultMetadataSchema.shape.sha256,
@@ -60,6 +63,7 @@ export const approvalErrorSchema = z.enum([
   "CORRECTION_PARENT_INVALID",
   "WRITE_FAILED",
   "NAME_REQUIRED",
+  "TAGS_INVALID",
 ]);
 
 export const approvalErrors = {
@@ -87,6 +91,7 @@ export const approvalErrors = {
       "Could not save the approved Revision. Check storage and permissions, then retry.",
   },
   NAME_REQUIRED: { message: "Enter an Asset name of 1 to 80 characters." },
+  TAGS_INVALID: { message: "Enter valid Asset tags." },
 };
 
 export const approvalResultSchema = z.union([

@@ -100,6 +100,7 @@ fn an_explicit_approved_guide_is_pinned_and_used_only_with_supported_edges() {
             correction_parent: None,
             prepared: None,
             name: Some("Approved grid guide".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -220,6 +221,7 @@ fn uncertain_source_can_be_adjusted_and_exported_at_exact_grid_sizes() {
                 correction_parent: None,
                 prepared: None,
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
             },
         )
@@ -616,6 +618,7 @@ fn legacy_grid_records_reopen_and_an_untouched_revision_keeps_its_png_and_versio
                 metadata: preview.metadata,
             }),
             name: Some("Legacy Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )

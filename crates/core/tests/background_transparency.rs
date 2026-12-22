@@ -914,6 +914,7 @@ fn prepared_background_approval_and_grid_reopen_keep_original_source() {
         &projects,
         ApprovalInput {
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             project_id: project.id,
             result_id: background.candidate.result_id,
@@ -1030,6 +1031,7 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
             prepared: None,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -1119,6 +1121,7 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
         &projects,
         ApprovalInput {
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             project_id: project.id,
             result_id: low.candidate.result_id,
@@ -1194,6 +1197,7 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
         &projects,
         ApprovalInput {
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             project_id: project.id,
             result_id: scaled.candidate.result_id,
@@ -1338,6 +1342,7 @@ fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval(
         &projects,
         ApprovalInput {
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             project_id: project.id,
             result_id: high.candidate.result_id,
@@ -1395,6 +1400,7 @@ fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval(
                 prepared: None,
                 correction_parent: Some(parent.clone()),
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
             }
         ),
@@ -1428,6 +1434,7 @@ fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval(
         &projects,
         ApprovalInput {
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             project_id: project.id,
             result_id: low.candidate.result_id,
@@ -1513,6 +1520,7 @@ fn larger_import_threshold_requires_target_preparation_before_approval() {
                 expected_sha256: saved.candidate.sha256.clone(),
                 correction_parent: None,
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
                 prepared: None,
             }
@@ -1556,6 +1564,7 @@ fn larger_import_threshold_requires_target_preparation_before_approval() {
             expected_sha256: saved.candidate.sha256.clone(),
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             prepared: Some(PreparedApproval {
                 request: grid,
@@ -1625,6 +1634,7 @@ fn large_approved_revision_keeps_its_size_and_newest_results_list_first() {
             expected_sha256: background.candidate.sha256.clone(),
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             prepared: None,
         },
@@ -1739,6 +1749,7 @@ fn reopen_approved_revision_with_background_and_repeated_threshold_corrections()
             prepared: None,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -1769,6 +1780,7 @@ fn reopen_approved_revision_with_background_and_repeated_threshold_corrections()
             &projects,
             ApprovalInput {
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
                 project_id: project.id,
                 result_id: threshold.candidate.result_id,

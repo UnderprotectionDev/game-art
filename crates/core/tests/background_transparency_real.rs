@@ -274,6 +274,7 @@ fn real_background_pairs() {
                 prepared: None,
                 correction_parent: None,
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
             },
         )

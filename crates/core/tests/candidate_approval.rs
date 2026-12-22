@@ -52,6 +52,7 @@ fn selected_prepared_candidate_becomes_one_immutable_revision() {
         expected_sha256: candidate.sha256.clone(),
         correction_parent: None,
         name: Some("Test Asset".into()),
+        tags: vec![],
         operation_id: None,
         prepared: Some(PreparedApproval {
             request,
@@ -160,6 +161,7 @@ fn invalid_or_stale_candidates_and_failed_publication_do_not_approve_anything() 
         expected_sha256: candidate.sha256.clone(),
         correction_parent: None,
         name: Some("Test Asset".into()),
+        tags: vec![],
         operation_id: None,
         prepared: Some(PreparedApproval {
             request,
@@ -256,6 +258,7 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
             expected_sha256: grid.sha256.clone(),
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             prepared: None,
         },
@@ -367,6 +370,7 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
         &projects,
         ApprovalInput {
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             project_id: project.id,
             result_id: source.result_id,
@@ -420,6 +424,7 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
         prepared: None,
         correction_parent: Some(parent.clone()),
         name: Some("Test Asset".into()),
+        tags: vec![],
         operation_id: None,
     };
     let permissions = fs::metadata(&folder).unwrap().permissions();
@@ -444,6 +449,7 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
     let second = assets::approve(&projects, input.clone()).unwrap();
     let stale = ApprovalInput {
         name: Some("Test Asset".into()),
+        tags: vec![],
         operation_id: None,
         result_id: other_correction.result_id,
         expected_sha256: other_correction.sha256,
@@ -557,6 +563,7 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
             projects,
             ApprovalInput {
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
                 project_id: project.id,
                 result_id: candidate.result_id,
@@ -638,6 +645,7 @@ fn asset_names_are_required_kept_through_corrections_and_may_repeat() {
             }),
             correction_parent: None,
             name: name.map(str::to_owned),
+            tags: vec![],
             operation_id: Some(uuid::Uuid::new_v4()),
         }
     };
@@ -719,6 +727,7 @@ fn asset_names_are_required_kept_through_corrections_and_may_repeat() {
             prepared: None,
             correction_parent: Some(parent),
             name: Some("Ignored".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -749,4 +758,141 @@ fn asset_names_are_required_kept_through_corrections_and_may_repeat() {
         name_of(repeated.revision_id).as_deref(),
         Some("Lantern keeper")
     );
+}
+
+#[test]
+fn tags_are_saved_with_a_new_asset_and_left_alone_by_a_correction() {
+    use gameartcraft_core::{assets::ApprovalError, library::Library};
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("knight.png");
+    fs::write(&external, include_bytes!("fixtures/pixel-grid-soft.png")).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Tags").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let library = Library::new(&root.path().join("device"));
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let input = |tags: &[&str]| ApprovalInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        expected_sha256: source.sha256.clone(),
+        prepared: None,
+        correction_parent: None,
+        name: Some("Knight".into()),
+        tags: tags.iter().map(ToString::to_string).collect(),
+        operation_id: None,
+    };
+    let tag_directory = folder.join("asset-tags");
+    let long = "x".repeat(49);
+    for invalid in [vec!["  "], vec!["a\nb"], vec![&long], vec!["tag"; 33]] {
+        assert_eq!(
+            assets::approve(&projects, input(&invalid)),
+            Err(ApprovalError::TagsInvalid)
+        );
+    }
+    assert!(!tag_directory.exists());
+
+    // The tag record is written before a rename into `assets` that must fail.
+    let assets_directory = folder.join("assets");
+    let permissions = fs::metadata(&assets_directory).unwrap().permissions();
+    fs::set_permissions(&assets_directory, fs::Permissions::from_mode(0o555)).unwrap();
+    let failed = assets::approve(&projects, input(&["Player"]));
+    fs::set_permissions(&assets_directory, permissions).unwrap();
+    assert_eq!(failed, Err(ApprovalError::WriteFailed));
+    assert_eq!(fs::read_dir(&tag_directory).unwrap().count(), 0);
+    assert!(library.list(&projects, scope).unwrap().approved.is_empty());
+
+    // A crash after the tag record leaves a file no Revision references.
+    let orphan = uuid::Uuid::new_v4();
+    fs::write(
+        tag_directory.join(format!("{orphan}.json")),
+        format!(r#"{{"schemaVersion":1,"assetId":"{orphan}","tags":["Lost"]}}"#),
+    )
+    .unwrap();
+
+    let first = assets::approve(&projects, input(&[" Player ", "player", "Sprite"])).unwrap();
+    let expected = Some(vec!["Player".to_owned(), "Sprite".to_owned()]);
+    let gallery = library.list(&projects, scope).unwrap();
+    assert_eq!(gallery.asset_tags[&first.asset_id], expected);
+    assert_eq!(gallery.tag_options, ["Player", "Sprite"]);
+    let record = tag_directory.join(format!("{}.json", first.asset_id));
+    let saved = fs::read(&record).unwrap();
+    // A repeated confirmation returns the saved approval as it is.
+    assert_eq!(
+        assets::approve(&projects, input(&["Other"])).unwrap(),
+        first
+    );
+
+    let correction = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            sampling: None,
+            guide_revision_id: None,
+            project_id: project.id,
+            result_id: first.revision.result_id,
+            target_size: TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let revised = assets::approve(
+        &projects,
+        ApprovalInput {
+            result_id: correction.result_id,
+            expected_sha256: correction.sha256,
+            correction_parent: Some(gameartcraft_core::generation::RevisionReference {
+                asset_id: first.asset_id,
+                revision_id: first.revision_id,
+                source_id: first.revision.source_id,
+                sha256: first.revision.sha256.clone(),
+            }),
+            ..input(&["Ignored"])
+        },
+    )
+    .unwrap();
+    assert_eq!(revised.asset_id, first.asset_id);
+    assert_eq!(fs::read(&record).unwrap(), saved);
+    assert_eq!(
+        library.list(&projects, scope).unwrap().asset_tags[&first.asset_id],
+        expected
+    );
+}
+
+#[test]
+fn approval_without_tags_writes_no_tag_record() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("knight.png");
+    fs::write(&external, include_bytes!("fixtures/pixel-grid-soft.png")).unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "No tags").unwrap().id;
+    let source =
+        assets::import_png(&projects, ProjectAssetsInput { project_id }, &external).unwrap();
+    assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id,
+            result_id: source.result_id,
+            expected_sha256: source.sha256,
+            prepared: None,
+            correction_parent: None,
+            name: Some("Knight".into()),
+            tags: vec![],
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    assert!(!folder.join("asset-tags").exists());
 }

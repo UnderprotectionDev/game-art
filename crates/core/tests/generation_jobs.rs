@@ -314,6 +314,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
             expected_sha256: candidate.sha256.clone(),
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             prepared: Some(PreparedApproval {
                 request,
@@ -369,6 +370,7 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
             prepared: None,
             correction_parent: Some(parent),
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -1637,6 +1639,7 @@ fn verified_referenced_candidate_can_be_approved_as_correction_after_incomplete_
             prepared: None,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -1714,6 +1717,7 @@ fn verified_referenced_candidate_can_be_approved_as_correction_after_incomplete_
         &projects,
         ApprovalInput {
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             project_id: project.id,
             result_id: candidate.result_id,

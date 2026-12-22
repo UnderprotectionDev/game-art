@@ -2,7 +2,7 @@ mod export_receipts;
 pub(crate) use export_receipts::{ExportReceipts, PublicationIdentity, sync_directory};
 
 mod asset_tags;
-pub(crate) use asset_tags::{read_asset_tags, save_asset_tags};
+pub(crate) use asset_tags::{discard_asset_tags, read_asset_tags, save_asset_tags};
 
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};

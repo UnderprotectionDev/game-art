@@ -1,4 +1,8 @@
-import type { Candidate, LibraryRecord } from "@gameartcraft/contracts";
+import type {
+  Candidate,
+  ExportHistoryEntry,
+  LibraryRecord,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
@@ -377,6 +381,15 @@ export interface InspectorActions {
   onReveal?: () => void;
 }
 
+function latestRevisionExport(
+  exports: ExportHistoryEntry[],
+  revisionId: string
+) {
+  return exports.find(
+    ({ receipt }) => receipt.revision.revisionId === revisionId
+  );
+}
+
 function assetTone(missing: boolean, exported: boolean) {
   if (missing) {
     return "danger";
@@ -395,7 +408,11 @@ function AssetDetails({
   data: ReturnType<typeof useInspectorData>;
   onRecord: () => void;
 }) {
-  const latest = data.exports.at(0);
+  const latest =
+    latestRevisionExport(
+      data.exports,
+      item.entry.approvedRevision.revisionId
+    ) ?? data.exports.at(0);
   const latestRevision = revisions.find(
     (entry) =>
       entry.entry.approvedRevision.revisionId ===
@@ -448,6 +465,7 @@ function AssetFooter({
   active: boolean;
 }) {
   const { revisionId } = item.entry.approvedRevision;
+  const saved = latestRevisionExport(data.exports, revisionId);
   const aiReason = actions?.aiUnavailableReason;
   const handleRetry = () => {
     data.retry();
@@ -487,10 +505,13 @@ function AssetFooter({
   return (
     <footer className="library-inspector-footer">
       {actions && data.src !== undefined ? (
-        actions.renderExport(item, "prepare", "Export PNG…")
+        actions.renderExport(item.entry)
       ) : (
         <Button disabled>Export PNG…</Button>
       )}
+      {data.src !== undefined &&
+        saved?.replacedByExportId === null &&
+        actions?.renderExportAgain(item.entry, saved.receipt)}
       <div>
         <Button
           variant="quiet"
@@ -508,6 +529,15 @@ function AssetFooter({
           }}
         >
           AI edit…
+        </Button>
+        <Button
+          variant="quiet"
+          disabled={!actions || data.src === undefined}
+          onClick={() => {
+            actions?.onReviewExport(revisionId);
+          }}
+        >
+          Review export
         </Button>
       </div>
     </footer>
@@ -533,8 +563,7 @@ function AssetInspector({
   const { revisionId, assetId } = item.entry.approvedRevision;
   const ordinal = `R${item.ordinal ?? 1}`;
   const exportOf = (id: string) =>
-    data.exports.find((entry) => entry.receipt.revision.revisionId === id)
-      ?.receipt.exportId;
+    latestRevisionExport(data.exports, id)?.receipt.exportId;
   const exported = exportOf(revisionId) !== undefined;
   const active = item.entry.activeRevision === true;
   const handleRecord = () => {

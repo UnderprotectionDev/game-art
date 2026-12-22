@@ -338,7 +338,7 @@ async function deliverOffline(background: "chroma" | "alpha") {
     await page.getByRole("button", { name: "Library", exact: true }).click();
     await selectRevision();
     await choosePath(app, output);
-    await revision.getByRole("button", { name: "Export PNG…" }).click();
+    await revision.getByRole("button", { name: "Review export" }).click();
     await receipts
       .getByRole("button", { name: "Export PNG", exact: true })
       .click();

@@ -182,7 +182,7 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     const selection = page.getByRole("complementary", {
       name: "Selected result",
     });
-    await activate(selection.getByRole("button", { name: "Export PNG…" }));
+    await activate(selection.getByRole("button", { name: "Review export" }));
     const exportPanel = page.getByRole("region", { name: "PNG export" });
     await activate(
       exportPanel.getByRole("button", { name: "Export PNG", exact: true })

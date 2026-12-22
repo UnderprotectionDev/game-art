@@ -278,7 +278,7 @@ test("open an existing project offline, finish and export a PNG, then reopen its
     const tile = page.getByRole("button", { name: assetName });
     await tile.press("Space");
     const revision = selection.getByRole("article", { name: /^Revision /u });
-    await activate(revision.getByRole("button", { name: "Export PNG…" }));
+    await activate(revision.getByRole("button", { name: "Review export" }));
     const receipts = page.getByRole("region", { name: "PNG export" });
     await s.saveTo(output);
     await activate(

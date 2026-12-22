@@ -324,7 +324,7 @@ test("opens a job with a missing Source and exports a healthy Revision", async (
       page
         .getByRole("complementary", { name: "Selected result" })
         .getByRole("article", { name: /^Revision /u })
-        .getByRole("button", { name: "Export PNG…", exact: true })
+        .getByRole("button", { name: "Review export", exact: true })
     );
     const panel = page.getByRole("region", { name: "PNG export" });
     const output = resolve(s.root, "recovered-project.png");

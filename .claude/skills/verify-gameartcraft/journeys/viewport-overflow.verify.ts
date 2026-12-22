@@ -217,7 +217,7 @@ test("surfaces fit from the minimum window to a wide desktop", async () => {
         [".library-detail-title h1", ".library-detail-heading"],
       ]))
     );
-    await page.getByRole("button", { name: "Export PNG…" }).first().click();
+    await page.getByRole("button", { name: "Review export" }).first().click();
     await expect(
       page.getByRole("region", { name: "PNG export" })
     ).toBeVisible();

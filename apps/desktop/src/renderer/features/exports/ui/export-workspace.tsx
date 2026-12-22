@@ -7,17 +7,17 @@ import { CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
-import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { sizeLabel } from "../../image-viewer/ui/hd-delivery-summary";
 import { assetDisplayName } from "../../library/ui/asset-name";
 import {
+  assetRevisions,
   fileName,
-  orderRevisions,
   revisionLabel,
   timeLabel,
 } from "./export-data";
+import type { ExportIntent } from "./export-data";
 import { ExportEvidence } from "./export-evidence";
 import { useExportFlow } from "./export-flow";
 import type { ExportFlow, WorkspaceProps } from "./export-flow";
@@ -718,20 +718,14 @@ export function ExportWorkspace({
   entry,
   ...props
 }: WorkspaceProps) {
-  const revisions = orderRevisions(
-    project.generationRecords
-      .filter(isRevisionEntry)
-      .filter(
-        ({ approvedRevision }) =>
-          approvedRevision.assetId === entry.approvedRevision.assetId
-      )
-  );
-  const [revisionId, setRevisionId] = useState(
-    entry.approvedRevision.revisionId
-  );
+  const revisions = assetRevisions(project, entry.approvedRevision.assetId);
+  const [shown, setShown] = useState<{
+    revisionId: string;
+    intent: ExportIntent;
+  }>({ revisionId: entry.approvedRevision.revisionId, intent: props.intent });
   const selected =
     revisions.find(
-      ({ approvedRevision }) => approvedRevision.revisionId === revisionId
+      ({ approvedRevision }) => approvedRevision.revisionId === shown.revisionId
     ) ?? entry;
   return (
     <SelectedExport
@@ -740,14 +734,11 @@ export function ExportWorkspace({
       project={project}
       entry={selected}
       revisions={revisions}
-      onRevision={setRevisionId}
       {...props}
-      intent={
-        selected.approvedRevision.revisionId ===
-        entry.approvedRevision.revisionId
-          ? props.intent
-          : "prepare"
-      }
+      intent={shown.intent}
+      onRevision={(revisionId) => {
+        setShown({ revisionId, intent: { kind: "prepare" } });
+      }}
     />
   );
 }

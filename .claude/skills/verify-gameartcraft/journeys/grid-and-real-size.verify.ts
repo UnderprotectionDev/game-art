@@ -486,7 +486,7 @@ test("Scale guides an alpha-only potion to Grid and exports identical RGBA block
     await activate(
       page
         .getByRole("complementary", { name: "Selected result" })
-        .getByRole("button", { name: "Export PNG…" })
+        .getByRole("button", { name: "Review export" })
     );
     const receipt = page.getByRole("region", { name: "PNG export" });
     await activate(

@@ -99,7 +99,7 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     });
     const delivery = resolve(s.root, "delivered-knight.png");
     await s.saveTo(delivery);
-    await activate(revision.getByRole("button", { name: "Export PNG…" }));
+    await activate(revision.getByRole("button", { name: "Review export" }));
     const exportPanel = page.getByRole("region", { name: "PNG export" });
     await activate(
       exportPanel.getByRole("button", { name: "Export PNG", exact: true })

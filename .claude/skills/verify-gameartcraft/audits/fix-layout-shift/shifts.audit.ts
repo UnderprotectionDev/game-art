@@ -404,7 +404,7 @@ for (const [w, h] of widths) {
         x.stall(1500);
         await page
           .getByRole("region", { name: "Asset detail", exact: true })
-          .getByRole("button", { name: "Export PNG…" })
+          .getByRole("button", { name: "Review export" })
           .click();
         await x.settle(4000);
         const receipts = page.getByRole("region", { name: "PNG export" });

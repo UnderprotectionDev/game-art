@@ -133,7 +133,9 @@ test("draws the prepared Candidate at the labelled whole scale in Generate and J
     await expectWholeScale(compared, header, 64);
     await s.capture("compare-short-window");
 
-    await activate(page.getByRole("button", { name: "Single", exact: true }));
+    await activate(
+      page.getByRole("button", { name: "Adjust grid", exact: true })
+    );
     const grid = page.getByRole("region", { name: "Pixel grid" });
     await grid.getByRole("button", { name: "Crop", exact: true }).click();
     await expect(

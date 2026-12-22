@@ -166,7 +166,7 @@ test("shows background progress and retries only the provider-interrupted slot",
     await slotCard(page, 4).click();
     await expect(slotFacts(page)).toContainText("Cut off");
     await expect(
-      page.getByText("Generation interrupted", { exact: true })
+      page.getByRole("heading", { name: "Generation interrupted", exact: true })
     ).toBeVisible();
     await s.capture("three-ready-one-interrupted");
     const before = savedSources(s.projectFolder);

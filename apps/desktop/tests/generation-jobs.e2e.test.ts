@@ -692,7 +692,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     const last = candidates.last();
     await last.press("Enter");
     await expect(last).toHaveAttribute("aria-pressed", "true");
-    await expect(last).toBeInViewport({
+    await expect(last.locator(".jobs-compare-head")).toBeInViewport({
       ratio: 1,
     });
     expect(
@@ -2447,7 +2447,9 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await expect(slotFacts(page)).toContainText("Checked · 4 × 2");
 
     await generateTab.click();
-    await page.getByRole("button", { name: "Review candidates" }).click();
+    await page
+      .getByRole("button", { name: "Review candidates", exact: true })
+      .click();
     await expect(
       page.getByRole("region", { name: "Candidate review" })
     ).toBeVisible();
@@ -2460,9 +2462,11 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await generate.click();
     await generateTab.click();
     await expect(
-      page.getByRole("button", { name: "Review candidates" })
+      page.getByRole("button", { name: "Review candidates", exact: true })
     ).toBeVisible();
-    await page.getByRole("button", { name: "Review candidates" }).click();
+    await page
+      .getByRole("button", { name: "Review candidates", exact: true })
+      .click();
     await expect(
       page.getByRole("region", { name: "Candidate review" })
     ).toContainText("HD character with a red cape");

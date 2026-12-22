@@ -974,7 +974,7 @@ describe("Job Queue", () => {
   });
 
   it.each([
-    ["succeeded", "completed", true, false, ["Checked · 2 × 2", "Done"]],
+    ["succeeded", "completed", true, false, ["Checked · 2 × 2", "Completed"]],
     [
       "candidateTurnIncomplete",
       "failed",
@@ -982,8 +982,8 @@ describe("Job Queue", () => {
       false,
       ["Checked · 2 × 2", "Failed"],
     ],
-    ["failed", "completed", false, false, ["Missing or invalid", "Done"]],
-    ["failed", "completed", false, true, ["Missing or invalid", "Done"]],
+    ["failed", "completed", false, false, ["Missing or invalid", "Completed"]],
+    ["failed", "completed", false, true, ["Missing or invalid", "Completed"]],
     ["failed", "failed", false, false, ["Not available", "Failed"]],
     ["unknown", "unknown", false, false, ["Not available", "Outcome unknown"]],
     [
@@ -993,7 +993,7 @@ describe("Job Queue", () => {
       false,
       [
         "Checked · 2 × 2",
-        "Done",
+        "Completed",
         "Processing budget exceeded · Source retained",
       ],
     ],

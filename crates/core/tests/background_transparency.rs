@@ -1776,3 +1776,96 @@ fn reopen_approved_revision_with_background_and_repeated_threshold_corrections()
         parent = next;
     }
 }
+
+/// Issue #135: a 64×64 sprite on flat green with three stray pixels.
+#[cfg(unix)]
+fn stray_sprite() -> image::RgbaImage {
+    image::RgbaImage::from_fn(64, 64, |x, y| {
+        if (20..44).contains(&x) && (16..52).contains(&y) {
+            Rgba([80, 90, 100, 255])
+        } else if [(5, 6), (57, 9), (8, 58)].contains(&(x, y)) {
+            Rgba([200, 40, 60, 255])
+        } else {
+            Rgba([10, 200, 40, 255])
+        }
+    })
+}
+
+#[test]
+#[cfg(unix)]
+fn erasing_stray_pixels_keeps_the_background_removable() {
+    use gameartcraft_core::{
+        assets::{self, ProjectAssetsInput},
+        editing::{
+            self, ApplyBackgroundInput, BackgroundCandidateError, CleanupInput, CleanupPoint,
+            SaveCleanupInput,
+        },
+        projects::Projects,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    std::fs::create_dir(&folder).unwrap();
+    let external = root.path().join("sprite.png");
+    stray_sprite().save(&external).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Stray pixels").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let cut = |result_id| {
+        editing::apply_background(
+            &projects,
+            ApplyBackgroundInput {
+                project_id: project.id,
+                result_id,
+                method: serde_json::from_value(
+                    serde_json::json!({"chromaKey": {"color": [10, 200, 40], "tolerance": 0}}),
+                )
+                .unwrap(),
+                profile: AlphaProfile::SingleObject,
+            },
+        )
+    };
+    assert_eq!(
+        cut(source.result_id).unwrap_err(),
+        BackgroundCandidateError::AmbiguousBackground
+    );
+    let input = CleanupInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        strokes: [(5, 6), (57, 9), (8, 58)]
+            .map(|(x, y)| vec![vec![CleanupPoint { x, y }]].into())
+            .into(),
+    };
+    let preview = editing::preview_cleanup(&projects, input.clone()).unwrap();
+    let erased = editing::apply_cleanup(
+        &projects,
+        SaveCleanupInput {
+            input,
+            expected_sha256: preview.metadata.sha256,
+        },
+    )
+    .unwrap();
+    let inspection = editing::inspect_candidate_background(
+        &projects,
+        assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: erased.result_id,
+        },
+    )
+    .unwrap();
+    assert!(inspection.alpha.has_transparency);
+    assert_eq!(inspection.sample_color, Some([10, 200, 40]));
+    let saved = cut(erased.result_id).unwrap();
+    let pixels = image::open(folder.join(&saved.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    for (x, y, pixel) in pixels.enumerate_pixels() {
+        if (20..44).contains(&x) && (16..52).contains(&y) {
+            assert_eq!(*pixel, Rgba([80, 90, 100, 255]), "{x},{y}");
+        } else {
+            assert_eq!(pixel[3], 0, "{x},{y}");
+        }
+    }
+}

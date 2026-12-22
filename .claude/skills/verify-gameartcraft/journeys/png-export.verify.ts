@@ -89,7 +89,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
     await s.capture("grid-applied");
 
     // Approve
-    await activate(workspace.getByRole("button", { name: /^Approve C-/u }));
+    await activate(workspace.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Knight 32");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
@@ -280,7 +280,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
         .locator(".editor-tool-mount:not([hidden])")
         .getByLabel("Lineage")
     ).toContainText("grid 64×64 · saved");
-    await activate(workspace.getByRole("button", { name: /^Approve C-/u }));
+    await activate(workspace.getByRole("button", { name: /^Keep C-/u }));
     const correction = page.getByRole("dialog", {
       name: "Approve new Revision",
     });
@@ -379,7 +379,7 @@ test("a knight with no fully opaque pixels retains every alpha value at approval
       .getByRole("toolbar", { name: "Editor tools" })
       .getByRole("button", { name: "Alpha", exact: true })
       .click();
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await expect(
       approval.getByText(/^No fully opaque pixels/u).first()
@@ -476,7 +476,7 @@ test("a user whose Save dialog defaults to the project folder still writes a ver
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await activate(page.getByRole("button", { name: "Import and edit" }));
     const editor = page.getByRole("region", { name: "Image editor" });
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Knight default");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));

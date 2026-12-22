@@ -217,7 +217,7 @@ async function deliverOffline(background: "chroma" | "alpha") {
     await inspector.getByRole("button", { name: "Apply 2×" }).click();
     await expect(lineage).toContainText("2× scale · saved");
 
-    await editor.getByRole("button", { name: /^Approve C-/u }).click();
+    await editor.getByRole("button", { name: /^Keep C-/u }).click();
     const first = page.getByRole("dialog", { name: "Approve new Asset" });
     const name = "Asset first";
     await first.getByLabel("Asset name").fill(name);
@@ -297,7 +297,7 @@ async function deliverOffline(background: "chroma" | "alpha") {
     await erase();
     await editor.getByRole("button", { name: "Save as new Candidate" }).click();
     await expect(lineage).toContainText("saved");
-    await editor.getByRole("button", { name: /^Approve C-/u }).click();
+    await editor.getByRole("button", { name: /^Keep C-/u }).click();
     const final = page.getByRole("dialog", { name: "Approve new Revision" });
     const finalName = "Asset second";
     await final.getByLabel("Asset name").fill(finalName);

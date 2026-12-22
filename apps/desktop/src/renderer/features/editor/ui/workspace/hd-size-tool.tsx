@@ -99,7 +99,7 @@ export function HdSizeTool() {
             disabled
             title="Prepare the selected HD delivery before approval."
           >
-            Approve {resultLabel}
+            Keep {resultLabel}
           </ActionButton>
         ) : undefined
       }

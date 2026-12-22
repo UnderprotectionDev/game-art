@@ -154,6 +154,7 @@ fn fresh_revision_can_be_referenced_and_its_pose_approved_as_an_independent_asse
                 expected_sha256: candidate.sha256.clone(),
                 correction_parent: None,
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
                 prepared: Some(PreparedApproval {
                     request,

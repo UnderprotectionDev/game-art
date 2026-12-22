@@ -34,6 +34,16 @@ Ayrı poz veya farklı kullanılacak renk varyantı, kaynakla soy ilişkisini ko
 
 Poz veya renk varyantının onayı kaynağından türetilmiş ayrı Asset oluşturur.
 
+### Adayları hızlı saklama
+
+Karar, [#140](https://github.com/UnderprotectionDev/game-art/issues/140) ile onaylandı.
+
+- Üretilmiş adayın ad alanı iş başlığı ve slot numarasıyla dolu ve seçili açılır (ör. `Lantern knight 2`). Uzun başlık, numara korunarak 80 karaktere kısaltılır. AI ad üretmez. Import ve yerel varyantta ad boş başlar.
+- Ad alanında Enter onaylar. Correction adı ve etiketleri Asset'ten gelir ve panelde düzenlenmez.
+- Yeni Asset ve ayrı Asset onayında isteğe bağlı etiketler aynı panelde girilir ve onayla birlikte kaydedilir.
+- Kayıttan sonra **Next Candidate**, işin sıradaki onaylanabilir adayını onay paneli açık olarak getirir. Her aday yine ayrı onaylanır.
+- Toplu onay MVP 1 kapsamı dışındadır.
+
 ### Uygulama kuralları
 
 Doğrulanmış Candidate, bağlı Generation Attempt terminal başarısı olmasa bile 05’in aday mevcut durumlarında onaylanabilir; bozuk/eksik PNG onaylanamaz. Onay işin durumunu değiştirmez, Source korunur ve soy kaydı gerçek Attempt ile bağlı kalır. Kullanıcının seçtiği aday dışında başka aday onaylanmaz.

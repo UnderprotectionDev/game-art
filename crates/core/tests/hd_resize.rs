@@ -187,6 +187,7 @@ fn generated_hd_cleanup_exports_source_size_2k_contain_and_4k_cover() {
                 prepared: None,
                 correction_parent: None,
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
             },
         )
@@ -478,6 +479,7 @@ fn hd_png_export_preserves_the_recorded_palette_lock_after_resampling() {
             prepared: None,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -644,6 +646,7 @@ fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
             prepared: None,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -711,6 +714,7 @@ fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
                 sha256: approved.revision.sha256.clone(),
             }),
             name: None,
+            tags: vec![],
             operation_id: None,
         },
     )

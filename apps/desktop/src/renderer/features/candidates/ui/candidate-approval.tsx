@@ -9,6 +9,7 @@ import type {
   Approval,
   ApprovalInput,
   Candidate,
+  Project,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
@@ -28,11 +29,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { useContext, useRef, useState } from "react";
-import type { ContextType, ReactNode } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import type { ContextType, KeyboardEvent, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { shortId } from "../../editor/ui/workspace/editor-env";
+import { tagsWithDraft } from "../../library/ui/asset-tag-input";
+import type { TagDraft } from "../../library/ui/asset-tag-input";
 import { referenceDisplayName } from "../../styles/ui/profile-reference";
 import {
   ApprovalHeading,
@@ -48,6 +51,7 @@ import type {
 } from "./approval-panel";
 import { ApprovalOnCanvas, ApprovalPlacement } from "./approval-placement";
 import { AssetNameField } from "./asset-name-field";
+import { AssetTagsField } from "./asset-tags-field";
 import type { PreparedSelection } from "./prepared-selection";
 
 export interface ApprovalContext {
@@ -56,6 +60,13 @@ export interface ApprovalContext {
   blocked?: ApprovalBlock;
   onPrepare?: () => Promise<boolean>;
   otherCandidates?: number;
+  /** Prefills the name of a new Asset or variant. */
+  defaultName?: string;
+  /** Opens the panel on mount, once; `onOpened` takes the request back. */
+  openRequested?: boolean;
+  onOpened?: () => void;
+  /** Moves on to another unapproved Candidate after a save. */
+  onNextCandidate?: () => void;
 }
 
 interface CandidateApprovalProps extends ApprovalContext {
@@ -74,7 +85,8 @@ interface CandidateApprovalProps extends ApprovalContext {
   triggerVariant?: "default" | "secondary";
   triggerClassName?: string;
   approvedRevision?: SavedApproval;
-  renderSavedActions?: (saved: SavedApproval) => ReactNode;
+  /** `secondary` is set when another action already leads the footer. */
+  renderSavedActions?: (saved: SavedApproval, secondary: boolean) => ReactNode;
   renderParentExport?: (parent: SavedApproval) => ReactNode;
 }
 
@@ -83,7 +95,8 @@ function approvalRequest(
   candidate: Candidate,
   selection?: PreparedSelection,
   correctionParent?: CorrectionParent,
-  name?: string
+  name?: string,
+  tags: string[] = []
 ): ApprovalInput {
   const input: ApprovalInput = {
     projectId,
@@ -92,6 +105,7 @@ function approvalRequest(
     operationId: crypto.randomUUID(),
     prepared: null,
     ...(name === undefined ? {} : { name }),
+    ...(tags.length === 0 ? {} : { tags }),
     ...(correctionParent
       ? { correctionParent: correctionParent.identity }
       : {}),
@@ -118,7 +132,8 @@ function errorBlock(code: ReturnType<typeof errorCode>): ApprovalBlock | null {
   if (
     code === undefined ||
     code === "WRITE_FAILED" ||
-    code === "NAME_REQUIRED"
+    code === "NAME_REQUIRED" ||
+    code === "TAGS_INVALID"
   ) {
     return null;
   }
@@ -203,7 +218,7 @@ function ApprovalActions({
   failed,
   blocked,
   prepareLabel,
-  onApprove,
+  onApproveSeparate,
   onPrepare,
 }: {
   action: string;
@@ -214,7 +229,7 @@ function ApprovalActions({
   failed: "primary" | "separate" | null;
   blocked: boolean;
   prepareLabel: string;
-  onApprove: (separate?: boolean) => void;
+  onApproveSeparate: () => void;
   onPrepare?: () => void;
 }) {
   return (
@@ -231,12 +246,9 @@ function ApprovalActions({
         </Button>
       )}
       <Button
-        type="button"
+        type="submit"
         disabled={disabled}
         data-saving={pending || undefined}
-        onClick={() => {
-          onApprove();
-        }}
       >
         {pending && <Spinner aria-hidden="true" />}
         {primaryLabel(action, pending, failed === "primary")}
@@ -247,7 +259,7 @@ function ApprovalActions({
           variant="secondary"
           disabled={disabled}
           onClick={() => {
-            onApprove(true);
+            onApproveSeparate();
           }}
         >
           {failed === "separate" ? "Retry save" : "Approve separate Asset"}
@@ -410,7 +422,7 @@ function useApproval({
   const mayPrepare =
     onPrepare !== undefined &&
     (blocked !== undefined || block?.canPrepare === true);
-  const submit = (separate = false, name?: string) => {
+  const submit = (separate: boolean, name: string, tags: string[]) => {
     if (submitting.current || block !== undefined || image === undefined) {
       return;
     }
@@ -421,7 +433,8 @@ function useApproval({
         candidate,
         selection,
         separate ? undefined : correctionParent,
-        separate || correctionParent === undefined ? name : undefined
+        separate || correctionParent === undefined ? name : undefined,
+        tags
       ),
       {
         onSettled: () => {
@@ -441,6 +454,10 @@ function useApproval({
     submitting,
     pending: approve.isPending,
     revision: approve.data?.revision,
+    settledAttempt:
+      approve.isSuccess || approve.isError
+        ? approve.variables.operationId
+        : undefined,
     failure: approvalFailure(approve.isError, code, block),
     logId: approve.isError ? approve.variables.operationId : undefined,
     failedInput: approve.isError ? approve.variables : undefined,
@@ -490,11 +507,11 @@ function visibleNote(
 function ApprovalResultNotes({
   props,
   state,
-  nameField,
+  fields,
 }: {
   props: CandidateApprovalProps;
   state: ApprovalState;
-  nameField: ReactNode;
+  fields: ReactNode;
 }) {
   const { saved, block } = state;
   const { correctionParent, variantReferenceRevisionId, selection } = props;
@@ -534,7 +551,7 @@ function ApprovalResultNotes({
           }
         />
       )}
-      {saved === undefined && nameField}
+      {saved === undefined && fields}
       {saved && note && (
         <div>
           <strong>{note.title}</strong>
@@ -549,15 +566,17 @@ function ApprovalBody({
   props,
   state,
   label,
-  nameField,
+  fields,
   assetName,
+  tags,
   onCanvas,
 }: {
   props: CandidateApprovalProps;
   state: ApprovalState;
   label: string;
-  nameField: ReactNode;
+  fields: ReactNode;
   assetName?: string;
+  tags: string[];
   onCanvas: ContextType<typeof ApprovalOnCanvas>;
 }) {
   const { candidate, selection, correctionParent, variantReferenceRevisionId } =
@@ -598,8 +617,9 @@ function ApprovalBody({
         }
         contextOnly={canvasPreview && block === undefined}
         assetName={assetName}
+        tags={tags}
       />
-      <ApprovalResultNotes props={props} state={state} nameField={nameField} />
+      <ApprovalResultNotes props={props} state={state} fields={fields} />
     </div>
   );
 }
@@ -638,30 +658,66 @@ function approvalFootnote(
   return `Only ${label} is approved. ${context} No PNG is exported.`;
 }
 
+/** Stable, so React focuses the action only when it appears. */
+function focusOnMount(element: HTMLElement | null) {
+  element?.focus({ preventScroll: true });
+}
+
+/** The key that ran the previous step may still be held down. */
+function ignoreHeldEnter(event: KeyboardEvent) {
+  if (
+    event.key === "Enter" &&
+    (event.repeat || event.nativeEvent.isComposing)
+  ) {
+    event.preventDefault();
+  }
+}
+
+function SavedFooter({
+  props,
+  saved,
+}: {
+  props: CandidateApprovalProps;
+  saved: SavedApproval;
+}) {
+  const { onNextCandidate, renderSavedActions } = props;
+  return (
+    <footer className="approval-footer">
+      {onNextCandidate && (
+        <Button
+          ref={focusOnMount}
+          type="button"
+          onKeyDown={ignoreHeldEnter}
+          onClick={onNextCandidate}
+        >
+          Next Candidate
+        </Button>
+      )}
+      {renderSavedActions?.(saved, onNextCandidate !== undefined) ?? (
+        <DialogClose render={<Button type="button" variant="secondary" />}>
+          Close
+        </DialogClose>
+      )}
+    </footer>
+  );
+}
+
 function ApprovalFooter({
   props,
   state,
   label,
   action,
-  onApprove,
+  onApproveSeparate,
 }: {
   props: CandidateApprovalProps;
   state: ApprovalState;
   label: string;
   action: string;
-  onApprove: (separate?: boolean) => void;
+  onApproveSeparate: () => void;
 }) {
   const { saved, block, pending } = state;
   if (saved) {
-    return (
-      <footer className="approval-footer">
-        {props.renderSavedActions?.(saved) ?? (
-          <DialogClose render={<Button type="button" variant="secondary" />}>
-            Close
-          </DialogClose>
-        )}
-      </footer>
-    );
+    return <SavedFooter props={props} saved={saved} />;
   }
   const correction = props.correctionParent !== undefined;
   const failed =
@@ -688,7 +744,7 @@ function ApprovalFooter({
         failed={state.failure === null ? null : failed}
         allowSeparate={props.allowSeparate !== false && correction}
         onPrepare={state.handlePrepare}
-        onApprove={onApprove}
+        onApproveSeparate={onApproveSeparate}
       />
     </footer>
   );
@@ -707,92 +763,190 @@ function triggerVariant(
   return open ? "quiet" : (props.triggerVariant ?? "secondary");
 }
 
+function nameProblem(name: string) {
+  const empty = trimUnicodeWhitespace(name) === "";
+  if (assetNameSchema.safeParse(name).success) {
+    return null;
+  }
+  return empty
+    ? "Enter an Asset name."
+    : `Use at most ${ASSET_NAME_MAX_LENGTH} characters without control characters.`;
+}
+
+function useApprovalForm(
+  props: CandidateApprovalProps,
+  handleApprove: ApprovalState["handleApprove"]
+) {
+  const nameInput = useRef<HTMLInputElement>(null);
+  const tagInput = useRef<HTMLInputElement>(null);
+  const named = props.correctionParent === undefined;
+  const defaultValues: TagDraft & { name: string } = {
+    name: (named ? props.defaultName : undefined) ?? "",
+    tags: [],
+    draft: "",
+  };
+  const form = useForm({
+    defaultValues,
+    onSubmitMeta: { separate: false },
+    validators: {
+      onSubmit: ({ value }) =>
+        nameProblem(value.name) ??
+        (tagsWithDraft(value) === undefined ? "Check the tag." : undefined),
+    },
+    onSubmitInvalid: ({ value }) => {
+      const field = nameProblem(value.name) === null ? tagInput : nameInput;
+      field.current?.focus();
+    },
+    onSubmit: ({ value, meta }) => {
+      const tags = tagsWithDraft(value) ?? value.tags;
+      // A pending draft joins the list, so a failed save keeps it visible.
+      form.setFieldValue("tags", tags);
+      form.setFieldValue("draft", "");
+      handleApprove(meta.separate, trimUnicodeWhitespace(value.name), tags);
+    },
+  });
+  const values = useSelector(form.store, (current) => current.values);
+  const invalid = useSelector(
+    form.store,
+    (current) => current.errorMap.onSubmit !== undefined
+  );
+  return {
+    values,
+    name: trimUnicodeWhitespace(values.name),
+    invalid,
+    nameInput,
+    tagInput,
+    handleName: (name: string) => {
+      form.setFieldValue("name", name);
+    },
+    handleTags: ({ tags, draft }: TagDraft) => {
+      form.setFieldValue("tags", tags);
+      form.setFieldValue("draft", draft);
+    },
+    submit: (separate: boolean) => {
+      void form.handleSubmit({ separate });
+    },
+  };
+}
+
+function ApprovalFields({
+  form,
+  named,
+  disabled,
+  records,
+}: {
+  form: ReturnType<typeof useApprovalForm>;
+  named: boolean;
+  disabled: boolean;
+  records: Project["generationRecords"];
+}) {
+  const { values, name } = form;
+  const duplicate = records.find(
+    (entry) =>
+      entry.assetName !== undefined &&
+      trimUnicodeWhitespace(entry.assetName).toLowerCase() ===
+        name.toLowerCase() &&
+      entry.approvedRevision !== undefined
+  )?.approvedRevision?.assetId;
+  return (
+    <>
+      <AssetNameField
+        value={values.name}
+        inputRef={form.nameInput}
+        disabled={disabled}
+        error={
+          form.invalid ? (nameProblem(values.name) ?? undefined) : undefined
+        }
+        duplicateOf={
+          name !== "" && duplicate !== undefined
+            ? shortId("A", duplicate)
+            : undefined
+        }
+        onChange={form.handleName}
+        onKeyDown={(event) => {
+          ignoreHeldEnter(event);
+          // A correction's submit saves the new Revision, not this name.
+          if (event.key === "Enter" && !named) {
+            event.preventDefault();
+          }
+        }}
+      />
+      {named && (
+        <AssetTagsField
+          value={values}
+          inputRef={form.tagInput}
+          disabled={disabled}
+          onChange={form.handleTags}
+        />
+      )}
+    </>
+  );
+}
+
+/** Saving disables the focused control; return to a useful place after it. */
+function useSettledFocus(attempt: string | undefined, focus: () => void) {
+  const restore = useEffectEvent(focus);
+  useEffect(() => {
+    if (attempt !== undefined && document.activeElement === document.body) {
+      restore();
+    }
+  }, [attempt]);
+}
+
+/** An open request is honored on mount and handed back, so it runs once. */
+function usePanelOpen({ openRequested = false, onOpened }: ApprovalContext) {
+  const [panelOpen, setPanelOpen] = useState(openRequested);
+  useEffect(() => {
+    if (openRequested) {
+      onOpened?.();
+    }
+  }, [openRequested, onOpened]);
+  return [panelOpen, setPanelOpen] as const;
+}
+
+function TriggerContent({ saved, label }: { saved: boolean; label?: string }) {
+  if (!saved) {
+    return label ?? "Review approval";
+  }
+  return (
+    <>
+      <Check aria-hidden="true" />
+      Approved
+    </>
+  );
+}
+
 export function CandidateApproval(props: CandidateApprovalProps) {
   const outlet = useContext(ApprovalPlacement);
   const onCanvas = useContext(ApprovalOnCanvas);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = usePanelOpen(props);
   const heading = useRef<HTMLHeadingElement>(null);
-  const nameInput = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const { action, description } = approvalIntent(props);
   const label = shortId("C", props.candidate.resultId);
   const state = useApproval(props);
   const { saved } = state;
   const named = props.correctionParent === undefined;
-  const form = useForm({
-    defaultValues: { name: "" },
-    onSubmitMeta: { separate: false },
-    validators: {
-      onSubmit: ({ value }) => {
-        const error =
-          trimUnicodeWhitespace(value.name) === ""
-            ? "Enter an Asset name."
-            : `Use at most ${ASSET_NAME_MAX_LENGTH} characters without control characters.`;
-        return assetNameSchema.safeParse(value.name).success
-          ? undefined
-          : error;
-      },
-    },
-    onSubmitInvalid: () => {
-      nameInput.current?.focus();
-    },
-    onSubmit: ({ value, meta }) => {
-      state.handleApprove(meta.separate, trimUnicodeWhitespace(value.name));
-    },
+  const form = useApprovalForm(props, state.handleApprove);
+  useSettledFocus(state.settledAttempt, () => {
+    const target = saved === undefined && named ? form.nameInput : heading;
+    target.current?.focus({ preventScroll: true });
   });
-  const name = useSelector(form.store, (current) => current.values.name);
-  const nameError = useSelector(
-    form.store,
-    (current) => current.errorMap.onSubmit
-  );
   const project = useQuery(
     props.projects.current.queryOptions({ networkMode: "always", retry: false })
   );
   const records = project.data?.generationRecords ?? [];
-  const trimmed = trimUnicodeWhitespace(name);
-  const duplicate = records.find(
+  // The records name a saved Asset; until they refresh, the form does.
+  const recordedName = records.find(
     (entry) =>
-      entry.assetName !== undefined &&
-      trimUnicodeWhitespace(entry.assetName).toLowerCase() ===
-        trimmed.toLowerCase() &&
-      entry.approvedRevision !== undefined
-  )?.approvedRevision?.assetId;
-  const nameField =
-    named || props.allowSeparate !== false ? (
-      <AssetNameField
-        value={name}
-        inputRef={nameInput}
-        disabled={state.pending}
-        error={assetNameSchema.safeParse(name).success ? undefined : nameError}
-        duplicateOf={
-          trimmed !== "" && duplicate !== undefined
-            ? shortId("A", duplicate)
-            : undefined
-        }
-        onChange={(next) => {
-          form.setFieldValue("name", next);
-        }}
-      />
-    ) : null;
-  const approveNamed = (separate = false) => {
-    if (named || separate) {
-      void form.handleSubmit({ separate });
-      return;
-    }
-    state.handleApprove(separate, trimmed);
-  };
-  let savedName: string | undefined;
-  if (saved !== undefined) {
-    savedName = named
-      ? trimmed
-      : records.find(
-          (entry) =>
-            entry.approvedRevision?.assetId === saved.assetId &&
-            entry.assetName !== undefined
-        )?.assetName;
-  }
+      entry.approvedRevision?.assetId === saved?.assetId &&
+      entry.assetName !== undefined
+  )?.assetName;
+  const savedName =
+    recordedName ?? (named && state.revision ? form.name : undefined);
   return (
     <Dialog
+      open={panelOpen}
       modal={outlet === undefined}
       disablePointerDismissal={outlet !== undefined}
       onOpenChange={(open, event) => {
@@ -825,21 +979,26 @@ export function CandidateApproval(props: CandidateApprovalProps) {
           />
         }
       >
-        {saved ? (
-          <>
-            <Check aria-hidden="true" />
-            Approved
-          </>
-        ) : (
-          (props.triggerLabel ?? "Review approval")
-        )}
+        <TriggerContent
+          saved={saved !== undefined}
+          label={props.triggerLabel}
+        />
       </DialogTrigger>
       <DialogContent
         inlineContainer={outlet}
         className="approval-panel"
         data-correction={props.correctionParent !== undefined || undefined}
         showCloseButton={false}
-        initialFocus={heading}
+        initialFocus={() => {
+          const name = named ? form.nameInput.current : null;
+          if (name === null) {
+            return heading.current;
+          }
+          // The dialog focuses without scrolling, which hides it in short windows.
+          name.focus();
+          name.select();
+          return name;
+        }}
       >
         <ApprovalHeading
           action={action}
@@ -850,21 +1009,48 @@ export function CandidateApproval(props: CandidateApprovalProps) {
           pending={state.pending}
         />
         <DialogDescription className="sr-only">{description}</DialogDescription>
-        <ApprovalBody
-          props={props}
-          state={state}
-          label={label}
-          nameField={nameField}
-          assetName={savedName}
-          onCanvas={onCanvas}
-        />
-        <ApprovalFooter
-          props={props}
-          state={state}
-          label={label}
-          action={action}
-          onApprove={approveNamed}
-        />
+        <form
+          className="approval-form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            // The panel can render inside another surface's React form.
+            event.stopPropagation();
+            if (named) {
+              form.submit(false);
+            } else {
+              state.handleApprove(false, form.name, []);
+            }
+          }}
+        >
+          <ApprovalBody
+            props={props}
+            state={state}
+            label={label}
+            fields={
+              (named || props.allowSeparate !== false) && (
+                <ApprovalFields
+                  form={form}
+                  named={named}
+                  disabled={state.pending}
+                  records={records}
+                />
+              )
+            }
+            assetName={saved && savedName}
+            tags={form.values.tags}
+            onCanvas={onCanvas}
+          />
+          <ApprovalFooter
+            props={props}
+            state={state}
+            label={label}
+            action={action}
+            onApproveSeparate={() => {
+              form.submit(true);
+            }}
+          />
+        </form>
       </DialogContent>
     </Dialog>
   );

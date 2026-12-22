@@ -49,6 +49,7 @@ fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
             prepared: None,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -152,6 +153,7 @@ fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
         &projects,
         ApprovalInput {
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             project_id: project.id,
             result_id: saved.result_id,
@@ -345,6 +347,7 @@ fn cleanup_after_background_keeps_the_prepared_candidate_and_preserved_alpha_imm
             prepared: None,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -406,6 +409,7 @@ fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
             prepared: None,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -660,6 +664,7 @@ fn saved_cleanup_can_be_cleaned_again_and_pixel_grid_keeps_both_erasures() {
             prepared: None,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
         },
     )

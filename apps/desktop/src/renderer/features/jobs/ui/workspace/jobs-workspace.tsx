@@ -1,13 +1,17 @@
 import { targetSizeSchema } from "@gameartcraft/contracts";
 import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
+import type { Store } from "@tanstack/react-store";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
+  canApprove,
+  candidateName,
   jobCounts,
   jobTitle,
   latestAttempt,
+  nextUnapprovedSlot,
   pixelTarget,
   shortCandidateId,
   shortJobId,
@@ -16,7 +20,7 @@ import {
 } from "../job-view-model";
 import type { JobOpenRequest, Slot } from "../job-view-model";
 import { CompareReview, GridReview, HdReview } from "./candidate-review";
-import { canApprove } from "./inspector";
+import type { ReviewProps } from "./candidate-review";
 import { UsageBanner } from "./job-banner";
 import { JobDetail } from "./job-detail";
 import type { DetailProps } from "./job-detail";
@@ -37,6 +41,9 @@ interface WorkspaceState {
   attemptId?: string;
   /** The full-surface image editor opened from a slot, if any. */
   editor?: EditorRequest;
+  /** The slot whose approval panel opens next. Taken back once it opens, and
+   * dropped by any other navigation so a panel never opens on its own. */
+  approvalSlotId?: string;
 }
 
 const initialState: WorkspaceState = {
@@ -172,10 +179,30 @@ function JobsEditor({
           attemptId: attempt.id,
         },
         job.request.referenceRevisionId,
-        job.request.settings?.artType === "hd"
+        job.request.settings?.artType === "hd",
+        candidateName(job, slot)
       )}
     </div>
   );
+}
+
+function reviewApproval(
+  store: Store<WorkspaceState>,
+  slot: Slot,
+  next: Slot | undefined,
+  selectSlot: (slotId: string, approvalSlotId: string) => void
+): ReviewProps["approval"] {
+  return {
+    openRequested: store.state.approvalSlotId === slot.id,
+    onOpened: () => {
+      store.setState((current) => ({ ...current, approvalSlotId: undefined }));
+    },
+    onNextCandidate:
+      next &&
+      (() => {
+        selectSlot(next.id, next.id);
+      }),
+  };
 }
 
 export function JobsWorkspace({
@@ -199,18 +226,28 @@ export function JobsWorkspace({
 }) {
   const store = useCreateStore<WorkspaceState>(initialState);
   const state = useSelector(store);
+  // Moving anywhere else drops a pending request to open an approval panel.
+  const navigate = (
+    change: (current: WorkspaceState) => Partial<WorkspaceState>
+  ) => {
+    store.setState((current) => ({
+      ...current,
+      approvalSlotId: undefined,
+      ...change(current),
+    }));
+  };
   const ctx: JobsContext = {
     ...baseCtx,
     openEditor: (editor) => {
-      store.setState((current) => ({ ...current, editor }));
+      navigate(() => ({ editor }));
     },
   };
   useEffect(() => {
     if (!active) {
       store.setState((current) =>
-        current.editor === undefined
+        current.editor === undefined && current.approvalSlotId === undefined
           ? current
-          : { ...current, editor: undefined }
+          : { ...current, editor: undefined, approvalSlotId: undefined }
       );
     }
   }, [active, store]);
@@ -229,8 +266,7 @@ export function JobsWorkspace({
         counts?.unapproved.find(canApprove) ??
         counts?.unapproved[0] ??
         counts?.candidates[0];
-      store.setState((current) => ({
-        ...current,
+      navigate(() => ({
         jobId: request.jobId,
         attemptId: undefined,
         slotId: slot?.id ?? null,
@@ -264,8 +300,7 @@ export function JobsWorkspace({
   const entry = entries.find(({ job }) => job.id === state.jobId);
   const waiting = waitingSummary(entries);
   const openJob = (jobId: string, slotId: string | null = null) => {
-    store.setState((current) => ({
-      ...current,
+    navigate(() => ({
       jobId,
       attemptId: undefined,
       slotId,
@@ -275,8 +310,7 @@ export function JobsWorkspace({
     }));
   };
   const back = () => {
-    store.setState((current) => ({
-      ...current,
+    navigate(() => ({
       jobId: null,
       slotId: null,
       attemptId: undefined,
@@ -327,8 +361,7 @@ export function JobsWorkspace({
               }}
               openSlot={(jobId, slot, review) => {
                 const opened = entries.find(({ job }) => job.id === jobId);
-                store.setState((current) => ({
-                  ...current,
+                navigate(() => ({
                   jobId,
                   slotId: slot.id,
                   mode: review ? "review" : "detail",
@@ -357,17 +390,17 @@ export function JobsWorkspace({
   }
   // The visible Compare page follows the selected slot; the page toggle
   // still moves it freely until the next selection.
-  const selectSlot = (slotId: string) => {
-    store.setState((current) => ({
-      ...current,
+  const selectSlot = (slotId: string, approvalSlotId?: string) => {
+    navigate((current) => ({
       slotId,
+      approvalSlotId,
       attemptId: undefined,
       review: current.review === "grid" ? "single" : current.review,
       page: comparePage(ctx, job, slotId),
     }));
   };
   const openReview: DetailProps["openReview"] = (review, slotId) => {
-    store.setState((current) => {
+    navigate((current) => {
       const target = reviewableSlot(
         job,
         counts,
@@ -375,7 +408,6 @@ export function JobsWorkspace({
         slotId ?? current.slotId
       );
       return {
-        ...current,
         mode: "review",
         review,
         slotId: target.id,
@@ -390,10 +422,11 @@ export function JobsWorkspace({
     slot,
     usage,
     waiting,
-    selectSlot,
+    selectSlot: (slotId: string) => {
+      selectSlot(slotId);
+    },
     reviewAttempt: (attemptId: string) => {
-      store.setState((current) => ({
-        ...current,
+      navigate(() => ({
         slotId: slot.id,
         attemptId,
         mode: "review",
@@ -419,9 +452,14 @@ export function JobsWorkspace({
       setPage: (page: number) => {
         store.setState((current) => ({ ...current, page }));
       },
+      approval: reviewApproval(
+        store,
+        slot,
+        nextUnapprovedSlot(job, slot, ctx.approved),
+        selectSlot
+      ),
       showDetail: (slotId: string) => {
-        store.setState((current) => ({
-          ...current,
+        navigate(() => ({
           slotId,
           attemptId: undefined,
           mode: "detail",

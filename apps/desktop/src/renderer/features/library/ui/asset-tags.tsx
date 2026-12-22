@@ -1,12 +1,5 @@
-import {
-  MAX_ASSET_TAG_LENGTH,
-  MAX_ASSET_TAGS,
-  saveAssetTagsErrors,
-  saveAssetTagsInputSchema,
-} from "@gameartcraft/contracts";
-import { Badge } from "@gameartcraft/ui/components/badge";
+import { MAX_ASSET_TAGS, saveAssetTagsErrors } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { Input } from "@gameartcraft/ui/components/input";
 import {
   Popover,
   PopoverContent,
@@ -16,19 +9,14 @@ import {
 import { ORPCError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleSlashIcon, XIcon } from "lucide-react";
+import { CircleSlashIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { AssetTagInput, tagsWithDraft } from "./asset-tag-input";
 
 const emptyTags: string[] = [];
-const tagsSchema = saveAssetTagsInputSchema.shape.tags;
-
-// The core treats tags that differ only in case as one tag.
-function hasTag(tags: string[], tag: string) {
-  return tags.some((saved) => saved.toLowerCase() === tag.toLowerCase());
-}
 
 function saveLabel(saving: boolean, failed: boolean) {
   if (saving) {
@@ -55,36 +43,17 @@ function AssetTagForm({
   const form = useForm({
     defaultValues: { tags, draft: "" },
     onSubmit: async ({ value }) => {
-      const pending = value.draft.trim();
-      const next =
-        pending && !hasTag(value.tags, pending)
-          ? [...value.tags, pending]
-          : value.tags;
+      const next = tagsWithDraft(value);
+      if (next === undefined) {
+        return;
+      }
       // A pending draft joins the list, so a failed save keeps it visible.
-      if (next !== value.tags) {
-        form.setFieldValue("tags", next);
-        form.setFieldValue("draft", "");
-      }
-      const validated = tagsSchema.safeParse(next);
-      if (validated.success) {
-        await onSave(validated.data);
-      }
+      form.setFieldValue("tags", next);
+      form.setFieldValue("draft", "");
+      await onSave(next);
     },
   });
   const values = useSelector(form.store, (state) => state.values);
-  const draft = values.draft.trim();
-  const atLimit = values.tags.length >= MAX_ASSET_TAGS;
-  const validTag = tagsSchema.element.safeParse(draft).success;
-  const add = () => {
-    if (saving || atLimit || !validTag) {
-      return;
-    }
-    if (!hasTag(values.tags, draft)) {
-      form.pushFieldValue("tags", draft);
-    }
-    form.setFieldValue("draft", "");
-    inputRef.current?.focus();
-  };
   const code: unknown = error instanceof ORPCError ? error.code : undefined;
   const message = Object.entries(saveAssetTagsErrors).find(
     ([key]) => key === code
@@ -98,57 +67,20 @@ function AssetTagForm({
         void form.handleSubmit();
       }}
     >
-      <div className="library-tag-draft-list">
-        {values.tags.map((tag, index) => (
-          <Badge
-            className="library-tag-token max-w-full gap-1"
-            key={tag}
-            variant="outline"
-          >
-            <span className="truncate">{tag}</span>
-            <Button
-              type="button"
-              size={null}
-              variant="ghost"
-              aria-label={`Remove tag ${tag}`}
-              disabled={saving}
-              onClick={() => {
-                void form.removeFieldValue("tags", index);
-              }}
-            >
-              <XIcon />
-            </Button>
-          </Badge>
-        ))}
-      </div>
-      {!failed && (
-        <div className="flex">
-          <Input
-            aria-label="New tag"
-            aria-invalid={draft.length > 0 && !validTag}
-            ref={inputRef}
-            placeholder="New tag"
-            maxLength={MAX_ASSET_TAG_LENGTH}
-            value={values.draft}
-            disabled={saving || atLimit}
-            onChange={(event) => {
-              form.setFieldValue("draft", event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                if (!event.nativeEvent.isComposing) {
-                  add();
-                }
-              }
-            }}
-          />
-        </div>
-      )}
+      <AssetTagInput
+        value={values}
+        inputRef={inputRef}
+        disabled={saving}
+        hideInput={failed}
+        onChange={(next) => {
+          form.setFieldValue("tags", next.tags);
+          form.setFieldValue("draft", next.draft);
+        }}
+      />
       {!failed && (
         <p className="library-tag-hint">Enter to add · Esc to close</p>
       )}
-      {atLimit && (
+      {values.tags.length >= MAX_ASSET_TAGS && (
         <p className="text-caption">Maximum {MAX_ASSET_TAGS} tags per Asset.</p>
       )}
       {failed && (
@@ -177,7 +109,7 @@ function AssetTagForm({
         <Button
           type="submit"
           size="compact"
-          disabled={saving || (draft.length > 0 && !validTag)}
+          disabled={saving || tagsWithDraft(values) === undefined}
         >
           {saveLabel(saving, failed)}
         </Button>

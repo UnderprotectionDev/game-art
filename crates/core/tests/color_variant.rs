@@ -57,6 +57,7 @@ fn a_potion_variant_previews_every_match_then_approves_a_masked_separate_asset()
                 prepared: None,
                 correction_parent: None,
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
             },
         )

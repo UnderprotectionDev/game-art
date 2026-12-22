@@ -369,11 +369,11 @@ const surfaces: [string, Step][] = [
         .getByRole("button", { name: "Apply grid" })
         .click();
       await expect(
-        editor.getByRole("button", { name: /^Approve C-/u }).first()
+        editor.getByRole("button", { name: /^Keep C-/u }).first()
       ).toBeEnabled({ timeout: 20_000 });
       await page
         .getByRole("region", { name: "Image editor" })
-        .getByRole("button", { name: /^Approve C-/u })
+        .getByRole("button", { name: /^Keep C-/u })
         .first()
         .click();
       const dialog = page.getByRole("dialog", { name: "Approve new Asset" });

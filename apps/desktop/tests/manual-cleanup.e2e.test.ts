@@ -106,7 +106,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
     await editor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .click();
     const original = page.getByRole("dialog", { name: "Approve new Asset" });
     await original.getByLabel("Asset name").fill("Asset test");
@@ -351,7 +351,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       .analyze();
     expect(accessibility.violations).toEqual([]);
     await editor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .click();
     const approve = page.getByRole("dialog", { name: "Approve new Revision" });
     await approve

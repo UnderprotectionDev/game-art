@@ -498,7 +498,7 @@ function CutoutFrame({
             disabled
             title="Apply the cutout preview before approval."
           >
-            Approve {shortId("C", shown.resultId)}
+            Keep {shortId("C", shown.resultId)}
           </ActionButton>
         )
       }

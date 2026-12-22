@@ -131,7 +131,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
     await editor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .press("Enter");
     const original = page.getByRole("dialog", { name: "Approve new Asset" });
     await original.getByLabel("Asset name").fill("Asset test");
@@ -289,7 +289,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
       lineage: [redDir.slice("revision-".length)],
     });
 
-    await variant.getByRole("button", { name: /^Approve C-/u }).click();
+    await variant.getByRole("button", { name: /^Keep C-/u }).click();
     const approve = page.getByRole("dialog", {
       name: "Approve separate Asset",
     });

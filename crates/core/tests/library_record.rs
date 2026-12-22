@@ -59,6 +59,7 @@ fn library_origin_survives_target_size_preparation_and_approval() {
                 expected_sha256,
                 correction_parent: None,
                 name: Some("Knight".into()),
+                tags: vec![],
                 operation_id: None,
                 prepared,
             },
@@ -137,6 +138,7 @@ fn inspects_an_approved_local_result_and_its_ai_reference_after_moving_the_proje
         expected_sha256,
         correction_parent: None,
         name: Some("Test Asset".into()),
+        tags: vec![],
         operation_id: None,
         prepared: None,
     };

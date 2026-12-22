@@ -198,7 +198,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         .locator(".editor-tool-mount:not([hidden])")
         .getByLabel("Lineage");
       const approveCurrent = workspace.getByRole("button", {
-        name: /^Approve C-/u,
+        name: /^Keep C-/u,
       });
       await expect(workspace).toBeVisible();
       // The selected 32 × 32 Target Size opens the grid tool first.

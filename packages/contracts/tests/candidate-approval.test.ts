@@ -54,6 +54,25 @@ describe("Candidate approval contract", () => {
     });
   });
 
+  it("accepts the Library's tag limits and no tags at all", () => {
+    const tags = Array.from({ length: 32 }, (_, index) => `tag ${index}`);
+    expect(approvalInputSchema.parse({ ...fixture.input, tags })).toStrictEqual(
+      { ...fixture.input, tags }
+    );
+    expect(approvalInputSchema.parse(fixture.input)).not.toHaveProperty("tags");
+    for (const invalid of [
+      [...tags, "one more"],
+      ["x".repeat(49)],
+      ["  "],
+      ["a\nb"],
+    ]) {
+      expect(
+        approvalInputSchema.safeParse({ ...fixture.input, tags: invalid })
+          .success
+      ).toBeFalsy();
+    }
+  });
+
   it("round-trips correction intent without accepting an arbitrary parent path", () => {
     expect(projectSchema.parse(correctionFixture.project)).toStrictEqual(
       correctionFixture.project

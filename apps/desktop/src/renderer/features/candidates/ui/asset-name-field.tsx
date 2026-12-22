@@ -4,12 +4,13 @@ import {
 } from "@gameartcraft/contracts";
 import { Input } from "@gameartcraft/ui/components/input";
 import { useId } from "react";
-import type { Ref } from "react";
+import type { KeyboardEvent, Ref } from "react";
 
 export interface AssetNameFieldProps {
   value: string;
   inputRef?: Ref<HTMLInputElement>;
   onChange: (value: string) => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
   disabled: boolean;
   error?: string;
   /** Short ID of an Asset that already uses this name, if any. */
@@ -21,6 +22,7 @@ export function AssetNameField({
   value,
   inputRef,
   onChange,
+  onKeyDown,
   disabled,
   error,
   duplicateOf,
@@ -54,6 +56,7 @@ export function AssetNameField({
         onChange={(event) => {
           onChange(event.target.value);
         }}
+        onKeyDown={onKeyDown}
       />
       <p
         id={noteId}

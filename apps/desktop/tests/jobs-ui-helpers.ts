@@ -69,7 +69,7 @@ export async function reviewSelected(page: Page) {
 
 /** The approval trigger of the reviewed or compared Candidate. */
 export function approveButton(page: Page) {
-  return page.getByRole("button", { name: /^Approve C-/u });
+  return page.getByRole("button", { name: /^Keep C-/u });
 }
 
 export async function reviewedResultId(page: Page) {

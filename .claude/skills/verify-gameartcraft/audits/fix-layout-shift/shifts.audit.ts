@@ -365,7 +365,7 @@ for (const [w, h] of widths) {
       });
       await run(x, "approve", async () => {
         x.stall(500);
-        await editor.getByRole("button", { name: /^Approve C-/u }).click();
+        await editor.getByRole("button", { name: /^Keep C-/u }).click();
         await x.settle(2000);
         const approval = page.getByRole("dialog", {
           name: "Approve new Asset",

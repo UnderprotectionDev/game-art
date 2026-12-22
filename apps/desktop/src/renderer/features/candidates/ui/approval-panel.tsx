@@ -313,10 +313,12 @@ function ReceiptIdentity({
   saved,
   image,
   assetName,
+  tags,
 }: {
   saved: SavedApproval;
   image?: Raster;
   assetName?: string;
+  tags: string[];
 }) {
   return (
     <div className="approval-result">
@@ -339,6 +341,15 @@ function ReceiptIdentity({
           {shortId("A", saved.assetId)}/{shortId("R", saved.revisionId)} ·
           active
         </p>
+        {tags.length > 0 && (
+          <ul className="library-tag-row" aria-label="Saved tags">
+            {tags.map((tag) => (
+              <li key={tag} className="library-tag-chip" title={tag}>
+                <span className="truncate">{tag}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );
@@ -430,6 +441,7 @@ export function ApprovalPreflight({
   staleReceipt,
   contextOnly = false,
   assetName,
+  tags,
 }: {
   candidate: Candidate;
   image: Raster;
@@ -442,6 +454,7 @@ export function ApprovalPreflight({
   staleReceipt: boolean;
   contextOnly?: boolean;
   assetName?: string;
+  tags: string[];
 }) {
   return (
     <section
@@ -452,6 +465,7 @@ export function ApprovalPreflight({
         <ReceiptIdentity
           saved={saved}
           assetName={assetName}
+          tags={tags}
           image={staleReceipt ? undefined : image}
         />
       )}

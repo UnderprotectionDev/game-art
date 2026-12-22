@@ -172,7 +172,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     await openEditor.press("Enter");
     // The imported original is the editor's input; approve it unedited.
     const editor = page.getByRole("region", { name: "Image editor" });
-    await editor.getByRole("button", { name: /^Approve C-/u }).press("Enter");
+    await editor.getByRole("button", { name: /^Keep C-/u }).press("Enter");
     const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
     await dialog.getByLabel("Asset name").fill("Asset test");
     await dialog

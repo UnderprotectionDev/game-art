@@ -239,7 +239,7 @@ test("a saved palette survives reopening and its lock carries into the grid resu
       `Grid sidecar in assets/${gridId}/ records the locked input and saved palette. Every opaque pixel decoded from its PNG used Ember 16. Source, locked PNG and palette were unchanged.`
     );
     await s.capture("grid-saved-with-locked-colors");
-    await activate(active.getByRole("button", { name: /^Approve C-/u }));
+    await activate(active.getByRole("button", { name: /^Keep C-/u }));
     const approval = active.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Ember Knight");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
@@ -531,7 +531,7 @@ test("Generate keeps the selected reference readable at wide and narrow widths",
       await activate(page.getByRole("button", { name: "Import PNG" }).first());
       await activate(page.getByRole("button", { name: "Import and edit" }));
       const editor = page.getByRole("region", { name: "Image editor" });
-      await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+      await activate(editor.getByRole("button", { name: /^Keep C-/u }));
       const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
       await dialog.getByLabel("Asset name").fill(name);
       await activate(dialog.getByRole("button", { name: "Approve new Asset" }));

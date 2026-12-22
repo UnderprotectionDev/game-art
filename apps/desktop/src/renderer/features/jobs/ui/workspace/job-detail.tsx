@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { CancelJob } from "../cancel-job";
 import {
   artTypeLabel,
+  canApprove,
   latestAttempt,
   shortCandidateId,
   shortJobId,
@@ -24,7 +25,6 @@ import {
   RetryAction,
   SlotFacts,
   SlotHistory,
-  canApprove,
 } from "./inspector";
 import { CancellingBanner, UnknownBanner, UsageBanner } from "./job-banner";
 import { JobStage, SlotTray } from "./job-stage";

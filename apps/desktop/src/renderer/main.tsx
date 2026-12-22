@@ -119,8 +119,8 @@ function blockedApproval(label: string, reason: string) {
   return <BlockedApprove label={label} reason={reason} />;
 }
 
-function approveLabel(result: Candidate) {
-  return `Approve ${shortId("C", result.resultId)}`;
+function keepLabel(result: Candidate) {
+  return `Keep ${shortId("C", result.resultId)}`;
 }
 
 /** The editor's identity and its back action, read from the opening surface. */
@@ -204,13 +204,13 @@ function RevisionEditorSurface({
             }
             approvedRevision={findApprovedRevision(project, result.resultId)}
             location={kind === "variant" ? "local recolor" : "local edit"}
-            triggerLabel={`Approve ${shortId("C", result.resultId)}`}
+            triggerLabel={keepLabel(result)}
             triggerVariant="default"
             triggerClassName="editor-approve"
           />
         ) : (
           <Button size="compact" disabled>
-            Approve {shortId("C", result.resultId)}
+            {keepLabel(result)}
           </Button>
         )
       }
@@ -333,7 +333,7 @@ function OpenWorkspace({
       : undefined;
   const showExport = view === "library" && exportSelection !== undefined;
   const approvalActions: ApprovalActions = {
-    renderSavedActions: (saved) => {
+    renderSavedActions: (saved, secondary) => {
       const entry = openProject.generationRecords
         .filter(isRevisionEntry)
         .find(
@@ -348,6 +348,7 @@ function OpenWorkspace({
             render={
               <Button
                 type="button"
+                variant={secondary ? "secondary" : "default"}
                 onClick={() => {
                   openApproved(entry, false);
                 }}
@@ -597,7 +598,7 @@ function OpenWorkspace({
                 renderApproval={(result, png) => {
                   if (sourceOnly && result.resultId === candidate.resultId) {
                     return blockedApproval(
-                      approveLabel(result),
+                      keepLabel(result),
                       "A Source without its Palette Lock result cannot be approved."
                     );
                   }
@@ -605,14 +606,14 @@ function OpenWorkspace({
                     awaitsTargetSize(result, settings) &&
                     sameSize(result, candidate)
                     ? blockedApproval(
-                        approveLabel(result),
+                        keepLabel(result),
                         "Apply the selected Target Size before approval."
                       )
                     : renderSavedApproval(
                         result,
                         png,
                         undefined,
-                        approveLabel(result)
+                        keepLabel(result)
                       );
                 }}
               />
@@ -686,7 +687,8 @@ function OpenWorkspace({
             origin,
             selection,
             variantReferenceRevisionId,
-            hd
+            hd,
+            defaultName
           ) => (
             <EditorWorkspace
               key={candidate.resultId}
@@ -710,13 +712,14 @@ function OpenWorkspace({
                 !sameSize(result, target) &&
                 sameSize(result, candidate) ? (
                   blockedApproval(
-                    approveLabel(result),
+                    keepLabel(result),
                     "Apply the selected Target Size before approval."
                   )
                 ) : (
                   <RecordedCandidateApproval
                     {...approvalActions}
                     location="local edit"
+                    defaultName={defaultName}
                     jobs={orpc.jobs}
                     records={orpc.library}
                     assets={orpc.assets}
@@ -735,7 +738,7 @@ function OpenWorkspace({
                       openProject,
                       result.resultId
                     )}
-                    triggerLabel={approveLabel(result)}
+                    triggerLabel={keepLabel(result)}
                     triggerVariant="default"
                     triggerClassName="editor-approve"
                   />

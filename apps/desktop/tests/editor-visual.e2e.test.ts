@@ -282,7 +282,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     // Approve the prepared Candidate, then open its Revision from the Library.
     await tool(page, "Inspect");
     await editor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .click();
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Asset test");
@@ -386,7 +386,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     // 06.5 · Approve the potion, then map three reds to blues on its Revision.
     await tool(page, "Inspect");
     await editor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .click();
     const potionApproval = page.getByRole("dialog", {
       name: "Approve new Asset",
@@ -489,7 +489,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
       .getByRole("button", { name: "After", exact: true })
       .click();
     await editor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .click();
     const variantApproval = page.getByRole("dialog", {
       name: "Approve separate Asset",

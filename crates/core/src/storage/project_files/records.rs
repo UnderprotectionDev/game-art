@@ -1494,6 +1494,13 @@ pub(crate) fn background_input_image(
         &project_file(folder, &record.image_path.with_extension("generation.json"))?,
         cancellation,
     )?;
+    decode_background_image(folder, &record)
+}
+
+fn decode_background_image(
+    folder: &Path,
+    record: &GenerationRecord,
+) -> Result<DynamicImage, ProjectError> {
     if record
         .generation
         .as_ref()
@@ -1504,7 +1511,7 @@ pub(crate) fn background_input_image(
     let bytes = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
         .map_err(record_error)?;
     DynamicImage::from_decoder(verified_candidate_decoder(
-        &result_metadata(&record),
+        &result_metadata(record),
         &bytes,
     )?)
     .map_err(record_error)
@@ -1534,6 +1541,16 @@ pub(crate) fn origin_art_type(
     Ok(lineage_walk(folder, id, cancellation)?
         .last()
         .and_then(GenerationRecord::art_type))
+}
+
+pub(crate) fn background_origin_image(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<DynamicImage, ProjectError> {
+    let lineage = lineage_walk(folder, id, cancellation)?;
+    let origin = lineage.last().ok_or(ProjectError::RecordInvalid)?;
+    decode_background_image(folder, origin)
 }
 
 pub(crate) fn lineage(

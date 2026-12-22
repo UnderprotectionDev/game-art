@@ -12,10 +12,17 @@ import { useSelector } from "@tanstack/react-store";
 import { useCallback, useId, useMemo } from "react";
 import type { ReactNode } from "react";
 
+import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
 import { pickColorInteraction } from "../../canvas/pick-color";
+import { drawPixelOutline } from "../../canvas/pixel-outline";
 import { selectTool } from "../../store/editor-store";
 import { backgroundErrorMessage } from "./background-errors";
-import { useAddStep, useEditorCurrent, useResultImage } from "./editor-current";
+import {
+  useAddStep,
+  useEditorCurrent,
+  usePixelStats,
+  useResultImage,
+} from "./editor-current";
 import { dims, shortId, useEditorEnv } from "./editor-env";
 import { EditorFrame } from "./editor-frame";
 import type { StagePane, StageStatus } from "./editor-frame";
@@ -39,6 +46,7 @@ type Rgb = [number, number, number];
 interface CutoutDraft {
   color: string;
   tolerance: string;
+  removePieces: boolean;
 }
 
 function hexColor(rgb: readonly number[]) {
@@ -72,7 +80,13 @@ function methodInput(
   if (color === null || tolerance === null) {
     return null;
   }
-  return { chromaKey: { color, tolerance } };
+  return {
+    chromaKey: {
+      color,
+      tolerance,
+      ...(draft.removePieces ? { removePieces: true } : {}),
+    },
+  };
 }
 
 function isAmbiguous(error: unknown) {
@@ -281,16 +295,22 @@ function AppliedInspector({ result }: { result: Candidate }) {
   );
 }
 
+function describePieces(count: number) {
+  return count === 1 ? "1 separate piece" : `${count} separate pieces`;
+}
+
 function draftStatus({
   applying,
   applyError,
   previewError,
+  pieceCount,
   ready,
   valid,
 }: {
   applying: boolean;
   applyError: unknown;
   previewError: unknown;
+  pieceCount: number | undefined;
   ready: boolean;
   valid: boolean;
 }): StageStatus {
@@ -322,6 +342,13 @@ function draftStatus({
       detail: backgroundErrorMessage(previewError, "Retry the preview."),
     };
   }
+  if (pieceCount !== undefined) {
+    return {
+      tone: "warning",
+      title: "Separate pieces found",
+      detail: `${describePieces(pieceCount)} highlighted in After`,
+    };
+  }
   const progress = ready ? "Preview ready" : "Calculating preview…";
   return {
     tone: "data",
@@ -334,16 +361,20 @@ function ResultNotice({
   ambiguous,
   error,
   hasPreview,
+  pieceCount,
+  removingPieces,
 }: {
   ambiguous: boolean;
   error: string | undefined;
   hasPreview: boolean;
+  pieceCount: number | undefined;
+  removingPieces: boolean;
 }) {
   if (ambiguous) {
     return (
       <Notice tone="warning" title="Review background separation" role="alert">
-        Check that the sample matches the full border. If content touches the
-        border or has separate pieces, use Eraser for manual cleanup.
+        Sample the border color, or erase what touches the border and return to
+        Cutout.
       </Notice>
     );
   }
@@ -354,12 +385,21 @@ function ResultNotice({
       </Notice>
     );
   }
+  if (pieceCount !== undefined) {
+    return (
+      <Notice tone="warning" title="Review background separation" role="alert">
+        {describePieces(pieceCount)} highlighted in After.
+      </Notice>
+    );
+  }
   return (
     <Notice
       tone="data"
       title={hasPreview ? "Transparent background" : "Cutout preview"}
     >
-      Inspect the remaining edges and details before applying.
+      {removingPieces
+        ? "The separate pieces will be removed too."
+        : "Inspect the remaining edges and details before applying."}
     </Notice>
   );
 }
@@ -380,8 +420,10 @@ function CutoutFrame({
   inspector,
   onPick,
   preview,
+  attachOverlay,
 }: {
   onPick?: (hex: string) => void;
+  attachOverlay?: AttachCanvasInteraction;
   preview?: { png: string; width: number; height: number };
   input: Candidate;
   shown: Candidate;
@@ -400,7 +442,9 @@ function CutoutFrame({
       beforeSrc === undefined || onPick === undefined
         ? undefined
         : pickColorInteraction(beforeSrc, input, (rgba) => {
-            onPick(hexColor(rgba.slice(0, 3)));
+            if (rgba[3] !== 0) {
+              onPick(hexColor(rgba.slice(0, 3)));
+            }
           }),
     [beforeSrc, onPick, input]
   );
@@ -423,6 +467,7 @@ function CutoutFrame({
           height: preview.height,
           identity: `cutout-preview-${input.resultId}`,
           pixelGrid: true,
+          attachInteraction: attachOverlay,
         };
   const trueSize =
     "src" in after
@@ -461,12 +506,115 @@ function CutoutFrame({
   );
 }
 
-function DraftView({ input, sample }: { input: Candidate; sample: Rgb }) {
-  const { editing, projectId } = useEditorEnv();
+function usePieceOverlay(png: string | undefined) {
+  const { data } = usePixelStats(png, true);
+  const attach = useCallback<AttachCanvasInteraction>(
+    (canvas) => {
+      const indices: number[] = [];
+      if (data !== undefined) {
+        for (const [index, alpha] of data.alpha.entries()) {
+          if (alpha !== 0) {
+            indices.push(index);
+          }
+        }
+      }
+      canvas.dataset.editorCutoutOverlay = "true";
+      return {
+        draw: (ctx) => {
+          if (data !== undefined) {
+            drawPixelOutline(ctx, canvas, data.width, indices);
+          }
+        },
+        disconnect: () => {
+          delete canvas.dataset.editorCutoutOverlay;
+        },
+      };
+    },
+    [data]
+  );
+  return data === undefined ? undefined : attach;
+}
+
+function CutoutActions({
+  applying,
+  ready,
+  fetching,
+  reviewBorder,
+  pieceCount,
+  canRemovePieces,
+  onReset,
+  onOpenEraser,
+  onRemovePieces,
+  onRetry,
+  onApply,
+}: {
+  applying: boolean;
+  ready: boolean;
+  fetching: boolean;
+  reviewBorder: boolean;
+  pieceCount: number | undefined;
+  canRemovePieces: boolean;
+  onReset: () => void;
+  onOpenEraser: () => void;
+  onRemovePieces: () => void;
+  onRetry: (() => void) | undefined;
+  onApply: () => void;
+}) {
+  return (
+    <InspectorActions>
+      <ActionButton variant="secondary" disabled={applying} onClick={onReset}>
+        Reset
+      </ActionButton>
+      {reviewBorder && (
+        <ActionButton onClick={onOpenEraser}>Open Eraser</ActionButton>
+      )}
+      {!reviewBorder && pieceCount !== undefined && (
+        <ActionButton
+          disabled={!canRemovePieces || fetching}
+          onClick={onRemovePieces}
+        >
+          {pieceCount === 1
+            ? "Remove this piece"
+            : `Remove these ${pieceCount} pieces`}
+        </ActionButton>
+      )}
+      {onRetry === undefined ? (
+        <ActionButton
+          variant={
+            reviewBorder || pieceCount !== undefined ? "secondary" : "default"
+          }
+          disabled={!ready}
+          onClick={onApply}
+        >
+          {applying ? "Applying…" : "Apply cutout"}
+        </ActionButton>
+      ) : (
+        <ActionButton disabled={fetching} onClick={onRetry}>
+          Retry preview
+        </ActionButton>
+      )}
+    </InspectorActions>
+  );
+}
+
+function DraftView({
+  input,
+  sample,
+  opacity,
+}: {
+  input: Candidate;
+  sample: Rgb;
+  opacity: string;
+}) {
+  const { editing, projectId, store } = useEditorEnv();
   const addStep = useAddStep();
   const queries = useQueryClient();
   const form = useForm({
-    defaultValues: { color: hexColor(sample), tolerance: "0" },
+    defaultValues: {
+      color: hexColor(sample),
+      tolerance: "0",
+      removePieces: false,
+    },
   });
   const draft = useSelector(form.store, (state) => state.values);
   const method = methodInput(draft);
@@ -504,32 +652,39 @@ function DraftView({ input, sample }: { input: Candidate; sample: Rgb }) {
   const { reset } = apply;
   const pickSample = useCallback(
     (color: string) => {
+      form.setFieldValue("removePieces", false);
       form.setFieldValue("color", color);
       reset();
     },
     [form, reset]
   );
   const ambiguous = isAmbiguous(preview.error) || isAmbiguous(apply.error);
+  const separatePieces = preview.data?.separatePieces;
+  const overlay = usePieceOverlay(separatePieces?.png);
+  const pieceCount = separatePieces?.count;
   const ready =
     operation !== null &&
     preview.isSuccess &&
     !preview.isFetching &&
     !apply.isPending &&
-    !ambiguous;
+    !ambiguous &&
+    separatePieces === undefined;
   const error = apply.error ?? preview.error;
   const retryingPreview = preview.isError && !isAmbiguous(preview.error);
   return (
     <CutoutFrame
       input={input}
       shown={input}
-      opacity="opaque"
+      opacity={opacity}
       onPick={apply.isPending ? undefined : pickSample}
       afterCaption={["Current", "not applied", dims(input)]}
       preview={ambiguous ? undefined : preview.data}
+      attachOverlay={overlay}
       status={draftStatus({
         applying: apply.isPending,
         applyError: apply.error,
         previewError: preview.error,
+        pieceCount,
         ready,
         valid: operation !== null,
       })}
@@ -544,6 +699,7 @@ function DraftView({ input, sample }: { input: Candidate; sample: Rgb }) {
             draft={draft}
             disabled={apply.isPending}
             onChange={(value) => {
+              form.setFieldValue("removePieces", false);
               form.setFieldValue("tolerance", value);
               reset();
             }}
@@ -557,41 +713,41 @@ function DraftView({ input, sample }: { input: Candidate; sample: Rgb }) {
                   : backgroundErrorMessage(error, PREVIEW_UNAVAILABLE)
               }
               hasPreview={preview.isSuccess}
+              pieceCount={pieceCount}
+              removingPieces={draft.removePieces && preview.isSuccess}
             />
           </InspectorSection>
-          <InspectorActions>
-            <ActionButton
-              variant="secondary"
-              disabled={apply.isPending}
-              onClick={() => {
-                form.reset();
-                reset();
-              }}
-            >
-              Reset
-            </ActionButton>
-            {retryingPreview ? (
-              <ActionButton
-                disabled={preview.isFetching}
-                onClick={() => {
-                  void preview.refetch();
-                }}
-              >
-                Retry preview
-              </ActionButton>
-            ) : (
-              <ActionButton
-                disabled={!ready}
-                onClick={() => {
-                  if (ready) {
-                    apply.mutate(operation);
+          <CutoutActions
+            applying={apply.isPending}
+            ready={ready}
+            fetching={preview.isFetching}
+            reviewBorder={ambiguous}
+            pieceCount={pieceCount}
+            canRemovePieces={overlay !== undefined}
+            onReset={() => {
+              form.reset();
+              reset();
+            }}
+            onOpenEraser={() => {
+              store.setState((state) => selectTool(state, "eraser"));
+            }}
+            onRemovePieces={() => {
+              form.setFieldValue("removePieces", true);
+              reset();
+            }}
+            onRetry={
+              retryingPreview
+                ? () => {
+                    void preview.refetch();
                   }
-                }}
-              >
-                {apply.isPending ? "Applying…" : "Apply cutout"}
-              </ActionButton>
-            )}
-          </InspectorActions>
+                : undefined
+            }
+            onApply={() => {
+              if (ready) {
+                apply.mutate(operation);
+              }
+            }}
+          />
         </InspectorPanel>
       }
     />
@@ -756,7 +912,14 @@ export function CutoutTool() {
     data?.hasVisiblePixels === true &&
     data.sampleColor !== undefined
   ) {
-    return <DraftView input={input} sample={data.sampleColor} />;
+    return (
+      <DraftView
+        key={input.resultId}
+        input={input}
+        sample={data.sampleColor}
+        opacity={opacity}
+      />
+    );
   }
   return (
     <UnavailableCutout

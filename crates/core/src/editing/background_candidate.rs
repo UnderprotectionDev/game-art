@@ -1,12 +1,13 @@
 //! Product-level local background preparation. PNG and recipe publication is
 //! delegated to project storage; no generation job is created.
+use super::background::{SeparatePieces, border, separate_background};
 use super::threshold_lineage::{
     requires_gradients, threshold_ancestor, threshold_grid_recipe, threshold_input_eligible,
     threshold_target,
 };
 use super::{
     AlphaInspection, AlphaProfile, BACKGROUND_ALGORITHM_VERSION, BackgroundError, BackgroundMethod,
-    apply_alpha_threshold, encode_verified_png, inspect_background, prepare_background,
+    apply_alpha_threshold, encode_verified_png, inspect_background,
 };
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
@@ -205,24 +206,58 @@ impl BackgroundRead {
         self.check()?;
         image
     }
-    pub fn inspect(self) -> Result<BackgroundInspection, Error> {
-        let image = self.image()?;
-        let alpha = inspect_background(&image);
+    fn ancestor(&self) -> Result<Option<BackgroundRecipe>, Error> {
         let ancestor = project_files::background_ancestor_recipe(
             &self.project.project.folder,
             self.input.result_id,
             &self.project.cancellation,
         );
         self.check()?;
-        let ancestor = ancestor.map_err(|_| Error::ArtifactUnavailable)?;
+        ancestor.map_err(|_| Error::ArtifactUnavailable)
+    }
+
+    fn has_local_transparency(&self, alpha: AlphaInspection) -> Result<bool, Error> {
+        if !alpha.has_transparency || alpha.has_partial_alpha {
+            return Ok(false);
+        }
+        let origin = project_files::background_origin_image(
+            &self.project.project.folder,
+            self.input.result_id,
+            &self.project.cancellation,
+        );
+        self.check()?;
+        let origin = origin.map_err(|_| Error::ArtifactUnavailable)?;
+        Ok(!inspect_background(&origin).has_transparency)
+    }
+
+    pub fn inspect(self) -> Result<BackgroundInspection, Error> {
+        let image = self.image()?;
+        let alpha = inspect_background(&image);
+        let ancestor = self.ancestor()?;
+        let sample_color = if !alpha.has_transparency
+            || (ancestor.is_none() && self.has_local_transparency(alpha)?)
+        {
+            let opaque = |x, y| {
+                let [r, g, b, a] = image.get_pixel(x, y).0;
+                (a == 255).then_some([r, g, b])
+            };
+            border(image.width(), image.height())
+                .find_map(|(x, y)| opaque(x, y))
+                .or_else(|| {
+                    image.pixels().find_map(|(_, _, pixel)| {
+                        let [r, g, b, a] = pixel.0;
+                        (a == 255).then_some([r, g, b])
+                    })
+                })
+        } else {
+            None
+        };
+        self.check()?;
         Ok(BackgroundInspection {
             alpha,
             background_prepared: ancestor.is_some(),
             threshold: ancestor.and_then(|recipe| recipe.threshold),
-            sample_color: (!alpha.has_transparency).then(|| {
-                let [r, g, b, _] = image.get_pixel(0, 0).0;
-                [r, g, b]
-            }),
+            sample_color,
         })
     }
     pub fn preview(self) -> Result<Vec<u8>, Error> {
@@ -305,15 +340,9 @@ impl BackgroundOperation {
         }
         result
     }
-    fn calculate(&self) -> Result<(DynamicImage, DynamicImage), Error> {
+    fn separate(&self) -> Result<(DynamicImage, Option<SeparatePieces>), Error> {
         let image = self.read.image()?;
-        let ancestor = project_files::background_ancestor_recipe(
-            &self.read.project.project.folder,
-            self.input.result_id,
-            &self.read.project.cancellation,
-        );
-        self.read.check()?;
-        if let Some(recipe) = ancestor.map_err(|_| Error::ArtifactUnavailable)? {
+        if let Some(recipe) = self.read.ancestor()? {
             if recipe.profile == AlphaProfile::PreserveGradients
                 && self.input.profile == AlphaProfile::SingleObject
             {
@@ -321,7 +350,8 @@ impl BackgroundOperation {
             }
             return Err(Error::BackgroundAlreadyPrepared);
         }
-        if !inspect_background(&image).has_visible_pixels {
+        let alpha = inspect_background(&image);
+        if !alpha.has_visible_pixels {
             return Err(Error::AmbiguousBackground);
         }
         let origin = project_files::origin_art_type(
@@ -334,19 +364,48 @@ impl BackgroundOperation {
         if self.input.profile == AlphaProfile::SingleObject && requires_gradients(origin) {
             return Err(Error::UnsupportedProfile);
         }
-        let token = &self.read.project.cancellation;
-        let preserved = prepare_background(&image, self.input.method, self.input.profile, token)?;
-        let result = apply_alpha_threshold(&preserved, None, self.input.profile, token)?;
-        Ok((preserved, result))
+        if matches!(self.input.method, BackgroundMethod::ChromaKey { .. })
+            && alpha.has_transparency
+            && !self.read.has_local_transparency(alpha)?
+        {
+            return Err(Error::AmbiguousBackground);
+        }
+        Ok(separate_background(
+            &image,
+            self.input.method,
+            self.input.profile,
+            &self.read.project.cancellation,
+        )?)
     }
 
     pub fn preview(self) -> Result<BackgroundImagePreview, Error> {
-        let (_, result) = self.calculate()?;
-        BackgroundImagePreview::encode(&result, &self.read)
+        let (preserved, pieces) = self.separate()?;
+        if let Some(pieces) = pieces {
+            let mut preview = BackgroundImagePreview::encode(&preserved, &self.read)?;
+            preview.metadata.separate_pieces_count = Some(pieces.count);
+            preview.separate_pieces_png =
+                Some(encode_verified_png(&pieces.mask).map_err(|_| Error::WriteFailed)?);
+            self.read.check()?;
+            return Ok(preview);
+        }
+        BackgroundImagePreview::encode(&self.result_image(&preserved)?, &self.read)
+    }
+
+    fn result_image(&self, preserved: &DynamicImage) -> Result<DynamicImage, Error> {
+        Ok(apply_alpha_threshold(
+            preserved,
+            None,
+            self.input.profile,
+            &self.read.project.cancellation,
+        )?)
     }
 
     fn apply(&self) -> Result<BackgroundResult, Error> {
-        let (preserved, result) = self.calculate()?;
+        let (preserved, pieces) = self.separate()?;
+        if pieces.is_some() {
+            return Err(Error::AmbiguousBackground);
+        }
+        let result = self.result_image(&preserved)?;
         let preserved = encode_verified_png(&preserved).map_err(|_| Error::WriteFailed)?;
         let bytes = encode_verified_png(&result).map_err(|_| Error::WriteFailed)?;
         self.read.check()?;
@@ -378,11 +437,14 @@ pub struct AlphaThresholdInput {
 pub struct BackgroundImagePreviewMetadata {
     pub width: u32,
     pub height: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub separate_pieces_count: Option<u32>,
 }
 
 pub struct BackgroundImagePreview {
     pub metadata: BackgroundImagePreviewMetadata,
     pub png: Vec<u8>,
+    pub separate_pieces_png: Option<Vec<u8>>,
 }
 
 impl BackgroundImagePreview {
@@ -390,10 +452,15 @@ impl BackgroundImagePreview {
         let metadata = BackgroundImagePreviewMetadata {
             width: image.width(),
             height: image.height(),
+            separate_pieces_count: None,
         };
         let png = encode_verified_png(image).map_err(|_| Error::WriteFailed)?;
         read.check()?;
-        Ok(Self { metadata, png })
+        Ok(Self {
+            metadata,
+            png,
+            separate_pieces_png: None,
+        })
     }
 }
 

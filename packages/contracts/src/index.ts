@@ -359,6 +359,8 @@ export type {
 export {
   applyBackgroundInputSchema,
   alphaThresholdInputSchema,
+  backgroundCutoutPreviewMetadataResultSchema,
+  backgroundCutoutPreviewResultSchema,
   backgroundImagePreviewMetadataResultSchema,
   backgroundImagePreviewResultSchema,
   backgroundErrors,
@@ -370,6 +372,7 @@ export {
 export type {
   ApplyBackgroundInput,
   AlphaThresholdInput,
+  BackgroundCutoutPreviewResult,
   BackgroundImagePreviewResult,
   BackgroundInspectionResult,
   ApplyBackgroundResult,

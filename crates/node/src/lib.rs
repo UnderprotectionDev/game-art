@@ -1679,19 +1679,25 @@ use gameartcraft_core::editing::{AlphaThresholdInput, BackgroundImagePreview};
 pub struct NativeBackgroundImagePreview {
     pub metadata: String,
     pub png: Option<napi::bindgen_prelude::Buffer>,
+    pub separate_pieces_png: Option<napi::bindgen_prelude::Buffer>,
 }
 
 fn encode_background_preview(
     output: std::result::Result<BackgroundImagePreview, BackgroundCandidateError>,
 ) -> Result<NativeBackgroundImagePreview> {
-    let (metadata, png) = match output {
-        Ok(preview) => (Ok(preview.metadata), Some(preview.png.into())),
-        Err(error) => (Err(error), None),
+    let (metadata, png, separate_pieces_png) = match output {
+        Ok(preview) => (
+            Ok(preview.metadata),
+            Some(preview.png.into()),
+            preview.separate_pieces_png.map(Into::into),
+        ),
+        Err(error) => (Err(error), None, None),
     };
     Ok(NativeBackgroundImagePreview {
         metadata: serde_json::to_string(&metadata)
             .map_err(|_| Error::from_reason("Background preview encoding failed"))?,
         png,
+        separate_pieces_png,
     })
 }
 

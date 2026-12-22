@@ -11,6 +11,11 @@ import { matchesCandidate } from "../../../candidates/ui/prepared-selection";
 import type { Candidate } from "../job-view-model";
 import type { JobsContext } from "./types";
 
+export type PreparedPreviewContext = Pick<
+  JobsContext,
+  "editing" | "projectId" | "reviewed" | "revisions"
+>;
+
 type Target = ApplyPixelGridInput["targetSize"];
 
 /** The automatic preparation every review surface starts from: detected or
@@ -32,7 +37,7 @@ export function defaultRequest(
 }
 
 export function preparedOptions(
-  ctx: JobsContext,
+  ctx: PreparedPreviewContext,
   request: ApplyPixelGridInput | undefined,
   candidate: Candidate | undefined,
   expectedHash?: string
@@ -75,7 +80,7 @@ function restoredRequest(
 }
 
 function useRevisionInspection(
-  ctx: JobsContext,
+  ctx: PreparedPreviewContext,
   restore: Candidate | undefined
 ) {
   return useQuery(
@@ -94,7 +99,7 @@ function useRevisionInspection(
 /** A local, unsaved target preview. Only a response that belongs to this
  * Candidate and request is returned as `preview`. */
 export function usePreparedPreview(
-  ctx: JobsContext,
+  ctx: PreparedPreviewContext,
   candidate: Candidate | undefined,
   target: Target | undefined,
   enabled = true
@@ -125,10 +130,4 @@ export function usePreparedPreview(
     request,
     preview: query.isSuccess ? query.data : undefined,
   };
-}
-
-/** Largest whole zoom that keeps the prepared image inside `limit` px. */
-export function fittingZoom(target: Target, limit: number, zooms: number[]) {
-  const longest = Math.max(target.width, target.height);
-  return zooms.findLast((zoom) => longest * zoom <= limit) ?? zooms[0] ?? 1;
 }

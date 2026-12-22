@@ -1,11 +1,18 @@
 import type { GenerationJob } from "@gameartcraft/contracts";
 import { useQuery } from "@tanstack/react-query";
+import type { RefCallback } from "react";
 
 import { isRevisionEntry } from "../../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../../candidates/ui/import-session";
+import {
+  ActualPreview,
+  fitScale,
+  ScaledImage,
+  scaleLabel,
+  usePreviewBox,
+} from "../../../image-viewer/ui/preview-scale";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import { jobPreviewErrorMessage } from "../job-queries";
-import { ActualPreview } from "./job-stage";
 import type { JobsContext } from "./types";
 
 export function comparisonReference(ctx: JobsContext, job: GenerationJob) {
@@ -45,13 +52,22 @@ export function ReferenceCard({
   ctx,
   reference,
   zoom,
+  attach,
+  box,
+  dpr,
 }: {
   ctx: JobsContext;
   reference: RevisionEntry;
   zoom: number;
+  attach: RefCallback<HTMLElement>;
+  box: { width: number; height: number };
+  dpr: number;
 }) {
   const { assetId, revisionId } = reference.approvedRevision;
   const size = reference.revisionResult;
+  const source = usePreviewBox();
+  const scale = Math.min(zoom, fitScale(box, size, dpr));
+  const sourceScale = fitScale(source.box, size, source.dpr);
   const image = useQuery(
     ctx.jobs.referencePreview.queryOptions({
       input: { projectId: ctx.projectId, revisionId },
@@ -69,22 +85,37 @@ export function ReferenceCard({
           {reference.activeRevision === true ? "Active" : "Previous"}
         </span>
       </div>
-      <span className="jobs-compare-label">Reference</span>
-      <div className="jobs-compare-source">
+      <span className="jobs-compare-label">
+        Reference · {size.width} × {size.height}
         {image.data !== undefined && (
-          <img src={image.data} alt="Reference Revision" />
+          <span className="jobs-compare-source-scale">
+            {" "}
+            · {scaleLabel(sourceScale)}
+          </span>
+        )}
+      </span>
+      <div className="jobs-compare-source" ref={source.attach}>
+        {image.data !== undefined && (
+          <ScaledImage
+            src={image.data}
+            alt="Reference Revision"
+            size={size}
+            scale={sourceScale}
+            dpr={source.dpr}
+          />
         )}
       </div>
       <span className="jobs-compare-label">
-        Approved · {size.width} × {size.height}
+        Approved · {size.width} × {size.height} · {scaleLabel(scale)}
       </span>
-      <div className="jobs-compare-prepared">
+      <div className="jobs-compare-prepared" ref={attach}>
         {image.data !== undefined && (
-          <img
+          <ScaledImage
             src={image.data}
-            alt=""
-            width={size.width * zoom}
-            height={size.height * zoom}
+            alt="Approved reference"
+            size={size}
+            scale={scale}
+            dpr={dpr}
           />
         )}
         {image.isError && (

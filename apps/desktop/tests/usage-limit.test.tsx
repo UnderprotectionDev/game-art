@@ -108,8 +108,8 @@ describe("Generation usage limit", () => {
       const generate = screen.getByRole("button", {
         name: "Generate 4 candidates",
       });
-      fireEvent.click(await screen.findByRole("button", { name: "Original" }));
-      await screen.findByRole("img", { name: "Verified candidate" });
+      fireEvent.click(await screen.findByRole("button", { name: "Source" }));
+      await screen.findByRole("img", { name: "Source candidate" });
       fireEvent.click(
         screen.getByRole("button", { name: "Recheck usage limit" })
       );

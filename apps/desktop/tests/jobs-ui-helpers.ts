@@ -102,3 +102,21 @@ export async function inSequence<T>(
   await step(first);
   await inSequence(rest, step);
 }
+
+/** Device pixels drawn for each image pixel; both axes must agree. */
+export async function drawnScale(
+  image: Locator,
+  width: number,
+  height = width
+) {
+  const drawn = await image.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return {
+      width: box.width * window.devicePixelRatio,
+      height: box.height * window.devicePixelRatio,
+    };
+  });
+  const scale = drawn.width / width;
+  expect(drawn.height / height).toBeCloseTo(scale, 2);
+  return scale;
+}

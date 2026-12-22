@@ -434,7 +434,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await generate.focus();
     await generate.press("Enter");
     await expect(
-      page.getByRole("button", { name: /^Candidate 01 · turn pending/u })
+      page.getByRole("button", { name: /^Candidate 01 · ready to review/u })
     ).toBeVisible();
     const toolbar = page.getByRole("toolbar", {
       name: "Candidate preview tools",
@@ -464,14 +464,11 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await page
       .getByRole("button", { name: "Review candidates", exact: true })
       .click();
-    // A checked PNG is reported apart from its still-open turn.
-    await expect(slotFacts(page)).toContainText("Checked · 128 × 128");
-    await expect(slotFacts(page)).toContainText("Still open");
     await expect(
       page
-        .getByRole("region", { name: "Job detail" })
-        .getByRole("img", { name: "Prepared candidate" })
-    ).toBeVisible();
+        .getByRole("region", { name: "Source / Prepared" })
+        .getByRole("button", { name: /^S1 · C-/u })
+    ).toHaveAttribute("aria-pressed", "true");
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(jobStatus(page, "Tiny knight")).toHaveText("3 queued");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
@@ -692,11 +689,10 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(candidates.nth(2)).toContainText("Grid uncertain");
     await expect(candidates.nth(3)).not.toContainText("Grid uncertain");
 
-    // The last card must leave its selection and badge inside the viewport.
     const last = candidates.last();
     await last.press("Enter");
     await expect(last).toHaveAttribute("aria-pressed", "true");
-    await expect(last.getByText("Selected", { exact: true })).toBeInViewport({
+    await expect(last).toBeInViewport({
       ratio: 1,
     });
     expect(
@@ -2453,7 +2449,7 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await generateTab.click();
     await page.getByRole("button", { name: "Review candidates" }).click();
     await expect(
-      page.getByRole("region", { name: "Job detail" })
+      page.getByRole("region", { name: "Candidate review" })
     ).toBeVisible();
     await generateTab.click();
     await page.getByRole("button", { name: "HD", exact: true }).click();
@@ -2468,11 +2464,10 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     ).toBeVisible();
     await page.getByRole("button", { name: "Review candidates" }).click();
     await expect(
-      page.getByRole("region", { name: "Job detail" })
+      page.getByRole("region", { name: "Candidate review" })
     ).toContainText("HD character with a red cape");
     await page.context().setOffline(true);
     // A 4K target cannot be approved from the unprepared 4 × 2 Source.
-    await reviewSelected(page);
     await expect(approveButton(page)).toBeDisabled();
     await page.getByRole("button", { name: "Open in Editor" }).click();
     const job = page.getByRole("region", { name: "Image editor" });

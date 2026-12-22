@@ -13,6 +13,7 @@ import {
   generationAvailability,
 } from "../../generation/ui/generation-availability";
 import { jobListOptions, usageLimitOptions } from "./job-queries";
+import type { JobOpenRequest } from "./job-view-model";
 import { UsageLimitNotice } from "./usage-limit-notice";
 import { JobsWorkspace } from "./workspace/jobs-workspace";
 import type {
@@ -57,10 +58,10 @@ export function JobQueue({
   diagnosis: CodexDiagnosis | undefined;
   codexEnabled?: boolean;
   view: "generate" | "jobs";
-  openJob?: (jobId: string) => void;
+  openJob?: (jobId: string, mode?: JobOpenRequest["mode"]) => void;
   openConnection?: () => void;
   openComposer?: () => void;
-  reviewRequest?: { jobId: string };
+  reviewRequest?: JobOpenRequest;
   editLaunch?: { revisionId: string; mode?: "reference" };
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;

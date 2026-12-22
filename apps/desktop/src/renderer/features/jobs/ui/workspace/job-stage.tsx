@@ -17,6 +17,7 @@ import {
 } from "../../../image-viewer/ui/preview-scale";
 import type { PreviewZoom } from "../../../image-viewer/ui/preview-scale";
 import {
+  approvedCandidateLabel,
   latestAttempt,
   pixelTarget,
   pngInvalid,
@@ -25,8 +26,6 @@ import {
   slotName,
   slotNames,
   trayStatus,
-  turnFact,
-  turnSummary,
 } from "../job-view-model";
 import type { Candidate, JobCounts, Slot } from "../job-view-model";
 import { usePreparedPreview } from "./prepared-preview";
@@ -48,22 +47,12 @@ export function CandidateChip({
   candidate: Candidate;
   suffix?: string;
 }) {
-  const turn = turnFact(slot);
-  const turnBadge = turnSummary(slot);
   return (
     <span className="jobs-stage-chip">
       <b>
         {slotName(slot)} · {shortCandidateId(candidate)}
         {suffix !== undefined && ` · ${suffix}`}
       </b>
-      <span className="jobs-badge" data-tone="review">
-        PNG checked
-      </span>
-      {turnBadge !== undefined && (
-        <span className="jobs-badge" data-tone={turn.tone}>
-          turn {turnBadge}
-        </span>
-      )}
     </span>
   );
 }
@@ -286,7 +275,7 @@ function stateMessage(
       return {
         icon: "!",
         title: "PNG unavailable",
-        text: "The turn completed, but the expected PNG could not be verified. There is no Candidate to approve.",
+        text: "Generation completed, but the expected PNG could not be verified. There is no Candidate to approve.",
       };
     }
     case "failed":
@@ -314,14 +303,14 @@ function stateMessage(
   if (attempt?.terminal === "timeout") {
     return {
       icon: "!",
-      title: "Turn timed out",
+      title: "Generation timed out",
       text: `No verified PNG was produced for ${name}.`,
     };
   }
   if (attempt?.terminal === "interrupted") {
     return {
       icon: "!",
-      title: "Turn cut off",
+      title: "Generation interrupted",
       text: `The AI stopped before returning a PNG for ${name}. No verified PNG was produced.`,
     };
   }
@@ -403,7 +392,9 @@ function trayNote(job: GenerationJob, counts: JobCounts, review: boolean) {
   if (review && missing.length > 0) {
     return `${slotNames(missing)} ${missing.length === 1 ? "has" : "have"} no PNG to approve`;
   }
-  return `${counts.candidates.length} ${counts.candidates.length === 1 ? "PNG" : "PNGs"} checked`;
+  return counts.unapproved.length > 0
+    ? `${counts.unapproved.length} to review`
+    : "";
 }
 
 function TrayTitle({ slot }: { slot: Slot }) {
@@ -452,30 +443,24 @@ function TrayStatus({
   slot,
   paused,
   stopping,
+  approval,
 }: {
   slot: Slot;
   paused: boolean;
   stopping: boolean;
+  approval: string | null;
 }) {
-  const status = trayStatus(slot, paused);
-  if (stopping && slot.status === "running") {
-    status.label = "Stopping…";
-  }
-  if (status.png) {
-    return (
-      <span className="jobs-tray-status" data-tone={status.tone}>
-        PNG ✓ · {status.label}
-      </span>
-    );
-  }
-  const failed = status.label === "View error";
+  const status =
+    approval === null
+      ? trayStatus(slot, paused)
+      : { label: approval, tone: "success" };
   return (
     <span
       className="jobs-tray-status"
       data-tone={status.tone}
-      data-strong={failed}
+      data-strong={status.label === "View error"}
     >
-      {status.label}
+      {stopping && slot.status === "running" ? "Stopping…" : status.label}
     </span>
   );
 }
@@ -502,35 +487,50 @@ export function SlotTray({
         <span>
           {review
             ? "Select a Candidate to inspect or approve"
-            : "select one to see its PNG, turn and approval"}
+            : "Select a slot to see its details"}
         </span>
         <span className="jobs-tray-note">{trayNote(job, counts, review)}</span>
       </header>
       <ol>
-        {job.slots.map((slot) => (
-          <li key={slot.id}>
-            <Button
-              type="button"
-              variant="ghost"
-              className="jobs-tray-card"
-              aria-pressed={slot.id === selectedSlotId}
-              aria-label={`Slot ${slot.ordinal}`}
-              onClick={() => {
-                onSelect(slot.id);
-              }}
-            >
-              <SlotThumb ctx={ctx} job={job} slot={slot} />
-              <span className="jobs-tray-text">
-                <TrayTitle slot={slot} />
-                <TrayStatus
-                  slot={slot}
-                  paused={ctx.paused}
-                  stopping={job.cancelRequested}
-                />
-              </span>
-            </Button>
-          </li>
-        ))}
+        {job.slots.map((slot) => {
+          const candidate = slotCandidate(slot);
+          const approval = candidate
+            ? approvedCandidateLabel(
+                candidate,
+                ctx.approved,
+                ctx.generationRecords
+              )
+            : null;
+          return (
+            <li key={slot.id}>
+              <Button
+                type="button"
+                variant="ghost"
+                className="jobs-tray-card"
+                aria-pressed={slot.id === selectedSlotId}
+                aria-label={
+                  approval === null
+                    ? `Slot ${slot.ordinal}`
+                    : `Slot ${slot.ordinal} · ${approval}`
+                }
+                onClick={() => {
+                  onSelect(slot.id);
+                }}
+              >
+                <SlotThumb ctx={ctx} job={job} slot={slot} />
+                <span className="jobs-tray-text">
+                  <TrayTitle slot={slot} />
+                  <TrayStatus
+                    slot={slot}
+                    paused={ctx.paused}
+                    stopping={job.cancelRequested}
+                    approval={approval}
+                  />
+                </span>
+              </Button>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

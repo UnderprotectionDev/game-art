@@ -114,7 +114,11 @@ function renderJobs(
   overrides: Partial<JobsClient>,
   projectId = "77777777-7777-4777-8777-777777777777",
   diagnosis?: CodexDiagnosis,
-  editing = emptyEditing
+  editing = emptyEditing,
+  options?: Pick<
+    Parameters<typeof JobQueue>[0],
+    "reviewRequest" | "generationRecords"
+  >
 ) {
   const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
     jobs: {
@@ -142,6 +146,7 @@ function renderJobs(
         editing={editing}
         projectId={projectId}
         diagnosis={diagnosis}
+        {...options}
       />
     </QueryClientProvider>
   );
@@ -724,7 +729,7 @@ describe("Job Queue", () => {
       renderJobs({ list: async () => await Promise.resolve([job]) });
       await openJob();
       expect(screen.queryByText("1/1 done")).toBeNull();
-      expect(screen.getByText("S1 turn open")).toBeDefined();
+      expect(screen.getByText("S1 finishing")).toBeDefined();
       const facts = await screen.findByRole("list", { name: "Slot facts" });
       const alert = screen
         .queryAllByRole("alert")
@@ -747,6 +752,71 @@ describe("Job Queue", () => {
       });
     }
   );
+
+  it("opens a requested review on the first unapproved candidate", async () => {
+    const original = jobSchema.parse(examples.job);
+    const [first] = original.slots;
+    const attempt = first?.attempts[0];
+    if (first === undefined || !attempt?.candidate) {
+      throw new Error("Expected a candidate fixture");
+    }
+    const approved = attempt.candidate;
+    const job = jobSchema.parse({
+      ...original,
+      request: { ...original.request, candidateCount: 3 },
+      slots: [1, 2, 3].map((ordinal) => ({
+        ...first,
+        id: ordinal === 1 ? first.id : crypto.randomUUID(),
+        ordinal,
+        status: "succeeded",
+        attempts: [
+          {
+            ...attempt,
+            id: ordinal === 1 ? attempt.id : crypto.randomUUID(),
+            candidate: {
+              ...approved,
+              resultId: ordinal === 1 ? approved.resultId : crypto.randomUUID(),
+            },
+            terminal: "completed",
+          },
+        ],
+      })),
+      verifiedCount: 3,
+      succeededCount: 3,
+      canCancel: false,
+    });
+    renderJobs(
+      { list: async () => await Promise.resolve([job]) },
+      job.request.projectId,
+      verifiedDiagnosis,
+      emptyEditing,
+      {
+        reviewRequest: { jobId: job.id, mode: "review" },
+        generationRecords: [
+          {
+            ...approved,
+            resultId: crypto.randomUUID(),
+            approvedCandidateResultId: approved.resultId,
+            assetName: "Knight",
+          },
+        ],
+      }
+    );
+    const review = await screen.findByRole("region", {
+      name: "Candidate review",
+    });
+    expect(
+      within(review).getByRole("button", { name: "Compare" })
+    ).toHaveProperty("ariaPressed", "true");
+    expect(
+      within(review).getByRole("button", { name: "Slot 2" })
+    ).toHaveProperty("ariaPressed", "true");
+    expect(
+      within(review).getByRole("button", {
+        name: "Slot 1 · Approved · Knight",
+      }).textContent
+    ).toContain("Approved · Knight");
+  });
 
   it("rejects a different Candidate and retries only the local preview", async () => {
     const result = gridPreviewResultSchema.parse({
@@ -857,7 +927,7 @@ describe("Job Queue", () => {
     });
     const tray = await screen.findByRole("button", { name: "Slot 1" });
     await waitFor(() => {
-      expect(tray.textContent).toContain("turn open");
+      expect(tray.textContent).toContain("Drawing…");
     });
     expect({
       retryHidden: screen.queryByRole("button", { name: /^Retry S1/u }),

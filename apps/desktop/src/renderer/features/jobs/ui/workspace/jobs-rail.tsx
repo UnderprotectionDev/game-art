@@ -17,6 +17,7 @@ function matchesFilter(entry: RailEntry, filter: JobFilter) {
   if (filter === "active") {
     return (
       entry.job.canCancel ||
+      entry.counts.unapproved.length > 0 ||
       entry.counts.unknown.length > 0 ||
       entry.counts.failed.length > 0
     );
@@ -85,13 +86,15 @@ export function JobsRail({
   onSelect: (jobId: string) => void;
   onOverview: () => void;
 }) {
-  const visible = entries.filter(
-    (entry) =>
-      matchesFilter(entry, filter) ||
-      (filter === "active" && entry.job.id === selectedJobId)
-  );
+  const visibleFor = (id: JobFilter) =>
+    entries.filter(
+      (entry) =>
+        matchesFilter(entry, id) ||
+        (id === "active" && entry.job.id === selectedJobId)
+    );
+  const visible = visibleFor(filter);
   const selected = entries.find(({ job }) => job.id === selectedJobId);
-  const outside = selected !== undefined && !matchesFilter(selected, filter);
+  const outside = selected !== undefined && !visible.includes(selected);
   const filterLabel = filters.find(({ id }) => id === filter)?.label;
   return (
     <nav aria-label="Generation jobs" className="jobs-rail">
@@ -122,8 +125,7 @@ export function JobsRail({
               onFilter(id);
             }}
           >
-            {label}{" "}
-            <b>{entries.filter((entry) => matchesFilter(entry, id)).length}</b>
+            {label} <b>{visibleFor(id).length}</b>
           </Button>
         ))}
       </div>
@@ -131,12 +133,6 @@ export function JobsRail({
         <output className="jobs-rail-empty" aria-label="Selected job filter">
           {shortJobId(selected.job)} is outside {filterLabel}. View it in All.
         </output>
-      )}
-      {filter === "reviewable" && (
-        <p className="jobs-rail-empty">
-          Saved results you can review, including Sources with approved
-          editions.
-        </p>
       )}
       <ol className="jobs-rail-list">
         {visible.map(({ job, counts }) => {

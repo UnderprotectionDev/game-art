@@ -1,8 +1,14 @@
-import type { GenerationJob } from "@gameartcraft/contracts";
+import type { GenerationJob, Project } from "@gameartcraft/contracts";
+
+import { referenceDisplayName } from "../../styles/ui/profile-reference";
 
 export type Slot = GenerationJob["slots"][number];
 export type Attempt = Slot["attempts"][number];
 export type Candidate = NonNullable<Attempt["candidate"]>;
+export interface JobOpenRequest {
+  jobId: string;
+  mode: "detail" | "review";
+}
 
 /** Presentation tone shared by slot thumbnails, tiles and history marks. */
 export type Tone =
@@ -20,6 +26,24 @@ export function shortJobId(job: Pick<GenerationJob, "id">) {
 
 export function shortCandidateId(candidate: Pick<Candidate, "resultId">) {
   return `C-${candidate.resultId.slice(0, 4).toUpperCase()}`;
+}
+
+export function approvedCandidateLabel(
+  candidate: Candidate,
+  approved: ReadonlySet<string>,
+  records: Project["generationRecords"] | undefined
+): string | null {
+  if (!approved.has(candidate.resultId)) {
+    return null;
+  }
+  const record = records?.find(
+    (entry) => entry.approvedCandidateResultId === candidate.resultId
+  );
+  const name =
+    record === undefined
+      ? shortCandidateId(candidate)
+      : (record.assetName ?? referenceDisplayName(record));
+  return `Approved · ${name}`;
 }
 
 export function slotName(slot: Pick<Slot, "ordinal">) {
@@ -169,7 +193,7 @@ export function jobStatus(
     (slot) => slot.status === "candidateAwaitingTurn"
   );
   if (pending.length > 0) {
-    return { label: `${slotNames(pending)} turn open`, tone: "data" };
+    return { label: `${slotNames(pending)} finishing`, tone: "data" };
   }
   const cutOff = job.slots.filter(
     (slot) => slot.status === "candidateTurnIncomplete"
@@ -178,8 +202,8 @@ export function jobStatus(
     return {
       label:
         cutOff.length === 1
-          ? `${slotNames(cutOff)} turn open`
-          : `${cutOff.length} turns open`,
+          ? `${slotNames(cutOff)} interrupted`
+          : `${cutOff.length} interrupted`,
       tone: "warning",
     };
   }
@@ -263,22 +287,11 @@ export function pngFact(slot: Slot): Fact {
   }
 }
 
-export function turnSummary(slot: Slot) {
-  const terminal = latestAttempt(slot)?.terminal;
-  if (terminal === null) {
-    return "open";
-  }
-  if (terminal === "completed") {
-    return "done";
-  }
-  return terminal === "interrupted" ? "cut off" : undefined;
-}
-
 export function turnFact(slot: Slot): Fact {
   const attempt = latestAttempt(slot);
   if (attempt === undefined) {
     return {
-      label: "Turn",
+      label: "Generation",
       value: slot.status === "cancelled" ? "Not sent" : "Not started",
       tone: slot.status === "cancelled" ? "muted" : "warning",
       mark: "–",
@@ -286,14 +299,24 @@ export function turnFact(slot: Slot): Fact {
   }
   switch (attempt.terminal) {
     case null: {
-      return { label: "Turn", value: "Still open", tone: "data", mark: "◌" };
+      return {
+        label: "Generation",
+        value: "Still open",
+        tone: "data",
+        mark: "◌",
+      };
     }
     case "completed": {
-      return { label: "Turn", value: "Done", tone: "success", mark: "✓" };
+      return {
+        label: "Generation",
+        value: "Completed",
+        tone: "success",
+        mark: "✓",
+      };
     }
     case "unknown": {
       return {
-        label: "Turn",
+        label: "Generation",
         value: "Outcome unknown",
         tone: "info",
         mark: "?",
@@ -301,26 +324,31 @@ export function turnFact(slot: Slot): Fact {
     }
     case "usageLimit": {
       return {
-        label: "Turn",
+        label: "Generation",
         value: "Stopped at usage limit",
         tone: "warning",
         mark: "!",
       };
     }
     case "cancelled": {
-      return { label: "Turn", value: "Cancelled", tone: "muted", mark: "–" };
+      return {
+        label: "Generation",
+        value: "Cancelled",
+        tone: "muted",
+        mark: "–",
+      };
     }
     case "interrupted":
     case "timeout": {
       return attempt.candidate === null
         ? {
-            label: "Turn",
+            label: "Generation",
             value: attempt.terminal === "timeout" ? "Timed out" : "Cut off",
             tone: slot.status === "unknown" ? "info" : "muted",
             mark: slot.status === "unknown" ? "?" : "–",
           }
         : {
-            label: "Turn",
+            label: "Generation",
             value: attempt.terminal === "timeout" ? "Timed out" : "Cut off",
             tone: "warning",
             mark: "!",
@@ -328,10 +356,20 @@ export function turnFact(slot: Slot): Fact {
     }
     case "failed":
     case "toolUnavailable": {
-      return { label: "Turn", value: "Failed", tone: "danger", mark: "×" };
+      return {
+        label: "Generation",
+        value: "Failed",
+        tone: "danger",
+        mark: "×",
+      };
     }
     default: {
-      return { label: "Turn", value: "Failed", tone: "danger", mark: "×" };
+      return {
+        label: "Generation",
+        value: "Failed",
+        tone: "danger",
+        mark: "×",
+      };
     }
   }
 }
@@ -401,54 +439,41 @@ export function paletteLockFact(slot: Slot): Fact | undefined {
   return preparation === undefined ? undefined : paletteLockFacts[preparation];
 }
 
-/** The slot tray's one-line turn summary, e.g. "PNG ✓ · turn open". */
 export function trayStatus(
   slot: Slot,
   paused: boolean
-): { label: string; tone: Tone; png: boolean } {
-  const png = slotCandidate(slot) !== undefined;
-  if (png) {
-    const turn = turnFact(slot);
-    const summary = turnSummary(slot) ?? turn.value.toLowerCase();
-    return {
-      label:
-        summary === "done" || summary === "cut off"
-          ? summary
-          : `turn ${summary}`,
-      tone: turn.tone === "success" ? "muted" : turn.tone,
-      png,
-    };
+): { label: string; tone: Tone } {
+  if (slotCandidate(slot) !== undefined) {
+    return { label: "Ready to review", tone: "review" };
   }
   switch (slot.status) {
     case "running": {
       return {
-        label: slot.attempts.length > 1 ? "turn open" : "Drawing…",
+        label: "Drawing…",
         tone: "data",
-        png,
       };
     }
     case "waiting": {
       return {
         label: paused ? "Waiting · not sent" : "Queued · not sent",
         tone: "warning",
-        png,
       };
     }
     case "unknown": {
-      return { label: "Outcome unknown", tone: "info", png };
+      return { label: "Outcome unknown", tone: "info" };
     }
     case "cancelled": {
-      return { label: "Cancelled", tone: "muted", png };
+      return { label: "Cancelled", tone: "muted" };
     }
     case "candidateAwaitingTurn":
     case "candidateTurnIncomplete":
     case "failed":
     case "preparationFailed":
     case "succeeded": {
-      return { label: "View error", tone: "danger", png };
+      return { label: "View error", tone: "danger" };
     }
     default: {
-      return { label: "View error", tone: "danger", png };
+      return { label: "View error", tone: "danger" };
     }
   }
 }
@@ -493,7 +518,7 @@ function terminalEntry(attempt: Attempt, slot: Slot): HistoryEntry | undefined {
         label:
           attempt.candidate === null
             ? "Waiting for PNG"
-            : "Waiting for the turn to close",
+            : "Waiting for generation to finish",
         tone: "data",
         mark: "◌",
         pending: true,
@@ -504,13 +529,13 @@ function terminalEntry(attempt: Attempt, slot: Slot): HistoryEntry | undefined {
         return {
           key,
           label: attempt.artifactInvalid
-            ? "Turn completed · PNG invalid"
-            : "Turn completed · expected file missing",
+            ? "Generation completed · PNG invalid"
+            : "Generation completed · expected file missing",
           tone: "danger",
           mark: "!",
         };
       }
-      return { key, label: "Turn completed", tone: "success", mark: "✓" };
+      return { key, label: "Generation completed", tone: "success", mark: "✓" };
     }
     case "failed": {
       return {
@@ -545,7 +570,7 @@ function terminalEntry(attempt: Attempt, slot: Slot): HistoryEntry | undefined {
     case "timeout": {
       return {
         key,
-        label: "Turn timed out",
+        label: "Generation timed out",
         tone: slot.status === "unknown" ? "info" : "warning",
         mark: "!",
       };
@@ -555,8 +580,8 @@ function terminalEntry(attempt: Attempt, slot: Slot): HistoryEntry | undefined {
         key,
         label:
           attempt.cleanupReason === "cancellation"
-            ? "Turn interrupted by cancellation"
-            : "Turn interrupted",
+            ? "Generation interrupted by cancellation"
+            : "Generation interrupted",
         tone: "warning",
         mark: "!",
       };
@@ -580,7 +605,7 @@ export function attemptHistory(attempt: Attempt, slot: Slot): HistoryEntry[] {
   if (attempt.turnId !== null) {
     entries.push({
       key: `${attempt.id}:turn`,
-      label: "Turn started",
+      label: "Generation started",
       tone: "success",
       mark: "✓",
     });
@@ -615,13 +640,13 @@ export function slotExplanation(
   }
   switch (slot.status) {
     case "candidateAwaitingTurn": {
-      return "The PNG is final. An open turn can't change it, so you can approve now.";
+      return "The PNG is final. You can approve it while generation finishes.";
     }
     case "succeeded": {
-      return "The PNG is verified and the turn completed.";
+      return "The PNG is verified and generation completed.";
     }
     case "candidateTurnIncomplete": {
-      return "The verified PNG stays usable even though the turn did not complete. The Source is preserved.";
+      return "The verified PNG stays usable even though generation was interrupted. The Source is preserved.";
     }
     case "preparationFailed": {
       return "The original Source is saved, but Palette Lock did not finish. Retry sends a new AI request.";

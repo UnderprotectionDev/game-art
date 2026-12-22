@@ -48,7 +48,9 @@ export async function openJob(page: Page, title: string | RegExp) {
 
 /** Slot card in the job detail or review tray. */
 export function slotCard(page: Page, ordinal: number) {
-  return page.getByRole("button", { name: `Slot ${ordinal}`, exact: true });
+  return page.getByRole("button", {
+    name: new RegExp(`^Slot ${ordinal}(?: · Approved · .+)?$`, "u"),
+  });
 }
 
 /** The selected slot's inspector facts. */
@@ -59,6 +61,10 @@ export function slotFacts(page: Page): Locator {
 /** Opens the single review of the selected slot's Candidate. */
 export async function reviewSelected(page: Page) {
   await page.getByRole("button", { name: /^Review C-/u }).click();
+  const single = page.getByRole("button", { name: "Single", exact: true });
+  if ((await single.getAttribute("aria-pressed")) === "false") {
+    await single.click();
+  }
 }
 
 /** The approval trigger of the reviewed or compared Candidate. */
@@ -66,13 +72,12 @@ export function approveButton(page: Page) {
   return page.getByRole("button", { name: /^Approve C-/u });
 }
 
-/** Full result ID of the Candidate open in single review. */
 export async function reviewedResultId(page: Page) {
   const id = await page
     .getByRole("region", { name: "Candidate review" })
     .getAttribute("data-result-id");
   if (id === null) {
-    throw new Error("No Candidate is open in single review");
+    throw new Error("No Candidate is selected for review");
   }
   return id;
 }

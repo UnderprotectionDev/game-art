@@ -1,22 +1,25 @@
+import { targetSizeSchema } from "@gameartcraft/contracts";
 import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
   jobCounts,
   jobTitle,
   latestAttempt,
+  pixelTarget,
   shortCandidateId,
   shortJobId,
   slotCandidate,
   slotName,
 } from "../job-view-model";
-import type { Slot } from "../job-view-model";
+import type { JobOpenRequest, Slot } from "../job-view-model";
 import { CompareReview, GridReview, HdReview } from "./candidate-review";
 import { canApprove } from "./inspector";
 import { UsageBanner } from "./job-banner";
 import { JobDetail } from "./job-detail";
+import type { DetailProps } from "./job-detail";
 import type { StageView } from "./job-stage";
 import { JobsOverview } from "./jobs-overview";
 import { JobsRail } from "./jobs-rail";
@@ -28,7 +31,7 @@ interface WorkspaceState {
   jobId: string | null;
   slotId: string | null;
   mode: "detail" | "review";
-  review: "single" | "compare";
+  review: Parameters<DetailProps["openReview"]>[0];
   filter: JobFilter;
   page: number;
   attemptId?: string;
@@ -190,7 +193,7 @@ export function JobsWorkspace({
   listing: GenerationJob[] | undefined;
   usage: UsageLimit | undefined;
   projectName: string;
-  reviewRequest?: { jobId: string };
+  reviewRequest?: JobOpenRequest;
   openComposer?: () => void;
   listingError: boolean;
 }) {
@@ -215,19 +218,45 @@ export function JobsWorkspace({
     image: "prepared",
     zoom: "fit",
   });
-  // Each Review candidates request targets its job once, even a repeated one.
-  useEffect(() => {
-    if (reviewRequest !== undefined) {
+  const consumedRequest = useRef<JobOpenRequest>(undefined);
+  const openRequestedJob = useEffectEvent(
+    (request: JobOpenRequest, job: GenerationJob | undefined) => {
+      const counts =
+        request.mode === "review" && job !== undefined
+          ? jobCounts(job, ctx.approved)
+          : undefined;
+      const slot =
+        counts?.unapproved.find(canApprove) ??
+        counts?.unapproved[0] ??
+        counts?.candidates[0];
       store.setState((current) => ({
         ...current,
-        jobId: reviewRequest.jobId,
+        jobId: request.jobId,
         attemptId: undefined,
-        slotId: null,
-        mode: "detail",
+        slotId: slot?.id ?? null,
+        mode: slot === undefined ? "detail" : "review",
+        review: "compare",
+        page:
+          slot === undefined || job === undefined
+            ? 0
+            : comparePage(ctx, job, slot.id),
         editor: undefined,
       }));
     }
-  }, [reviewRequest, store]);
+  );
+  useEffect(() => {
+    if (
+      reviewRequest === undefined ||
+      reviewRequest === consumedRequest.current
+    ) {
+      return;
+    }
+    const requestedJob = listing?.find((job) => job.id === reviewRequest.jobId);
+    if (requestedJob !== undefined || reviewRequest.mode === "detail") {
+      consumedRequest.current = reviewRequest;
+    }
+    openRequestedJob(reviewRequest, requestedJob);
+  }, [listing, reviewRequest]);
   const entries: RailEntry[] = (listing ?? []).map((job) => ({
     job,
     counts: jobCounts(job, ctx.approved),
@@ -303,7 +332,7 @@ export function JobsWorkspace({
                   jobId,
                   slotId: slot.id,
                   mode: review ? "review" : "detail",
-                  review: "single",
+                  review: "compare",
                   page:
                     opened === undefined
                       ? 0
@@ -333,10 +362,11 @@ export function JobsWorkspace({
       ...current,
       slotId,
       attemptId: undefined,
+      review: current.review === "grid" ? "single" : current.review,
       page: comparePage(ctx, job, slotId),
     }));
   };
-  const openReview = (review: "single" | "compare", slotId?: string) => {
+  const openReview: DetailProps["openReview"] = (review, slotId) => {
     store.setState((current) => {
       const target = reviewableSlot(
         job,
@@ -373,14 +403,18 @@ export function JobsWorkspace({
     openReview,
     back,
   };
-  const hd = job.request.settings?.artType === "hd";
+  const target = pixelTarget(job);
+  const sourceOnly = target === undefined;
   const reviewing =
     state.mode === "review" && slotCandidate(slot) !== undefined;
   let surface = <JobDetail {...detail} viewStore={viewStore} />;
   if (reviewing) {
     const review = {
       ...detail,
-      review: hd ? ("single" as const) : state.review,
+      review:
+        state.review === "compare" && targetSizeSchema.safeParse(target).success
+          ? ("compare" as const)
+          : ("single" as const),
       page: state.page,
       setPage: (page: number) => {
         store.setState((current) => ({ ...current, page }));
@@ -394,12 +428,12 @@ export function JobsWorkspace({
         }));
       },
     };
-    if (hd) {
+    if (sourceOnly) {
       surface = <HdReview {...review} />;
     } else if (review.review === "compare") {
       surface = <CompareReview {...review} />;
     } else {
-      surface = <GridReview {...review} />;
+      surface = <GridReview {...review} adjustGrid={state.review === "grid"} />;
     }
   }
   return (

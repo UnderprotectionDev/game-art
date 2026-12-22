@@ -362,7 +362,7 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     plan(18, "hold", sprites.clean);
     plan(19, "pending");
     await resume.click();
-    await expect(tray(page, 3)).toContainText("turn open");
+    await expect(tray(page, 3)).toContainText("Drawing…");
     await tray(page, 3).click();
     await shot(page, "05.2-awaiting-turn");
     release(18);

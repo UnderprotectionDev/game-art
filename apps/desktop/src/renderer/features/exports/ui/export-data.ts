@@ -1,15 +1,20 @@
-import type { PreparedPng } from "@gameartcraft/contracts";
+import type {
+  ExportDestination,
+  PreparedPng,
+  Project,
+} from "@gameartcraft/contracts";
 import { useQuery } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import {
   decodeCanvasPixels,
   decodeStraightPixels,
 } from "../../editor/canvas/pick-color";
 import { pixelStats } from "../../editor/canvas/pixel-stats";
-import { shortId } from "../../editor/ui/workspace/editor-env";
-import { sizeLabel } from "../../image-viewer/ui/hd-delivery-summary";
+import { dims, shortId } from "../../editor/ui/workspace/editor-env";
+import { sameSize } from "../../image-viewer/ui/hd-delivery-summary";
 
 export type Size = PreparedPng["actualSize"];
 export type Lens = "Image" | "Alpha" | "Blocks" | "Palette";
@@ -49,7 +54,10 @@ export function useExportRevision(
   };
 }
 
-export function orderRevisions(entries: RevisionEntry[]) {
+export function assetRevisions(project: Project, assetId: string) {
+  const entries = project.generationRecords
+    .filter(isRevisionEntry)
+    .filter(({ approvedRevision }) => approvedRevision.assetId === assetId);
   const byId = new Map(
     entries.map((entry) => [entry.approvedRevision.revisionId, entry])
   );
@@ -77,7 +85,11 @@ export function revisionTrail(
   return `${shortId("A", ids.assetId)}/${revision} ← ${shortId("SRC", ids.sourceId)}`;
 }
 
-export type ExportIntent = "prepare" | "history";
+export type ExportIntent =
+  | { kind: "prepare" }
+  | { kind: "history" }
+  | { kind: "receipt"; exportId: string }
+  | { kind: "failed"; error: unknown; destination?: ExportDestination };
 
 export function fileName(path: string) {
   return path.split(/[\\/]/u).at(-1) ?? path;
@@ -103,10 +115,17 @@ export function gridLabel(preparation: PreparedPng | undefined) {
   if (preparation.hd) {
     return "Not applied · HD";
   }
-  const { blockFactor, actualSize } = preparation;
-  return blockFactor === null
-    ? "No integer scale · 1×"
-    : `${sizeLabel({ width: actualSize.width / blockFactor, height: actualSize.height / blockFactor })} grid · ${blockFactor}×`;
+  const { blockFactor, sourceSize, actualSize } = preparation;
+  if (blockFactor !== null) {
+    const grid = {
+      width: actualSize.width / blockFactor,
+      height: actualSize.height / blockFactor,
+    };
+    return `Grid ${dims(grid)} from ${dims(sourceSize)} source · ${blockFactor}×${blockFactor} blocks`;
+  }
+  return sameSize(sourceSize, actualSize)
+    ? `Source size kept · ${dims(actualSize)}`
+    : `Grid ${dims(actualSize)} from ${dims(sourceSize)} source`;
 }
 
 export function numberLabel(value: number) {

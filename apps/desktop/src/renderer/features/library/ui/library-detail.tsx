@@ -1,4 +1,4 @@
-import type { LibraryRecord } from "@gameartcraft/contracts";
+import type { LibraryRecord, WrittenPng } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   Tabs,
@@ -54,11 +54,13 @@ export interface LibraryDetailActions {
   onAiEdit: (revisionId: string) => void;
   onReference: (revisionId: string) => void;
   onJob: (jobId: string) => void;
-  renderExport: (
-    item: RevisionItem,
-    intent?: "prepare" | "history",
-    label?: string
+  renderExport: (entry: RevisionItem["entry"]) => ReactNode;
+  renderExportAgain: (
+    entry: RevisionItem["entry"],
+    previous: WrittenPng
   ) => ReactNode;
+  onReviewExport: (revisionId: string) => void;
+  onExportReceipts: (revisionId: string) => void;
 }
 
 function DetailImage({
@@ -1249,11 +1251,36 @@ function ExportSummary({
           </p>
         )
       )}
-      {latest &&
-        item.kind === "revision" &&
-        actions &&
-        src !== undefined &&
-        actions.renderExport(item, "history", "Export receipts")}
+      {item.kind === "revision" && actions && src !== undefined && (
+        <>
+          {savedExport?.replacedByExportId === null &&
+            actions.renderExportAgain(item.entry, savedExport.receipt)}
+          <div>
+            {latest && (
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => {
+                  actions.onExportReceipts(
+                    item.entry.approvedRevision.revisionId
+                  );
+                }}
+              >
+                Export receipts
+              </Button>
+            )}
+            <Button
+              variant="quiet"
+              size="compact"
+              onClick={() => {
+                actions.onReviewExport(item.entry.approvedRevision.revisionId);
+              }}
+            >
+              Review export
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -1450,7 +1477,7 @@ function DetailHeaderActions({
       {/* A disabled stand-in keeps Edit locally in place until the image is read. */}
       {actions &&
         (ready ? (
-          actions.renderExport(item, "prepare", "Export PNG…")
+          actions.renderExport(item.entry)
         ) : (
           <Button size="compact" disabled>
             Export PNG…

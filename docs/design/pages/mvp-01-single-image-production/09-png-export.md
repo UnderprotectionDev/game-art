@@ -6,7 +6,7 @@ Ortak: [DS](../design-system.md) · [Viewer](06-image-editor.md#061--ortak-görs
 
 | Ekran | Ne çizilir |
 | --- | --- |
-| 09.1 · Export PNG | Seçili onaylı Revision, hedef yol, gerçek hazırlanan sonuç |
+| 09.1 · Export PNG | Hızlı export yolu; tam sayfada seçili onaylı Revision, hedef yol, gerçek hazırlanan sonuç |
 | 09.2 · Validation & receipt | Yazılan PNG decode/teknik sonuçlar, gerçek boyutla aç |
 | 09.3 · Re-export | Önceki teslim ile yeni aktif Revision farkı |
 
@@ -18,13 +18,23 @@ Ortak: [DS](../design-system.md) · [Viewer](06-image-editor.md#061--ortak-görs
 - [ ] `09.1 · Export · HD original size alpha · 1440`
 - [ ] `09.1 · Export · HD 4K local resize prepared · 1440`
 
-### İçerik ve eylemler
+### Hızlı export yolu
 
-Asset Detail veya onay başarısından giriş. Seçili A/R kimliği, Source ID/ölçü, Revision'ın hedef/gerçek ölçüsü, prepared görüntü (1:1 ve büyütme), alfa durumu, uygulanmış Palette Lock, pixel grid/scale veya HD resize bilgisi. PNG formatı, dosya adı ve native Save dialog ile teslim yolu; var olan hedef dosyaya yazılacağı açık. Export PNG / Cancel; başka Revision seçilecekse önizleme ve doğrulama bağlamı birlikte değişir. Yalnız onaylı Revision'dan teslim; düzenleme, hedef ölçü ve yeni yerel dönüşüm gerektiğinde önce 06/07, sessizce farklı onaysız sonucu teslim etme. PNG'nin gerçek saydamlığı gösterilir; checkerboard teslim dosyasının parçası değildir. HD yerel hazırlanmış target native kaynak boyutu diye gösterilmez.
+**Karar (21 Aralık 2026):** [#139](https://github.com/UnderprotectionDev/game-art/issues/139) ile hızlı export yolu eklendi: Export PNG → Save → yazılmış ve doğrulanmış dosya → bildirim. Tam Export sayfası ayrıntılı inceleme ve hata durumu için kalır.
+
+- Library inspector, Asset Detail, önceki Revision paneli ve onay başarısındaki Export PNG doğrudan native Save dialog'u açar. Save sonrasında dosya yazılır, diskten decode edilip doğrulanır ve receipt kaydedilir; ek onay istenmez. Save iptali hiçbir şey yazmaz ve hata göstermez.
+- Yazım sürerken export düğmeleri devre dışıdır ama odağı korur; yazılan Revision'ın düğmesi "Writing PNG…" gösterir. Aynı anda tek export çalışır.
+- Başarı bildirimi "Exported E-02" başlığını, dosya adını, okunan gerçek ölçüyü ve "verified" bilgisini taşır; yaklaşık 10 saniye kalır. Show in Finder dosyayı gösterir. View receipt, kullanıcı başka sekmede olsa da o receipt'i Library'de açar. Proje kapanınca bildirim de kapanır.
+- Save dialog'u açılamazsa, yazım veya doğrulama başarısız olursa kullanıcı tam Export sayfasına düşer; sayfa hatayı ve Retry seçeneğini kendi yazım hatasıyla aynı biçimde gösterir.
+- Inspector'daki Last export satırı seçili Revision'ın son export'unu, yoksa Asset'in son export'unu gösterir. Seçili Revision'ın son export'unun yerine yenisi yazılmadıysa "Export again to <dosya>" aynı yolu Save dialog'u olmadan yeniden yazar; dosya export'tan sonra değiştiyse önce değiştirme onayı istenir. Aynı eylem Asset Detail'deki export özetinde de vardır.
+
+### Tam Export sayfası: içerik ve eylemler
+
+Inspector ve Asset Detail'deki Review export ile veya başarısız hızlı export'tan giriş. Seçili A/R kimliği, Source ID/ölçü, Revision'ın hedef/gerçek ölçüsü, prepared görüntü (1:1 ve büyütme), alfa durumu, uygulanmış Palette Lock, pixel grid/scale veya HD resize bilgisi. Preparation kartı yapılanı yazar: "Grid 64×64 from 1234×1275 source"; tam sayı scale varsa grid ölçüsü ve "2×2 blocks" eklenir; ölçü değişmediyse kaynak ölçüsünün korunduğu yazılır. Kart Palette Lock açıkken de görünür. Yazmadan önce, yazarken ve yazım hatasında kontrol tablosu tek başlık satırıdır, boşalan alanı görüntü incelemesi kullanır; tablo receipt'te ve başarısız doğrulamada açılır. PNG formatı, dosya adı ve native Save dialog ile teslim yolu; var olan hedef dosyaya yazılacağı açık. Export PNG / Cancel; başka Revision seçilecekse önizleme ve doğrulama bağlamı birlikte değişir. Yalnız onaylı Revision'dan teslim; düzenleme, hedef ölçü ve yeni yerel dönüşüm gerektiğinde önce 06/07, sessizce farklı onaysız sonucu teslim etme. PNG'nin gerçek saydamlığı gösterilir; checkerboard teslim dosyasının parçası değildir. HD yerel hazırlanmış target native kaynak boyutu diye gösterilmez.
 
 ### Durumlar
 
-- Onaylı Revision seçili, Native Save iptali, hedef geçersiz/yazma engeli; pixel art/HD hazırlanmış sonuç.
+- Onaylı Revision seçili, Native Save iptali, hedef geçersiz/yazma engeli; pixel art/HD hazırlanmış sonuç; hızlı export yazılıyor, başarı bildirimi, hatadan tam sayfaya geçiş.
 
 **İlgili ticket’lar:** [15.02](../../../specs/mvp-01-single-image-production/15-palette-color-tools/tickets/02-create-a-local-color-variant.md) · [18.01](../../../specs/mvp-01-single-image-production/18-png-export/tickets/01-validate-the-exported-png.md) · [20.01](../../../specs/mvp-01-single-image-production/20-hd-art/tickets/01-hd-artwork-preparation.md)
 
@@ -68,7 +78,7 @@ Receipt: E-02, kaynak A-01/R2, dosya yolu ve yazıldığı anda okunan gerçek �
 
 ### İçerik ve eylemler
 
-A-01/R2 onaylandığında E-01 hâlâ A-01/R1 ve 32×32 dosya; önceki teslim otomatik değişmez. Kullanıcının Re-export/Export PNG eylemi sonrası hangi Revision, hangi yol, eski teslim ve yeni ölçü karşılaştırması; mevcut yolu yeniden yazmak açık seçim/confirm, Cancel dokunmaz; ayrı dosya seçeneği native save ile. Başarılı yeniden doğrulamayla E-02, 64×64, R2 bağlı teslim. Aynı yol açık yeniden teslimle değiştirildiyse E-01'i R1'e bağlı önceki yazım kaydı, E-02'yi yeni teslim olarak göster ("Replaced by E-02 at this path"); E-01'in eski ölçülerini yoldaki yeni PNG'ye atama. Ayrı yola teslimde E-01 değişmez. Bu ilişki yalnız bilinen açık export işlemlerini anlatır, canlı dosya izleme veya Delivery Status kapsamı değildir. Native macOS Replace onayının yeterli olup olmadığı veya uygulama içi ek onay gerekip gerekmediği Paper etkileşim kararıdır; iki zorunlu onay varsayılmaz. "Yeni revizyon onaylandı" tostu "PNG güncellendi" değildir.
+A-01/R2 onaylandığında E-01 hâlâ A-01/R1 ve 32×32 dosya; önceki teslim otomatik değişmez. Kullanıcının Re-export/Export PNG eylemi sonrası hangi Revision, hangi yol, eski teslim ve yeni ölçü karşılaştırması; mevcut yolu yeniden yazmak açık seçim/confirm (aynı Revision için 09.1'deki "Export again to <dosya>" eylemi de açık seçimdir), Cancel dokunmaz; ayrı dosya seçeneği native save ile. Başarılı yeniden doğrulamayla E-02, 64×64, R2 bağlı teslim. Aynı yol açık yeniden teslimle değiştirildiyse E-01'i R1'e bağlı önceki yazım kaydı, E-02'yi yeni teslim olarak göster ("Replaced by E-02 at this path"); E-01'in eski ölçülerini yoldaki yeni PNG'ye atama. Ayrı yola teslimde E-01 değişmez. Bu ilişki yalnız bilinen açık export işlemlerini anlatır, canlı dosya izleme veya Delivery Status kapsamı değildir. Native macOS Replace onayının yeterli olup olmadığı veya uygulama içi ek onay gerekip gerekmediği Paper etkileşim kararıdır; iki zorunlu onay varsayılmaz. "Yeni revizyon onaylandı" tostu "PNG güncellendi" değildir.
 
 Export offline tam etkin; export UI, iş kuyruğuna AI Job eklemez. Proje yazma engeli mevcutsa eylem engelli. Batch export, naming template, Godot manifest/engine teslimi, otomatik delivery status yok.
 

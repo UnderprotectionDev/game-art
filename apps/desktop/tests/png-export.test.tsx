@@ -4,7 +4,9 @@ import type {
   ExportDestination,
   ExportDestinationInput,
   ExportHistoryEntry,
+  PreparedPng,
 } from "@gameartcraft/contracts";
+import { Toaster } from "@gameartcraft/ui/components/sonner";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -15,11 +17,19 @@ import {
 } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import fixture from "../../../packages/contracts/tests/fixtures/png-export.json";
 import type { RevisionEntry } from "../src/renderer/features/candidates/ui/import-session";
+import type { ExportIntent } from "../src/renderer/features/exports/ui/export-data";
 import { ExportWorkspace } from "../src/renderer/features/exports/ui/export-workspace";
+import {
+  ExportAgainButton,
+  QuickExportButton,
+  useQuickExport,
+} from "../src/renderer/features/exports/ui/quick-export";
 
 type Commands = ContractRouterClient<typeof contract>;
 const png = "data:image/png;base64,ZmFrZQ==";
@@ -45,9 +55,38 @@ function revision(id: string, active: boolean): RevisionEntry {
   };
 }
 
+type PageProps = Omit<ComponentProps<typeof ExportWorkspace>, "intent">;
+
+function QuickExport(props: PageProps) {
+  const [page, setPage] = useState<{ id: number; intent: ExportIntent }>();
+  const quick = useQuickExport({
+    ...props,
+    exports: props.orpc.exports,
+    onOpenPage: (_, intent) => {
+      setPage((previous) => ({ id: (previous?.id ?? 0) + 1, intent }));
+    },
+  });
+  return (
+    <>
+      <Toaster />
+      {page && <ExportWorkspace {...props} {...page} key={page.id} />}
+      <QuickExportButton quick={quick} entry={props.entry}>
+        Export PNG…
+      </QuickExportButton>
+      <ExportAgainButton
+        quick={quick}
+        entry={props.entry}
+        previous={fixture.result}
+      />
+    </>
+  );
+}
+
 function setup(
   history: ExportHistoryEntry[] = [],
-  revisionId = fixture.input.revisionId
+  revisionId = fixture.input.revisionId,
+  start: "page" | "library" = "page",
+  preparation: Partial<PreparedPng> = {}
 ) {
   onlineManager.setOnline(false);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
@@ -95,6 +134,7 @@ function setup(
         colors: ["#132b5b"],
       },
       blockFactor: fixture.result.validation.blockFactor,
+      ...preparation,
     });
   const approvedRevisionPreview = vi
     .fn<Commands["assets"]["approvedRevisionPreview"]>()
@@ -112,26 +152,43 @@ function setup(
     assets: { approvedRevisionPreview },
   });
   const user = userEvent.setup();
-  render(
+  const showInFolder = vi
+    .fn<PageProps["showInFolder"]>()
+    .mockResolvedValue(true);
+  const props: PageProps = {
+    orpc,
+    entry,
+    project: {
+      id: fixture.input.projectId,
+      name: "Test",
+      folder: "/project",
+      generationRecords,
+    },
+    showInFolder,
+    chooseDestination,
+    onBack: () => {},
+    onViewRevision: () => {},
+  };
+  const { unmount } = render(
     <QueryClientProvider client={new QueryClient()}>
-      <ExportWorkspace
-        orpc={orpc}
-        entry={entry}
-        intent={history.length > 0 ? "history" : "prepare"}
-        project={{
-          id: fixture.input.projectId,
-          name: "Test",
-          folder: "/project",
-          generationRecords,
-        }}
-        showInFolder={async () => await Promise.resolve(true)}
-        chooseDestination={chooseDestination}
-        onBack={() => {}}
-        onViewRevision={() => {}}
-      />
+      {start === "library" ? (
+        <QuickExport {...props} />
+      ) : (
+        <ExportWorkspace
+          {...props}
+          intent={{ kind: history.length > 0 ? "history" : "prepare" }}
+        />
+      )}
     </QueryClientProvider>
   );
-  return { user, chooseDestination, writePng, openWrittenPng };
+  return {
+    user,
+    chooseDestination,
+    writePng,
+    openWrittenPng,
+    showInFolder,
+    unmount,
+  };
 }
 
 describe("Approved Revision export", () => {
@@ -284,5 +341,253 @@ describe("Approved Revision export", () => {
     expect(writePng).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: /^View receipt/u }));
     await screen.findByRole("heading", { name: "Decoded from disk" });
+  });
+
+  it.each([
+    [
+      "Grid 64×64 from 1234×1275 source",
+      { sourceSize: { width: 1234, height: 1275 }, blockFactor: null },
+    ],
+    ["Grid 32×32 from 128×128 source · 2×2 blocks", {}],
+    [
+      "Source size kept · 64×64",
+      {
+        sourceSize: fixture.result.actualSize,
+        blockFactor: null,
+        palette: null,
+      },
+    ],
+  ])("says what preparation did: %s", async (text, preparation) => {
+    setup([], undefined, "page", preparation);
+    await screen.findByText(text);
+    expect(screen.queryByText(/No integer scale/u)).toBeNull();
+  });
+
+  it("shows the verification checks only once a file has been read back", async () => {
+    const { user } = setup();
+    const button = screen.getByRole("button", { name: "Export PNG" });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+    });
+    screen.getByRole("heading", { name: "Will verify written PNG" });
+    expect(screen.queryByRole("table")).toBeNull();
+    await user.click(button);
+    await screen.findByRole("heading", { name: "Verified written PNG" });
+    expect(screen.getAllByText("Pass")).toHaveLength(5);
+  });
+});
+
+const exportButton = () => screen.getByRole("button", { name: "Export PNG…" });
+
+describe("Quick export", () => {
+  // jsdom has no pointer capture, which Sonner takes on each toast press.
+  if (!("setPointerCapture" in Element.prototype)) {
+    Object.assign(Element.prototype, { setPointerCapture: () => {} });
+  }
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    onlineManager.setOnline(true);
+  });
+
+  it("writes a verified PNG from Save and links the file and its receipt", async () => {
+    const { user, chooseDestination, writePng, showInFolder } = setup(
+      [],
+      undefined,
+      "library"
+    );
+    const pending = Promise.withResolvers<typeof fixture.result>();
+    writePng.mockImplementationOnce(async () => await pending.promise);
+    await user.click(exportButton());
+    const writing = await screen.findByRole("button", { name: "Writing PNG…" });
+    expect(document.activeElement).toBe(writing);
+    await user.click(writing);
+    await user.click(screen.getByRole("button", { name: /^Export again/u }));
+    expect(chooseDestination).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        suggestedName: "knight.png",
+        revisionLabel: "R1",
+      })
+    );
+    pending.resolve(fixture.result);
+    await screen.findByText("Exported E-E14E");
+    screen.getByText("knight.png · 64 × 64 px · verified");
+    expect(screen.queryByRole("region", { name: "PNG export" })).toBeNull();
+    expect(document.activeElement).toBe(exportButton());
+
+    await user.click(screen.getByRole("button", { name: "Show in Finder" }));
+    expect(showInFolder).toHaveBeenCalledWith(fixture.receiptInput);
+    showInFolder.mockResolvedValueOnce(false);
+    await user.click(screen.getByRole("button", { name: "Show in Finder" }));
+    await screen.findByText("Could not show the PNG at this path.");
+  });
+
+  it("opens the receipt of the PNG it wrote", async () => {
+    const { user } = setup([], undefined, "library");
+    await user.click(exportButton());
+    await user.click(
+      await screen.findByRole("button", { name: "View receipt" })
+    );
+    await screen.findByRole("heading", { name: "Decoded from disk" });
+    expect(screen.queryByText("64 × 64 px · decoded")).not.toBeNull();
+  });
+
+  it("does nothing when Save is cancelled", async () => {
+    const { user, chooseDestination, writePng } = setup(
+      [],
+      undefined,
+      "library"
+    );
+    chooseDestination.mockResolvedValueOnce(null);
+    await user.click(exportButton());
+    await waitFor(() => {
+      expect(exportButton().getAttribute("aria-disabled")).not.toBe("true");
+    });
+    expect(writePng).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^Exported/u)).toBeNull();
+    expect(screen.queryByRole("region", { name: "PNG export" })).toBeNull();
+  });
+
+  it("rewrites the previous file without a new Save dialog name", async () => {
+    const { user, chooseDestination, writePng } = setup(
+      [{ receipt: fixture.result, replacedByExportId: null }],
+      undefined,
+      "library"
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Export again to knight.png" })
+    );
+    await screen.findByText("Exported E-E14E");
+    expect(chooseDestination).toHaveBeenCalledExactlyOnceWith({
+      ...fixture.input,
+      revisionLabel: "R1",
+      previousExportId: fixture.result.exportId,
+    });
+    expect(writePng).toHaveBeenCalledOnce();
+  });
+
+  it("opens the Export page on a failed write and retries from a new Save dialog", async () => {
+    const { user, chooseDestination, writePng } = setup(
+      [],
+      undefined,
+      "library"
+    );
+    writePng.mockRejectedValueOnce(
+      new ORPCError("DESTINATION_PERMISSION_DENIED")
+    );
+    await user.click(exportButton());
+    await screen.findByRole("heading", { name: "Export failed" });
+    expect(screen.getByText("Write").dataset.state).toBe("failed");
+    screen.getByText("Choose a writable folder when the Save dialog reopens.");
+    screen.getByRole("heading", { name: "PNG was not written" });
+    expect(screen.queryByRole("table")).toBeNull();
+    chooseDestination.mockResolvedValueOnce(null);
+    const retry = screen.getByRole("button", { name: "Retry export" });
+    await waitFor(() => {
+      expect(retry.hasAttribute("disabled")).toBeFalsy();
+    });
+    await user.click(retry);
+    await waitFor(() => {
+      expect(retry.hasAttribute("disabled")).toBeFalsy();
+    });
+    screen.getByRole("heading", { name: "Export failed" });
+    await user.click(retry);
+    await screen.findByRole("heading", { name: "Decoded from disk" });
+    expect(chooseDestination).toHaveBeenLastCalledWith(
+      expect.objectContaining({ suggestedName: "knight.png" })
+    );
+  });
+
+  it("retries failed validation at the same path from the Export page", async () => {
+    const { user, chooseDestination, writePng } = setup(
+      [],
+      undefined,
+      "library"
+    );
+    writePng.mockRejectedValueOnce(new ORPCError("VALIDATION_FAILED"));
+    await user.click(exportButton());
+    await screen.findByRole("heading", { name: "Validation failed" });
+    screen.getByText("Fail");
+    screen.getByText(
+      "Retry writes knight.png again and verifies the newly written bytes."
+    );
+    const retry = screen.getByRole("button", { name: "Retry export" });
+    await waitFor(() => {
+      expect(retry.hasAttribute("disabled")).toBeFalsy();
+    });
+    await user.click(retry);
+    await screen.findByRole("heading", { name: "Decoded from disk" });
+    expect(chooseDestination).toHaveBeenLastCalledWith(
+      expect.objectContaining({ retrySelectionId: fixture.selectionId })
+    );
+  });
+
+  it("opens the Export page when no save location could be chosen", async () => {
+    const { user, chooseDestination } = setup([], undefined, "library");
+    chooseDestination.mockRejectedValueOnce(new Error("No save folder"));
+    await user.click(exportButton());
+    await screen.findByRole("heading", { name: "Export failed" });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Could not choose a save location. Try again."
+    );
+    screen.getByText("Retry opens the Save dialog again.");
+  });
+
+  it("does not replay the failure after another Revision was chosen", async () => {
+    const { user, writePng } = setup(
+      [],
+      "4430e1c9-6d75-4e3c-92a9-6a7bbc85abfc",
+      "library"
+    );
+    writePng.mockRejectedValueOnce(new ORPCError("WRITE_FAILED"));
+    await user.click(exportButton());
+    await screen.findByRole("heading", { name: "Export failed" });
+    for (const name of [/R1/u, /R2/u]) {
+      const revisions = screen.getByRole("combobox", {
+        name: "Approved Revision",
+      });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each choice starts from the previous one.
+      await waitFor(() => {
+        expect(revisions.hasAttribute("disabled")).toBeFalsy();
+      });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each choice starts from the previous one.
+      await user.click(revisions);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each choice starts from the previous one.
+      await user.click(await screen.findByRole("option", { name }));
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each choice starts from the previous one.
+      await screen.findByRole("heading", { name: "Export PNG" });
+    }
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("takes its notification away when the project closes", async () => {
+    const { user, unmount } = setup([], undefined, "library");
+    await user.click(exportButton());
+    await screen.findByText("Exported E-E14E");
+    unmount();
+    render(<Toaster />);
+    // oxlint-disable-next-line promise/avoid-new -- Outlast Sonner's replay of open toasts.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(screen.queryByText(/^Exported/u)).toBeNull();
+  });
+
+  it("stays silent when the project closes during the write", async () => {
+    const { user, writePng, unmount } = setup([], undefined, "library");
+    const pending = Promise.withResolvers<typeof fixture.result>();
+    writePng.mockImplementationOnce(async () => await pending.promise);
+    await user.click(exportButton());
+    await screen.findByRole("button", { name: "Writing PNG…" });
+    unmount();
+    render(<Toaster />);
+    pending.resolve(fixture.result);
+    await pending.promise;
+    // oxlint-disable-next-line promise/avoid-new -- Outlast the mutation's settle callbacks.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(screen.queryByText(/^Exported/u)).toBeNull();
   });
 });

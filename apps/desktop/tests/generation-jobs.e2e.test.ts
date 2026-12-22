@@ -1520,7 +1520,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     }, output);
     await page
       .getByRole("complementary", { name: "Selected result" })
-      .getByRole("button", { name: "Export PNG…" })
+      .getByRole("button", { name: "Review export" })
       .click();
     const panel = page.getByRole("region", { name: "PNG export" });
     await panel
@@ -1939,7 +1939,9 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
         dialog.showSaveDialog = async () =>
           await Promise.resolve({ canceled: false, filePath: path });
       }, destination);
-      await revision.getByRole("button", { name: "Export PNG" }).press("Enter");
+      await revision
+        .getByRole("button", { name: "Review export" })
+        .press("Enter");
       const save = exportWorkspace.getByRole("button", {
         name: "Export PNG",
         exact: true,
@@ -2571,7 +2573,7 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     const selection = page.getByRole("complementary", {
       name: "Selected result",
     });
-    await selection.getByRole("button", { name: "Export PNG…" }).click();
+    await selection.getByRole("button", { name: "Review export" }).click();
     const exportPanel = page.getByRole("region", { name: "PNG export" });
     await exportPanel
       .getByRole("button", { name: "Export PNG", exact: true })

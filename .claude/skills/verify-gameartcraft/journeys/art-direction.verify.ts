@@ -260,7 +260,7 @@ test("a saved palette survives reopening and its lock carries into the grid resu
     await activate(
       page
         .getByRole("complementary", { name: "Selected result" })
-        .getByRole("button", { name: "Export PNG…" })
+        .getByRole("button", { name: "Review export" })
     );
     const receipts = page.getByRole("region", { name: "PNG export" });
     await activate(

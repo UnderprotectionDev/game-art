@@ -18,6 +18,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@gameartcraft/ui/components/dialog";
+import { Toaster } from "@gameartcraft/ui/components/sonner";
 import {
   onlineManager,
   QueryClient,
@@ -60,6 +61,11 @@ import type { EditorWorkspaceProps } from "./features/editor/ui/workspace/editor
 import type { ExportIntent } from "./features/exports/ui/export-data";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { ExportWorkspace } from "./features/exports/ui/export-workspace";
+import {
+  ExportAgainButton,
+  QuickExportButton,
+  useQuickExport,
+} from "./features/exports/ui/quick-export";
 import { RevisionExportBinding } from "./features/exports/ui/revision-export-binding";
 import { sessionMessages } from "./features/generation/ui/components/generation-capabilities";
 import {
@@ -106,6 +112,7 @@ import "./features/exports/ui/export-workspace.css";
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
 const queryClient = new QueryClient();
+const clearOfRailAndStatusBar = { right: 356, bottom: 46 };
 
 function blockedApproval(label: string, reason: string) {
   return <BlockedApprove label={label} reason={reason} />;
@@ -244,6 +251,7 @@ function OpenWorkspace({
   const catalog = useMemo(() => orpc.library, [orpc]);
   const browseVersion = useSelector(library, (state) => state.browseVersion);
   const [exportRequest, setExportRequest] = useState<{
+    id: number;
     browseVersion: number;
     revisionId: string;
     intent: ExportIntent;
@@ -294,13 +302,22 @@ function OpenWorkspace({
     );
     onNavigate("library");
   };
-  const launchExport = (entry: RevisionEntry, intent: ExportIntent) => {
-    setExportRequest({
+  const openExportPage = (revisionId: string, intent: ExportIntent) => {
+    setExportRequest((previous) => ({
+      id: (previous?.id ?? 0) + 1,
       browseVersion: library.state.browseVersion,
-      revisionId: entry.approvedRevision.revisionId,
+      revisionId,
       intent,
-    });
+    }));
+    onNavigate("library");
   };
+  const quickExport = useQuickExport({
+    exports: orpc.exports,
+    project: openProject,
+    chooseDestination: chooseExportDestination,
+    showInFolder: showExportInFolder,
+    onOpenPage: openExportPage,
+  });
   const requestedRevision = openProject.generationRecords
     .filter(isRevisionEntry)
     .find(
@@ -356,9 +373,11 @@ function OpenWorkspace({
                 <Button
                   type="button"
                   variant="secondary"
+                  disabled={quickExport.pending}
+                  focusableWhenDisabled
                   onClick={() => {
                     openApproved(entry, false);
-                    launchExport(entry, "prepare");
+                    quickExport.exportPng(entry);
                   }}
                 />
               }
@@ -414,10 +433,11 @@ function OpenWorkspace({
   } satisfies Partial<EditorWorkspaceProps>;
   return (
     <div className="workspace-surfaces">
+      <Toaster offset={clearOfRailAndStatusBar} />
       {exportSelection && (
         <div className="library-surface" hidden={!showExport}>
           <ExportWorkspace
-            key={exportSelection.entry.approvedRevision.revisionId}
+            key={exportSelection.request.id}
             orpc={orpc}
             project={openProject}
             entry={exportSelection.entry}
@@ -493,13 +513,9 @@ function OpenWorkspace({
                 onNavigate("generate");
               }}
               renderExport={() => (
-                <Button
-                  onClick={() => {
-                    launchExport(entry, "prepare");
-                  }}
-                >
+                <QuickExportButton quick={quickExport} entry={entry}>
                   Export PNG
-                </Button>
+                </QuickExportButton>
               )}
               approvedCandidateIds={approvedCandidateIds}
             />
@@ -527,21 +543,28 @@ function OpenWorkspace({
               setReviewRequest({ jobId });
               onNavigate("jobs");
             },
-            renderExport: (
-              { entry },
-              intent = "prepare",
-              label = "Export PNG"
-            ) => (
-              <Button
+            renderExport: (entry) => (
+              <QuickExportButton
+                quick={quickExport}
+                entry={entry}
                 size="compact"
-                variant={intent === "history" ? "secondary" : "default"}
-                onClick={() => {
-                  launchExport(entry, intent);
-                }}
               >
-                {label}
-              </Button>
+                Export PNG…
+              </QuickExportButton>
             ),
+            renderExportAgain: (entry, previous) => (
+              <ExportAgainButton
+                quick={quickExport}
+                entry={entry}
+                previous={previous}
+              />
+            ),
+            onReviewExport: (revisionId) => {
+              openExportPage(revisionId, { kind: "prepare" });
+            },
+            onExportReceipts: (revisionId) => {
+              openExportPage(revisionId, { kind: "history" });
+            },
           }}
           exportInspection={
             <ExportInspection

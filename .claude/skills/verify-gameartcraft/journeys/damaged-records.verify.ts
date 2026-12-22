@@ -197,7 +197,7 @@ test("a project with damaged records opens, lists them and still edits and expor
       page
         .getByRole("complementary", { name: "Selected result" })
         .getByRole("article", { name: /^Revision /u })
-        .getByRole("button", { name: "Export PNG…" })
+        .getByRole("button", { name: "Review export" })
     );
     const receipts = page.getByRole("region", { name: "PNG export" });
     await expect(receipts).toBeVisible();

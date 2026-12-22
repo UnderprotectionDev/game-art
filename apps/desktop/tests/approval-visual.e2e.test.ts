@@ -98,10 +98,12 @@ async function exportFromReceipt(
     .getByRole("img", { name: "Approved Revision" })
     .getAttribute("src");
   await approval.getByRole("button", { name: "Export PNG" }).click();
+  const notifications = page.getByRole("region", { name: /^Notifications/u });
+  await expect(
+    notifications.getByText(/^keeper\.png · .* · verified$/u)
+  ).toBeVisible();
+  await notifications.getByRole("button", { name: "View receipt" }).click();
   const exportPanel = page.getByRole("region", { name: "PNG export" });
-  await exportPanel
-    .getByRole("button", { name: "Export PNG", exact: true })
-    .click();
   await expect(
     exportPanel.getByRole("heading", { name: "Decoded from disk" })
   ).toBeVisible();

@@ -36,11 +36,12 @@ import {
 } from "../../editor/ui/workspace/editor-current";
 import { dims, shortId } from "../../editor/ui/workspace/editor-env";
 import { StageCanvas } from "../../editor/ui/workspace/stage-canvas";
+import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
 import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
-import { useLibraryCamera, useLibraryPixelRatio } from "./library-camera";
+import { useLibraryCamera } from "./library-camera";
 import type { LibraryCamera } from "./library-camera";
 import { LibraryCard } from "./library-card";
 import { RecordPanel } from "./library-record";
@@ -540,7 +541,7 @@ function TrueSize({
   src?: string;
   comparison?: { item: LibraryItem; src: string };
 }) {
-  const dpr = useLibraryPixelRatio();
+  const dpr = usePixelRatio();
   const [matte, setMatte] = useState("checker");
   const pixel = itemIsPixelArt(item);
   const olderFirst =

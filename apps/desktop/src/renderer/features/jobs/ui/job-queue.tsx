@@ -147,7 +147,7 @@ export function JobQueue({
               }
               listing={jobList}
               jobs={jobs}
-              editing={editing}
+              previewContext={{ editing, projectId, reviewed, revisions }}
               projectId={projectId}
               availability={availability}
               canGenerate={generationAllowed}

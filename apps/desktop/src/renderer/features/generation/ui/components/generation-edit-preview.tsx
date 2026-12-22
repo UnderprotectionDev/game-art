@@ -3,9 +3,18 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { useCallback } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, RefCallback } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import {
+  fitScale,
+  pixelZooms,
+  ScaledImage,
+  scaledSize,
+  previewZoomLabel,
+  usePreviewBox,
+} from "../../../image-viewer/ui/preview-scale";
+import type { PreviewZoom } from "../../../image-viewer/ui/preview-scale";
 import type { ComposerReference } from "./generation-reference";
 import { dimensions } from "./generation-settings-fields";
 import { mattes } from "./generation-stage-preview";
@@ -15,16 +24,12 @@ interface Size {
   height: number;
 }
 interface ImageStyle extends CSSProperties {
-  "--preview-width": string;
-  "--preview-ratio": number;
   "--grid-columns": number;
   "--grid-rows": number;
 }
 
-function imageStyle(size: Size, zoom: number): ImageStyle {
+function imageStyle(size: Size): ImageStyle {
   return {
-    "--preview-width": `${size.width * zoom}px`,
-    "--preview-ratio": size.width / size.height,
     "--grid-columns": size.width,
     "--grid-rows": size.height,
   };
@@ -83,12 +88,16 @@ function ChangedPixels({
   before,
   after,
   size,
-  zoom,
+  scale,
+  dpr,
+  attachWell,
 }: {
   before: string;
   after: string;
   size: Size;
-  zoom: number;
+  scale: number;
+  dpr: number;
+  attachWell: RefCallback<HTMLElement>;
 }) {
   const comparison = useCreateStore<{ count?: number | null }>({});
   const count = useSelector(comparison, (state) => state.count);
@@ -131,10 +140,23 @@ function ChangedPixels({
     status = `${count} px changed`;
   }
   return (
-    <div className="composer-image-canvas composer-changed">
+    <div className="composer-revision-pane">
       <span className="composer-canvas-label">Changed pixels</span>
-      <div className="composer-image-frame" style={imageStyle(size, zoom)}>
-        <canvas ref={attach} width={width} height={height} aria-hidden="true" />
+      <div
+        className="composer-image-canvas composer-scaled-viewport"
+        ref={attachWell}
+      >
+        <div
+          className="composer-image-frame"
+          style={scaledSize(size, scale, dpr)}
+        >
+          <canvas
+            ref={attach}
+            width={width}
+            height={height}
+            aria-hidden="true"
+          />
+        </div>
       </div>
       <output className="composer-edit-count">{status}</output>
     </div>
@@ -145,7 +167,10 @@ function RevisionPane({
   label,
   src,
   size,
-  zoom,
+  scale,
+  dpr,
+  hd,
+  attachWell,
   matte,
   grid,
   message,
@@ -155,7 +180,10 @@ function RevisionPane({
   label: string;
   src?: string;
   size?: Size;
-  zoom: number;
+  scale: number;
+  dpr: number;
+  hd: boolean;
+  attachWell: RefCallback<HTMLElement>;
   matte: string;
   grid: boolean;
   message?: string;
@@ -163,29 +191,53 @@ function RevisionPane({
   imageLabel?: string;
 }) {
   return (
-    <div className="composer-image-canvas" data-matte={matte}>
+    <div className="composer-revision-pane" data-matte={matte}>
       <span className="composer-canvas-label">{label}</span>
-      {src !== undefined && size ? (
-        <>
-          <div className="composer-image-frame" style={imageStyle(size, zoom)}>
-            <img src={src} alt={imageLabel ?? label} />
-            {grid && <i aria-hidden="true" className="composer-pixel-grid" />}
+      <div
+        className="composer-image-canvas composer-scaled-viewport"
+        data-matte={matte}
+        ref={attachWell}
+      >
+        {src !== undefined && size ? (
+          <div className="composer-image-frame" style={imageStyle(size)}>
+            <ScaledImage
+              src={src}
+              alt={imageLabel ?? label}
+              size={size}
+              scale={scale}
+              dpr={dpr}
+              hd={hd}
+            />
+            {grid && scale >= 1 && (
+              <i aria-hidden="true" className="composer-pixel-grid" />
+            )}
           </div>
-          {size.width <= 128 && size.height <= 128 && (
-            <div className="composer-edit-real-size">
-              <img src={src} alt="" width={size.width} height={size.height} />
-              <span>1×</span>
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          {emptyTarget !== undefined && (
-            <div className="composer-placeholder">{emptyTarget}</div>
-          )}
-          <p>{message}</p>
-        </>
-      )}
+        ) : (
+          <div className="composer-revision-empty">
+            {emptyTarget !== undefined && (
+              <div className="composer-placeholder">{emptyTarget}</div>
+            )}
+            <p>{message}</p>
+          </div>
+        )}
+      </div>
+      {src !== undefined &&
+        size &&
+        !hd &&
+        size.width <= 128 &&
+        size.height <= 128 && (
+          <div className="composer-edit-actual">
+            <ScaledImage
+              src={src}
+              alt={`1:1 preview · ${label}`}
+              size={size}
+              scale={1}
+              dpr={dpr}
+              className="composer-edit-real-size"
+            />
+            <span>1×</span>
+          </div>
+        )}
     </div>
   );
 }
@@ -195,11 +247,15 @@ function EditPreviewTools({
   update,
   canCompare,
   canInspect,
+  fit,
+  hd,
 }: {
   view: EditView & { grid: boolean };
   update: (next: Partial<EditView>) => void;
   canCompare: boolean;
   canInspect: boolean;
+  fit: number;
+  hd: boolean;
 }) {
   return (
     <Toolbar aria-label="Revision preview tools" className="composer-toolbar">
@@ -235,23 +291,23 @@ function EditPreviewTools({
       </div>
       <div className="composer-toolbar-spacer" />
       <div className="composer-tool-segments">
-        {[4, 8, 12].map((zoom) => (
+        {([...pixelZooms.slice(1), "fit"] as const).map((zoom) => (
           <ToolbarButton
             key={zoom}
             aria-pressed={zoom === view.zoom}
-            disabled={!canInspect}
+            disabled={!canInspect || (hd && zoom !== "fit")}
             onClick={() => {
               update({ zoom });
             }}
           >
-            {zoom}×
+            {previewZoomLabel(zoom, fit, hd)}
           </ToolbarButton>
         ))}
       </div>
       <ToolbarButton
         className="composer-grid-toggle"
-        aria-pressed={view.grid}
-        disabled={!canInspect}
+        aria-pressed={view.grid && !hd}
+        disabled={!canInspect || hd}
         onClick={() => {
           update({ grid: !view.grid });
         }}
@@ -279,7 +335,7 @@ function EditPreviewTools({
 }
 
 interface EditView {
-  zoom: number;
+  zoom: PreviewZoom;
   matte: string;
   grid?: boolean;
   flip: boolean;
@@ -297,6 +353,32 @@ function comparableSize(before: Size | undefined, after: Size | undefined) {
     : undefined;
 }
 
+function ChangePane({
+  before,
+  after,
+  size,
+  ...presentation
+}: {
+  before?: string;
+  after?: string;
+  size?: Size;
+  scale: number;
+  dpr: number;
+  attachWell: RefCallback<HTMLElement>;
+}) {
+  if (size === undefined || before === undefined || after === undefined) {
+    return null;
+  }
+  return (
+    <ChangedPixels
+      before={before}
+      after={after}
+      size={size}
+      {...presentation}
+    />
+  );
+}
+
 function RevisionCanvases({
   source,
   target,
@@ -305,6 +387,10 @@ function RevisionCanvases({
   after,
   afterSize,
   afterName,
+  scale,
+  dpr,
+  hd,
+  attachWell,
 }: {
   source?: ComposerReference;
   target: GenerationSettings["targetSize"];
@@ -313,9 +399,14 @@ function RevisionCanvases({
   after?: string;
   afterSize?: Size;
   afterName?: string | null;
+  scale: number;
+  dpr: number;
+  hd: boolean;
+  attachWell: RefCallback<HTMLElement>;
 }) {
-  const size = comparableSize(source?.size, afterSize);
+  const size = hd ? undefined : comparableSize(source?.size, afterSize);
   const before = source?.data;
+  const grid = view.grid && !hd;
   const beforeLabel = source
     ? `Before · ${source.name} · approved · read-only`
     : "Before";
@@ -331,9 +422,12 @@ function RevisionCanvases({
           imageLabel="Approved Source Revision"
           src={before}
           size={source?.size}
-          zoom={view.zoom}
+          scale={scale}
+          dpr={dpr}
+          attachWell={attachWell}
           matte={view.matte}
-          grid={view.grid}
+          hd={hd}
+          grid={grid}
           message={
             source?.unavailable === true
               ? "Source Revision unavailable"
@@ -347,9 +441,12 @@ function RevisionCanvases({
           imageLabel="After · saved Revision"
           src={after}
           size={afterSize}
-          zoom={view.zoom}
+          scale={scale}
+          dpr={dpr}
+          attachWell={attachWell}
           matte={after === undefined ? "dark" : view.matte}
-          grid={view.grid}
+          hd={hd}
+          grid={grid}
           emptyTarget={after === undefined ? dimensions(target) : undefined}
           message={
             afterSize === undefined
@@ -358,12 +455,14 @@ function RevisionCanvases({
           }
         />
       )}
-      {!flip && size && before !== undefined && after !== undefined && (
-        <ChangedPixels
+      {!flip && (
+        <ChangePane
           before={before}
           after={after}
           size={size}
-          zoom={view.zoom}
+          scale={scale}
+          dpr={dpr}
+          attachWell={attachWell}
         />
       )}
     </div>
@@ -393,19 +492,12 @@ function savedRevisionName(
   return `${assetName} R${visited.size}`;
 }
 
-export function EditRevisionPreview({
-  source,
-  target,
-  jobs,
-  projectId,
-  generationRecords,
-}: {
-  source?: ComposerReference;
-  target: GenerationSettings["targetSize"];
-  jobs: Pick<CoreQueryUtils["jobs"], "referencePreview">;
-  projectId: string;
-  generationRecords: Project["generationRecords"];
-}) {
+function useSavedRevision(
+  source: ComposerReference | undefined,
+  jobs: Pick<CoreQueryUtils["jobs"], "referencePreview">,
+  projectId: string,
+  generationRecords: Project["generationRecords"]
+) {
   const next = generationRecords.find(
     (record) =>
       source !== undefined &&
@@ -421,17 +513,63 @@ export function EditRevisionPreview({
           networkMode: "always",
         })
   );
+  return {
+    after: preview.data,
+    afterSize: preview.isSuccess ? next?.revisionResult : undefined,
+    afterName: savedRevisionName(next, generationRecords, source?.name),
+  };
+}
+
+function comparisonBounds(
+  before: Size | undefined,
+  after: Size | undefined
+): Size {
+  return {
+    width: Math.max(before?.width ?? 1, after?.width ?? 1),
+    height: Math.max(before?.height ?? 1, after?.height ?? 1),
+  };
+}
+
+export function EditRevisionPreview({
+  source,
+  target,
+  jobs,
+  projectId,
+  generationRecords,
+  hd,
+}: {
+  source?: ComposerReference;
+  target: GenerationSettings["targetSize"];
+  jobs: Pick<CoreQueryUtils["jobs"], "referencePreview">;
+  projectId: string;
+  generationRecords: Project["generationRecords"];
+  hd: boolean;
+}) {
+  const { after, afterSize, afterName } = useSavedRevision(
+    source,
+    jobs,
+    projectId,
+    generationRecords
+  );
   const store = useCreateStore<EditView>({
-    zoom: 8,
+    zoom: "fit",
     matte: "checker",
     flip: false,
     after: false,
   });
   const preference = useSelector(store);
   const canInspect = source?.data !== undefined;
-  const canCompare = canInspect && preview.isSuccess;
-  const view = { ...preference, grid: preference.grid ?? canCompare };
+  const canCompare = canInspect && after !== undefined;
+  const view = {
+    ...preference,
+    zoom: hd ? ("fit" as const) : preference.zoom,
+    grid: preference.grid ?? canCompare,
+  };
   const flip = canCompare && view.flip;
+  const { attach, box, dpr } = usePreviewBox();
+  const size = comparisonBounds(source?.size, afterSize);
+  const fit = canInspect ? fitScale(box, size, dpr, hd) : 1;
+  const scale = view.zoom === "fit" ? fit : view.zoom;
   const update = (nextView: Partial<EditView>) => {
     store.setState((state) => ({ ...state, ...nextView }));
   };
@@ -442,15 +580,21 @@ export function EditRevisionPreview({
         update={update}
         canCompare={canCompare}
         canInspect={canInspect}
+        fit={fit}
+        hd={hd}
       />
       <RevisionCanvases
         source={source}
         target={target}
         view={view}
         flip={flip}
-        after={preview.data}
-        afterSize={next?.revisionResult}
-        afterName={savedRevisionName(next, generationRecords, source?.name)}
+        after={after}
+        afterSize={afterSize}
+        scale={scale}
+        dpr={dpr}
+        hd={hd}
+        attachWell={attach}
+        afterName={afterName}
       />
     </>
   );

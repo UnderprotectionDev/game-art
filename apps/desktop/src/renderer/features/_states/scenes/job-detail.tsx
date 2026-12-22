@@ -125,7 +125,7 @@ function Detail({
     [stateId, paused, approved, canGenerate, handlers]
   );
   const viewStore = useMemo(
-    () => new Store<StageView>({ image, zoom: null }),
+    () => new Store<StageView>({ image, zoom: "fit" }),
     [image]
   );
   const jobs = typicalJobs.includes(target)

@@ -9,11 +9,11 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import { useSavedResultImage } from "../../editor/ui/workspace/editor-current";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { BlockedApprove } from "../../editor/ui/workspace/editor-frame";
+import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
 import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
-import { useLibraryPixelRatio } from "./library-camera";
 import type { LibraryDetailActions } from "./library-detail";
 import type { LibraryItem } from "./library-state";
 
@@ -86,7 +86,7 @@ function InspectorPreview({
 }) {
   const { width, height } = item.candidate;
   const pixel = itemIsPixelArt(item);
-  const dpr = useLibraryPixelRatio();
+  const dpr = usePixelRatio();
   const scale = previewScale(item.candidate);
   const levels: (number | "fit")[] = ["fit"];
   if (scale >= 1) {

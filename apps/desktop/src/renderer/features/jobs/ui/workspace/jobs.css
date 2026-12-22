@@ -499,24 +499,49 @@
   background: var(--jobs-checker) 0 0 / 16px 16px;
   box-shadow: var(--shadow-recessed);
 }
-.jobs-stage-image {
-  max-width: none;
-  image-rendering: pixelated;
+.jobs-stage-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  background: var(--color-workbench-preview);
 }
-.jobs-stage-image[data-fit] {
-  max-width: calc(100% - 48px);
-  max-height: calc(100% - 140px);
-  object-fit: contain;
+.jobs-stage-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 12px;
+}
+.jobs-stage-middle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.jobs-stage-viewport {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  place-items: safe center;
+  overflow: auto;
+  padding: 8px;
+  background: var(--jobs-checker) 0 0 / 16px 16px;
+}
+.jobs-stage-footer {
+  color: var(--color-workbench-muted-text);
+  font: 12px/16px var(--font-mono);
 }
 .jobs-stage-status {
   color: var(--color-workbench-muted-text);
   font-size: 13px;
 }
 .jobs-stage-chip {
-  position: absolute;
-  top: 12px;
-  left: 12px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
@@ -529,22 +554,14 @@
 }
 .jobs-stage-zoom,
 .jobs-stage-images {
-  position: absolute;
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--color-pixel-edge);
   border-radius: 7px;
   background: var(--color-workbench-preview);
   box-shadow: var(--shadow-recessed);
-}
-.jobs-stage-zoom {
-  top: 12px;
-  right: 12px;
-}
-.jobs-stage-images {
-  right: 12px;
-  bottom: 12px;
 }
 .jobs-stage-zoom button,
 .jobs-stage-images button {
@@ -576,10 +593,12 @@
   gap: 16px;
 }
 .jobs-stage .jobs-actual {
-  position: absolute;
-  bottom: 12px;
-  left: 12px;
-  padding: 10px 12px 6px;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  overflow: auto;
+  padding: 8px;
   border-radius: var(--radius-card);
   background: var(--color-workbench-sidebar);
 }
@@ -1103,6 +1122,7 @@
 .jobs-compare > header,
 .jobs-compare > footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1119,9 +1139,6 @@
 .jobs-compare > footer {
   color: var(--color-workbench-muted-text);
   font-size: 12px;
-}
-.jobs-compare > footer span:nth-child(2) {
-  font: 12px/16px var(--font-mono);
 }
 .jobs-compare-narrow {
   display: none;
@@ -1154,6 +1171,7 @@
   text-align: left;
   white-space: normal;
   min-width: 0;
+  container-type: inline-size;
 }
 .jobs-compare-card[aria-pressed="true"] {
   border-color: var(--color-workbench-selection-light);
@@ -1172,10 +1190,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 20px;
+  flex-wrap: wrap;
+  min-height: 20px;
   color: var(--color-workbench-muted-text);
   font: 12px/16px var(--font-mono);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   gap: 3px;
   font-weight: 500;
 }
@@ -1188,40 +1207,32 @@
 .jobs-compare-source,
 .jobs-compare-prepared {
   display: grid;
-  place-items: center;
+  flex: none;
+  place-items: safe center;
+  min-width: 0;
   overflow: hidden;
   background: var(--jobs-checker) 0 0 / 16px 16px;
 }
 .jobs-compare-source {
-  position: relative;
-  height: 148px;
-}
-.jobs-compare-source img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
-  max-height: 128px;
-  max-width: 128px;
-  margin: auto;
+  height: clamp(80px, 16vh, 148px);
 }
 .jobs-compare-prepared {
-  height: 136px;
+  height: clamp(128px, 18vh, 200px);
   color: var(--color-workbench-muted-text);
   font-size: 12px;
 }
-.jobs-compare-prepared img,
-.jobs-compare-actual canvas {
-  max-width: none;
-  image-rendering: pixelated;
+@container (width < 164px) {
+  .jobs-compare-source-scale {
+    display: none;
+  }
 }
 .jobs-compare-actual {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 40px;
+  min-height: 32px;
+  max-height: 136px;
+  overflow: auto;
   flex-shrink: 0;
   color: var(--color-workbench-muted-text);
   font: 11px/14px var(--font-mono);
@@ -1229,8 +1240,6 @@
   line-height: 18px;
 }
 .jobs-compare-actual canvas {
-  padding: 4px;
-  box-sizing: content-box;
   background: var(--jobs-checker) 0 0 / 8px 8px;
 }
 .jobs-compare-status {
@@ -1263,8 +1272,8 @@
   font-size: 14px;
 }
 
-/* Short window: the cards fill the compare well and both images share the
- * height left after the labels, so no card needs its own scroll. */
+/* Short window: both wells share the height left after the labels, so a card
+ * scrolls only when a target needs more than that at 1×. */
 @media (height <= 820px) {
   .jobs-compare ol > li {
     display: grid;
@@ -1280,36 +1289,11 @@
   }
   .jobs-compare-source,
   .jobs-compare-prepared {
-    position: relative;
-    flex: 1 1 clamp(88px, 16vh, 148px);
+    flex: 1 1 88px;
     height: auto;
     min-height: 56px;
     max-height: 148px;
   }
-  .jobs-compare-prepared img {
-    position: absolute;
-    inset: 0;
-    max-width: 100%;
-    max-height: 100%;
-    margin: auto;
-    object-fit: contain;
-  }
-  .jobs-compare-actual {
-    min-height: 32px;
-  }
-}
-/* The review canvas fits the stage on short or narrow windows, below the
- * chip and switch rows; the canvas follows the frame's width. */
-.jobs-stage:has(> .jobs-grid-frame) {
-  container-type: size;
-}
-.jobs-grid-frame {
-  position: relative;
-  max-width: min(100cqw - 48px, (100cqh - 112px) * var(--jobs-frame-ratio, 1));
-}
-.jobs-stage:has(> .jobs-grid-frame) .jobs-stage-chip {
-  flex-wrap: wrap;
-  max-width: calc(100% - 196px);
 }
 .jobs-grid-switch {
   display: inline-flex;

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { fitScale, stepZoom } from "../../editor/store/editor-store";
-import { observeDevicePixelRatio } from "../../image-viewer/canvas/grid-canvas";
+import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
 
 interface Point {
   x: number;
@@ -15,18 +15,12 @@ function bounded(offset: number, rendered: number, viewport: number) {
   return Math.max(-limit, Math.min(limit, offset));
 }
 
-export function useLibraryPixelRatio() {
-  const [dpr, setDpr] = useState(window.devicePixelRatio || 1);
-  useLayoutEffect(() => observeDevicePixelRatio(setDpr), []);
-  return dpr;
-}
-
 /** Keep the pixel under the cursor fixed as the display scale changes. */
 export function useLibraryCamera(image: { width: number; height: number }) {
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const drag = useRef<Point | null>(null);
-  const dpr = useLibraryPixelRatio();
+  const dpr = usePixelRatio();
   const [view, setView] = useState<{ zoom: Zoom; offset: Point }>({
     zoom: "fit",
     offset: center,

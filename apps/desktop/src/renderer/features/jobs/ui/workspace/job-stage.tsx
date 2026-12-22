@@ -7,7 +7,15 @@ import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import type { ReactNode } from "react";
 
 import { useCandidateImage } from "../../../generation/ui/components/generation-stage-preview";
-import { ImageViewer } from "../../../image-viewer/ui/image-viewer";
+import {
+  ActualSizes,
+  fitScale,
+  pixelZooms,
+  ScaledImage,
+  previewZoomLabel,
+  usePreviewBox,
+} from "../../../image-viewer/ui/preview-scale";
+import type { PreviewZoom } from "../../../image-viewer/ui/preview-scale";
 import {
   latestAttempt,
   pixelTarget,
@@ -21,16 +29,15 @@ import {
   turnSummary,
 } from "../job-view-model";
 import type { Candidate, JobCounts, Slot } from "../job-view-model";
-import { fittingZoom, usePreparedPreview } from "./prepared-preview";
+import { usePreparedPreview } from "./prepared-preview";
+import { usePreviewFacts } from "./preview-facts";
 import { Spinner, SlotThumb, thumbState } from "./slot-thumb";
 import type { JobsContext } from "./types";
 
 export interface StageView {
   image: "prepared" | "source";
-  zoom: number | null;
+  zoom: PreviewZoom;
 }
-
-const pixelZooms = [1, 4, 8, 12];
 
 export function CandidateChip({
   slot,
@@ -58,65 +65,6 @@ export function CandidateChip({
         </span>
       )}
     </span>
-  );
-}
-
-export function ActualPreview({
-  src,
-  width,
-  height,
-  scale = 1,
-}: {
-  src: string;
-  width: number;
-  height: number;
-  scale?: number;
-}) {
-  const label = `Prepared preview at ${scale}:1`;
-  return scale === 1 ? (
-    <div style={{ width, height }}>
-      <ImageViewer
-        canvasOnly
-        fixedZoom
-        initialZoom={1}
-        src={src}
-        identity={src}
-        label={label}
-        canvasLabel={label}
-        width={width}
-        height={height}
-      />
-    </div>
-  ) : (
-    <img src={src} alt={label} width={width * scale} height={height * scale} />
-  );
-}
-
-function ActualSizes({
-  src,
-  width,
-  height,
-  scales,
-}: {
-  src: string;
-  width: number;
-  height: number;
-  scales: number[];
-}) {
-  return (
-    <div className="jobs-actual" aria-label="Actual size">
-      {scales.map((scale) => (
-        <figure key={scale}>
-          <ActualPreview
-            src={src}
-            width={width}
-            height={height}
-            scale={scale}
-          />
-          <figcaption>{scale === 1 ? "1:1" : `${scale}×`}</figcaption>
-        </figure>
-      ))}
-    </div>
   );
 }
 
@@ -164,100 +112,105 @@ function CandidateStage({
   const view = useSelector(viewStore);
   const target = pixelTarget(job);
   const prepared = view.image === "prepared" && target !== undefined;
-  const source = useCandidateImage(ctx.jobs, ctx.projectId, job.id, candidate);
+  const source = useCandidateImage(
+    ctx.jobs,
+    ctx.projectId,
+    job.id,
+    candidate,
+    latestAttempt(slot)?.preparation === "locked"
+  );
   const { preview, query } = usePreparedPreview(
     ctx,
     candidate,
     target,
     prepared
   );
-  const zoom = view.zoom ?? (target ? fittingZoom(target, 400, pixelZooms) : 1);
   const src = prepared ? preview?.targetPng : source.data;
-  let image: ReactNode = candidateStageStatus(
-    prepared,
-    !targetSizeSchema.safeParse(target).success,
-    prepared ? query.isError : source.isError
+  const facts = usePreviewFacts(
+    candidate,
+    job.request.settings,
+    prepared ? undefined : src,
+    preview
   );
-  if (src !== undefined && prepared && !query.isError) {
-    image =
-      zoom === 1 ? (
-        <ImageViewer
-          canvasOnly
-          fixedZoom
-          initialZoom={1}
-          label="Prepared candidate"
-          canvasLabel="Prepared candidate"
-          identity={src}
-          src={src}
-          {...target}
-        />
-      ) : (
-        <img
-          className="jobs-stage-image"
-          src={src}
-          alt="Prepared candidate"
-          width={target.width * zoom}
-          height={target.height * zoom}
-        />
-      );
-  } else if (src !== undefined && !prepared && !source.isError) {
-    image = (
-      <img
-        className="jobs-stage-image"
-        data-fit
-        src={src}
-        alt="Verified candidate"
-      />
-    );
-  }
+  const { attach, box, dpr } = usePreviewBox();
+  const size = preview?.settings.targetSize ?? candidate;
+  const hd = job.request.settings?.artType === "hd";
+  const fit = fitScale(box, size, dpr, hd);
+  const zoom = prepared ? view.zoom : "fit";
+  const failed = prepared ? query.isError : source.isError;
   return (
-    <div className="jobs-stage" data-matte="checker">
-      {image}
-      <CandidateChip slot={slot} candidate={candidate} />
-      {target && (
+    <div className="jobs-stage jobs-stage-preview" data-matte="checker">
+      <div className="jobs-stage-bar">
+        <CandidateChip slot={slot} candidate={candidate} />
         <Toolbar aria-label="Stage zoom" className="jobs-stage-zoom">
-          {pixelZooms.map((value) => (
+          {([...(target ? pixelZooms : []), "fit"] as const).map((value) => (
             <ToolbarButton
               key={value}
-              aria-pressed={prepared && zoom === value}
-              disabled={!prepared}
+              aria-pressed={zoom === value}
+              disabled={value !== "fit" && !prepared}
               onClick={() => {
                 viewStore.setState((state) => ({ ...state, zoom: value }));
               }}
             >
-              {value}×
+              {previewZoomLabel(value, src === undefined ? undefined : fit, hd)}
             </ToolbarButton>
           ))}
         </Toolbar>
-      )}
-      {prepared && preview !== undefined && (
-        <ActualSizes
-          src={preview.targetPng}
-          width={target.width}
-          height={target.height}
-          scales={Math.max(target.width, target.height) <= 48 ? [1, 2] : [1]}
-        />
-      )}
-      {target && (
-        <Toolbar aria-label="Stage image" className="jobs-stage-images">
-          <ToolbarButton
-            aria-pressed={prepared}
-            onClick={() => {
-              viewStore.setState((state) => ({ ...state, image: "prepared" }));
-            }}
-          >
-            Prepared {target.width} × {target.height}
-          </ToolbarButton>
-          <ToolbarButton
-            aria-pressed={!prepared}
-            onClick={() => {
-              viewStore.setState((state) => ({ ...state, image: "source" }));
-            }}
-          >
-            Source {candidate.width} × {candidate.height}
-          </ToolbarButton>
-        </Toolbar>
-      )}
+      </div>
+      <div className="jobs-stage-middle">
+        <div className="jobs-stage-viewport" ref={attach}>
+          {src !== undefined && !failed ? (
+            <ScaledImage
+              className="jobs-stage-image"
+              src={src}
+              alt={prepared ? "Prepared candidate" : "Source candidate"}
+              size={size}
+              scale={zoom === "fit" ? fit : zoom}
+              dpr={dpr}
+              hd={hd}
+            />
+          ) : (
+            candidateStageStatus(
+              prepared,
+              !targetSizeSchema.safeParse(target).success,
+              failed
+            )
+          )}
+        </div>
+        {preview && (
+          <ActualSizes
+            className="jobs-actual"
+            src={preview.targetPng}
+            size={size}
+          />
+        )}
+      </div>
+      <div className="jobs-stage-bar jobs-stage-footer">
+        <span>{facts}</span>
+        {target && (
+          <Toolbar aria-label="Stage image" className="jobs-stage-images">
+            <ToolbarButton
+              aria-pressed={prepared}
+              onClick={() => {
+                viewStore.setState((state) => ({
+                  ...state,
+                  image: "prepared",
+                }));
+              }}
+            >
+              Prepared {target.width} × {target.height}
+            </ToolbarButton>
+            <ToolbarButton
+              aria-pressed={!prepared}
+              onClick={() => {
+                viewStore.setState((state) => ({ ...state, image: "source" }));
+              }}
+            >
+              Source {candidate.width} × {candidate.height}
+            </ToolbarButton>
+          </Toolbar>
+        )}
+      </div>
     </div>
   );
 }

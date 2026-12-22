@@ -26,6 +26,7 @@ import {
 } from "./art-direction-helpers";
 import {
   approveButton,
+  drawnScale,
   jobStatus,
   showJobHistory,
   openJob,
@@ -438,19 +439,28 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     const toolbar = page.getByRole("toolbar", {
       name: "Candidate preview tools",
     });
-    const original = toolbar.getByRole("button", {
-      name: "Original",
+    const sourceView = toolbar.getByRole("button", {
+      name: "Source",
       exact: true,
     });
-    await original.focus();
+    await sourceView.focus();
     await page.keyboard.press("ArrowRight");
     await expect(
       toolbar.getByRole("button", { name: "Prepared 32 × 32", exact: true })
     ).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(
-      page.getByRole("img", { name: "Prepared candidate", exact: true })
-    ).toBeVisible();
+    const preparedImage = page.getByRole("img", {
+      name: "Prepared candidate",
+      exact: true,
+    });
+    await expect(preparedImage).toBeVisible();
+    const fitScale = await drawnScale(preparedImage, 32);
+    expect(fitScale).toBeCloseTo(Math.round(fitScale), 2);
+    await expect(toolbar.getByRole("button", { name: /^Fit/u })).toContainText(
+      `${Math.round(fitScale)}×`
+    );
+    await toolbar.getByRole("button", { name: "12×", exact: true }).click();
+    expect(await drawnScale(preparedImage, 32)).toBeCloseTo(12, 2);
     await page
       .getByRole("button", { name: "Review candidates", exact: true })
       .click();
@@ -643,8 +653,12 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     });
     await expect(actual).toHaveAttribute("width", "32");
     await expect(actual).toHaveAttribute("height", "32");
-    await expect(enlarged).toHaveAttribute("width", "128");
-    await expect(enlarged).toHaveAttribute("height", "128");
+    const enlargedScale = await drawnScale(enlarged, 32);
+    expect(enlargedScale).toBeCloseTo(Math.round(enlargedScale), 2);
+    expect(enlargedScale).toBeGreaterThan(1);
+    await expect(compare.getByText(/^All targets/u)).toContainText(
+      `${Math.round(enlargedScale)}×`
+    );
     expect(
       await actual.evaluate(
         (image) =>
@@ -1357,17 +1371,15 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
       name: "Candidate preview tools",
     });
     await previewTools
-      .getByRole("button", { name: "Original", exact: true })
+      .getByRole("button", { name: "Source", exact: true })
       .click();
     await expect(
-      page.getByRole("img", { name: "Verified candidate", exact: true })
+      page.getByRole("img", { name: "Source candidate", exact: true })
     ).toHaveAttribute(
       "src",
       `data:image/png;base64,${readFileSync(png).toString("base64")}`
     );
-    await expect(
-      page.getByText("Original · before Palette Lock")
-    ).toBeVisible();
+    await expect(page.getByText("Source · before Palette Lock")).toBeVisible();
     await previewTools.getByRole("button", { name: "Green matte" }).click();
     await expect(page.locator(".composer-image-canvas")).toHaveCSS(
       "background-color",
@@ -2005,13 +2017,16 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     const revisionPreviewTools = page.getByRole("toolbar", {
       name: "Revision preview tools",
     });
-    const preview = page.locator(
-      ".composer-image-canvas:has(.composer-edit-real-size)"
-    );
+    const preview = page
+      .locator(".composer-revision-pane")
+      .filter({ has: page.locator(".composer-edit-real-size") });
     const checkMatte = async (name: string, color: string) => {
       await revisionPreviewTools.getByRole("button", { name }).click();
-      await expect(preview).toHaveCSS("background-color", color);
-      await expect(preview.locator(".composer-edit-real-size img")).toHaveCSS(
+      await expect(preview.locator(".composer-image-canvas")).toHaveCSS(
+        "background-color",
+        color
+      );
+      await expect(preview.locator(".composer-edit-real-size")).toHaveCSS(
         "background-color",
         color
       );

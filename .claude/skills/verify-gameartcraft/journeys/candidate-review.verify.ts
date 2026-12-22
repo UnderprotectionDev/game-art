@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 
 import {
+  drawnScale,
   openJob,
   jobStatus,
   reviewSelected,
@@ -108,8 +109,9 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
       .getByRole("img", { name: "Prepared preview", exact: true });
     await expect(actual(0)).toHaveAttribute("width", "32");
     await expect(actual(0)).toHaveAttribute("height", "32");
-    await expect(enlarged).toHaveAttribute("width", "128");
-    await expect(enlarged).toHaveAttribute("height", "128");
+    const enlargedScale = await drawnScale(enlarged, 32);
+    expect(enlargedScale).toBeCloseTo(Math.round(enlargedScale), 2);
+    expect(enlargedScale).toBeGreaterThan(1);
     await expect(enlarged).toHaveCSS("image-rendering", "pixelated");
     expect(
       await actual(0).evaluate(

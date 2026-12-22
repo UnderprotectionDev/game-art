@@ -663,7 +663,7 @@ html:has(
   overflow: auto;
   container-type: size;
 }
-.composer-image-canvas[data-matte="checker"] .composer-edit-real-size img,
+.composer-revision-pane[data-matte="checker"] .composer-edit-real-size,
 .composer-image-canvas[data-matte="checker"],
 .composer-placeholder[data-matte="checker"],
 .composer-matte[data-matte="checker"] {
@@ -672,39 +672,33 @@ html:has(
 .composer-matte[data-matte="checker"] {
   background-size: 8px 8px;
 }
-.composer-image-canvas[data-matte="light"] .composer-edit-real-size img,
+.composer-revision-pane[data-matte="light"] .composer-edit-real-size,
 .composer-image-canvas[data-matte="light"],
 .composer-matte[data-matte="light"] {
   background: var(--color-canvas-matte-light);
 }
-.composer-image-canvas[data-matte="green"] .composer-edit-real-size img,
+.composer-revision-pane[data-matte="green"] .composer-edit-real-size,
 .composer-image-canvas[data-matte="green"],
 .composer-matte[data-matte="green"] {
   background: var(--color-canvas-matte-green);
 }
-.composer-image-canvas[data-matte="dark"] .composer-edit-real-size img,
+.composer-revision-pane[data-matte="dark"] .composer-edit-real-size,
 .composer-image-canvas[data-matte="dark"],
 .composer-matte[data-matte="dark"] {
   background: var(--color-workbench-preview);
 }
+.composer-preview-row {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.composer-image-canvas.composer-scaled-viewport {
+  display: grid;
+  place-items: safe center;
+}
 .composer-image-frame {
   position: relative;
-  flex: none;
-  width: min(
-    var(--preview-width, 76cqw),
-    90cqw,
-    calc(82cqh * var(--preview-ratio))
-  );
-  aspect-ratio: var(--preview-ratio);
-}
-.composer-image-frame img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
-.composer-image-frame[data-hd="true"] img {
-  image-rendering: auto;
+  width: max-content;
 }
 .composer-pixel-grid {
   position: absolute;
@@ -717,39 +711,29 @@ html:has(
   pointer-events: none;
 }
 .composer-actual {
-  position: absolute;
-  right: 20px;
-  top: 16px;
-  padding: 10px;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 8px;
+  overflow: auto;
+  padding: 8px;
   background: var(--color-workbench-panel);
-  border: 1px solid var(--color-workbench-divider);
-  border-radius: 6px;
   color: var(--color-workbench-muted-text);
   font: 11px/14px var(--font-mono);
 }
-.composer-actual > div {
-  display: flex;
-  gap: 10px;
-  align-items: end;
-  padding-top: 6px;
-  text-align: center;
+.composer-actual figure {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin: 0;
 }
-.composer-actual img,
-.composer-edit-image {
-  image-rendering: pixelated;
-}
-.composer-canvas-label,
-.composer-readonly-mode {
-  z-index: 1;
-  position: absolute;
-  inset: 16px auto auto 20px;
-  max-width: calc(100% - 40px);
-  border-radius: 4px;
-  padding: 6px 8px;
+.composer-canvas-label {
+  flex: none;
+  padding: 4px 8px;
   background: var(--color-workbench-panel);
-}
-.composer-readonly-mode {
-  position: static;
+  overflow-wrap: anywhere;
 }
 .composer-placeholder,
 .composer-placeholder[data-matte] {
@@ -771,7 +755,8 @@ html:has(
   background: var(--color-workbench-panel);
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 .composer-strip {
   flex: none;
@@ -892,10 +877,17 @@ html:has(
   flex: 1;
   min-height: 0;
 }
-.composer-edit-image {
-  width: min(256px, 80cqw, 72cqh);
-  max-height: 80cqh;
-  object-fit: contain;
+.composer-revision-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.composer-revision-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
 }
 @media (max-width: 1120px) {
   .generation-composer {
@@ -910,8 +902,8 @@ html:has(
   }
 }
 @media (max-width: 850px) {
-  .composer-workspace[data-view="generate"] {
-    overflow: visible;
+  .composer-surface {
+    overflow: auto;
   }
   .generation-composer {
     grid-template-columns: minmax(0, 1fr);
@@ -940,15 +932,6 @@ html:has(
   border: 2px solid var(--color-workbench-text);
   box-shadow: 0 0 0 1500px var(--color-workbench-scrim);
 }
-.composer-target-framing span {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  padding: 4px 8px;
-  background: var(--color-workbench-sidebar);
-  color: var(--color-workbench-text);
-  font: 11px/14px var(--font-mono);
-}
 .composer-stage-header [data-slot="button"],
 .composer-edit-alert [data-slot="button"],
 .composer-retry [data-slot="button"] {
@@ -976,13 +959,6 @@ html:has(
   right: 4px;
   width: 13px;
 }
-.composer-image-frame[data-hd="true"] {
-  width: min(
-    var(--preview-width, 76cqw),
-    90cqw,
-    calc(86cqh * var(--preview-ratio))
-  );
-}
 .composer-placeholder,
 .composer-placeholder[data-matte] {
   width: min(384px, 76cqw, 78cqh);
@@ -1000,25 +976,21 @@ html:has(
 .composer-edit-canvases .composer-image-canvas[data-matte="checker"] {
   background-size: 16px 16px;
 }
-.composer-edit-canvases .composer-image-frame {
-  max-height: 70cqh;
-}
-.composer-image-frame canvas,
-.composer-edit-real-size img {
-  image-rendering: pixelated;
-}
 .composer-image-frame canvas {
   display: block;
   width: 100%;
   height: 100%;
+  image-rendering: pixelated;
 }
-.composer-edit-real-size,
+.composer-edit-actual,
 .composer-edit-count {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 8px;
-  padding: 6px 10px;
+  flex: none;
+  align-items: safe center;
+  justify-content: safe center;
+  gap: 8px;
+  padding: 4px;
+  overflow: auto;
   border-radius: 5px;
   color: var(--color-workbench-muted-text);
   background: var(--color-workbench-panel);
@@ -1073,11 +1045,8 @@ html:has(
   color: var(--color-workbench-muted-text);
   margin-top: 10px;
 }
-.composer-edit-real-size {
-  padding: 8px 12px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--color-workbench-text);
+.composer-edit-actual {
+  max-height: 35%;
 }
 @media (max-height: 800px) {
   /* The mode group already has the accessible name “Start from”. */

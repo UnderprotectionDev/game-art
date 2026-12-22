@@ -213,7 +213,7 @@ export function JobsWorkspace({
   }, [active, store]);
   const viewStore = useCreateStore<StageView>({
     image: "prepared",
-    zoom: null,
+    zoom: "fit",
   });
   // Each Review candidates request targets its job once, even a repeated one.
   useEffect(() => {

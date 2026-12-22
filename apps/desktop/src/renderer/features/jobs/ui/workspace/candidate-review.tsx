@@ -20,7 +20,7 @@ import { useForm } from "@tanstack/react-form";
 import { hashKey, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useEffect, useEffectEvent, useId } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode, RefCallback } from "react";
 
 import type { ApprovalContext } from "../../../candidates/ui/candidate-approval";
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
@@ -33,6 +33,14 @@ import {
   manualGrid,
 } from "../../../image-viewer/store/grid-settings";
 import { ImageViewer } from "../../../image-viewer/ui/image-viewer";
+import {
+  ActualPreview,
+  fitScale,
+  ScaledImage,
+  scaledSize,
+  scaleLabel,
+  usePreviewBox,
+} from "../../../image-viewer/ui/preview-scale";
 import {
   jobTitle,
   pixelTarget,
@@ -53,10 +61,9 @@ import {
 } from "./inspector";
 import { FocusHeader, JobBanners, PersistenceAlert } from "./job-detail";
 import type { DetailProps } from "./job-detail";
-import { ActualPreview, CandidateChip, SlotTray } from "./job-stage";
+import { CandidateChip, SlotTray } from "./job-stage";
 import {
   defaultRequest,
-  fittingZoom,
   preparedOptions,
   usePreparedPreview,
 } from "./prepared-preview";
@@ -76,8 +83,6 @@ export interface ReviewProps extends DetailProps {
   setPage: (page: number) => void;
   showDetail: (slotId: string) => void;
 }
-
-const previewZooms = [1, 2, 3, 4, 5, 6, 8];
 
 function ReviewModes({
   review,
@@ -249,6 +254,7 @@ function CompareCard({
   candidate,
   target,
   zoom,
+  attach,
   selected,
   select,
 }: {
@@ -257,10 +263,14 @@ function CompareCard({
   candidate: Candidate;
   target: Target;
   zoom: number;
+  attach: RefCallback<HTMLElement>;
   selected: boolean;
   select: () => void;
 }) {
   const { preview, query } = usePreparedPreview(ctx, candidate, target);
+  const source = preview?.source ?? candidate;
+  const sourceWell = usePreviewBox();
+  const sourceZoom = fitScale(sourceWell.box, source, sourceWell.dpr);
   const status = compareStatus(slot, preview);
   const approved = ctx.approved.has(candidate.resultId);
   return (
@@ -291,28 +301,52 @@ function CompareCard({
         )}
       </span>
       <span className="jobs-compare-label">
-        Source · {candidate.width} × {candidate.height}
+        Source · {source.width} × {source.height}
+        {preview && (
+          <span className="jobs-compare-source-scale">
+            {" · "}
+            {scaleLabel(sourceZoom)}
+          </span>
+        )}
       </span>
-      <span className="jobs-compare-source">
-        {preview && <img src={preview.inputPng} alt="Source" />}
+      <span className="jobs-compare-source" ref={sourceWell.attach}>
+        {preview && (
+          <ScaledImage
+            src={preview.inputPng}
+            alt="Source"
+            size={source}
+            scale={sourceZoom}
+            dpr={sourceWell.dpr}
+          />
+        )}
       </span>
       <span className="jobs-compare-label">
         Prepared · {target.width} × {target.height}
       </span>
-      <span className="jobs-compare-prepared">
+      <span
+        className="jobs-compare-prepared"
+        ref={attach}
+        style={{ minHeight: target.height / sourceWell.dpr }}
+      >
         {preview && (
-          <img
+          <ScaledImage
             src={preview.targetPng}
             alt="Prepared preview"
-            width={target.width * zoom}
-            height={target.height * zoom}
+            size={preview.settings.targetSize}
+            scale={zoom}
+            dpr={sourceWell.dpr}
           />
         )}
         {query.isError && <span role="alert">Target preview unavailable.</span>}
         {!preview && !query.isError && <output>Preparing…</output>}
       </span>
       <span className="jobs-compare-actual">
-        {preview && <ActualPreview src={preview.targetPng} {...target} />}
+        {preview && (
+          <ActualPreview
+            src={preview.targetPng}
+            {...preview.settings.targetSize}
+          />
+        )}
         <span>1:1</span>
       </span>
       <span className="jobs-compare-status" data-tone={status.tone}>
@@ -538,10 +572,11 @@ function CompareInspector({
 export function CompareReview(props: ReviewProps) {
   const { ctx, job, slot, selectSlot, showDetail, page, setPage } = props;
   const target = pixelTarget(job);
+  const { attach, box, dpr } = usePreviewBox();
   if (target === undefined) {
     return null;
   }
-  const zoom = fittingZoom(target, 128, previewZooms);
+  const zoom = fitScale(box, target, dpr);
   const candidate = slotCandidate(slot);
   const reference = comparisonReference(ctx, job);
   const { title, section } = reviewComparisonLabels(
@@ -558,13 +593,21 @@ export function CompareReview(props: ReviewProps) {
           <header>
             <h3>{section}</h3>
             <span>
-              All targets {target.width} × {target.height} · nearest {zoom}×
+              All targets {target.width} × {target.height} · nearest{" "}
+              {scaleLabel(zoom)}
             </span>
           </header>
           <ol data-count={count} data-page={page}>
             {reference && (
               <li data-page={0}>
-                <ReferenceCard ctx={ctx} reference={reference} zoom={zoom} />
+                <ReferenceCard
+                  ctx={ctx}
+                  reference={reference}
+                  zoom={zoom}
+                  attach={attach}
+                  box={box}
+                  dpr={dpr}
+                />
               </li>
             )}
             {job.slots.map((entry, index) => {
@@ -574,6 +617,7 @@ export function CompareReview(props: ReviewProps) {
                   {entryCandidate ? (
                     <CompareCard
                       ctx={ctx}
+                      attach={attach}
                       slot={entry}
                       candidate={entryCandidate}
                       target={target}
@@ -596,8 +640,9 @@ export function CompareReview(props: ReviewProps) {
             })}
           </ol>
           <footer>
-            <span className="jobs-compare-wide">
-              Original images fit to frame; Prepared images share one scale.
+            <span>
+              Source images are fitted and show more detail than the target;
+              Prepared images share one scale.
             </span>
             <span className="jobs-compare-wide">1:1 in each card</span>
             <span className="jobs-compare-narrow">
@@ -1005,11 +1050,9 @@ function GridEditor({
   const selection: PreparedSelection | undefined = verified
     ? { request: committed, preview: verified }
     : undefined;
-  const display = 384;
-  const sourceWidth = Math.min(
-    display,
-    (display * source.width) / Math.max(source.width, source.height)
-  );
+  const { attach, box, dpr } = usePreviewBox();
+  const scale = fitScale(box, source, dpr);
+  const frame = scaledSize(source, scale, dpr);
   const estimated = initial.settings.detectedGrid === null;
   const update = (value: Partial<GridDraft>) => {
     if (value.fit) {
@@ -1020,45 +1063,42 @@ function GridEditor({
   };
   const status = gridPreviewStatus(ready, request !== undefined, query.isError);
   const label = `Approve ${shortCandidateId(candidate)} with this grid`;
-  // Reserve the fitted canvas box before the Source decodes; CSS may shrink
-  // it to the stage, keeping the Source's aspect ratio.
-  const frameStyle: CSSProperties & Record<"--jobs-frame-ratio", string> = {
-    width: sourceWidth,
-    aspectRatio: `${source.width} / ${source.height}`,
-    "--jobs-frame-ratio": String(source.width / source.height),
-  };
   return (
     <>
       <ReviewFocus
         props={props}
         title={`Review ${shortCandidateId(candidate)}`}
       >
-        <div className="jobs-stage" data-matte="checker">
-          <div className="jobs-grid-frame" style={frameStyle}>
-            <ImageViewer
-              canvasOnly
-              fixedZoom
-              fitMaxWidth={display}
-              width={source.width}
-              height={source.height}
-              src={initial.inputPng}
-              identity={source.sha256}
-              label="Source"
-              canvasLabel="Source"
-              gridStore={visible ? store : undefined}
-            />
+        <div className="jobs-stage jobs-stage-preview" data-matte="checker">
+          <div className="jobs-stage-bar">
+            <CandidateChip slot={slot} candidate={candidate} suffix="Source" />
+            <div className="jobs-stage-zoom">
+              <Toggle
+                className="jobs-grid-switch"
+                pressed={visible}
+                onPressedChange={(next) => {
+                  overlay.setState(() => ({ visible: next }));
+                }}
+              >
+                <span aria-hidden="true" /> Grid · px/cell
+              </Toggle>
+            </div>
           </div>
-          <CandidateChip slot={slot} candidate={candidate} suffix="Source" />
-          <div className="jobs-stage-zoom">
-            <Toggle
-              className="jobs-grid-switch"
-              pressed={visible}
-              onPressedChange={(next) => {
-                overlay.setState(() => ({ visible: next }));
-              }}
-            >
-              <span aria-hidden="true" /> Grid · px/cell
-            </Toggle>
+          <div className="jobs-stage-viewport" ref={attach}>
+            <div className="jobs-grid-frame" style={frame}>
+              <ImageViewer
+                canvasOnly
+                fixedZoom
+                fitMaxWidth={Math.max(frame.width, frame.height)}
+                width={source.width}
+                height={source.height}
+                src={initial.inputPng}
+                identity={source.sha256}
+                label="Source"
+                canvasLabel="Source"
+                gridStore={visible ? store : undefined}
+              />
+            </div>
           </div>
         </div>
       </ReviewFocus>

@@ -396,7 +396,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     const interrupted = "Lantern-moth keeper · recovery";
     await generate(page, interrupted, "4");
     const recovery = page.locator(".jobs-rail-row", { hasText: interrupted });
-    await expect(recovery).toContainText(/turn open/u, { timeout: 30_000 });
+    await expect(recovery).toContainText(/interrupted/u, { timeout: 30_000 });
     await compareJob(page, interrupted, 4);
     await openApproval(page);
     await expect(approval.getByText(/Generation interrupted/u)).toBeVisible();
@@ -409,7 +409,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     await expect(approval.getByText(/Job is still incomplete/u)).toBeVisible();
     await captureApproval(page, "incomplete-saved", true);
     await approval.getByRole("button", { name: "Close" }).click();
-    await expect(recovery).toContainText(/turn open/u);
+    await expect(recovery).toContainText(/interrupted/u);
     await reviewSeparatePose(page, home, referenceId);
   } finally {
     await app.close();

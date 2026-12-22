@@ -9,6 +9,7 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { CSSProperties } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import type { JobOpenRequest } from "../../../jobs/ui/job-view-model";
 import { RetrySlotAction } from "../../../jobs/ui/retry-slot";
 import type { PreparedPreviewContext } from "../../../jobs/ui/workspace/prepared-preview";
 import type { ComposerDraftState } from "../forms/use-generation-form";
@@ -59,9 +60,9 @@ function ConnectionAlert({
 const slotLabels: Record<Slot["status"], string> = {
   waiting: "queued",
   running: "drawing",
-  candidateAwaitingTurn: "turn pending",
+  candidateAwaitingTurn: "ready to review",
   succeeded: "ready",
-  candidateTurnIncomplete: "turn incomplete",
+  candidateTurnIncomplete: "image saved",
   preparationFailed: "prep failed",
   failed: "failed",
   unknown: "unknown",
@@ -299,7 +300,7 @@ function JobStageHeader({
   previous,
 }: {
   job: GenerationJob;
-  openJob: (id: string) => void;
+  openJob: (id: string, mode?: JobOpenRequest["mode"]) => void;
   ready: boolean;
   previous: boolean;
 }) {
@@ -332,7 +333,7 @@ function JobStageHeader({
         variant="secondary"
         size="compact"
         onClick={() => {
-          openJob(job.id);
+          openJob(job.id, ready ? "review" : "detail");
         }}
       >
         {ready ? "Review candidates" : "View job"}
@@ -394,7 +395,7 @@ function JobStage({
   canGenerate: boolean;
   history: readonly GenerationJob[];
   availability: Availability;
-  openJob: (id: string) => void;
+  openJob: (id: string, mode?: JobOpenRequest["mode"]) => void;
   openConnection?: () => void;
 }) {
   const { settings } = job.request;
@@ -547,7 +548,7 @@ export function GenerationStage({
   projectId: string;
   availability: Availability;
   canGenerate: boolean;
-  openJob: (id: string) => void;
+  openJob: (id: string, mode?: JobOpenRequest["mode"]) => void;
   openConnection?: () => void;
   listingError: boolean;
   generationRecords: Project["generationRecords"];

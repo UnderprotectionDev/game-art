@@ -79,6 +79,7 @@ import {
   usageLimitOptions,
 } from "./features/jobs/ui/job-queries";
 import { JobQueue } from "./features/jobs/ui/job-queue";
+import type { JobOpenRequest } from "./features/jobs/ui/job-view-model";
 import { assetDisplayName } from "./features/library/ui/asset-name";
 import type { LibraryStore } from "./features/library/ui/library-state";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
@@ -236,6 +237,7 @@ function OpenWorkspace({
   library,
   onNavigate,
   openConnection,
+  reviewRequest,
 }: {
   orpc: CoreQueryUtils;
   openProject: Project;
@@ -244,8 +246,9 @@ function OpenWorkspace({
   codexEnabled?: boolean;
   aiEditUnavailableReason?: string;
   library: LibraryStore;
-  onNavigate: (view: WorkspaceView) => void;
+  onNavigate: (view: WorkspaceView, request?: JobOpenRequest) => void;
   openConnection: () => void;
+  reviewRequest?: JobOpenRequest;
 }) {
   const queries = useQueryClient();
   const catalog = useMemo(() => orpc.library, [orpc]);
@@ -256,7 +259,6 @@ function OpenWorkspace({
     revisionId: string;
     intent: ExportIntent;
   }>();
-  const [reviewRequest, setReviewRequest] = useState<{ jobId: string }>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
     mode?: "reference";
@@ -541,8 +543,7 @@ function OpenWorkspace({
               onNavigate("generate");
             },
             onJob: (jobId) => {
-              setReviewRequest({ jobId });
-              onNavigate("jobs");
+              onNavigate("jobs", { jobId, mode: "detail" });
             },
             renderExport: (entry) => (
               <QuickExportButton
@@ -635,9 +636,8 @@ function OpenWorkspace({
           view={view === "jobs" ? "jobs" : "generate"}
           reviewRequest={reviewRequest}
           editLaunch={editLaunch}
-          openJob={(jobId) => {
-            setReviewRequest({ jobId });
-            onNavigate("jobs");
+          openJob={(jobId, mode = "detail") => {
+            onNavigate("jobs", { jobId, mode });
           }}
           openConnection={openConnection}
           openComposer={() => {
@@ -837,7 +837,14 @@ function ProjectWorkspace({
           onBack={onBack}
         />
       )}
-      renderWorkspace={(project, view, library, navigate, openConnection) => (
+      renderWorkspace={(
+        project,
+        view,
+        library,
+        navigate,
+        openConnection,
+        reviewRequest
+      ) => (
         <OpenWorkspace
           key={project.id}
           orpc={orpc}
@@ -849,6 +856,7 @@ function ProjectWorkspace({
           library={library}
           onNavigate={navigate}
           openConnection={openConnection}
+          reviewRequest={reviewRequest}
         />
       )}
     />

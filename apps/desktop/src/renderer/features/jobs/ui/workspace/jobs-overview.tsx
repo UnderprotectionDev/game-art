@@ -99,7 +99,6 @@ function DecisionItem({
     return null;
   }
   const names = slotNames(slots);
-  const checked = counts.candidates;
   let action = `View ${names.replace(", ", " and ")}`;
   if (!unknown) {
     action = slots.length === 1 ? "View failed slot" : "View failed slots";
@@ -119,9 +118,9 @@ function DecisionItem({
             : "The image tool failed. A retry would be a new AI request."}
         </p>
         <span className="jobs-chips">
-          {checked.length > 0 && (
+          {counts.unapproved.length > 0 && (
             <span className="jobs-chip" data-tone="review">
-              {slotNames(checked)} PNG checked
+              {counts.unapproved.length} to review
             </span>
           )}
           <span className="jobs-chip" data-tone={unknown ? "info" : "danger"}>
@@ -309,8 +308,8 @@ function jobActivity(entry: RailEntry, approved: ReadonlySet<string>) {
   }
   if (counts.unapproved.length > 0) {
     add(
-      "checked",
-      `${title} · ${slotNames(counts.unapproved)} PNG checked`,
+      "review",
+      `${title} · ${counts.unapproved.length} to review`,
       "review",
       "◆"
     );

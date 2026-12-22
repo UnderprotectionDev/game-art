@@ -166,7 +166,7 @@ test("shows background progress and retries only the provider-interrupted slot",
     await slotCard(page, 4).click();
     await expect(slotFacts(page)).toContainText("Cut off");
     await expect(
-      page.getByText("Turn interrupted", { exact: true })
+      page.getByRole("heading", { name: "Generation interrupted", exact: true })
     ).toBeVisible();
     await s.capture("three-ready-one-interrupted");
     const before = savedSources(s.projectFolder);
@@ -230,6 +230,11 @@ test("cancels queued slots and preserves the completed Candidate after reopening
       rail.getByRole("status", { name: "Selected job filter" })
     ).toContainText("outside Running");
     await rail.getByRole("button", { name: /^All/u }).click();
+    await rail.getByRole("button", { name: "Active 1", exact: true }).click();
+    await expect(rail.locator(".jobs-rail-row")).toHaveCount(1);
+    await expect(
+      rail.getByRole("status", { name: "Selected job filter" })
+    ).toHaveCount(0);
     await slotCard(page, 1).click();
     await page.getByRole("button", { name: /^Review C-/u }).click();
     await activate(page.getByRole("button", { name: "Open in Editor" }));
@@ -250,9 +255,9 @@ test("cancels queued slots and preserves the completed Candidate after reopening
     await activate(page.getByRole("button", { name: "Open Project" }));
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Active 0", exact: true })
+      page.getByRole("button", { name: "Active 1", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
-    await expect(jobRow(page, prompt)).toHaveCount(0);
+    await expect(jobRow(page, prompt)).toHaveCount(1);
     await openJob(page, prompt);
     await expect(jobStatus(page, prompt)).toHaveText("cancelled");
     await expect(slotCard(page, 1).locator("img")).toBeVisible();

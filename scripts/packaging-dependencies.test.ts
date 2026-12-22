@@ -54,6 +54,19 @@ function isTarApi(value: unknown): value is TarApi {
   );
 }
 
+interface PlistFile {
+  savePlistFile: (file: string, data: unknown) => Promise<void>;
+  parsePlistFile: (file: string) => Promise<unknown>;
+}
+
+function isPlistFile(value: unknown): value is PlistFile {
+  return (
+    isRecord(value) &&
+    typeof value.savePlistFile === "function" &&
+    typeof value.parsePlistFile === "function"
+  );
+}
+
 interface MatcherModule {
   FileMatcher: new (
     from: string,
@@ -139,6 +152,30 @@ describe("temporary package-tool security overrides", () => {
       await expect(
         readFile(path.join(streamOutput, "sample.txt"))
       ).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("writes and reads Info.plist data through the builder", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "gac-plist-"));
+    try {
+      const plistFile: unknown = builder("./out/util/plist.js");
+      if (!isPlistFile(plistFile)) {
+        throw new Error("Missing builder plist API");
+      }
+      const file = path.join(directory, "Info.plist");
+      const info = {
+        CFBundleName: "Şövalye & Co",
+        LSRequiresNativeExecution: true,
+        ElectronAsarIntegrity: {
+          "Resources/app.asar": { algorithm: "SHA256" },
+        },
+      };
+      await plistFile.savePlistFile(file, info);
+      // plist builds null-prototype objects, so compare the data alone.
+      const parsed = await plistFile.parsePlistFile(file);
+      expect(structuredClone(parsed)).toStrictEqual(info);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

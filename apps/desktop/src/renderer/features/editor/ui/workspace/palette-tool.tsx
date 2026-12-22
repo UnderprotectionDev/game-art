@@ -19,6 +19,7 @@ import { useCallback, useId } from "react";
 import type { ReactNode } from "react";
 
 import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
+import { drawPixelOutline } from "../../canvas/pixel-outline";
 import {
   colorChanges,
   offPalette,
@@ -186,40 +187,7 @@ function useOffPaletteOverlay(
           if (stats === undefined || indices.length === 0) {
             return;
           }
-          const cell = ctx.canvas.width / stats.width;
-          const style = getComputedStyle(canvas);
-          const color =
-            style.getPropertyValue("--color-workbench-warning").trim() ||
-            "orange";
-          ctx.save();
-          if (cell < 4) {
-            ctx.fillStyle = color;
-            for (const index of indices) {
-              const x = index % stats.width;
-              const y = Math.floor(index / stats.width);
-              ctx.fillRect(
-                x * cell,
-                y * cell,
-                Math.max(cell, 1),
-                Math.max(cell, 1)
-              );
-            }
-          } else {
-            const line = Math.max(1, Math.round(cell / 8));
-            ctx.strokeStyle = color;
-            ctx.lineWidth = line;
-            for (const index of indices) {
-              const x = index % stats.width;
-              const y = Math.floor(index / stats.width);
-              ctx.strokeRect(
-                x * cell + line / 2,
-                y * cell + line / 2,
-                cell - line,
-                cell - line
-              );
-            }
-          }
-          ctx.restore();
+          drawPixelOutline(ctx, canvas, stats.width, indices);
         },
         disconnect: () => {
           delete canvas.dataset.editorPaletteOverlay;

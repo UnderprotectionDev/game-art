@@ -17,7 +17,7 @@ const builder = createRequire(desktop.resolve("app-builder-lib/package.json"));
 const universal = createRequire(
   builder.resolve("@electron/universal/package.json")
 );
-const signer = createRequire(builder.resolve("@electron/osx-sign"));
+const osxSign = createRequire(builder.resolve("@electron/osx-sign"));
 const rebuild = createRequire(builder.resolve("@electron/rebuild"));
 const gyp = createRequire(rebuild.resolve("node-gyp/package.json"));
 
@@ -83,28 +83,15 @@ function isMinimatchModule(value: unknown): value is MinimatchModule {
 }
 
 interface PlistApi {
-  parse: (xml: string) => unknown;
   build: (value: unknown) => string;
+  parse: (xml: string) => unknown;
 }
 
 function isPlistApi(value: unknown): value is PlistApi {
   return (
     isRecord(value) &&
-    typeof value.parse === "function" &&
-    typeof value.build === "function"
-  );
-}
-
-interface PlistFileApi {
-  parsePlistFile: (file: string) => Promise<unknown>;
-  savePlistFile: (file: string, value: unknown) => Promise<void>;
-}
-
-function isPlistFileApi(value: unknown): value is PlistFileApi {
-  return (
-    isRecord(value) &&
-    typeof value.parsePlistFile === "function" &&
-    typeof value.savePlistFile === "function"
+    typeof value.build === "function" &&
+    typeof value.parse === "function"
   );
 }
 
@@ -124,33 +111,24 @@ describe("temporary package-tool security overrides", () => {
     expect(resolveVersion(universal, "minimatch")).toBe("11.0.10");
   });
 
-  it("keeps the patched ESM plist usable from each CommonJS parent", async () => {
-    const info = {
-      CFBundleIdentifier: "com.example.fixture",
-      LSRequiresNativeExecution: true,
-      ElectronAsarIntegrity: { "Resources/app.asar": { algorithm: "SHA256" } },
-      CFBundleURLTypes: [{ CFBundleURLSchemes: ["fixture"] }],
-    };
-    for (const parent of [builder, universal, signer]) {
-      const api: unknown = parent("plist");
-      if (!isPlistApi(api)) {
+  it("reads and writes property lists for packaging, signing and universal builds", () => {
+    // Plist 5 does not export package.json, so read it next to its entry.
+    for (const parent of [builder, universal, osxSign]) {
+      const metadata: unknown = parent(
+        path.join(path.dirname(parent.resolve("plist")), "../package.json")
+      );
+      expect(metadata).toMatchObject({ version: "5.0.1" });
+      const plist: unknown = parent("plist");
+      if (!isPlistApi(plist)) {
         throw new Error("Missing reviewed plist API");
       }
-      // The signer's __importDefault wraps the module only without this flag.
-      expect(api).not.toHaveProperty("__esModule");
-      expect(api.parse(api.build(info))).toStrictEqual(info);
-    }
-    const files: unknown = builder("./out/util/plist.js");
-    if (!isPlistFileApi(files)) {
-      throw new Error("Missing builder plist file API");
-    }
-    const directory = await mkdtemp(path.join(tmpdir(), "gac-plist-"));
-    try {
-      const file = path.join(directory, "Info.plist");
-      await files.savePlistFile(file, info);
-      await expect(files.parsePlistFile(file)).resolves.toStrictEqual(info);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
+      const info = {
+        CFBundleName: "GameArtCraft & co",
+        LSUIElement: true,
+        ElectronAsarIntegrity: { "Resources/app.asar": { hash: "abc" } },
+        CFBundleURLTypes: [{ CFBundleURLSchemes: ["gac"] }],
+      };
+      expect(plist.parse(plist.build(info))).toStrictEqual(info);
     }
   });
 

@@ -110,6 +110,8 @@ Library seçili görsel editöründe Original Source yanında tek Background & a
 
 **İlgili ticket’lar:** [14.01](../../../specs/mvp-01-single-image-production/14-background-transparency/tickets/01-remove-the-background.md) · [14.02](../../../specs/mvp-01-single-image-production/14-background-transparency/tickets/02-adjust-the-alpha-threshold-from-the-preserved-source.md) · [14.03](../../../specs/mvp-01-single-image-production/14-background-transparency/tickets/03-decide-the-background-removal-method.md) · [20.01](../../../specs/mvp-01-single-image-production/20-hd-art/tickets/01-hd-artwork-preparation.md) · [21.01](../../../specs/mvp-01-single-image-production/21-offline-local-work/tickets/01-complete-the-local-workflow-offline.md)
 
+Cutout ayrık parçaları **After** tuvalinde vurgular ve **RESULT** bölümünde sayısını gösterir. **Remove this piece** veya **Remove these N pieces** önizlemeyi yeniler. **Apply cutout** onaylı önizleme hazır olduğunda etkinleşir. Renk, örnek veya tolerans değiştiğinde ve **Reset** ile onay sıfırlanır. Kenar eşleşmezse **Review background separation**, kenardan renk örneği almayı veya **Open Eraser** ile kenara değen pikselleri temizleyip Cutout'a dönmeyi önerir. İlk kaydı opak olan görselde yerel silme sonrası **Alpha**, **Remove background** eylemini sunar.
+
 ## 06.5 · Palette & color
 
 **Artboard’lar**

@@ -184,9 +184,12 @@
   grid-column: 1 / -1;
 }
 
-/* Off-palette outline: the overlay is read-only, not an edit target. */
+/* Pixel outlines: the overlay is read-only, not an edit target. */
 .editor-image
-  canvas[data-editor-palette-overlay="true"][data-editable][data-interactive] {
+  canvas:is(
+    [data-editor-palette-overlay="true"],
+    [data-editor-cutout-overlay="true"]
+  )[data-editable][data-interactive] {
   cursor: default;
 }
 

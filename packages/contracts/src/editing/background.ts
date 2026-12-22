@@ -14,6 +14,7 @@ const method = z.union([
     chromaKey: z.strictObject({
       color: z.tuple([byte, byte, byte]),
       tolerance: byte,
+      removePieces: z.boolean().optional(),
     }),
   }),
 ]);
@@ -118,6 +119,25 @@ export const backgroundImagePreviewResultSchema = z.union([
   z.strictObject({ Ok: imagePreview }),
   err,
 ]);
+const pieceCount = z.number().int().positive();
+const cutoutPreview = imagePreview.extend({
+  separatePieces: z
+    .strictObject({ count: pieceCount, png: imagePreview.shape.png })
+    .optional(),
+});
+export const backgroundCutoutPreviewMetadataResultSchema = z.union([
+  z.strictObject({
+    Ok: imageMetadata.extend({ separatePiecesCount: pieceCount.optional() }),
+  }),
+  err,
+]);
+export const backgroundCutoutPreviewResultSchema = z.union([
+  z.strictObject({ Ok: cutoutPreview }),
+  err,
+]);
+export type BackgroundCutoutPreviewResult = z.infer<
+  typeof backgroundCutoutPreviewResultSchema
+>;
 export type AlphaThresholdInput = z.infer<typeof alphaThresholdInputSchema>;
 export type BackgroundImagePreviewResult = z.infer<
   typeof backgroundImagePreviewResultSchema
@@ -143,7 +163,7 @@ export const backgroundContract = {
   previewBackgroundCutout: oc
     .errors(backgroundErrors)
     .input(applyBackgroundInputSchema)
-    .output(imagePreview),
+    .output(cutoutPreview),
   previewAlphaThreshold: oc
     .errors(backgroundErrors)
     .input(alphaThresholdInputSchema)

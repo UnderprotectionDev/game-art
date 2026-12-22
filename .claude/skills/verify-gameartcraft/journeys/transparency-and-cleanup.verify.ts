@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { PNG } from "pngjs";
 
 import { activate, launchApp } from "../harness";
 import type { Session } from "../harness";
@@ -167,6 +168,137 @@ test("chroma-key removes the sampled background and writes transparent PNG pixel
     copyFileSync(result, test.info().outputPath("cutout.png"));
     s.note(
       `Preview wrote no Candidate. assets/${candidate}/result.png decodes with alpha 0 for the background and alpha 255 for the knight and sword tip. Pre-threshold PNG matches, and Source PNG and record are unchanged.`
+    );
+  } finally {
+    await s.close();
+  }
+});
+
+function inBody(x: number, y: number) {
+  return x >= 20 && x < 44 && y >= 16 && y < 52;
+}
+
+test("cutout highlights three stray pixels and removes them with consent", async () => {
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    const stray = [
+      [5, 6],
+      [57, 9],
+      [8, 58],
+    ] as const;
+    const sprite = new PNG({ width: 64, height: 64 });
+    for (let y = 0; y < 64; y += 1) {
+      for (let x = 0; x < 64; x += 1) {
+        const isStray = stray.some(([sx, sy]) => x === sx && y === sy);
+        const outside = isStray ? [200, 40, 60, 255] : [10, 200, 40, 255];
+        const pixel = inBody(x, y) ? [80, 90, 100, 255] : outside;
+        sprite.data.set(pixel, (y * 64 + x) * 4);
+      }
+    }
+    const external = resolve(s.root, "stray.png");
+    writeFileSync(external, PNG.sync.write(sprite));
+    await importPng(s, "Stray pixel cutout", external, "64");
+    const assets = resolve(s.projectFolder, "assets");
+    const previous = readdirSync(assets);
+    await tool(page, "Cutout").click();
+    const cutout = active(page);
+    const apply = cutout.getByRole("button", { name: "Apply cutout" });
+    const remove = cutout.getByRole("button", {
+      name: "Remove these 3 pieces",
+    });
+    const after = cutout.getByRole("img", { name: "Cutout preview" });
+    const sample = cutout.getByRole("textbox", {
+      name: "Background color (hex)",
+    });
+    await sample.fill("000000");
+    await expect(cutout.getByRole("alert")).toContainText(
+      "Sample the border color"
+    );
+    await expect(apply).toBeDisabled();
+    await cutout.getByRole("button", { name: "Open Eraser" }).click();
+    await expect(
+      active(page).getByRole("img", { name: "Eraser draft canvas" })
+    ).toBeVisible();
+    await tool(page, "Cutout").click();
+    await cutout.getByRole("button", { name: "Reset" }).click();
+
+    await expect(
+      cutout.getByRole("status", { name: "Editor status" })
+    ).toContainText("Separate pieces found");
+    await expect(cutout.getByRole("alert")).toContainText(
+      "3 separate pieces highlighted in After"
+    );
+    await expect(apply).toBeDisabled();
+    await expect(remove).toBeEnabled();
+    await expect(after).toHaveAttribute("data-editor-cutout-overlay", "true");
+    await expect(after).toHaveCSS("cursor", "default");
+    await expect
+      .poll(
+        async () =>
+          await after.evaluate((canvas: HTMLCanvasElement, points) => {
+            const ctx = canvas.getContext("2d");
+            const cell = canvas.width / 64;
+            return points.every(([x, y]) => {
+              const patch = ctx?.getImageData(
+                x * cell,
+                y * cell,
+                Math.ceil(cell),
+                Math.ceil(cell)
+              ).data;
+              return (
+                patch?.some(
+                  (channel, index) => index % 4 === 1 && channel > 40
+                ) === true
+              );
+            });
+          }, stray)
+      )
+      .toBe(true);
+    expect(readdirSync(assets)).toEqual(previous);
+    await s.capture("separate-pieces-highlighted");
+
+    await remove.click();
+    await expect(
+      cutout.getByText("The separate pieces will be removed too.")
+    ).toBeVisible();
+    await expect(apply).toBeEnabled();
+    await expect(after).not.toHaveAttribute(
+      "data-editor-cutout-overlay",
+      "true"
+    );
+    expect(readdirSync(assets)).toEqual(previous);
+    await s.capture("piece-removal-preview");
+    await cutout.getByRole("button", { name: "Reset" }).click();
+    await expect(remove).toBeEnabled();
+    await expect(apply).toBeDisabled();
+    await remove.click();
+    await expect(apply).toBeEnabled();
+
+    await apply.click();
+    await expect(
+      cutout.getByRole("status", { name: "Editor status" })
+    ).toContainText("Cutout applied");
+    const result = resolve(
+      assets,
+      savedCandidate(assets, previous),
+      "result.png"
+    );
+    const saved = PNG.sync.read(readFileSync(result));
+    expect([saved.width, saved.height]).toEqual([64, 64]);
+    const expected = Buffer.from(sprite.data);
+    for (let y = 0; y < 64; y += 1) {
+      for (let x = 0; x < 64; x += 1) {
+        if (!inBody(x, y)) {
+          expected[(y * 64 + x) * 4 + 3] = 0;
+        }
+      }
+    }
+    expect(saved.data.equals(expected)).toBe(true);
+    await s.capture("stray-cutout-saved");
+    copyFileSync(result, test.info().outputPath("stray-cutout.png"));
+    s.note(
+      "Both previews wrote no Candidate. The saved PNG has alpha 0 at every background and stray pixel, with the sprite body RGBA intact."
     );
   } finally {
     await s.close();

@@ -11,6 +11,8 @@ import {
   colorVariantResultSchema,
   colorVariantListResultSchema,
   backgroundInspectionResultSchema,
+  backgroundCutoutPreviewMetadataResultSchema,
+  backgroundCutoutPreviewResultSchema,
   backgroundImagePreviewMetadataResultSchema,
   backgroundImagePreviewResultSchema,
   backgroundResultSchema,
@@ -452,9 +454,33 @@ export const loadCore = (directory: string, appData: string) => {
       );
     },
     async previewBackgroundCutout(input: ApplyBackgroundInput) {
-      return decodeBackgroundPreview(
-        await previewBackgroundCutout(JSON.stringify(input))
+      const result: unknown = await previewBackgroundCutout(
+        JSON.stringify(input)
       );
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native background cutout preview");
+      }
+      const metadata = backgroundCutoutPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      const { separatePiecesCount, ...dimensions } = metadata.Ok;
+      return backgroundCutoutPreviewResultSchema.parse({
+        Ok: {
+          ...dimensions,
+          png: pngDataUrl(Reflect.get(result, "png")),
+          ...(separatePiecesCount === undefined
+            ? {}
+            : {
+                separatePieces: {
+                  count: separatePiecesCount,
+                  png: pngDataUrl(Reflect.get(result, "separatePiecesPng")),
+                },
+              }),
+        },
+      });
     },
     async previewColorVariant(input: ColorVariantInput) {
       const result: unknown = await previewColorVariant(JSON.stringify(input));

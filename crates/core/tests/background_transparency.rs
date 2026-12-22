@@ -112,7 +112,8 @@ fn meaningful_separate_details_or_ambiguous_background_are_not_deleted() {
             &gradient,
             BackgroundMethod::ChromaKey {
                 color: [25, 105, 145],
-                tolerance: 1
+                tolerance: 1,
+                remove_pieces: false,
             },
             AlphaProfile::SingleObject,
             &token,
@@ -124,6 +125,7 @@ fn meaningful_separate_details_or_ambiguous_background_are_not_deleted() {
         BackgroundMethod::ChromaKey {
             color: [40, 120, 160],
             tolerance: 16,
+            remove_pieces: false,
         },
         AlphaProfile::SingleObject,
         &token,
@@ -264,6 +266,7 @@ fn decision_fixtures_round_trip_through_product_pixels_without_ai_jobs() {
             BackgroundMethod::ChromaKey {
                 color: [40, 120, 160],
                 tolerance: 16,
+                remove_pieces: false,
             },
             AlphaProfile::SingleObject,
         ),
@@ -540,6 +543,7 @@ fn local_background_candidate_survives_reopen_and_preserves_source() {
             method: BackgroundMethod::ChromaKey {
                 color: [30, 210, 80],
                 tolerance: 0,
+                remove_pieces: false,
             },
             profile: AlphaProfile::SingleObject,
         },
@@ -651,6 +655,30 @@ fn background_shared_contract_matches_rust() {
     .unwrap();
     let input: ApplyBackgroundInput = serde_json::from_value(fixture["input"].clone()).unwrap();
     assert_eq!(serde_json::to_value(input).unwrap(), fixture["input"]);
+    let mut removal_input = fixture["input"].clone();
+    removal_input["method"] = fixture["methodWithPieceRemoval"].clone();
+    let parsed: ApplyBackgroundInput = serde_json::from_value(removal_input.clone()).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), removal_input);
+    let mut removal_result = fixture["result"].clone();
+    removal_result["settings"]["method"] = fixture["methodWithPieceRemoval"].clone();
+    let parsed: BackgroundResult = serde_json::from_value(removal_result.clone()).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), removal_result);
+
+    let metadata: BackgroundImagePreviewMetadata =
+        serde_json::from_value(fixture["cutoutMetadata"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(metadata).unwrap(),
+        fixture["cutoutMetadata"]
+    );
+    let mask_bytes: Vec<u8> = serde_json::from_value(fixture["pieceMaskBytes"].clone()).unwrap();
+    let mask = image::load_from_memory(&mask_bytes).unwrap().into_rgba8();
+    assert_eq!(mask.dimensions(), (metadata.width, metadata.height));
+    assert_eq!(metadata.separate_pieces_count, Some(1));
+    assert_eq!(
+        mask.pixels().map(|pixel| pixel[3]).collect::<Vec<_>>(),
+        [0, 0, 0, 0, 0, 255]
+    );
+
     let result: BackgroundResult = serde_json::from_value(fixture["result"].clone()).unwrap();
     assert_eq!(
         serde_json::to_value(Ok::<_, BackgroundCandidateError>(result)).unwrap(),
@@ -1868,4 +1896,227 @@ fn erasing_stray_pixels_keeps_the_background_removable() {
             assert_eq!(pixel[3], 0, "{x},{y}");
         }
     }
+}
+
+#[cfg(unix)]
+fn with_background_source(
+    sprite: image::RgbaImage,
+    run: impl FnOnce(
+        &gameartcraft_core::projects::Projects,
+        &std::path::Path,
+        gameartcraft_core::editing::ApplyBackgroundInput,
+    ),
+) {
+    use gameartcraft_core::{assets, editing::ApplyBackgroundInput, projects::Projects};
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    std::fs::create_dir(&folder).unwrap();
+    let external = root.path().join("sprite.png");
+    sprite.save(&external).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Background separation").unwrap();
+    let scope = assets::ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    run(
+        &projects,
+        &folder,
+        ApplyBackgroundInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            method: BackgroundMethod::ChromaKey {
+                color: [10, 200, 40],
+                tolerance: 0,
+                remove_pieces: false,
+            },
+            profile: AlphaProfile::SingleObject,
+        },
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cutout_previews_separate_pieces_and_saves_only_with_consent() {
+    use gameartcraft_core::{assets::ProjectAssetsInput, editing};
+
+    let sprite = stray_sprite();
+    with_background_source(sprite.clone(), |projects, folder, mut input| {
+        let assets = folder.join("assets");
+        let scope = ProjectAssetsInput {
+            project_id: input.project_id,
+        };
+        let preview = editing::prepare_background_operation(projects, input)
+            .unwrap()
+            .preview()
+            .unwrap();
+        assert_eq!(preview.metadata.separate_pieces_count, Some(3));
+        let mask = image::load_from_memory(&preview.separate_pieces_png.unwrap())
+            .unwrap()
+            .into_rgba8();
+        let keyed = image::load_from_memory(&preview.png).unwrap().into_rgba8();
+        assert_eq!(mask.dimensions(), sprite.dimensions());
+        assert_eq!(keyed.dimensions(), sprite.dimensions());
+        for (x, y, pixel) in sprite.enumerate_pixels() {
+            let piece = [(5, 6), (57, 9), (8, 58)].contains(&(x, y));
+            let body = (20..44).contains(&x) && (16..52).contains(&y);
+            assert_eq!(mask[(x, y)][3], if piece { 255 } else { 0 });
+            if piece || body {
+                assert_eq!(keyed[(x, y)], *pixel);
+            } else {
+                assert_eq!(keyed[(x, y)][3], 0);
+            }
+        }
+        assert_eq!(assets.read_dir().unwrap().count(), 1);
+        assert_eq!(
+            editing::apply_background(projects, input).unwrap_err(),
+            editing::BackgroundCandidateError::AmbiguousBackground
+        );
+        assert_eq!(assets.read_dir().unwrap().count(), 1);
+
+        input.method = BackgroundMethod::ChromaKey {
+            color: [10, 200, 40],
+            tolerance: 0,
+            remove_pieces: true,
+        };
+        let preview = editing::prepare_background_operation(projects, input)
+            .unwrap()
+            .preview()
+            .unwrap();
+        assert!(preview.metadata.separate_pieces_count.is_none());
+        assert!(preview.separate_pieces_png.is_none());
+        assert_eq!(assets.read_dir().unwrap().count(), 1);
+        let saved = editing::apply_background(projects, input).unwrap();
+        let bytes = std::fs::read(folder.join(&saved.candidate.image_path)).unwrap();
+        assert_eq!(bytes, preview.png);
+        let result = image::load_from_memory(&bytes).unwrap().into_rgba8();
+        for (x, y, pixel) in result.enumerate_pixels() {
+            if (20..44).contains(&x) && (16..52).contains(&y) {
+                assert_eq!(*pixel, sprite[(x, y)]);
+            } else {
+                assert_eq!(pixel[3], 0);
+            }
+        }
+        assert_eq!(saved.settings.method, input.method);
+        let records = editing::list_background_results(projects, scope).unwrap();
+        assert_eq!(records, vec![saved]);
+    });
+}
+
+#[cfg(unix)]
+fn erase_background_pixels(
+    projects: &gameartcraft_core::projects::Projects,
+    input: gameartcraft_core::editing::ApplyBackgroundInput,
+    points: Vec<gameartcraft_core::editing::CleanupPoint>,
+) -> uuid::Uuid {
+    use gameartcraft_core::editing::{self, CleanupInput, SaveCleanupInput};
+    let cleanup = CleanupInput {
+        project_id: input.project_id,
+        result_id: input.result_id,
+        strokes: points
+            .into_iter()
+            .map(|point| vec![vec![point]].into())
+            .collect(),
+    };
+    let preview = editing::preview_cleanup(projects, cleanup.clone()).unwrap();
+    editing::apply_cleanup(
+        projects,
+        SaveCleanupInput {
+            input: cleanup,
+            expected_sha256: preview.metadata.sha256,
+        },
+    )
+    .unwrap()
+    .result_id
+}
+
+#[cfg(unix)]
+#[test]
+fn cutout_floods_through_erased_border_pixels() {
+    use gameartcraft_core::{
+        assets::ImportedSourceInput,
+        editing::{self, CleanupPoint},
+    };
+
+    for all_border in [false, true] {
+        let sprite = image::RgbaImage::from_fn(8, 8, |x, y| {
+            if (3..5).contains(&x) && (3..5).contains(&y) {
+                Rgba([80, 90, 100, 255])
+            } else {
+                Rgba([10, 200, 40, 255])
+            }
+        });
+        with_background_source(sprite.clone(), |projects, folder, mut input| {
+            let points = if all_border {
+                sprite
+                    .enumerate_pixels()
+                    .filter_map(|(x, y, _)| {
+                        (x == 0 || y == 0 || x == 7 || y == 7).then_some(CleanupPoint { x, y })
+                    })
+                    .collect()
+            } else {
+                vec![CleanupPoint { x: 0, y: 0 }]
+            };
+            input.result_id = erase_background_pixels(projects, input, points);
+            let inspection = editing::inspect_candidate_background(
+                projects,
+                ImportedSourceInput {
+                    project_id: input.project_id,
+                    result_id: input.result_id,
+                },
+            )
+            .unwrap();
+            assert!(inspection.alpha.has_transparency);
+            assert_eq!(inspection.sample_color, Some([10, 200, 40]));
+            let saved = editing::apply_background(projects, input).unwrap();
+            let pixels = image::open(folder.join(saved.candidate.image_path))
+                .unwrap()
+                .into_rgba8();
+            for (x, y, pixel) in pixels.enumerate_pixels() {
+                if (3..5).contains(&x) && (3..5).contains(&y) {
+                    assert_eq!(*pixel, sprite[(x, y)]);
+                } else {
+                    assert_eq!(pixel[3], 0, "{x},{y}");
+                }
+            }
+        });
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn cutout_refuses_native_alpha_even_after_local_erasure() {
+    use gameartcraft_core::{
+        assets::ImportedSourceInput,
+        editing::{self, CleanupPoint},
+    };
+
+    let mut sprite = stray_sprite();
+    sprite[(5, 6)][3] = 0;
+    with_background_source(sprite, |projects, _, mut input| {
+        input.result_id =
+            erase_background_pixels(projects, input, vec![CleanupPoint { x: 57, y: 9 }]);
+        let inspection = editing::inspect_candidate_background(
+            projects,
+            ImportedSourceInput {
+                project_id: input.project_id,
+                result_id: input.result_id,
+            },
+        )
+        .unwrap();
+        assert!(inspection.alpha.has_transparency);
+        assert_eq!(inspection.sample_color, None);
+        assert_eq!(
+            editing::apply_background(projects, input).unwrap_err(),
+            editing::BackgroundCandidateError::AmbiguousBackground,
+        );
+    });
+}
+
+#[test]
+fn chroma_key_without_piece_removal_keeps_its_wire_format() {
+    let legacy = r#"{"chromaKey":{"color":[30,210,80],"tolerance":0}}"#;
+    let method: BackgroundMethod = serde_json::from_str(legacy).unwrap();
+    assert_eq!(serde_json::to_string(&method).unwrap(), legacy);
 }

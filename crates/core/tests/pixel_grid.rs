@@ -496,6 +496,216 @@ fn crop_warning_considers_the_original_visible_silhouette_not_only_sampled_cente
 }
 
 #[test]
+fn uncertain_area_sampling_sharpens_within_each_cells_visible_colors() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    let levels = [30, 90, 60, 130, 190, 160, 240, 240, 240];
+    let image = RgbaImage::from_fn(9, 3, |x, _| {
+        let level = levels[x as usize];
+        Rgba([level, 255 - level, level / 2, 255])
+    });
+    image.save(&external).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Area Sampling").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let input = ApplyPixelGridInput {
+        sampling: None,
+        guide_revision_id: None,
+        project_id: project.id,
+        result_id: source.result_id,
+        target_size: TargetSize {
+            width: 3,
+            height: 1,
+        },
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let result = editing::apply_pixel_grid(&projects, input).unwrap();
+    assert_eq!(result.settings.detected_grid, None);
+    let output = fs::read(folder.join(&result.candidate.image_path)).unwrap();
+    let decoded = image::load_from_memory(&output).unwrap().into_rgba8();
+    assert_eq!(decoded.dimensions(), (3, 1));
+    assert!(i16::from(decoded.get_pixel(1, 0)[0]) - i16::from(decoded.get_pixel(0, 0)[0]) > 100);
+    for (x, _, pixel) in decoded.enumerate_pixels() {
+        for c in 0..4 {
+            let cell = (x * 3..x * 3 + 3).map(|sx| image.get_pixel(sx, 0)[c]);
+            assert!((cell.clone().min().unwrap()..=cell.max().unwrap()).contains(&pixel[c]));
+        }
+    }
+    assert_eq!(decoded.get_pixel(2, 0), image.get_pixel(6, 0));
+
+    let one_to_one = editing::preview_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            target_size: TargetSize {
+                width: 9,
+                height: 3,
+            },
+            ..input
+        },
+    )
+    .unwrap();
+    assert_eq!(one_to_one.metadata.settings.detected_grid, None);
+    assert_eq!(
+        image::load_from_memory(&one_to_one.target_png)
+            .unwrap()
+            .into_rgba8(),
+        image
+    );
+    let repeated = editing::apply_pixel_grid(&projects, input).unwrap();
+    assert_eq!(
+        fs::read(folder.join(&repeated.candidate.image_path)).unwrap(),
+        output
+    );
+    let record: serde_json::Value =
+        serde_json::from_slice(&fs::read(folder.join(&result.candidate.record_path)).unwrap())
+            .unwrap();
+    assert_eq!(record["local"]["algorithmVersion"], "4");
+}
+
+#[test]
+fn legacy_grid_records_reopen_and_an_untouched_revision_keeps_its_png_and_version() {
+    use editing::{ApplyPaletteRemapInput, PaletteRemapInput};
+    use gameartcraft_core::{
+        assets::{ImportedSourceInput, PreparedApproval},
+        styles::{self, SavePaletteInput},
+    };
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    fs::write(&external, include_bytes!("fixtures/pixel-grid-soft.png")).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Legacy Grid").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let input = ApplyPixelGridInput {
+        sampling: None,
+        guide_revision_id: None,
+        project_id: project.id,
+        result_id: source.result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let saved = editing::apply_pixel_grid(&projects, input).unwrap();
+    let preview = editing::preview_pixel_grid(&projects, input).unwrap();
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: source.result_id,
+            expected_sha256: source.sha256,
+            correction_parent: None,
+            prepared: Some(PreparedApproval {
+                request: input,
+                metadata: preview.metadata,
+            }),
+            name: Some("Legacy Asset".into()),
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id: project.id,
+            name: "Blue".into(),
+            colors: vec!["#0000FF".into(), "#0088FF".into()],
+        },
+    )
+    .unwrap();
+    let remap = PaletteRemapInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        palette_id: palette.id,
+    };
+    let remap_preview = editing::preview_palette_remap(&projects, remap).unwrap();
+    let remapped = editing::apply_palette_remap(
+        &projects,
+        ApplyPaletteRemapInput {
+            remap,
+            expected_sha256: remap_preview.sha256,
+        },
+    )
+    .unwrap();
+    let remapped_grid = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            result_id: remapped.candidate.result_id,
+            ..input
+        },
+    )
+    .unwrap();
+    let revision_path = folder.join(&approved.revision.image_path);
+    let revision_png = fs::read(&revision_path).unwrap();
+    assert_eq!(revision_png, preview.target_png);
+    projects.close();
+
+    // This trusted grid has the same stored pixels under the legacy algorithms.
+    let mut legacy_records = Vec::new();
+    for (path, current, legacy) in [
+        (&saved.candidate.record_path, "4", "2"),
+        (&approved.revision.record_path, "4", "2"),
+        (&remapped_grid.candidate.record_path, "5", "3"),
+    ] {
+        let path = folder.join(path);
+        let mut record: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(record["local"]["algorithmVersion"], current);
+        record["local"]["algorithmVersion"] = serde_json::json!(legacy);
+        let bytes = serde_json::to_vec(&record).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        legacy_records.push((path, bytes));
+    }
+
+    projects.open(&folder).unwrap();
+    let results = editing::list_pixel_grid_results(&projects, scope).unwrap();
+    assert!(results.contains(&saved));
+    assert!(results.contains(&remapped_grid));
+    let revision_input = ApplyPixelGridInput {
+        result_id: approved.revision.result_id,
+        ..input
+    };
+    let inspection = editing::inspect_pixel_grid(
+        &projects,
+        ImportedSourceInput {
+            project_id: project.id,
+            result_id: revision_input.result_id,
+        },
+    )
+    .unwrap();
+    assert!(inspection.starting_settings.is_some());
+    let untouched = editing::preview_pixel_grid(&projects, revision_input).unwrap();
+    assert_eq!(untouched.target_png, revision_png);
+    let untouched_saved = editing::apply_pixel_grid(&projects, revision_input).unwrap();
+    let record: serde_json::Value = serde_json::from_slice(
+        &fs::read(folder.join(&untouched_saved.candidate.record_path)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(record["local"]["algorithmVersion"], "2");
+    assert_eq!(fs::read(revision_path).unwrap(), revision_png);
+    for (path, bytes) in legacy_records {
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn uncertain_area_sampling_keeps_sixteen_bit_color_with_binary_alpha() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("art");
@@ -1509,7 +1719,7 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
             let record_path = folder.join(&result.candidate.record_path);
             let record: serde_json::Value =
                 serde_json::from_slice(&fs::read(&record_path).unwrap()).unwrap();
-            assert_eq!(record["local"]["algorithmVersion"], "2");
+            assert_eq!(record["local"]["algorithmVersion"], "4");
             // This clean grid produced the same automatic result under v1.
             if name == "clean-guided" && mode == "auto" {
                 legacy_record = Some((record_path, record));

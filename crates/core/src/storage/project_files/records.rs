@@ -2013,7 +2013,7 @@ pub(crate) fn grid_input_bytes(
     };
     let include_remap = starting
         .as_ref()
-        .is_none_or(|start| start.algorithm_version == PixelGridRecipe::REMAP_VERSION);
+        .is_none_or(|start| PixelGridRecipe::includes_remap(&start.algorithm_version));
     let (_, palette) = grid_origin(
         RecordLookup::disk(folder),
         &record,
@@ -2162,7 +2162,7 @@ fn validate_grid_lineage(
         return Ok(());
     };
     let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-    let include_remap = local.algorithm_version == PixelGridRecipe::REMAP_VERSION;
+    let include_remap = PixelGridRecipe::includes_remap(&local.algorithm_version);
     if media == RecordMedia::Required {
         validated_grid_source(records, record, &settings, cancellation, include_remap)?;
         return Ok(());

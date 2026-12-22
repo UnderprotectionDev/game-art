@@ -212,8 +212,12 @@ pub struct PixelGridRecipe {
 
 impl PixelGridRecipe {
     const OPERATION: &str = "pixelGrid";
-    const VERSION: &str = "2";
-    pub(crate) const REMAP_VERSION: &str = "3";
+    const VERSION: &str = "4";
+    const REMAP_VERSION: &str = "5";
+
+    pub(crate) fn includes_remap(algorithm_version: &str) -> bool {
+        matches!(algorithm_version, "3" | Self::REMAP_VERSION)
+    }
 
     pub(crate) fn is_operation(record: &project_files::LocalGeneration) -> bool {
         record.operation == Self::OPERATION
@@ -221,8 +225,8 @@ impl PixelGridRecipe {
 
     pub(crate) fn from_record(record: &project_files::LocalGeneration) -> Option<Self> {
         if !Self::is_operation(record)
-            // V1 records retain their measured settings and verified PNG.
-            || !matches!(record.algorithm_version.as_str(), "1" | Self::VERSION | Self::REMAP_VERSION)
+            // Legacy records retain their measured settings and verified PNG.
+            || !matches!(record.algorithm_version.as_str(), "1" | "2" | "3" | Self::VERSION | Self::REMAP_VERSION)
             || record.selection_id.is_some()
             || record.selection_sha256.is_some()
             || record.local_seed.is_some()
@@ -1088,6 +1092,23 @@ fn fit_image(
         GridFit::Crop => (tw / w).max(th / h),
     };
     let (ox, oy) = ((tw - w * scale) / 2.0, (th - h * scale) / 2.0);
+    let mut area_cells = Vec::new();
+    if sampled.is_none() {
+        area_cells.reserve_exact((target.width * target.height) as usize);
+        for y in 0..target.height {
+            ensure_open(token)?;
+            for x in 0..target.width {
+                area_cells.push(sample_area(
+                    source,
+                    (f64::from(x) - ox) / scale,
+                    (f64::from(y) - oy) / scale,
+                    (f64::from(x + 1) - ox) / scale,
+                    (f64::from(y + 1) - oy) / scale,
+                    token,
+                )?);
+            }
+        }
+    }
     let mut output = Rgba16Image::new(target.width, target.height);
     for y in 0..target.height {
         ensure_open(token)?;
@@ -1113,7 +1134,7 @@ fn fit_image(
                     Rgba([0; 4])
                 }
             } else {
-                sample_area(source, left, top, right, bottom, token)?
+                sharpen_area_cell(&area_cells, target, x, y)
             };
             output.put_pixel(x, y, pixel);
         }
@@ -1153,6 +1174,14 @@ fn binarize_alpha(image: &mut Rgba16Image, threshold: Option<u8>) {
     }
 }
 
+struct AreaCell {
+    rgb_sum: [f64; 3],
+    alpha_sum: f64,
+    coverage: u16,
+    min: [u16; 3],
+    max: [u16; 3],
+}
+
 fn sample_area(
     image: &Rgba16Image,
     l: f64,
@@ -1160,31 +1189,63 @@ fn sample_area(
     r: f64,
     b: f64,
     token: &CancellationToken,
-) -> Result<Rgba<u16>, PixelGridError> {
-    let mut alpha = 0.0;
-    let mut rgb = [0.0; 3];
+) -> Result<AreaCell, PixelGridError> {
+    let mut cell = AreaCell {
+        rgb_sum: [0.0; 3],
+        alpha_sum: 0.0,
+        coverage: 0,
+        min: [u16::MAX; 3],
+        max: [0; 3],
+    };
     for y in t.floor().max(0.0) as u32..b.ceil().min(f64::from(image.height())) as u32 {
         ensure_open(token)?;
+        let overlap_y = b.min(f64::from(y + 1)) - t.max(f64::from(y));
         for x in l.floor().max(0.0) as u32..r.ceil().min(f64::from(image.width())) as u32 {
-            let area = (r.min(f64::from(x + 1)) - l.max(f64::from(x)))
-                * (b.min(f64::from(y + 1)) - t.max(f64::from(y)));
+            let overlap_x = r.min(f64::from(x + 1)) - l.max(f64::from(x));
             let pixel = image.get_pixel(x, y);
-            let weight = f64::from(pixel[3]) * area;
-            alpha += weight;
+            let weight = f64::from(pixel[3]) * (overlap_x * overlap_y);
+            cell.alpha_sum += weight;
+            // Ignore floating-point spill across cell boundaries when finding the visible range.
+            let in_range = pixel[3] != 0 && overlap_x > 1e-6 && overlap_y > 1e-6;
             for c in 0..3 {
-                rgb[c] += f64::from(pixel[c]) * weight;
+                cell.rgb_sum[c] += f64::from(pixel[c]) * weight;
+                if in_range {
+                    cell.min[c] = cell.min[c].min(pixel[c]);
+                    cell.max[c] = cell.max[c].max(pixel[c]);
+                }
             }
         }
     }
-    if alpha == 0.0 {
-        return Ok(Rgba([0; 4]));
+    cell.coverage = (cell.alpha_sum / ((r - l) * (b - t))).round() as u16;
+    Ok(cell)
+}
+
+fn sharpen_area_cell(cells: &[AreaCell], target: TargetSize, x: u32, y: u32) -> Rgba<u16> {
+    let cell_at = |x, y| &cells[(target.width * y + x) as usize];
+    let cell = cell_at(x, y);
+    if cell.coverage == 0 {
+        return Rgba([0; 4]);
     }
-    Ok(Rgba([
-        (rgb[0] / alpha).round() as u16,
-        (rgb[1] / alpha).round() as u16,
-        (rgb[2] / alpha).round() as u16,
-        (alpha / ((r - l) * (b - t))).round() as u16,
-    ]))
+    let mut rgb_sum = [0.0; 3];
+    let mut alpha_sum = 0.0;
+    for ny in y.saturating_sub(1)..=(y + 1).min(target.height - 1) {
+        for nx in x.saturating_sub(1)..=(x + 1).min(target.width - 1) {
+            let neighbor = cell_at(nx, ny);
+            alpha_sum += neighbor.alpha_sum;
+            for (sum, color) in rgb_sum.iter_mut().zip(neighbor.rgb_sum) {
+                *sum += color;
+            }
+        }
+    }
+    let mut output = [0, 0, 0, cell.coverage];
+    for (c, sum) in rgb_sum.into_iter().enumerate() {
+        let average = cell.rgb_sum[c] / cell.alpha_sum;
+        let neighborhood = sum / alpha_sum;
+        output[c] = (average + (average - neighborhood))
+            .clamp(f64::from(cell.min[c]), f64::from(cell.max[c]))
+            .round() as u16;
+    }
+    Rgba(output)
 }
 
 /// A read-only automatic target-size inspection for a threshold draft. The

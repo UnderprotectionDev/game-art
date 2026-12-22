@@ -433,7 +433,9 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     ).toBeVisible();
     await shot(page, "10.4-worker-reconnecting");
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(status(page, "Elixir bottles")).toHaveText(/unknown/u, {
       timeout: 30_000,

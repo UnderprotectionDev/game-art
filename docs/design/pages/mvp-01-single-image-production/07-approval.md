@@ -21,7 +21,7 @@ Ortak: [DS](../design-system.md) · [Viewer](06-image-editor.md#061--ortak-görs
 
 ### İçerik ve eylemler
 
-Seçili C-101, SRC-101, prepared 32×32 (1:1/büyütme), gerçek ölçü/alfa/palet/grid bilgisi; kullanıcının ad alanı (ör. Knight; alan zorunluluğu ve varsayılan bu onay akışı Paper’da çizilirken belirlenir, AI ad üretimi yok), "Approve new Asset" ve Cancel. Yalnız bu Candidate onaylanır, diğer kartlar değişmez. Kaydetme başarılı olunca A-01/R1 kimliği, "Approved", Open Asset / Edit locally / Export. Önceden hazırlanmış target sonucu R1 olur; Source korunur, başka aday kendiliğinden onaylanmaz.
+Seçili C-101, SRC-101, prepared 32×32 (1:1/büyütme), gerçek ölçü/alfa/palet/grid bilgisi; zorunlu ad alanı (üretilmiş adayda iş başlığı ve slot numarasıyla dolu ve seçili, ör. Lantern knight 2; import'ta boş; AI ad üretimi yok), isteğe bağlı Tags alanı, "Approve new Asset" ve Cancel. Ad alanında Enter onaylar. Paneli açan eylem "Keep C-…" adını taşır. Yalnız bu Candidate onaylanır, diğer kartlar değişmez. Kaydetme başarılı olunca A-01/R1 kimliği, "Approved", Open Asset / Edit locally / Export. İşte onaylanabilir başka aday varsa birincil eylem Next Candidate'tır ve o adayın onay panelini açar. Önceden hazırlanmış target sonucu R1 olur; Source korunur, başka aday kendiliğinden onaylanmaz.
 
 ### Durumlar
 
@@ -56,7 +56,7 @@ C-106 (C-105/SRC-105'ten türetilen son yerel aday), düzeltme amacı A-01/R1, y
 
 ### İçerik ve eylemler
 
-A-03/R1 red potion ve yeni mavi sonuç; yeni ad örneği "Blue potion" (ad alanı 07.1 ile aynı; AI ad üretimi yok), "Approve separate Asset", kaynak ilişkisi ve ayrı PNG beklentisi. A-04/R1 oluşur, A-03/R1 aktifliği değişmez. Referansla yeni poz da aynı ayrı kimlik sonucu; referans A-01/R1 başka Asset'in parent/reference bilgisi olarak kalır. Correction ile Variant amacının açıklaması vardır (ilk üretim/varlık düzeltme/bağımsız kullanım); sessiz yön değiştirme yok.
+A-03/R1 red potion ve yeni mavi sonuç; yeni ad örneği "Blue potion" (ad ve Tags alanları 07.1 ile aynı; yerel varyantta ad boş başlar; AI ad üretimi yok), "Approve separate Asset", kaynak ilişkisi ve ayrı PNG beklentisi. A-04/R1 oluşur, A-03/R1 aktifliği değişmez. Referansla yeni poz da aynı ayrı kimlik sonucu; referans A-01/R1 başka Asset'in parent/reference bilgisi olarak kalır. Correction ile Variant amacının açıklaması vardır (ilk üretim/varlık düzeltme/bağımsız kullanım); sessiz yön değiştirme yok.
 
 ### Durumlar
 
@@ -84,8 +84,8 @@ Onay ile Export birbirinden bağımsızdır; onaylı sonucu oyuna teslim ettiği
 
 - Review ve Editor kabuğu korunur; yalnız inspector onay içeriğine dönüşür. Sonuç kimliği, hazırlanmış görselin gerçek ölçüsü ve varsa engel eylemden önce görünür. Başarı paneli kalıcı kayıt sonrasında gösterilir; Export ayrı eylemdir.
 - 1100 px örneğinde 05.3’teki iki kartlı karşılaştırma, sayfalama ve dört Slot korunur; job rail geri dönüş bağlantısına dönüşür. Inspector, 1:1 ve onay eylemleri görünür kalır.
-- Klavye rotası önerisi: Yeni Asset/Variant açıldığında ad alanı odaklanır; Correction'da düzenlenebilir ad alanı yoktur. Onay eyleminden önce bağlam ve engel okunabilir; Tab eylemlere ilerler, Escape kayıt başlamadan Cancel ile aynı davranışı taşır ve odak tetikleyiciye döner. Saving sırasında çift gönderim ve Cancel engellenir. Gerçek klavye etkileşimi uygulama testinde doğrulanacaktır.
-- Ad zorunluluğu, varsayılan ad ve aynı ad davranışı çizimde örneklenmiştir; bunlar ayrıca kesinleştirilecek UX kararlarıdır. Ürün spec/ticket kabul durumları değiştirilmemiştir.
+- Klavye rotası: Yeni Asset/Variant açıldığında ad alanı odaklanır ve metni seçilir; Correction'da düzenlenebilir ad alanı yoktur. Onay eyleminden önce bağlam ve engel okunabilir; Tab eylemlere ilerler, Escape kayıt başlamadan Cancel ile aynı davranışı taşır ve odak tetikleyiciye döner. Dolu Tags alanında Enter etiketi ekler, boş alanda onaylar. Kayıttan sonra odak varsa Next Candidate'a geçer. Saving sırasında çift gönderim ve Cancel engellenir.
+- Ad zorunludur, aynı ad serbesttir. Varsayılan ad, etiket ve sıradaki aday kuralları [spec 13](../../../specs/mvp-01-single-image-production/13-candidate-approval/spec.md#adayları-hızlı-saklama) kararıdır. Paper çizimleri Tags alanını ve Next Candidate eylemini henüz göstermez.
 
 ### Durumlar
 

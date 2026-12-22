@@ -16,6 +16,7 @@ use uuid::Uuid;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryRecord {
     pub source: RecordSource,
+    pub origin: CandidateOrigin,
     /// The selected result first, followed by its local inputs. AI references
     /// are separate because they refer to a Revision, with its own Source.
     pub steps: Vec<RecordStep>,
@@ -25,6 +26,24 @@ pub struct LibraryRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hd_delivery: Option<RecordHdDelivery>,
     pub has_scale_input: bool,
+}
+
+pub(crate) struct RecordOriginStep {
+    pub(crate) kind: CandidateOrigin,
+    pub(crate) approved: bool,
+    pub(crate) preparation_only: bool,
+}
+
+pub(crate) fn record_origin(steps: impl Iterator<Item = RecordOriginStep>) -> CandidateOrigin {
+    for (index, step) in steps.enumerate() {
+        if index > 0 && step.approved {
+            break;
+        }
+        if !step.preparation_only {
+            return step.kind;
+        }
+    }
+    CandidateOrigin::Local
 }
 
 /// Present only while the selected result follows HD delivery rules.

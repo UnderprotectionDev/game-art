@@ -6,6 +6,7 @@ Spec folder `docs/specs/mvp-01-single-image-production/17-library/` · Journey `
 
 - Browse pending Candidates and approved Assets after reopening.
 - Search by Asset name and filter by a saved tag.
+- Open a shelf through **All N** when it has hidden Assets, or through the shelf breadcrumb in Asset detail. Use the **Library** breadcrumb to return.
 - Read the approved Asset's prompt, settings and preserved Source.
 - Open the selected Candidate or Asset by mouse and keyboard at 1280 and 1440 px, then return to its card.
 
@@ -15,7 +16,7 @@ In **Library**, switch between **Candidates** and **All assets**. Select a card 
 
 ## Driving it with Playwright (verify-gameartcraft)
 
-Start with the populated-project fixture and fake Codex. Generate a knight, apply the 32 × 32 grid and approve it. Save the **Characters** tag and close and reopen the project. Verify that `assets/revision-<id>/result.png`, its `result.generation.json` and the Source referenced in the Record match their stored hashes and remain byte-identical through reopen.
+Start with the populated-project fixture and fake Codex. Generate a knight, apply the 32 × 32 grid and approve it. Save the **Characters** tag. Open the **Characters** breadcrumb and verify that the group heading has focus. Return to **Library** and check that the selected result shows **AI generation** after target-size preparation. Close and reopen the project. Verify that `assets/revision-<id>/result.png`, its `result.generation.json` and the Source referenced in the Record match their stored hashes and remain byte-identical through reopen.
 
 ## Gotchas
 

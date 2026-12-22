@@ -233,12 +233,16 @@ test("reopens an approved variant's saved AI Record and verified reference offli
     // Space selects the tile; the inspector's lineage strip opens the Record.
     const variantTile = gallery.getByRole("button", { name: "Asset ffffffff" });
     await variantTile.press("Space");
+    await expect(
+      inspector.getByText("Local edit", { exact: true })
+    ).toBeVisible();
     await inspector.getByRole("button", { name: /Record$/u }).press("Enter");
     const detail = page.getByRole("region", {
       name: "Asset detail",
       exact: true,
     });
     await detail.getByRole("tab", { name: "Preview" }).press("Enter");
+    await expect(detail.getByText(/· local edit$/u)).toBeVisible();
     await detail.getByRole("tab", { name: "Preview" }).focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");

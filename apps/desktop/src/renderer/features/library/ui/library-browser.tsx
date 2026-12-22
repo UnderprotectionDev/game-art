@@ -16,6 +16,7 @@ import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import {
+  ArrowLeftIcon,
   ArrowUpRightIcon,
   FolderIcon,
   FileSearchIcon,
@@ -43,14 +44,19 @@ import type {
 import { CandidateDetail } from "../../candidates/ui/imported-candidate-detail";
 import { assetDisplayName } from "./asset-name";
 import { DamagedRecordsNotice } from "./damaged-records-notice";
-import { GalleryShelf } from "./gallery-shelf";
+import { GalleryShelf, shelfSections } from "./gallery-shelf";
 import type { GalleryGroup } from "./gallery-shelf";
 import { LibraryDetail } from "./library-detail";
 import type { LibraryDetailActions } from "./library-detail";
 import { LibraryFilters } from "./library-filters";
 import { LibraryInspector } from "./library-inspector";
 import { closeLibraryDetail } from "./library-state";
-import type { LibraryItem, LibraryState, LibraryStore } from "./library-state";
+import type {
+  LibraryItem,
+  LibraryShelfKey,
+  LibraryState,
+  LibraryStore,
+} from "./library-state";
 import { SavedCandidateDetail } from "./saved-candidate-detail";
 
 function revisionOrdinal(records: RevisionEntry[], entry: RevisionEntry) {
@@ -390,6 +396,7 @@ function viewActiveRevision(
       search: "",
       tag: undefined,
       filter: "all",
+      shelf: undefined,
     }));
   };
 }
@@ -483,6 +490,8 @@ function toolbarSummary(
 
 function LibraryToolbar({
   heading,
+  shelf,
+  onBack,
   scopeTotal,
   searchFilters,
   layout,
@@ -498,6 +507,8 @@ function LibraryToolbar({
 }: Pick<LibraryState, "layout" | "zoom"> &
   Pick<LibraryBrowserProps, "pending" | "chooser"> & {
     heading?: string;
+    shelf?: { name: string; items: LibraryItem[] };
+    onBack: () => void;
     /** Inspect PNG has no gallery to search, zoom or lay out. */
     inspecting?: boolean;
     /** Set when a search or tag narrows the current view. */
@@ -514,14 +525,31 @@ function LibraryToolbar({
   return (
     <header className="library-toolbar">
       <div className="min-w-0">
-        <h1>{heading}</h1>
+        {shelf !== undefined && (
+          <nav className="library-detail-breadcrumb" aria-label="Breadcrumb">
+            <Button
+              className="library-detail-back"
+              variant="ghost"
+              size={null}
+              onClick={onBack}
+            >
+              <ArrowLeftIcon aria-hidden="true" size={14} />
+              Library
+            </Button>
+            <span aria-hidden="true">›</span>
+            <span aria-current="page">{shelf.name}</span>
+          </nav>
+        )}
+        <h1 id="library-gallery-title" tabIndex={-1}>
+          {shelf?.name ?? heading}
+        </h1>
         <p className="text-caption text-workbench-muted-text">
           {inspecting
             ? "Exported PNGs · actual size, read-only"
             : toolbarSummary(
                 enabled,
                 filter,
-                scopeTotal,
+                shelf?.items.length ?? scopeTotal,
                 layout,
                 zoom,
                 matches,
@@ -903,7 +931,48 @@ function useLibraryBrowser({
   const opened =
     view.items.find((item) => item.candidate.resultId === detail?.resultId) ??
     (pinned?.candidate.resultId === detail?.resultId ? pinned : undefined);
-  const filtered = text.length > 0 || (assetScope && tag !== undefined);
+  const visibleTag = assetScope ? tag : undefined;
+  const filtered = text.length > 0 || visibleTag !== undefined;
+  const shelves = view.visibleGroups.flatMap((group) =>
+    group.items[0]?.kind === "revision"
+      ? shelfSections(
+          group,
+          view.filter === "all" && !filtered,
+          visibleTag,
+          saved?.tagOptions ?? []
+        )
+      : []
+  );
+  const shelf = shelves.find(
+    ({ key }) =>
+      key.groupId === state.shelf?.groupId && key.tag === state.shelf.tag
+  );
+  const visibleGroups =
+    shelf === undefined
+      ? view.visibleGroups
+      : [
+          {
+            id: shelf.key.groupId,
+            name: shelf.name,
+            items: shelf.items,
+          },
+        ];
+  const selected =
+    shelf === undefined
+      ? view.selected
+      : (shelf.items.find(
+          (item) => item.candidate.resultId === state.selectedId
+        ) ?? shelf.items[0]);
+  const handleShelfChange = (next: LibraryShelfKey | undefined) => {
+    update({ shelf: next, detail: undefined });
+    requestAnimationFrame(() => {
+      const title = document.querySelector<HTMLElement>(
+        "#library-gallery-title"
+      );
+      title?.closest(".library-gallery")?.scrollTo({ top: 0 });
+      title?.focus();
+    });
+  };
   const open = (item: LibraryItem, tab?: "record") => {
     update({
       detail: { resultId: item.candidate.resultId, tab },
@@ -917,6 +986,11 @@ function useLibraryBrowser({
   };
   return {
     ...view,
+    visibleGroups,
+    selected,
+    shelves,
+    shelf,
+    handleShelfChange,
     state,
     update,
     browsing,
@@ -979,7 +1053,7 @@ function GalleryResults({
         noun={filter === "candidates" ? "Candidates" : "Assets"}
         onClear={onClear}
         onClearSearch={() => {
-          update({ search: "" });
+          update({ search: "", shelf: undefined });
         }}
         onImport={onImport}
         onGenerate={onGenerate}
@@ -1015,11 +1089,13 @@ function GalleryResults({
           selectedId={selected?.candidate.resultId}
           layout={layout}
           zoom={zoom}
-          organizeByTag={filter === "all" && !filtered}
-          tag={model.assetScope ? model.state.tag : undefined}
-          onTag={(name) => {
-            update({ filter: "all", tag: name, selectedId: undefined });
-          }}
+          sections={
+            model.shelf
+              ? [model.shelf]
+              : model.shelves.filter(({ key }) => key.groupId === group.id)
+          }
+          showAll={model.shelf !== undefined}
+          onOpenShelf={model.handleShelfChange}
           onOpen={(item) => {
             openCard(item);
           }}
@@ -1176,10 +1252,10 @@ function GalleryContents({
   const scope = filters.find((option) => option.id === filter);
   const visibleTag = assetScope ? tag : undefined;
   const handleClear = () => {
-    update({ search: "", tag: undefined });
+    update({ search: "", tag: undefined, shelf: undefined });
   };
   const handleClearTag = () => {
-    update({ tag: undefined });
+    update({ tag: undefined, shelf: undefined });
   };
   const handleImport = () => {
     chooser.mutate();
@@ -1192,6 +1268,10 @@ function GalleryContents({
     >
       <LibraryToolbar
         heading={galleryHeading(ready, filtered, inspecting, scope?.name)}
+        shelf={model.shelf}
+        onBack={() => {
+          model.handleShelfChange(undefined);
+        }}
         scopeTotal={scope?.count ?? 0}
         searchFilters={
           <LibraryFilters
@@ -1199,7 +1279,7 @@ function GalleryContents({
             enabled={browsing && !inspecting && ready}
             search={search}
             onSearch={(next) => {
-              update({ search: next });
+              update({ search: next, shelf: undefined });
             }}
           />
         }
@@ -1282,6 +1362,13 @@ function OpenedResult({
   const { open, records, items, saved, state } = model;
   const revision =
     opened.kind === "revision" ? opened.entry.approvedRevision : undefined;
+  const shelf = model.shelves.find(({ items: shelfItems }) =>
+    shelfItems.some(
+      (item) =>
+        item.kind === "revision" &&
+        item.entry.approvedRevision.assetId === revision?.assetId
+    )
+  );
   const revisions = records
     .filter((entry) => entry.approvedRevision.assetId === revision?.assetId)
     .map((entry) => revisionItem(entry, saved?.assetTags, records));
@@ -1293,6 +1380,15 @@ function OpenedResult({
       initialTab={state.detail?.tab}
       actions={detailActions}
       revisions={revisions}
+      tagOptions={saved?.tagOptions}
+      shelf={
+        shelf && {
+          name: shelf.name,
+          open: () => {
+            model.handleShelfChange(shelf.key);
+          },
+        }
+      }
       onBack={() => {
         closeLibraryDetail(props.library);
       }}
@@ -1364,6 +1460,7 @@ export function LibraryBrowser(props: LibraryBrowserProps) {
             update({
               filter: "all",
               tag: tag === name ? undefined : name,
+              shelf: undefined,
               selectedId: undefined,
             });
           }}
@@ -1371,7 +1468,7 @@ export function LibraryBrowser(props: LibraryBrowserProps) {
           canInspect={exportInspection !== undefined}
           loading={browsing && !ready}
           onSelect={(next) => {
-            update({ filter: next, selectedId: undefined });
+            update({ filter: next, selectedId: undefined, shelf: undefined });
           }}
           showFolder={showFolder}
           reveal={reveal}
@@ -1382,6 +1479,7 @@ export function LibraryBrowser(props: LibraryBrowserProps) {
           !inspecting && selected !== undefined && (
             <LibraryInspector
               item={selected}
+              tagOptions={saved?.tagOptions}
               catalog={props.catalog}
               projectId={props.projectId}
               actions={props.detailActions}

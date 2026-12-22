@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
   cpSync,
@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication } from "@playwright/test";
 import type { BrowserWindow } from "electron";
+import { PNG } from "pngjs";
 
 import { captureApproval } from "./approval-evidence";
 import { offlineCodexEnvironment } from "./offline-codex-environment";
@@ -438,18 +439,59 @@ test("keeps large Shelves and List viewport-sized and restores keyboard focus", 
     resolve(approvedFixture, "gameartcraft.json"),
     resolve(folder, "gameartcraft.json")
   );
+  const tag = "pixel FX";
+  const tagDirectory = resolve(folder, "asset-tags");
+  mkdirSync(tagDirectory);
+  const large = new PNG({ width: 64, height: 64 });
+  for (let offset = 0; offset < large.data.length; offset += 4) {
+    const value = (offset / 4) % 2 === 0 ? 0 : 255;
+    large.data.set([value, value, value, 255], offset);
+  }
+  const largePng = PNG.sync.write(large);
+  const largeHash = createHash("sha256").update(largePng).digest("hex");
   for (let index = 0; index < 120; index += 1) {
     const relative = `assets/knight-${String(index).padStart(3, "0")}`;
     const directory = resolve(folder, relative);
     const record = recordTemplate
       .replaceAll("assets/knight/", `${relative}/`)
       .replaceAll(/"[a-f\d-]{36}"/gu, () => `"${randomUUID()}"`);
-    mkdirSync(directory, { recursive: true });
-    cpSync(
-      resolve(approvedFixture, "assets/knight/revision.png"),
-      resolve(directory, "revision.png")
+    const assetId = `10000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+    const taggedRecord = record.replace(
+      /"assetId": "[^"]+"/u,
+      `"assetId": "${assetId}"`
     );
-    writeFileSync(resolve(directory, "revision.generation.json"), record);
+    mkdirSync(directory, { recursive: true });
+    if (index % 2 === 0) {
+      writeFileSync(resolve(directory, "revision.png"), largePng);
+      writeFileSync(
+        resolve(directory, "revision.generation.json"),
+        taggedRecord
+          .replaceAll(
+            /"(?<dimension>width|height)": 32/gu,
+            '"$<dimension>": 64'
+          )
+          .replaceAll(/[a-f\d]{64}/gu, largeHash)
+      );
+    } else {
+      cpSync(
+        resolve(approvedFixture, "assets/knight/revision.png"),
+        resolve(directory, "revision.png")
+      );
+      writeFileSync(
+        resolve(directory, "revision.generation.json"),
+        taggedRecord
+      );
+    }
+    if (index < 119) {
+      writeFileSync(
+        resolve(tagDirectory, `${assetId}.json`),
+        JSON.stringify({
+          schemaVersion: 1,
+          assetId,
+          tags: [index === 0 ? tag : "Pixel fx"],
+        })
+      );
+    }
   }
 
   const electronPath: unknown = createRequire(import.meta.url)("electron");
@@ -477,15 +519,85 @@ test("keeps large Shelves and List viewport-sized and restores keyboard focus", 
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     const approved = page.getByRole("region", { name: "Approved assets 120" });
     const tiles = approved.getByRole("button", { name: /^Asset /u });
-    const more = approved.getByRole("button", { name: /^Show \d+ more$/u });
-    await expect(more).toBeVisible();
+    const all = approved.getByRole("button", { name: "All 119 ›" });
+    await expect(all).toBeVisible();
+    await expect(approved.getByRole("button", { name: "All 1 ›" })).toHaveCount(
+      0
+    );
     expect(await tiles.count()).toBeLessThan(20);
-    await more.press("Enter");
-    await expect(more).toBeHidden();
+
+    const shelf = approved.locator(".library-shelf-row").first();
+    const small = shelf
+      .getByRole("button", { description: "32 × 32 px" })
+      .first();
+    const big = shelf
+      .getByRole("button", { description: "64 × 64 px" })
+      .first();
+    await expect(small.locator("img")).toHaveCSS("width", "96px");
+    await expect(big.locator("img")).toHaveCSS("width", "96px");
+    const pixels = PNG.sync.read(await big.locator("img").screenshot()).data;
+    const reds = new Set(pixels.filter((_, index) => index % 4 === 0));
+    expect(reds).toEqual(new Set([0, 255]));
+    await small.click();
+    await expect(small).toBeFocused();
+    await expect(small).toHaveAttribute("aria-pressed", "true");
+    const ledge = await shelf.locator(".library-shelf-ledge").boundingBox();
+    const first = await shelf.getByRole("button").first().boundingBox();
+    const lastTile = await shelf.getByRole("button").last().boundingBox();
+    expect(ledge).not.toBeNull();
+    expect(first).not.toBeNull();
+    expect(lastTile).not.toBeNull();
+    if (ledge && first && lastTile) {
+      expect(ledge.x).toBeCloseTo(first.x);
+      expect(ledge.x + ledge.width).toBeCloseTo(lastTile.x + lastTile.width);
+      expect(ledge.y).toBeGreaterThan(lastTile.y + lastTile.height);
+    }
+
+    await all.press("Enter");
+    const heading = page.getByRole("heading", {
+      name: tag,
+      exact: true,
+      level: 1,
+    });
+    const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(heading).toBeFocused();
+    await expect(breadcrumb.getByText(tag, { exact: true })).toBeVisible();
+    await expect(all).toBeHidden();
+    const group = page.getByRole("region", { name: `${tag} 119` });
+    expect(
+      await group.getByRole("button", { name: /^Asset /u }).count()
+    ).toBeLessThan(119);
+
+    await breadcrumb
+      .getByRole("button", { name: "Library", exact: true })
+      .press("Enter");
+    await expect(all).toBeVisible();
+    await small.press("Enter");
+    const taggedDetail = page.getByRole("region", { name: "Asset detail" });
     await expect(
-      approved.getByRole("button", { name: "All 120 ›" })
-    ).toHaveAttribute("aria-expanded", "true");
-    expect(await tiles.count()).toBeLessThan(120);
+      taggedDetail
+        .getByRole("region", { name: "Asset tags" })
+        .getByText(tag, { exact: true })
+    ).toBeVisible();
+    await taggedDetail
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("button", { name: tag, exact: true })
+      .press("Enter");
+    await expect(heading).toBeFocused();
+    const tagFilter = page
+      .getByRole("navigation", { name: "Shelves" })
+      .getByRole("button", { name: `${tag} 119`, exact: true });
+    await tagFilter.press("Enter");
+    await expect(
+      page.getByRole("button", { name: `Remove tag filter ${tag}` })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: `${tag} 119`, exact: true })
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: `Remove tag filter ${tag}` })
+      .press("Enter");
+    await all.press("Enter");
 
     await page
       .getByRole("button", { name: "List", exact: true })

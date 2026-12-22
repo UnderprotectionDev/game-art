@@ -135,6 +135,7 @@ export function PngImport({
         selectedId: candidate.resultId,
         detail: undefined,
         filter: "candidates",
+        shelf: undefined,
         search: "",
       }));
       view.setState((state) => ({

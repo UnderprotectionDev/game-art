@@ -155,12 +155,16 @@ export function connectImageCanvas(
     }
     const { zoom, status } = view.get();
     const availableWidth = viewport?.clientWidth ?? 0;
-    const fitWidth =
-      availableWidth > 0 ? Math.min(fitLimit, availableWidth) : fitLimit;
-    const shownScale =
-      zoom === "fit"
-        ? (fitWidth * dpr) / Math.max(source.width, source.height)
-        : zoom;
+    const raw =
+      Math.min(
+        fitLimit / Math.max(source.width, source.height),
+        availableWidth > 0 ? availableWidth / source.width : Infinity
+      ) * dpr;
+    // A CSS width computed from an integer device-pixel fit can round back
+    // to just under that integer at a fractional DPR.
+    const whole = Math.floor(raw + raw * Number.EPSILON);
+    const fit = !smooth && whole >= 1 ? whole : raw;
+    const shownScale = zoom === "fit" ? fit : zoom;
     // Enlarge the presentation without allocating a huge magnified raster.
     // At 1:1 the backing store always matches the decoded, unscaled image.
     const scale =

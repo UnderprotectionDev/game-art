@@ -190,7 +190,7 @@ test("open an existing project offline, finish and export a PNG, then reopen its
       button: string,
       name: string
     ) => {
-      await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+      await activate(editor.getByRole("button", { name: /^Keep C-/u }));
       const dialog = page.getByRole("dialog", { name: dialogName });
       await dialog.getByLabel("Asset name").fill(name);
       await activate(dialog.getByRole("button", { name: button, exact: true }));

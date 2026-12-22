@@ -1,5 +1,7 @@
+import { ASSET_NAME_MAX_LENGTH } from "@gameartcraft/contracts";
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
 
+import { graphemes } from "../../library/ui/asset-name";
 import { referenceDisplayName } from "../../styles/ui/profile-reference";
 
 export type Slot = GenerationJob["slots"][number];
@@ -93,6 +95,37 @@ export function jobTitle(job: GenerationJob) {
   return title === "" ? job.request.prompt : title;
 }
 
+/** The first graphemes of `text` within `limit` characters, cut after a whole
+ * word when that keeps at least half of them. */
+function shortened(text: string, limit: number) {
+  let head = "";
+  let length = 0;
+  for (const part of graphemes(text)) {
+    // Counted like the name limit: by code point.
+    length += part.match(/./gsu)?.length ?? 0;
+    if (length > limit) {
+      const space = head.lastIndexOf(" ");
+      return space >= head.length / 2 ? head.slice(0, space) : head;
+    }
+    head += part;
+  }
+  return head;
+}
+
+/** The name an approval starts from: the job's title and the slot number. */
+export function candidateName(job: GenerationJob, slot: Pick<Slot, "ordinal">) {
+  const suffix = ` ${slot.ordinal}`;
+  const title = jobTitle(job)
+    .replaceAll(/\p{Cc}/gu, " ")
+    .trim();
+  return (
+    shortened(
+      title === "" ? "Candidate" : title,
+      ASSET_NAME_MAX_LENGTH - suffix.length
+    ).trimEnd() + suffix
+  );
+}
+
 export function artTypeLabel(job: GenerationJob) {
   const { settings } = job.request;
   if (settings === null) {
@@ -111,6 +144,48 @@ export function pixelTarget(job: GenerationJob) {
   return settings?.artType === "pixelArt" && settings.targetSize !== null
     ? settings.targetSize
     : undefined;
+}
+
+/** HD results at another size are prepared in the Editor before approval. */
+export function awaitsHdResize(job: GenerationJob, candidate: Candidate) {
+  const target = job.request.settings?.targetSize ?? null;
+  return (
+    pixelTarget(job) === undefined &&
+    target !== null &&
+    (target.width !== candidate.width || target.height !== candidate.height)
+  );
+}
+
+export function canApprove(slot: Slot) {
+  const preparation = latestAttempt(slot)?.preparation;
+  return (
+    slotCandidate(slot) !== undefined &&
+    (preparation === undefined || preparation === "locked")
+  );
+}
+
+/** The next slot, wrapping around, whose Candidate review can still approve. */
+export function nextUnapprovedSlot(
+  job: GenerationJob,
+  current: Slot,
+  approved: ReadonlySet<string>
+): Slot | undefined {
+  // Approving one AI Edit supersedes the Revision its siblings were made from.
+  if (job.request.editRevisionId !== undefined) {
+    return undefined;
+  }
+  const index = job.slots.findIndex((slot) => slot.id === current.id);
+  return [...job.slots.slice(index + 1), ...job.slots.slice(0, index)].find(
+    (slot) => {
+      const candidate = slotCandidate(slot);
+      return (
+        candidate !== undefined &&
+        canApprove(slot) &&
+        !approved.has(candidate.resultId) &&
+        !awaitsHdResize(job, candidate)
+      );
+    }
+  );
 }
 
 export interface JobCounts {

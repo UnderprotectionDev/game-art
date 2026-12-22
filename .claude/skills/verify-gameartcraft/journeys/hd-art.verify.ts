@@ -94,7 +94,7 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     const editor = page.getByRole("region", { name: "Image editor" });
     const tools = editor.getByRole("toolbar", { name: "Editor tools" });
     const active = editor.locator(".editor-tool-mount:not([hidden])");
-    const approve = editor.getByRole("button", { name: /^Approve C-/u });
+    const approve = editor.getByRole("button", { name: /^Keep C-/u });
     await expect(approve).toBeDisabled();
     await expect(
       tools.getByRole("button", { name: "Grid", exact: true })

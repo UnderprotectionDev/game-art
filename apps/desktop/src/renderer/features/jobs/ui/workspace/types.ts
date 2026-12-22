@@ -26,7 +26,8 @@ export type RenderCandidateTools = (
   origin: EditorOrigin,
   selection?: ReviewedSelection,
   variantReferenceRevisionId?: string,
-  hd?: boolean
+  hd?: boolean,
+  defaultName?: string
 ) => ReactNode;
 
 export interface ApprovalTrigger {

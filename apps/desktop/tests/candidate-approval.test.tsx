@@ -18,6 +18,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -45,7 +46,12 @@ function sent(input: object) {
 
 function setup(
   approve: Client["assets"]["approve"],
-  options: { variantReferenceRevisionId?: string; correction?: boolean } = {}
+  options: {
+    variantReferenceRevisionId?: string;
+    correction?: boolean;
+    defaultName?: string;
+    handleNext?: () => void;
+  } = {}
 ) {
   const input = approvalInputSchema.parse(
     options.correction === true ? correctionFixture.input : fixture.input
@@ -75,6 +81,8 @@ function setup(
           },
         }}
         incompleteTurn
+        defaultName={options.defaultName}
+        onNextCandidate={options.handleNext}
         variantReferenceRevisionId={options.variantReferenceRevisionId}
         correctionParent={
           input.correctionParent === undefined
@@ -208,6 +216,119 @@ describe("New Asset approval", () => {
       )
     ).toBeTruthy();
     expect(approve).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts on a selected, prefilled name and approves once with Enter", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<never>();
+    const approve = vi
+      .fn<Client["assets"]["approve"]>()
+      .mockImplementation(async () => await pending.promise);
+    const input = setup(approve, { defaultName: "Lantern knight 2" });
+    screen.getByRole("button", { name: "Review approval" }).focus();
+    await user.keyboard("{Enter}");
+    const field = await screen.findByLabelText<HTMLInputElement>("Asset name");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(field);
+    });
+    expect(
+      field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)
+    ).toBe("Lantern knight 2");
+    // The Enter that opened the panel is still held, or an IME is composing.
+    const ignored = [{ repeat: true }, { isComposing: true }].map(
+      (held) => !fireEvent.keyDown(field, { key: "Enter", ...held })
+    );
+    expect(ignored).toStrictEqual([true, true]);
+    expect(approve).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}{Enter}");
+    await screen.findByText("Saving approved Revision…");
+    expect(approve).toHaveBeenCalledExactlyOnceWith(
+      { ...input, name: "Lantern knight 2", operationId: anyString },
+      expect.anything()
+    );
+  });
+
+  it("saves typed tags and the pending draft with the Asset, through a retry", async () => {
+    const user = userEvent.setup();
+    const approval = approvalResultSchema.parse({ Ok: fixture.approval });
+    if (!("Ok" in approval)) {
+      throw new Error("Invalid approval fixture");
+    }
+    const approve = vi
+      .fn<Client["assets"]["approve"]>()
+      .mockRejectedValueOnce(new ORPCError("WRITE_FAILED"))
+      .mockResolvedValueOnce(approval.Ok);
+    setup(approve, { defaultName: "Knight 1" });
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const field = dialog.getByLabelText("Tags");
+    await user.type(field, "Player{Enter}player{Enter}Lost{Enter}");
+    await user.click(dialog.getByRole("button", { name: "Remove tag Lost" }));
+    expect(approve).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: "a\tb" } });
+    await user.click(dialog.getByRole("button", { name: "Approve new Asset" }));
+    expect(dialog.getByRole("alert").textContent).toMatch(/48 characters/u);
+    expect(approve).not.toHaveBeenCalled();
+
+    await user.clear(field);
+    await user.type(field, "Sprite");
+    await user.click(dialog.getByRole("button", { name: "Approve new Asset" }));
+    await dialog.findByText(/Couldn’t save approval/u);
+    await dialog.findByRole("button", { name: "Remove tag Sprite" });
+    await user.type(dialog.getByLabelText("Tags"), "{Enter}");
+    const saved = await dialog.findByRole("list", { name: "Saved tags" });
+    expect(saved.textContent).toBe("PlayerSprite");
+    expect(approve.mock.calls.map(([request]) => request.tags)).toStrictEqual([
+      ["Player", "Sprite"],
+      ["Player", "Sprite"],
+    ]);
+  });
+
+  it("leads the saved footer with Next Candidate only when one remains", async () => {
+    const user = userEvent.setup();
+    const approval = approvalResultSchema.parse({ Ok: fixture.approval });
+    if (!("Ok" in approval)) {
+      throw new Error("Invalid approval fixture");
+    }
+    const handleNext = vi.fn<() => void>();
+    setup(vi.fn<Client["assets"]["approve"]>().mockResolvedValue(approval.Ok), {
+      defaultName: "Knight 1",
+      handleNext,
+    });
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    await user.keyboard("{Enter}");
+    const next = await screen.findByRole("button", { name: "Next Candidate" });
+    expect(document.activeElement).toBe(next);
+    await user.keyboard("{Enter}");
+    expect(handleNext).toHaveBeenCalledOnce();
+    cleanup();
+
+    setup(vi.fn<Client["assets"]["approve"]>().mockResolvedValue(approval.Ok), {
+      defaultName: "Knight 1",
+    });
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    await user.keyboard("{Enter}");
+    await screen.findByText("Approved", { selector: "span" });
+    expect(screen.queryByRole("button", { name: "Next Candidate" })).toBeNull();
+  });
+
+  it("keeps a correction out of the name, tag and Enter shortcuts", async () => {
+    const user = userEvent.setup();
+    const approve = vi.fn<Client["assets"]["approve"]>();
+    setup(approve, { correction: true, defaultName: "Knight 1" });
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "Approve new Revision" })
+      );
+    });
+    expect(dialog.queryByLabelText("Tags")).toBeNull();
+    const field = dialog.getByLabelText<HTMLInputElement>("Asset name");
+    expect(field.value).toBe("");
+    await user.type(field, "Split off{Enter}");
+    expect(approve).not.toHaveBeenCalled();
   });
 
   it("reviews a correction alongside its parent and preserves the incomplete-turn warning on failure", async () => {

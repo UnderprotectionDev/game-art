@@ -54,7 +54,7 @@ async function approveImport(
   // The imported original is the editor's input; approve it unedited.
   await page
     .getByRole("region", { name: "Image editor" })
-    .getByRole("button", { name: /^Approve C-/u })
+    .getByRole("button", { name: /^Keep C-/u })
     .press("Enter");
   const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
   await dialog.getByLabel("Asset name").fill("Asset test");

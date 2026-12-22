@@ -17,7 +17,7 @@ const LABEL_MAX_WIDTH = 132;
 const LABEL_CHAR_WIDTH = 7.5;
 const LABEL_MIN_CHARS = 8;
 
-function graphemes(text: string) {
+export function graphemes(text: string) {
   return Array.from(
     new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text),
     ({ segment }) => segment

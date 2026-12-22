@@ -1903,7 +1903,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     // The imported Source opens in the editor; approving its unedited input
     // replaces the old "Review original" action.
     const importEditor = page.getByRole("region", { name: "Image editor" });
-    await importEditor.getByRole("button", { name: /^Approve C-/u }).click();
+    await importEditor.getByRole("button", { name: /^Keep C-/u }).click();
     const firstApproval = page.getByRole("dialog", {
       name: "Approve new Asset",
     });
@@ -2299,7 +2299,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       .click();
     await active.getByRole("button", { name: "Apply 2×" }).click();
     await expect(lineage).toContainText("2× scale · saved");
-    await importEditor.getByRole("button", { name: /^Approve C-/u }).click();
+    await importEditor.getByRole("button", { name: /^Keep C-/u }).click();
     await correction
       .getByRole("button", { name: "Approve new Revision", exact: true })
       .press("Enter");
@@ -2477,7 +2477,7 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     const job = page.getByRole("region", { name: "Image editor" });
     const tools = job.getByRole("toolbar", { name: "Editor tools" });
     const active = job.locator(".editor-tool-mount:not([hidden])");
-    const approve = job.getByRole("button", { name: /^Approve C-/u });
+    const approve = job.getByRole("button", { name: /^Keep C-/u });
     await expect(approve).toBeDisabled();
     await expect(
       tools.getByRole("button", { name: "Grid", exact: true })

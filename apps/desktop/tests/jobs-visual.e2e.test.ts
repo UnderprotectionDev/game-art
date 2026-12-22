@@ -164,7 +164,7 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     await tray(page, 1).click();
     await page.getByRole("button", { name: /^Review C-/u }).click();
     const approve = page.getByRole("button", {
-      name: /^Approve C-/u,
+      name: /^Keep C-/u,
     });
     await expect(approve).toBeEnabled({ timeout: 20_000 });
     await approve.press("Enter");
@@ -251,7 +251,7 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
         page.getByText(/Previous preview · Local preview/u)
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: /^Approve C-.* with this grid$/u })
+        page.getByRole("button", { name: /^Keep C-.* with this grid$/u })
       ).toBeDisabled();
       await shot(page, "10.2-preview");
     } finally {

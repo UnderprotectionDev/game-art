@@ -238,7 +238,7 @@ async function checkLargeRevision(pixelArt: boolean) {
       await expect(lineage).toContainText("5× scale · saved");
     }
     const approve = imageEditor(page).getByRole("button", {
-      name: /^Approve C-/u,
+      name: /^Keep C-/u,
     });
     await expect(approve).toBeEnabled();
     await approve.press("Enter");
@@ -382,7 +382,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       paletteId,
     });
     await imageEditor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .press("Enter");
     const initial = page.getByRole("dialog", { name: "Approve new Asset" });
     await initial.getByLabel("Asset name").fill("Asset test");
@@ -472,7 +472,7 @@ test("offline correction keeps the earlier Revision active until approval succee
         .getByLabel("Lineage")
         .getByText("grid 32×32 · saved")
     ).toBeVisible({ timeout: 20_000 });
-    await editor.getByRole("button", { name: /^Approve C-/u }).press("Enter");
+    await editor.getByRole("button", { name: /^Keep C-/u }).press("Enter");
     const unchangedDialog = page.getByRole("dialog", {
       name: "Approve new Revision",
     });
@@ -496,7 +496,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       phase: ["0", "0"],
       guideRevisionId: revisionLabel.replace(/^Revision /u, ""),
     });
-    const approve = editor.getByRole("button", { name: /^Approve C-/u });
+    const approve = editor.getByRole("button", { name: /^Keep C-/u });
     await approve.press("Enter");
     const correction = page.getByRole("dialog", {
       name: "Approve new Revision",

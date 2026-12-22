@@ -159,7 +159,7 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
       .toBe(0);
     expect(readdirSync(resolve(folder, "assets"))).toEqual([sourceId]);
     await expect(
-      editor(page).getByRole("button", { name: /^Approve C-/u })
+      editor(page).getByRole("button", { name: /^Keep C-/u })
     ).toBeDisabled();
     await page.mouse.move(0, 899);
     await page.screenshot({
@@ -414,7 +414,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
     // The saved threshold result is the editor's newest step.
     await expect(editor(page)).toHaveAttribute("data-result-id", highId);
     await editor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .click();
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Asset test");
@@ -499,7 +499,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
     );
     expect(alpha).toEqual([209, 226, 235, 255]);
     await editor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .click();
     const revise = page.getByRole("dialog", { name: "Approve new Revision" });
     await revise

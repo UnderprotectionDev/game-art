@@ -313,7 +313,7 @@ test("eraser undo restores the draft and saving makes a Candidate without changi
     writeFileSync(external, potion);
     await importPng(s, "Potion cleanup", external);
     const workspace = editor(page);
-    await activate(workspace.getByRole("button", { name: /^Approve C-/u }));
+    await activate(workspace.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Red potion");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));

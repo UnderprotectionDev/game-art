@@ -45,6 +45,8 @@ import {
 } from "../../../image-viewer/ui/preview-scale";
 import {
   approvedCandidateLabel,
+  awaitsHdResize,
+  canApprove,
   jobTitle,
   pixelTarget,
   shortCandidateId,
@@ -57,7 +59,6 @@ import {
   InspectorShell,
   OpenInEditor,
   SlotFacts,
-  canApprove,
   renderApproval,
 } from "./inspector";
 import { FocusHeader, JobBanners, PersistenceAlert } from "./job-detail";
@@ -83,6 +84,11 @@ export interface ReviewProps extends DetailProps {
   page: number;
   setPage: (page: number) => void;
   showDetail: (slotId: string) => void;
+  /** Runs an approval through to the next Candidate of the job. */
+  approval: Pick<
+    ApprovalContext,
+    "openRequested" | "onOpened" | "onNextCandidate"
+  >;
 }
 
 function ReviewModes({
@@ -408,8 +414,7 @@ function previewApproval(
 }
 
 function ApprovalButton({
-  ctx,
-  job,
+  props,
   slot,
   candidate,
   label,
@@ -418,8 +423,7 @@ function ApprovalButton({
   variant = "default",
   context,
 }: {
-  ctx: JobsContext;
-  job: GenerationJob;
+  props: ReviewProps;
   slot: Slot;
   candidate: Candidate;
   label: string;
@@ -441,11 +445,16 @@ function ApprovalButton({
     );
   }
   return renderApproval(
-    ctx,
-    job,
+    props.ctx,
+    props.job,
     slot,
     candidate,
-    { label, variant, className: "jobs-action", context },
+    {
+      label,
+      variant,
+      className: "jobs-action",
+      context: { ...props.approval, ...context },
+    },
     selection,
     png
   );
@@ -507,11 +516,10 @@ function CompareInspector({
         </Button>
       )}
       <ApprovalButton
-        ctx={ctx}
-        job={job}
+        props={props}
         slot={slot}
         candidate={candidate}
-        label={`Approve ${shortCandidateId(candidate)}`}
+        label={`Keep ${shortCandidateId(candidate)}`}
         selection={selection}
         variant={unsure ? "secondary" : "default"}
         context={previewApproval(target, query)}
@@ -1106,7 +1114,7 @@ function GridEditor({
     store.setState((state) => ({ ...state, ...value }));
   };
   const status = gridPreviewStatus(ready, request !== undefined, query.isError);
-  const label = `Approve ${shortCandidateId(candidate)} with this grid`;
+  const label = `Keep ${shortCandidateId(candidate)} with this grid`;
   return (
     <>
       <ReviewFocus
@@ -1126,8 +1134,7 @@ function GridEditor({
         actions={
           <>
             <ApprovalButton
-              ctx={ctx}
-              job={job}
+              props={props}
               slot={slot}
               candidate={candidate}
               label={label}
@@ -1267,6 +1274,7 @@ export function GridReview({
           />
         </ReviewFocus>
         <CompareInspector
+          key={candidate.resultId}
           props={props}
           slot={slot}
           candidate={candidate}
@@ -1299,10 +1307,7 @@ function HdReviewContent({
   const hd = job.request.settings?.artType === "hd";
   const target = job.request.settings?.targetSize ?? null;
   const ratio = aspectRatio(candidate.width, candidate.height);
-  // A different Target Size is prepared in the Editor before approval.
-  const needsResize =
-    target !== null &&
-    (target.width !== candidate.width || target.height !== candidate.height);
+  const needsResize = awaitsHdResize(job, candidate);
   return (
     <>
       <ReviewFocus
@@ -1337,11 +1342,10 @@ function HdReviewContent({
         actions={
           <>
             <ApprovalButton
-              ctx={ctx}
-              job={job}
+              props={props}
               slot={slot}
               candidate={candidate}
-              label={`Approve ${shortCandidateId(candidate)}`}
+              label={`Keep ${shortCandidateId(candidate)}`}
               png={needsResize ? undefined : image.data}
             />
             <OpenInEditor

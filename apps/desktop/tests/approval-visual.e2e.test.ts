@@ -71,7 +71,7 @@ async function compareJob(page: Page, title: string, slot?: number) {
 
 async function openApproval(page: Page) {
   const trigger = page.locator(".jobs-inspector").getByRole("button", {
-    name: /^Approve C-/u,
+    name: /^Keep C-/u,
   });
   await expect(trigger).toBeEnabled();
   await trigger.press("Enter");

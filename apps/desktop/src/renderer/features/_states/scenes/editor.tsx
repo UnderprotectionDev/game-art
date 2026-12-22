@@ -104,7 +104,7 @@ function Editor({
             candidate={result}
             png={png}
             location="local edit"
-            triggerLabel={`Approve ${shortId("C", result.resultId)}`}
+            triggerLabel={`Keep ${shortId("C", result.resultId)}`}
             triggerVariant="default"
             triggerClassName="editor-approve"
           />

@@ -58,7 +58,7 @@ test("find a tagged approved knight after reopening and inspect its Generation R
       "grid 32×32 · saved"
     );
 
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill(assetName);
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
@@ -277,7 +277,7 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     await expect(active.getByLabel("Lineage")).toContainText(
       "grid 64×64 · saved"
     );
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     await approval.getByLabel("Asset name").fill("Knight alternate size");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
@@ -411,7 +411,7 @@ test("keeps the selected Asset and tag actions reachable at three Library widths
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await activate(page.getByRole("button", { name: "Import and edit" }));
     const editor = page.getByRole("region", { name: "Image editor" });
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Amber Potion");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
@@ -571,7 +571,7 @@ test("opens a selected Candidate and Asset by mouse and keyboard at 1280 and 144
     await candidateAt(1280);
 
     await activate(inspector.getByRole("button", { name: "Open in Editor" }));
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Amber Potion");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));

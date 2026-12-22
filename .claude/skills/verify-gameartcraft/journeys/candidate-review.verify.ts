@@ -138,9 +138,7 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     const compare = page.getByRole("region", { name: "Source / Prepared" });
     const cards = compare.locator(".jobs-compare-card");
     await expect(cards.first()).toHaveAttribute("aria-pressed", "true");
-    await expect(
-      page.getByRole("button", { name: /^Approve C-/u })
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Keep C-/u })).toBeVisible();
     await expect(page.getByRole("region", { name: "Pixel grid" })).toHaveCount(
       0
     );
@@ -257,7 +255,7 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
 
     await activate(page.getByRole("button", { name: "Single", exact: true }));
     await activate(
-      page.getByRole("button", { name: /^Approve C-.* with this grid$/u })
+      page.getByRole("button", { name: /^Keep C-.* with this grid$/u })
     );
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await expect(approval).toBeVisible();
@@ -273,7 +271,7 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     );
     await activate(page.getByRole("button", { name: "Compare", exact: true }));
     await activate(cards.first());
-    await activate(page.getByRole("button", { name: /^Approve C-/u }));
+    await activate(page.getByRole("button", { name: /^Keep C-/u }));
     await approval.getByLabel("Asset name").fill("Sword tip knight");
     await activate(
       approval.getByRole("button", { name: "Approve new Asset", exact: true })

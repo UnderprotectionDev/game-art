@@ -138,7 +138,7 @@ export function PersistenceAlert({ job }: { job: GenerationJob }) {
   if (!job.persistenceFailure) {
     return null;
   }
-  const { error, slotId, attemptId } = job.persistenceFailure;
+  const { error, slotId, attemptId, retrying } = job.persistenceFailure;
   // The message leads; the correlation IDs follow as a quiet diagnostic line
   // and unknown parts are left out instead of printed as "unknown".
   const where = [
@@ -150,7 +150,9 @@ export function PersistenceAlert({ job }: { job: GenerationJob }) {
     .join(" · ");
   return (
     <p role="alert" className="jobs-alert">
-      {jobErrors[error].message} Cancel the job to reconcile before retrying.{" "}
+      {retrying
+        ? "The job journal can't be saved right now. Checked PNGs are safe in the project. GameArtCraft keeps trying and sends no new AI request until then."
+        : `${jobErrors[error].message} Cancel the job to reconcile before retrying.`}{" "}
       <span className="jobs-alert-where">{where}</span>
     </p>
   );

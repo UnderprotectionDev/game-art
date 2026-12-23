@@ -41,7 +41,8 @@ const styles = createTanstackQueryUtils<
   Pick<Client["styles"], "getStyleProfile" | "listPalettes">
 >({
   getStyleProfile: async () => await Promise.resolve(null),
-  listPalettes: async () => await Promise.resolve([]),
+  listPalettes: async () =>
+    await Promise.resolve({ palettes: [], damaged: [] }),
 });
 const editing = createTanstackQueryUtils({
   inspectPixelGrid: vi.fn<Client["editing"]["inspectPixelGrid"]>(),

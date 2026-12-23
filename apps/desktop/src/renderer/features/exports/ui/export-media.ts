@@ -143,7 +143,8 @@ function useBaseline(
   revisions: RevisionEntry[],
   flow: ExportFlow
 ) {
-  const receipt = (flow.comparison ?? flow.replacement)?.receipt;
+  const previous = flow.comparison ?? flow.replacement;
+  const receipt = previous?.receipt;
   const entry = revisions.find(
     ({ approvedRevision }) =>
       approvedRevision.revisionId === receipt?.revision.revisionId
@@ -151,7 +152,7 @@ function useBaseline(
   const baseline = useExportRevision(props.orpc, props.project.id, entry);
   const preparation = baseline.prepared.data;
   const facts = useImageFacts(baseline.preview.data, hasPalette(preparation));
-  if (receipt === undefined) {
+  if (previous === undefined || receipt === undefined) {
     return { frame: undefined, preparation };
   }
   const previousRevision = revisionLabel(
@@ -165,7 +166,7 @@ function useBaseline(
       label,
       compare: {
         title: label,
-        note: `Last written by GameArtCraft · ${previousRevision} preview`,
+        note: `${previous.orderUnknown ? "Recorded by" : "Last written by"} GameArtCraft · ${previousRevision} preview`,
       },
       src: baseline.preview.data,
       size: receipt.actualSize,

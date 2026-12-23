@@ -322,12 +322,15 @@ export function useExportFlow(
       refetchOnMount: "always",
     })
   );
-  const entries = history.data ?? [];
+  const entries = history.data?.entries ?? [];
   const [latest] = entries;
   const { written, surface } = navigation;
   const receipts =
     written && !receiptFor(entries, written.exportId)
-      ? [{ receipt: written, replacedByExportId: null }, ...entries]
+      ? [
+          { receipt: written, replacedByExportId: null, orderUnknown: false },
+          ...entries,
+        ]
       : entries;
   const recorded = initialReceipt(surface, receipts, revisionId);
   const isHistory =

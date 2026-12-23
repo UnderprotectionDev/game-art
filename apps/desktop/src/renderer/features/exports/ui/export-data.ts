@@ -1,5 +1,6 @@
 import type {
   ExportDestination,
+  ExportHistoryIssue,
   PreparedPng,
   Project,
 } from "@gameartcraft/contracts";
@@ -15,6 +16,16 @@ import {
 import { pixelStats } from "../../editor/canvas/pixel-stats";
 import { dims, shortId } from "../../editor/ui/workspace/editor-env";
 import { sameSize } from "../../image-viewer/ui/hd-delivery-summary";
+
+export function hasUnreadableExportRecords(
+  issues: readonly ExportHistoryIssue[] = []
+) {
+  return issues.some(({ reason }) => reason !== "DESTINATION_UNCONFIRMED");
+}
+
+export function unrecordedExportLabel(unreadable: boolean) {
+  return unreadable ? "receipt may be unreadable" : "not exported";
+}
 
 export type Size = PreparedPng["actualSize"];
 export type Lens = "Image" | "Alpha" | "Blocks" | "Palette";

@@ -322,7 +322,8 @@ fn edits_an_exact_approved_revision_and_activates_a_correction_only_on_approval(
                 asset_id: knight.asset_id,
             }
         )
-        .unwrap()[0]
+        .unwrap()
+        .entries[0]
             .receipt,
         receipt
     );

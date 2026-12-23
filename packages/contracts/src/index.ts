@@ -337,6 +337,7 @@ export type {
   ExportSaveFolder,
   PngExportError,
   ExportHistoryEntry,
+  ExportHistoryIssue,
   ExportHistoryResult,
   ExportReceiptInput,
   ExportReceiptDestination,

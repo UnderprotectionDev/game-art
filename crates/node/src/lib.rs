@@ -1448,8 +1448,7 @@ pub fn open_written_png(input: String) -> Result<AsyncTask<InspectExportPng>> {
 pub struct ListExports(exports::ListExportsInput);
 
 impl Task for ListExports {
-    type Output =
-        std::result::Result<Vec<exports::ExportHistoryEntry>, exports::ExportHistoryError>;
+    type Output = std::result::Result<exports::ExportHistoryList, exports::ExportHistoryError>;
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {

@@ -48,8 +48,12 @@ pub enum PngExportError {
     WriteFailed,
     #[error("The destination does not support safe publication of a new PNG")]
     UnsupportedDestination,
-    #[error("Could not save the PNG export receipt")]
+    #[error(
+        "The receipt could not be saved in the project's png-exports folder, so the PNG was not written"
+    )]
     ReceiptUnavailable,
+    #[error("No write access to the project's png-exports folder, so the PNG was not written")]
+    ReceiptPermissionDenied,
     #[error("The PNG may have been written, but the receipt could not be confirmed")]
     ReceiptUncertain,
     #[error("The written PNG did not decode to the approved Revision")]
@@ -210,11 +214,17 @@ impl PngExport {
             .lock()
             .map_err(|_| PngExportError::ReceiptUnavailable)?;
         ensure_open(token)?;
-        let records = super::history::recover_receipts(&self.project)
-            .map_err(|_| PngExportError::ReceiptUnavailable)?;
-        let sequence = records
-            .next_sequence()
-            .map_err(|_| PngExportError::ReceiptUnavailable)?;
+        let (records, view) =
+            super::history::recover_receipts(&self.project).map_err(receipt_error)?;
+        // Replacing this file would destroy the evidence for the waiting receipt.
+        if view
+            .intents
+            .iter()
+            .any(|intent| intent.record.receipt.path == destination)
+        {
+            return Err(PngExportError::ReceiptUncertain);
+        }
+        let sequence = view.next_sequence();
         let receipt = WrittenPng {
             export_id,
             exported_at: time::OffsetDateTime::now_utc(),
@@ -231,7 +241,8 @@ impl PngExport {
                 sequence,
                 project_files::PublicationIdentity::of(&metadata),
             )
-            .map_err(|_| PngExportError::ReceiptUnavailable)?;
+            .map_err(receipt_error)?;
+        let intent = records.intent_path(export_id);
         let publication = self
             .project
             .commit_publication(|| {
@@ -254,14 +265,14 @@ impl PngExport {
         if let Err(error) = publication {
             // The destination operation failed. Leave the intent recoverable
             // if cleaning up the Project file itself fails.
-            if let Err(cleanup) = records.clear_pending() {
+            if let Err(cleanup) = records.discard(&intent) {
                 tracing::warn!(%export_id, kind = ?cleanup.kind(), "PNG export receipt cleanup failed");
             }
             return Err(error);
         }
         drop(staging);
         project_files::sync_directory(parent)
-            .and_then(|_| records.commit(export_id))
+            .and_then(|_| records.commit(&intent, export_id))
             .map_err(|_| PngExportError::ReceiptUncertain)?;
         Ok(receipt)
     }
@@ -280,6 +291,15 @@ fn ensure_open(token: &CancellationToken) -> Result<(), PngExportError> {
         return Err(PngExportError::ProjectRequired);
     }
     Ok(())
+}
+
+fn receipt_error(error: io::Error) -> PngExportError {
+    match error.kind() {
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+            PngExportError::ReceiptPermissionDenied
+        }
+        _ => PngExportError::ReceiptUnavailable,
+    }
 }
 
 fn write_error(error: io::Error) -> PngExportError {

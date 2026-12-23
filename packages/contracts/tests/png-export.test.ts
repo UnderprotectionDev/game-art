@@ -31,6 +31,7 @@ describe("PNG export contract", () => {
       Ok: fixture.result,
     });
     for (const error of fixture.errors) {
+      expect(writePngContract.writePng["~orpc"].errorMap).toHaveProperty(error);
       expect(writePngResultSchema.parse({ Err: error })).toStrictEqual({
         Err: error,
       });
@@ -56,12 +57,16 @@ describe("PNG export contract", () => {
         selectionId: fixture.selectionId,
       }).success
     ).toBeFalsy();
-    const history = [
-      {
-        receipt: fixture.result,
-        replacedByExportId: fixture.replacedByExportId,
-      },
-    ];
+    const history = {
+      entries: [
+        {
+          receipt: fixture.result,
+          replacedByExportId: fixture.replacedByExportId,
+          orderUnknown: fixture.orderUnknown,
+        },
+      ],
+      issues: fixture.historyIssues,
+    };
     expect(exportHistoryResultSchema.parse({ Ok: history })).toStrictEqual({
       Ok: history,
     });
@@ -71,6 +76,21 @@ describe("PNG export contract", () => {
       });
       expect(writePngContract.list["~orpc"].errorMap).toHaveProperty(code);
     }
+  });
+
+  it("rejects a bare history array and extra fields inside its issues", () => {
+    const history = { entries: [], issues: fixture.historyIssues };
+    expect(
+      exportHistoryResultSchema.safeParse({ Ok: history.entries }).success
+    ).toBeFalsy();
+    expect(
+      exportHistoryResultSchema.safeParse({
+        Ok: {
+          ...history,
+          issues: [{ ...history.issues[0], unexpected: true }],
+        },
+      }).success
+    ).toBeFalsy();
   });
 
   it("reports decoded dimensions and whether the current file matches the receipt", () => {

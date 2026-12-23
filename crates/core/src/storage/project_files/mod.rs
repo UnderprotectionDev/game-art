@@ -1,5 +1,7 @@
 mod export_receipts;
-pub(crate) use export_receipts::{ExportReceipts, PublicationIdentity, sync_directory};
+pub(crate) use export_receipts::{
+    ExportReceiptScan, ExportReceipts, PublicationIdentity, sync_directory,
+};
 
 mod asset_tags;
 pub(crate) use asset_tags::{discard_asset_tags, read_asset_tags, save_asset_tags};

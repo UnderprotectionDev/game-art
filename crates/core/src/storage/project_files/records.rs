@@ -3565,6 +3565,9 @@ pub(crate) struct RecoveredCandidate {
     pub(crate) candidate: Candidate,
     pub(crate) terminal: Option<TerminalOutcome>,
     pub(crate) preparation: Option<Preparation>,
+    pub(crate) thread_id: Option<String>,
+    pub(crate) turn_id: Option<String>,
+    pub(crate) tool_id: Option<String>,
 }
 
 /// Only an atomically published record matching the journal's intent qualifies.
@@ -3636,9 +3639,9 @@ pub(crate) fn recover_candidate(
     if ai.job_id != job_id
         || ai.slot_id != slot_id
         || ai.attempt_id != attempt.id
-        || ai.thread_id != attempt.thread_id
-        || ai.turn_id != attempt.turn_id
-        || ai.tool_id != attempt.tool_id
+        || (attempt.thread_id.is_some() && ai.thread_id != attempt.thread_id)
+        || (attempt.turn_id.is_some() && ai.turn_id != attempt.turn_id)
+        || (attempt.tool_id.is_some() && ai.tool_id != attempt.tool_id)
         || record.image_path != image_path
         || record.source_path != source_path
         || (!prepared && record.source_sha256 != record.sha256)
@@ -3686,6 +3689,9 @@ pub(crate) fn recover_candidate(
         candidate,
         terminal,
         preparation,
+        thread_id: ai.thread_id,
+        turn_id: ai.turn_id,
+        tool_id: ai.tool_id,
     }))
 }
 

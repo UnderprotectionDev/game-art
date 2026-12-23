@@ -166,6 +166,8 @@ export const jobSchema = z.strictObject({
       error: z.enum(["JOURNAL_UNAVAILABLE", "ARTIFACT_UNAVAILABLE"]),
       slotId: z.uuid().nullable(),
       attemptId: z.uuid().nullable(),
+      /** The app saves the job by itself once the journal is writable. */
+      retrying: z.boolean(),
     })
     .nullable(),
 });

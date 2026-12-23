@@ -9,6 +9,7 @@ Spec [05-generation-jobs](../../../../docs/specs/mvp-01-single-image-production/
 - Cancellation that preserves completed Candidates after the project reopens.
 - Reopening a project with a missing Job Source keeps healthy Candidates and Revision export available.
 - A damaged, newer or inaccessible job journal turns off generation only. A damaged journal can be set aside after confirmation.
+- A PNG that arrives while the journal is locked shows as a Candidate. The app saves the job by itself later and sends no new request until then.
 - One damaged job row is reported and left unchanged while the other jobs work.
 
 ## How to get to it (user POV)
@@ -24,6 +25,8 @@ Launch with fake Codex. Hold request 2 with `plan(2, "pending")` to capture prog
 For damaged Source recovery, close a project with a completed job and remove its first Source PNG from the test project. Reopen the same folder and check **PNG error** in Jobs while a healthy Candidate is still visible. In Library, select a healthy approved Revision and choose **Export PNG…**. Compare the saved PNG, Generation Records and fake Codex request count.
 
 For a damaged journal, write garbage to `user-data/jobs.sqlite3` under a `scratchRoot()` and launch with `launchApp({ root })`. Create a project, import, approve and export, then close the project and quit. Relaunch on the same root, set the journal aside, compare the kept file with the garbage bytes and generate once. For a damaged row, end the first session with `close({ keepRoot: true })`, shorten one `snapshot` with `node:sqlite`, relaunch and compare the stored row after quitting.
+
+For a locked journal, hold request 1 with `plan(1, "pending")` in a two-Candidate job. Open `jobs.sqlite3` with `node:sqlite`, run `BEGIN IMMEDIATE` and release request 1. Check the Candidate, the notice and the request count, then close the connection and wait for **2/2 done**.
 
 ## Gotchas
 

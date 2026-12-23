@@ -84,14 +84,14 @@ async function expectClosed(page: Page) {
   ).toBeVisible();
 }
 
-async function fillDraft(page: Page, prompt: string) {
+async function fillDraft(page: Page, prompt: string, count = 1) {
   await page.getByRole("tab", { name: "Generate", exact: true }).click();
   await page.getByLabel("Prompt", { exact: true }).fill(prompt);
   await page
     .getByRole("group", { name: "Target Size" })
     .getByRole("button", { name: "32", exact: true })
     .click();
-  await page.getByLabel("Candidate count (1–4)").fill("1");
+  await page.getByLabel("Candidate count (1–4)").fill(String(count));
 }
 
 const generateOne = (page: Page) =>
@@ -311,6 +311,80 @@ test("one damaged job row is reported while the other job stays usable", async (
       await expectClosed(page);
     });
     expect(storedRow(root, jobId)).toEqual(before);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a PNG that arrives while the journal is locked is kept and joins its attempt", async () => {
+  const root = scratchRoot();
+  const prompt = "Knight behind a locked journal";
+  try {
+    await session(root, async (s) => {
+      const { page } = s;
+      await createProject(s);
+      s.plan(1, "pending");
+      await fillDraft(page, prompt, 2);
+      await activate(
+        page.getByRole("button", { name: "Generate 2 candidates", exact: true })
+      );
+      await expect
+        .poll(() => existsSync(resolve(root, "codex-home/count")))
+        .toBe(true);
+      await openJob(page, prompt);
+
+      const alert = page
+        .getByRole("alert")
+        .filter({ hasText: "The job journal can't be saved right now." });
+      const lock = new DatabaseSync(journalPath(root), { timeout: 10_000 });
+      try {
+        lock.exec("BEGIN IMMEDIATE");
+        s.release(1);
+        await expect(slotCard(page, 1).locator("img")).toBeVisible({
+          timeout: 20_000,
+        });
+        await expect(alert).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: /^Retry S/u })
+        ).toHaveCount(0);
+        await s.capture("candidate-while-journal-locked");
+        // Longer than one SQLite busy timeout: the second slot must not start.
+        await page.waitForTimeout(6000);
+        expect(requests(s)).toBe("1");
+        const stored = z
+          .object({ candidate: z.null() })
+          .parse(
+            lock
+              .prepare(
+                "SELECT json_extract(snapshot, '$.slots[0].attempts[0].candidate') AS candidate FROM jobs"
+              )
+              .get()
+          );
+        expect(stored.candidate).toBeNull();
+        s.note(
+          "The PNG was a Candidate while the journal row still had none. Only one request was sent."
+        );
+      } finally {
+        lock.close();
+      }
+
+      await expect(jobStatus(page, prompt)).toHaveText("2/2 done", {
+        timeout: 20_000,
+      });
+      await expect(alert).toHaveCount(0);
+      expect(requests(s)).toBe("2");
+      await s.capture("journal-writable-again");
+      await requestClose(page);
+      await expectClosed(page);
+    });
+    const attempts = withJournal(root, (database) =>
+      database
+        .prepare(
+          "SELECT json_array_length(snapshot, '$.slots[0].attempts') AS first, json_array_length(snapshot, '$.slots[1].attempts') AS second, json_extract(snapshot, '$.slots[0].attempts[0].terminal') AS terminal FROM jobs"
+        )
+        .get()
+    );
+    expect(attempts).toEqual({ first: 1, second: 1, terminal: "completed" });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

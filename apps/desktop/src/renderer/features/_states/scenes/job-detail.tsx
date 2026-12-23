@@ -47,6 +47,7 @@ const [
   invalidPng,
   cancelledJob,
   persistence,
+  journalLocked,
   queuedBehind,
 ] = remember([
   job("Goblin archer, attack frame", [
@@ -75,8 +76,10 @@ const [
       error: "ARTIFACT_UNAVAILABLE",
       slotId: null,
       attemptId: null,
+      retrying: false,
     },
   }),
+  job("Lantern keeper, front view", [done(1), waiting(2)]),
   job("Forest ranger idle pose, side view, green hood", [
     done(1),
     running(2),
@@ -89,6 +92,14 @@ persistence.persistenceFailure = {
   error: "ARTIFACT_UNAVAILABLE",
   slotId: persistence.slots[1].id,
   attemptId: persistence.slots[1].attempts[0].id,
+  retrying: false,
+};
+
+journalLocked.persistenceFailure = {
+  error: "JOURNAL_UNAVAILABLE",
+  slotId: journalLocked.slots[0].id,
+  attemptId: journalLocked.slots[0].attempts[0].id,
+  retrying: true,
 };
 
 const availableUsage: UsageLimit = { state: "available" };
@@ -296,6 +307,10 @@ export const jobDetailScene: Scene = {
     state("Job", "persistence", "Journal write failed", {
       target: persistence,
       slotIndex: 1,
+    }),
+    state("Job", "journal-locked", "Journal locked, PNG kept", {
+      target: journalLocked,
+      slotIndex: 0,
     }),
   ],
 };

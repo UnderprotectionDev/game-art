@@ -78,7 +78,7 @@ export function hasActiveJobs(
       (job) =>
         job.canCancel &&
         (job.cancelRequested ||
-          (job.persistenceFailure === null &&
+          (job.persistenceFailure?.retrying !== false &&
             (!paused ||
               job.slots.some(
                 (slot) =>

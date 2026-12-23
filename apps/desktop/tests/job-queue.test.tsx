@@ -29,6 +29,7 @@ import paletteExamples from "../../../packages/contracts/tests/fixtures/palettes
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import profileExamples from "../../../packages/contracts/tests/fixtures/style-profile.json";
 import { CandidateApproval } from "../src/renderer/features/candidates/ui/candidate-approval";
+import { hasActiveJobs } from "../src/renderer/features/jobs/ui/job-queries";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
 const emptyEditing = createTanstackQueryUtils({
@@ -746,6 +747,7 @@ describe("Job Queue", () => {
               error: "ARTIFACT_UNAVAILABLE",
               slotId: examples.retryInput.slotId,
               attemptId: examples.retryInput.attemptId,
+              retrying: false,
             }
           : null,
       });
@@ -775,6 +777,30 @@ describe("Job Queue", () => {
       });
     }
   );
+
+  it("keeps the Candidate and says that the app retries while the journal is locked", async () => {
+    const locked = jobSchema.parse({
+      ...examples.job,
+      persistenceFailure: {
+        error: "JOURNAL_UNAVAILABLE",
+        slotId: examples.retryInput.slotId,
+        attemptId: examples.retryInput.attemptId,
+        retrying: true,
+      },
+    });
+    renderJobs({ list: async () => await Promise.resolve([locked]) });
+    await openJob();
+    const alert = screen
+      .getAllByRole("alert")
+      .find((node) => node.textContent.includes(locked.id));
+    expect(alert?.textContent).toContain(
+      "The job journal can't be saved right now. Checked PNGs are safe in the project."
+    );
+    expect(alert?.textContent).not.toContain("Cancel the job");
+    expect(screen.queryByRole("button", { name: /^Retry S/u })).toBeNull();
+    // Fast polling lets the notice go away once the app has saved the job.
+    expect(hasActiveJobs([locked], { state: "available" })).toBeTruthy();
+  });
 
   it("opens a requested review on the first unapproved candidate", async () => {
     const original = jobSchema.parse(examples.job);

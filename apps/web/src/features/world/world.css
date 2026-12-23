@@ -387,6 +387,11 @@
   padding-bottom: clamp(14px, 3svh, 32px);
 }
 .panel {
+  /* Laid out as its stop comes near; the stop has a fixed height without it. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 400px;
+  /* Room for shadows and for what flies in from the side. */
+  overflow-clip-margin: 160px;
   display: grid;
   gap: 10px;
   grid-template-columns: minmax(0, 1fr);

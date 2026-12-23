@@ -14,11 +14,18 @@ import { part } from "./part";
 import { useShared } from "./state";
 
 import "./world.css";
-import { useWalk } from "./use-walk";
+import { inTurns, useWalk } from "./use-walk";
 
 const panels = beats.map(({ id }) => part(id));
 const overlay = part("overlay");
 const ending = part("ending");
+const TITLE = "Every game starts empty.";
+/** Letters of the first title set up in one task. */
+const HANDFUL = 6;
+const handfuls = Array.from(
+  { length: Math.ceil(TITLE.length / HANDFUL) },
+  (_, turn) => turn * HANDFUL
+);
 
 export function World() {
   const root = useRef<HTMLElement>(null);
@@ -31,28 +38,49 @@ export function World() {
 
   // The first title drops onto the field as the loader opens.
   useGSAP(
-    () => {
+    (context) => {
       if (!isOpen || isStill) {
-        return;
+        return null;
       }
-      const { chars } = SplitText.create(".opening h1", {
-        type: "words,chars",
-      });
-      gsap.from(chars, {
-        y: -innerHeight * 0.6,
-        rotation: () => gsap.utils.random(-24, 24),
-        duration: 0.85,
-        ease: "bounce.out",
-        stagger: { each: 0.032, from: "random" },
-        delay: 0.25,
-      });
-      gsap.from(".opening-text > *", {
-        y: 60,
-        opacity: 0,
-        duration: 0.5,
-        ease: "power3.out",
-        stagger: 0.1,
-        delay: 1,
+      // Hidden until every letter waits above the screen.
+      gsap.set(".opening h1", { opacity: 0 });
+      let letters: Element[] = [];
+      const drop = (first: number) => {
+        gsap.from(letters.slice(first, first + HANDFUL), {
+          y: -innerHeight * 0.6,
+          rotation: () => gsap.utils.random(-24, 24),
+          duration: 0.85,
+          ease: "bounce.out",
+          stagger: 0.032,
+          delay: 0.25 + first * 0.032,
+        });
+      };
+      const steps = [
+        () => {
+          gsap.from(".opening-text > *", {
+            y: 60,
+            opacity: 0,
+            duration: 0.5,
+            ease: "power3.out",
+            stagger: 0.1,
+            delay: 1,
+          });
+        },
+        () => {
+          const { chars } = SplitText.create(".opening h1", {
+            type: "words,chars",
+          });
+          letters = gsap.utils.shuffle(chars);
+        },
+        ...handfuls.map((first) => () => {
+          drop(first);
+        }),
+        () => {
+          gsap.set(".opening h1", { opacity: 1 });
+        },
+      ];
+      return inTurns(steps, (step) => {
+        context.add(step);
       });
     },
     { dependencies: [isOpen, isStill], scope: root }
@@ -76,7 +104,7 @@ export function World() {
         </div>
         <section className="opening">
           <div className="opening-title">
-            <h1>Every game starts empty.</h1>
+            <h1>{TITLE}</h1>
           </div>
           <div className="opening-text">
             <p>

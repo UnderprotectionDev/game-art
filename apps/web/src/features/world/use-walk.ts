@@ -369,14 +369,14 @@ function chart(passed: number) {
   reached.setState((last) => Math.max(last, Math.floor(passed) - 1));
 }
 
-/** One stop at a time from the top, so setting up never holds a frame. */
-function eachStop(root: HTMLElement, act: (section: HTMLElement) => void) {
-  const sections = [...root.querySelectorAll("section")];
+/** Handles one item per task, so setting up never holds a frame. */
+export function inTurns<Item>(items: Item[], act: (item: Item) => void) {
+  const waiting = [...items];
   let timer = 0;
   const next = () => {
-    const section = sections.shift();
-    if (section) {
-      act(section);
+    const item = waiting.shift();
+    if (item !== undefined) {
+      act(item);
       timer = window.setTimeout(next, 0);
     }
   };
@@ -384,6 +384,11 @@ function eachStop(root: HTMLElement, act: (section: HTMLElement) => void) {
   return () => {
     window.clearTimeout(timer);
   };
+}
+
+/** The stops, from the top. */
+function sectionsOf(root: HTMLElement) {
+  return [...root.querySelectorAll("section")];
 }
 
 /** Runs the map: scroll drives the walk, the frame loop draws it. */
@@ -646,7 +651,7 @@ export function useWalk(
         scrub: isStill ? true : 0.6,
         animation,
       });
-      return eachStop(root.current, (section) => {
+      return inTurns(sectionsOf(root.current), (section) => {
         context.add(() => {
           animateText(section, isStill);
         });
@@ -662,7 +667,7 @@ export function useWalk(
       if (!loaded || !isWorking || isStill || !root.current) {
         return null;
       }
-      return eachStop(root.current, (section) => {
+      return inTurns(sectionsOf(root.current), (section) => {
         context.add(() => {
           animatePanel(section);
         });

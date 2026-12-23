@@ -168,10 +168,18 @@ export function ExportHistoryList({
     history.filter(({ receipt }) => receipt.path === path),
     history.filter(({ receipt }) => receipt.path !== path),
   ];
-  const renderEntry = ({ receipt, replacedByExportId }: ExportHistoryEntry) => {
+  const renderEntry = ({
+    receipt,
+    replacedByExportId,
+    orderUnknown,
+  }: ExportHistoryEntry) => {
     const id = shortId("E", receipt.exportId);
     const description = `${revisionLabel(revisions, receipt.revision.revisionId)} · ${sizeLabel(receipt.actualSize).replace(/ px$/u, "")}`;
-    const current = replacedByExportId === null;
+    const current = !orderUnknown && replacedByExportId === null;
+    let status = current ? receiptTime(receipt.exportedAt) : "Previous";
+    if (orderUnknown) {
+      status = "Order unknown";
+    }
     return (
       <Button
         className="export-history-entry"
@@ -188,7 +196,7 @@ export function ExportHistoryList({
         <i data-tone={current ? currentTone : undefined} aria-hidden="true" />
         <strong>{id}</strong>
         <span>{description}</span>
-        <small>{current ? receiptTime(receipt.exportedAt) : "Previous"}</small>
+        <small>{status}</small>
       </Button>
     );
   };
@@ -560,6 +568,7 @@ export function PrepareRail({
 
 export function ComparisonRail({
   previous,
+  orderUnknown,
   revision,
   previousRevision,
   active,
@@ -568,6 +577,7 @@ export function ComparisonRail({
   history,
 }: {
   previous: WrittenPng;
+  orderUnknown: boolean;
   revision: string;
   previousRevision: string;
   active: boolean;
@@ -576,8 +586,9 @@ export function ComparisonRail({
   history: ReactNode;
 }) {
   const id = shortId("E", previous.exportId);
-  let title = `${id} · previous delivery`;
-  let status = `Last written as ${id} (${previousRevision}) · ${sizeLabel(previous.actualSize)}`;
+  let title = `${id} · ${orderUnknown ? "recorded" : "previous"} delivery`;
+  const writeLabel = orderUnknown ? "Recorded as" : "Last written as";
+  let status = `${writeLabel} ${id} (${previousRevision}) · ${sizeLabel(previous.actualSize)}`;
   let tone: RailTone = "info";
   if (replacing) {
     title = destinationExists
@@ -646,7 +657,7 @@ function contextCopy({
     const replacement = shortId("E", replacementId);
     return [
       `Replaced by ${replacement}`,
-      `This receipt remains bound to ${revision}. Open PNG reads the current bytes at the same path (last written as ${replacement}).`,
+      `This receipt remains bound to ${revision}. Open PNG reads the current bytes at the same path.`,
     ];
   }
   const clock = clockLabel(receipt.exportedAt);

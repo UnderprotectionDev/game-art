@@ -1,8 +1,13 @@
 #![cfg(unix)]
 
 use gameartcraft_core::{
-    assets::{self, ApprovalInput},
-    library::{GalleryError, GalleryFilter, GalleryListInput, GalleryPreviewInput, Library},
+    assets::{self, ApprovalInput, PreparedApproval},
+    editing::{self, ApplyPixelGridInput, GridFit},
+    generation::TargetSize,
+    library::{
+        CandidateOrigin, GalleryError, GalleryFilter, GalleryListInput, GalleryPreviewInput,
+        Library,
+    },
     projects::Projects,
 };
 use serde_json::{Value, json};
@@ -27,6 +32,94 @@ fn copy_knight_project(folder: &Path) {
 }
 
 #[test]
+fn library_origin_survives_target_size_preparation_and_approval() {
+    let temp = tempfile::tempdir().unwrap();
+    let folder = temp.path().join("art");
+    copy_knight_project(&folder);
+    let mut projects = Projects::default();
+    let project_id = projects.open(&folder).unwrap().id;
+    let library = Library::new(&temp.path().join("device"));
+    let record = |result_id| {
+        library
+            .record(
+                &projects,
+                GalleryPreviewInput {
+                    project_id,
+                    result_id,
+                },
+            )
+            .unwrap()
+    };
+    let approve = |result_id, expected_sha256, prepared| {
+        assets::approve(
+            &projects,
+            ApprovalInput {
+                project_id,
+                result_id,
+                expected_sha256,
+                correction_parent: None,
+                name: Some("Knight".into()),
+                tags: vec![],
+                operation_id: None,
+                prepared,
+            },
+        )
+        .unwrap()
+    };
+    let grid = ApplyPixelGridInput {
+        project_id,
+        result_id: AI,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: None,
+        sampling: None,
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+        guide_revision_id: None,
+    };
+    let preview = editing::preview_pixel_grid(&projects, grid).unwrap();
+    let direct = approve(
+        AI,
+        preview.metadata.input_candidate.sha256.clone(),
+        Some(PreparedApproval {
+            request: grid,
+            metadata: preview.metadata,
+        }),
+    );
+    assert_eq!(
+        record(direct.revision.result_id).origin,
+        CandidateOrigin::Ai
+    );
+
+    for (alpha_threshold, origin) in [
+        (None, CandidateOrigin::Ai),
+        (Some(128), CandidateOrigin::Local),
+    ] {
+        let prepared = editing::apply_pixel_grid(
+            &projects,
+            ApplyPixelGridInput {
+                alpha_threshold,
+                ..grid
+            },
+        )
+        .unwrap();
+        assert_eq!(record(prepared.candidate.result_id).origin, origin);
+        let approved = approve(
+            prepared.candidate.result_id,
+            prepared.candidate.sha256,
+            None,
+        );
+        let revision = record(approved.revision.result_id);
+        assert_eq!(revision.origin, origin);
+        assert_eq!(revision.steps.len(), 3);
+        assert_eq!(revision.generation.unwrap().result_id, AI);
+    }
+}
+
+#[test]
 fn inspects_an_approved_local_result_and_its_ai_reference_after_moving_the_project() {
     let temp = tempfile::tempdir().unwrap();
     let folder = temp.path().join("art");
@@ -45,6 +138,7 @@ fn inspects_an_approved_local_result_and_its_ai_reference_after_moving_the_proje
         expected_sha256,
         correction_parent: None,
         name: Some("Test Asset".into()),
+        tags: vec![],
         operation_id: None,
         prepared: None,
     };
@@ -102,6 +196,7 @@ fn inspects_an_approved_local_result_and_its_ai_reference_after_moving_the_proje
         result_id: revision.revision.result_id,
     };
     let detail = serde_json::to_value(library.record(&projects, input).unwrap()).unwrap();
+    assert_eq!(detail["origin"], "local");
     assert_eq!(
         detail["steps"][0]["revision"]["revisionId"],
         json!(revision.revision_id)

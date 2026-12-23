@@ -3,7 +3,8 @@ use crate::{
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
     generation::{ArtType, RevisionReference},
     jobs::Preparation,
-    projects::{OwnedProject, Projects},
+    library::normalize_tags,
+    projects::{OwnedProject, ProjectError, Projects},
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,10 @@ pub struct ApprovalInput {
     /// the name of the Asset it revises and ignores this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Saved with a new Asset or independent variant; a correction keeps the
+    /// tags of the Asset it revises and ignores these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     /// Client-chosen correlation ID for one approval attempt. It is logged
     /// with the outcome so a visible Log ID can be matched to diagnostics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,6 +101,8 @@ pub enum ApprovalError {
     WriteFailed,
     #[error("Enter an Asset name of 1 to 80 characters")]
     NameRequired,
+    #[error("Enter valid Asset tags")]
+    TagsInvalid,
 }
 
 /// Operation and approval facts from a verified result lineage, newest first.
@@ -268,8 +275,9 @@ impl ApprovalOperation {
             return Err(ApprovalError::StalePreview);
         }
         let folder = &self.project.project.folder;
+        let records = project_files::RecordLookup::disk(folder);
         let selected = project_files::load_approval_candidate(
-            folder,
+            &records,
             self.input.result_id,
             &self.project.cancellation,
         )
@@ -282,7 +290,7 @@ impl ApprovalOperation {
         }
         if preview.is_none()
             && selected
-                .preparation_lineage(folder, &self.project.cancellation)
+                .preparation_lineage(&records, &self.project.cancellation)
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?
                 .facts()
                 .requires_grid(selected.identity().width, selected.identity().height)
@@ -292,15 +300,12 @@ impl ApprovalOperation {
         let candidate = selected.identity();
         if selected.target_size().is_some_and(|target| {
             (target.width, target.height) != (candidate.width, candidate.height)
-        }) && project_files::origin_art_type(
-            folder,
-            candidate.result_id,
-            &self.project.cancellation,
-        )
-        .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        }) && records
+            .origin_art_type(candidate.result_id, &self.project.cancellation)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
             == Some(ArtType::Hd)
             && !project_files::approved_at_current_size(
-                folder,
+                &records,
                 candidate.result_id,
                 &self.project.cancellation,
             )
@@ -310,7 +315,7 @@ impl ApprovalOperation {
         }
         let parent = self.input.correction_parent;
         let lineage = selected
-            .local_input(folder, &self.project.cancellation)
+            .local_input(&records, &self.project.cancellation)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         if !lineage.matches_approval_parent(
             parent.as_ref(),
@@ -348,9 +353,13 @@ impl ApprovalOperation {
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         // Repeated confirmation or a lost response returns the previous
         // identity only for the same exact reviewed content and recipe.
-        if let Some(existing) =
-            project_files::existing_approval(folder, &entries, &content, &self.project.cancellation)
-                .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        if let Some(existing) = project_files::existing_approval(
+            &records,
+            &entries,
+            &content,
+            &self.project.cancellation,
+        )
+        .map_err(|_| ApprovalError::ArtifactUnavailable)?
         {
             return if existing.content == content.revision_content() {
                 Ok(existing.approval)
@@ -361,27 +370,42 @@ impl ApprovalOperation {
         if self.project.cancellation.is_cancelled() {
             return Err(ApprovalError::ProjectRequired);
         }
-        let (asset_id, asset_name) = if let Some(parent) = parent {
+        let (asset_id, asset_name, tags) = if let Some(parent) = parent {
             let Some(entry) = entries.iter().find(|entry| {
                 entry.active_revision == Some(true)
                     && entry.approved_revision.as_ref() == Some(&parent)
             }) else {
                 return Err(ApprovalError::CorrectionParentInvalid);
             };
-            (parent.asset_id, entry.asset_name.clone())
+            (parent.asset_id, entry.asset_name.clone(), vec![])
         } else {
             (
                 Uuid::new_v4(),
                 Some(valid_asset_name(self.input.name.as_deref())?),
+                normalize_tags(&self.input.tags).map_err(|_| ApprovalError::TagsInvalid)?,
             )
         };
+        drop(records);
+        // Tags first: the Asset must never be visible without them. A crash in
+        // between leaves a tag file that no Revision references.
+        if !tags.is_empty() {
+            project_files::save_asset_tags(folder, asset_id, &tags, |replace| {
+                replace().map_err(|_| ProjectError::WriteFailed)
+            })
+            .map_err(|_| ApprovalError::WriteFailed)?;
+        }
         let approval = project_files::publish_approved_revision(
             folder,
             content.with_asset_name(asset_name),
             asset_id,
             Uuid::new_v4(),
         )
-        .map_err(|_| ApprovalError::WriteFailed)?;
+        .map_err(|_| {
+            if !tags.is_empty() {
+                project_files::discard_asset_tags(folder, asset_id);
+            }
+            ApprovalError::WriteFailed
+        })?;
         self.project
             .known_approvals
             .remember(&approval)

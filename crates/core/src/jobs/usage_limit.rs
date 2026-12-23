@@ -41,12 +41,11 @@ pub(super) struct UsageLimitGate {
 }
 
 impl UsageLimitGate {
-    pub(super) fn new(journal: Arc<JobJournal>) -> Result<Self, JobError> {
-        journal.usage_limit()?;
-        Ok(Self {
+    pub(super) fn new(journal: Arc<JobJournal>) -> Self {
+        Self {
             reads: Mutex::new(()),
             journal,
-        })
+        }
     }
 
     fn current(&self) -> Result<UsageLimitStatus, JobError> {
@@ -57,9 +56,14 @@ impl UsageLimitGate {
         Ok(state.status)
     }
 
-    pub(super) fn status(&self) -> UsageLimitStatus {
-        self.current()
-            .unwrap_or(UsageLimitStatus::Blocked { resets_at: None })
+    /// An unsettled recovery marker still reads as a block.
+    pub(super) fn status(&self) -> Result<UsageLimitStatus, JobError> {
+        let state = self.journal.usage_limit()?;
+        Ok(if state.recovery.is_empty() {
+            state.status
+        } else {
+            UsageLimitStatus::Blocked { resets_at: None }
+        })
     }
 
     pub(super) fn ensure_allowed(&self) -> Result<(), JobError> {

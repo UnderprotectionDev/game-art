@@ -4,8 +4,8 @@
 
 use super::{
     GenerationRecord, MAX_JSON_BYTES, PngProblem, RecordMedia, check_png, is_revision_record,
-    read_bounded, read_record, read_record_metadata, record_entries, record_entry, record_palette,
-    relative_path, superseded_preparation, validate_record_lineage,
+    read_bounded, read_record_metadata, record_entries, record_entry, record_palette,
+    relative_path, superseded_preparation, validate_record_lineage, validate_record_with_media,
 };
 use crate::projects::{
     DamageReason, DamagedRecord, DamagedRecordKind, GenerationRecordEntry, ProjectError,
@@ -14,6 +14,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
 };
 use uuid::Uuid;
@@ -41,47 +42,43 @@ pub(crate) fn recover(folder: &Path) -> Result<Recovery, ProjectError> {
             Err(ProjectError::RecordInvalid)
         };
         match record {
-            Ok(record) => parsed.push((relative, record)),
+            Ok(record) => parsed.push((relative, Rc::new(record))),
             Err(ProjectError::UnsupportedVersion) => return Err(ProjectError::UnsupportedVersion),
             Err(_) => damage.unreadable(&path, relative)?,
         }
     }
 
-    let mut index = HashMap::new();
+    let mut ids = HashSet::new();
     let mut source_hashes = HashMap::new();
-    for (relative, record) in &parsed {
+    for (_, record) in &parsed {
         let hash = source_hashes
             .entry(record.source_id)
             .or_insert(&record.source_sha256);
-        if index
-            .insert(record.result_id, Some(folder.join(relative)))
-            .is_some()
-            || **hash != record.source_sha256
-        {
+        if !ids.insert(record.result_id) || **hash != record.source_sha256 {
             return Err(ProjectError::RecordInvalid);
         }
     }
 
     let cancellation = tokio_util::sync::CancellationToken::new();
-    let records = super::RecordLookup {
+    let records = super::RecordLookup::from_records(
         folder,
-        index: Some(&index),
-    };
+        parsed
+            .iter()
+            .map(|(path, record)| (folder.join(path), Rc::clone(record))),
+    );
     let mut usable = Vec::new();
     for (relative, record) in parsed {
-        match check_record(records, &record, &cancellation)? {
-            Some(reason) => damage.add(relative, &record, reason),
-            None => usable.push((relative, record)),
+        match check_record(&records, &record, &cancellation)? {
+            Err(reason) => damage.add(relative, &record, reason),
+            Ok(superseded) => usable.push((relative, record, superseded)),
         }
     }
     damage.spread(&mut usable);
 
     let mut entries = Vec::new();
-    for (relative, record) in usable {
-        match superseded_preparation(folder, &record, read_record) {
-            Ok(true) => {}
-            Ok(false) => entries.push(record_entry(&record)),
-            Err(_) => damage.add(relative, &record, DamageReason::BrokenLineage),
+    for (_, record, superseded) in usable {
+        if !superseded {
+            entries.push(record_entry(&record));
         }
     }
     entries.sort_by(|a, b| a.record_path.cmp(&b.record_path));
@@ -94,10 +91,10 @@ pub(crate) fn recover(folder: &Path) -> Result<Recovery, ProjectError> {
 /// The record's own files and lineage, in the order a reader would hit them.
 /// A link or a path outside the project is not damage but an unsafe folder.
 fn check_record(
-    records: super::RecordLookup<'_>,
+    records: &super::RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<Option<DamageReason>, ProjectError> {
+) -> Result<Result<bool, DamageReason>, ProjectError> {
     let folder = records.folder;
     let own = check_png(
         folder,
@@ -123,14 +120,24 @@ fn check_record(
         (Err(PngProblem::Unsafe), _) | (_, Err(PngProblem::Unsafe)) => {
             return Err(ProjectError::RecordInvalid);
         }
-        (Err(PngProblem::Missing), _) => Some(DamageReason::MissingImage),
-        (Err(PngProblem::Invalid), _) => Some(DamageReason::ImageMismatch),
-        (Ok(()), Err(_)) => Some(DamageReason::BrokenLineage),
+        (Err(PngProblem::Missing), _) => Err(DamageReason::MissingImage),
+        (Err(PngProblem::Invalid), _) => Err(DamageReason::ImageMismatch),
+        (Ok(()), Err(_)) => Err(DamageReason::BrokenLineage),
         (Ok(()), Ok(())) => {
-            let lineage =
-                validate_record_lineage(records, record, cancellation, RecordMedia::Required);
-            let preparation = superseded_preparation(folder, record, read_record);
-            (lineage.is_err() || preparation.is_err()).then_some(DamageReason::BrokenLineage)
+            validate_record_lineage(records, record, cancellation, RecordMedia::Required)
+                .and_then(|()| {
+                    superseded_preparation(folder, record, |path| {
+                        let prepared = records.at_path(path)?;
+                        validate_record_with_media(
+                            records,
+                            &prepared,
+                            cancellation,
+                            RecordMedia::Required,
+                        )?;
+                        Ok(prepared)
+                    })
+                })
+                .map_err(|_| DamageReason::BrokenLineage)
         }
     };
     Ok(reason)
@@ -233,18 +240,18 @@ impl Damage {
 
     /// Exclude, until nothing changes, every record built on damaged
     /// lineage and every Revision of an Asset whose chain is no longer whole.
-    fn spread(&mut self, usable: &mut Vec<(PathBuf, GenerationRecord)>) {
+    fn spread(&mut self, usable: &mut Vec<(PathBuf, Rc<GenerationRecord>, bool)>) {
         loop {
             let entries: Vec<_> = usable
                 .iter()
-                .map(|(_, record)| record_entry(record))
+                .map(|(_, record, _)| record_entry(record))
                 .collect();
             let untrusted = crate::assets::untrusted_assets(&entries);
             let before = usable.len();
-            for (relative, record) in std::mem::take(usable) {
+            for (relative, record, superseded) in std::mem::take(usable) {
                 match self.dependent_reason(&record, &untrusted) {
                     Some(reason) => self.add(relative, &record, reason),
-                    None => usable.push((relative, record)),
+                    None => usable.push((relative, record, superseded)),
                 }
             }
             if usable.len() == before {

@@ -9,7 +9,9 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { CSSProperties } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import type { JobOpenRequest } from "../../../jobs/ui/job-view-model";
 import { RetrySlotAction } from "../../../jobs/ui/retry-slot";
+import type { PreparedPreviewContext } from "../../../jobs/ui/workspace/prepared-preview";
 import type { ComposerDraftState } from "../forms/use-generation-form";
 import type { generationAvailability } from "../generation-availability";
 import { sessionMessages } from "./generation-capabilities";
@@ -25,7 +27,7 @@ import type { View } from "./generation-stage-preview";
 
 type Slot = GenerationJob["slots"][number];
 type Jobs = CoreQueryUtils["jobs"];
-type Editing = Pick<CoreQueryUtils["editing"], "previewPixelGrid">;
+
 type Availability = ReturnType<typeof generationAvailability>;
 
 /** The stage's connection row: why generation is blocked, that the draft is
@@ -58,9 +60,9 @@ function ConnectionAlert({
 const slotLabels: Record<Slot["status"], string> = {
   waiting: "queued",
   running: "drawing",
-  candidateAwaitingTurn: "turn pending",
+  candidateAwaitingTurn: "ready to review",
   succeeded: "ready",
-  candidateTurnIncomplete: "turn incomplete",
+  candidateTurnIncomplete: "image saved",
   preparationFailed: "prep failed",
   failed: "failed",
   unknown: "unknown",
@@ -273,6 +275,7 @@ function EditStage({
         key={source?.revisionId}
         source={source}
         target={settings.targetSize}
+        hd={settings.artType === "hd"}
         jobs={jobs}
         projectId={projectId}
         generationRecords={generationRecords}
@@ -297,7 +300,7 @@ function JobStageHeader({
   previous,
 }: {
   job: GenerationJob;
-  openJob: (id: string) => void;
+  openJob: (id: string, mode?: JobOpenRequest["mode"]) => void;
   ready: boolean;
   previous: boolean;
 }) {
@@ -330,7 +333,7 @@ function JobStageHeader({
         variant="secondary"
         size="compact"
         onClick={() => {
-          openJob(job.id);
+          openJob(job.id, ready ? "review" : "detail");
         }}
       >
         {ready ? "Review candidates" : "View job"}
@@ -376,7 +379,7 @@ function JobStage({
   job,
   previous,
   jobs,
-  editing,
+  previewContext,
   projectId,
   canGenerate,
   history,
@@ -387,20 +390,20 @@ function JobStage({
   job: GenerationJob;
   previous: boolean;
   jobs: Jobs;
-  editing: Editing;
+  previewContext: PreparedPreviewContext;
   projectId: string;
   canGenerate: boolean;
   history: readonly GenerationJob[];
   availability: Availability;
-  openJob: (id: string) => void;
+  openJob: (id: string, mode?: JobOpenRequest["mode"]) => void;
   openConnection?: () => void;
 }) {
   const { settings } = job.request;
   const hd = settings?.artType === "hd";
   const target = dimensions(settings?.targetSize ?? null);
   const store = useCreateStore<View>({
-    image: hd ? "original" : "prepared",
-    zoom: hd ? "fit" : "12",
+    image: hd ? "source" : "prepared",
+    zoom: "fit",
     grid: true,
     matte: "checker",
   });
@@ -429,32 +432,31 @@ function JobStage({
         availability={availability}
         openConnection={openConnection}
       />
-      <PreviewToolbar
-        view={view}
-        update={update}
-        hd={hd}
-        target={target}
-        canInspect={Boolean(candidate)}
-        canPrepare={canPrepare && candidate !== undefined}
-      />
-      {candidate ? (
-        <div className="composer-result">
-          <span className="composer-canvas-label">
-            {String(activeSlot?.ordinal).padStart(2, "0")} · Inspecting
-          </span>
-          <CandidateImage
-            key={candidate.resultId}
-            candidate={candidate}
-            job={job}
-            jobs={jobs}
-            projectId={projectId}
-            editing={editing}
-            view={view}
-            savedWithLock={savedWithLock}
-          />
-        </div>
+      {candidate !== undefined && activeSlot !== undefined ? (
+        <CandidateImage
+          key={candidate.resultId}
+          candidate={candidate}
+          job={job}
+          jobs={jobs}
+          previewContext={previewContext}
+          view={view}
+          update={update}
+          ordinal={activeSlot.ordinal}
+          savedWithLock={savedWithLock}
+          canPrepare={canPrepare}
+        />
       ) : (
-        <WaitingStage job={job} target={target} />
+        <>
+          <PreviewToolbar
+            view={view}
+            update={update}
+            hd={hd}
+            target={target}
+            canInspect={false}
+            canPrepare={false}
+          />
+          <WaitingStage job={job} target={target} />
+        </>
       )}
       <CandidateStrip
         jobs={jobs}
@@ -529,7 +531,7 @@ export function GenerationStage({
   job,
   listing,
   jobs,
-  editing,
+  previewContext,
   projectId,
   availability,
   canGenerate,
@@ -542,11 +544,11 @@ export function GenerationStage({
   job?: GenerationJob;
   listing: readonly GenerationJob[];
   jobs: Jobs;
-  editing: Editing;
+  previewContext: PreparedPreviewContext;
   projectId: string;
   availability: Availability;
   canGenerate: boolean;
-  openJob: (id: string) => void;
+  openJob: (id: string, mode?: JobOpenRequest["mode"]) => void;
   openConnection?: () => void;
   listingError: boolean;
   generationRecords: Project["generationRecords"];
@@ -570,7 +572,7 @@ export function GenerationStage({
         job={job}
         previous={draft.submittedJobId !== job.id}
         jobs={jobs}
-        editing={editing}
+        previewContext={previewContext}
         projectId={projectId}
         canGenerate={canGenerate}
         history={listing.filter((entry) => entry.id !== job.id).slice(0, 3)}

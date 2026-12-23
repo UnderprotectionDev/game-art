@@ -198,7 +198,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         .locator(".editor-tool-mount:not([hidden])")
         .getByLabel("Lineage");
       const approveCurrent = workspace.getByRole("button", {
-        name: /^Approve C-/u,
+        name: /^Keep C-/u,
       });
       await expect(workspace).toBeVisible();
       // The selected 32 × 32 Target Size opens the grid tool first.
@@ -286,7 +286,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
 
       await page.getByRole("button", { name: asset32 }).press("Space");
       const openExport = async () => {
-        await activate(article.getByRole("button", { name: "Export PNG…" }));
+        await activate(article.getByRole("button", { name: "Review export" }));
         await expect(receipts).toBeVisible();
       };
       const exportPng = receipts.getByRole("button", {

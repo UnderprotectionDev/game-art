@@ -144,7 +144,7 @@ function stepsTitle(resultId: string, count: number) {
   return `${shortId("C", resultId)} · ${count} ${count === 1 ? "step" : "steps"}`;
 }
 
-/** A disabled Approve that stays focusable and says why it is blocked. */
+/** A disabled approval trigger that stays focusable and says why it is blocked. */
 export function BlockedApprove({
   label,
   reason,
@@ -204,7 +204,7 @@ function IdentityApproval({
   if (last === undefined && identity.kind === "revision") {
     return (
       <BlockedApprove
-        label="Approve"
+        label="Keep"
         reason="Save a local edit as a Candidate before approval."
       />
     );
@@ -216,7 +216,7 @@ function IdentityApproval({
   ) {
     return (
       <BlockedApprove
-        label={`Approve ${shortId("C", result.resultId)}`}
+        label={`Keep ${shortId("C", result.resultId)}`}
         reason="Prepare the selected HD Target Size before approval."
       />
     );
@@ -234,7 +234,7 @@ function IdentityApproval({
   }
   return (
     <Button size="compact" disabled>
-      Approve {shortId("C", result.resultId)}
+      Keep {shortId("C", result.resultId)}
     </Button>
   );
 }

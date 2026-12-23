@@ -6,7 +6,6 @@ import {
   CheckIcon,
   CircleMinusIcon,
   CircleXIcon,
-  ClockIcon,
   EqualIcon,
 } from "lucide-react";
 
@@ -97,9 +96,7 @@ function blockRow(
     return {
       label: "Pixel grid",
       expected:
-        hd || preparation === undefined
-          ? gridLabel(preparation)
-          : "No scale · 1×",
+        hd || preparation === undefined ? gridLabel(preparation) : "1×1 blocks",
       value: "—",
       applies: false,
     };
@@ -176,12 +173,11 @@ function rows(
   ];
 }
 
-type Verdict = "pass" | "pending" | "na" | "skipped" | "fail";
+type Verdict = "pass" | "na" | "skipped" | "fail";
 const neutral =
   "bg-workbench-label-text/14 text-workbench-label-text gap-1.5 leading-4 [&>svg]:[stroke-width:2.25]";
 const verdicts = {
   pass: { label: "Pass", icon: CheckIcon, variant: "export-ready" },
-  pending: { label: "Pending", icon: ClockIcon, variant: "not-assessed" },
   na: { label: "Doesn’t apply", icon: CircleMinusIcon, className: neutral },
   skipped: { label: "Not checked", icon: CircleMinusIcon, className: neutral },
   fail: {
@@ -194,21 +190,16 @@ const verdicts = {
 
 function checkResult(
   applies: boolean,
-  validated: boolean,
   failed: boolean,
-  first: boolean,
-  notWritten = false
+  first: boolean
 ): Verdict {
   if (!applies) {
     return "na";
   }
-  if (notWritten) {
-    return "skipped";
-  }
   if (failed) {
     return first ? "fail" : "skipped";
   }
-  return validated ? "pass" : "pending";
+  return "pass";
 }
 
 function VerdictBadge({ verdict }: { verdict: Verdict }) {
@@ -243,7 +234,8 @@ function ledgerHeading({
   checks,
   writing,
   failed,
-  notWritten,
+  writeFailed,
+  receiptFailed,
   historical,
   reopened,
   matches,
@@ -253,7 +245,8 @@ function ledgerHeading({
   checks: CheckRow[];
   writing: boolean;
   failed: boolean;
-  notWritten: boolean;
+  writeFailed: boolean;
+  receiptFailed: boolean;
   historical: boolean;
   reopened: boolean;
   matches: boolean;
@@ -302,7 +295,15 @@ function ledgerHeading({
       column: "Read from file",
     };
   }
-  if (notWritten) {
+  if (receiptFailed) {
+    return {
+      title: "Export receipt could not be confirmed",
+      description: "Check the destination and export receipts before retrying",
+      count: "Unconfirmed",
+      column: "Read from file",
+    };
+  }
+  if (writeFailed) {
     return {
       title: "PNG was not written",
       description: "No file to verify · retry or choose another path",
@@ -333,6 +334,7 @@ export function ExportLedger({
   writing,
   verificationFailed,
   writeFailed = false,
+  receiptFailed = false,
   historical,
   reopened,
   showRecordedLenses,
@@ -344,14 +346,13 @@ export function ExportLedger({
   writing: boolean;
   verificationFailed: boolean;
   writeFailed?: boolean;
+  receiptFailed?: boolean;
   historical: boolean;
   reopened: boolean;
   showRecordedLenses: boolean;
   onLens: (lens: Lens) => void;
 }) {
   const failed = verificationFailed && receipt === undefined && !writing;
-  const notWritten =
-    writeFailed && !verificationFailed && receipt === undefined && !writing;
   const checks = rows(
     preparation,
     receipt,
@@ -361,12 +362,14 @@ export function ExportLedger({
   const hd =
     preparation?.hd === true ||
     (receipt?.validation.hdResize ?? preparation?.hdResize) !== undefined;
+  const checked = receipt !== undefined || failed;
   const { title, description, count, column } = ledgerHeading({
     receipt,
     checks,
     writing,
     failed,
-    notWritten,
+    writeFailed,
+    receiptFailed,
     historical,
     reopened,
     // When reopened, the workspace passes the byte match as this flag.
@@ -394,63 +397,59 @@ export function ExportLedger({
           <code title={receipt.path}>{receipt.path}</code>
         </div>
       )}
-      <table>
-        <thead>
-          <tr>
-            {["Check", "Expected", column, "Result", "Lens"].map((name) => (
-              <th key={name} scope="col">
-                {name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {checks.map(({ label, expected, value, lens, applies }, index) => {
-            const verdict = checkResult(
-              applies,
-              receipt !== undefined,
-              failed,
-              index === 0,
-              notWritten
-            );
-            return (
-              <tr key={label}>
-                <th scope="row">{label}</th>
-                <td>{expected}</td>
-                <td
-                  data-failed={verdict === "fail" ? "true" : undefined}
-                  data-empty={value === "—" ? "true" : undefined}
-                >
-                  {value}
-                </td>
-                <td>
-                  <VerdictBadge verdict={verdict} />
-                </td>
-                <td data-empty={lens ? undefined : "true"}>
-                  {lens ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={
-                        !showRecordedLenses &&
-                        (lens === "Blocks" || lens === "Palette")
-                      }
-                      aria-label={`View ${label} in ${lens} lens`}
-                      onClick={() => {
-                        onLens(lens);
-                      }}
-                    >
-                      {lens}
-                    </Button>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      {checked && (
+        <table>
+          <thead>
+            <tr>
+              {["Check", "Expected", column, "Result", "Lens"].map((name) => (
+                <th key={name} scope="col">
+                  {name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {checks.map(({ label, expected, value, lens, applies }, index) => {
+              const verdict = checkResult(applies, failed, index === 0);
+              return (
+                <tr key={label}>
+                  <th scope="row">{label}</th>
+                  <td>{expected}</td>
+                  <td
+                    data-failed={verdict === "fail" ? "true" : undefined}
+                    data-empty={value === "—" ? "true" : undefined}
+                  >
+                    {value}
+                  </td>
+                  <td>
+                    <VerdictBadge verdict={verdict} />
+                  </td>
+                  <td data-empty={lens ? undefined : "true"}>
+                    {lens ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={
+                          !showRecordedLenses &&
+                          (lens === "Blocks" || lens === "Palette")
+                        }
+                        aria-label={`View ${label} in ${lens} lens`}
+                        onClick={() => {
+                          onLens(lens);
+                        }}
+                      >
+                        {lens}
+                      </Button>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }

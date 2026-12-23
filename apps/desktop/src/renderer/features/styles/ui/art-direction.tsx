@@ -1,7 +1,16 @@
-import type { Project, StyleProfile } from "@gameartcraft/contracts";
+import type {
+  DamagedPalette,
+  Project,
+  StyleProfile,
+} from "@gameartcraft/contracts";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@gameartcraft/ui/components/alert";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { FileWarningIcon, Plus } from "lucide-react";
 import { useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -56,8 +65,11 @@ function useArtDirection({ styles, jobs, project }: ArtDirectionProps) {
       retry: false,
     })
   );
-  const available =
-    palettes.isFetchedAfterMount && palettes.isSuccess ? palettes.data : [];
+  const paletteList =
+    palettes.isFetchedAfterMount && palettes.isSuccess
+      ? palettes.data
+      : undefined;
+  const available = paletteList?.palettes ?? [];
   const savedProfile =
     profile.isFetchedAfterMount && profile.isSuccess ? profile.data : null;
   const [selection, setSelection] = useState("auto");
@@ -112,6 +124,7 @@ function useArtDirection({ styles, jobs, project }: ArtDirectionProps) {
     palettes,
     profile,
     available,
+    paletteList,
     savedProfile,
     select,
     setSelection,
@@ -180,6 +193,35 @@ function ProfileRow({ model }: { model: ArtDirectionModel }) {
         )}
       </button>
     </div>
+  );
+}
+
+function DamagedPalettesNotice({ damaged }: { damaged: DamagedPalette[] }) {
+  const count = damaged.length;
+  return (
+    <output className="block">
+      <Alert role="presentation" variant="warning" className="p-3">
+        <FileWarningIcon aria-hidden="true" />
+        <AlertTitle>
+          {count} {count === 1 ? "palette" : "palettes"} unavailable
+        </AlertTitle>
+        <AlertDescription className="min-w-0">
+          <p>Files were left unchanged.</p>
+          <ul className="grid gap-2" aria-label="Damaged palettes">
+            {damaged.map(({ paletteId, recordPath, reason }) => (
+              <li key={paletteId}>
+                <div>
+                  {reason === "unsupportedVersion"
+                    ? "Saved by a newer version of GameArtCraft"
+                    : "Record file can't be read"}
+                </div>
+                <code className="wrap-anywhere">{recordPath}</code>
+              </li>
+            ))}
+          </ul>
+        </AlertDescription>
+      </Alert>
+    </output>
   );
 }
 
@@ -266,6 +308,9 @@ function DirectionSidebar({ model }: { model: ArtDirectionModel }) {
             </button>
           );
         })}
+        {model.paletteList && model.paletteList.damaged.length > 0 && (
+          <DamagedPalettesNotice damaged={model.paletteList.damaged} />
+        )}
         <button
           type="button"
           className="ad-new-palette"
@@ -298,7 +343,7 @@ function DirectionRecord({ model }: { model: ArtDirectionModel }) {
     handleNewPalette,
   } = model;
   const profileProps = {
-    palettes: available,
+    palettes: model.paletteList?.palettes,
     jobs,
     projectId: project.id,
     records: project.generationRecords,

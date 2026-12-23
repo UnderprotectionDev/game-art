@@ -22,7 +22,7 @@ export function RevisionExportBinding({
       retry: false,
     })
   );
-  const previous = history.data?.find(
+  const previous = history.data?.entries.find(
     (entry) => entry.receipt.revision.revisionId === revisionId
   );
   return previous ? (

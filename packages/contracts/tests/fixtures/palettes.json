@@ -46,6 +46,46 @@
       "#8787ff"
     ]
   },
+  "listResult": {
+    "Ok": {
+      "palettes": [
+        {
+          "id": "0bcdfc21-2414-4572-80cb-906e6b7cc057",
+          "name": "Ember 16",
+          "colors": [
+            "#1a1010",
+            "#342020",
+            "#563232",
+            "#784343",
+            "#9a5454",
+            "#bc6565",
+            "#de7676",
+            "#ff8787",
+            "#100f1a",
+            "#202034",
+            "#323256",
+            "#434378",
+            "#54549a",
+            "#6565bc",
+            "#7676de",
+            "#8787ff"
+          ]
+        }
+      ],
+      "damaged": [
+        {
+          "paletteId": "1bcdfc21-2414-4572-80cb-906e6b7cc057",
+          "recordPath": "palettes/1bcdfc21-2414-4572-80cb-906e6b7cc057.json",
+          "reason": "invalidRecord"
+        },
+        {
+          "paletteId": "2bcdfc21-2414-4572-80cb-906e6b7cc057",
+          "recordPath": "palettes/2bcdfc21-2414-4572-80cb-906e6b7cc057.json",
+          "reason": "unsupportedVersion"
+        }
+      ]
+    }
+  },
   "errors": [
     "PROJECT_REQUIRED",
     "INVALID_NAME",

@@ -99,7 +99,7 @@ test("approves a new Asset and adds a correction Revision while preserving the S
     await saveGrid(page, "32");
     expect(revisions()).toEqual([]);
 
-    const approve = editor.getByRole("button", { name: /^Approve C-/u });
+    const approve = editor.getByRole("button", { name: /^Keep C-/u });
     const initial = page.getByRole("dialog", { name: "Approve new Asset" });
     await activate(editor.getByRole("button", { name: "Before", exact: true }));
     await activate(approve);

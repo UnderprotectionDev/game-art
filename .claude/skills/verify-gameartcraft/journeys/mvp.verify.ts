@@ -382,7 +382,7 @@ async function editKnight(
   );
   const revised = await approve(
     s,
-    editor(page).getByRole("button", { name: /^Approve C-/u })
+    editor(page).getByRole("button", { name: /^Keep C-/u })
   );
   expect(revised.assetId).toBe(initial.assetId);
   expect(revised.revisionId).not.toBe(initial.revisionId);

@@ -199,7 +199,7 @@ test("offline grid correction saves 32 × 32 and integer scaling preserves every
       panel.getByRole("group", { name: "Scale factor" }).locator("output")
     ).toHaveText("2×");
     await expect(panel.getByLabel("Output")).toContainText("64×64");
-    const scaleApprove = active.getByRole("button", { name: /^Approve C-/u });
+    const scaleApprove = active.getByRole("button", { name: /^Keep C-/u });
     await activate(scaleApprove);
     const scaleApproval = active.getByRole("dialog", {
       name: "Approve new Asset",
@@ -323,7 +323,7 @@ test("lowering a saved alpha threshold restores the knight tip at 1:1 without a 
     await expect.poll(tip).toEqual([209, 226, 235, 255]);
     await s.capture("tip-visible-at-32-cutoff");
     const after = active.getByRole("region", { name: "After image" });
-    const approve = active.getByRole("button", { name: /^Approve C-/u });
+    const approve = active.getByRole("button", { name: /^Keep C-/u });
     await activate(approve);
     const approval = active.getByRole("dialog", { name: "Approve new Asset" });
     await expect(approval).toBeVisible();
@@ -464,7 +464,7 @@ test("Scale guides an alpha-only potion to Grid and exports identical RGBA block
     await expect(active.getByLabel("Lineage")).toContainText(
       "2× scale · saved"
     );
-    await activate(active.getByRole("button", { name: /^Approve C-/u }));
+    await activate(active.getByRole("button", { name: /^Keep C-/u }));
     const approval = active.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Amber Potion");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
@@ -486,7 +486,7 @@ test("Scale guides an alpha-only potion to Grid and exports identical RGBA block
     await activate(
       page
         .getByRole("complementary", { name: "Selected result" })
-        .getByRole("button", { name: "Export PNG…" })
+        .getByRole("button", { name: "Review export" })
     );
     const receipt = page.getByRole("region", { name: "PNG export" });
     await activate(

@@ -53,7 +53,7 @@ async function importPng(s: Session, path: string) {
 }
 
 async function approve(s: Session, title: string, name: string) {
-  await activate(editor(s.page).getByRole("button", { name: /^Approve C-/u }));
+  await activate(editor(s.page).getByRole("button", { name: /^Keep C-/u }));
   const dialog = s.page.getByRole("dialog", { name: title });
   await dialog.getByLabel("Asset name").fill(name);
   await activate(dialog.getByRole("button", { name: title }));

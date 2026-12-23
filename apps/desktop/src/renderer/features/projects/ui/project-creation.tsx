@@ -42,7 +42,8 @@ import type { ConnectionStatus } from "../../ai-connection/ui/connection-status"
 import { useOnline } from "../../ai-connection/ui/use-online";
 import { useDraftBoundary } from "../../editor/ui/workspace/draft-guard";
 import { jobListOptions } from "../../jobs/ui/job-queries";
-import { jobTitle, shortJobId } from "../../jobs/ui/job-view-model";
+import { jobCounts, jobTitle, shortJobId } from "../../jobs/ui/job-view-model";
+import type { JobOpenRequest } from "../../jobs/ui/job-view-model";
 import {
   closeLibraryDetail,
   useProjectLibraryStore,
@@ -57,6 +58,8 @@ import type { ProjectsQueryUtils } from "./use-set-current-project";
 import { useSetCurrentProject } from "./use-set-current-project";
 
 export type WorkspaceView = "library" | "generate" | "jobs" | "art-direction";
+
+type Navigate = (view: WorkspaceView, job?: JobOpenRequest) => void;
 
 const viewLabels: Record<WorkspaceView, string> = {
   library: "Library",
@@ -81,8 +84,9 @@ interface Props {
     project: Project,
     view: WorkspaceView,
     library: LibraryStore,
-    navigate: (view: WorkspaceView) => void,
-    openConnection: () => void
+    navigate: Navigate,
+    openConnection: () => void,
+    reviewRequest?: JobOpenRequest
   ) => ReactNode;
 }
 
@@ -114,10 +118,9 @@ function localStatus(
 
 function showWorkspaceNavigation(
   renderWorkspace: Props["renderWorkspace"],
-  connectionOpen: boolean,
   closing: boolean
 ) {
-  return renderWorkspace !== undefined && !connectionOpen && !closing;
+  return renderWorkspace !== undefined && !closing;
 }
 
 /** A stopped Job the user still has to act on. */
@@ -131,7 +134,6 @@ function needsAttention(job: GenerationJob) {
   );
 }
 
-/** Running jobs first: they feed the pill, the badge only counts them. */
 function titlebarJobs(jobs: GenerationJob[]) {
   const activeJobs = jobs.filter((job) => job.canCancel);
   return {
@@ -140,26 +142,14 @@ function titlebarJobs(jobs: GenerationJob[]) {
   };
 }
 
-function readyForReview(
-  job: GenerationJob,
-  approvedResults: ReadonlySet<string>
-) {
-  return job.slots.filter((slot) =>
-    slot.attempts.some(
-      ({ candidate, artifactInvalid, preparation }) =>
-        candidate !== null &&
-        !artifactInvalid &&
-        (preparation === undefined || preparation === "locked") &&
-        !approvedResults.has(candidate.resultId)
-    )
-  ).length;
-}
-
 function activitySummary(
   job: GenerationJob,
   attention: boolean,
-  review: boolean
+  reviewCount: number
 ) {
+  if (reviewCount > 0) {
+    return `${reviewCount} to review`;
+  }
   let suffix = "";
   if (attention) {
     const failures = job.slots.filter(
@@ -170,8 +160,6 @@ function activitySummary(
       return `${job.verifiedCount}/${job.slots.length} · ${failures} failed`;
     }
     suffix = " · Check job";
-  } else if (review) {
-    suffix = " · to review";
   }
   return `${job.verifiedCount}/${job.slots.length} ready${suffix}`;
 }
@@ -188,9 +176,9 @@ function JobActivity({
   reviewCount: number;
 }) {
   const job = jobs.at(0);
-  const attention = job !== undefined && needsAttention(job);
-  const review = job !== undefined && !job.canCancel && reviewCount > 0;
-  const summary = job ? activitySummary(job, attention, review) : "";
+  const review = reviewCount > 0;
+  const attention = !review && job !== undefined && needsAttention(job);
+  const summary = job ? activitySummary(job, attention, reviewCount) : "";
   let tone = "";
   if (job) {
     tone = attention ? "warning" : "success";
@@ -217,7 +205,7 @@ function JobActivity({
     <button
       type="button"
       className="workbench-activity"
-      data-review={review && !attention}
+      data-review={review}
       data-attention={attention}
       data-idle={job === undefined}
       title={
@@ -226,7 +214,7 @@ function JobActivity({
       onClick={onClick}
       aria-label={
         job
-          ? `${job.request.prompt} ${summary} · Open Jobs`
+          ? `${job.request.prompt} ${summary} · ${review ? "Review candidates" : "Open Jobs"}`
           : "No active jobs · Open Jobs"
       }
     >
@@ -268,7 +256,7 @@ function TitlebarTools({
   reviewCount: number;
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
   library: LibraryStore;
-  onNavigate: (view: WorkspaceView) => void;
+  onNavigate: Navigate;
   view: WorkspaceView;
 }) {
   const drafts = useDraftBoundary();
@@ -292,7 +280,13 @@ function TitlebarTools({
         jobQueries={jobQueries}
         reviewCount={reviewCount}
         onClick={() => {
-          onNavigate("jobs");
+          const [job] = jobs;
+          onNavigate(
+            "jobs",
+            reviewCount > 0 && job !== undefined
+              ? { jobId: job.id, mode: "review" }
+              : undefined
+          );
         }}
       />
       <search>
@@ -303,7 +297,7 @@ function TitlebarTools({
             drafts.request(() => {
               library.actions.submitSearch();
               onNavigate("library");
-            });
+            }, "library");
           }}
         >
           <Search size={14} aria-hidden="true" />
@@ -324,41 +318,51 @@ function TitlebarTools({
   );
 }
 
-function latestReviewJob(jobs: GenerationJob[], project: Project | null) {
-  const results = new Set(
+function projectJobIndicators(jobs: GenerationJob[], project: Project | null) {
+  const { activeJobs, pillJobs } = titlebarJobs(jobs);
+  const approved = new Set(
     project?.generationRecords.flatMap((entry) =>
       entry.approvedCandidateResultId === undefined
         ? []
         : [entry.approvedCandidateResultId]
     )
   );
-  for (const job of jobs) {
-    if (!job.canCancel && !needsAttention(job)) {
-      const count = readyForReview(job, results);
-      if (count > 0) {
-        return { job, count };
-      }
-    }
-  }
-  return null;
+  const reviewable = jobs
+    .filter((job) => !job.canCancel)
+    .map((job) => ({ job, count: jobCounts(job, approved).unapproved.length }))
+    .filter(({ count }) => count > 0);
+  const newest = reviewable[0]?.job;
+  return {
+    row: newest === undefined ? pillJobs : [newest],
+    reviewable,
+    reviewCount: reviewable.reduce((total, { count }) => total + count, 0),
+    activeCount: activeJobs.length,
+  };
 }
 
-function projectJobIndicators(
-  jobs: GenerationJob[],
-  project: Project | null,
-  view: WorkspaceView
-) {
-  const { activeJobs, pillJobs } = titlebarJobs(jobs);
-  const reviewing =
-    view === "generate" && pillJobs.length === 0
-      ? latestReviewJob(jobs, project)
-      : null;
-  const reviewCount = reviewing?.count ?? 0;
-  return {
-    row: reviewing ? [reviewing.job] : pillJobs,
-    reviewCount,
-    badge: activeJobs.length || reviewCount,
-  };
+function JobCompletion({
+  reviewable,
+}: {
+  reviewable: { job: GenerationJob; count: number }[];
+}) {
+  const output = useRef<HTMLOutputElement>(null);
+  const previous = useRef(new Set<string>());
+  useEffect(() => {
+    const finished = reviewable.filter(
+      ({ job }) => !previous.current.has(job.id)
+    );
+    previous.current = new Set(reviewable.map(({ job }) => job.id));
+    if (output.current !== null && finished.length > 0) {
+      output.current.textContent = finished
+        .map(
+          ({ job, count }) => `${jobTitle(job)} finished. ${count} to review.`
+        )
+        .join(" ");
+    }
+  }, [reviewable]);
+  return (
+    <output ref={output} aria-label="Job completion" className="sr-only" />
+  );
 }
 
 function CloseProjectDialog({
@@ -556,7 +560,7 @@ function ProjectTitlebar({
   view: WorkspaceView;
   launcher: ReturnType<typeof useProjectLauncher>;
   onClose: () => void;
-  onNavigate: (view: WorkspaceView) => void;
+  onNavigate: Navigate;
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
   library: LibraryStore;
 }) {
@@ -575,17 +579,18 @@ function ProjectTitlebar({
     const latest = await listing.refetch();
     return latest.isSuccess ? titlebarJobs(latest.data).activeJobs : null;
   };
-  const { row, reviewCount, badge } = projectJobIndicators(
+  const { row, reviewable, reviewCount, activeCount } = projectJobIndicators(
     listing.data ?? [],
-    project,
-    view
+    project
   );
+  const reviewLabel = reviewCount > 0 ? `${reviewCount} to review` : undefined;
   const workspaceOpen = project !== null && hasWorkspace;
   return (
     <header
       className="workbench-titlebar"
       data-open-project={workspaceOpen ? "true" : undefined}
     >
+      <JobCompletion key={project?.id} reviewable={reviewable} />
       <ProjectSwitcher
         project={project}
         busy={busy}
@@ -622,11 +627,11 @@ function ProjectTitlebar({
               Library
             </TabsTrigger>
             <TabsTrigger value="generate">Generate</TabsTrigger>
-            <TabsTrigger value="jobs">
+            <TabsTrigger value="jobs" aria-description={reviewLabel}>
               Jobs
-              {badge > 0 && (
+              {(reviewLabel !== undefined || activeCount > 0) && (
                 <span className="workbench-job-badge" aria-hidden="true">
-                  {badge}
+                  {reviewLabel ?? activeCount}
                 </span>
               )}
             </TabsTrigger>
@@ -811,6 +816,41 @@ function ProjectReadFailure({
   );
 }
 
+function useWorkspaceNavigation(
+  project: Project | null,
+  connectionOpen: boolean,
+  exitConnection: () => void
+) {
+  const [navigation, setNavigation] = useState<{
+    view: WorkspaceView;
+    job?: JobOpenRequest;
+    projectId?: string;
+  }>({ view: "library" });
+  const drafts = useDraftBoundary();
+  const navigate: Navigate = (view, job) => {
+    const proceed = () => {
+      if (connectionOpen) {
+        exitConnection();
+      }
+      setNavigation({ view, job, projectId: project?.id });
+    };
+    if (job === undefined) {
+      proceed();
+    } else {
+      drafts.request(proceed, "jobs");
+    }
+  };
+  return {
+    view: navigation.view,
+    navigate,
+    reviewRequest:
+      navigation.projectId === project?.id ? navigation.job : undefined,
+    resetNavigation: () => {
+      setNavigation({ view: "library" });
+    },
+  };
+}
+
 export function ProjectCreation({
   projects,
   chooseFolder,
@@ -826,12 +866,13 @@ export function ProjectCreation({
   );
   const setCurrent = useSetCurrentProject(projects);
   const launcher = useProjectLauncher(projects, chooseFolder);
-  const [view, setView] = useState<WorkspaceView>("library");
   // Keep the open Project available if a refresh reports damaged saved media.
   const project = current.data ?? null;
   const library = useProjectLibraryStore(project?.id);
   const { connectionOpen, connectionRoot, exitConnection, toggleConnection } =
     useConnectionNavigation();
+  const { view, navigate, reviewRequest, resetNavigation } =
+    useWorkspaceNavigation(project, connectionOpen, exitConnection);
   const online = useOnline();
   const close = useMutation(
     projects.close.mutationOptions({
@@ -839,13 +880,13 @@ export function ProjectCreation({
       onSuccess: async () => {
         await setCurrent(null);
         launcher.handleReset();
-        setView("library");
+        resetNavigation();
       },
       onError: async () => {
         const refreshed = await current.refetch();
         if (refreshed.isSuccess && refreshed.data === null) {
           launcher.handleReset();
-          setView("library");
+          resetNavigation();
         }
       },
     })
@@ -876,15 +917,11 @@ export function ProjectCreation({
         project={project}
         busy={busy}
         unavailable={current.isError}
-        hasWorkspace={showWorkspaceNavigation(
-          renderWorkspace,
-          connectionOpen,
-          close.isPending
-        )}
+        hasWorkspace={showWorkspaceNavigation(renderWorkspace, close.isPending)}
         view={view}
         launcher={launcher}
         onClose={handleClose}
-        onNavigate={setView}
+        onNavigate={navigate}
         jobs={jobs}
         library={library}
       />
@@ -931,8 +968,9 @@ export function ProjectCreation({
                 project,
                 view,
                 library,
-                setView,
-                toggleConnection
+                navigate,
+                toggleConnection,
+                reviewRequest
               ) ?? (
                 <p className="p-4">
                   Project open · {project.generationRecords.length} saved

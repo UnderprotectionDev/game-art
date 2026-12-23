@@ -178,16 +178,16 @@ export function CancellingBanner({
 
 export function UnknownBanner({ counts }: { counts: JobCounts }) {
   const names = slotNames(counts.unknown);
-  const checked =
+  const saved =
     counts.candidates.length > 0
-      ? `${slotNames(counts.candidates)} PNG checked · `
+      ? `${slotNames(counts.candidates)} saved · `
       : "";
   return (
     <Banner
       tone="info"
       icon="i"
       title={`Request outcome unknown for ${names}`}
-      description={`${checked}${names} outcome unknown · nothing was sent again.`}
+      description={`${saved}${names} outcome unknown · nothing was sent again.`}
     />
   );
 }

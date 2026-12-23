@@ -14,6 +14,7 @@ import type {
 } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { RevisionEntry } from "../../candidates/ui/import-session";
@@ -35,7 +36,7 @@ export interface WorkspaceProps {
 type Surface =
   | { kind: "prepare" | "history" | "replacement" }
   | { kind: "receipt"; exportId: string };
-type SaveAction =
+export type SaveAction =
   | { action: "choose" | "export" }
   | { action: "previous"; previousExportId: string }
   | { action: "retry"; retrySelectionId: string };
@@ -55,6 +56,39 @@ export function exportFileName(
     .slice(0, 80)
     .replace(/-+$/u, "");
   return `${slug === "" ? `revision-${revisionId.slice(0, 8)}` : slug}.png`;
+}
+
+export function destinationRequest(
+  input: WritePngInput,
+  assetName: string | null | undefined,
+  revisionLabel: string,
+  action: SaveAction
+): ExportDestinationInput {
+  const request = { ...input, revisionLabel };
+  if (action.action === "previous") {
+    return { ...request, previousExportId: action.previousExportId };
+  }
+  if (action.action === "retry") {
+    return { ...request, retrySelectionId: action.retrySelectionId };
+  }
+  return {
+    ...request,
+    suggestedName: exportFileName(assetName, input.revisionId),
+  };
+}
+
+export function writePngOptions(
+  exports: Pick<ExportQueries["exports"], "list" | "writePng">,
+  queryClient: QueryClient
+) {
+  return {
+    ...exports.writePng.mutationOptions(),
+    networkMode: "always",
+    gcTime: 0,
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: exports.list.key() });
+    },
+  } as const;
 }
 
 function errorCode(error: unknown): unknown {
@@ -78,29 +112,53 @@ function initialReceipt(
     : undefined;
 }
 
+function describeFailure(
+  chooseFailed: boolean,
+  writeFailed: boolean,
+  writeError: unknown
+) {
+  const code = pngExportErrorSchema.safeParse(errorCode(writeError)).data;
+  const verificationFailed = code === "VALIDATION_FAILED";
+  let error: string | undefined;
+  if (chooseFailed) {
+    error = "Could not choose a save location. Try again.";
+  } else if (writeFailed) {
+    error =
+      code === undefined
+        ? "Could not export the PNG. Choose a save location to try again."
+        : pngExportErrors[code].message;
+  }
+  return {
+    error,
+    verificationFailed,
+    writeFailed: writeFailed && !verificationFailed,
+    writeErrorCode: chooseFailed ? undefined : code,
+  };
+}
+
 function useExportNavigation(
   exports: ExportQueries["exports"],
   input: WritePngInput,
   intent: WorkspaceProps["intent"],
   chooseDestination: WorkspaceProps["chooseDestination"],
-  suggestedName: string,
+  assetName: string | null | undefined,
   revisionLabel: string
 ) {
   const queryClient = useQueryClient();
-  const [surface, setSurface] = useState<Surface>({ kind: intent });
+  const [surface, setSurface] = useState<Surface>(
+    intent.kind === "failed" ? { kind: "prepare" } : intent
+  );
+  const [quickFailure, setQuickFailure] = useState(
+    intent.kind === "failed" ? intent : undefined
+  );
   const [destination, setDestination] = useState<ExportDestination>();
-  const [attempted, setAttempted] = useState<ExportDestination>();
+  const [attempted, setAttempted] = useState(quickFailure?.destination);
   const [lens, setLens] = useState<Lens>();
   const write = useMutation({
-    ...exports.writePng.mutationOptions(),
-    networkMode: "always",
-    gcTime: 0,
+    ...writePngOptions(exports, queryClient),
     onSuccess: (receipt) => {
       setSurface({ kind: "receipt", exportId: receipt.exportId });
       setLens(undefined);
-    },
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: exports.list.key() });
     },
   });
   const startWrite = (selection: ExportDestination) => {
@@ -108,26 +166,18 @@ function useExportNavigation(
     setDestination(undefined);
     setSurface({ kind: "prepare" });
     setLens(undefined);
+    setQuickFailure(undefined);
     write.mutate({ ...input, selectionId: selection.selectionId });
   };
   const choose = useMutation({
     networkMode: "always",
     gcTime: 0,
-    mutationFn: async (action: SaveAction) => {
-      const request = { ...input, revisionLabel };
-      if (action.action === "previous") {
-        return await chooseDestination({
-          ...request,
-          previousExportId: action.previousExportId,
-        });
-      }
-      if (action.action === "retry") {
-        return await chooseDestination({
-          ...request,
-          retrySelectionId: action.retrySelectionId,
-        });
-      }
-      return await chooseDestination({ ...request, suggestedName });
+    mutationFn: async (action: SaveAction) =>
+      await chooseDestination(
+        destinationRequest(input, assetName, revisionLabel, action)
+      ),
+    onMutate: () => {
+      setQuickFailure((failed) => (failed?.destination ? failed : undefined));
     },
     onSuccess: (selection, { action }) => {
       if (selection === null) {
@@ -146,16 +196,21 @@ function useExportNavigation(
     setDestination(undefined);
     setAttempted(undefined);
     setLens(undefined);
+    setQuickFailure(undefined);
     choose.reset();
     write.reset();
   };
-  const code = pngExportErrorSchema.safeParse(errorCode(write.error));
-  const writeErrorCode = code.success ? code.data : undefined;
-  const verificationFailed = writeErrorCode === "VALIDATION_FAILED";
+  const chooseFailed =
+    choose.isError ||
+    (quickFailure !== undefined && quickFailure.destination === undefined);
+  const writeError =
+    write.error ?? (quickFailure?.destination && quickFailure.error);
+  const writeFailed = write.isError || quickFailure?.destination !== undefined;
+  const failure = describeFailure(chooseFailed, writeFailed, writeError);
   // Failed validation leaves the destination untouched: retry the same path.
   // Any other failure may be the folder itself, so Retry asks for a path.
   const retryPath =
-    verificationFailed && !choose.isError ? attempted : undefined;
+    failure.verificationFailed && !chooseFailed ? attempted : undefined;
   const save = () => {
     if (destination !== undefined) {
       startWrite(destination);
@@ -169,17 +224,10 @@ function useExportNavigation(
     }
   };
   const selectPath = (action: SaveAction) => {
+    setQuickFailure(undefined);
     write.reset();
     choose.mutate(action);
   };
-  let error: string | undefined;
-  if (choose.isError) {
-    error = "Could not choose a save location. Try again.";
-  } else if (write.isError) {
-    error = code.success
-      ? pngExportErrors[code.data].message
-      : "Could not export the PNG. Choose a save location to try again.";
-  }
   return {
     surface,
     destination,
@@ -192,11 +240,8 @@ function useExportNavigation(
     writing: write.isPending,
     busy: write.isPending || choose.isPending,
     written: write.data,
-    writeFailed: write.isError && !verificationFailed,
-    writeErrorCode: choose.isError ? undefined : writeErrorCode,
-    verificationFailed,
+    ...failure,
     retryPath: retryPath?.path,
-    error,
   };
 }
 
@@ -266,7 +311,7 @@ export function useExportFlow(
     { projectId, revisionId },
     intent,
     chooseDestination,
-    exportFileName(assetName, revisionId),
+    assetName,
     revisionLabel
   );
   const history = useQuery(
@@ -277,12 +322,15 @@ export function useExportFlow(
       refetchOnMount: "always",
     })
   );
-  const entries = history.data ?? [];
+  const entries = history.data?.entries ?? [];
   const [latest] = entries;
   const { written, surface } = navigation;
   const receipts =
     written && !receiptFor(entries, written.exportId)
-      ? [{ receipt: written, replacedByExportId: null }, ...entries]
+      ? [
+          { receipt: written, replacedByExportId: null, orderUnknown: false },
+          ...entries,
+        ]
       : entries;
   const recorded = initialReceipt(surface, receipts, revisionId);
   const isHistory =

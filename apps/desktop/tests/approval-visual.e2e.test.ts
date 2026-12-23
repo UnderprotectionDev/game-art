@@ -71,7 +71,7 @@ async function compareJob(page: Page, title: string, slot?: number) {
 
 async function openApproval(page: Page) {
   const trigger = page.locator(".jobs-inspector").getByRole("button", {
-    name: /^Approve C-/u,
+    name: /^Keep C-/u,
   });
   await expect(trigger).toBeEnabled();
   await trigger.press("Enter");
@@ -98,10 +98,12 @@ async function exportFromReceipt(
     .getByRole("img", { name: "Approved Revision" })
     .getAttribute("src");
   await approval.getByRole("button", { name: "Export PNG" }).click();
+  const notifications = page.getByRole("region", { name: /^Notifications/u });
+  await expect(
+    notifications.getByText(/^keeper\.png · .* · verified$/u)
+  ).toBeVisible();
+  await notifications.getByRole("button", { name: "View receipt" }).click();
   const exportPanel = page.getByRole("region", { name: "PNG export" });
-  await exportPanel
-    .getByRole("button", { name: "Export PNG", exact: true })
-    .click();
   await expect(
     exportPanel.getByRole("heading", { name: "Decoded from disk" })
   ).toBeVisible();
@@ -394,7 +396,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     const interrupted = "Lantern-moth keeper · recovery";
     await generate(page, interrupted, "4");
     const recovery = page.locator(".jobs-rail-row", { hasText: interrupted });
-    await expect(recovery).toContainText(/turn open/u, { timeout: 30_000 });
+    await expect(recovery).toContainText(/interrupted/u, { timeout: 30_000 });
     await compareJob(page, interrupted, 4);
     await openApproval(page);
     await expect(approval.getByText(/Generation interrupted/u)).toBeVisible();
@@ -407,7 +409,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     await expect(approval.getByText(/Job is still incomplete/u)).toBeVisible();
     await captureApproval(page, "incomplete-saved", true);
     await approval.getByRole("button", { name: "Close" }).click();
-    await expect(recovery).toContainText(/turn open/u);
+    await expect(recovery).toContainText(/interrupted/u);
     await reviewSeparatePose(page, home, referenceId);
   } finally {
     await app.close();

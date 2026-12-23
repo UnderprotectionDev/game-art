@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   applyBackgroundInputSchema,
   alphaThresholdInputSchema,
+  backgroundCutoutPreviewMetadataResultSchema,
+  backgroundCutoutPreviewResultSchema,
   backgroundImagePreviewMetadataResultSchema,
+  backgroundImagePreviewResultSchema,
   backgroundResultSchema,
   backgroundInspectionResultSchema,
   backgroundListResultSchema,
@@ -59,6 +62,51 @@ describe("local background contract", () => {
       alphaThresholdInputSchema.safeParse({
         ...fixture.thresholdInput,
         preservedPath: "other.png",
+      }).success
+    ).toBeFalsy();
+  });
+
+  it("saves explicit consent with the chroma key settings", () => {
+    const input = { ...fixture.input, method: fixture.methodWithPieceRemoval };
+    const result = {
+      ...fixture.result,
+      settings: {
+        ...fixture.result.settings,
+        method: fixture.methodWithPieceRemoval,
+      },
+    };
+    expect(applyBackgroundInputSchema.parse(input)).toStrictEqual(input);
+    expect(backgroundResultSchema.parse({ Ok: result })).toStrictEqual({
+      Ok: result,
+    });
+  });
+
+  it("carries piece metadata and a mask only on the cutout preview", () => {
+    const metadata = { Ok: fixture.cutoutMetadata };
+    expect(
+      backgroundCutoutPreviewMetadataResultSchema.parse(metadata)
+    ).toStrictEqual(metadata);
+    expect(
+      backgroundImagePreviewMetadataResultSchema.safeParse(metadata).success
+    ).toBeFalsy();
+    const preview = { Ok: fixture.cutoutPreview };
+    expect(backgroundCutoutPreviewResultSchema.parse(preview)).toStrictEqual(
+      preview
+    );
+    expect(
+      backgroundImagePreviewResultSchema.safeParse(preview).success
+    ).toBeFalsy();
+  });
+
+  it("requires a positive piece count and carries the Rust mask PNG", () => {
+    const { png, count } = fixture.cutoutPreview.separatePieces;
+    expect(count).toBe(fixture.cutoutMetadata.separatePiecesCount);
+    expect([...Buffer.from(png.split(",")[1] ?? "", "base64")]).toStrictEqual(
+      fixture.pieceMaskBytes
+    );
+    expect(
+      backgroundCutoutPreviewResultSchema.safeParse({
+        Ok: { ...fixture.cutoutPreview, separatePieces: { png, count: 0 } },
       }).success
     ).toBeFalsy();
   });

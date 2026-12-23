@@ -52,7 +52,7 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await activate(page.getByRole("button", { name: "Import and edit" }));
     const workspace = page.getByRole("region", { name: "Image editor" });
-    await activate(workspace.getByRole("button", { name: /^Approve C-/u }));
+    await activate(workspace.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Knight");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
@@ -99,7 +99,7 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     });
     const delivery = resolve(s.root, "delivered-knight.png");
     await s.saveTo(delivery);
-    await activate(revision.getByRole("button", { name: "Export PNG…" }));
+    await activate(revision.getByRole("button", { name: "Review export" }));
     const exportPanel = page.getByRole("region", { name: "PNG export" });
     await activate(
       exportPanel.getByRole("button", { name: "Export PNG", exact: true })

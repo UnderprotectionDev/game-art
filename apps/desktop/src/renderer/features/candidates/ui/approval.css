@@ -55,6 +55,9 @@
   border-bottom: 1px solid var(--color-workbench-border);
   background: var(--color-workbench-panel);
 }
+.approval-form {
+  display: contents;
+}
 .approval-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -346,6 +349,13 @@
 }
 .approval-field p[data-tone="warning"] {
   color: var(--color-workbench-warning);
+}
+.approval-field .library-tag-draft-list {
+  height: auto;
+  max-height: 52px;
+}
+.approval-field .library-tag-draft-list:empty {
+  display: none;
 }
 .approval-log {
   display: flex;

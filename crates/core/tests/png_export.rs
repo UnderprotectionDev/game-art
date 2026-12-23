@@ -68,7 +68,7 @@ fn unsupported_new_exfat_export_leaves_no_destination_or_receipt() {
         },
     )
     .unwrap();
-    assert!(history.is_empty());
+    assert!(history.entries.is_empty());
 }
 
 #[test]
@@ -155,6 +155,7 @@ fn exports_approved_grid_and_scaled_cleanup_with_the_recorded_palette_and_exact_
                 expected_sha256: candidate.sha256,
                 correction_parent: None,
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
                 prepared: None,
             },
@@ -221,7 +222,7 @@ fn exports_approved_grid_and_scaled_cleanup_with_the_recorded_palette_and_exact_
 #[test]
 fn export_wire_contract_matches_the_shared_examples() {
     use gameartcraft_core::exports::{
-        ExportHistoryEntry, ExportHistoryError, ExportInspectionError, ExportReceiptInput,
+        ExportHistoryError, ExportHistoryList, ExportInspectionError, ExportReceiptInput,
         ListExportsInput, PngExportError, WrittenPng,
     };
     let fixture = export_contract_fixture();
@@ -251,19 +252,27 @@ fn export_wire_contract_matches_the_shared_examples() {
         serde_json::to_value(history_input).unwrap(),
         fixture["historyInput"]
     );
-    let history = serde_json::json!([{
-        "receipt": fixture["result"],
-        "replacedByExportId": fixture["replacedByExportId"],
-    }]);
-    let entries: Vec<ExportHistoryEntry> = serde_json::from_value(history.clone()).unwrap();
+    let history = serde_json::json!({
+        "entries": [{
+            "receipt": fixture["result"],
+            "replacedByExportId": fixture["replacedByExportId"],
+            "orderUnknown": fixture["orderUnknown"],
+        }],
+        "issues": fixture["historyIssues"],
+    });
+    let list: ExportHistoryList = serde_json::from_value(history.clone()).unwrap();
+    let mut invalid_history = history.clone();
+    invalid_history["issues"][0]["unexpected"] = true.into();
+    assert!(serde_json::from_value::<ExportHistoryList>(invalid_history).is_err());
+    assert!(serde_json::from_value::<ExportHistoryList>(history["entries"].clone()).is_err());
     assert_eq!(
-        serde_json::to_value(Ok::<_, ExportHistoryError>(entries)).unwrap(),
+        serde_json::to_value(Ok::<_, ExportHistoryError>(list)).unwrap(),
         serde_json::json!({"Ok": history})
     );
     for example in fixture["historyErrors"].as_array().unwrap() {
         let error: ExportHistoryError = serde_json::from_value(example.clone()).unwrap();
         assert_eq!(
-            serde_json::to_value(Err::<Vec<ExportHistoryEntry>, _>(error)).unwrap(),
+            serde_json::to_value(Err::<ExportHistoryList, _>(error)).unwrap(),
             serde_json::json!({"Err": example})
         );
     }
@@ -327,6 +336,7 @@ fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() 
             expected_sha256: candidate.sha256,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             prepared: None,
         },
@@ -524,6 +534,7 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
             expected_sha256: grid.sha256,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             prepared: None,
         },
@@ -586,16 +597,23 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
             }),
             prepared: None,
             name: None,
+            tags: vec![],
             operation_id: None,
         },
     )
     .unwrap();
     assert_eq!(fs::read(&path).unwrap(), previous_bytes);
-    assert_eq!(exports::list_exports(&projects, history).unwrap().len(), 1);
+    assert_eq!(
+        exports::list_exports(&projects, history)
+            .unwrap()
+            .entries
+            .len(),
+        1
+    );
 
     projects.close();
     projects.open(&folder).unwrap();
-    let receipts = exports::list_exports(&projects, history).unwrap();
+    let receipts = exports::list_exports(&projects, history).unwrap().entries;
     assert_eq!(receipts[0].receipt, first);
     assert_eq!(receipts[0].replaced_by_export_id, None);
     assert_eq!(
@@ -636,7 +654,7 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
     let separate = export(&projects, r1.revision_id, &other_path, None).unwrap();
     projects.close();
     projects.open(&folder).unwrap();
-    let receipts = exports::list_exports(&projects, history).unwrap();
+    let receipts = exports::list_exports(&projects, history).unwrap().entries;
     assert_eq!(receipts.len(), 3);
     assert_eq!(receipts[0].receipt, separate);
     assert_eq!(receipts[0].replaced_by_export_id, None);
@@ -721,6 +739,7 @@ fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_i
             expected_sha256: candidate.sha256,
             correction_parent: None,
             name: Some("Test Asset".into()),
+            tags: vec![],
             operation_id: None,
             prepared: None,
         },
@@ -763,7 +782,7 @@ fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_i
     projects.close();
     fs::rename(&committed, &pending).unwrap();
     projects.open(&folder).unwrap();
-    let restored = exports::list_exports(&projects, history).unwrap();
+    let restored = exports::list_exports(&projects, history).unwrap().entries;
     assert_eq!(restored.len(), 1);
     assert_eq!(restored[0].receipt, receipt);
     assert_eq!(fs::metadata(&destination).unwrap().ino(), published_inode);
@@ -782,13 +801,19 @@ fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_i
     fs::rename(&removable_record, &pending).unwrap();
     fs::rename(&drive, &unmounted).unwrap();
     projects.open(&folder).unwrap();
-    assert_eq!(exports::list_exports(&projects, history).unwrap().len(), 1);
+    assert_eq!(
+        exports::list_exports(&projects, history)
+            .unwrap()
+            .entries
+            .len(),
+        1
+    );
     let later = exports::prepare_png_export(&projects, input)
         .unwrap()
         .run(&root.path().join("later.png"), None)
         .unwrap();
     fs::rename(&unmounted, &drive).unwrap();
-    let restored = exports::list_exports(&projects, history).unwrap();
+    let restored = exports::list_exports(&projects, history).unwrap().entries;
     assert_eq!(
         restored
             .iter()
@@ -811,6 +836,7 @@ fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_i
     assert!(
         exports::list_exports(&projects, history)
             .unwrap()
+            .entries
             .is_empty()
     );
     assert_eq!(fs::metadata(&destination).unwrap().ino(), substitute_inode);

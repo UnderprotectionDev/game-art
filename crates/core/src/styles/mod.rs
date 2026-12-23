@@ -3,7 +3,7 @@ use crate::{
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::{collections::HashSet, path::PathBuf};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -12,6 +12,28 @@ pub struct Palette {
     pub id: Uuid,
     pub name: String,
     pub colors: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PaletteList {
+    pub palettes: Vec<Palette>,
+    pub damaged: Vec<DamagedPalette>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DamagedPalette {
+    pub palette_id: Uuid,
+    pub record_path: PathBuf,
+    pub reason: PaletteDamageReason,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum PaletteDamageReason {
+    InvalidRecord,
+    UnsupportedVersion,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -112,7 +134,7 @@ pub fn save_palette(projects: &Projects, input: SavePaletteInput) -> Result<Pale
 pub fn list_palettes(
     projects: &Projects,
     input: ListPalettesInput,
-) -> Result<Vec<Palette>, PaletteError> {
+) -> Result<PaletteList, PaletteError> {
     active(projects, input.project_id)
         .and_then(|project| project_files::list_palettes(&project.folder))
         .inspect_err(
@@ -125,9 +147,7 @@ pub(crate) fn palette_for_project(
     project: &Project,
     id: Uuid,
 ) -> Result<Option<Palette>, PaletteError> {
-    Ok(project_files::list_palettes(&project.folder)?
-        .into_iter()
-        .find(|palette| palette.id == id))
+    project_files::get_palette(&project.folder, id)
 }
 
 mod profile;

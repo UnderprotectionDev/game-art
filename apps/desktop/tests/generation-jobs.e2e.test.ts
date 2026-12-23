@@ -26,6 +26,7 @@ import {
 } from "./art-direction-helpers";
 import {
   approveButton,
+  drawnScale,
   jobStatus,
   showJobHistory,
   openJob,
@@ -433,35 +434,41 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await generate.focus();
     await generate.press("Enter");
     await expect(
-      page.getByRole("button", { name: /^Candidate 01 · turn pending/u })
+      page.getByRole("button", { name: /^Candidate 01 · ready to review/u })
     ).toBeVisible();
     const toolbar = page.getByRole("toolbar", {
       name: "Candidate preview tools",
     });
-    const original = toolbar.getByRole("button", {
-      name: "Original",
+    const sourceView = toolbar.getByRole("button", {
+      name: "Source",
       exact: true,
     });
-    await original.focus();
+    await sourceView.focus();
     await page.keyboard.press("ArrowRight");
     await expect(
       toolbar.getByRole("button", { name: "Prepared 32 × 32", exact: true })
     ).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(
-      page.getByRole("img", { name: "Prepared candidate", exact: true })
-    ).toBeVisible();
+    const preparedImage = page.getByRole("img", {
+      name: "Prepared candidate",
+      exact: true,
+    });
+    await expect(preparedImage).toBeVisible();
+    const fitScale = await drawnScale(preparedImage, 32);
+    expect(fitScale).toBeCloseTo(Math.round(fitScale), 2);
+    await expect(toolbar.getByRole("button", { name: /^Fit/u })).toContainText(
+      `${Math.round(fitScale)}×`
+    );
+    await toolbar.getByRole("button", { name: "12×", exact: true }).click();
+    expect(await drawnScale(preparedImage, 32)).toBeCloseTo(12, 2);
     await page
       .getByRole("button", { name: "Review candidates", exact: true })
       .click();
-    // A checked PNG is reported apart from its still-open turn.
-    await expect(slotFacts(page)).toContainText("Checked · 128 × 128");
-    await expect(slotFacts(page)).toContainText("Still open");
     await expect(
       page
-        .getByRole("region", { name: "Job detail" })
-        .getByRole("img", { name: "Prepared candidate" })
-    ).toBeVisible();
+        .getByRole("region", { name: "Source / Prepared" })
+        .getByRole("button", { name: /^S1 · C-/u })
+    ).toHaveAttribute("aria-pressed", "true");
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(jobStatus(page, "Tiny knight")).toHaveText("3 queued");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
@@ -643,8 +650,12 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     });
     await expect(actual).toHaveAttribute("width", "32");
     await expect(actual).toHaveAttribute("height", "32");
-    await expect(enlarged).toHaveAttribute("width", "128");
-    await expect(enlarged).toHaveAttribute("height", "128");
+    const enlargedScale = await drawnScale(enlarged, 32);
+    expect(enlargedScale).toBeCloseTo(Math.round(enlargedScale), 2);
+    expect(enlargedScale).toBeGreaterThan(1);
+    await expect(compare.getByText(/^All targets/u)).toContainText(
+      `${Math.round(enlargedScale)}×`
+    );
     expect(
       await actual.evaluate(
         (image) =>
@@ -678,11 +689,10 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(candidates.nth(2)).toContainText("Grid uncertain");
     await expect(candidates.nth(3)).not.toContainText("Grid uncertain");
 
-    // The last card must leave its selection and badge inside the viewport.
     const last = candidates.last();
     await last.press("Enter");
     await expect(last).toHaveAttribute("aria-pressed", "true");
-    await expect(last.getByText("Selected", { exact: true })).toBeInViewport({
+    await expect(last.locator(".jobs-compare-head")).toBeInViewport({
       ratio: 1,
     });
     expect(
@@ -1357,17 +1367,15 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
       name: "Candidate preview tools",
     });
     await previewTools
-      .getByRole("button", { name: "Original", exact: true })
+      .getByRole("button", { name: "Source", exact: true })
       .click();
     await expect(
-      page.getByRole("img", { name: "Verified candidate", exact: true })
+      page.getByRole("img", { name: "Source candidate", exact: true })
     ).toHaveAttribute(
       "src",
       `data:image/png;base64,${readFileSync(png).toString("base64")}`
     );
-    await expect(
-      page.getByText("Original · before Palette Lock")
-    ).toBeVisible();
+    await expect(page.getByText("Source · before Palette Lock")).toBeVisible();
     await previewTools.getByRole("button", { name: "Green matte" }).click();
     await expect(page.locator(".composer-image-canvas")).toHaveCSS(
       "background-color",
@@ -1520,7 +1528,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     }, output);
     await page
       .getByRole("complementary", { name: "Selected result" })
-      .getByRole("button", { name: "Export PNG…" })
+      .getByRole("button", { name: "Review export" })
       .click();
     const panel = page.getByRole("region", { name: "PNG export" });
     await panel
@@ -1895,7 +1903,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     // The imported Source opens in the editor; approving its unedited input
     // replaces the old "Review original" action.
     const importEditor = page.getByRole("region", { name: "Image editor" });
-    await importEditor.getByRole("button", { name: /^Approve C-/u }).click();
+    await importEditor.getByRole("button", { name: /^Keep C-/u }).click();
     const firstApproval = page.getByRole("dialog", {
       name: "Approve new Asset",
     });
@@ -1939,7 +1947,9 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
         dialog.showSaveDialog = async () =>
           await Promise.resolve({ canceled: false, filePath: path });
       }, destination);
-      await revision.getByRole("button", { name: "Export PNG" }).press("Enter");
+      await revision
+        .getByRole("button", { name: "Review export" })
+        .press("Enter");
       const save = exportWorkspace.getByRole("button", {
         name: "Export PNG",
         exact: true,
@@ -2003,13 +2013,16 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     const revisionPreviewTools = page.getByRole("toolbar", {
       name: "Revision preview tools",
     });
-    const preview = page.locator(
-      ".composer-image-canvas:has(.composer-edit-real-size)"
-    );
+    const preview = page
+      .locator(".composer-revision-pane")
+      .filter({ has: page.locator(".composer-edit-real-size") });
     const checkMatte = async (name: string, color: string) => {
       await revisionPreviewTools.getByRole("button", { name }).click();
-      await expect(preview).toHaveCSS("background-color", color);
-      await expect(preview.locator(".composer-edit-real-size img")).toHaveCSS(
+      await expect(preview.locator(".composer-image-canvas")).toHaveCSS(
+        "background-color",
+        color
+      );
+      await expect(preview.locator(".composer-edit-real-size")).toHaveCSS(
         "background-color",
         color
       );
@@ -2286,7 +2299,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       .click();
     await active.getByRole("button", { name: "Apply 2×" }).click();
     await expect(lineage).toContainText("2× scale · saved");
-    await importEditor.getByRole("button", { name: /^Approve C-/u }).click();
+    await importEditor.getByRole("button", { name: /^Keep C-/u }).click();
     await correction
       .getByRole("button", { name: "Approve new Revision", exact: true })
       .press("Enter");
@@ -2434,9 +2447,11 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await expect(slotFacts(page)).toContainText("Checked · 4 × 2");
 
     await generateTab.click();
-    await page.getByRole("button", { name: "Review candidates" }).click();
+    await page
+      .getByRole("button", { name: "Review candidates", exact: true })
+      .click();
     await expect(
-      page.getByRole("region", { name: "Job detail" })
+      page.getByRole("region", { name: "Candidate review" })
     ).toBeVisible();
     await generateTab.click();
     await page.getByRole("button", { name: "HD", exact: true }).click();
@@ -2447,21 +2462,22 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     await generate.click();
     await generateTab.click();
     await expect(
-      page.getByRole("button", { name: "Review candidates" })
+      page.getByRole("button", { name: "Review candidates", exact: true })
     ).toBeVisible();
-    await page.getByRole("button", { name: "Review candidates" }).click();
+    await page
+      .getByRole("button", { name: "Review candidates", exact: true })
+      .click();
     await expect(
-      page.getByRole("region", { name: "Job detail" })
+      page.getByRole("region", { name: "Candidate review" })
     ).toContainText("HD character with a red cape");
     await page.context().setOffline(true);
     // A 4K target cannot be approved from the unprepared 4 × 2 Source.
-    await reviewSelected(page);
     await expect(approveButton(page)).toBeDisabled();
     await page.getByRole("button", { name: "Open in Editor" }).click();
     const job = page.getByRole("region", { name: "Image editor" });
     const tools = job.getByRole("toolbar", { name: "Editor tools" });
     const active = job.locator(".editor-tool-mount:not([hidden])");
-    const approve = job.getByRole("button", { name: /^Approve C-/u });
+    const approve = job.getByRole("button", { name: /^Keep C-/u });
     await expect(approve).toBeDisabled();
     await expect(
       tools.getByRole("button", { name: "Grid", exact: true })
@@ -2571,7 +2587,7 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     const selection = page.getByRole("complementary", {
       name: "Selected result",
     });
-    await selection.getByRole("button", { name: "Export PNG…" }).click();
+    await selection.getByRole("button", { name: "Review export" }).click();
     const exportPanel = page.getByRole("region", { name: "PNG export" });
     await exportPanel
       .getByRole("button", { name: "Export PNG", exact: true })

@@ -19,6 +19,7 @@ import { useCallback, useId } from "react";
 import type { ReactNode } from "react";
 
 import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
+import { drawPixelOutline } from "../../canvas/pixel-outline";
 import {
   colorChanges,
   offPalette,
@@ -99,15 +100,22 @@ function PaletteSwatches({ palette }: { palette: Palette }) {
 function PalettePicker({
   palettes,
   palette,
+  unavailableId,
   disabled,
   onChange,
 }: {
   palettes: readonly Palette[];
   palette: Palette | undefined;
+  unavailableId: string | null;
   disabled: boolean;
   onChange: (id: string) => void;
 }) {
   const id = useId();
+  // A palette saved with the image stays listed when its file is unusable.
+  const options =
+    palette === undefined || palettes.some((option) => option.id === palette.id)
+      ? palettes
+      : [palette, ...palettes];
   return (
     <div className="editor-palette-select">
       <label htmlFor={id} className="sr-only">
@@ -115,16 +123,21 @@ function PalettePicker({
       </label>
       <NativeSelect
         id={id}
-        value={palette?.id ?? ""}
+        value={palette?.id ?? unavailableId ?? ""}
         disabled={disabled || palettes.length === 0}
         onChange={(event) => {
           onChange(event.target.value);
         }}
       >
-        {palettes.length === 0 && (
+        {unavailableId !== null && (
+          <NativeSelectOption value={unavailableId}>
+            Unavailable palette
+          </NativeSelectOption>
+        )}
+        {palettes.length === 0 && unavailableId === null && (
           <NativeSelectOption value="">No saved palettes</NativeSelectOption>
         )}
-        {palettes.map((option) => (
+        {options.map((option) => (
           <NativeSelectOption key={option.id} value={option.id}>
             {option.name} · {count(option.colors.length, "color")}
           </NativeSelectOption>
@@ -186,40 +199,7 @@ function useOffPaletteOverlay(
           if (stats === undefined || indices.length === 0) {
             return;
           }
-          const cell = ctx.canvas.width / stats.width;
-          const style = getComputedStyle(canvas);
-          const color =
-            style.getPropertyValue("--color-workbench-warning").trim() ||
-            "orange";
-          ctx.save();
-          if (cell < 4) {
-            ctx.fillStyle = color;
-            for (const index of indices) {
-              const x = index % stats.width;
-              const y = Math.floor(index / stats.width);
-              ctx.fillRect(
-                x * cell,
-                y * cell,
-                Math.max(cell, 1),
-                Math.max(cell, 1)
-              );
-            }
-          } else {
-            const line = Math.max(1, Math.round(cell / 8));
-            ctx.strokeStyle = color;
-            ctx.lineWidth = line;
-            for (const index of indices) {
-              const x = index % stats.width;
-              const y = Math.floor(index / stats.width);
-              ctx.strokeRect(
-                x * cell + line / 2,
-                y * cell + line / 2,
-                cell - line,
-                cell - line
-              );
-            }
-          }
-          ctx.restore();
+          drawPixelOutline(ctx, canvas, stats.width, indices);
         },
         disconnect: () => {
           delete canvas.dataset.editorPaletteOverlay;
@@ -293,9 +273,9 @@ function useAuditPalette(
   const snapshot = paletteSnapshot(record.data);
   const available: readonly Palette[] = saved ?? [];
   const palette =
-    available.find((option) => option.id === paletteId) ??
-    snapshot?.palette ??
-    available[0];
+    paletteId === null
+      ? (snapshot?.palette ?? available[0])
+      : available.find((option) => option.id === paletteId);
   return { snapshot, available, palette };
 }
 
@@ -322,7 +302,7 @@ function usePaletteTool() {
   const { snapshot, available, palette } = useAuditPalette(
     env,
     result.resultId,
-    palettes.data,
+    palettes.data?.palettes,
     state.paletteId
   );
   const current = useResultImage(result);
@@ -573,6 +553,13 @@ function remapPane(c: PaletteController): StagePane {
 
 function auditStatus(c: PaletteController): StageStatus {
   const { palette, state, outside } = c;
+  if (palette === undefined && state.paletteId !== null) {
+    return {
+      tone: "danger",
+      title: "Palette · selected palette unavailable",
+      detail: "Choose another saved palette",
+    };
+  }
   if (palette === undefined) {
     return {
       tone: "warning",
@@ -694,7 +681,8 @@ function PaletteSection({
   c: PaletteController;
   children?: ReactNode;
 }) {
-  const { palettes, available, palette, pending, set } = c;
+  const { palettes, available, palette, pending, set, state } = c;
+  const unavailableId = palette === undefined ? state.paletteId : null;
   return (
     <InspectorSection label="PALETTE" rule="none">
       {!palettes.isFetchedAfterMount && <Hint>Reading saved palettes…</Hint>}
@@ -703,9 +691,15 @@ function PaletteSection({
           Could not read saved palettes.
         </Notice>
       )}
+      {unavailableId !== null && palettes.isFetchedAfterMount && (
+        <Notice tone="danger" title="Selected Palette unavailable" role="alert">
+          Choose another saved palette to lock or remap colors.
+        </Notice>
+      )}
       <PalettePicker
         palettes={available}
         palette={palette}
+        unavailableId={unavailableId}
         disabled={pending}
         onChange={(id) => {
           set({ paletteId: id });
@@ -782,7 +776,7 @@ function AuditInspector({ c }: { c: PaletteController }) {
         />
       </PaletteSection>
       <InspectorSection label="CHECK">
-        {missing && palettes.isSuccess ? (
+        {missing && state.paletteId === null && palettes.isSuccess ? (
           <Notice tone="warning" title="No saved palette">
             Save a palette in Art Direction to lock or remap colors.
           </Notice>

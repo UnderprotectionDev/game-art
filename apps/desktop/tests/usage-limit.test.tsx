@@ -31,7 +31,8 @@ const emptyStyles = createTanstackQueryUtils<
   >
 >({
   getStyleProfile: async () => await Promise.resolve(null),
-  listPalettes: async () => await Promise.resolve([]),
+  listPalettes: async () =>
+    await Promise.resolve({ palettes: [], damaged: [] }),
 });
 
 const verifiedDiagnosis: CodexDiagnosis = {
@@ -79,6 +80,12 @@ describe("Generation usage limit", () => {
           preview: async () =>
             await Promise.resolve("data:image/png;base64,AAAA"),
           list: async () => await Promise.resolve([job]),
+          journal: async () =>
+            await Promise.resolve({ state: "available", damagedJobIds: [] }),
+          setJournalAside:
+            vi.fn<
+              ContractRouterClient<typeof contract>["jobs"]["setJournalAside"]
+            >(),
           usageLimit: async () => await Promise.resolve(status),
           recheckUsageLimit: recheck,
           continueAfterLimit: resume,
@@ -108,8 +115,8 @@ describe("Generation usage limit", () => {
       const generate = screen.getByRole("button", {
         name: "Generate 4 candidates",
       });
-      fireEvent.click(await screen.findByRole("button", { name: "Original" }));
-      await screen.findByRole("img", { name: "Verified candidate" });
+      fireEvent.click(await screen.findByRole("button", { name: "Source" }));
+      await screen.findByRole("img", { name: "Source candidate" });
       fireEvent.click(
         screen.getByRole("button", { name: "Recheck usage limit" })
       );

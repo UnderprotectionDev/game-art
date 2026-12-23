@@ -182,7 +182,7 @@ fn diagnostic_exhaustion_pauses_submissions_but_does_not_reopen_the_gate() {
         .diagnose_with_jobs(Some(&binary), Some(&jobs))
         .unwrap();
     assert_eq!(
-        jobs.usage_limit(),
+        jobs.usage_limit().unwrap(),
         UsageLimitStatus::Blocked {
             resets_at: Some(1900000000)
         }
@@ -198,6 +198,36 @@ fn diagnostic_exhaustion_pauses_submissions_but_does_not_reopen_the_gate() {
     assert_eq!(
         jobs.ensure_submission_allowed(),
         Err(JobError::UsageLimitReached)
+    );
+}
+
+#[test]
+fn diagnosis_succeeds_and_still_pauses_submissions_when_the_journal_is_unreachable() {
+    use gameartcraft_core::{
+        generation::providers::codex::Connection,
+        jobs::{JobError, Jobs, UsageLimitStatus},
+    };
+    let folder = tempdir().unwrap();
+    let binary = fake_server(folder.path(), INIT, CHATGPT, CAPABILITIES);
+    let body = binary.with_extension("body");
+    let source = std::fs::read_to_string(&body).unwrap();
+    std::fs::write(
+        &body,
+        source.replace("\"usedPercent\":38", "\"usedPercent\":100"),
+    )
+    .unwrap();
+    let device = folder.path().join("device");
+    let jobs = Jobs::new(&device.join("jobs.sqlite3")).unwrap();
+    let connection = Connection::default();
+    connection
+        .diagnose_with_jobs(Some(&binary), Some(&jobs))
+        .unwrap();
+    assert!(connection.current().is_some());
+    assert_eq!(jobs.usage_limit(), Err(JobError::JournalUnavailable));
+    std::fs::create_dir(&device).unwrap();
+    assert_eq!(
+        jobs.usage_limit(),
+        Ok(UsageLimitStatus::Blocked { resets_at: None })
     );
 }
 

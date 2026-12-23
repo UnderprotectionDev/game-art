@@ -1,22 +1,33 @@
-import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
+import { targetSizeSchema } from "@gameartcraft/contracts";
+import type {
+  Candidate,
+  GenerationJob,
+  UsageLimit,
+} from "@gameartcraft/contracts";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useEffect } from "react";
+import type { Store } from "@tanstack/react-store";
+import { useEffect, useEffectEvent } from "react";
 
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
+  canApprove,
+  candidateName,
   jobCounts,
   jobTitle,
   latestAttempt,
+  nextUnapprovedSlot,
+  pixelTarget,
   shortCandidateId,
   shortJobId,
   slotCandidate,
   slotName,
 } from "../job-view-model";
-import type { Slot } from "../job-view-model";
+import type { JobOpenRequest, Slot } from "../job-view-model";
 import { CompareReview, GridReview, HdReview } from "./candidate-review";
-import { canApprove } from "./inspector";
+import type { ReviewProps } from "./candidate-review";
 import { UsageBanner } from "./job-banner";
 import { JobDetail } from "./job-detail";
+import type { DetailProps } from "./job-detail";
 import type { StageView } from "./job-stage";
 import { JobsOverview } from "./jobs-overview";
 import { JobsRail } from "./jobs-rail";
@@ -28,12 +39,16 @@ interface WorkspaceState {
   jobId: string | null;
   slotId: string | null;
   mode: "detail" | "review";
-  review: "single" | "compare";
+  review: Parameters<DetailProps["openReview"]>[0];
   filter: JobFilter;
   page: number;
   attemptId?: string;
   /** The full-surface image editor opened from a slot, if any. */
-  editor?: EditorRequest;
+  editor?: EditorRequest & { input: Candidate };
+  /** The slot whose approval panel opens next. Taken back once it opens, and
+   * dropped by any other navigation so a panel never opens on its own. */
+  approvalSlotId?: string;
+  consumedRequest?: JobOpenRequest;
 }
 
 const initialState: WorkspaceState = {
@@ -120,7 +135,7 @@ function JobsEditor({
 }: {
   ctx: JobsContext;
   job: GenerationJob;
-  request: EditorRequest;
+  request: NonNullable<WorkspaceState["editor"]>;
   onBack: () => void;
 }) {
   const slot = job.slots.find((candidate) => candidate.id === request.slotId);
@@ -128,11 +143,7 @@ function JobsEditor({
   if (slot === undefined || attempt === undefined) {
     return null;
   }
-  const { candidate, selection } = request;
-  const input =
-    ctx.revisions.get(candidate.resultId) ??
-    selection?.preview.inputCandidate ??
-    candidate;
+  const { candidate, input, selection } = request;
   const label = shortCandidateId(input);
   const editRevision = job.request.editRevisionId;
   const parent =
@@ -169,10 +180,46 @@ function JobsEditor({
           attemptId: attempt.id,
         },
         job.request.referenceRevisionId,
-        job.request.settings?.artType === "hd"
+        job.request.settings?.artType === "hd",
+        candidateName(job, slot)
       )}
     </div>
   );
+}
+
+function reviewApproval(
+  store: Store<WorkspaceState>,
+  slot: Slot,
+  next: Slot | undefined,
+  selectSlot: (slotId: string, approvalSlotId: string) => void
+): ReviewProps["approval"] {
+  return {
+    openRequested: store.state.approvalSlotId === slot.id,
+    onOpened: () => {
+      store.setState((current) => ({ ...current, approvalSlotId: undefined }));
+    },
+    onNextCandidate:
+      next &&
+      (() => {
+        selectSlot(next.id, next.id);
+      }),
+  };
+}
+
+/** `off`: the journal notice already says why there is no list. */
+export type ListingState = "ready" | "loading" | "failed" | "off";
+
+function ListingStatus({ state }: { state: ListingState }) {
+  if (state === "failed") {
+    return (
+      <p role="alert" className="jobs-alert">
+        Generation job journal unavailable.
+      </p>
+    );
+  }
+  return state === "loading" ? (
+    <output className="jobs-loading">Loading jobs…</output>
+  ) : null;
 }
 
 export function JobsWorkspace({
@@ -183,51 +230,98 @@ export function JobsWorkspace({
   projectName,
   reviewRequest,
   openComposer,
-  listingError,
+  listingState,
 }: {
   active: boolean;
   ctx: JobsContext;
   listing: GenerationJob[] | undefined;
   usage: UsageLimit | undefined;
   projectName: string;
-  reviewRequest?: { jobId: string };
+  reviewRequest?: JobOpenRequest;
   openComposer?: () => void;
-  listingError: boolean;
+  listingState: ListingState;
 }) {
   const store = useCreateStore<WorkspaceState>(initialState);
   const state = useSelector(store);
+  // Moving anywhere else drops a pending request to open an approval panel.
+  const setWorkspace = (
+    change: (current: WorkspaceState) => Partial<WorkspaceState>
+  ) => {
+    store.setState((current) => ({
+      ...current,
+      approvalSlotId: undefined,
+      ...change(current),
+    }));
+  };
+  const navigate = (change: Parameters<typeof setWorkspace>[0]) => {
+    setWorkspace((current) => ({
+      ...change(current),
+      consumedRequest: reviewRequest ?? current.consumedRequest,
+    }));
+  };
   const ctx: JobsContext = {
     ...baseCtx,
     openEditor: (editor) => {
-      store.setState((current) => ({ ...current, editor }));
+      const { candidate, selection } = editor;
+      // Approval can publish a different result while this editor is open.
+      const input =
+        baseCtx.revisions.get(candidate.resultId) ??
+        selection?.preview.inputCandidate ??
+        candidate;
+      navigate(() => ({ editor: { ...editor, input } }));
     },
   };
   useEffect(() => {
     if (!active) {
       store.setState((current) =>
-        current.editor === undefined
+        current.approvalSlotId === undefined
           ? current
-          : { ...current, editor: undefined }
+          : { ...current, approvalSlotId: undefined }
       );
     }
   }, [active, store]);
   const viewStore = useCreateStore<StageView>({
     image: "prepared",
-    zoom: null,
+    zoom: "fit",
   });
-  // Each Review candidates request targets its job once, even a repeated one.
-  useEffect(() => {
-    if (reviewRequest !== undefined) {
-      store.setState((current) => ({
-        ...current,
-        jobId: reviewRequest.jobId,
+  const openRequestedJob = useEffectEvent(
+    (request: JobOpenRequest, job: GenerationJob | undefined) => {
+      const counts =
+        request.mode === "review" && job !== undefined
+          ? jobCounts(job, ctx.approved)
+          : undefined;
+      const slot =
+        counts?.unapproved.find(canApprove) ??
+        counts?.unapproved[0] ??
+        counts?.candidates[0];
+      setWorkspace((current) => ({
+        consumedRequest:
+          job !== undefined || request.mode === "detail"
+            ? request
+            : current.consumedRequest,
+        jobId: request.jobId,
         attemptId: undefined,
-        slotId: null,
-        mode: "detail",
+        slotId: slot?.id ?? null,
+        mode: slot === undefined ? "detail" : "review",
+        review: "compare",
+        page:
+          slot === undefined || job === undefined
+            ? 0
+            : comparePage(ctx, job, slot.id),
         editor: undefined,
       }));
     }
-  }, [reviewRequest, store]);
+  );
+  useEffect(() => {
+    if (
+      reviewRequest === undefined ||
+      reviewRequest === store.state.consumedRequest
+    ) {
+      return;
+    }
+    const requestedJob = listing?.find((job) => job.id === reviewRequest.jobId);
+    openRequestedJob(reviewRequest, requestedJob);
+  }, [listing, reviewRequest, store]);
   const entries: RailEntry[] = (listing ?? []).map((job) => ({
     job,
     counts: jobCounts(job, ctx.approved),
@@ -235,8 +329,7 @@ export function JobsWorkspace({
   const entry = entries.find(({ job }) => job.id === state.jobId);
   const waiting = waitingSummary(entries);
   const openJob = (jobId: string, slotId: string | null = null) => {
-    store.setState((current) => ({
-      ...current,
+    navigate(() => ({
       jobId,
       attemptId: undefined,
       slotId,
@@ -246,8 +339,7 @@ export function JobsWorkspace({
     }));
   };
   const back = () => {
-    store.setState((current) => ({
-      ...current,
+    navigate(() => ({
       jobId: null,
       slotId: null,
       attemptId: undefined,
@@ -279,14 +371,8 @@ export function JobsWorkspace({
               <UsageBanner ctx={ctx} status={usage} waiting={waiting} />
             </div>
           )}
-          {listingError && (
-            <p role="alert" className="jobs-alert">
-              Generation job journal unavailable.
-            </p>
-          )}
-          {listing === undefined && !listingError ? (
-            <output className="jobs-loading">Loading jobs…</output>
-          ) : (
+          <ListingStatus state={listingState} />
+          {(listingState === "ready" || listingState === "failed") && (
             <JobsOverview
               ctx={ctx}
               entries={entries}
@@ -298,12 +384,11 @@ export function JobsWorkspace({
               }}
               openSlot={(jobId, slot, review) => {
                 const opened = entries.find(({ job }) => job.id === jobId);
-                store.setState((current) => ({
-                  ...current,
+                navigate(() => ({
                   jobId,
                   slotId: slot.id,
                   mode: review ? "review" : "detail",
-                  review: "single",
+                  review: "compare",
                   page:
                     opened === undefined
                       ? 0
@@ -328,16 +413,17 @@ export function JobsWorkspace({
   }
   // The visible Compare page follows the selected slot; the page toggle
   // still moves it freely until the next selection.
-  const selectSlot = (slotId: string) => {
-    store.setState((current) => ({
-      ...current,
+  const selectSlot = (slotId: string, approvalSlotId?: string) => {
+    navigate((current) => ({
       slotId,
+      approvalSlotId,
       attemptId: undefined,
+      review: current.review === "grid" ? "single" : current.review,
       page: comparePage(ctx, job, slotId),
     }));
   };
-  const openReview = (review: "single" | "compare", slotId?: string) => {
-    store.setState((current) => {
+  const openReview: DetailProps["openReview"] = (review, slotId) => {
+    navigate((current) => {
       const target = reviewableSlot(
         job,
         counts,
@@ -345,7 +431,6 @@ export function JobsWorkspace({
         slotId ?? current.slotId
       );
       return {
-        ...current,
         mode: "review",
         review,
         slotId: target.id,
@@ -360,10 +445,11 @@ export function JobsWorkspace({
     slot,
     usage,
     waiting,
-    selectSlot,
+    selectSlot: (slotId: string) => {
+      selectSlot(slotId);
+    },
     reviewAttempt: (attemptId: string) => {
-      store.setState((current) => ({
-        ...current,
+      navigate(() => ({
         slotId: slot.id,
         attemptId,
         mode: "review",
@@ -373,33 +459,42 @@ export function JobsWorkspace({
     openReview,
     back,
   };
-  const hd = job.request.settings?.artType === "hd";
+  const target = pixelTarget(job);
+  const sourceOnly = target === undefined;
   const reviewing =
     state.mode === "review" && slotCandidate(slot) !== undefined;
   let surface = <JobDetail {...detail} viewStore={viewStore} />;
   if (reviewing) {
     const review = {
       ...detail,
-      review: hd ? ("single" as const) : state.review,
+      review:
+        state.review === "compare" && targetSizeSchema.safeParse(target).success
+          ? ("compare" as const)
+          : ("single" as const),
       page: state.page,
       setPage: (page: number) => {
         store.setState((current) => ({ ...current, page }));
       },
+      approval: reviewApproval(
+        store,
+        slot,
+        nextUnapprovedSlot(job, slot, ctx.approved),
+        selectSlot
+      ),
       showDetail: (slotId: string) => {
-        store.setState((current) => ({
-          ...current,
+        navigate(() => ({
           slotId,
           attemptId: undefined,
           mode: "detail",
         }));
       },
     };
-    if (hd) {
+    if (sourceOnly) {
       surface = <HdReview {...review} />;
     } else if (review.review === "compare") {
       surface = <CompareReview {...review} />;
     } else {
-      surface = <GridReview {...review} />;
+      surface = <GridReview {...review} adjustGrid={state.review === "grid"} />;
     }
   }
   return (
@@ -418,7 +513,7 @@ export function JobsWorkspace({
           job={original}
           request={editor}
           onBack={() => {
-            store.setState((current) => ({ ...current, editor: undefined }));
+            navigate(() => ({ editor: undefined }));
           }}
         />
       )}

@@ -255,16 +255,17 @@ function PaletteEvidence({
   if (frame.hd) {
     return <HdPreparation frame={frame} preparation={preparation} />;
   }
+  const recipe = (
+    <section>
+      <SectionHeader title="Preparation" />
+      <strong className="export-evidence-recipe">
+        {gridLabel(preparation)}
+      </strong>
+      {palette === null && <p>Palette Lock is off.</p>}
+    </section>
+  );
   if (palette === null) {
-    return (
-      <section>
-        <SectionHeader title="Preparation" />
-        <strong className="export-evidence-recipe">
-          {gridLabel(preparation)}
-        </strong>
-        <p>Palette Lock is off.</p>
-      </section>
-    );
+    return recipe;
   }
   const allowed = new Set(palette.colors.map((color) => color.toLowerCase()));
   const used =
@@ -280,44 +281,47 @@ function PaletteEvidence({
         );
   const total = frame.facts ? frame.facts.solid + frame.facts.partial : 0;
   return (
-    <section>
-      <header>
-        <h2 title={palette.name}>{palette.name}</h2>
-        {used !== undefined && (
-          <span>
-            {used} / {palette.colors.length} used · {numberLabel(outside ?? 0)}{" "}
-            outside
-          </span>
-        )}
-        <Button
-          size="sm"
-          variant="secondary"
-          aria-label="Open lens · Palette"
-          onClick={() => {
-            onLens("Palette");
-          }}
-        >
-          Open lens
-        </Button>
-      </header>
-      <ul className="export-swatches" aria-label="Saved palette colors">
-        {palette.colors.map((color) => {
-          const count = counts?.get(color.toLowerCase()) ?? 0;
-          const text =
-            count === 0 ? "—" : `${((count / total) * 100).toFixed(1)}%`;
-          return (
-            <li
-              key={color}
-              data-used={count > 0}
-              title={`${color} · ${count} pixels`}
-            >
-              <span style={{ backgroundColor: color }} />
-              {text}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <>
+      {recipe}
+      <section>
+        <header>
+          <h2 title={palette.name}>{palette.name}</h2>
+          {used !== undefined && (
+            <span>
+              {used} / {palette.colors.length} used ·{" "}
+              {numberLabel(outside ?? 0)} outside
+            </span>
+          )}
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label="Open lens · Palette"
+            onClick={() => {
+              onLens("Palette");
+            }}
+          >
+            Open lens
+          </Button>
+        </header>
+        <ul className="export-swatches" aria-label="Saved palette colors">
+          {palette.colors.map((color) => {
+            const count = counts?.get(color.toLowerCase()) ?? 0;
+            const text =
+              count === 0 ? "—" : `${((count / total) * 100).toFixed(1)}%`;
+            return (
+              <li
+                key={color}
+                data-used={count > 0}
+                title={`${color} · ${count} pixels`}
+              >
+                <span style={{ backgroundColor: color }} />
+                {text}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </>
   );
 }
 

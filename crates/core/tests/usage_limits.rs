@@ -124,7 +124,7 @@ fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_cont
     jobs.start(&projects, input(&projects, 4), provider.clone())
         .unwrap();
     wait_for(|| {
-        jobs.usage_limit()
+        jobs.usage_limit().unwrap()
             == UsageLimitStatus::Blocked {
                 resets_at: Some(1_900_000_000),
             }
@@ -144,7 +144,7 @@ fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_cont
     let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
     jobs.open_project(&mut projects, &folder).unwrap();
     assert_eq!(
-        jobs.usage_limit(),
+        jobs.usage_limit().unwrap(),
         UsageLimitStatus::Blocked {
             resets_at: Some(1_900_000_000)
         }
@@ -155,7 +155,7 @@ fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_cont
         Err(JobError::RateLimitUnavailable)
     );
     assert_eq!(
-        jobs.usage_limit(),
+        jobs.usage_limit().unwrap(),
         UsageLimitStatus::Blocked {
             resets_at: Some(1_900_000_000)
         }
@@ -174,11 +174,14 @@ fn confirmed_limit_prevents_submissions_until_verified_recheck_and_explicit_cont
     projects.close();
     let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
     jobs.open_project(&mut projects, &folder).unwrap();
-    assert_eq!(jobs.usage_limit(), UsageLimitStatus::AwaitingContinuation);
+    assert_eq!(
+        jobs.usage_limit().unwrap(),
+        UsageLimitStatus::AwaitingContinuation
+    );
     jobs.continue_after_limit(&projects, projects.current().unwrap().id, provider.clone())
         .unwrap();
     wait_for(|| provider.submissions.load(Ordering::SeqCst) == 4);
-    assert_eq!(jobs.usage_limit(), UsageLimitStatus::Available);
+    assert_eq!(jobs.usage_limit().unwrap(), UsageLimitStatus::Available);
 }
 
 #[cfg(unix)]
@@ -513,7 +516,7 @@ done
         .unwrap();
         assert!(jobs.wait_for_project(project.id, Duration::from_secs(10)));
         assert_eq!(
-            jobs.usage_limit(),
+            jobs.usage_limit().unwrap(),
             UsageLimitStatus::Blocked {
                 resets_at: Some(1_900_000_000)
             }
@@ -609,7 +612,7 @@ done
             let job = jobs
                 .start(&projects, input(&projects, 4), provider.clone())
                 .unwrap();
-            wait_for(|| jobs.usage_limit() == UsageLimitStatus::Blocked { resets_at });
+            wait_for(|| jobs.usage_limit().unwrap() == UsageLimitStatus::Blocked { resets_at });
             let submitted = if mode.starts_with("read") { 0 } else { 1 };
             let count = || {
                 fs::read_to_string(root.path().join("submissions"))
@@ -707,7 +710,7 @@ fn retry_is_blocked_until_explicit_continuation_without_replaying_failed_attempt
     // Accepted while the cached gate is open; worker preflight sees the
     // freshly exhausted quota before another provider request is made.
     jobs.retry(&projects, retry, provider.clone()).unwrap();
-    wait_for(|| jobs.usage_limit() == UsageLimitStatus::Blocked { resets_at: None });
+    wait_for(|| jobs.usage_limit().unwrap() == UsageLimitStatus::Blocked { resets_at: None });
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
     assert_eq!(
         jobs.retry(&projects, retry, provider.clone()),
@@ -743,7 +746,7 @@ fn quota_survives_handoff_to_an_already_running_process() {
         jobs.start(&projects, input(&projects, 1), provider.clone())
             .unwrap();
         assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
-        assert_eq!(jobs.usage_limit(), blocked);
+        assert_eq!(jobs.usage_limit().unwrap(), blocked);
         assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
         jobs.close_project_session(&mut projects, Duration::from_secs(5))
             .unwrap();
@@ -770,7 +773,7 @@ fn quota_survives_handoff_to_an_already_running_process() {
     assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
     assert_eq!(result, Err(JobError::UsageLimitReached));
-    assert_eq!(jobs.usage_limit(), blocked);
+    assert_eq!(jobs.usage_limit().unwrap(), blocked);
     *provider.quota.lock().unwrap() = Some(RateLimitReading::Available);
     assert_eq!(
         jobs.start(&projects, input(&projects, 1), provider.clone()),
@@ -830,7 +833,7 @@ fn stale_recheck_cannot_override_a_new_exhaustion_with_the_same_reset() {
     let blocked = UsageLimitStatus::Blocked { resets_at: None };
     assert_eq!(jobs.recheck_usage_limit(&stale.1), Ok(blocked));
     assert_eq!(jobs.recheck_usage_limit(&stale), Ok(blocked));
-    assert_eq!(Jobs::new(&path).unwrap().usage_limit(), blocked);
+    assert_eq!(Jobs::new(&path).unwrap().usage_limit().unwrap(), blocked);
 }
 
 #[cfg(unix)]
@@ -870,7 +873,9 @@ fn version_two_journal_retains_the_block_and_its_image_bucket() {
             let path = path.clone();
             std::thread::spawn(move || {
                 start.wait();
-                Jobs::new(&path)
+                let jobs = Jobs::new(&path).unwrap();
+                jobs.usage_limit().unwrap();
+                jobs
             })
         })
         .collect();
@@ -879,7 +884,7 @@ fn version_two_journal_retains_the_block_and_its_image_bucket() {
     db.execute_batch("COMMIT").unwrap();
     let engines: Vec<_> = engines
         .into_iter()
-        .map(|engine| engine.join().unwrap().unwrap())
+        .map(|engine| engine.join().unwrap())
         .collect();
     let version: i64 = db
         .pragma_query_value(None, "user_version", |row| row.get(0))
@@ -887,7 +892,7 @@ fn version_two_journal_retains_the_block_and_its_image_bucket() {
     assert_eq!(version, 3);
     for jobs in &engines {
         assert_eq!(
-            jobs.usage_limit(),
+            jobs.usage_limit().unwrap(),
             UsageLimitStatus::Blocked {
                 resets_at: Some(1_900_000_000)
             }
@@ -936,7 +941,7 @@ fn a_failed_quota_write_requires_reverification_before_submission() {
         let path = std::path::PathBuf::from(root).join("jobs.sqlite3");
         let restarted = Jobs::new(&path).unwrap();
         assert_eq!(
-            restarted.usage_limit(),
+            restarted.usage_limit().unwrap(),
             UsageLimitStatus::Blocked { resets_at: None }
         );
         assert_eq!(
@@ -1024,6 +1029,7 @@ fn rejected_preflight_preserves_both_unsent_jobs_for_explicit_continue() {
     let mut projects = Projects::default();
     let project = projects.create(&folder, "Project").unwrap();
     let jobs = Jobs::new(&path).unwrap();
+    jobs.usage_limit().unwrap();
     let provider = Arc::new(Provider {
         quota: Mutex::new(Some(RateLimitReading::Exhausted { resets_at: None })),
         submissions: AtomicUsize::new(0),
@@ -1078,6 +1084,7 @@ fn unwritable_recovery_file_still_records_exhaustion_in_sqlite() {
     let path = root.path().join("jobs.sqlite3");
     let guard = path.with_added_extension("usage-limit");
     let jobs = Jobs::new(&path).unwrap();
+    jobs.usage_limit().unwrap();
     let db = rusqlite::Connection::open(&path).unwrap();
     db.execute_batch("CREATE TRIGGER deny_write BEFORE INSERT ON usage_limit BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
     assert_eq!(
@@ -1138,7 +1145,7 @@ fn readonly_stale_marker_allows_local_open_and_cannot_mask_a_newer_bucket() {
     let mut projects = Projects::default();
     projects.create(&folder, "Offline").unwrap();
     projects.close();
-    drop(Jobs::new(&path).unwrap());
+    Jobs::new(&path).unwrap().usage_limit().unwrap();
     let marker = path.with_added_extension("usage-limit");
     std::fs::write(
         &marker,
@@ -1198,6 +1205,7 @@ fn unversioned_recovery_requires_both_possible_quota_scopes() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("jobs.sqlite3");
     let jobs = Jobs::new(&path).unwrap();
+    jobs.usage_limit().unwrap();
     let marker = path.with_added_extension("usage-limit");
     std::fs::write(
         &marker,

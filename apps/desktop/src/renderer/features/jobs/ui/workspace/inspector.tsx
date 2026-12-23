@@ -10,6 +10,7 @@ import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
   approvalFact,
   attemptHistory,
+  candidateName,
   latestAttempt,
   paletteLockFact,
   pngFact,
@@ -182,14 +183,6 @@ export function SlotHistory({ slot }: { slot: Slot }) {
   );
 }
 
-export function canApprove(slot: Slot) {
-  const preparation = latestAttempt(slot)?.preparation;
-  return (
-    slotCandidate(slot) !== undefined &&
-    (preparation === undefined || preparation === "locked")
-  );
-}
-
 export function renderApproval(
   ctx: JobsContext,
   job: GenerationJob,
@@ -209,6 +202,7 @@ export function renderApproval(
       ...trigger,
       context: {
         location: `${shortJobId(job)} · ${slotName(slot)}`,
+        defaultName: candidateName(job, slot),
         otherCandidates: job.slots.filter((other) => {
           const result = slotCandidate(other);
           return (

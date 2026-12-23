@@ -79,6 +79,9 @@ function routerWith(
       referencePreview:
         vi.fn<Parameters<typeof createRouter>[5]["referencePreview"]>(),
       list: vi.fn<Parameters<typeof createRouter>[5]["list"]>(),
+      journal: vi.fn<Parameters<typeof createRouter>[5]["journal"]>(),
+      setJournalAside:
+        vi.fn<Parameters<typeof createRouter>[5]["setJournalAside"]>(),
       ...jobPreviews,
     },
     {

@@ -1,4 +1,4 @@
-import type { LibraryRecord } from "@gameartcraft/contracts";
+import type { LibraryRecord, WrittenPng } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   Tabs,
@@ -36,13 +36,19 @@ import {
 } from "../../editor/ui/workspace/editor-current";
 import { dims, shortId } from "../../editor/ui/workspace/editor-env";
 import { StageCanvas } from "../../editor/ui/workspace/stage-canvas";
+import {
+  hasUnreadableExportRecords,
+  unrecordedExportLabel,
+} from "../../exports/ui/export-data";
+import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
 import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
-import { useLibraryCamera, useLibraryPixelRatio } from "./library-camera";
+import { useLibraryCamera } from "./library-camera";
 import type { LibraryCamera } from "./library-camera";
 import { LibraryCard } from "./library-card";
+import { candidateOriginLabel } from "./library-provenance";
 import { RecordPanel } from "./library-record";
 import type { LibraryItem } from "./library-state";
 
@@ -54,11 +60,13 @@ export interface LibraryDetailActions {
   onAiEdit: (revisionId: string) => void;
   onReference: (revisionId: string) => void;
   onJob: (jobId: string) => void;
-  renderExport: (
-    item: RevisionItem,
-    intent?: "prepare" | "history",
-    label?: string
+  renderExport: (entry: RevisionItem["entry"]) => ReactNode;
+  renderExportAgain: (
+    entry: RevisionItem["entry"],
+    previous: WrittenPng
   ) => ReactNode;
+  onReviewExport: (revisionId: string) => void;
+  onExportReceipts: (revisionId: string) => void;
 }
 
 function DetailImage({
@@ -109,23 +117,19 @@ function ordinalOf(entry: LibraryItem) {
 function compareCaption(
   item: LibraryItem,
   exported: boolean,
-  exportOf: (revisionId: string) => string | undefined
+  exportLabelFor: (revisionId: string) => string
 ) {
   if (item.kind !== "revision") {
     return shortId("C", item.candidate.resultId);
   }
-  const exportId = exportOf(item.entry.approvedRevision.revisionId);
+  const exportLabel = exportLabelFor(item.entry.approvedRevision.revisionId);
   let state = "selected";
   if (exported) {
     state = "last exported";
   } else if (item.entry.activeRevision === true) {
     state = "active";
   }
-  return [
-    `R${item.ordinal ?? 1}`,
-    state,
-    exportId === undefined ? "not exported" : shortId("E", exportId),
-  ].join(" · ");
+  return [`R${item.ordinal ?? 1}`, state, exportLabel].join(" · ");
 }
 
 function PreviewCanvas({
@@ -235,12 +239,12 @@ function PreviewBody({
   issue,
   retrying,
   target,
-  exportOf,
+  exportLabelFor,
   onRetry,
   onShowFolder,
   onRecord,
 }: {
-  exportOf: (revisionId: string) => string | undefined;
+  exportLabelFor: (revisionId: string) => string;
   item: LibraryItem;
   src?: string;
   camera: LibraryCamera;
@@ -327,7 +331,11 @@ function PreviewBody({
                   key={side.item.candidate.resultId}
                   item={side.item}
                   src={side.src}
-                  caption={compareCaption(side.item, side.exported, exportOf)}
+                  caption={compareCaption(
+                    side.item,
+                    side.exported,
+                    exportLabelFor
+                  )}
                   zoom={compareZoom}
                   actual={zoom === "actual"}
                 />
@@ -347,29 +355,22 @@ function PreviewBody({
   );
 }
 
-function candidateOrigin(item: Exclude<LibraryItem, { kind: "revision" }>) {
-  if (item.kind === "import") {
-    return "Imported PNG";
-  }
-  return item.saved.origin === "ai" ? "AI generation" : "Local edit";
-}
-
 interface IdentityProps {
   item: LibraryItem;
   target?: { width: number; height: number } | null;
   missing: boolean;
   parentLabel?: string;
-  madeWith?: string;
+  originLabel?: string;
 }
 
 function RevisionIdentityRows({
   item,
   parentLabel,
-  madeWith,
+  originLabel,
 }: {
   item: RevisionItem;
   parentLabel?: string;
-  madeWith?: string;
+  originLabel?: string;
 }) {
   const { correctionParent } = item.entry;
   return (
@@ -398,7 +399,7 @@ function RevisionIdentityRows({
           <dt>Made from</dt>
           <dd>
             {shortId("C", item.entry.approvedCandidateResultId)}
-            {madeWith !== undefined && madeWith !== "" ? ` · ${madeWith}` : ""}
+            {originLabel !== undefined && ` · ${originLabel}`}
           </dd>
         </>
       )}
@@ -408,9 +409,11 @@ function RevisionIdentityRows({
 
 function CandidateIdentityRows({
   item,
+  origin,
   target,
 }: {
   item: Exclude<LibraryItem, { kind: "revision" }>;
+  origin?: string;
   target?: { width: number; height: number } | null;
 }) {
   return (
@@ -418,7 +421,7 @@ function CandidateIdentityRows({
       <dt>Candidate</dt>
       <dd>{shortId("C", item.candidate.resultId)}</dd>
       <dt>Origin</dt>
-      <dd>{candidateOrigin(item)}</dd>
+      <dd>{origin}</dd>
       <dt>Target size</dt>
       <dd>{target ? dims(target, " px") : "Not recorded"}</dd>
     </>
@@ -430,7 +433,7 @@ function IdentityFields({
   target,
   missing,
   parentLabel,
-  madeWith,
+  originLabel,
 }: IdentityProps) {
   const { candidate } = item;
   return (
@@ -439,10 +442,14 @@ function IdentityFields({
         <RevisionIdentityRows
           item={item}
           parentLabel={parentLabel}
-          madeWith={madeWith}
+          originLabel={originLabel}
         />
       ) : (
-        <CandidateIdentityRows item={item} target={target} />
+        <CandidateIdentityRows
+          item={item}
+          origin={originLabel}
+          target={target}
+        />
       )}
       {(item.kind !== "revision" || missing) && (
         <>
@@ -463,7 +470,7 @@ function DetailIdentity({
   missing,
   latestExport,
   parentLabel,
-  madeWith,
+  originLabel,
   children,
 }: IdentityProps & {
   latestExport?: ReactNode;
@@ -483,7 +490,7 @@ function DetailIdentity({
           target={target}
           missing={missing}
           parentLabel={parentLabel}
-          madeWith={madeWith}
+          originLabel={originLabel}
         />
       </div>
       <div className="library-card-section">
@@ -540,7 +547,7 @@ function TrueSize({
   src?: string;
   comparison?: { item: LibraryItem; src: string };
 }) {
-  const dpr = useLibraryPixelRatio();
+  const dpr = usePixelRatio();
   const [matte, setMatte] = useState("checker");
   const pixel = itemIsPixelArt(item);
   const olderFirst =
@@ -627,6 +634,8 @@ interface DetailProps {
   actions?: LibraryDetailActions;
   revisions: LibraryItem[];
   onBack: () => void;
+  shelf?: { name: string; open: () => void };
+  tagOptions?: readonly string[];
   onRevision: (item: LibraryItem) => void;
   related: LibraryItem[];
   onEdit: (initialTool?: EditorTool) => void;
@@ -644,14 +653,14 @@ function RevisionChip({
   catalog,
   projectId,
   current,
-  exportId,
+  exportLabel,
   onClick,
 }: {
   item: RevisionItem;
   catalog: CoreQueryUtils["library"];
   projectId: string;
   current: boolean;
-  exportId?: string;
+  exportLabel: string;
   onClick: () => void;
 }) {
   const preview = useGalleryPreview(
@@ -669,9 +678,7 @@ function RevisionChip({
           R{item.ordinal ?? 1}
           {item.entry.activeRevision === true ? " · active" : ""}
         </strong>
-        <small>
-          {exportId === undefined ? "not exported" : shortId("E", exportId)}
-        </small>
+        <small>{exportLabel}</small>
       </span>
     </Button>
   );
@@ -686,7 +693,7 @@ function DetailDock({
   canCompare,
   comparing,
   onCompare,
-  exportOf,
+  exportLabelFor,
 }: Pick<
   DetailProps,
   "item" | "catalog" | "projectId" | "revisions" | "onRevision"
@@ -694,7 +701,7 @@ function DetailDock({
   canCompare: boolean;
   comparing: boolean;
   onCompare: () => void;
-  exportOf: (revisionId: string) => string | undefined;
+  exportLabelFor: (revisionId: string) => string;
 }) {
   return (
     <div className="library-detail-dock">
@@ -717,7 +724,9 @@ function DetailDock({
                     current={
                       entry.candidate.resultId === item.candidate.resultId
                     }
-                    exportId={exportOf(entry.entry.approvedRevision.revisionId)}
+                    exportLabel={exportLabelFor(
+                      entry.entry.approvedRevision.revisionId
+                    )}
                     onClick={() => {
                       onRevision(entry);
                     }}
@@ -767,16 +776,22 @@ function useRevisionComparison({
         })
       : { queryKey: ["library-detail", "no-export-history"], enabled: false }
   );
-  const latest = history.data?.at(0);
+  const entries = history.data?.entries;
+  const hasIssues = (history.data?.issues.length ?? 0) > 0;
+  const unreadable = hasUnreadableExportRecords(history.data?.issues);
+  const latest = entries?.at(0);
   const latestRevisionId = latest?.receipt.revision.revisionId;
   const otherRevisions = revisions.filter(
     (entry) => entry.candidate.resultId !== candidate.resultId
   );
-  const exported = otherRevisions.find(
-    (entry) =>
-      entry.kind === "revision" &&
-      entry.entry.approvedRevision.revisionId === latestRevisionId
-  );
+  const exported =
+    latest?.orderUnknown === true
+      ? undefined
+      : otherRevisions.find(
+          (entry) =>
+            entry.kind === "revision" &&
+            entry.entry.approvedRevision.revisionId === latestRevisionId
+        );
   const baseline = exported ?? otherRevisions.at(0);
   const baselinePreview = useSavedResultImage(
     baseline?.candidate ?? candidate,
@@ -789,14 +804,20 @@ function useRevisionComparison({
   );
   return {
     latest,
-    savedExport: history.data?.find(
+    hasIssues,
+    unreadable,
+    savedExport: entries?.find(
       (entry) => entry.receipt.revision.revisionId === revision?.revisionId
     ),
     canCompare: exported !== undefined,
-    exportOf: (revisionId: string) =>
-      history.data?.find(
-        (entry) => entry.receipt.revision.revisionId === revisionId
-      )?.receipt.exportId,
+    exportLabelFor: (revisionId: string) => {
+      const entry = entries?.find(
+        ({ receipt }) => receipt.revision.revisionId === revisionId
+      );
+      return entry
+        ? shortId("E", entry.receipt.exportId)
+        : unrecordedExportLabel(unreadable);
+    },
     exportedRevision: revisions.find(
       (entry) =>
         entry.kind === "revision" &&
@@ -821,10 +842,6 @@ function detailProvenance(
       entry.kind === "revision" &&
       entry.entry.approvedRevision.revisionId === parent?.revisionId
   );
-  const step =
-    record?.steps.find(
-      (entry) => entry.result.resultId === item.candidate.resultId
-    ) ?? record?.steps.at(-1);
   const stepLabel = {
     ai: parent ? "AI edit" : "AI generation",
     local: parent ? "local fix" : "local edit",
@@ -835,7 +852,10 @@ function detailProvenance(
       parentRevision?.kind === "revision"
         ? `R${parentRevision.ordinal ?? 1}`
         : undefined,
-    madeWith: step ? stepLabel[step.kind] : undefined,
+    originLabel:
+      item.kind === "revision"
+        ? record && stepLabel[record.origin]
+        : candidateOriginLabel(item, record),
   };
 }
 
@@ -1213,6 +1233,8 @@ function ExportSummary({
   item,
   latest,
   savedExport,
+  unreadable,
+  hasIssues,
   actions,
   src,
   ordinal,
@@ -1221,39 +1243,69 @@ function ExportSummary({
   item: LibraryItem;
   latest: DetailMedia["latest"];
   savedExport: DetailMedia["savedExport"];
+  unreadable: boolean;
+  hasIssues: boolean;
   actions?: LibraryDetailActions;
   src: string | undefined;
   ordinal: string;
   exportedOrdinal: string;
 }) {
-  const lastPath = latest?.receipt.path.split(/[\\/]/u).slice(-3).join("/");
+  const shown = savedExport ?? latest;
+  const shortPath = shown?.receipt.path.split(/[\\/]/u).slice(-3).join("/");
+  const showReceipts = latest !== undefined || hasIssues;
   return (
     <div className="library-detail-export-summary">
       <strong data-exported={savedExport !== undefined}>
         {savedExport
           ? `${shortId("E", savedExport.receipt.exportId)} · ${ordinal} · ${dims(item.candidate)}`
-          : `${ordinal} not exported`}
+          : `${ordinal} ${unrecordedExportLabel(unreadable)}`}
       </strong>
-      {savedExport ? (
-        <p title={savedExport.receipt.path}>
-          {savedExport.receipt.path.split(/[\\/]/u).slice(-3).join("/")}
-          {savedExport.replacedByExportId !== null &&
-            " · replaced at destination"}
+      {shown && (
+        <p title={shown.receipt.path}>
+          {savedExport === undefined &&
+            `${shown.orderUnknown ? "Recorded export" : "Last export"} ${shortId("E", shown.receipt.exportId)} · ${exportedOrdinal} → `}
+          {shortPath}
+          {shown.orderUnknown && " · order unknown"}
+          {shown.replacedByExportId !== null && " · replaced at destination"}
         </p>
-      ) : (
-        latest && (
-          <p title={latest.receipt.path}>
-            Last export {shortId("E", latest.receipt.exportId)} ·{" "}
-            {exportedOrdinal} → {lastPath}
-            {latest.replacedByExportId !== null && " · replaced at destination"}
-          </p>
-        )
       )}
-      {latest &&
-        item.kind === "revision" &&
+      {item.kind === "revision" &&
         actions &&
-        src !== undefined &&
-        actions.renderExport(item, "history", "Export receipts")}
+        (src !== undefined || hasIssues) && (
+          <>
+            {src !== undefined &&
+              savedExport?.orderUnknown === false &&
+              savedExport?.replacedByExportId === null &&
+              actions.renderExportAgain(item.entry, savedExport.receipt)}
+            <div>
+              {showReceipts && (
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  onClick={() => {
+                    actions.onExportReceipts(
+                      item.entry.approvedRevision.revisionId
+                    );
+                  }}
+                >
+                  Export receipts
+                </Button>
+              )}
+              <Button
+                variant="quiet"
+                size="compact"
+                disabled={src === undefined}
+                onClick={() => {
+                  actions.onReviewExport(
+                    item.entry.approvedRevision.revisionId
+                  );
+                }}
+              >
+                Review export
+              </Button>
+            </div>
+          </>
+        )}
     </div>
   );
 }
@@ -1280,6 +1332,8 @@ function DetailInspector({
       item={item}
       latest={latest}
       savedExport={savedExport}
+      unreadable={media.unreadable}
+      hasIssues={media.hasIssues}
       actions={actions}
       src={src}
       ordinal={ordinal}
@@ -1294,7 +1348,7 @@ function DetailInspector({
         missing={missing}
         latestExport={exportSummary}
         parentLabel={media.parentLabel}
-        madeWith={media.madeWith}
+        originLabel={media.originLabel}
       >
         {item.kind === "revision" ? (
           <RevisionActions item={item} props={props} media={media} />
@@ -1341,7 +1395,8 @@ function DetailPreview({
   const { src, missing, preview, pair, canCompare } = media;
   const { width, height } = item.candidate;
   const camera = useLibraryCamera({ width, height });
-  const [comparing, setComparing] = useState(false);
+  const [compareRequested, setCompareRequested] = useState(false);
+  const comparing = compareRequested && canCompare;
   const active = item.kind === "revision" && item.entry.activeRevision === true;
   const aiReason = actions?.aiUnavailableReason;
   return (
@@ -1385,7 +1440,7 @@ function DetailPreview({
             issue={media.issue}
             retrying={preview.isFetching}
             target={media.target}
-            exportOf={media.exportOf}
+            exportLabelFor={media.exportLabelFor}
             onRetry={() => {
               void preview.refetch();
             }}
@@ -1399,10 +1454,10 @@ function DetailPreview({
             revisions={revisions.toReversed()}
             onRevision={onRevision}
             canCompare={canCompare && src !== undefined && pair !== undefined}
-            exportOf={media.exportOf}
+            exportLabelFor={media.exportLabelFor}
             comparing={comparing}
             onCompare={() => {
-              setComparing(!comparing);
+              setCompareRequested(!comparing);
             }}
           />
         </div>
@@ -1450,7 +1505,7 @@ function DetailHeaderActions({
       {/* A disabled stand-in keeps Edit locally in place until the image is read. */}
       {actions &&
         (ready ? (
-          actions.renderExport(item, "prepare", "Export PNG…")
+          actions.renderExport(item.entry)
         ) : (
           <Button size="compact" disabled>
             Export PNG…
@@ -1458,16 +1513,6 @@ function DetailHeaderActions({
         ))}
     </>
   );
-}
-
-function shelfLabel(item: LibraryItem) {
-  if (item.kind !== "revision") {
-    return "Candidates";
-  }
-  const firstTag = item.tags?.[0];
-  return firstTag === undefined
-    ? undefined
-    : `${firstTag.charAt(0).toUpperCase()}${firstTag.slice(1)}`;
 }
 
 function DetailHeader({
@@ -1481,7 +1526,7 @@ function DetailHeader({
   ready: boolean;
   onReview: () => void;
 }) {
-  const { item, catalog, projectId, onBack, revisions } = props;
+  const { item, catalog, projectId, onBack, revisions, shelf } = props;
   const thumbnail = useGalleryPreview(
     catalog,
     projectId,
@@ -1492,7 +1537,6 @@ function DetailHeader({
   );
   const activeOrdinal =
     activeEntry?.kind === "revision" ? (activeEntry.ordinal ?? 1) : undefined;
-  const shelf = shelfLabel(item);
   const revision =
     item.kind === "revision" ? item.entry.approvedRevision : undefined;
   const label = revision
@@ -1514,7 +1558,22 @@ function DetailHeader({
           {shelf !== undefined && (
             <>
               <span aria-hidden="true">›</span>
-              <span>{shelf}</span>
+              <Button
+                className="library-detail-back"
+                variant="ghost"
+                size={null}
+                onClick={() => {
+                  shelf.open();
+                }}
+              >
+                {shelf.name}
+              </Button>
+            </>
+          )}
+          {item.kind !== "revision" && (
+            <>
+              <span aria-hidden="true">›</span>
+              <span>Candidates</span>
             </>
           )}
           <span aria-hidden="true">›</span>
@@ -1538,6 +1597,7 @@ function DetailHeader({
               projectId={projectId}
               assetId={item.entry.approvedRevision.assetId}
               tags={item.tags}
+              tagOptions={props.tagOptions}
               inline
               subtitle={`${label} · ${item.name} · across Revisions`}
             />

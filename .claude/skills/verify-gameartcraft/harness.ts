@@ -31,12 +31,17 @@ export interface LaunchOptions {
   codex?: "offline" | "fake";
   /** Default PNG the fake returns when a request has no `plan()` image. */
   fakeImage?: string;
+  /**
+   * Scratch root to launch on instead of a new one: prepared app data, or the
+   * root an earlier session kept. The app's data folder is `user-data` in it.
+   */
+  root?: string;
 }
 
 export interface Session {
   app: ElectronApplication;
   page: Page;
-  /** Scratch root for this run. Removed by `close()`. */
+  /** Scratch root for this run. Removed by `close()` unless it is kept. */
   root: string;
   /** Empty folder the journey can pick as a project location. */
   projectFolder: string;
@@ -64,7 +69,8 @@ export interface Session {
    */
   plan: (n: number, mode: string, png?: string) => void;
   release: (n: number) => void;
-  close: () => Promise<void>;
+  /** Quits the app. `keepRoot` leaves the scratch root for the next launch. */
+  close: (options?: { keepRoot?: boolean }) => Promise<void>;
 }
 
 /** Focus and press Enter, the way the app's keyboard path is exercised. */
@@ -79,15 +85,17 @@ const defaultFakeImage = resolve(
   "crates/core/tests/fixtures/target-review/sword-tip-kept.png"
 );
 
+export const scratchRoot = () => mkdtempSync(resolve(tmpdir(), "gac-verify-"));
+
 export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
   const codex = options.codex ?? "offline";
-  const root = mkdtempSync(resolve(tmpdir(), "gac-verify-"));
+  const root = options.root ?? scratchRoot();
   const projectFolder = resolve(root, "project");
   const bin = resolve(root, "bin");
   const home = resolve(root, "codex-home");
-  mkdirSync(projectFolder);
-  mkdirSync(bin);
-  mkdirSync(home);
+  for (const folder of [projectFolder, bin, home]) {
+    mkdirSync(folder, { recursive: true });
+  }
   writeFileSync(
     resolve(bin, "codex"),
     codex === "fake"
@@ -239,7 +247,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
     release: (n) => {
       writeFileSync(resolve(home, `release-${n}`), "yes");
     },
-    close: async () => {
+    close: async ({ keepRoot = false } = {}) => {
       const child = app.process();
       let forced = false;
       const deadline = setTimeout(() => {
@@ -251,7 +259,9 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
         await app.close();
       } finally {
         clearTimeout(deadline);
-        rmSync(root, { recursive: true, force: true });
+        if (!keepRoot) {
+          rmSync(root, { recursive: true, force: true });
+        }
       }
       if (forced) {
         throw new Error(

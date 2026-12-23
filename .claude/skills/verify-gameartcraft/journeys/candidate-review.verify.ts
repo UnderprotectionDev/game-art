@@ -5,12 +5,11 @@ import { expect, test } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 
 import {
-  openJob,
+  drawnScale,
   jobStatus,
-  reviewSelected,
   tabTo,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, resize } from "../harness";
 
 const fixtures = resolve(
   import.meta.dirname,
@@ -69,8 +68,60 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
       .click();
     await page.getByLabel("Candidate count (1–4)").fill("4");
     await activate(page.getByRole("button", { name: "Generate 4 candidates" }));
-    await openJob(page, prompt);
+    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    const jobsTab = page.getByRole("tab", { name: "Jobs", exact: true });
+    await expect(
+      jobsTab,
+      "Completed jobs remain visible outside Generate"
+    ).toContainText("4 to review");
+    await expect(
+      page.getByRole("status", { name: "Job completion" })
+    ).toContainText("4 to review");
+    const activity = page.getByRole("button", {
+      name: /4 to review · Review candidates/u,
+    });
+    await expect(
+      activity.getByText("4 to review", { exact: true })
+    ).toBeVisible();
+    await s.capture("job-completed-in-art-direction");
+    await resize(s.app, page, [760, 550]);
+    await expect(activity).toBeInViewport({ ratio: 1 });
+    await expect(
+      activity.getByText("4 to review", { exact: true })
+    ).toBeVisible();
+    await expect(jobsTab).toBeInViewport({ ratio: 1 });
+    await resize(s.app, page, [1440, 900]);
+    await jobsTab.click();
+    const rail = page.getByRole("navigation", { name: "Generation jobs" });
+    const filters = rail.getByRole("button", {
+      name: /^(?:Active|All|Reviewable|Running) \d+$/u,
+    });
+    await expect(filters).toHaveCount(4);
+    const boxes = await filters.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { left, right, top } = button.getBoundingClientRect();
+        return { left, right, top };
+      })
+    );
+    expect(
+      boxes.every(
+        (box, index) =>
+          box.top === boxes[0]?.top &&
+          (index === 0 || box.left >= (boxes[index - 1]?.right ?? 0))
+      )
+    ).toBe(true);
+    await expect(
+      rail.getByRole("button", { name: "Active 1", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(rail.locator(".jobs-rail-row")).toHaveCount(1);
     await expect(jobStatus(page, prompt)).toHaveText("4/4 done");
+    await expect(
+      rail.getByRole("status", { name: "Selected job filter" })
+    ).toHaveCount(0);
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await activate(
+      page.getByRole("button", { name: "Review candidates", exact: true })
+    );
 
     const assets = resolve(s.projectFolder, "assets");
     const snapshot = () =>
@@ -84,10 +135,13 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     const count = resolve(s.root, "codex-home/count");
     expect(readFileSync(count, "utf-8")).toBe("4");
 
-    await reviewSelected(page);
-    await activate(page.getByRole("button", { name: "Compare", exact: true }));
     const compare = page.getByRole("region", { name: "Source / Prepared" });
     const cards = compare.locator(".jobs-compare-card");
+    await expect(cards.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^Keep C-/u })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Pixel grid" })).toHaveCount(
+      0
+    );
     const actual = (index: number) =>
       cards.nth(index).getByRole("img", { name: "Prepared preview at 1:1" });
     const cardPixels = async () =>
@@ -108,8 +162,9 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
       .getByRole("img", { name: "Prepared preview", exact: true });
     await expect(actual(0)).toHaveAttribute("width", "32");
     await expect(actual(0)).toHaveAttribute("height", "32");
-    await expect(enlarged).toHaveAttribute("width", "128");
-    await expect(enlarged).toHaveAttribute("height", "128");
+    const enlargedScale = await drawnScale(enlarged, 32);
+    expect(enlargedScale).toBeCloseTo(Math.round(enlargedScale), 2);
+    expect(enlargedScale).toBeGreaterThan(1);
     await expect(enlarged).toHaveCSS("image-rendering", "pixelated");
     expect(
       await actual(0).evaluate(
@@ -132,6 +187,19 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     await expect(cards.nth(2)).toContainText("Grid uncertain");
     await s.capture("original-and-prepared-comparison");
 
+    await activate(cards.nth(3));
+    await activate(page.getByRole("button", { name: "Single", exact: true }));
+    await expect(page.getByRole("region", { name: "Pixel grid" })).toHaveCount(
+      0
+    );
+    await activate(
+      page.getByRole("button", { name: "Adjust grid", exact: true })
+    );
+    await expect(
+      page.getByRole("region", { name: "Pixel grid" })
+    ).toBeVisible();
+    await activate(page.getByRole("button", { name: "Compare", exact: true }));
+
     await tabTo(page, cards.nth(2));
     await page.keyboard.press("Enter");
     await expect(cards.nth(2)).toHaveAttribute("aria-pressed", "true");
@@ -139,10 +207,9 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
       page.getByRole("button", { name: "Adjust grid", exact: true })
     );
     const grid = page.getByRole("region", { name: "Pixel grid" });
-    await expect(page.getByText("Estimated", { exact: true })).toHaveAttribute(
-      "data-tone",
-      "warning"
-    );
+    await expect(
+      page.getByText("Estimated · 39.25 px", { exact: true })
+    ).toBeVisible();
     await expect(
       page.getByText(/Pitch is estimated from the target size/u)
     ).toBeVisible();
@@ -188,7 +255,7 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
 
     await activate(page.getByRole("button", { name: "Single", exact: true }));
     await activate(
-      page.getByRole("button", { name: /^Approve C-.* with this grid$/u })
+      page.getByRole("button", { name: /^Keep C-.* with this grid$/u })
     );
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await expect(approval).toBeVisible();
@@ -198,6 +265,32 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     await s.capture("approval-receives-adjusted-preview");
     expect(snapshot()).toEqual(beforeFiles);
     expect(readFileSync(count, "utf-8")).toBe("4");
+
+    await activate(
+      approval.getByRole("button", { name: "Cancel", exact: true })
+    );
+    await activate(page.getByRole("button", { name: "Compare", exact: true }));
+    await activate(cards.first());
+    await activate(page.getByRole("button", { name: /^Keep C-/u }));
+    await approval.getByLabel("Asset name").fill("Sword tip knight");
+    await activate(
+      approval.getByRole("button", { name: "Approve new Asset", exact: true })
+    );
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await expect(jobsTab).toContainText("3 to review");
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await activate(
+      page.getByRole("button", { name: /3 to review · Review candidates/u })
+    );
+    await expect(cards.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(cards.first()).toContainText("Approved · Sword tip knight");
+    await expect(cards.first()).toHaveAccessibleName(
+      /Approved · Sword tip knight/u
+    );
+    await s.capture("review-resumes-on-first-unapproved-candidate");
     s.note(
       "Compared four 32 × 32 previews with binary alpha and confirmed the sword-tip pixel is visible in only the first of the two sword fixtures. Slot 3 displayed an Estimated badge and matching 39.25 px pitches. Manual pitch and phase produced different pixels only for Slot 3 and retained binary alpha. Approval received those exact pixels. All Source PNGs and sidecars stayed byte-for-byte unchanged and fake Codex remained at four requests."
     );

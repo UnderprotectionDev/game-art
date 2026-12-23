@@ -123,7 +123,7 @@ export async function exportPng(
 ) {
   const path = test.info().outputPath(name);
   await s.saveTo(path);
-  await activate(revision.getByRole("button", { name: "Export PNG…" }));
+  await activate(revision.getByRole("button", { name: "Review export" }));
   const panel = s.page.getByRole("region", { name: "PNG export" });
   await activate(
     panel.getByRole("button", { name: "Export PNG", exact: true })

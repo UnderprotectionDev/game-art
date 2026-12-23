@@ -8,7 +8,7 @@ use gameartcraft_core::{
     exports::{self, WritePngInput},
     generation::{RevisionReference, TargetSize},
     library::Library,
-    projects::{DamageReason, DamagedRecordKind, Project, ProjectError, Projects},
+    projects::{DamageReason, DamagedRecordKind, Project, ProjectError, ProjectIdentity, Projects},
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -128,6 +128,7 @@ fn approved_asset(projects: &Projects, project_id: Uuid, root: &Path, name: &str
             }),
             correction_parent: None,
             name: Some(name.into()),
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -160,6 +161,7 @@ fn corrected(projects: &Projects, project_id: Uuid, parent: &Approval) -> Approv
             prepared: None,
             correction_parent: Some(reference(parent)),
             name: None,
+            tags: vec![],
             operation_id: None,
         },
     )
@@ -308,6 +310,37 @@ fn a_damaged_newer_revision_never_promotes_the_older_one() {
     // A snapshot after writes still names only the healthy Asset.
     let current = projects.current_snapshot().unwrap().unwrap();
     assert_eq!(active_assets(&current), vec![other.asset_id]);
+}
+
+#[test]
+fn identity_follows_the_open_project_even_when_an_approval_breaks() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    assert_eq!(projects.identity(), None);
+
+    let project = projects.create(&folder, "Art").unwrap();
+    let identity = ProjectIdentity {
+        id: project.id,
+        folder: folder.canonicalize().unwrap(),
+    };
+    assert_eq!(projects.identity(), Some(identity.clone()));
+    let approval = approved_asset(&projects, project.id, root.path(), "Knight");
+    projects.close();
+    assert_eq!(projects.identity(), None);
+
+    projects.open(&folder).unwrap();
+    assert_eq!(projects.identity(), Some(identity.clone()));
+    assert!(projects.current_snapshot().is_ok());
+    fs::write(folder.join(approval.revision.record_path), b"broken record").unwrap();
+    assert_eq!(
+        projects.current_snapshot(),
+        Err(ProjectError::RecordInvalid)
+    );
+    assert_eq!(projects.identity(), Some(identity));
+    projects.close();
+    assert_eq!(projects.identity(), None);
 }
 
 #[test]

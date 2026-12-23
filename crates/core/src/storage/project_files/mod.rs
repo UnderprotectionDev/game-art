@@ -1,16 +1,19 @@
 mod export_receipts;
-pub(crate) use export_receipts::{ExportReceipts, PublicationIdentity, sync_directory};
+pub(crate) use export_receipts::{
+    ExportReceiptScan, ExportReceipts, PublicationIdentity, sync_directory,
+};
 
 mod asset_tags;
-pub(crate) use asset_tags::{read_asset_tags, save_asset_tags};
+pub(crate) use asset_tags::{discard_asset_tags, read_asset_tags, save_asset_tags};
 
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};
 
 mod palettes;
 mod records;
+pub(crate) use records::RecordLookup;
 pub(crate) mod relative_path;
-pub(crate) use palettes::{list_palettes, save_palette};
+pub(crate) use palettes::{get_palette, list_palettes, save_palette};
 
 use crate::projects::ProjectError;
 
@@ -18,8 +21,8 @@ pub(crate) use records::{
     ApprovedGridStart, GalleryRecordFiles, GalleryRecords, LocalGeneration, MAX_PNG_BYTES,
     MAX_PNG_DECODER_BYTES, MAX_PNG_DIMENSION, MAX_PNG_OUTPUT_BYTES, Quarantine, Recovery,
     StoredBackground, approved_entries, background_ancestor_recipe, background_input_image,
-    background_preserved, bounded_png_decoder, candidate_preview, encode_editor_image,
-    encode_preview, existing_approval, finish_candidate, gallery_preview,
+    background_origin_image, background_preserved, bounded_png_decoder, candidate_preview,
+    encode_editor_image, encode_preview, existing_approval, finish_candidate, gallery_preview,
     generation_source_preview, grid_input_bytes, grid_result_preview, grid_source_mode, import_png,
     imported_bytes, imported_source_preview, inspect_import_png, lineage, list_background_results,
     list_grid_results, list_imports, list_palette_lock_results, list_palette_remap_results,

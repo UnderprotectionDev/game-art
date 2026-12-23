@@ -369,11 +369,11 @@ const surfaces: [string, Step][] = [
         .getByRole("button", { name: "Apply grid" })
         .click();
       await expect(
-        editor.getByRole("button", { name: /^Approve C-/u }).first()
+        editor.getByRole("button", { name: /^Keep C-/u }).first()
       ).toBeEnabled({ timeout: 20_000 });
       await page
         .getByRole("region", { name: "Image editor" })
-        .getByRole("button", { name: /^Approve C-/u })
+        .getByRole("button", { name: /^Keep C-/u })
         .first()
         .click();
       const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
@@ -411,7 +411,7 @@ const surfaces: [string, Step][] = [
       await firstAsset(page).click();
       await page
         .getByRole("complementary", { name: "Selected result" })
-        .getByRole("button", { name: "Export PNG…" })
+        .getByRole("button", { name: "Review export" })
         .click();
       await expect(
         page.getByRole("region", { name: "PNG export" })
@@ -425,7 +425,7 @@ const surfaces: [string, Step][] = [
       await firstAsset(page).click();
       await page
         .getByRole("complementary", { name: "Selected result" })
-        .getByRole("button", { name: "Export PNG…" })
+        .getByRole("button", { name: "Review export" })
         .click();
       const region = page.getByRole("region", { name: "PNG export" });
       await s.saveTo(resolve(s.root, "Kristal Mağara Giriş Kapısı (Gece).png"));
@@ -448,7 +448,7 @@ const surfaces: [string, Step][] = [
         .click();
       await page
         .getByRole("complementary", { name: "Selected result" })
-        .getByRole("button", { name: "Export PNG…" })
+        .getByRole("button", { name: "Review export" })
         .click();
       const region = page.getByRole("region", { name: "PNG export" });
       const locked = resolve(s.root, "locked");

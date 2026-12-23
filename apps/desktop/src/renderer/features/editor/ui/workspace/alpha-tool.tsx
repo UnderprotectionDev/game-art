@@ -43,6 +43,7 @@ interface Alpha {
   hasTransparency: boolean;
   hasPartialAlpha: boolean;
   hasVisiblePixels: boolean;
+  sampleColor?: readonly [number, number, number];
 }
 
 interface ThresholdPreview {
@@ -163,6 +164,55 @@ function nativeStatus(alpha: Alpha, error: unknown): StageStatus {
   };
 }
 
+function AlphaInputNotice({
+  opacity,
+  prepared,
+  hd,
+}: {
+  opacity: "native" | "local" | "opaque";
+  prepared: boolean;
+  hd: boolean;
+}) {
+  if (opacity === "native") {
+    return (
+      <Notice
+        tone="data"
+        title={prepared ? "Gradated alpha preserved" : "Native alpha detected"}
+      >
+        {hd
+          ? "Local edits retain the native alpha channel."
+          : "Partial alpha is retained until you explicitly calculate a threshold."}
+      </Notice>
+    );
+  }
+  if (opacity === "local") {
+    return (
+      <Notice tone="warning" title="Local transparency">
+        Only erased or added pixels are transparent. Remove the background
+        first.
+      </Notice>
+    );
+  }
+  return (
+    <Notice tone="warning" title="No transparency">
+      This image has no alpha to threshold. Remove the background first.
+    </Notice>
+  );
+}
+
+const alphaLabels = {
+  native: "native RGBA",
+  local: "local alpha",
+  opaque: "opaque",
+} as const;
+
+function inputOpacity(alpha: Alpha, hd: boolean) {
+  if (!alpha.hasTransparency) {
+    return "opaque";
+  }
+  return !hd && alpha.sampleColor !== undefined ? "local" : "native";
+}
+
 /** Not yet background-prepared: inspect native alpha, adopt it as the
  * preserved threshold input, or send an opaque image to Cutout. */
 function NativeAlpha({
@@ -198,12 +248,22 @@ function NativeAlpha({
       },
     })
   );
-  const native = alpha.hasTransparency;
+  const opacity = inputOpacity(alpha, hd);
+  const native = opacity === "native";
+  const alphaLabel = alphaLabels[opacity];
   const adoptLabel = hd ? "Preserve native alpha" : "Set threshold";
   return (
     <EditorFrame
       tool="alpha"
-      status={nativeStatus(alpha, adopt.error)}
+      status={
+        opacity === "local"
+          ? {
+              tone: "warning",
+              title: "Local transparency",
+              detail: "Remove the background first",
+            }
+          : nativeStatus(alpha, adopt.error)
+      }
       before={resultPane(
         "Before",
         input,
@@ -214,41 +274,22 @@ function NativeAlpha({
       after={resultPane(
         "After",
         input,
-        ["Current", native ? "native RGBA" : "opaque", dims(input)],
+        ["Current", alphaLabel, dims(input)],
         png,
         hd
       )}
-      dockHint={native ? "native" : "opaque"}
+      dockHint={native ? "native" : alphaLabel}
       inspector={
         <InspectorPanel
           title="Alpha inspection"
-          badge={native ? "native RGBA" : "opaque"}
+          badge={alphaLabel}
           badgeTone={native ? "data" : "warning"}
         >
           <InspectorSection label="DECODE" rule="none">
             <DecodeFacts alpha={alpha} stats={stats.data} />
           </InspectorSection>
           <InspectorSection label="PRESERVED INPUT">
-            {native && (
-              <Notice
-                tone="data"
-                title={
-                  prepared
-                    ? "Gradated alpha preserved"
-                    : "Native alpha detected"
-                }
-              >
-                {hd
-                  ? "Local edits retain the native alpha channel."
-                  : "Partial alpha is retained until you explicitly calculate a threshold."}
-              </Notice>
-            )}
-            {!native && (
-              <Notice tone="warning" title="No transparency">
-                This image has no alpha to threshold. Remove the background
-                first.
-              </Notice>
-            )}
+            <AlphaInputNotice opacity={opacity} prepared={prepared} hd={hd} />
             {!alpha.hasVisiblePixels && (
               <Notice tone="danger" title="No visible content" role="alert">
                 Manual review required.

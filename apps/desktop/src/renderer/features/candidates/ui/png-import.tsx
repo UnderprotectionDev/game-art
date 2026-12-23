@@ -135,6 +135,7 @@ export function PngImport({
         selectedId: candidate.resultId,
         detail: undefined,
         filter: "candidates",
+        shelf: undefined,
         search: "",
       }));
       view.setState((state) => ({
@@ -187,6 +188,7 @@ export function PngImport({
   if (revisionEditor?.revisionId !== undefined) {
     return (
       <RevisionEditor
+        key={browseVersion}
         editor={revisionEditor}
         project={project}
         renderRevisionEditor={renderRevisionEditor}

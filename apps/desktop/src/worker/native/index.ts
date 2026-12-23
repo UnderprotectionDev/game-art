@@ -11,6 +11,8 @@ import {
   colorVariantResultSchema,
   colorVariantListResultSchema,
   backgroundInspectionResultSchema,
+  backgroundCutoutPreviewMetadataResultSchema,
+  backgroundCutoutPreviewResultSchema,
   backgroundImagePreviewMetadataResultSchema,
   backgroundImagePreviewResultSchema,
   backgroundResultSchema,
@@ -56,10 +58,13 @@ import {
   importedCandidatesResultSchema,
   jobListResultSchema,
   usageLimitResultSchema,
+  journalStatusResultSchema,
+  journalSetAsideResultSchema,
   projectResultSchema,
   folderInspectionResultSchema,
   projectCloseResultSchema,
   currentProjectResultSchema,
+  projectIdentitySchema,
   quitImpactSchema,
 } from "@gameartcraft/contracts";
 import type {
@@ -231,6 +236,8 @@ export const loadCore = (directory: string, appData: string) => {
       "startGenerationJob",
       "retryGenerationSlot",
       "listGenerationJobs",
+      "generationJournalStatus",
+      "setGenerationJournalAside",
       "inspectQuitImpact",
       "importPng",
       "inspectImportPng",
@@ -286,6 +293,7 @@ export const loadCore = (directory: string, appData: string) => {
       "createProject",
       "inspectProjectFolder",
       "currentProject",
+      "currentProjectIdentity",
       "openProject",
       "closeProject",
     ])
@@ -312,6 +320,8 @@ export const loadCore = (directory: string, appData: string) => {
     approvedRevisionPreview,
     cancelGenerationJob,
     listGenerationJobs,
+    generationJournalStatus,
+    setGenerationJournalAside,
     inspectQuitImpact,
     currentCodexDiagnosis,
     clearCodexDiagnosis,
@@ -380,6 +390,7 @@ export const loadCore = (directory: string, appData: string) => {
     createProject,
     inspectProjectFolder,
     currentProject,
+    currentProjectIdentity,
     openProject,
     closeProject,
   } = addon;
@@ -452,9 +463,33 @@ export const loadCore = (directory: string, appData: string) => {
       );
     },
     async previewBackgroundCutout(input: ApplyBackgroundInput) {
-      return decodeBackgroundPreview(
-        await previewBackgroundCutout(JSON.stringify(input))
+      const result: unknown = await previewBackgroundCutout(
+        JSON.stringify(input)
       );
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native background cutout preview");
+      }
+      const metadata = backgroundCutoutPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      const { separatePiecesCount, ...dimensions } = metadata.Ok;
+      return backgroundCutoutPreviewResultSchema.parse({
+        Ok: {
+          ...dimensions,
+          png: pngDataUrl(Reflect.get(result, "png")),
+          ...(separatePiecesCount === undefined
+            ? {}
+            : {
+                separatePieces: {
+                  count: separatePiecesCount,
+                  png: pngDataUrl(Reflect.get(result, "separatePiecesPng")),
+                },
+              }),
+        },
+      });
     },
     async previewColorVariant(input: ColorVariantInput) {
       const result: unknown = await previewColorVariant(JSON.stringify(input));
@@ -799,6 +834,16 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await listGenerationJobs(projectId))
       );
     },
+    async journalStatus(projectId: string) {
+      return journalStatusResultSchema.parse(
+        decode(await generationJournalStatus(projectId))
+      );
+    },
+    async setJournalAside(projectId: string) {
+      return journalSetAsideResultSchema.parse(
+        decode(await setGenerationJournalAside(projectId))
+      );
+    },
     async quitImpact() {
       return quitImpactSchema.parse(decode(await inspectQuitImpact()));
     },
@@ -834,6 +879,11 @@ export const loadCore = (directory: string, appData: string) => {
     },
     async closeProject() {
       return projectCloseResultSchema.parse(decode(await closeProject()));
+    },
+    async currentProjectIdentity() {
+      return projectIdentitySchema
+        .nullable()
+        .parse(decode(await currentProjectIdentity()));
     },
     async currentProject() {
       return currentProjectResultSchema.parse(decode(await currentProject()));

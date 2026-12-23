@@ -1,4 +1,3 @@
-import { targetSizeSchema } from "@gameartcraft/contracts";
 import type {
   Candidate,
   GenerationJob,
@@ -10,24 +9,25 @@ import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import type { CSSProperties } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { jobPreviewErrorMessage } from "../../../jobs/ui/job-queries";
-import { aspectRatio, dimensions } from "./generation-settings-fields";
+import {
+  ActualSizes,
+  fitScale,
+  pixelZooms,
+  ScaledImage,
+  previewZoomLabel,
+  usePreviewBox,
+} from "../../../image-viewer/ui/preview-scale";
+import type { PreviewZoom } from "../../../image-viewer/ui/preview-scale";
+import { jobErrorMessage } from "../../../jobs/ui/job-queries";
+import { pixelTarget } from "../../../jobs/ui/job-view-model";
+import { usePreparedPreview } from "../../../jobs/ui/workspace/prepared-preview";
+import type { PreparedPreviewContext } from "../../../jobs/ui/workspace/prepared-preview";
+import { usePreviewFacts } from "../../../jobs/ui/workspace/preview-facts";
+import { dimensions } from "./generation-settings-fields";
 
 type Jobs = CoreQueryUtils["jobs"];
-type Editing = Pick<CoreQueryUtils["editing"], "previewPixelGrid">;
+const hdZooms = [0.25, 0.5, 1] as const;
 
-const zooms = {
-  pixel: [
-    { id: "4", label: "4×" },
-    { id: "8", label: "8×" },
-    { id: "12", label: "12×" },
-  ],
-  hd: [
-    { id: ".25", label: "25%" },
-    { id: ".5", label: "50%" },
-    { id: "1", label: "100%" },
-  ],
-};
 export const mattes = [
   { id: "checker", label: "Checkerboard" },
   { id: "dark", label: "Dark matte" },
@@ -59,8 +59,8 @@ export function useCandidateImage(
 
 export interface View {
   slotId?: string;
-  image: "original" | "prepared";
-  zoom: string;
+  image: "source" | "prepared";
+  zoom: PreviewZoom;
   grid: boolean;
   matte: string;
 }
@@ -72,6 +72,7 @@ export function PreviewToolbar({
   target,
   canInspect,
   canPrepare,
+  fit,
 }: {
   view: View;
   update: (value: Partial<View>) => void;
@@ -79,6 +80,7 @@ export function PreviewToolbar({
   target: string;
   canInspect: boolean;
   canPrepare: boolean;
+  fit?: number;
 }) {
   const prepared = canPrepare && view.image === "prepared";
   const hdLabel = canPrepare ? "Target framing" : "Source size";
@@ -89,16 +91,16 @@ export function PreviewToolbar({
           aria-pressed={!prepared}
           disabled={!canInspect}
           onClick={() => {
-            update({ image: "original", zoom: "fit" });
+            update({ image: "source", zoom: "fit" });
           }}
         >
-          Original
+          Source
         </ToolbarButton>
         <ToolbarButton
           aria-pressed={prepared}
           disabled={!canPrepare}
           onClick={() => {
-            update({ image: "prepared", zoom: hd ? "fit" : "12" });
+            update({ image: "prepared", zoom: "fit" });
           }}
         >
           {hd ? hdLabel : `Prepared ${target}`}
@@ -106,20 +108,18 @@ export function PreviewToolbar({
       </div>
       <div className="composer-toolbar-spacer" />
       <div className="composer-tool-segments">
-        {[...zooms[hd ? "hd" : "pixel"], { id: "fit", label: "Fit" }].map(
-          ({ id, label }) => (
-            <ToolbarButton
-              key={id}
-              aria-pressed={view.zoom === id}
-              disabled={!canInspect || (!hd && id !== "fit" && !prepared)}
-              onClick={() => {
-                update({ zoom: id });
-              }}
-            >
-              {label}
-            </ToolbarButton>
-          )
-        )}
+        {([...(hd ? hdZooms : pixelZooms), "fit"] as const).map((zoom) => (
+          <ToolbarButton
+            key={zoom}
+            aria-pressed={view.zoom === zoom}
+            disabled={!canInspect || (!hd && zoom !== "fit" && !prepared)}
+            onClick={() => {
+              update({ zoom });
+            }}
+          >
+            {previewZoomLabel(zoom, fit, hd)}
+          </ToolbarButton>
+        ))}
       </div>
       {!hd && (
         <ToolbarButton
@@ -158,32 +158,24 @@ function PreviewStatus({
   sourceError,
   unavailable,
   prepared,
-  matte,
 }: {
   sourceError: unknown;
   unavailable: boolean;
   prepared: boolean;
-  matte: string;
 }) {
   const error = prepared
-    ? "Prepared preview unavailable. Choose Original to inspect the saved image."
-    : jobPreviewErrorMessage(sourceError, "Candidate preview unavailable.");
-  return (
-    <div className="composer-image-canvas" data-matte={matte}>
-      {unavailable ? (
-        <p role="alert">{error}</p>
-      ) : (
-        <output>
-          {prepared ? "Preparing target preview…" : "Loading candidate…"}
-        </output>
-      )}
-    </div>
+    ? "Prepared preview unavailable. Choose Source to inspect the saved image."
+    : jobErrorMessage(sourceError, "Candidate preview unavailable.");
+  return unavailable ? (
+    <p role="alert">{error}</p>
+  ) : (
+    <output>
+      {prepared ? "Preparing target preview…" : "Loading candidate…"}
+    </output>
   );
 }
 
 interface PreviewGeometry extends CSSProperties {
-  "--preview-width"?: string;
-  "--preview-ratio": number;
   "--grid-columns": number;
   "--grid-rows": number;
 }
@@ -202,42 +194,10 @@ function TargetFraming({
   const frameHeight = Math.min(1, width / ratio / height);
   return (
     <div
+      aria-hidden="true"
       className="composer-target-framing"
       style={{ width: `${frameWidth * 100}%`, height: `${frameHeight * 100}%` }}
-    >
-      <span>
-        {dimensions(target)} · {aspectRatio(target.width, target.height)}
-      </span>
-    </div>
-  );
-}
-
-function ActualSize({
-  src,
-  width,
-  height,
-}: {
-  src: string;
-  width: number;
-  height: number;
-}) {
-  return (
-    <aside className="composer-actual">
-      <span>Actual size</span>
-      <div>
-        {[1, 2].map((scale) => (
-          <figure key={scale}>
-            <img
-              src={src}
-              alt={`Prepared preview at ${scale}:1`}
-              width={width * scale}
-              height={height * scale}
-            />
-            <figcaption>{scale}×</figcaption>
-          </figure>
-        ))}
-      </div>
-    </aside>
+    />
   );
 }
 
@@ -258,35 +218,27 @@ function FailedSlotNotice({ job }: { job: GenerationJob }) {
 }
 
 function PreviewMetadata({
-  candidate,
+  facts,
   job,
   result,
   hd,
   target,
-  palette,
+  savedWithLock,
 }: {
-  candidate: Candidate;
+  facts: string;
   job: GenerationJob;
   result?: GridPreview;
   hd: boolean;
-  palette?: string;
+  savedWithLock: boolean;
   target: GenerationSettings["targetSize"];
 }) {
+  const palette = savedWithLock ? job.artDirection?.palette?.name : undefined;
   return (
     <div className="composer-stage-meta">
-      <span>
-        {hd && "Source "}
-        {dimensions(candidate)}
-        {result && ` → ${dimensions(result.settings.targetSize)}`}
-        {" · "}Alpha{" "}
-        {(result?.hasTransparency ?? candidate.hasAlpha) ? "yes" : "no"}
-        {hd && ` · ${aspectRatio(candidate.width, candidate.height)}`}
-        {hd &&
-          target &&
-          ` · Target ${dimensions(target)} (${aspectRatio(target.width, target.height)})`}
-      </span>
+      <span>{facts}</span>
       {result &&
         result.settings.detectedGrid === null &&
+        result.settings.manualGrid === null &&
         !result.gridDetectionSkipped && (
           <span>Grid uncertain · Review required</span>
         )}
@@ -294,7 +246,7 @@ function PreviewMetadata({
         <span>
           {result
             ? `Palette Lock · ${palette}`
-            : "Original · before Palette Lock"}
+            : "Source · before Palette Lock"}
         </span>
       )}
       <FailedSlotNotice job={job} />
@@ -303,144 +255,161 @@ function PreviewMetadata({
   );
 }
 
-function PreviewImage({
+function CandidateFrame({
   src,
-  candidate,
-  job,
-  result,
+  size,
+  scale,
+  dpr,
   hd,
-  target,
-  view,
-  palette,
+  prepared,
+  grid,
+  framing,
 }: {
   src: string;
-  candidate: Candidate;
-  job: GenerationJob;
-  result?: GridPreview;
+  size: { width: number; height: number };
+  scale: number;
+  dpr: number;
   hd: boolean;
-  target: GenerationSettings["targetSize"];
-  view: View;
-  palette?: string;
+  prepared: boolean;
+  grid: boolean;
+  framing: GenerationSettings["targetSize"];
 }) {
-  const preparedSize = result?.settings.targetSize;
-  const width = preparedSize?.width ?? candidate.width;
-  const height = preparedSize?.height ?? candidate.height;
-  const zoom = view.zoom === "fit" ? undefined : Number(view.zoom);
-  const naturalWidth = !hd && view.image === "original" ? "400px" : undefined;
   const geometry: PreviewGeometry = {
-    "--preview-width": zoom === undefined ? naturalWidth : `${width * zoom}px`,
-    "--preview-ratio": width / height,
-    "--grid-columns": width,
-    "--grid-rows": height,
+    "--grid-columns": size.width,
+    "--grid-rows": size.height,
   };
   return (
-    <>
-      <div className="composer-image-canvas" data-matte={view.matte}>
-        <div className="composer-image-frame" data-hd={hd} style={geometry}>
-          <img
-            src={src}
-            alt={result ? "Prepared candidate" : "Verified candidate"}
-          />
-          {view.grid && result && (
-            <i aria-hidden="true" className="composer-pixel-grid" />
-          )}
-          {hd && target && view.image === "prepared" && (
-            <TargetFraming width={width} height={height} target={target} />
-          )}
-        </div>
-        {result && <ActualSize src={src} width={width} height={height} />}
-      </div>
-      <PreviewMetadata
-        candidate={candidate}
-        job={job}
-        result={result}
+    <div className="composer-image-frame" style={geometry}>
+      <ScaledImage
+        src={src}
+        alt={prepared ? "Prepared candidate" : "Source candidate"}
+        size={size}
+        scale={scale}
+        dpr={dpr}
         hd={hd}
-        target={target}
-        palette={palette}
       />
-    </>
+      {grid && scale >= 1 && (
+        <i aria-hidden="true" className="composer-pixel-grid" />
+      )}
+      {framing && (
+        <TargetFraming
+          width={size.width}
+          height={size.height}
+          target={framing}
+        />
+      )}
+    </div>
   );
-}
-
-function pixelPreviewTarget(settings: GenerationSettings | null) {
-  return settings?.artType === "pixelArt"
-    ? targetSizeSchema.safeParse(settings.targetSize).data
-    : undefined;
 }
 
 export function CandidateImage({
   candidate,
   job,
   jobs,
-  projectId,
-  editing,
+  previewContext,
   view,
+  update,
   savedWithLock,
+  ordinal,
+  canPrepare,
 }: {
   candidate: Candidate;
   job: GenerationJob;
   jobs: Jobs;
-  projectId: string;
-  editing: Editing;
+  previewContext: PreparedPreviewContext;
   view: View;
+  update: (value: Partial<View>) => void;
   savedWithLock: boolean;
+  ordinal: number;
+  canPrepare: boolean;
 }) {
   const { settings } = job.request;
-  const target = pixelPreviewTarget(settings);
-  const original = useCandidateImage(
+  const hd = settings?.artType === "hd";
+  const target = settings?.targetSize ?? null;
+  const prepared = view.image === "prepared" && !hd && canPrepare;
+  const source = useCandidateImage(
     jobs,
-    projectId,
+    previewContext.projectId,
     job.id,
     candidate,
     savedWithLock
   );
-  const prepared = useQuery(
-    editing.previewPixelGrid.queryOptions({
-      input: {
-        projectId,
-        resultId: candidate.resultId,
-        targetSize: target ?? { width: 32, height: 32 },
-        fit: "pad",
-        manualGrid: null,
-        paletteId: null,
-        alphaThreshold: null,
-      },
-      enabled: target !== undefined && view.image === "prepared",
-      networkMode: "always",
-      retry: false,
-      staleTime: Number.POSITIVE_INFINITY,
-      gcTime: 0,
-    })
+  const { preview, query } = usePreparedPreview(
+    previewContext,
+    candidate,
+    pixelTarget(job),
+    prepared
   );
-  const wantsPrepared = prepared.isEnabled;
-  const matching =
-    prepared.data?.inputCandidate.sha256 === candidate.sha256 &&
-    prepared.data.inputCandidate.resultId === candidate.resultId;
-  const result = matching && wantsPrepared ? prepared.data : undefined;
-  const src = wantsPrepared ? result?.targetPng : original.data;
-  const unavailable = wantsPrepared
-    ? prepared.isError || (prepared.isSuccess && !matching)
-    : original.isError;
-  if (src === undefined) {
-    return (
-      <PreviewStatus
-        sourceError={original.error}
-        unavailable={unavailable}
-        prepared={wantsPrepared}
-        matte={view.matte}
-      />
-    );
-  }
+  const src = prepared ? preview?.targetPng : source.data;
+  const facts = usePreviewFacts(
+    candidate,
+    settings,
+    prepared ? undefined : src,
+    preview
+  );
+  const { attach, box, dpr } = usePreviewBox();
+  const size = preview?.settings.targetSize ?? candidate;
+  const fit = fitScale(box, size, dpr, hd);
+  const scale = view.zoom === "fit" ? fit : view.zoom;
+  const framing = hd && view.image === "prepared" ? target : null;
+  const unavailable = prepared ? query.isError : source.isError;
   return (
-    <PreviewImage
-      src={src}
-      candidate={candidate}
-      job={job}
-      result={result}
-      hd={settings?.artType === "hd"}
-      target={settings?.targetSize ?? null}
-      palette={savedWithLock ? job.artDirection?.palette?.name : undefined}
-      view={view}
-    />
+    <>
+      <PreviewToolbar
+        view={view}
+        update={update}
+        hd={hd}
+        target={dimensions(target)}
+        canInspect
+        canPrepare={canPrepare}
+        fit={src === undefined ? undefined : fit}
+      />
+      <div className="composer-result">
+        <span className="composer-canvas-label">
+          {String(ordinal).padStart(2, "0")} · Inspecting
+        </span>
+        <div className="composer-preview-row">
+          <div
+            className="composer-image-canvas composer-scaled-viewport"
+            ref={attach}
+            data-matte={view.matte}
+          >
+            {src === undefined ? (
+              <PreviewStatus
+                sourceError={source.error}
+                unavailable={unavailable}
+                prepared={prepared}
+              />
+            ) : (
+              <CandidateFrame
+                src={src}
+                size={size}
+                scale={scale}
+                dpr={dpr}
+                hd={hd}
+                prepared={prepared}
+                grid={view.grid && preview !== undefined}
+                framing={framing}
+              />
+            )}
+          </div>
+          {preview && (
+            <ActualSizes
+              src={preview.targetPng}
+              size={size}
+              className="composer-actual"
+            />
+          )}
+        </div>
+        <PreviewMetadata
+          facts={facts}
+          job={job}
+          result={preview}
+          hd={hd}
+          target={target}
+          savedWithLock={savedWithLock}
+        />
+      </div>
+    </>
   );
 }

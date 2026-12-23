@@ -9,11 +9,11 @@ Spec [12-target-size-candidate-review](../../../../docs/specs/mvp-01-single-imag
 
 ## How to get to it (user POV)
 
-Open a job, select a ready slot, then choose **Review C-…** and **Compare**. Select the card marked **Grid uncertain** and choose **Adjust grid**. Change **Pitch X/Y** and **Phase X/Y** and wait for **up to date**. Check **Compare** again, then return to **Single** and choose **Approve C-… with this grid** to see the selected preview in the approval dialog.
+Choose **Review candidates** in Generate or open **N to review** in the titlebar. Compare opens on the first unapproved Candidate. In job detail, **Review C-…** opens Compare on that slot. Select the card marked **Grid uncertain** and choose **Adjust grid**. Change **Pitch X/Y** and **Phase X/Y** and wait for **up to date**. Check **Compare** again, then return to **Single** and choose **Keep C-… with this grid** to see the selected preview in the approval dialog.
 
 ## Driving it with Playwright (verify-gameartcraft)
 
-Give fake Codex the two sword fixtures, the uncertain draft and a clean grid fixture. Inspect the **Source / Prepared** region. Check dimensions, decoded pixels and binary alpha. Confirm the **Estimated** badge, target-size help text and matching X and Y pitches before editing. Confirm only the selected prepared view changes and approval displays its exact pixels.
+Give fake Codex the two sword fixtures, the uncertain draft and a clean grid fixture. Confirm job completion is announced while Art Direction is open. After approval, reopen Compare from Library and confirm the count drops and selection skips the approved slot. Inspect the **Source / Prepared** region. Check dimensions, decoded pixels and binary alpha. Confirm the **Estimated** badge, target-size help text and matching X and Y pitches before editing. Confirm only the selected prepared view changes and approval displays its exact pixels.
 
 ## Gotchas
 

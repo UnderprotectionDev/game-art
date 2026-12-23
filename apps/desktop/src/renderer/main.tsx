@@ -18,6 +18,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@gameartcraft/ui/components/dialog";
+import { Toaster } from "@gameartcraft/ui/components/sonner";
 import {
   onlineManager,
   QueryClient,
@@ -52,6 +53,7 @@ import type { EditorTool } from "./features/editor/store/editor-store";
 import {
   createDraftBoundary,
   DraftBoundary,
+  useDraftBoundary,
 } from "./features/editor/ui/workspace/draft-guard";
 import { shortId } from "./features/editor/ui/workspace/editor-env";
 import { BlockedApprove } from "./features/editor/ui/workspace/editor-frame";
@@ -60,6 +62,11 @@ import type { EditorWorkspaceProps } from "./features/editor/ui/workspace/editor
 import type { ExportIntent } from "./features/exports/ui/export-data";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { ExportWorkspace } from "./features/exports/ui/export-workspace";
+import {
+  ExportAgainButton,
+  QuickExportButton,
+  useQuickExport,
+} from "./features/exports/ui/quick-export";
 import { RevisionExportBinding } from "./features/exports/ui/revision-export-binding";
 import { sessionMessages } from "./features/generation/ui/components/generation-capabilities";
 import {
@@ -73,6 +80,7 @@ import {
   usageLimitOptions,
 } from "./features/jobs/ui/job-queries";
 import { JobQueue } from "./features/jobs/ui/job-queue";
+import type { JobOpenRequest } from "./features/jobs/ui/job-view-model";
 import { assetDisplayName } from "./features/library/ui/asset-name";
 import type { LibraryStore } from "./features/library/ui/library-state";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
@@ -106,13 +114,14 @@ import "./features/exports/ui/export-workspace.css";
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
 const queryClient = new QueryClient();
+const clearOfRailAndStatusBar = { right: 356, bottom: 46 };
 
 function blockedApproval(label: string, reason: string) {
   return <BlockedApprove label={label} reason={reason} />;
 }
 
-function approveLabel(result: Candidate) {
-  return `Approve ${shortId("C", result.resultId)}`;
+function keepLabel(result: Candidate) {
+  return `Keep ${shortId("C", result.resultId)}`;
 }
 
 /** The editor's identity and its back action, read from the opening surface. */
@@ -152,7 +161,7 @@ function RevisionEditorSurface({
   >[1];
   editorProps: Omit<
     EditorWorkspaceProps,
-    "input" | "identity" | "onBack" | "hd" | "renderApproval"
+    "input" | "identity" | "onBack" | "hd" | "renderApproval" | "surface"
   >;
   initialTool?: EditorTool;
   onAiEdit: () => void;
@@ -171,6 +180,7 @@ function RevisionEditorSurface({
   return (
     <EditorWorkspace
       key={identity.revisionId}
+      surface="library"
       {...editorProps}
       input={revision}
       initialTool={initialTool}
@@ -196,13 +206,13 @@ function RevisionEditorSurface({
             }
             approvedRevision={findApprovedRevision(project, result.resultId)}
             location={kind === "variant" ? "local recolor" : "local edit"}
-            triggerLabel={`Approve ${shortId("C", result.resultId)}`}
+            triggerLabel={keepLabel(result)}
             triggerVariant="default"
             triggerClassName="editor-approve"
           />
         ) : (
           <Button size="compact" disabled>
-            Approve {shortId("C", result.resultId)}
+            {keepLabel(result)}
           </Button>
         )
       }
@@ -229,6 +239,7 @@ function OpenWorkspace({
   library,
   onNavigate,
   openConnection,
+  reviewRequest,
 }: {
   orpc: CoreQueryUtils;
   openProject: Project;
@@ -237,18 +248,20 @@ function OpenWorkspace({
   codexEnabled?: boolean;
   aiEditUnavailableReason?: string;
   library: LibraryStore;
-  onNavigate: (view: WorkspaceView) => void;
+  onNavigate: (view: WorkspaceView, request?: JobOpenRequest) => void;
   openConnection: () => void;
+  reviewRequest?: JobOpenRequest;
 }) {
   const queries = useQueryClient();
+  const drafts = useDraftBoundary();
   const catalog = useMemo(() => orpc.library, [orpc]);
   const browseVersion = useSelector(library, (state) => state.browseVersion);
   const [exportRequest, setExportRequest] = useState<{
+    id: number;
     browseVersion: number;
     revisionId: string;
     intent: ExportIntent;
   }>();
-  const [reviewRequest, setReviewRequest] = useState<{ jobId: string }>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
     mode?: "reference";
@@ -268,39 +281,56 @@ function OpenWorkspace({
         : [entry.approvedCandidateResultId]
     )
   );
-  const openApproved = (entry: RevisionEntry, edit: boolean) => {
-    const nextBrowseVersion = library.state.browseVersion + 1;
-    library.setState((state) => ({
-      ...state,
-      browseVersion: nextBrowseVersion,
-      filter: entry.activeRevision === true ? "all" : "previous",
-      search: "",
-      tag: undefined,
-      pinned: undefined,
-      selectedId: entry.revisionResult.resultId,
-      detail: undefined,
+  const openApproved = (
+    entry: RevisionEntry,
+    edit: boolean,
+    onOpen?: () => void
+  ) => {
+    drafts.request(() => {
+      const nextBrowseVersion = library.state.browseVersion + 1;
+      library.setState((state) => ({
+        ...state,
+        browseVersion: nextBrowseVersion,
+        filter: entry.activeRevision === true ? "all" : "previous",
+        search: "",
+        tag: undefined,
+        shelf: undefined,
+        pinned: undefined,
+        selectedId: entry.revisionResult.resultId,
+        detail: undefined,
+      }));
+      setRevisionEditorRequest(
+        edit
+          ? {
+              browseVersion: nextBrowseVersion,
+              editor: {
+                candidate: entry.revisionResult,
+                revisionId: entry.approvedRevision.revisionId,
+                name: assetDisplayName(entry),
+              },
+            }
+          : undefined
+      );
+      onNavigate("library");
+      onOpen?.();
+    }, "library");
+  };
+  const openExportPage = (revisionId: string, intent: ExportIntent) => {
+    setExportRequest((previous) => ({
+      id: (previous?.id ?? 0) + 1,
+      browseVersion: library.state.browseVersion,
+      revisionId,
+      intent,
     }));
-    setRevisionEditorRequest(
-      edit
-        ? {
-            browseVersion: nextBrowseVersion,
-            editor: {
-              candidate: entry.revisionResult,
-              revisionId: entry.approvedRevision.revisionId,
-              name: assetDisplayName(entry),
-            },
-          }
-        : undefined
-    );
     onNavigate("library");
   };
-  const launchExport = (entry: RevisionEntry, intent: ExportIntent) => {
-    setExportRequest({
-      browseVersion: library.state.browseVersion,
-      revisionId: entry.approvedRevision.revisionId,
-      intent,
-    });
-  };
+  const quickExport = useQuickExport({
+    exports: orpc.exports,
+    project: openProject,
+    chooseDestination: chooseExportDestination,
+    showInFolder: showExportInFolder,
+    onOpenPage: openExportPage,
+  });
   const requestedRevision = openProject.generationRecords
     .filter(isRevisionEntry)
     .find(
@@ -313,7 +343,7 @@ function OpenWorkspace({
       : undefined;
   const showExport = view === "library" && exportSelection !== undefined;
   const approvalActions: ApprovalActions = {
-    renderSavedActions: (saved) => {
+    renderSavedActions: (saved, secondary) => {
       const entry = openProject.generationRecords
         .filter(isRevisionEntry)
         .find(
@@ -328,6 +358,7 @@ function OpenWorkspace({
             render={
               <Button
                 type="button"
+                variant={secondary ? "secondary" : "default"}
                 onClick={() => {
                   openApproved(entry, false);
                 }}
@@ -356,9 +387,12 @@ function OpenWorkspace({
                 <Button
                   type="button"
                   variant="secondary"
+                  disabled={quickExport.pending}
+                  focusableWhenDisabled
                   onClick={() => {
-                    openApproved(entry, false);
-                    launchExport(entry, "prepare");
+                    openApproved(entry, false, () => {
+                      quickExport.exportPng(entry);
+                    });
                   }}
                 />
               }
@@ -414,10 +448,11 @@ function OpenWorkspace({
   } satisfies Partial<EditorWorkspaceProps>;
   return (
     <div className="workspace-surfaces">
+      <Toaster offset={clearOfRailAndStatusBar} />
       {exportSelection && (
         <div className="library-surface" hidden={!showExport}>
           <ExportWorkspace
-            key={exportSelection.entry.approvedRevision.revisionId}
+            key={exportSelection.request.id}
             orpc={orpc}
             project={openProject}
             entry={exportSelection.entry}
@@ -428,8 +463,9 @@ function OpenWorkspace({
               setExportRequest(undefined);
             }}
             onViewRevision={(entry) => {
-              setExportRequest(undefined);
-              openApproved(entry, false);
+              openApproved(entry, false, () => {
+                setExportRequest(undefined);
+              });
             }}
           />
         </div>
@@ -493,13 +529,9 @@ function OpenWorkspace({
                 onNavigate("generate");
               }}
               renderExport={() => (
-                <Button
-                  onClick={() => {
-                    launchExport(entry, "prepare");
-                  }}
-                >
+                <QuickExportButton quick={quickExport} entry={entry}>
                   Export PNG
-                </Button>
+                </QuickExportButton>
               )}
               approvedCandidateIds={approvedCandidateIds}
             />
@@ -524,24 +556,30 @@ function OpenWorkspace({
               onNavigate("generate");
             },
             onJob: (jobId) => {
-              setReviewRequest({ jobId });
-              onNavigate("jobs");
+              onNavigate("jobs", { jobId, mode: "detail" });
             },
-            renderExport: (
-              { entry },
-              intent = "prepare",
-              label = "Export PNG"
-            ) => (
-              <Button
+            renderExport: (entry) => (
+              <QuickExportButton
+                quick={quickExport}
+                entry={entry}
                 size="compact"
-                variant={intent === "history" ? "secondary" : "default"}
-                onClick={() => {
-                  launchExport(entry, intent);
-                }}
               >
-                {label}
-              </Button>
+                Export PNG…
+              </QuickExportButton>
             ),
+            renderExportAgain: (entry, previous) => (
+              <ExportAgainButton
+                quick={quickExport}
+                entry={entry}
+                previous={previous}
+              />
+            ),
+            onReviewExport: (revisionId) => {
+              openExportPage(revisionId, { kind: "prepare" });
+            },
+            onExportReceipts: (revisionId) => {
+              openExportPage(revisionId, { kind: "history" });
+            },
           }}
           exportInspection={
             <ExportInspection
@@ -555,6 +593,7 @@ function OpenWorkspace({
             return (
               <EditorWorkspace
                 key={candidate.resultId}
+                surface="library"
                 {...editorProps}
                 input={candidate}
                 {...originProps(origin, "candidate")}
@@ -572,7 +611,7 @@ function OpenWorkspace({
                 renderApproval={(result, png) => {
                   if (sourceOnly && result.resultId === candidate.resultId) {
                     return blockedApproval(
-                      approveLabel(result),
+                      keepLabel(result),
                       "A Source without its Palette Lock result cannot be approved."
                     );
                   }
@@ -580,14 +619,14 @@ function OpenWorkspace({
                     awaitsTargetSize(result, settings) &&
                     sameSize(result, candidate)
                     ? blockedApproval(
-                        approveLabel(result),
+                        keepLabel(result),
                         "Apply the selected Target Size before approval."
                       )
                     : renderSavedApproval(
                         result,
                         png,
                         undefined,
-                        approveLabel(result)
+                        keepLabel(result)
                       );
                 }}
               />
@@ -611,9 +650,8 @@ function OpenWorkspace({
           view={view === "jobs" ? "jobs" : "generate"}
           reviewRequest={reviewRequest}
           editLaunch={editLaunch}
-          openJob={(jobId) => {
-            setReviewRequest({ jobId });
-            onNavigate("jobs");
+          openJob={(jobId, mode = "detail") => {
+            onNavigate("jobs", { jobId, mode });
           }}
           openConnection={openConnection}
           openComposer={() => {
@@ -662,10 +700,12 @@ function OpenWorkspace({
             origin,
             selection,
             variantReferenceRevisionId,
-            hd
+            hd,
+            defaultName
           ) => (
             <EditorWorkspace
               key={candidate.resultId}
+              surface="jobs"
               {...editorProps}
               input={candidate}
               {...originProps(origin, "candidate")}
@@ -686,13 +726,14 @@ function OpenWorkspace({
                 !sameSize(result, target) &&
                 sameSize(result, candidate) ? (
                   blockedApproval(
-                    approveLabel(result),
+                    keepLabel(result),
                     "Apply the selected Target Size before approval."
                   )
                 ) : (
                   <RecordedCandidateApproval
                     {...approvalActions}
                     location="local edit"
+                    defaultName={defaultName}
                     jobs={orpc.jobs}
                     records={orpc.library}
                     assets={orpc.assets}
@@ -711,7 +752,7 @@ function OpenWorkspace({
                       openProject,
                       result.resultId
                     )}
-                    triggerLabel={approveLabel(result)}
+                    triggerLabel={keepLabel(result)}
                     triggerVariant="default"
                     triggerClassName="editor-approve"
                   />
@@ -807,13 +848,20 @@ function ProjectWorkspace({
           state={connection}
           jobs={orpc.jobs}
           usage={usageStatus}
-          usageError={usage.isError}
+          usageError={usage.error}
           project={project}
           backLabel={backLabel}
           onBack={onBack}
         />
       )}
-      renderWorkspace={(project, view, library, navigate, openConnection) => (
+      renderWorkspace={(
+        project,
+        view,
+        library,
+        navigate,
+        openConnection,
+        reviewRequest
+      ) => (
         <OpenWorkspace
           key={project.id}
           orpc={orpc}
@@ -825,6 +873,7 @@ function ProjectWorkspace({
           library={library}
           onNavigate={navigate}
           openConnection={openConnection}
+          reviewRequest={reviewRequest}
         />
       )}
     />

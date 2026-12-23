@@ -76,6 +76,7 @@ function Editor({
   return (
     <div className="library-editor-surface">
       <EditorWorkspace
+        surface="library"
         editing={orpc.editing}
         styles={orpc.styles}
         assets={orpc.assets}
@@ -104,7 +105,7 @@ function Editor({
             candidate={result}
             png={png}
             location="local edit"
-            triggerLabel={`Approve ${shortId("C", result.resultId)}`}
+            triggerLabel={`Keep ${shortId("C", result.resultId)}`}
             triggerVariant="default"
             triggerClassName="editor-approve"
           />

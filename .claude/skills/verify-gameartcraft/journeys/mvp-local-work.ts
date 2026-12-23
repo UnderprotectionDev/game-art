@@ -204,7 +204,7 @@ export async function offlineImport(s: Session) {
     "2× scale · saved"
   );
   const editorApproval = editor(page).getByRole("button", {
-    name: /^Approve C-/u,
+    name: /^Keep C-/u,
   });
   const red = await approve(s, editorApproval, "Red Potion");
   await activate(

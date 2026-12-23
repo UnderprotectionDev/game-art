@@ -120,3 +120,11 @@ pub(crate) fn save_asset_tags(
     }
     Ok(())
 }
+
+/// Remove the tags of an Asset whose first Revision was not published.
+pub(crate) fn discard_asset_tags(folder: &Path, asset_id: Uuid) {
+    let path = folder.join("asset-tags").join(format!("{asset_id}.json"));
+    if let Err(error) = fs::remove_file(path) {
+        tracing::warn!(%asset_id, kind = ?error.kind(), "Unreferenced Asset tags remain");
+    }
+}

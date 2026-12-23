@@ -5,16 +5,16 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/`. Each say
 | Spec area | Feature file | Journey |
 | --- | --- | --- |
 | 03 Codex connection | [03-codex-connection.md](03-codex-connection.md) | `journeys/connection.verify.ts` |
-| 04 Projects | [04-projects.md](04-projects.md) | `journeys/projects.verify.ts` |
-| 05 Generation jobs | [05-generation-jobs.md](05-generation-jobs.md) | `journeys/generation.verify.ts` |
+| 04 Projects | [04-projects.md](04-projects.md) | `journeys/projects.verify.ts`, `journeys/large-project.verify.ts` |
+| 05 Generation jobs | [05-generation-jobs.md](05-generation-jobs.md) | `journeys/generation.verify.ts`, `journeys/job-journal.verify.ts` |
 | 06 Generation | [06-generation.md](06-generation.md) | `journeys/generation.verify.ts` |
 | 07 PNG import | [07-png-import.md](07-png-import.md) | `journeys/import.verify.ts` |
 | 08 Palette lock | [08-palette-lock.md](08-palette-lock.md) | `journeys/art-direction.verify.ts` |
 | 09 Style profile | [09-style-profile.md](09-style-profile.md) | `journeys/art-direction.verify.ts` |
 | 10 Pixel grid and scaling | [10-pixel-grid-scaling.md](10-pixel-grid-scaling.md) | `journeys/grid-and-real-size.verify.ts` |
-| 11 Real-size view | [11-real-size-view.md](11-real-size-view.md) | `journeys/grid-and-real-size.verify.ts` |
+| 11 Real-size view | [11-real-size-view.md](11-real-size-view.md) | `journeys/grid-and-real-size.verify.ts`, `journeys/preview-scale.verify.ts` |
 | 12 Target-size candidate review | [12-target-size-candidate-review.md](12-target-size-candidate-review.md) | `journeys/candidate-review.verify.ts` |
-| 13 Candidate approval | [13-candidate-approval.md](13-candidate-approval.md) | `journeys/approval.verify.ts` |
+| 13 Candidate approval | [13-candidate-approval.md](13-candidate-approval.md) | `journeys/approval.verify.ts`, `journeys/keep-candidates.verify.ts` |
 | 14 Background transparency | [14-background-transparency.md](14-background-transparency.md) | `journeys/transparency-and-cleanup.verify.ts` |
 | 15 Palette colour tools | [15-palette-color-tools.md](15-palette-color-tools.md) | `journeys/color-tools.verify.ts` |
 | 16 Manual cleanup | [16-manual-cleanup.md](16-manual-cleanup.md) | `journeys/transparency-and-cleanup.verify.ts` |

@@ -902,6 +902,8 @@ body,
   color: var(--color-workbench-text);
   font: 11px/16px var(--font-mono);
   min-width: 18px;
+  padding-inline: 4px;
+  white-space: nowrap;
   text-align: center;
 }
 .workbench-search {
@@ -996,6 +998,14 @@ body,
   .workbench-activity-bars,
   .workbench-activity-count {
     display: none;
+  }
+  .workbench-activity[data-review="true"] {
+    width: auto;
+    padding-right: 8px;
+  }
+  .workbench-activity[data-review="true"] .workbench-activity-count {
+    display: inline;
+    max-width: none;
   }
   .workbench-search {
     width: 100px;

@@ -181,7 +181,7 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     await expect(inspector.getByLabel("Target width")).toHaveValue("32");
     await expect(inspector.getByLabel("Target height")).toHaveValue("16");
     await expect(
-      editor.getByRole("button", { name: /^Approve C-/u })
+      editor.getByRole("button", { name: /^Keep C-/u })
     ).toBeDisabled();
     // The Library inspector keeps the pending Candidate's Source details.
     await editor

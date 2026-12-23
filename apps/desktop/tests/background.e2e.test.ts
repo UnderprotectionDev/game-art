@@ -11,6 +11,7 @@ import { resolve } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { test, expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { PNG } from "pngjs";
 
 const nativeFixture = resolve(
   import.meta.dirname,
@@ -158,7 +159,7 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
       .toBe(0);
     expect(readdirSync(resolve(folder, "assets"))).toEqual([sourceId]);
     await expect(
-      editor(page).getByRole("button", { name: /^Approve C-/u })
+      editor(page).getByRole("button", { name: /^Keep C-/u })
     ).toBeDisabled();
     await page.mouse.move(0, 899);
     await page.screenshot({
@@ -413,7 +414,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
     // The saved threshold result is the editor's newest step.
     await expect(editor(page)).toHaveAttribute("data-result-id", highId);
     await editor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .click();
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Asset test");
@@ -498,7 +499,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
     );
     expect(alpha).toEqual([209, 226, 235, 255]);
     await editor(page)
-      .getByRole("button", { name: /^Approve C-/u })
+      .getByRole("button", { name: /^Keep C-/u })
       .click();
     const revise = page.getByRole("dialog", { name: "Approve new Revision" });
     await revise
@@ -576,6 +577,154 @@ test("offline threshold restores the knight tip and approves a new Revision with
       page.getByRole("heading", { name: "Your next asset starts here" })
     ).toBeVisible();
     expect(existsSync(marker)).toBeFalsy();
+  } finally {
+    await app.close();
+  }
+});
+
+const inBody = (x: number, y: number) => x >= 20 && x < 44 && y >= 16 && y < 52;
+
+test("erasing the stray pixels of a rejected sprite leads back to a saved cutout", async () => {
+  const desktop = resolve(import.meta.dirname, "..");
+  const electronPath: unknown = createRequire(import.meta.url)("electron");
+  if (typeof electronPath !== "string") {
+    throw new TypeError("Electron binary path unavailable");
+  }
+  const root = test.info().outputPath("fixture");
+  const folder = resolve(root, "project");
+  mkdirSync(folder, { recursive: true });
+  // 64×64 on flat green with three pixels that belong to no object.
+  const stray = [
+    [5, 6],
+    [57, 9],
+    [8, 58],
+  ] as const;
+  const sprite = new PNG({ width: 64, height: 64 });
+  for (let y = 0; y < 64; y += 1) {
+    for (let x = 0; x < 64; x += 1) {
+      const isStray = stray.some(([sx, sy]) => sx === x && sy === y);
+      const visible = isStray ? [200, 40, 60, 255] : [10, 200, 40, 255];
+      sprite.data.set(
+        inBody(x, y) ? [80, 90, 100, 255] : visible,
+        (y * 64 + x) * 4
+      );
+    }
+  }
+  const spritePath = resolve(root, "stray.png");
+  writeFileSync(spritePath, PNG.sync.write(sprite));
+  const env = Object.fromEntries(
+    Object.entries(process.env).flatMap(([key, value]) =>
+      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+        ? [[key, value]]
+        : []
+    )
+  );
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  const app = await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+  );
+  try {
+    const page = await app.firstWindow();
+    const pick = async (path: string) => {
+      await app.evaluate(({ dialog }, picked) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({ canceled: false, filePaths: [picked] });
+      }, path);
+    };
+    await pick(folder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Stray pixels");
+    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Create Project" })
+    ).toBeEnabled();
+    await page.getByRole("button", { name: "Create Project" }).press("Enter");
+    await pick(spritePath);
+    const importPng = page.getByRole("button", { name: "Import PNG" }).first();
+    await expect(importPng).toBeEnabled();
+    await importPng.press("Enter");
+    await page.getByRole("spinbutton", { name: "Target width" }).fill("64");
+    await page.getByRole("spinbutton", { name: "Target height" }).fill("64");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await expect(editor(page)).toBeVisible();
+
+    await tool(page, "Cutout");
+    const applyCutout = inspector(page).getByRole("button", {
+      name: "Apply cutout",
+    });
+    await expect(
+      inspector(page).getByText("Review background separation")
+    ).toBeVisible();
+    await expect(applyCutout).toBeDisabled();
+
+    await tool(page, "Eraser");
+    const draft = active(page).getByRole("img", {
+      name: "Eraser draft canvas",
+    });
+    await expect(draft).toHaveAttribute("data-interactive", "true");
+    await active(page).getByRole("button", { name: "1 px" }).click();
+    const box = await draft.boundingBox();
+    if (box === null) {
+      throw new Error("Missing eraser canvas");
+    }
+    for (const [index, [x, y]] of stray.entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- Each click is one ordered stroke.
+      await page.mouse.click(
+        box.x + ((x + 0.5) * box.width) / 64,
+        box.y + ((y + 0.5) * box.height) / 64
+      );
+      // oxlint-disable-next-line no-await-in-loop -- The next stroke needs this one drawn.
+      await expect(
+        active(page).getByText(
+          `${index + 1} ${index === 0 ? "stroke" : "strokes"}`,
+          { exact: true }
+        )
+      ).toBeVisible();
+    }
+    await editor(page)
+      .getByRole("button", { name: "Save as new Candidate" })
+      .click();
+    await expect(active(page).getByLabel("Lineage")).toContainText("saved");
+
+    await tool(page, "Alpha");
+    await expect(
+      inspector(page).getByRole("button", { name: "Set threshold" })
+    ).toHaveCount(0);
+    await inspector(page)
+      .getByRole("button", { name: "Remove background" })
+      .click();
+    await expect(applyCutout).toBeEnabled();
+    await applyCutout.click();
+    await expect(
+      active(page).getByRole("status", { name: "Editor status" })
+    ).toContainText(/Cutout applied · C-/u);
+    const id = await editor(page).getAttribute("data-result-id");
+    if (id === null) {
+      throw new Error("Missing cutout Candidate");
+    }
+    const saved = PNG.sync.read(
+      readFileSync(resolve(folder, "assets", id, "result.png"))
+    );
+    for (let y = 0; y < 64; y += 1) {
+      for (let x = 0; x < 64; x += 1) {
+        expect(saved.data[(y * 64 + x) * 4 + 3], `alpha at ${x},${y}`).toBe(
+          inBody(x, y) ? 255 : 0
+        );
+      }
+    }
   } finally {
     await app.close();
   }

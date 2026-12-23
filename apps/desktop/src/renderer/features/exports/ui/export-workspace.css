@@ -8,12 +8,16 @@
   line-height: 18px;
 }
 .export-bench {
+  --export-inspection-height: clamp(300px, calc(100dvh - 420px), 426px);
   min-width: 0;
   overflow: auto;
   padding: 16px 20px 20px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.export-bench:not(:has(> .export-ledger > table)) {
+  --export-inspection-height: clamp(300px, calc(100dvh - 220px), 679px);
 }
 .export-workspace :is(h1, h2, p, figure, dl, ol, ul) {
   margin: 0;
@@ -167,7 +171,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.584fr) minmax(0, 1fr);
   flex: none;
-  height: clamp(300px, calc(100dvh - 420px), 426px);
+  height: var(--export-inspection-height);
   gap: 16px;
 }
 .export-preview,
@@ -1713,7 +1717,7 @@
     height: auto;
   }
   .export-preview {
-    height: clamp(300px, calc(100dvh - 420px), 426px);
+    height: var(--export-inspection-height);
   }
   .export-evidence {
     min-height: 0;

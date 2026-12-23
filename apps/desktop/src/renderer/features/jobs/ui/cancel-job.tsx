@@ -25,7 +25,7 @@ function cancellationImpact(job: GenerationJob) {
   const name = `Job ${shortJobId(job)}`;
   const target = slotNames(running);
   return running.length > 0
-    ? `${name} stops waiting for the open ${running.length === 1 ? "turn" : "turns"} on ${target}.`
+    ? `${name} stops waiting for generation on ${target}.`
     : `${name} stops before sending any remaining requests.`;
 }
 

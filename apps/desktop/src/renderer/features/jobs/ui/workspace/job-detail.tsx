@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { CancelJob } from "../cancel-job";
 import {
   artTypeLabel,
+  canApprove,
   latestAttempt,
   shortCandidateId,
   shortJobId,
@@ -24,7 +25,6 @@ import {
   RetryAction,
   SlotFacts,
   SlotHistory,
-  canApprove,
 } from "./inspector";
 import { CancellingBanner, UnknownBanner, UsageBanner } from "./job-banner";
 import { JobStage, SlotTray } from "./job-stage";
@@ -41,7 +41,7 @@ export interface DetailProps {
   waiting: { count: number; job?: GenerationJob };
   reviewAttempt: (attemptId: string) => void;
   selectSlot: (slotId: string) => void;
-  openReview: (review: "single" | "compare", slotId?: string) => void;
+  openReview: (review: "single" | "compare" | "grid", slotId?: string) => void;
   back: () => void;
 }
 
@@ -258,7 +258,7 @@ function ContextSection({
                     job={job}
                     slot={slot}
                     title={`${slotName(slot)} · ${shortCandidateId(candidate)}`}
-                    text={`PNG checked · ${status.label}`}
+                    text={status.label}
                     tone="review"
                   />
                 );
@@ -327,7 +327,7 @@ function ContextSection({
           if (context === "cancel" && stopping) {
             title = `${slotName(slot)} · stopping`;
             text = slotCandidate(slot)
-              ? "Checked PNG kept · waiting for turn"
+              ? "Candidate saved · stopping"
               : "Waiting for the active attempt";
           } else if (context === "cancel" && slot.status === "cancelled") {
             title = `${slotName(slot)} · cancelled`;
@@ -431,7 +431,7 @@ function SlotActions({
           variant={primaryTaken ? "secondary" : "default"}
           className="jobs-action"
           onClick={() => {
-            openReview("single", slot.id);
+            openReview("compare", slot.id);
           }}
         >
           Review {shortCandidateId(candidate)}

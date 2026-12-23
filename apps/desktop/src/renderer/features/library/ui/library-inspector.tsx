@@ -1,4 +1,8 @@
-import type { Candidate, LibraryRecord } from "@gameartcraft/contracts";
+import type {
+  Candidate,
+  ExportHistoryEntry,
+  LibraryRecord,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
@@ -9,12 +13,17 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import { useSavedResultImage } from "../../editor/ui/workspace/editor-current";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { BlockedApprove } from "../../editor/ui/workspace/editor-frame";
+import {
+  hasUnreadableExportRecords,
+  unrecordedExportLabel,
+} from "../../exports/ui/export-data";
+import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
 import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
-import { useLibraryPixelRatio } from "./library-camera";
 import type { LibraryDetailActions } from "./library-detail";
+import { candidateOriginLabel } from "./library-provenance";
 import type { LibraryItem } from "./library-state";
 
 type Catalog = CoreQueryUtils["library"];
@@ -86,7 +95,7 @@ function InspectorPreview({
 }) {
   const { width, height } = item.candidate;
   const pixel = itemIsPixelArt(item);
-  const dpr = useLibraryPixelRatio();
+  const dpr = usePixelRatio();
   const scale = previewScale(item.candidate);
   const levels: (number | "fit")[] = ["fit"];
   if (scale >= 1) {
@@ -174,26 +183,19 @@ function InspectorPreview({
   );
 }
 
-function revisionChipStatus(missing: boolean, exportId: string | undefined) {
-  if (missing) {
-    return "media missing";
-  }
-  return exportId === undefined ? "not exported" : shortId("E", exportId);
-}
-
 function RevisionChip({
   item,
   catalog,
   projectId,
   current,
-  exportId,
+  exportLabel,
   onClick,
 }: {
   item: RevisionItem;
   catalog: Catalog;
   projectId: string;
   current: boolean;
-  exportId?: string;
+  exportLabel: string;
   onClick: () => void;
 }) {
   const preview = useGalleryPreview(
@@ -222,7 +224,7 @@ function RevisionChip({
           R{item.ordinal ?? 1}
           {active && " · active"}
         </strong>
-        <small>{revisionChipStatus(missing, exportId)}</small>
+        <small>{missing ? "media missing" : exportLabel}</small>
       </span>
     </Button>
   );
@@ -252,19 +254,15 @@ function madeWith(
   item: RevisionItem,
   revisions: RevisionItem[]
 ) {
-  const step =
-    record?.steps.find(
-      (entry) => entry.result.resultId === item.candidate.resultId
-    ) ?? record?.steps.at(-1);
-  const parent = item.entry.correctionParent;
-  let label = "Imported PNG";
-  if (step?.kind === "ai") {
-    label = "AI generation";
-  } else if (step?.kind === "local") {
-    label = parent ? "Local fix" : "Local edit";
-  } else if (step === undefined) {
+  if (record === undefined) {
     return null;
   }
+  const parent = item.entry.correctionParent;
+  const label = {
+    ai: parent ? "AI edit" : "AI generation",
+    local: parent ? "Local fix" : "Local edit",
+    import: "Imported PNG",
+  }[record.origin];
   if (!parent) {
     return label;
   }
@@ -359,7 +357,9 @@ function useInspectorData(
     retry: () => {
       void preview.refetch();
     },
-    exports: history.data ?? [],
+    exports: history.data?.entries ?? [],
+    hasExportIssues: (history.data?.issues.length ?? 0) > 0,
+    unreadable: hasUnreadableExportRecords(history.data?.issues),
   };
 }
 
@@ -375,6 +375,15 @@ export interface InspectorActions {
   awaitingTarget: boolean;
   /** Shows the project folder, where a missing image can be restored. */
   onReveal?: () => void;
+}
+
+function latestRevisionExport(
+  exports: ExportHistoryEntry[],
+  revisionId: string
+) {
+  return exports.find(
+    ({ receipt }) => receipt.revision.revisionId === revisionId
+  );
 }
 
 function assetTone(missing: boolean, exported: boolean) {
@@ -395,12 +404,29 @@ function AssetDetails({
   data: ReturnType<typeof useInspectorData>;
   onRecord: () => void;
 }) {
-  const latest = data.exports.at(0);
+  const saved = latestRevisionExport(
+    data.exports,
+    item.entry.approvedRevision.revisionId
+  );
+  const latest = saved ?? (data.unreadable ? undefined : data.exports.at(0));
   const latestRevision = revisions.find(
     (entry) =>
       entry.entry.approvedRevision.revisionId ===
       latest?.receipt.revision.revisionId
   );
+  let exportDescription = data.unreadable
+    ? "May be unreadable"
+    : "Not exported";
+  if (latest) {
+    exportDescription = [
+      latestRevision ? `R${latestRevision.ordinal ?? 1}` : null,
+      shortId("E", latest.receipt.exportId),
+      latest.receipt.path.split(/[\\/]/u).at(-1),
+      latest.orderUnknown ? "Order unknown" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const made = madeWith(data.record, item, revisions);
   return (
     <section className="library-inspector-details">
@@ -413,16 +439,16 @@ function AssetDetails({
         {(made !== null || data.recordPending) && (
           <DetailRow label="Made with">{made ?? "…"}</DetailRow>
         )}
-        <DetailRow label="Last export" tone="muted">
-          {latest
-            ? [
-                latestRevision ? `R${latestRevision.ordinal ?? 1}` : null,
-                shortId("E", latest.receipt.exportId),
-                latest.receipt.path.split(/[\\/]/u).at(-1),
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : "Not exported"}
+        <DetailRow
+          label={
+            latest?.orderUnknown === true ||
+            (latest === undefined && data.unreadable)
+              ? "Export receipt"
+              : "Last export"
+          }
+          tone="muted"
+        >
+          {exportDescription}
         </DetailRow>
       </dl>
       <Lineage
@@ -440,14 +466,17 @@ function AssetFooter({
   actions,
   handlers,
   active,
+  receiptAction,
 }: {
   item: RevisionItem;
   data: ReturnType<typeof useInspectorData>;
   actions?: LibraryDetailActions;
   handlers: InspectorActions;
   active: boolean;
+  receiptAction: ReactNode;
 }) {
   const { revisionId } = item.entry.approvedRevision;
+  const saved = latestRevisionExport(data.exports, revisionId);
   const aiReason = actions?.aiUnavailableReason;
   const handleRetry = () => {
     data.retry();
@@ -481,16 +510,21 @@ function AssetFooter({
             Open Record
           </Button>
         </div>
+        {receiptAction}
       </footer>
     );
   }
   return (
     <footer className="library-inspector-footer">
       {actions && data.src !== undefined ? (
-        actions.renderExport(item, "prepare", "Export PNG…")
+        actions.renderExport(item.entry)
       ) : (
         <Button disabled>Export PNG…</Button>
       )}
+      {data.src !== undefined &&
+        saved?.orderUnknown === false &&
+        saved?.replacedByExportId === null &&
+        actions?.renderExportAgain(item.entry, saved.receipt)}
       <div>
         <Button
           variant="quiet"
@@ -509,7 +543,17 @@ function AssetFooter({
         >
           AI edit…
         </Button>
+        <Button
+          variant="quiet"
+          disabled={!actions || data.src === undefined}
+          onClick={() => {
+            actions?.onReviewExport(revisionId);
+          }}
+        >
+          Review export
+        </Button>
       </div>
+      {receiptAction}
     </footer>
   );
 }
@@ -517,6 +561,7 @@ function AssetFooter({
 function AssetInspector({
   item,
   revisions,
+  tagOptions,
   catalog,
   projectId,
   actions,
@@ -524,6 +569,7 @@ function AssetInspector({
 }: {
   item: RevisionItem;
   revisions: RevisionItem[];
+  tagOptions?: readonly string[];
   catalog: Catalog;
   projectId: string;
   actions?: LibraryDetailActions;
@@ -533,9 +579,18 @@ function AssetInspector({
   const { revisionId, assetId } = item.entry.approvedRevision;
   const ordinal = `R${item.ordinal ?? 1}`;
   const exportOf = (id: string) =>
-    data.exports.find((entry) => entry.receipt.revision.revisionId === id)
-      ?.receipt.exportId;
+    latestRevisionExport(data.exports, id)?.receipt.exportId;
   const exported = exportOf(revisionId) !== undefined;
+  const receiptAction = actions && data.hasExportIssues && (
+    <Button
+      variant="quiet"
+      onClick={() => {
+        actions.onExportReceipts(revisionId);
+      }}
+    >
+      Export receipts
+    </Button>
+  );
   const active = item.entry.activeRevision === true;
   const handleRecord = () => {
     handlers.onRecord();
@@ -548,7 +603,7 @@ function AssetInspector({
       kind="Asset"
       chip={
         data.issue?.status ??
-        `${ordinal} ${exported ? "exported" : "not exported"}`
+        `${ordinal} ${exported ? "exported" : unrecordedExportLabel(data.unreadable)}`
       }
       tone={assetTone(data.missing, exported)}
       title={item.name}
@@ -563,6 +618,7 @@ function AssetInspector({
       <div className="library-inspector-body">
         {head}
         {handlers.renderPrevious()}
+        {receiptAction}
       </div>
     );
   }
@@ -585,19 +641,28 @@ function AssetInspector({
             <small>{revisions.length} · newest first</small>
           </h3>
           <div>
-            {revisions.map((entry) => (
-              <RevisionChip
-                key={entry.candidate.resultId}
-                item={entry}
-                catalog={catalog}
-                projectId={projectId}
-                current={entry.candidate.resultId === item.candidate.resultId}
-                exportId={exportOf(entry.entry.approvedRevision.revisionId)}
-                onClick={() => {
-                  handlers.onRevision(entry);
-                }}
-              />
-            ))}
+            {revisions.map((entry) => {
+              const exportId = exportOf(
+                entry.entry.approvedRevision.revisionId
+              );
+              return (
+                <RevisionChip
+                  key={entry.candidate.resultId}
+                  item={entry}
+                  catalog={catalog}
+                  projectId={projectId}
+                  current={entry.candidate.resultId === item.candidate.resultId}
+                  exportLabel={
+                    exportId === undefined
+                      ? unrecordedExportLabel(data.unreadable)
+                      : shortId("E", exportId)
+                  }
+                  onClick={() => {
+                    handlers.onRevision(entry);
+                  }}
+                />
+              );
+            })}
           </div>
         </section>
         <AssetDetails
@@ -611,6 +676,7 @@ function AssetInspector({
           projectId={projectId}
           assetId={assetId}
           tags={item.tags}
+          tagOptions={tagOptions}
           subtitle={`${shortId("A", assetId)} · ${item.name} · across Revisions`}
         />
       </div>
@@ -620,16 +686,10 @@ function AssetInspector({
         actions={actions}
         handlers={handlers}
         active={active}
+        receiptAction={receiptAction}
       />
     </article>
   );
-}
-
-function candidateOrigin(item: Exclude<LibraryItem, { kind: "revision" }>) {
-  if (item.kind === "import") {
-    return "Imported PNG";
-  }
-  return item.saved.origin === "ai" ? "AI generation" : "Local edit";
 }
 
 function reviewBlockedReason(sourceOnly: boolean, awaitingTarget: boolean) {
@@ -789,7 +849,7 @@ function CandidateInspector({
               {shortId("SRC", candidate.sourceId)}
             </DetailRow>
             <DetailRow label="Origin" mono={false}>
-              {candidateOrigin(item)}
+              {candidateOriginLabel(item, data.record)}
             </DetailRow>
             {target && <DetailRow label="Target">{px(target)}</DetailRow>}
             <DetailRow
@@ -854,6 +914,7 @@ function CandidateInspector({
 export function LibraryInspector({
   item,
   revisions,
+  tagOptions,
   catalog,
   projectId,
   actions,
@@ -862,6 +923,7 @@ export function LibraryInspector({
 }: {
   item?: LibraryItem;
   revisions: RevisionItem[];
+  tagOptions?: readonly string[];
   catalog: Catalog;
   projectId: string;
   actions?: LibraryDetailActions;
@@ -882,6 +944,7 @@ export function LibraryInspector({
             <AssetInspector
               item={item}
               revisions={revisions}
+              tagOptions={tagOptions}
               catalog={catalog}
               projectId={projectId}
               actions={actions}

@@ -21,12 +21,14 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import paletteExamples from "../../../packages/contracts/tests/fixtures/palettes.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import profileExamples from "../../../packages/contracts/tests/fixtures/style-profile.json";
+import { CandidateApproval } from "../src/renderer/features/candidates/ui/candidate-approval";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 
 const emptyEditing = createTanstackQueryUtils({
@@ -47,7 +49,8 @@ const emptyStyles = createTanstackQueryUtils<
   >
 >({
   getStyleProfile: async () => await Promise.resolve(null),
-  listPalettes: async () => await Promise.resolve([]),
+  listPalettes: async () =>
+    await Promise.resolve({ palettes: [], damaged: [] }),
 });
 
 const verifiedDiagnosis: CodexDiagnosis = {
@@ -88,6 +91,12 @@ function generationQueue(
       preview:
         vi.fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>(),
       list: async () => await Promise.resolve([]),
+      journal: async () =>
+        await Promise.resolve({ state: "available", damagedJobIds: [] }),
+      setJournalAside:
+        vi.fn<
+          ContractRouterClient<typeof contract>["jobs"]["setJournalAside"]
+        >(),
     },
   };
   const utils = createTanstackQueryUtils(client);
@@ -114,7 +123,11 @@ function renderJobs(
   overrides: Partial<JobsClient>,
   projectId = "77777777-7777-4777-8777-777777777777",
   diagnosis?: CodexDiagnosis,
-  editing = emptyEditing
+  editing = emptyEditing,
+  options?: Pick<
+    Parameters<typeof JobQueue>[0],
+    "reviewRequest" | "generationRecords" | "renderCandidateApproval"
+  >
 ) {
   const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
     jobs: {
@@ -130,6 +143,9 @@ function renderJobs(
         .fn<JobsClient["preview"]>()
         .mockResolvedValue("data:image/png;base64,AAAA"),
       list: async () => await Promise.resolve([]),
+      journal: async () =>
+        await Promise.resolve({ state: "available", damagedJobIds: [] }),
+      setJournalAside: vi.fn<JobsClient["setJournalAside"]>(),
       ...overrides,
     },
   };
@@ -142,6 +158,7 @@ function renderJobs(
         editing={editing}
         projectId={projectId}
         diagnosis={diagnosis}
+        {...options}
       />
     </QueryClientProvider>
   );
@@ -158,6 +175,12 @@ async function openJob() {
     throw new Error("Expected a job row");
   }
   fireEvent.click(row);
+}
+
+async function focusedName(value: string) {
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByDisplayValue(value));
+  });
 }
 
 function factValues(list: HTMLElement) {
@@ -313,7 +336,11 @@ describe("Job Queue", () => {
       >
     >({
       getStyleProfile: async () => await Promise.resolve(profile),
-      listPalettes: async () => await Promise.resolve([palette, independent]),
+      listPalettes: async () =>
+        await Promise.resolve({
+          palettes: [palette, independent],
+          damaged: [],
+        }),
     });
     const { start, view } = generationQueue(
       [
@@ -481,7 +508,8 @@ describe("Job Queue", () => {
       >
     >({
       getStyleProfile: async () => await Promise.resolve(profile),
-      listPalettes: async () => await Promise.resolve([palette]),
+      listPalettes: async () =>
+        await Promise.resolve({ palettes: [palette], damaged: [] }),
     });
     const { start, view } = generationQueue([], undefined, styles);
     start.mockResolvedValue(jobSchema.parse(examples.job));
@@ -724,7 +752,7 @@ describe("Job Queue", () => {
       renderJobs({ list: async () => await Promise.resolve([job]) });
       await openJob();
       expect(screen.queryByText("1/1 done")).toBeNull();
-      expect(screen.getByText("S1 turn open")).toBeDefined();
+      expect(screen.getByText("S1 finishing")).toBeDefined();
       const facts = await screen.findByRole("list", { name: "Slot facts" });
       const alert = screen
         .queryAllByRole("alert")
@@ -747,6 +775,190 @@ describe("Job Queue", () => {
       });
     }
   );
+
+  it("opens a requested review on the first unapproved candidate", async () => {
+    const original = jobSchema.parse(examples.job);
+    const [first] = original.slots;
+    const attempt = first?.attempts[0];
+    if (first === undefined || !attempt?.candidate) {
+      throw new Error("Expected a candidate fixture");
+    }
+    const approved = attempt.candidate;
+    const job = jobSchema.parse({
+      ...original,
+      request: { ...original.request, candidateCount: 3 },
+      slots: [1, 2, 3].map((ordinal) => ({
+        ...first,
+        id: ordinal === 1 ? first.id : crypto.randomUUID(),
+        ordinal,
+        status: "succeeded",
+        attempts: [
+          {
+            ...attempt,
+            id: ordinal === 1 ? attempt.id : crypto.randomUUID(),
+            candidate: {
+              ...approved,
+              resultId: ordinal === 1 ? approved.resultId : crypto.randomUUID(),
+            },
+            terminal: "completed",
+          },
+        ],
+      })),
+      verifiedCount: 3,
+      succeededCount: 3,
+      canCancel: false,
+    });
+    renderJobs(
+      { list: async () => await Promise.resolve([job]) },
+      job.request.projectId,
+      verifiedDiagnosis,
+      emptyEditing,
+      {
+        reviewRequest: { jobId: job.id, mode: "review" },
+        generationRecords: [
+          {
+            ...approved,
+            resultId: crypto.randomUUID(),
+            approvedCandidateResultId: approved.resultId,
+            assetName: "Knight",
+          },
+        ],
+      }
+    );
+    const review = await screen.findByRole("region", {
+      name: "Candidate review",
+    });
+    expect(
+      within(review).getByRole("button", { name: "Compare" })
+    ).toHaveProperty("ariaPressed", "true");
+    expect(
+      within(review).getByRole("button", { name: "Slot 2" })
+    ).toHaveProperty("ariaPressed", "true");
+    expect(
+      within(review).getByRole("button", {
+        name: "Slot 1 · Approved · Knight",
+      }).textContent
+    ).toContain("Approved · Knight");
+  });
+
+  it("opens the next unapproved Candidate's approval once, prefilled and focused", async () => {
+    const original = jobSchema.parse(examples.job);
+    const [first] = original.slots;
+    const attempt = first?.attempts[0];
+    if (first === undefined || !attempt?.candidate) {
+      throw new Error("Expected a candidate fixture");
+    }
+    const { candidate } = attempt;
+    const job = jobSchema.parse({
+      ...original,
+      request: {
+        ...original.request,
+        prompt: "Lantern knight, facing left",
+        candidateCount: 3,
+        settings: {
+          artType: "hd",
+          targetSize: null,
+          grid: "none",
+          transparentBackground: true,
+        },
+      },
+      slots: [1, 2, 3].map((ordinal) => ({
+        ...first,
+        id: crypto.randomUUID(),
+        ordinal,
+        status: "succeeded",
+        attempts: [
+          {
+            ...attempt,
+            id: crypto.randomUUID(),
+            candidate: { ...candidate, resultId: crypto.randomUUID() },
+            terminal: "completed",
+          },
+        ],
+      })),
+      verifiedCount: 3,
+      succeededCount: 3,
+      canCancel: false,
+    });
+    const approve = vi
+      .fn<ContractRouterClient<typeof contract>["assets"]["approve"]>()
+      .mockImplementation(
+        async (input) =>
+          await Promise.resolve({
+            assetId: crypto.randomUUID(),
+            revisionId: crypto.randomUUID(),
+            candidateResultId: input.resultId,
+            revision: { ...candidate, resultId: crypto.randomUUID() },
+          })
+      );
+    const utils = createTanstackQueryUtils({
+      assets: { approve },
+      projects: {
+        current: vi
+          .fn<ContractRouterClient<typeof contract>["projects"]["current"]>()
+          .mockResolvedValue(null),
+      },
+    });
+    renderJobs(
+      { list: async () => await Promise.resolve([job]) },
+      job.request.projectId,
+      verifiedDiagnosis,
+      emptyEditing,
+      {
+        reviewRequest: { jobId: job.id, mode: "review" },
+        generationRecords: [
+          {
+            ...candidate,
+            resultId: crypto.randomUUID(),
+            approvedCandidateResultId:
+              job.slots[1]?.attempts[0]?.candidate?.resultId,
+          },
+        ],
+        renderCandidateApproval: (
+          reviewed,
+          _selection,
+          incompleteTurn,
+          png,
+          _reference,
+          trigger
+        ) => (
+          <CandidateApproval
+            {...trigger?.context}
+            assets={utils.assets}
+            projects={utils.projects}
+            projectId={job.request.projectId}
+            candidate={reviewed}
+            png={png}
+            incompleteTurn={incompleteTurn}
+            triggerLabel={trigger?.label}
+          />
+        ),
+      }
+    );
+    const user = userEvent.setup();
+    // The trigger is disabled until the preview has loaded.
+    const keep = await waitFor(() => {
+      const button = screen.getByRole("button", { name: /^Keep C-/u });
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+      return button;
+    });
+    await user.click(keep);
+    await focusedName("Lantern knight 1");
+    await user.keyboard("{Enter}");
+    const next = await screen.findByRole("button", { name: "Next Candidate" });
+    expect(document.activeElement).toBe(next);
+
+    // Slot 2 is already approved, so the job continues with slot 3.
+    await user.keyboard("{Enter}");
+    await focusedName("Lantern knight 3");
+    expect(approve).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Slot 1" }));
+    await user.click(screen.getByRole("button", { name: "Slot 3" }));
+    await screen.findByRole("button", { name: /^Keep C-/u });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 
   it("rejects a different Candidate and retries only the local preview", async () => {
     const result = gridPreviewResultSchema.parse({
@@ -857,7 +1069,7 @@ describe("Job Queue", () => {
     });
     const tray = await screen.findByRole("button", { name: "Slot 1" });
     await waitFor(() => {
-      expect(tray.textContent).toContain("turn open");
+      expect(tray.textContent).toContain("Drawing…");
     });
     expect({
       retryHidden: screen.queryByRole("button", { name: /^Retry S1/u }),
@@ -904,7 +1116,7 @@ describe("Job Queue", () => {
   });
 
   it.each([
-    ["succeeded", "completed", true, false, ["Checked · 2 × 2", "Done"]],
+    ["succeeded", "completed", true, false, ["Checked · 2 × 2", "Completed"]],
     [
       "candidateTurnIncomplete",
       "failed",
@@ -912,8 +1124,8 @@ describe("Job Queue", () => {
       false,
       ["Checked · 2 × 2", "Failed"],
     ],
-    ["failed", "completed", false, false, ["Missing or invalid", "Done"]],
-    ["failed", "completed", false, true, ["Missing or invalid", "Done"]],
+    ["failed", "completed", false, false, ["Missing or invalid", "Completed"]],
+    ["failed", "completed", false, true, ["Missing or invalid", "Completed"]],
     ["failed", "failed", false, false, ["Not available", "Failed"]],
     ["unknown", "unknown", false, false, ["Not available", "Outcome unknown"]],
     [
@@ -923,7 +1135,7 @@ describe("Job Queue", () => {
       false,
       [
         "Checked · 2 × 2",
-        "Done",
+        "Completed",
         "Processing budget exceeded · Source retained",
       ],
     ],

@@ -166,7 +166,7 @@ test("shows background progress and retries only the provider-interrupted slot",
     await slotCard(page, 4).click();
     await expect(slotFacts(page)).toContainText("Cut off");
     await expect(
-      page.getByText("Turn interrupted", { exact: true })
+      page.getByRole("heading", { name: "Generation interrupted", exact: true })
     ).toBeVisible();
     await s.capture("three-ready-one-interrupted");
     const before = savedSources(s.projectFolder);
@@ -230,6 +230,11 @@ test("cancels queued slots and preserves the completed Candidate after reopening
       rail.getByRole("status", { name: "Selected job filter" })
     ).toContainText("outside Running");
     await rail.getByRole("button", { name: /^All/u }).click();
+    await rail.getByRole("button", { name: "Active 1", exact: true }).click();
+    await expect(rail.locator(".jobs-rail-row")).toHaveCount(1);
+    await expect(
+      rail.getByRole("status", { name: "Selected job filter" })
+    ).toHaveCount(0);
     await slotCard(page, 1).click();
     await page.getByRole("button", { name: /^Review C-/u }).click();
     await activate(page.getByRole("button", { name: "Open in Editor" }));
@@ -237,7 +242,12 @@ test("cancels queued slots and preserves the completed Candidate after reopening
     await expect(editor).toBeVisible();
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
-    await s.capture("cancelled-job-after-return");
+    await expect(editor).toBeVisible();
+    await s.capture("cancelled-job-editor-after-return");
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Jobs" })
+      .click();
     await expect(editor).toBeHidden();
     await rail.getByRole("button", { name: "Jobs overview" }).click();
     await expect(
@@ -250,9 +260,9 @@ test("cancels queued slots and preserves the completed Candidate after reopening
     await activate(page.getByRole("button", { name: "Open Project" }));
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Active 0", exact: true })
+      page.getByRole("button", { name: "Active 1", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
-    await expect(jobRow(page, prompt)).toHaveCount(0);
+    await expect(jobRow(page, prompt)).toHaveCount(1);
     await openJob(page, prompt);
     await expect(jobStatus(page, prompt)).toHaveText("cancelled");
     await expect(slotCard(page, 1).locator("img")).toBeVisible();
@@ -266,6 +276,77 @@ test("cancels queued slots and preserves the completed Candidate after reopening
       "Reopening recovered the cancelled job and its completed Candidate. Its Source and Generation Record stayed byte-for-byte unchanged, and no queued slot reached fake Codex."
     );
     await s.capture("cancelled-job-reopened");
+  } finally {
+    await s.close();
+  }
+});
+
+test("keeps the Jobs eraser draft across the Library tab", async () => {
+  const s = await launchApp({ codex: "fake", fakeImage: png });
+  try {
+    const { page } = s;
+    const prompt = "Knight cleanup draft";
+    await generate(s, prompt);
+    await openJob(page, prompt);
+    await expect(jobStatus(page, prompt)).toHaveText("4/4 done");
+    await slotCard(page, 1).click();
+    await page.getByRole("button", { name: /^Review C-/u }).click();
+    await activate(page.getByRole("button", { name: "Open in Editor" }));
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await expect(editor).toBeVisible();
+    await editor.getByRole("button", { name: "Grid", exact: true }).click();
+    await editor.getByRole("button", { name: "Apply grid" }).click();
+    await expect(
+      editor.locator(".editor-tool-mount:not([hidden])").getByLabel("Lineage")
+    ).toContainText("grid 32×32 · saved");
+    await editor.getByRole("button", { name: "Eraser", exact: true }).click();
+    const canvas = editor.getByRole("img", { name: "Eraser draft canvas" });
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
+    const pixel = async () =>
+      await canvas.evaluate((element: HTMLCanvasElement) => [
+        ...(element
+          .getContext("2d")
+          ?.getImageData(
+            Math.floor((element.width * 16.5) / 32),
+            Math.floor((element.height * 16.5) / 32),
+            1,
+            1
+          ).data ?? []),
+      ]);
+    await expect.poll(pixel).toEqual([220, 40, 30, 255]);
+    const box = await canvas.boundingBox();
+    if (box === null) {
+      throw new Error("Missing Jobs eraser canvas");
+    }
+    await page.mouse.click(
+      box.x + (box.width * 16.5) / 32,
+      box.y + (box.height * 16.5) / 32
+    );
+    await page.mouse.move(0, 0);
+    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await expect.poll(pixel).toEqual([0, 0, 0, 0]);
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await expect(editor).toBeHidden();
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await expect(editor.getByText("1 stroke", { exact: true })).toBeVisible();
+    await expect.poll(pixel).toEqual([0, 0, 0, 0]);
+    await s.capture("jobs-eraser-draft-after-return");
+    await editor
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Jobs" })
+      .click();
+    const leave = page.getByRole("alertdialog", {
+      name: "Leave without saving?",
+    });
+    await expect(
+      leave.getByRole("button", { name: "Keep editing" })
+    ).toBeFocused();
+    await s.capture("jobs-eraser-leave-confirmation");
+    await leave.getByRole("button", { name: "Discard draft" }).click();
+    await expect(editor).toBeHidden();
+    s.note(
+      "The same edited pixel stayed transparent after the Library–Jobs tab round trip. The Jobs breadcrumb asked before discarding the draft."
+    );
   } finally {
     await s.close();
   }
@@ -324,7 +405,7 @@ test("opens a job with a missing Source and exports a healthy Revision", async (
       page
         .getByRole("complementary", { name: "Selected result" })
         .getByRole("article", { name: /^Revision /u })
-        .getByRole("button", { name: "Export PNG…", exact: true })
+        .getByRole("button", { name: "Review export", exact: true })
     );
     const panel = page.getByRole("region", { name: "PNG export" });
     const output = resolve(s.root, "recovered-project.png");

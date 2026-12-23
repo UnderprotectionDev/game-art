@@ -1,35 +1,44 @@
 use super::{
-    AiGeneration, CandidateOrigin, GenerationRecord, LocalGeneration, MAX_PNG_BYTES, RecordKind,
-    RecordMedia, Reference, approved_revision, bounded_png_decoder, encode_preview, hd_delivery,
-    lineage_walk, local_input_step, png_hash, project_file, read_bounded, record_error,
-    reference_record, result_metadata, validate_record_lineage, verified_candidate_decoder,
+    AiGeneration, CandidateOrigin, GenerationRecord, HdResizeRecipe, LocalGeneration,
+    MAX_PNG_BYTES, PixelGridRecipe, RecordKind, RecordLookup, RecordMedia, Reference,
+    approved_revision, bounded_png_decoder, effective_palette_lock, encode_preview, hd_delivery,
+    local_input_step, png_hash, project_file, read_bounded, record_error, reference_record,
+    result_metadata, validate_record_lineage, verified_candidate_decoder,
 };
 use crate::{
     assets::LocalInput,
     library::record::{
-        LibraryRecord, RecordGeneration, RecordLocal, RecordReference, RecordSource, RecordStep,
+        LibraryRecord, RecordGeneration, RecordLocal, RecordOriginStep, RecordReference,
+        RecordSource, RecordStep, record_origin,
     },
     projects::{OwnedProject, ProjectError},
 };
 use image::DynamicImage;
+use std::rc::Rc;
 use uuid::Uuid;
 
 pub(crate) fn library_record(
     project: &OwnedProject,
     result_id: Uuid,
 ) -> Result<LibraryRecord, ProjectError> {
-    let lineage = record_lineage(project, result_id)?;
+    let records = RecordLookup::disk(&project.project.folder);
+    let lineage = record_lineage(&records, result_id, &project.cancellation)?;
     let selected = lineage.first().ok_or(ProjectError::RecordInvalid)?;
     let source = RecordSource {
         source_id: selected.source_id,
         image_path: selected.source_path.clone(),
         sha256: selected.source_sha256.clone(),
     };
-    let approval_lineage = LocalInput(lineage.iter().map(local_input_step).collect());
+    let approval_lineage = LocalInput(
+        lineage
+            .iter()
+            .map(|record| local_input_step(record))
+            .collect(),
+    );
     let edit_source = approval_lineage.edit_source().cloned();
     let hd_delivery = hd_delivery(&lineage)?;
     let has_scale_input = super::check_scale_input_lineage(
-        super::RecordLookup::disk(&project.project.folder),
+        &records,
         &lineage,
         &project.cancellation,
         RecordMedia::SavedMetadata,
@@ -37,28 +46,36 @@ pub(crate) fn library_record(
     .is_ok();
     let mut steps = Vec::with_capacity(lineage.len());
     let mut generation = None;
+    let origin =
+        record_origin(
+            lineage
+                .iter()
+                .enumerate()
+                .map(|(index, record)| RecordOriginStep {
+                    kind: result_kind(&record.kind),
+                    approved: record.revision_id.is_some(),
+                    preparation_only: preparation_only(record, &lineage[index + 1..]),
+                }),
+        );
     for record in lineage {
         let metadata = result_metadata(&record);
         let revision = approved_revision(&record);
-        if let Some(ai) = record.generation {
-            generation = Some(generation_details(project, record.result_id, ai)?);
+        if let Some(ai) = &record.generation {
+            generation = Some(generation_details(project, record.result_id, ai.clone())?);
         }
         steps.push(RecordStep {
             schema_version: record.schema_version,
-            kind: match record.kind {
-                RecordKind::Ai => CandidateOrigin::Ai,
-                RecordKind::Import => CandidateOrigin::Import,
-                RecordKind::Local => CandidateOrigin::Local,
-            },
+            kind: result_kind(&record.kind),
             result: metadata,
             revision,
-            correction_parent: record.correction_parent,
+            correction_parent: record.correction_parent.clone(),
             target_size: record.target_size,
-            local: record.local.map(local_details),
+            local: record.local.clone().map(local_details),
         });
     }
     Ok(LibraryRecord {
         source,
+        origin,
         steps,
         generation,
         edit_source,
@@ -67,11 +84,35 @@ pub(crate) fn library_record(
     })
 }
 
+fn result_kind(kind: &RecordKind) -> CandidateOrigin {
+    match kind {
+        RecordKind::Ai => CandidateOrigin::Ai,
+        RecordKind::Import => CandidateOrigin::Import,
+        RecordKind::Local => CandidateOrigin::Local,
+    }
+}
+
+fn preparation_only(record: &GenerationRecord, inputs: &[Rc<GenerationRecord>]) -> bool {
+    let Some(local) = &record.local else {
+        return false;
+    };
+    local.operation == "approveCandidate"
+        || HdResizeRecipe::is_operation(local)
+        || PixelGridRecipe::from_record(local).is_some_and(|grid| {
+            grid.manual_grid.is_none()
+                && grid.guide.is_none()
+                && grid.alpha_threshold.is_none()
+                && !grid.silhouette_cropped
+                && grid.palette == effective_palette_lock(inputs.iter().map(Rc::as_ref))
+        })
+}
+
 pub(crate) fn library_source_preview(
     project: &OwnedProject,
     result_id: Uuid,
 ) -> Result<Vec<u8>, ProjectError> {
-    let lineage = record_lineage(project, result_id)?;
+    let records = RecordLookup::disk(&project.project.folder);
+    let lineage = record_lineage(&records, result_id, &project.cancellation)?;
     let selected = lineage.first().ok_or(ProjectError::RecordInvalid)?;
     let path = project_file(&project.project.folder, &selected.source_path)?;
     let bytes = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
@@ -87,19 +128,13 @@ pub(crate) fn library_source_preview(
 }
 
 fn record_lineage(
-    project: &OwnedProject,
+    records: &RecordLookup<'_>,
     result_id: Uuid,
-) -> Result<Vec<GenerationRecord>, ProjectError> {
-    let folder = &project.project.folder;
-    let cancellation = &project.cancellation;
-    let lineage = lineage_walk(folder, result_id, cancellation)?;
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Vec<Rc<GenerationRecord>>, ProjectError> {
+    let lineage = records.walk(result_id, cancellation)?;
     for record in &lineage {
-        validate_record_lineage(
-            super::RecordLookup::disk(folder),
-            record,
-            cancellation,
-            RecordMedia::SavedMetadata,
-        )?;
+        validate_record_lineage(records, record, cancellation, RecordMedia::SavedMetadata)?;
     }
     Ok(lineage)
 }
@@ -161,7 +196,7 @@ fn generation_details(
 
 fn reference_details(project: &OwnedProject, reference: Reference) -> RecordReference {
     let result_id = reference.revision_id.and_then(|id| {
-        let (record, identity) = reference_record(
+        let (_, record, identity) = reference_record(
             &project.project,
             id,
             &project.cancellation,

@@ -1,13 +1,19 @@
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { activate, launchApp } from "../harness";
 
@@ -24,6 +30,14 @@ function pngSize(bytes: Buffer) {
     return null;
   }
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
+async function closeProject(page: Page) {
+  await activate(page.getByRole("button", { name: "Project switcher" }));
+  await activate(page.getByRole("menuitem", { name: "Close Project" }));
+  await expect(
+    page.getByRole("heading", { name: "Game Art Craft" })
+  ).toBeVisible();
 }
 
 test("a user creates a project, imports a PNG, approves it and exports a 32 × 32 PNG", async () => {
@@ -87,7 +101,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
     await s.capture("grid-applied");
 
     // Approve
-    await activate(workspace.getByRole("button", { name: /^Approve C-/u }));
+    await activate(workspace.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Knight 32");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
@@ -105,19 +119,55 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
     );
     await page.getByRole("button", { name: /^All assets/u }).click();
     await page.getByRole("button", { name: "Knight 32" }).press("Space");
-    await activate(
-      page
-        .getByRole("complementary", { name: "Selected result" })
-        .getByRole("article", { name: /^Revision /u })
-        .getByRole("button", { name: "Export PNG…" })
-    );
+    const revision = page
+      .getByRole("complementary", { name: "Selected result" })
+      .getByRole("article", { name: /^Revision /u });
     const receipts = page.getByRole("region", { name: "PNG export" });
-    await expect(receipts).toBeVisible();
+    const notifications = page.getByRole("region", { name: /^Notifications/u });
+    await s.capture("inspector-before-export");
+
+    await activate(revision.getByRole("button", { name: "Review export" }));
+    await expect(
+      receipts.getByRole("heading", { name: "Will verify written PNG" })
+    ).toBeVisible();
+    await expect(receipts.getByRole("table")).toHaveCount(0);
+    await expect(
+      receipts.getByText(/^Grid 32×32 from \d+×\d+ source$/u)
+    ).toBeVisible();
+    await s.capture("review-before-export");
+    await activate(
+      receipts.getByRole("button", { name: "Library", exact: true })
+    );
+
     expect(existsSync(output)).toBe(false);
     await s.saveTo(output);
+    const exportPng = revision.getByRole("button", { name: "Export PNG…" });
+    await activate(exportPng);
+    const exported = notifications.getByText(/^Exported E-/u);
+    await expect(exported).toBeVisible();
+    await expect(
+      notifications.getByText("knight-32.png · 32 × 32 px · verified")
+    ).toBeVisible();
+    await expect(receipts).toBeHidden();
+    await expect(exportPng).toBeFocused();
+    expect(pngSize(readFileSync(output))).toEqual({ width: 32, height: 32 });
+    s.note("Export PNG… → Save wrote a 32 × 32 PNG without another action");
+    await s.capture("quick-export-notification");
+    const firstExport = (await exported.textContent()) ?? "";
+    await s.app.evaluate(({ shell }) => {
+      shell.showItemInFolder = (path) => {
+        process.env.GAC_TEST_REVEALED = path;
+      };
+    });
     await activate(
-      receipts.getByRole("button", { name: "Export PNG", exact: true })
+      notifications.getByRole("button", { name: "Show in Finder" })
     );
+    await expect
+      .poll(
+        async () => await s.app.evaluate(() => process.env.GAC_TEST_REVEALED)
+      )
+      .toContain("knight-32.png");
+    await activate(notifications.getByRole("button", { name: "View receipt" }));
     await expect(
       receipts.getByRole("heading", { name: "Decoded from disk" })
     ).toBeVisible();
@@ -140,6 +190,72 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
       page.getByRole("button", { name: "Knight 32", exact: true })
     ).toBeVisible();
     await s.capture("search-results-from-export");
+
+    const writtenAt = statSync(output).mtimeMs;
+    await page.getByRole("button", { name: "Knight 32", exact: true }).click();
+    await s.capture("inspector-after-export");
+    await activate(
+      revision.getByRole("button", { name: "Export again to knight-32.png" })
+    );
+    await expect(exported).toBeVisible();
+    await expect(exported).not.toHaveText(firstExport);
+    expect(statSync(output).mtimeMs).toBeGreaterThan(writtenAt);
+    expect(pngSize(readFileSync(output))).toEqual({ width: 32, height: 32 });
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await activate(notifications.getByRole("button", { name: "View receipt" }));
+    await expect(
+      receipts.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    await activate(
+      receipts.getByRole("button", { name: "Library", exact: true })
+    );
+
+    await page.getByRole("button", { name: "Knight 32" }).press("Enter");
+    const summary = page.getByRole("complementary", {
+      name: "Result inspector",
+    });
+    await expect(
+      summary.getByRole("button", { name: "Export again to knight-32.png" })
+    ).toBeEnabled();
+    await expect(
+      summary.getByRole("button", { name: "Review export" })
+    ).toBeEnabled();
+    await s.capture("detail-export-summary");
+    await activate(
+      page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByRole("button", { name: "Library", exact: true })
+    );
+
+    const locked = resolve(s.root, "locked");
+    mkdirSync(locked);
+    chmodSync(locked, 0o500);
+    const refused = resolve(locked, "knight-32.png");
+    await s.saveTo(refused);
+    await activate(exportPng);
+    await expect(
+      receipts.getByRole("heading", { name: "Export failed" })
+    ).toBeVisible();
+    await expect(
+      receipts.getByText(
+        "Choose a writable folder when the Save dialog reopens."
+      )
+    ).toBeVisible();
+    expect(existsSync(refused)).toBe(false);
+    await s.capture("export-failed");
+    const renamed = "knight-32-guard-tower-night-watch-final-delivery.png";
+    await s.saveTo(resolve(s.root, renamed));
+    await activate(receipts.getByRole("button", { name: "Retry export" }));
+    await expect(
+      receipts.getByRole("heading", { name: "Decoded from disk" })
+    ).toBeVisible();
+    await activate(
+      receipts.getByRole("button", { name: "Library", exact: true })
+    );
+    await expect(
+      revision.getByRole("button", { name: `Export again to ${renamed}` })
+    ).toHaveAttribute("title", new RegExp(`/${renamed}$`, "u"));
+    await s.capture("inspector-long-file-name");
     await activate(
       page.getByRole("button", { name: "Inspect PNG", exact: true })
     );
@@ -176,7 +292,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
         .locator(".editor-tool-mount:not([hidden])")
         .getByLabel("Lineage")
     ).toContainText("grid 64×64 · saved");
-    await activate(workspace.getByRole("button", { name: /^Approve C-/u }));
+    await activate(workspace.getByRole("button", { name: /^Keep C-/u }));
     const correction = page.getByRole("dialog", {
       name: "Approve new Revision",
     });
@@ -249,6 +365,142 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
   }
 });
 
+test("damaged receipts and temporarily inaccessible destinations leave other PNG exports usable", async () => {
+  const s = await launchApp();
+  const delivery = resolve(s.root, "delivery");
+  mkdirSync(delivery, { mode: 0o700 });
+  try {
+    const { page } = s;
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Create project", exact: true })
+    );
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Receipt recovery");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await s.pickPath(sword);
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Recovery knight");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await activate(
+      editor
+        .getByRole("navigation", { name: "Editor location" })
+        .getByRole("button", { name: "Library" })
+    );
+    await activate(page.getByRole("button", { name: /^All assets/u }));
+    await page.getByRole("button", { name: "Recovery knight" }).press("Space");
+
+    const inspector = page.getByRole("complementary", {
+      name: "Selected result",
+    });
+    const panel = page.getByRole("region", { name: "PNG export" });
+    const back = panel.getByRole("button", { name: "Library", exact: true });
+    const receiptButton = inspector.getByRole("button", {
+      name: "Export receipts",
+    });
+    const notice = panel.getByRole("status", { name: "Export receipt issues" });
+    const decoded = panel.getByRole("heading", { name: "Decoded from disk" });
+    const exportPng = panel.getByRole("button", {
+      name: "Export PNG",
+      exact: true,
+    });
+    await activate(inspector.getByRole("button", { name: "Review export" }));
+    const original = resolve(s.root, "original.png");
+    await s.saveTo(original);
+    await activate(exportPng);
+    await expect(decoded).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    const records = resolve(s.projectFolder, "png-exports");
+    const [damagedName] = readdirSync(records);
+    expect(damagedName).toMatch(/\.json$/u);
+    const damaged = resolve(records, damagedName ?? "");
+    await closeProject(page);
+    writeFileSync(damaged, "");
+
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Open project…", exact: true })
+    );
+    await activate(page.getByRole("button", { name: /^All assets/u }));
+    await page.getByRole("button", { name: "Recovery knight" }).press("Space");
+    await expect(
+      inspector.getByText("May be unreadable", { exact: true })
+    ).toBeVisible();
+    await expect(receiptButton).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth
+      )
+    ).toBe(true);
+    await s.capture("library-receipt-recovery");
+    await activate(receiptButton);
+    await expect(notice).toContainText(`png-exports/${damagedName}`);
+    await expect(notice).toContainText(
+      "Unreadable export records were left unchanged."
+    );
+    await s.capture("damaged-receipt");
+
+    const later = resolve(delivery, "second-delivery.png");
+    await s.saveTo(later);
+    await activate(exportPng);
+    await expect(decoded).toBeVisible();
+    await expect(notice).toContainText(`png-exports/${damagedName}`);
+    expect(readFileSync(later).equals(readFileSync(original))).toBe(true);
+    expect(statSync(damaged).size).toBe(0);
+    await s.capture("export-after-damaged-receipt");
+
+    const secondName = readdirSync(records).find(
+      (name) => name !== damagedName
+    );
+    expect(secondName).toMatch(/\.json$/u);
+    const second = resolve(records, secondName ?? "");
+    const pending = second.replace(/\.json$/u, ".deferred");
+    const canonical = realpathSync(later);
+    renameSync(second, pending);
+    chmodSync(delivery, 0o000);
+    await activate(back);
+    await activate(receiptButton);
+    await expect(notice).toContainText(canonical);
+    await expect(notice).toContainText(
+      "when its destination folder is accessible again"
+    );
+    expect(existsSync(pending)).toBe(true);
+    expect(existsSync(second)).toBe(false);
+    await s.capture("destination-waiting");
+
+    chmodSync(delivery, 0o700);
+    await activate(back);
+    await activate(receiptButton);
+    await expect(decoded).toBeVisible();
+    await expect(notice).not.toContainText(canonical);
+    expect(existsSync(pending)).toBe(false);
+    expect(existsSync(second)).toBe(true);
+    expect(statSync(damaged).size).toBe(0);
+    await s.capture("destination-recovered");
+    copyFileSync(later, test.info().outputPath("second-delivery.png"));
+    s.note(`Unreadable receipt stayed empty: png-exports/${damagedName}`);
+    s.note(
+      `Second delivery stayed intact and its receipt was restored: png-exports/${secondName}`
+    );
+    await closeProject(page);
+  } finally {
+    chmodSync(delivery, 0o700);
+    await s.close();
+  }
+});
+
 test("a knight with no fully opaque pixels retains every alpha value at approval and export", async () => {
   const source = process.env.GAC_VERIFY_ALPHA_PNG;
   test.skip(
@@ -275,7 +527,7 @@ test("a knight with no fully opaque pixels retains every alpha value at approval
       .getByRole("toolbar", { name: "Editor tools" })
       .getByRole("button", { name: "Alpha", exact: true })
       .click();
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await expect(
       approval.getByText(/^No fully opaque pixels/u).first()
@@ -299,7 +551,7 @@ test("a knight with no fully opaque pixels retains every alpha value at approval
     await activate(
       page
         .getByRole("complementary", { name: "Selected result" })
-        .getByRole("button", { name: "Export PNG…" })
+        .getByRole("button", { name: "Review export" })
     );
     const panel = page.getByRole("region", { name: "PNG export" });
     const output = resolve(s.root, "knight-alpha.png");
@@ -372,7 +624,7 @@ test("a user whose Save dialog defaults to the project folder still writes a ver
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await activate(page.getByRole("button", { name: "Import and edit" }));
     const editor = page.getByRole("region", { name: "Image editor" });
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Knight default");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
@@ -386,11 +638,11 @@ test("a user whose Save dialog defaults to the project folder still writes a ver
         .getByRole("button", { name: "Library", exact: true })
     );
     await activate(page.getByRole("button", { name: /^All assets/u }));
-    await activate(page.getByRole("button", { name: "Knight default" }));
+    await page.getByRole("button", { name: "Knight default" }).press("Space");
     await activate(
       page
         .getByRole("complementary", { name: "Selected result" })
-        .getByRole("button", { name: "Export PNG…" })
+        .getByRole("button", { name: "Review export" })
     );
     const panel = page.getByRole("region", { name: "PNG export" });
 

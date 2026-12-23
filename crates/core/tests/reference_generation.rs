@@ -2,8 +2,8 @@
 
 use gameartcraft_core::{
     jobs::{
-        AttemptRequest, GenerationProvider, JobError, Jobs, ProviderEvent, SlotStatus, StartJob,
-        TerminalOutcome,
+        AttemptRequest, GenerationProvider, JobError, Jobs, JournalStatus, ProviderEvent,
+        SlotStatus, StartJob, TerminalOutcome,
     },
     projects::{ProjectError, Projects},
 };
@@ -154,6 +154,7 @@ fn fresh_revision_can_be_referenced_and_its_pose_approved_as_an_independent_asse
                 expected_sha256: candidate.sha256.clone(),
                 correction_parent: None,
                 name: Some("Test Asset".into()),
+                tags: vec![],
                 operation_id: None,
                 prepared: Some(PreparedApproval {
                     request,
@@ -613,7 +614,12 @@ fn object_reference_uses_subject_neutral_generation_and_preserves_reference_evid
     }
     fs::write(&text_path, serde_json::to_vec(&contradictory).unwrap()).unwrap();
     projects.open(&folder).unwrap();
-    assert_eq!(jobs.list(&projects), Err(JobError::ArtifactUnavailable));
+    // Only the contradicted attempt closes; the other job keeps its Candidate.
+    let recovered = jobs.list(&projects).unwrap();
+    assert_eq!(recovered.len(), 2);
+    for job in recovered {
+        assert_eq!(job.slots[0].attempts[0].artifact_invalid, job.id == text.id);
+    }
 }
 
 struct FailedStyleProvider;
@@ -1073,7 +1079,18 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
             )
             .unwrap();
         projects.open(&folder).unwrap();
-        assert_eq!(jobs.list(&projects), Err(JobError::ArtifactUnavailable));
+        let others: Vec<_> = completed
+            .iter()
+            .filter(|job| job.id != on_job.id)
+            .cloned()
+            .collect();
+        assert_eq!(jobs.list(&projects).unwrap(), others);
+        assert_eq!(
+            jobs.journal_status(&projects, project.id),
+            Ok(JournalStatus::Available {
+                damaged_job_ids: vec![on_job.id.to_string()]
+            })
+        );
         projects.close();
     }
     journal

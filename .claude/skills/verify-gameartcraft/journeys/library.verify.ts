@@ -33,7 +33,9 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     await page.getByLabel("Candidate count (1–4)").fill("1");
     await page.getByLabel("Prompt", { exact: true }).fill(prompt);
     await activate(page.getByRole("button", { name: "Generate 1 candidate" }));
-    await activate(page.getByRole("button", { name: "Review candidates" }));
+    await activate(
+      page.getByRole("button", { name: "Review candidates", exact: true })
+    );
     await expect(
       page.getByText("1/1 done", { exact: true }).first()
     ).toBeVisible();
@@ -58,7 +60,7 @@ test("find a tagged approved knight after reopening and inspect its Generation R
       "grid 32×32 · saved"
     );
 
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill(assetName);
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
@@ -102,6 +104,9 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     await activate(allAssets);
     await expect(tile.getByText("32 × 32 px", { exact: true })).toBeVisible();
     await expect(tile).toHaveAccessibleDescription("32 × 32 px");
+    await expect(tile.locator("img")).toHaveCSS("width", "96px");
+    await expect(tile.locator("img")).toHaveCSS("image-rendering", "pixelated");
+    await expect(page.getByRole("button", { name: "All 1 ›" })).toHaveCount(0);
     await s.capture("approved-shelf-size");
     await tile.dblclick();
     await activate(detail.getByRole("button", { name: "Edit tags" }));
@@ -112,6 +117,24 @@ test("find a tagged approved knight after reopening and inspect its Generation R
       detail.getByRole("region", { name: "Asset tags" }).getByText("Characters")
     ).toBeVisible();
     await s.capture("knight-tag-saved");
+    const breadcrumb = detail.getByRole("navigation", { name: "Breadcrumb" });
+    await activate(
+      breadcrumb.getByRole("button", { name: "Characters", exact: true })
+    );
+    await expect(
+      page.getByRole("heading", { name: "Characters", level: 1 })
+    ).toBeFocused();
+    await s.capture("characters-shelf");
+    await activate(
+      page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByRole("button", { name: "Library", exact: true })
+    );
+    await expect(tile).toBeVisible();
+    await expect(
+      page.getByRole("complementary", { name: "Selected result" })
+    ).toContainText("AI generation");
+    await tile.dblclick();
     const viewport = detail.getByRole("application", { name: /^Canvas/u });
     const canvas = viewport.locator("canvas").first();
     await expect(canvas).toBeInViewport({ ratio: 0.99 });
@@ -256,7 +279,7 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     await expect(active.getByLabel("Lineage")).toContainText(
       "grid 64×64 · saved"
     );
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     await approval.getByLabel("Asset name").fill("Knight alternate size");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
     await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
@@ -390,7 +413,7 @@ test("keeps the selected Asset and tag actions reachable at three Library widths
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await activate(page.getByRole("button", { name: "Import and edit" }));
     const editor = page.getByRole("region", { name: "Image editor" });
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Amber Potion");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));
@@ -550,7 +573,7 @@ test("opens a selected Candidate and Asset by mouse and keyboard at 1280 and 144
     await candidateAt(1280);
 
     await activate(inspector.getByRole("button", { name: "Open in Editor" }));
-    await activate(editor.getByRole("button", { name: /^Approve C-/u }));
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await approval.getByLabel("Asset name").fill("Amber Potion");
     await activate(approval.getByRole("button", { name: "Approve new Asset" }));

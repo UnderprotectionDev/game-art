@@ -40,10 +40,12 @@ const damagedRecordSchema = z.strictObject({
   ]),
 });
 export type DamagedRecord = z.infer<typeof damagedRecordSchema>;
-export const projectSchema = z.strictObject({
+export const projectIdentitySchema = z.strictObject({
   id: z.uuid(),
-  name: z.string().min(1),
   folder: z.string().min(1),
+});
+export const projectSchema = projectIdentitySchema.extend({
+  name: z.string().min(1),
   generationRecords: z.array(generationRecordEntrySchema),
   damagedRecords: z.array(damagedRecordSchema).min(1).optional(),
 });
@@ -61,7 +63,6 @@ export const projectErrorSchema = z.enum([
   "MANIFEST_INVALID",
   "UNSUPPORTED_VERSION",
   "RECORD_INVALID",
-  "JOB_RECOVERY_FAILED",
   "JOB_CLOSE_FAILED",
   "JOB_DRAIN_TIMEOUT",
 ]);
@@ -88,10 +89,6 @@ export type WorkerShutdownResult = z.infer<typeof workerShutdownResultSchema>;
 export type ProjectResult = z.infer<typeof projectResultSchema>;
 
 export const projectErrors = {
-  JOB_RECOVERY_FAILED: {
-    message:
-      "Could not recover generation jobs. Check local storage and reopen.",
-  },
   JOB_CLOSE_FAILED: {
     message:
       "Could not persist generation jobs during close. Reopen to reconcile.",

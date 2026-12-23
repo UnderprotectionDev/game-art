@@ -135,7 +135,7 @@ function Host({
             selection={selection}
             png={preview.targetPng}
             location="J-4F2A · S1"
-            triggerLabel={`Approve C-${result.resultId.slice(0, 4).toUpperCase()}`}
+            triggerLabel={`Keep C-${result.resultId.slice(0, 4).toUpperCase()}`}
             triggerVariant="default"
             renderSavedActions={savedActions}
             {...props}
@@ -151,7 +151,7 @@ function Host({
 }
 
 const open = async (root: HTMLElement) => {
-  await click(root, ".jobs-inspector-actions button", /^Approve/u);
+  await click(root, ".jobs-inspector-actions button", /^(?:Keep|Approved)/u);
 };
 const named = (name: string) => async (root: HTMLElement) => {
   await open(root);

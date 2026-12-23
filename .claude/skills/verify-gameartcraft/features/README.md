@@ -5,7 +5,7 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/`. Each say
 | Spec area | Feature file | Journey |
 | --- | --- | --- |
 | 03 Codex connection | [03-codex-connection.md](03-codex-connection.md) | `journeys/connection.verify.ts` |
-| 04 Projects | [04-projects.md](04-projects.md) | `journeys/projects.verify.ts` |
+| 04 Projects | [04-projects.md](04-projects.md) | `journeys/projects.verify.ts`, `journeys/large-project.verify.ts` |
 | 05 Generation jobs | [05-generation-jobs.md](05-generation-jobs.md) | `journeys/generation.verify.ts` |
 | 06 Generation | [06-generation.md](06-generation.md) | `journeys/generation.verify.ts` |
 | 07 PNG import | [07-png-import.md](07-png-import.md) | `journeys/import.verify.ts` |

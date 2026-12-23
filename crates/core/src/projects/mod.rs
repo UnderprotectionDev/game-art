@@ -23,6 +23,13 @@ pub struct Project {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectIdentity {
+    pub id: Uuid,
+    pub folder: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DamagedRecord {
     /// Absent when the record is too damaged to name its result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -295,6 +302,13 @@ impl ProjectSnapshot {
 impl Projects {
     pub fn current(&self) -> Option<&Project> {
         self.active.as_ref().map(|owned| &owned.project)
+    }
+
+    pub fn identity(&self) -> Option<ProjectIdentity> {
+        self.current().map(|project| ProjectIdentity {
+            id: project.id,
+            folder: project.folder.clone(),
+        })
     }
 
     pub fn current_snapshot(&self) -> Result<Option<Project>, ProjectError> {

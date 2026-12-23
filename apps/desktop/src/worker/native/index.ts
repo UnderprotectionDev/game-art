@@ -62,6 +62,7 @@ import {
   folderInspectionResultSchema,
   projectCloseResultSchema,
   currentProjectResultSchema,
+  projectIdentitySchema,
   quitImpactSchema,
 } from "@gameartcraft/contracts";
 import type {
@@ -288,6 +289,7 @@ export const loadCore = (directory: string, appData: string) => {
       "createProject",
       "inspectProjectFolder",
       "currentProject",
+      "currentProjectIdentity",
       "openProject",
       "closeProject",
     ])
@@ -382,6 +384,7 @@ export const loadCore = (directory: string, appData: string) => {
     createProject,
     inspectProjectFolder,
     currentProject,
+    currentProjectIdentity,
     openProject,
     closeProject,
   } = addon;
@@ -860,6 +863,11 @@ export const loadCore = (directory: string, appData: string) => {
     },
     async closeProject() {
       return projectCloseResultSchema.parse(decode(await closeProject()));
+    },
+    async currentProjectIdentity() {
+      return projectIdentitySchema
+        .nullable()
+        .parse(decode(await currentProjectIdentity()));
     },
     async currentProject() {
       return currentProjectResultSchema.parse(decode(await currentProject()));

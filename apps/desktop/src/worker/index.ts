@@ -107,8 +107,7 @@ function createPngSelection() {
     async select(file: string) {
       clear();
       const selectingVersion = version;
-      const result = await core.currentProject();
-      const project = "Ok" in result ? result.Ok : null;
+      const project = await core.currentProjectIdentity();
       if (project === null || selectingVersion !== version || shuttingDown) {
         return false;
       }
@@ -126,8 +125,8 @@ const importSelection = createPngSelection();
 const exportSelection = createPngSelection();
 const destinationSelection = createExportSelection(
   async (projectId) => {
-    const result = await core.currentProject();
-    return !shuttingDown && "Ok" in result && result.Ok?.id === projectId;
+    const project = await core.currentProjectIdentity();
+    return !shuttingDown && project?.id === projectId;
   },
   async (input, verifyReplacement) =>
     shuttingDown ? null : await core.getExportReceipt(input, verifyReplacement)
@@ -192,6 +191,8 @@ const handler = new RPCHandler(
         try {
           return await core.closeProject();
         } finally {
+          importSelection.clear();
+          exportSelection.clear();
           destinationSelection.clear();
         }
       },
@@ -459,11 +460,8 @@ process.parentPort.on("message", (event) => {
     const [reply] = event.ports;
     void (async () => {
       try {
-        const result = await core.currentProject();
-        reply?.postMessage(
-          "Ok" in result ? (result.Ok?.folder ?? null) : null,
-          []
-        );
+        const project = await core.currentProjectIdentity();
+        reply?.postMessage(project?.folder ?? null, []);
       } catch {
         reply?.postMessage(null, []);
       } finally {

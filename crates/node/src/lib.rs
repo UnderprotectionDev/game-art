@@ -117,7 +117,7 @@ pub fn initialize_logging(directory: String) -> Result<()> {
 }
 
 use gameartcraft_core::projects::{
-    CreateProjectInput, Project, ProjectError, Projects, ReferencePreviewError,
+    CreateProjectInput, Project, ProjectError, ProjectIdentity, Projects, ReferencePreviewError,
 };
 use std::sync::Mutex;
 
@@ -182,6 +182,27 @@ impl Task for CurrentProject {
 #[napi]
 pub fn current_project() -> AsyncTask<CurrentProject> {
     AsyncTask::new(CurrentProject)
+}
+
+pub struct CurrentProjectIdentity;
+
+impl Task for CurrentProjectIdentity {
+    type Output = Option<ProjectIdentity>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        with_projects(|projects| projects.identity())
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Project identity encoding failed"))
+    }
+}
+
+#[napi]
+pub fn current_project_identity() -> AsyncTask<CurrentProjectIdentity> {
+    AsyncTask::new(CurrentProjectIdentity)
 }
 
 pub struct OpenProject {

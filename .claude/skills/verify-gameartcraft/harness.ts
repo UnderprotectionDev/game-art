@@ -64,7 +64,8 @@ export interface Session {
   note: (line: string) => void;
   /**
    * Fake Codex only: request `n` (1-based, in send order) ends with `mode`
-   * (`ok`, `fail`, `missing`, `cutoff`, `hold`, `pending`, `quota`, `unknown`)
+   * (`ok`, `fail`, `missing`, `cutoff`, `hold`, `pending`, `quota`,
+   * `image-limit`, `unknown`)
    * and returns `png`. `release(n)` ends a `hold` or `pending` request.
    */
   plan: (n: number, mode: string, png?: string) => void;

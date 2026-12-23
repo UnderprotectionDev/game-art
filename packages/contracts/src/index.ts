@@ -38,6 +38,7 @@ export {
   projectErrors,
   projectResultSchema,
   currentProjectResultSchema,
+  projectIdentitySchema,
   projectCloseResultSchema,
   workerShutdownResultSchema,
   folderInspectionResultSchema,

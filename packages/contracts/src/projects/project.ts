@@ -40,10 +40,12 @@ const damagedRecordSchema = z.strictObject({
   ]),
 });
 export type DamagedRecord = z.infer<typeof damagedRecordSchema>;
-export const projectSchema = z.strictObject({
+export const projectIdentitySchema = z.strictObject({
   id: z.uuid(),
-  name: z.string().min(1),
   folder: z.string().min(1),
+});
+export const projectSchema = projectIdentitySchema.extend({
+  name: z.string().min(1),
   generationRecords: z.array(generationRecordEntrySchema),
   damagedRecords: z.array(damagedRecordSchema).min(1).optional(),
 });

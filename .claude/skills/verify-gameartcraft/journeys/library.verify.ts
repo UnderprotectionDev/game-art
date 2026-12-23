@@ -328,6 +328,7 @@ test("an open Record shows the final turn status when the AI turn ends", async (
       name: "Record inspector",
     });
     await expect(evidence).toContainText(/Turn\s*Unknown/u);
+    await evidence.getByText("Turn", { exact: true }).scrollIntoViewIfNeeded();
     await s.capture("record-open-while-turn-runs");
 
     s.release(1);

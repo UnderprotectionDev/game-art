@@ -184,3 +184,70 @@ fn failed_palette_save_preserves_existing_files_and_can_be_retried() {
         vec![palette]
     );
 }
+
+/// Write a palette file that this build cannot use and return its bytes.
+#[cfg(unix)]
+fn write_unusable_palette(folder: &std::path::Path, id: Uuid, body: &str) -> Vec<u8> {
+    std::fs::write(folder.join(format!("palettes/{id}.json")), body).unwrap();
+    body.as_bytes().to_vec()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_damaged_palette_does_not_block_using_a_healthy_one() {
+    use gameartcraft_core::{
+        generation::ArtType,
+        styles::{SaveStyleProfileInput, StyleProfileError},
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(folder.path(), "Forest").unwrap();
+    let input = SavePaletteInput {
+        editing_id: None,
+        project_id: project.id,
+        name: "Ember".into(),
+        colors: vec!["#123ABC".into()],
+    };
+    let healthy = styles::save_palette(&projects, input.clone()).unwrap();
+    let broken = Uuid::new_v4();
+    let bytes = write_unusable_palette(folder.path(), broken, "{");
+
+    let edit = |editing_id| SavePaletteInput {
+        editing_id: Some(editing_id),
+        name: "Ember Revised".into(),
+        ..input.clone()
+    };
+    assert_eq!(
+        styles::save_palette(&projects, edit(healthy.id)).map(|palette| palette.name),
+        Ok("Ember Revised".into())
+    );
+    let profile = |palette_id| SaveStyleProfileInput {
+        editing_id: None,
+        project_id: project.id,
+        name: "Warm".into(),
+        rules: String::new(),
+        art_type: ArtType::PixelArt,
+        palette_id: Some(palette_id),
+        palette_lock: true,
+        reference_revision_id: None,
+        reference_names: None,
+    };
+    // Choosing the damaged palette stops instead of using the healthy one.
+    assert_eq!(
+        styles::save_palette(&projects, edit(broken)),
+        Err(PaletteError::ReadFailed)
+    );
+    assert_eq!(
+        styles::save_style_profile(&projects, profile(broken)),
+        Err(StyleProfileError::InvalidPalette)
+    );
+    assert_eq!(
+        styles::save_style_profile(&projects, profile(healthy.id))
+            .map(|profile| profile.palette_id),
+        Ok(Some(healthy.id))
+    );
+    assert_eq!(
+        std::fs::read(folder.path().join(format!("palettes/{broken}.json"))).unwrap(),
+        bytes
+    );
+}

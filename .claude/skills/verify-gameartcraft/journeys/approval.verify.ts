@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, renameSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -171,11 +171,18 @@ test("approves a new Asset and adds a correction Revision while preserving the S
       .getByRole("article")
       .filter({ hasText: "Active Revision" });
     await expect(active).toHaveCount(1);
+    const unavailablePng = `${firstPath}.away`;
+    renameSync(firstPath, unavailablePng);
     await activate(active.getByRole("button", { name: "Edit locally" }));
     await expect(
       editor.getByRole("status", { name: "Editor status" })
     ).toContainText("Viewing approved Revision R1");
     await activate(editor.getByRole("button", { name: "Edit locally" }));
+    const unavailable = editor.getByRole("alert").filter({
+      hasText: "Couldn’t read R1",
+    });
+    await expect(unavailable).toBeVisible();
+    renameSync(unavailablePng, firstPath);
 
     await applyGrid(page, "64", {
       pitchX: "4",
@@ -185,6 +192,11 @@ test("approves a new Asset and adds a correction Revision while preserving the S
     });
     await saveGrid(page, "64");
     expect(revisions()).toEqual([firstDirectory]);
+    await expect(approve).toBeDisabled();
+    await s.capture("correction-preview-unavailable");
+    await activate(unavailable.getByRole("button", { name: "Retry R1" }));
+    await expect(unavailable).toBeHidden();
+    await expect(approve).toBeEnabled();
     await activate(approve);
     const correction = page.getByRole("dialog", {
       name: "Approve new Revision",
@@ -233,6 +245,13 @@ test("approves a new Asset and adds a correction Revision while preserving the S
     );
 
     await page.keyboard.press("Escape");
+    const replaced = editor.getByRole("status").filter({
+      hasText: "R2 replaced R1",
+    });
+    await expect(replaced).toBeVisible();
+    await s.capture("replaced-revision");
+    await activate(replaced.getByRole("button", { name: "Open R2" }));
+    await expect(editor.getByLabel("Lineage")).toContainText("/ R2");
     await editor
       .getByRole("navigation", { name: "Editor location" })
       .getByRole("button", { name: "Library", exact: true })

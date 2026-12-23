@@ -1,0 +1,185 @@
+/* The sky over the valley and the hoard below it. */
+.stage-deep {
+  --sink: 44;
+}
+.depth-academy > i {
+  position: absolute;
+  inset: 0;
+  background: url(/art/world/lair/lights.webp) repeat-x 50% 100% /
+    calc(720 * var(--px)) auto;
+  opacity: 0;
+  transition: opacity 0.3s steps(3);
+  animation: lamp 7s steps(1) infinite;
+
+  .is-ending .stage-deep:not(:has([data-sky="Dawn"])) & {
+    opacity: 1;
+  }
+}
+@keyframes lamp {
+  0%,
+  88%,
+  94% {
+    filter: none;
+  }
+  86%,
+  91% {
+    filter: brightness(0.62) saturate(1.6);
+  }
+}
+.stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+
+  [data-sky="Dawn"] > & {
+    opacity: 0.4;
+  }
+}
+.star-name {
+  position: absolute;
+  color: #ffe9b0;
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  text-shadow: 0 2px 0 #14122e;
+  white-space: nowrap;
+  translate: -50% 0;
+  animation: fit 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.comet {
+  position: absolute;
+  top: 6%;
+  left: 78%;
+  width: calc(96 * var(--px));
+  height: calc(24 * var(--px));
+  background: url(/art/world/lair/comet.webp) 0 0 / 100% 100%;
+  opacity: 0;
+  animation: comet 11s 2s linear infinite;
+}
+@keyframes comet {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  12% {
+    opacity: 1;
+  }
+  14%,
+  100% {
+    opacity: 0;
+    transform: translate(-62vw, 24vw);
+  }
+}
+
+.lair {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-content: start;
+  gap: 34px 60px;
+  min-height: max(900px, 96svh);
+  box-sizing: border-box;
+  padding: 118px var(--edge) 380px;
+  background: #17101f;
+  color: #f2e6da;
+  overflow: hidden;
+  user-select: none;
+
+  &[data-grab="true"] {
+    cursor: grab;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+  & > canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  & > :not(canvas) {
+    position: relative;
+  }
+  & > nav {
+    grid-row: span 2;
+    display: flex;
+    justify-content: flex-end;
+    gap: clamp(28px, 4vw, 72px);
+
+    & > div {
+      display: grid;
+      align-content: start;
+      justify-items: start;
+      gap: 7px;
+    }
+    & h3 {
+      margin-bottom: 4px;
+      color: #ffc65c;
+    }
+    & :is(a, button) {
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+    }
+  }
+  & > p {
+    max-width: 62ch;
+    color: #cdbfd0;
+    font-size: var(--text-data);
+  }
+  & > .lair-hint {
+    position: absolute;
+    right: var(--edge);
+    bottom: 344px;
+    display: grid;
+    justify-items: end;
+    max-width: 34ch;
+    color: #b9a8c6;
+    text-align: right;
+  }
+}
+.lair-head {
+  display: grid;
+  justify-items: start;
+  gap: 26px;
+
+  & h2 {
+    font-size: clamp(2.6rem, 5.6vw, 6.4rem);
+    font-weight: 600;
+    line-height: 0.94;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+}
+/* The hoard lies over the dragon where the two do not fit side by side. */
+@media (max-width: 899px) {
+  .lair {
+    padding-bottom: 660px;
+
+    & > .lair-hint {
+      display: none;
+    }
+  }
+}
+@media (min-width: 2201px) {
+  .lair {
+    padding-bottom: 560px;
+  }
+}
+@media (max-width: 900px) {
+  .lair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    min-height: 0;
+    padding-top: 110px;
+
+    & > nav {
+      justify-content: space-between;
+      gap: 16px;
+    }
+  }
+}

@@ -1,0 +1,103 @@
+import type { Recolour } from "./colour";
+
+export type Picture = HTMLImageElement | HTMLCanvasElement;
+
+const images = new Map<string, Promise<HTMLImageElement>>();
+
+async function decode(src: string) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return image;
+}
+
+/** Loads each world image once, for the map and the panels. */
+export async function loadImage(name: string) {
+  const src = `/art/world/${name}.webp`;
+  const known = images.get(src);
+  if (known) {
+    return await known;
+  }
+  const loading = decode(src);
+  images.set(src, loading);
+  return await loading;
+}
+
+/** The sheet as it comes back from a green screen: with a rim left on. */
+export function fringed(image: Picture) {
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    return image;
+  }
+  for (const [x, y] of [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+  ] as const) {
+    context.drawImage(image, x, y);
+  }
+  context.globalCompositeOperation = "source-in";
+  context.fillStyle = "#3fd14a";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.globalCompositeOperation = "source-over";
+  context.drawImage(image, 0, 0);
+  return canvas;
+}
+
+/** Rows repainted between two pauses, short enough to fit in a frame. */
+const BAND = 220;
+
+/**
+ * Copies an image with every distinct colour passed through `recolour`.
+ * @yields {void} After every band, so a large map never holds up a frame.
+ */
+export function* repaintInBands(image: Picture, recolour: Recolour) {
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) {
+    return canvas;
+  }
+  context.drawImage(image, 0, 0);
+  const known = new Map<number, number[]>();
+  for (let top = 0; top < canvas.height; top += BAND) {
+    const height = Math.min(BAND, canvas.height - top);
+    const pixels = context.getImageData(0, top, canvas.width, height);
+    const { data } = pixels;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) {
+        continue;
+      }
+      const r = data[i] ?? 0;
+      const g = data[i + 1] ?? 0;
+      const b = data[i + 2] ?? 0;
+      const key = r * 65_536 + g * 256 + b;
+      let colour = known.get(key);
+      if (!colour) {
+        colour = recolour(r, g, b);
+        known.set(key, colour);
+      }
+      data[i] = colour[0] ?? r;
+      data[i + 1] = colour[1] ?? g;
+      data[i + 2] = colour[2] ?? b;
+    }
+    context.putImageData(pixels, 0, top);
+    yield;
+  }
+  return canvas;
+}
+
+/** The same in one go, for small sheets or when there is no time to wait. */
+export function repaint(image: Picture, recolour: Recolour) {
+  const bands = repaintInBands(image, recolour);
+  let step = bands.next();
+  while (step.done !== true) {
+    step = bands.next();
+  }
+  return step.value;
+}

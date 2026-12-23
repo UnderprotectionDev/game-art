@@ -40,6 +40,16 @@ export function activeRevisionOf(
         );
 }
 
+/** Stays true while a retry runs, when the query itself reports pending. */
+export function previewUnreadable(query: {
+  errorUpdateCount: number;
+  isSuccess: boolean;
+}) {
+  // Query tracks only the fields read while rendering, so `isSuccess` is read
+  // first: behind `errorUpdateCount` a first load would never re-render.
+  return !query.isSuccess && query.errorUpdateCount > 0;
+}
+
 /** The chosen Target Size still has to be applied before approval. */
 export function awaitsTargetSize(
   candidate: Candidate,

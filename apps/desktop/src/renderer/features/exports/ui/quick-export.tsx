@@ -109,7 +109,10 @@ export function useQuickExport({
       return;
     }
     const input = { projectId, revisionId };
-    const label = revisionLabel(assetRevisions(project, assetId), revisionId);
+    const label = revisionLabel(
+      assetRevisions(project.generationRecords, assetId),
+      revisionId
+    );
     choose.mutate(destinationRequest(input, assetName, label, action), {
       onSuccess: (destination) => {
         if (destination === null) {

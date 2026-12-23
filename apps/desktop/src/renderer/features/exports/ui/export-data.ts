@@ -65,8 +65,12 @@ export function useExportRevision(
   };
 }
 
-export function assetRevisions(project: Project, assetId: string) {
-  const entries = project.generationRecords
+/** Newest first, following corrections: records arrive in file-path order. */
+export function assetRevisions(
+  records: Project["generationRecords"],
+  assetId: string
+) {
+  const entries = records
     .filter(isRevisionEntry)
     .filter(({ approvedRevision }) => approvedRevision.assetId === assetId);
   const byId = new Map(

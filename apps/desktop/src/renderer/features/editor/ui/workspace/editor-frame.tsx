@@ -41,6 +41,7 @@ import type {
 import { useChecks } from "./checks";
 import { useResultImage, useSourceImage } from "./editor-current";
 import { dims, shortId, useEditorEnv } from "./editor-env";
+import { ActionButton, Notice } from "./inspector-kit";
 import type { Tone } from "./inspector-kit";
 import { StageCanvas } from "./stage-canvas";
 import type { StageImage } from "./stage-canvas";
@@ -188,8 +189,18 @@ function IdentityApproval({
   last: EditorStep | undefined;
   readOnly: boolean;
 }) {
-  const { identity, store, renderApproval, hd, target } = useEditorEnv();
+  const { identity, store, renderApproval, hd, target, correctionUnavailable } =
+    useEditorEnv();
   if (readOnly) {
+    if (correctionUnavailable?.kind === "replaced") {
+      const { active } = correctionUnavailable;
+      return (
+        <BlockedApprove
+          label="Edit locally"
+          reason={`${active} is the active Revision. Open ${active} to edit.`}
+        />
+      );
+    }
     return (
       <Button
         size="compact"
@@ -236,6 +247,57 @@ function IdentityApproval({
     <Button size="compact" disabled>
       Keep {shortId("C", result.resultId)}
     </Button>
+  );
+}
+
+function CorrectionNotice() {
+  const { store, correctionUnavailable } = useEditorEnv();
+  const readOnly = useSelector(store, (state) => state.readOnly);
+  if (correctionUnavailable === undefined) {
+    return null;
+  }
+  const { revision } = correctionUnavailable;
+  if (correctionUnavailable.kind === "replaced") {
+    const { active, onOpenActive } = correctionUnavailable;
+    return (
+      <output>
+        <Notice
+          tone="warning"
+          title={`${active} replaced ${revision}`}
+          action={
+            <ActionButton variant="secondary" onClick={onOpenActive}>
+              Open {active}
+            </ActionButton>
+          }
+        >
+          Edits here can’t become a new Revision. Keep saves them as a separate
+          Asset. Color variants still work.
+        </Notice>
+      </output>
+    );
+  }
+  if (readOnly) {
+    return null;
+  }
+  const { retrying, onRetry: handleRetry } = correctionUnavailable;
+  return (
+    <Notice
+      tone="danger"
+      role="alert"
+      title={`Couldn’t read ${revision}`}
+      action={
+        <ActionButton
+          variant="secondary"
+          disabled={retrying}
+          focusableWhenDisabled
+          onClick={handleRetry}
+        >
+          Retry {revision}
+        </ActionButton>
+      }
+    >
+      Keep needs {revision} to compare with your edit. Your work here is kept.
+    </Notice>
   );
 }
 
@@ -982,6 +1044,7 @@ export function EditorFrame({
             </fieldset>
             <ToolDock hint={dockHint} />
             <div className="editor-side">
+              <CorrectionNotice />
               <div className="editor-inspector approval-host">
                 {inspector}
                 <div className="approval-outlet" ref={outlet} />

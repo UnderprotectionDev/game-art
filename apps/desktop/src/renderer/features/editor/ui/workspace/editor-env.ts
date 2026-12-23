@@ -9,6 +9,20 @@ import type { EditorState, GridStart } from "../../store/editor-store";
 
 type EditorApprovalOrigin = "edit" | "variant";
 
+type CorrectionUnavailable =
+  | {
+      kind: "replaced";
+      revision: string;
+      active: string;
+      onOpenActive: () => void;
+    }
+  | {
+      kind: "unreadable";
+      revision: string;
+      retrying: boolean;
+      onRetry: () => void;
+    };
+
 interface EditorIdentity {
   /** Where the editor was opened from, e.g. "Jobs › J-104 Knight › S1". */
   breadcrumb: string;
@@ -45,6 +59,7 @@ export interface EditorEnv {
   gridStart?: GridStart;
   online: boolean;
   approvedCandidateIds: ReadonlySet<string>;
+  correctionUnavailable?: CorrectionUnavailable;
   renderApproval: (
     result: Candidate,
     png: string,

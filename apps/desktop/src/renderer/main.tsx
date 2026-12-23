@@ -43,8 +43,10 @@ import {
   RecordedCandidateApproval,
 } from "./features/candidates/ui/candidate-approval";
 import {
+  activeRevisionOf,
   awaitsTargetSize,
   isRevisionEntry,
+  previewUnreadable,
 } from "./features/candidates/ui/import-session";
 import type { EditorSelection } from "./features/candidates/ui/import-session";
 import { PngImport } from "./features/candidates/ui/png-import";
@@ -59,6 +61,10 @@ import { shortId } from "./features/editor/ui/workspace/editor-env";
 import { BlockedApprove } from "./features/editor/ui/workspace/editor-frame";
 import { EditorWorkspace } from "./features/editor/ui/workspace/editor-workspace";
 import type { EditorWorkspaceProps } from "./features/editor/ui/workspace/editor-workspace";
+import {
+  assetRevisions,
+  revisionLabel,
+} from "./features/exports/ui/export-data";
 import type { ExportIntent } from "./features/exports/ui/export-data";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { ExportWorkspace } from "./features/exports/ui/export-workspace";
@@ -142,7 +148,8 @@ type ApprovalActions = Pick<
 >;
 
 /** The Library's approved Revision in the image editor: local edits become
- * corrections of it and color variants reference it. */
+ * corrections of it, or separate Assets once a newer Revision replaced it.
+ * Color variants reference it. */
 function RevisionEditorSurface({
   orpc,
   project,
@@ -151,6 +158,7 @@ function RevisionEditorSurface({
   editorProps,
   initialTool,
   onAiEdit,
+  onOpenActive,
   approvalActions,
 }: {
   orpc: CoreQueryUtils;
@@ -165,6 +173,7 @@ function RevisionEditorSurface({
   >;
   initialTool?: EditorTool;
   onAiEdit: () => void;
+  onOpenActive: (entry: RevisionEntry) => void;
   approvalActions: ApprovalActions;
 }) {
   const identity = entry.approvedRevision;
@@ -177,6 +186,31 @@ function RevisionEditorSurface({
     })
   );
   const revision = entry.revisionResult;
+  const records = project.generationRecords;
+  const active = activeRevisionOf(records, entry);
+  const revisions = assetRevisions(records, identity.assetId);
+  const label = revisionLabel(revisions, identity.revisionId);
+  const unreadable = previewUnreadable(parent);
+  let correctionUnavailable: EditorWorkspaceProps["correctionUnavailable"];
+  if (active) {
+    correctionUnavailable = {
+      kind: "replaced",
+      revision: label,
+      active: revisionLabel(revisions, active.approvedRevision.revisionId),
+      onOpenActive: () => {
+        onOpenActive(active);
+      },
+    };
+  } else if (unreadable) {
+    correctionUnavailable = {
+      kind: "unreadable",
+      revision: label,
+      retrying: parent.isFetching,
+      onRetry: () => {
+        void parent.refetch();
+      },
+    };
+  }
   return (
     <EditorWorkspace
       key={identity.revisionId}
@@ -186,9 +220,29 @@ function RevisionEditorSurface({
       initialTool={initialTool}
       {...originProps(origin, "revision")}
       onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
-      renderApproval={(result, png, kind) =>
-        kind === "variant" || parent.isSuccess ? (
+      correctionUnavailable={correctionUnavailable}
+      renderApproval={(result, png, kind) => {
+        const approvedRevision = findApprovedRevision(project, result.resultId);
+        const variant = kind === "variant";
+        const separate =
+          !variant &&
+          active !== undefined &&
+          approvedRevision?.assetId !== identity.assetId;
+        if (!variant && !separate && !parent.isSuccess) {
+          return unreadable ? (
+            <BlockedApprove
+              label={keepLabel(result)}
+              reason={`${label} couldn’t be read. Retry ${label} to approve this edit.`}
+            />
+          ) : (
+            <Button size="compact" disabled>
+              {keepLabel(result)}
+            </Button>
+          );
+        }
+        return (
           <CandidateApproval
+            key={separate ? "separate" : undefined}
             {...approvalActions}
             assets={orpc.assets}
             projects={orpc.projects}
@@ -197,25 +251,21 @@ function RevisionEditorSurface({
             candidate={result}
             png={png}
             correctionParent={
-              kind === "variant" || !parent.isSuccess
-                ? undefined
-                : { identity, png: parent.data, size: revision }
+              !variant && !separate && parent.isSuccess
+                ? { identity, png: parent.data, size: revision }
+                : undefined
             }
             variantReferenceRevisionId={
-              kind === "variant" ? identity.revisionId : undefined
+              variant ? identity.revisionId : undefined
             }
-            approvedRevision={findApprovedRevision(project, result.resultId)}
-            location={kind === "variant" ? "local recolor" : "local edit"}
+            approvedRevision={approvedRevision}
+            location={variant ? "local recolor" : "local edit"}
             triggerLabel={keepLabel(result)}
             triggerVariant="default"
             triggerClassName="editor-approve"
           />
-        ) : (
-          <Button size="compact" disabled>
-            {keepLabel(result)}
-          </Button>
-        )
-      }
+        );
+      }}
     />
   );
 }
@@ -506,6 +556,9 @@ function OpenWorkspace({
               initialTool={initialTool}
               editorProps={editorProps}
               approvalActions={approvalActions}
+              onOpenActive={(active) => {
+                openApproved(active, true);
+              }}
               onAiEdit={() => {
                 setEditLaunch({
                   revisionId: entry.approvedRevision.revisionId,

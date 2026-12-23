@@ -53,6 +53,7 @@ import type { EditorTool } from "./features/editor/store/editor-store";
 import {
   createDraftBoundary,
   DraftBoundary,
+  useDraftBoundary,
 } from "./features/editor/ui/workspace/draft-guard";
 import { shortId } from "./features/editor/ui/workspace/editor-env";
 import { BlockedApprove } from "./features/editor/ui/workspace/editor-frame";
@@ -160,7 +161,7 @@ function RevisionEditorSurface({
   >[1];
   editorProps: Omit<
     EditorWorkspaceProps,
-    "input" | "identity" | "onBack" | "hd" | "renderApproval"
+    "input" | "identity" | "onBack" | "hd" | "renderApproval" | "surface"
   >;
   initialTool?: EditorTool;
   onAiEdit: () => void;
@@ -179,6 +180,7 @@ function RevisionEditorSurface({
   return (
     <EditorWorkspace
       key={identity.revisionId}
+      surface="library"
       {...editorProps}
       input={revision}
       initialTool={initialTool}
@@ -251,6 +253,7 @@ function OpenWorkspace({
   reviewRequest?: JobOpenRequest;
 }) {
   const queries = useQueryClient();
+  const drafts = useDraftBoundary();
   const catalog = useMemo(() => orpc.library, [orpc]);
   const browseVersion = useSelector(library, (state) => state.browseVersion);
   const [exportRequest, setExportRequest] = useState<{
@@ -278,32 +281,39 @@ function OpenWorkspace({
         : [entry.approvedCandidateResultId]
     )
   );
-  const openApproved = (entry: RevisionEntry, edit: boolean) => {
-    const nextBrowseVersion = library.state.browseVersion + 1;
-    library.setState((state) => ({
-      ...state,
-      browseVersion: nextBrowseVersion,
-      filter: entry.activeRevision === true ? "all" : "previous",
-      search: "",
-      tag: undefined,
-      shelf: undefined,
-      pinned: undefined,
-      selectedId: entry.revisionResult.resultId,
-      detail: undefined,
-    }));
-    setRevisionEditorRequest(
-      edit
-        ? {
-            browseVersion: nextBrowseVersion,
-            editor: {
-              candidate: entry.revisionResult,
-              revisionId: entry.approvedRevision.revisionId,
-              name: assetDisplayName(entry),
-            },
-          }
-        : undefined
-    );
-    onNavigate("library");
+  const openApproved = (
+    entry: RevisionEntry,
+    edit: boolean,
+    onOpen?: () => void
+  ) => {
+    drafts.request(() => {
+      const nextBrowseVersion = library.state.browseVersion + 1;
+      library.setState((state) => ({
+        ...state,
+        browseVersion: nextBrowseVersion,
+        filter: entry.activeRevision === true ? "all" : "previous",
+        search: "",
+        tag: undefined,
+        shelf: undefined,
+        pinned: undefined,
+        selectedId: entry.revisionResult.resultId,
+        detail: undefined,
+      }));
+      setRevisionEditorRequest(
+        edit
+          ? {
+              browseVersion: nextBrowseVersion,
+              editor: {
+                candidate: entry.revisionResult,
+                revisionId: entry.approvedRevision.revisionId,
+                name: assetDisplayName(entry),
+              },
+            }
+          : undefined
+      );
+      onNavigate("library");
+      onOpen?.();
+    }, "library");
   };
   const openExportPage = (revisionId: string, intent: ExportIntent) => {
     setExportRequest((previous) => ({
@@ -380,8 +390,9 @@ function OpenWorkspace({
                   disabled={quickExport.pending}
                   focusableWhenDisabled
                   onClick={() => {
-                    openApproved(entry, false);
-                    quickExport.exportPng(entry);
+                    openApproved(entry, false, () => {
+                      quickExport.exportPng(entry);
+                    });
                   }}
                 />
               }
@@ -452,8 +463,9 @@ function OpenWorkspace({
               setExportRequest(undefined);
             }}
             onViewRevision={(entry) => {
-              setExportRequest(undefined);
-              openApproved(entry, false);
+              openApproved(entry, false, () => {
+                setExportRequest(undefined);
+              });
             }}
           />
         </div>
@@ -581,6 +593,7 @@ function OpenWorkspace({
             return (
               <EditorWorkspace
                 key={candidate.resultId}
+                surface="library"
                 {...editorProps}
                 input={candidate}
                 {...originProps(origin, "candidate")}
@@ -692,6 +705,7 @@ function OpenWorkspace({
           ) => (
             <EditorWorkspace
               key={candidate.resultId}
+              surface="jobs"
               {...editorProps}
               input={candidate}
               {...originProps(origin, "candidate")}

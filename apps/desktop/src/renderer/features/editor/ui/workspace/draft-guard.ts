@@ -5,21 +5,25 @@ import { markDraft } from "../../store/editor-store";
 import type { EditorTool } from "../../store/editor-store";
 import { useEditorEnv } from "./editor-env";
 
+export type EditorSurface = "library" | "jobs";
+
 type RequestLeave = (proceed: () => void) => void;
 
 /** Project-level actions can unmount an editor even when its tab is hidden. */
 export function createDraftBoundary() {
-  const editors = new Set<RequestLeave>();
+  const editors = new Map<RequestLeave, EditorSurface>();
   return {
-    register(request: RequestLeave) {
-      editors.add(request);
+    register(request: RequestLeave, surface: EditorSurface) {
+      editors.set(request, surface);
       return () => {
         editors.delete(request);
       };
     },
     hasDrafts: () => editors.size > 0,
-    request(proceed: () => void) {
-      const pending = [...editors];
+    request(proceed: () => void, surface?: EditorSurface) {
+      const pending = [...editors]
+        .filter(([, owner]) => surface === undefined || owner === surface)
+        .map(([ask]) => ask);
       const next = () => {
         const ask = pending.shift();
         if (ask) {

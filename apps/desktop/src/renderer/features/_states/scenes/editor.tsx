@@ -76,6 +76,7 @@ function Editor({
   return (
     <div className="library-editor-surface">
       <EditorWorkspace
+        surface="library"
         editing={orpc.editing}
         styles={orpc.styles}
         assets={orpc.assets}

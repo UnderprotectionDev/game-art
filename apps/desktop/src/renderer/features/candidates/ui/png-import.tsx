@@ -188,6 +188,7 @@ export function PngImport({
   if (revisionEditor?.revisionId !== undefined) {
     return (
       <RevisionEditor
+        key={browseVersion}
         editor={revisionEditor}
         project={project}
         renderRevisionEditor={renderRevisionEditor}

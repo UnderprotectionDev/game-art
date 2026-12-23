@@ -6,6 +6,7 @@ import type {
   EditorSelection,
   PngImportProps,
 } from "../../candidates/ui/import-session";
+import { assetRevisions, revisionLabel } from "../../exports/ui/export-data";
 import { referenceDisplayName } from "../../styles/ui/profile-reference";
 import { shortId } from "./workspace/editor-env";
 
@@ -32,18 +33,15 @@ export function RevisionEditor({
       </section>
     );
   }
-  const { assetId } = entry.approvedRevision;
-  const ordinal =
-    records
-      .filter((record) => record.approvedRevision.assetId === assetId)
-      .indexOf(entry) + 1;
-  const label = `${shortId("A", assetId)} / R${ordinal}`;
+  const { assetId, revisionId } = entry.approvedRevision;
+  const revision = revisionLabel(assetRevisions(records, assetId), revisionId);
+  const label = `${shortId("A", assetId)} / ${revision}`;
   return (
     <div className="library-editor-surface">
       {renderRevisionEditor?.(
         entry,
         {
-          breadcrumb: `Library › ${editor.name} › Revision R${ordinal}`,
+          breadcrumb: `Library › ${editor.name} › Revision ${revision}`,
           title: `${editor.name} · ${label}`,
           subtitle:
             entry.activeRevision === true

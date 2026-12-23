@@ -6,6 +6,7 @@ Spec folder `docs/specs/mvp-01-single-image-production/16-manual-cleanup/` · Jo
 
 - Erase a pixel with a 1 px brush and undo the stroke.
 - Save the edited draft as a Candidate while preserving the approved Revision.
+- **Open R2** uses the draft guard when R2 replaces R1. **Keep** can still save the edit as a separate Asset.
 - Switch from the Jobs editor to Library and back to resume the same draft. **Leave without saving?** asks before navigation replaces an editor with unsaved work, including opening a specific job or using approval receipt actions that replace the Library editor. Close Project and Quit also check drafts on hidden tabs. If a later prompt cancels Close Project, drafts on both tabs stay editable.
 
 ## How to get to it (user POV)

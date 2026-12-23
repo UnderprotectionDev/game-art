@@ -1,5 +1,11 @@
 import { once } from "node:events";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -250,62 +256,68 @@ test("Jobs keeps an eraser draft when hidden and asks before replacing it", asyn
   });
 });
 
+/** Erases on R1 without saving, then approves an AI Edit of R1 as R2 in Jobs. */
+async function replaceDraftedRevision(
+  app: ElectronApplication,
+  page: Page,
+  source: string
+) {
+  await chooseInput(app, source);
+  const importPng = page.getByRole("button", { name: "Import PNG" }).first();
+  await expect(importPng).toBeEnabled();
+  await importPng.press("Enter");
+  await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+  await approveButton(page).click();
+  const approved = page.getByRole("dialog", { name: "Approve new Asset" });
+  await approved.getByLabel("Asset name").fill("Draft asset");
+  await approved
+    .getByRole("button", { name: "Approve new Asset" })
+    .press("Enter");
+  await expect(approved.getByText("Approved", { exact: true })).toBeVisible();
+  await approved
+    .getByRole("button", { name: "Edit locally", exact: true })
+    .click();
+  await editor(page)
+    .getByRole("button", { name: "AI edit", exact: true })
+    .click();
+  const prompt = "Make the sprite blue";
+  await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
+  await page
+    .getByRole("group", { name: "Target Size" })
+    .getByRole("button", { name: "32", exact: true })
+    .click();
+  await tab(page, "Library").click();
+  await editor(page)
+    .getByRole("button", { name: "Edit locally", exact: true })
+    .click();
+  const expectDraft = await erase(page);
+  await tab(page, "Generate").click();
+  await page.getByRole("button", { name: "Generate 1 edit" }).click();
+  await openJob(page, prompt);
+  await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
+  await reviewSelected(page);
+  await approveButton(page).click();
+  const correction = page.getByRole("dialog", {
+    name: "Approve new Revision",
+  });
+  await correction
+    .getByRole("button", { name: "Approve new Revision" })
+    .press("Enter");
+  await expect(correction.getByText("Approved", { exact: true })).toBeVisible();
+  return { expectDraft, correction };
+}
+
 const receiptActions = ["Open Asset", "Edit locally", "Export PNG"] as const;
 for (const action of receiptActions) {
   test(`approval receipt asks before ${action} replaces a Library eraser draft`, async () => {
     test.setTimeout(60_000);
 
     await withProject(async (app, page, source) => {
-      await chooseInput(app, source);
-      const importPng = page
-        .getByRole("button", { name: "Import PNG" })
-        .first();
-      await expect(importPng).toBeEnabled();
-      await importPng.press("Enter");
-      await page
-        .getByRole("button", { name: "Import and edit" })
-        .press("Enter");
-      await approveButton(page).click();
-      const approved = page.getByRole("dialog", { name: "Approve new Asset" });
-      await approved.getByLabel("Asset name").fill("Draft asset");
-      await approved
-        .getByRole("button", { name: "Approve new Asset" })
-        .press("Enter");
-      await expect(
-        approved.getByText("Approved", { exact: true })
-      ).toBeVisible();
-      await approved
-        .getByRole("button", { name: "Edit locally", exact: true })
-        .click();
-      await editor(page)
-        .getByRole("button", { name: "AI edit", exact: true })
-        .click();
-      const prompt = "Make the sprite blue";
-      await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
-      await page
-        .getByRole("group", { name: "Target Size" })
-        .getByRole("button", { name: "32", exact: true })
-        .click();
-      await tab(page, "Library").click();
-      await editor(page)
-        .getByRole("button", { name: "Edit locally", exact: true })
-        .click();
-      const expectDraft = await erase(page);
-      await tab(page, "Generate").click();
-      await page.getByRole("button", { name: "Generate 1 edit" }).click();
-      await openJob(page, prompt);
-      await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
-      await reviewSelected(page);
-      await approveButton(page).click();
-      const correction = page.getByRole("dialog", {
-        name: "Approve new Revision",
-      });
-      await correction
-        .getByRole("button", { name: "Approve new Revision" })
-        .press("Enter");
-      await expect(
-        correction.getByText("Approved", { exact: true })
-      ).toBeVisible();
+      const { expectDraft, correction } = await replaceDraftedRevision(
+        app,
+        page,
+        source
+      );
       const png = test.info().outputPath("cancelled.png");
       const saveDialog = test.info().outputPath("save-dialog-shown");
       await app.evaluate(
@@ -397,3 +409,183 @@ for (const action of receiptActions) {
     });
   });
 }
+
+/** The mounted tool that is on screen; hidden tools repeat the same notice. */
+const shownTool = (page: Page) =>
+  editor(page).locator(".editor-tool-mount:not([hidden])");
+
+test("a replaced Revision says so before saving and keeps its draft", async () => {
+  test.setTimeout(60_000);
+
+  await withProject(async (app, page, source) => {
+    const { expectDraft, correction } = await replaceDraftedRevision(
+      app,
+      page,
+      source
+    );
+    await correction.getByRole("button", { name: "Close" }).last().click();
+    await tab(page, "Library").click();
+    await expectDraft();
+    const notice = shownTool(page).getByText("R2 replaced R1");
+    await expect(notice).toBeVisible();
+
+    const openActive = shownTool(page).getByRole("button", { name: "Open R2" });
+    await openActive.click();
+    await expect(keepEditing(page)).toBeFocused();
+    await keepEditing(page).click();
+    await expectDraft();
+    await expect(notice).toBeVisible();
+
+    // The work stays usable: it can no longer correct R1, so it is kept apart.
+    await shownTool(page)
+      .getByRole("button", { name: "Save as new Candidate" })
+      .click();
+    await shownTool(page)
+      .getByRole("button", { name: /^Keep C-/u })
+      .click();
+    const separate = page.getByRole("dialog", { name: "Approve new Asset" });
+    await separate.getByLabel("Asset name").fill("Separate asset");
+    await separate
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    await expect(separate.getByText("Approved", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(separate).toBeHidden();
+
+    await openActive.click();
+    await expect(shownTool(page).locator(".editor-title")).toContainText(
+      "Active Revision"
+    );
+    await expect(shownTool(page).getByLabel("Lineage")).toContainText("/ R2");
+    await expect(notice).toBeHidden();
+    await shownTool(page)
+      .getByRole("button", { name: "Edit locally", exact: true })
+      .click();
+    await editor(page)
+      .getByRole("button", { name: "Eraser", exact: true })
+      .click();
+    await expect(
+      editor(page).getByText("0 strokes", { exact: true })
+    ).toBeVisible();
+  });
+});
+
+test("a replaced Revision still makes an independent color variant", async () => {
+  test.setTimeout(60_000);
+
+  await withProject(async (app, page, source) => {
+    const { correction } = await replaceDraftedRevision(app, page, source);
+    await correction.getByRole("button", { name: "Close" }).last().click();
+    await tab(page, "Library").click();
+    await expect(shownTool(page).getByText("R2 replaced R1")).toBeVisible();
+    await editor(page)
+      .getByRole("button", { name: "Variant", exact: true })
+      .click();
+    await leave(page).getByRole("button", { name: "Discard draft" }).click();
+    const canvas = shownTool(page).getByRole("img", {
+      name: /pick colors to map$/u,
+    });
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
+    const box = await canvas.boundingBox();
+    if (box === null) {
+      throw new Error("Missing variant canvas");
+    }
+    await page.mouse.click(box.x + box.width / 4, box.y + box.height / 4);
+    await expect(
+      shownTool(page)
+        .getByRole("list", { name: "Color mappings" })
+        .getByRole("listitem")
+    ).toHaveCount(1);
+    await shownTool(page)
+      .getByRole("button", { name: /^Target color 1, /u })
+      .click();
+    const hex = page.getByRole("textbox", { name: "Hex" });
+    await hex.fill("#00c020");
+    await hex.press("Enter");
+    await page.keyboard.press("Escape");
+    await shownTool(page)
+      .getByRole("button", { name: "Save as variant Candidate" })
+      .click();
+    await expect(
+      shownTool(page).getByText("Color variant · saved")
+    ).toBeVisible();
+    await shownTool(page)
+      .getByRole("button", { name: /^Keep C-/u })
+      .click();
+    const variant = page.getByRole("dialog", {
+      name: "Approve separate Asset",
+    });
+    await variant.getByLabel("Asset name").fill("Green variant");
+    await variant
+      .getByRole("button", { name: "Approve separate Asset" })
+      .press("Enter");
+    await expect(variant.getByText("Approved", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(variant).toBeHidden();
+  });
+});
+
+test("an unreadable parent preview offers Retry and keeps the draft", async () => {
+  test.setTimeout(60_000);
+
+  await withProject(async (app, page, source) => {
+    await chooseInput(app, source);
+    await page
+      .getByRole("button", { name: "Import PNG" })
+      .first()
+      .press("Enter");
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await approveButton(page).click();
+    const approved = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approved.getByLabel("Asset name").fill("Draft asset");
+    await approved
+      .getByRole("button", { name: "Approve new Asset" })
+      .press("Enter");
+    const edit = approved.getByRole("button", { name: "Edit locally" });
+    await expect(edit).toBeVisible();
+
+    const assets = test.info().outputPath("project", "assets");
+    const revision = readdirSync(assets).find((name) =>
+      name.startsWith("revision-")
+    );
+    if (revision === undefined) {
+      throw new Error("Missing approved Revision");
+    }
+    const png = resolve(assets, revision, "result.png");
+    renameSync(png, `${png}.away`);
+    await edit.click();
+    await shownTool(page)
+      .getByRole("button", { name: "Edit locally", exact: true })
+      .click();
+    const problem = shownTool(page).getByRole("alert").filter({
+      hasText: "Couldn’t read R1",
+    });
+    const retry = shownTool(page).getByRole("button", { name: "Retry R1" });
+    await expect(problem).toBeVisible();
+    await retry.click();
+    await expect(retry).toBeEnabled();
+    await expect(problem).toBeVisible();
+
+    renameSync(`${png}.away`, png);
+    const expectDraft = await erase(page);
+    await expect(problem).toBeVisible();
+    await retry.click();
+    await expect(problem).toBeHidden();
+    await expectDraft();
+    await shownTool(page)
+      .getByRole("button", { name: "Save as new Candidate" })
+      .click();
+    const keep = shownTool(page).getByRole("button", { name: /^Keep C-/u });
+    await expect(keep).toBeEnabled();
+    await keep.click();
+    const correction = page.getByRole("dialog", {
+      name: "Approve new Revision",
+    });
+    await correction
+      .getByRole("button", { name: "Approve new Revision" })
+      .press("Enter");
+    await expect(
+      correction.getByText("Approved", { exact: true })
+    ).toBeVisible();
+  });
+});

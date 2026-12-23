@@ -771,7 +771,10 @@ export function ExportWorkspace({
   entry,
   ...props
 }: WorkspaceProps) {
-  const revisions = assetRevisions(project, entry.approvedRevision.assetId);
+  const revisions = assetRevisions(
+    project.generationRecords,
+    entry.approvedRevision.assetId
+  );
   const [shown, setShown] = useState<{
     revisionId: string;
     intent: ExportIntent;

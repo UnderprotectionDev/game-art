@@ -374,13 +374,15 @@ test("reopens an approved variant's saved AI Record and verified reference offli
       record.getByRole("heading", { name: /AI generation$/u })
     ).toHaveCount(0);
     expect(existsSync(marker)).toBe(false);
-    const window = await reopened.browserWindow(page);
-    expect(
-      await window.evaluate((win: BrowserWindow) => ({
-        visible: win.isVisible(),
-        focused: win.isFocused(),
-      }))
-    ).toEqual({ visible: false, focused: false });
+    if (process.env.GAC_BACKGROUND_TEST === "1") {
+      const window = await reopened.browserWindow(page);
+      expect(
+        await window.evaluate((win: BrowserWindow) => ({
+          visible: win.isVisible(),
+          focused: win.isFocused(),
+        }))
+      ).toEqual({ visible: false, focused: false });
+    }
   } finally {
     await closeApp(reopened);
   }

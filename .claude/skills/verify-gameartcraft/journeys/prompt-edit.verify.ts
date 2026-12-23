@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+} from "node:fs";
 import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
@@ -143,7 +149,17 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     await openJob(page, prompt);
     await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
     await s.capture("edit-job-completed");
+    const unavailablePng = `${originalPng}.away`;
+    renameSync(originalPng, unavailablePng);
     await reviewSelected(page);
+    const unavailable = page.getByRole("alert").filter({
+      hasText: "The Source Revision is unavailable for approval.",
+    });
+    await expect(unavailable).toBeVisible();
+    await s.capture("recorded-candidate-source-unavailable");
+    renameSync(unavailablePng, originalPng);
+    await activate(unavailable.getByRole("button", { name: "Retry" }));
+    await expect(unavailable).toBeHidden();
     const candidate = await reviewedResultId(page);
     expect(previous).not.toContain(candidate);
     await expect(approveButton(page)).toBeEnabled();

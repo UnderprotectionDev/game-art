@@ -86,16 +86,19 @@ export function Notice({
   title,
   children,
   role,
+  action,
 }: {
   tone: Tone;
   title: string;
   children?: ReactNode;
   role?: "alert" | "status";
+  action?: ReactNode;
 }) {
   return (
     <div className="editor-notice" data-tone={tone} role={role}>
       <strong>{title}</strong>
       {children !== undefined && <p>{children}</p>}
+      {action}
     </div>
   );
 }

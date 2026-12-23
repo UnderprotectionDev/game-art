@@ -52,6 +52,7 @@ import type {
 import { ApprovalOnCanvas, ApprovalPlacement } from "./approval-placement";
 import { AssetNameField } from "./asset-name-field";
 import { AssetTagsField } from "./asset-tags-field";
+import { previewUnreadable } from "./import-session";
 import type { PreparedSelection } from "./prepared-selection";
 
 export interface ApprovalContext {
@@ -1102,8 +1103,23 @@ export function RecordedCandidateApproval({
       <p role="alert">Could not verify the Candidate record for approval.</p>
     );
   }
-  if (previous.isError) {
-    return <p role="alert">The Source Revision is unavailable for approval.</p>;
+  if (previewUnreadable(previous)) {
+    return (
+      <div role="alert">
+        <p>The Source Revision is unavailable for approval.</p>
+        <Button
+          size="compact"
+          variant="secondary"
+          disabled={previous.isFetching}
+          focusableWhenDisabled
+          onClick={() => {
+            void previous.refetch();
+          }}
+        >
+          Retry
+        </Button>
+      </div>
+    );
   }
   if (superseded) {
     return (

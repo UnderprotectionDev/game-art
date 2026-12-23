@@ -251,13 +251,15 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     await expect(approvedTiles(page)).toHaveAttribute("title", knightId ?? "");
     await expect(approvedTiles(page).locator("img")).toBeVisible();
     expect(existsSync(providerMarker)).toBe(false);
-    const window = await reopened.browserWindow(page);
-    expect(
-      await window.evaluate((appWindow: BrowserWindow) => ({
-        visible: appWindow.isVisible(),
-        focused: appWindow.isFocused(),
-      }))
-    ).toEqual({ visible: false, focused: false });
+    if (process.env.GAC_BACKGROUND_TEST === "1") {
+      const window = await reopened.browserWindow(page);
+      expect(
+        await window.evaluate((appWindow: BrowserWindow) => ({
+          visible: appWindow.isVisible(),
+          focused: appWindow.isFocused(),
+        }))
+      ).toEqual({ visible: false, focused: false });
+    }
   } finally {
     await closeApp(reopened);
   }

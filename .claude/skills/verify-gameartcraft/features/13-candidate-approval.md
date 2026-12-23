@@ -9,6 +9,7 @@ Spec [13-candidate-approval](../../../../docs/specs/mvp-01-single-image-producti
 - After a save, **Next Candidate** opens the panel of the job's next unapproved Candidate.
 - Approval shows the saved Candidate when the editor displays Before or an unapplied draft.
 - Local correction adds a Revision to the same Asset and preserves its Source and earlier Revision.
+- **Retry R1** reloads an unreadable local correction preview. Recorded Candidate approval offers **Retry** for its Source Revision.
 
 ## How to get to it (user POV)
 

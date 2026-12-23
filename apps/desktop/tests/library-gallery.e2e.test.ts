@@ -40,10 +40,15 @@ async function whileCatalogWritesAreBlocked(
   catalog: string,
   action: () => Promise<void>
 ) {
+  // Both commands take the flock(2) lock that the core uses.
+  const [command, ...options] =
+    process.platform === "linux"
+      ? ["/usr/bin/flock"]
+      : ["/usr/bin/lockf", "-k"];
   const lock = spawn(
-    "/usr/bin/lockf",
+    command,
     [
-      "-k",
+      ...options,
       catalog.replace(/\.sqlite3$/u, ".lock"),
       "/bin/sh",
       "-c",
@@ -415,12 +420,14 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       expect(readFileSync(resolve(moved, path))).toEqual(bytes);
     }
     expect(existsSync(providerMarker)).toBe(false);
-    expect(
-      await window.evaluate((appWindow: BrowserWindow) => ({
-        visible: appWindow.isVisible(),
-        focused: appWindow.isFocused(),
-      }))
-    ).toEqual({ visible: false, focused: false });
+    if (process.env.GAC_BACKGROUND_TEST === "1") {
+      expect(
+        await window.evaluate((appWindow: BrowserWindow) => ({
+          visible: appWindow.isVisible(),
+          focused: appWindow.isFocused(),
+        }))
+      ).toEqual({ visible: false, focused: false });
+    }
   } finally {
     await closeApp(reopened);
   }

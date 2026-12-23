@@ -4,7 +4,8 @@
 use gameartcraft_core::{
     jobs::{
         AttemptRequest, GenerationJob, GenerationJobView, GenerationProvider, JobError, Jobs,
-        ProviderEvent, RetrySlot, SlotStatus, StartJob, TerminalOutcome,
+        ProviderEvent, RateLimitReading, RetrySlot, SlotStatus, StartJob, TerminalOutcome,
+        UsageLimitStatus,
     },
     projects::{ProjectError, Projects},
 };
@@ -32,6 +33,7 @@ struct Artist {
     submissions: AtomicUsize,
     submitted: mpsc::Sender<()>,
     draw: Mutex<mpsc::Receiver<()>>,
+    exhaust_after_submission: bool,
 }
 
 impl GenerationProvider for Artist {
@@ -57,18 +59,26 @@ impl GenerationProvider for Artist {
             artifact_root: self.root.clone(),
             binary_version: "fixture".into(),
         });
+        if self.exhaust_after_submission {
+            assert!(!observe(ProviderEvent::RateLimits(
+                RateLimitReading::Exhausted { resets_at: None }
+            )));
+        }
         observe(ProviderEvent::ImageStarted {
             thread_id: thread_id.clone(),
             turn_id: turn_id.clone(),
             tool_id: tool_id.clone(),
         });
-        observe(ProviderEvent::ImageCompleted {
+        let verified = observe(ProviderEvent::ImageCompleted {
             thread_id,
             turn_id,
             tool_id,
             path: self.root.join("knight.png"),
             observed_input_images: None,
         });
+        if self.exhaust_after_submission {
+            assert!(verified);
+        }
         TerminalOutcome::Completed
     }
 }
@@ -85,6 +95,10 @@ struct Desk {
 
 impl Desk {
     fn new() -> Self {
+        Self::with_rate_limit_event(false)
+    }
+
+    fn with_rate_limit_event(exhaust_after_submission: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
         fs::create_dir(root.path().join("project")).unwrap();
         fs::write(root.path().join("knight.png"), KNIGHT).unwrap();
@@ -103,6 +117,7 @@ impl Desk {
                 submissions: AtomicUsize::new(0),
                 submitted: sent,
                 draw: Mutex::new(drawing),
+                exhaust_after_submission,
             }),
             submitted,
             draw,
@@ -202,6 +217,7 @@ fn a_png_that_arrives_while_the_journal_is_locked_is_a_candidate_and_joins_its_a
         assert_eq!(failure.error, JobError::JournalUnavailable);
         assert_eq!(failure.slot_id, Some(job.slots[0].id));
         assert_eq!(failure.attempt_id, Some(attempt.id));
+        assert!(failure.retrying);
         assert!(locked.slots.iter().all(|slot| !slot.retry_eligible));
         assert_eq!(
             desk.jobs.retry(
@@ -282,6 +298,7 @@ fn an_unwritable_png_is_reported_apart_from_the_locked_journal() {
         failed.persistence_failure.unwrap().slot_id,
         Some(job.slots[0].id)
     );
+    assert!(!failed.persistence_failure.unwrap().retrying);
     assert!(failed.slots[0].attempts[0].candidate.is_none());
     assert!(failed.slots.iter().all(|slot| !slot.retry_eligible));
     drop(lock);
@@ -290,6 +307,33 @@ fn an_unwritable_png_is_reported_apart_from_the_locked_journal() {
     assert_eq!(
         view.persistence_failure.unwrap().error,
         JobError::ArtifactUnavailable
+    );
+    assert_eq!(desk.submissions(), 1);
+}
+
+#[test]
+fn a_rate_limit_event_during_the_lock_keeps_the_candidate_and_blocks_the_next_submission() {
+    let desk = Desk::with_rate_limit_event(true);
+    desk.start_and_submit();
+    let lock = desk.lock("IMMEDIATE");
+    desk.draw.send(()).unwrap();
+    let locked = desk.wait_for("Candidate after the rate limit event", |view| {
+        view.slots[0].status == SlotStatus::Succeeded
+    });
+    assert!(locked.persistence_failure.unwrap().retrying);
+    assert!(locked.slots[0].attempts[0].candidate.is_some());
+    assert_eq!(desk.submissions(), 1);
+
+    drop(lock);
+    assert!(desk.jobs.wait_for_project(desk.project_id, EVENTUALLY));
+    let saved = desk.view().unwrap();
+    assert!(saved.persistence_failure.is_none());
+    assert_eq!(saved.slots[0].attempts, locked.slots[0].attempts);
+    assert_eq!(saved.slots[1].status, SlotStatus::Waiting);
+    assert!(saved.slots[1].attempts.is_empty());
+    assert_eq!(
+        desk.jobs.usage_limit(),
+        Ok(UsageLimitStatus::Blocked { resets_at: None })
     );
     assert_eq!(desk.submissions(), 1);
 }

@@ -65,6 +65,13 @@ impl Jobs {
             .filter(|project| project.project.id == input.project_id)
             .ok_or(JobError::ProjectRequired)?;
         self.reconcile(projects)?;
+        if self
+            .journal
+            .unsaved(&project.project, input.job_id)
+            .is_some()
+        {
+            return Err(JobError::JournalUnavailable);
+        }
         let job = self
             .journal
             .find_job(&project.project, input.job_id)?
@@ -104,7 +111,7 @@ impl Jobs {
             // A duplicate or stale command must never create another attempt.
             return Ok(());
         };
-        if !gate.can_submit(provider, cancellation) {
+        if journal.has_unsaved() || !gate.can_submit(provider, cancellation) {
             return Ok(());
         }
         if !provider.accepts_submissions() {
@@ -120,6 +127,9 @@ impl Jobs {
             provider,
             cancellation,
         )?;
+        if !Self::settle(journal, &project, job.id)? {
+            return Ok(());
+        }
         if cancellation.is_cancelled() {
             recovery::cancel_waiting(&mut job);
             journal.save(&project.project, &job)?;

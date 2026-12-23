@@ -115,6 +115,7 @@ Cancel pending → sonuç: doğrulanmış adaylar korunur; henüz sonuç yoksa i
 ### Durumlar
 
 - Reset biliniyor/bilinmiyor, cancel pending, yeniden açılışta doğrulanmış PNG ve belirsiz gönderim.
+- İş günlüğü bozuk, daha yeni sürümlü veya erişilemez: Generate ve Jobs üstünde üretimin neden kapalı olduğunu gösteren bildirim. Bozuk günlükte **Set journal aside…** ve belirsiz istek uyarılı onay. Okunamayan tek iş için sayı ve iş kimlikleri. [Kural](../../../tech-stack.md#bozuk-is-gunlugu)
 
 **İlgili ticket’lar:** [04.03](../../../specs/mvp-01-single-image-production/04-projects/tickets/03-close-and-reopen-a-project.md) · [05.02](../../../specs/mvp-01-single-image-production/05-generation-jobs/tickets/02-retry-a-failed-candidate-slot.md) · [05.03](../../../specs/mvp-01-single-image-production/05-generation-jobs/tickets/03-handle-cancellation-shutdown-and-logging.md) · [05.04](../../../specs/mvp-01-single-image-production/05-generation-jobs/tickets/04-stop-submissions-at-the-usage-limit.md)
 

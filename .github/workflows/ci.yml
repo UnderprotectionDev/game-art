@@ -283,6 +283,14 @@ jobs:
       - run: bun run build:desktop
       # Ubuntu blocks the user namespaces that the Chromium sandbox needs.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The runner has no GPU. The editor reads exact colors through WebGL, so
+      # start Electron with Chromium's software WebGL.
+      - name: Start Electron with software WebGL
+        run: |
+          mkdir -p "$RUNNER_TEMP/electron"
+          printf '#!/bin/sh\nexec "%s" --enable-unsafe-swiftshader "$@"\n' "$PWD/apps/desktop/node_modules/electron/dist/electron" > "$RUNNER_TEMP/electron/electron"
+          chmod +x "$RUNNER_TEMP/electron/electron"
+          echo "ELECTRON_OVERRIDE_DIST_PATH=$RUNNER_TEMP/electron" >> "$GITHUB_ENV"
       - name: Test Electron app
         env:
           SHARD: ${{ matrix.shard }}

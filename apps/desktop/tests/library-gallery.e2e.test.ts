@@ -40,10 +40,15 @@ async function whileCatalogWritesAreBlocked(
   catalog: string,
   action: () => Promise<void>
 ) {
+  // Both commands take the flock(2) lock that the core uses.
+  const [command, ...options] =
+    process.platform === "linux"
+      ? ["/usr/bin/flock"]
+      : ["/usr/bin/lockf", "-k"];
   const lock = spawn(
-    "/usr/bin/lockf",
+    command,
     [
-      "-k",
+      ...options,
       catalog.replace(/\.sqlite3$/u, ".lock"),
       "/bin/sh",
       "-c",

@@ -142,6 +142,12 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
     }, paletteProject);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    if (process.platform === "linux") {
+      // The Linux menu bar takes its height from the 1440 × 900 window.
+      await app.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900);
+      });
+    }
     await expect
       .poll(
         async () =>

@@ -14,7 +14,7 @@
     "format:check": "oxfmt --check -c oxfmt.config.mjs",
     "lint": "oxlint --type-aware -c oxlint.config.mjs",
     "typecheck": "bun --filter \"@gameartcraft/*\" typecheck && tsc --noEmit -p tsconfig.json",
-    "test": "vitest run && bun test scripts/check-report.test.ts",
+    "test": "vitest run && bun test scripts/check-report.test.ts scripts/ci-pass.test.ts",
     "verify": "bun run format:check && bun run lint && bun run typecheck && bun run test && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked",
     "build:native": "bun --filter @gameartcraft/native build",
     "build:desktop": "bun run build:native && bun --filter @gameartcraft/desktop build",

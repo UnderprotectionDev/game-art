@@ -2,12 +2,13 @@ import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
 import { jobErrorSchema, jobErrors } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import { skipToken } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 
 export const idleJobPollMs = 30_000;
 
-export function jobPreviewErrorMessage(error: unknown, fallback: string) {
+export function jobErrorMessage(error: unknown, fallback: string) {
   const code = jobErrorSchema.safeParse(
     error instanceof ORPCError ? error.code : undefined
   );
@@ -34,6 +35,37 @@ export function usageLimitOptions(
     networkMode: "always",
     staleTime: idleJobPollMs,
   });
+}
+
+/** Polls so a journal that was only inaccessible recovers by itself. */
+export function journalStatusOptions(
+  jobs: Pick<CoreQueryUtils["jobs"], "journal">,
+  projectId: string
+) {
+  return jobs.journal.queryOptions({
+    input: { projectId },
+    retry: false,
+    networkMode: "always",
+    staleTime: idleJobPollMs,
+    refetchInterval: idleJobPollMs,
+  });
+}
+
+/** Re-reads everything the job journal answers. */
+export async function refreshJournal(
+  queries: QueryClient,
+  jobs: Pick<CoreQueryUtils["jobs"], "journal" | "list" | "usageLimit">,
+  projectId: string
+) {
+  await Promise.all(
+    [
+      jobs.journal.queryKey({ input: { projectId } }),
+      jobs.list.queryKey({ input: { projectId } }),
+      jobs.usageLimit.queryKey(),
+    ].map(async (queryKey) => {
+      await queries.invalidateQueries({ queryKey });
+    })
+  );
 }
 
 export function hasActiveJobs(

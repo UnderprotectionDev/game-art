@@ -206,6 +206,22 @@ function reviewApproval(
   };
 }
 
+/** `off`: the journal notice already says why there is no list. */
+export type ListingState = "ready" | "loading" | "failed" | "off";
+
+function ListingStatus({ state }: { state: ListingState }) {
+  if (state === "failed") {
+    return (
+      <p role="alert" className="jobs-alert">
+        Generation job journal unavailable.
+      </p>
+    );
+  }
+  return state === "loading" ? (
+    <output className="jobs-loading">Loading jobs…</output>
+  ) : null;
+}
+
 export function JobsWorkspace({
   active,
   ctx: baseCtx,
@@ -214,7 +230,7 @@ export function JobsWorkspace({
   projectName,
   reviewRequest,
   openComposer,
-  listingError,
+  listingState,
 }: {
   active: boolean;
   ctx: JobsContext;
@@ -223,7 +239,7 @@ export function JobsWorkspace({
   projectName: string;
   reviewRequest?: JobOpenRequest;
   openComposer?: () => void;
-  listingError: boolean;
+  listingState: ListingState;
 }) {
   const store = useCreateStore<WorkspaceState>(initialState);
   const state = useSelector(store);
@@ -355,14 +371,8 @@ export function JobsWorkspace({
               <UsageBanner ctx={ctx} status={usage} waiting={waiting} />
             </div>
           )}
-          {listingError && (
-            <p role="alert" className="jobs-alert">
-              Generation job journal unavailable.
-            </p>
-          )}
-          {listing === undefined && !listingError ? (
-            <output className="jobs-loading">Loading jobs…</output>
-          ) : (
+          <ListingStatus state={listingState} />
+          {(listingState === "ready" || listingState === "failed") && (
             <JobsOverview
               ctx={ctx}
               entries={entries}

@@ -66,6 +66,8 @@ export {
   generationSettingsSchema,
   cancelJobInputSchema,
   usageLimitResultSchema,
+  journalStatusResultSchema,
+  journalSetAsideResultSchema,
   retrySlotInputSchema,
 } from "./jobs/job";
 export type {
@@ -79,10 +81,15 @@ export type {
   ReferencePreviewInput,
   CancelJobInput,
   UsageLimitResult,
+  JournalStatusResult,
+  JournalSetAsideResult,
 } from "./jobs/job";
 
 export { usageLimitSchema } from "./jobs/usage-limit";
 export type { UsageLimit } from "./jobs/usage-limit";
+
+export { journalSetAsideSchema, journalStatusSchema } from "./jobs/journal";
+export type { JournalSetAside, JournalStatus } from "./jobs/journal";
 
 export {
   importErrorSchema,

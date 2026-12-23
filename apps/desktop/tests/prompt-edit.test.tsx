@@ -86,6 +86,7 @@ function setup(
         openJob={openJob}
         renderStage={() => null}
         usageError={false}
+        journalUnavailable={false}
         editLaunch={editLaunch}
       />
     </QueryClientProvider>

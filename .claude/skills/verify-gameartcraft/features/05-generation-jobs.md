@@ -1,6 +1,6 @@
 # Background Generation Jobs and Retries
 
-Spec [05-generation-jobs](../../../../docs/specs/mvp-01-single-image-production/05-generation-jobs/spec.md) · Journey [generation.verify.ts](../journeys/generation.verify.ts)
+Spec [05-generation-jobs](../../../../docs/specs/mvp-01-single-image-production/05-generation-jobs/spec.md) · Journeys [generation.verify.ts](../journeys/generation.verify.ts), [job-journal.verify.ts](../journeys/job-journal.verify.ts)
 
 ## Sub-features
 
@@ -8,10 +8,14 @@ Spec [05-generation-jobs](../../../../docs/specs/mvp-01-single-image-production/
 - Retry of one failed slot in the same job, including a provider interruption before a PNG arrives.
 - Cancellation that preserves completed Candidates after the project reopens.
 - Reopening a project with a missing Job Source keeps healthy Candidates and Revision export available.
+- A damaged, newer or inaccessible job journal turns off generation only. A damaged journal can be set aside after confirmation.
+- One damaged job row is reported and left unchanged while the other jobs work.
 
 ## How to get to it (user POV)
 
 Submit **Generate 4 candidates** and open **Jobs**. While a slot is drawing, switch to **Art Direction** and use the activity button to return to the job. Select a failed **Slot 4** and choose **Retry S4 · 1 new AI request**. For an active job, use **Cancel job** and confirm in the job dialog.
+
+When the job journal can't be read, **Generate** and **Jobs** show **Generation is off** with the reason. For a damaged journal, choose **Set journal aside…**, read the warning about unknown results and confirm with **Set aside**. The notice then names the kept file in the app data folder. When only some job rows are damaged, the notice counts them and **Show job IDs** lists them.
 
 ## Driving it with Playwright (verify-gameartcraft)
 
@@ -19,7 +23,11 @@ Launch with fake Codex. Hold request 2 with `plan(2, "pending")` to capture prog
 
 For damaged Source recovery, close a project with a completed job and remove its first Source PNG from the test project. Reopen the same folder and check **PNG error** in Jobs while a healthy Candidate is still visible. In Library, select a healthy approved Revision and choose **Export PNG…**. Compare the saved PNG, Generation Records and fake Codex request count.
 
+For a damaged journal, write garbage to `user-data/jobs.sqlite3` under a `scratchRoot()` and launch with `launchApp({ root })`. Create a project, import, approve and export, then close the project and quit. Relaunch on the same root, set the journal aside, compare the kept file with the garbage bytes and generate once. For a damaged row, end the first session with `close({ keepRoot: true })`, shorten one `snapshot` with `node:sqlite`, relaunch and compare the stored row after quitting.
+
 ## Gotchas
+
+With an unreadable journal, **Close Project** can't check for active jobs, so it asks first. Confirm with **Stop jobs and close**.
 
 A slot can show **Drawing…** before fake Codex receives the request. Poll `codex-home/count` before releasing or cancelling it.
 

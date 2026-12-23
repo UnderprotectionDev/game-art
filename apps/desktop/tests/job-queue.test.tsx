@@ -91,6 +91,12 @@ function generationQueue(
       preview:
         vi.fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>(),
       list: async () => await Promise.resolve([]),
+      journal: async () =>
+        await Promise.resolve({ state: "available", damagedJobIds: [] }),
+      setJournalAside:
+        vi.fn<
+          ContractRouterClient<typeof contract>["jobs"]["setJournalAside"]
+        >(),
     },
   };
   const utils = createTanstackQueryUtils(client);
@@ -137,6 +143,9 @@ function renderJobs(
         .fn<JobsClient["preview"]>()
         .mockResolvedValue("data:image/png;base64,AAAA"),
       list: async () => await Promise.resolve([]),
+      journal: async () =>
+        await Promise.resolve({ state: "available", damagedJobIds: [] }),
+      setJournalAside: vi.fn<JobsClient["setJournalAside"]>(),
       ...overrides,
     },
   };

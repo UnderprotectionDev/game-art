@@ -42,7 +42,7 @@ function Shell({ stateId, handlers }: { stateId: string; handlers: Handlers }) {
             state={connection}
             jobs={core.jobs}
             usage={usageStatus}
-            usageError={usage.isError}
+            usageError={usage.error}
             project={open}
             backLabel={backLabel}
             onBack={onBack}

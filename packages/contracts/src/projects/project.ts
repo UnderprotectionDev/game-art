@@ -63,7 +63,6 @@ export const projectErrorSchema = z.enum([
   "MANIFEST_INVALID",
   "UNSUPPORTED_VERSION",
   "RECORD_INVALID",
-  "JOB_RECOVERY_FAILED",
   "JOB_CLOSE_FAILED",
   "JOB_DRAIN_TIMEOUT",
 ]);
@@ -90,10 +89,6 @@ export type WorkerShutdownResult = z.infer<typeof workerShutdownResultSchema>;
 export type ProjectResult = z.infer<typeof projectResultSchema>;
 
 export const projectErrors = {
-  JOB_RECOVERY_FAILED: {
-    message:
-      "Could not recover generation jobs. Check local storage and reopen.",
-  },
   JOB_CLOSE_FAILED: {
     message:
       "Could not persist generation jobs during close. Reopen to reconcile.",

@@ -7,7 +7,7 @@ use gameartcraft_core::{
 };
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -75,6 +75,7 @@ impl Session {
     fn listed(&self) -> Vec<Uuid> {
         exports::list_exports(&self.projects, self.history)
             .unwrap()
+            .entries
             .iter()
             .map(|entry| entry.receipt.export_id)
             .collect()
@@ -204,4 +205,254 @@ fn a_damaged_interrupted_record_stays_on_disk_without_stopping_exports() {
     assert_eq!(session.listed(), [later.export_id, healthy.export_id]);
     assert_eq!(fs::read(pending).unwrap(), b"");
     assert_eq!(fs::read(deferred).unwrap(), b"not json");
+}
+
+#[test]
+fn issues_name_unreadable_records_and_only_the_requested_assets_waiting_destination() {
+    use exports::{ExportHistoryIssue, ExportHistoryIssueReason::*};
+
+    let session = Session::new();
+    let drive = session.root.path().join("drive");
+    fs::create_dir(&drive).unwrap();
+    let written = session.try_export(&drive.join("knight.png")).unwrap();
+    let intent = session.record(format!("{}.deferred", written.export_id));
+    fs::rename(session.receipt(written.export_id), &intent).unwrap();
+    fs::rename(drive, session.root.path().join("unmounted")).unwrap();
+    let receipt = format!("{}.json", Uuid::new_v4());
+    fs::write(session.record(&receipt), b"").unwrap();
+    fs::create_dir(session.record("pending.json")).unwrap();
+
+    let view = exports::list_exports(&session.projects, session.history).unwrap();
+    assert_eq!(
+        view.issues,
+        [
+            ExportHistoryIssue {
+                reason: ReceiptUnreadable,
+                file: format!("png-exports/{receipt}")
+            },
+            ExportHistoryIssue {
+                reason: PendingUnreadable,
+                file: "png-exports/pending.json".into()
+            },
+            ExportHistoryIssue {
+                reason: DestinationUnconfirmed,
+                file: written.path.to_str().unwrap().into()
+            },
+        ]
+    );
+    assert!(view.entries.is_empty());
+    let project_id = session.input.project_id;
+    let source = session.root.path().join("other-source.png");
+    fs::write(&source, include_bytes!("fixtures/export-inspection/64.png")).unwrap();
+    let candidate = assets::import_png(
+        &session.projects,
+        ProjectAssetsInput { project_id },
+        &source,
+    )
+    .unwrap();
+    let approval = assets::approve(
+        &session.projects,
+        ApprovalInput {
+            project_id,
+            result_id: candidate.result_id,
+            expected_sha256: candidate.sha256,
+            correction_parent: None,
+            name: Some("Other Asset".into()),
+            tags: vec![],
+            operation_id: None,
+            prepared: None,
+        },
+    )
+    .unwrap();
+    let other_export = exports::prepare_png_export(
+        &session.projects,
+        WritePngInput {
+            project_id,
+            revision_id: approval.revision_id,
+        },
+    )
+    .unwrap()
+    .run(&session.root.path().join("other.png"), None)
+    .unwrap();
+
+    let other = exports::list_exports(
+        &session.projects,
+        ListExportsInput {
+            asset_id: approval.asset_id,
+            project_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(other.issues, view.issues[..2]);
+    assert_eq!(other.entries.len(), 1);
+    assert_eq!(other.entries[0].receipt, other_export);
+    assert_eq!(fs::read(session.record(receipt)).unwrap(), b"");
+    assert!(intent.is_file());
+}
+
+#[test]
+fn same_path_ties_do_not_establish_replacement_order() {
+    let session = Session::new();
+    let first = session.export("knight.png");
+    let mut record: serde_json::Value =
+        serde_json::from_slice(&fs::read(session.receipt(first.export_id)).unwrap()).unwrap();
+    record["sequence"] = u64::MAX.into();
+    let tied = [Uuid::from_u128(1), Uuid::from_u128(2)];
+    for id in tied {
+        record["receipt"]["exportId"] = id.to_string().into();
+        fs::write(session.receipt(id), record.to_string()).unwrap();
+    }
+    let later = session.export("saturated.png");
+    let view = exports::list_exports(&session.projects, session.history).unwrap();
+    assert_eq!(
+        session.listed(),
+        [tied[0], tied[1], later.export_id, first.export_id]
+    );
+    for entry in &view.entries[..3] {
+        assert!(entry.order_unknown);
+        assert_eq!(entry.replaced_by_export_id, None);
+    }
+    assert!(!view.entries[3].order_unknown);
+    assert_eq!(view.entries[3].replaced_by_export_id, Some(tied[0]));
+}
+
+#[test]
+fn a_waiting_intent_blocks_replacement_of_its_own_destination() {
+    let session = Session::new();
+    let drive = session.root.path().join("drive");
+    fs::create_dir(&drive).unwrap();
+    let written = session.try_export(&drive.join("knight.png")).unwrap();
+    let intent = session.record(format!("{}.deferred", written.export_id));
+    fs::rename(session.receipt(written.export_id), &intent).unwrap();
+    let metadata = fs::metadata(&written.path).unwrap();
+    let nanos = |seconds, nanos| i128::from(seconds) * 1_000_000_000 + i128::from(nanos);
+    let version = format!(
+        "{}:{}:{}:{}:{}",
+        metadata.dev(),
+        metadata.ino(),
+        metadata.len(),
+        nanos(metadata.mtime(), metadata.mtime_nsec()),
+        nanos(metadata.ctime(), metadata.ctime_nsec()),
+    );
+    set_mode(&drive, 0o300);
+    let result = exports::prepare_png_export(&session.projects, session.input)
+        .unwrap()
+        .run(&written.path, Some(&version));
+    set_mode(&drive, 0o700);
+
+    assert_eq!(result, Err(PngExportError::ReceiptUncertain));
+    assert!(intent.is_file());
+    assert_eq!(fs::read(written.path).unwrap(), PNG);
+    assert_eq!(session.listed(), [written.export_id]);
+}
+
+#[test]
+fn project_receipt_permissions_are_reported_before_publication() {
+    let session = Session::new();
+    let original = session.export("original.png");
+    let directory = session.folder.join("png-exports");
+    let delivery = session.root.path().join("refused.png");
+    set_mode(&directory, 0o000);
+    let read_denied = session.try_export(&delivery);
+    set_mode(&directory, 0o500);
+    let write_denied = session.try_export(&delivery);
+    set_mode(&directory, 0o700);
+
+    assert_eq!(read_denied, Err(PngExportError::ReceiptPermissionDenied));
+    assert_eq!(write_denied, Err(PngExportError::ReceiptPermissionDenied));
+    assert!(!delivery.exists());
+    assert_eq!(session.listed(), [original.export_id]);
+}
+
+#[test]
+fn legacy_pending_completes_after_remount_and_is_removed_after_a_prior_commit() {
+    let mut session = Session::new();
+    let written = session.export("knight.png");
+    session.interrupt(written.export_id);
+    let pending = session.record("pending.json");
+    let mut record: serde_json::Value =
+        serde_json::from_slice(&fs::read(&pending).unwrap()).unwrap();
+    record["identity"]["device"] = (record["identity"]["device"].as_u64().unwrap() ^ 1).into();
+    fs::write(&pending, record.to_string()).unwrap();
+    session.reopen();
+
+    assert_eq!(session.listed(), [written.export_id]);
+    assert!(!pending.exists());
+    let receipt = session.receipt(written.export_id);
+    fs::hard_link(&receipt, &pending).unwrap();
+    assert_eq!(session.listed(), [written.export_id]);
+    assert!(!pending.exists());
+    assert!(receipt.is_file());
+}
+
+#[test]
+fn a_conflicting_intent_and_receipt_are_left_unchanged() {
+    use exports::{ExportHistoryIssue, ExportHistoryIssueReason::*};
+
+    let session = Session::new();
+    let written = session.export("knight.png");
+    let receipt = session.receipt(written.export_id);
+    let data = fs::read(&receipt).unwrap();
+    let intent_name = format!("{}.deferred", written.export_id);
+    let intent = session.record(&intent_name);
+    let mut adjusted: serde_json::Value = serde_json::from_slice(&data).unwrap();
+    adjusted["sequence"] = 12.into();
+    fs::write(&intent, adjusted.to_string()).unwrap();
+
+    let view = exports::list_exports(&session.projects, session.history).unwrap();
+    assert_eq!(
+        view.issues,
+        [ExportHistoryIssue {
+            reason: PendingUnreadable,
+            file: format!("png-exports/{intent_name}"),
+        }]
+    );
+    assert_eq!(view.entries[0].receipt, written);
+    assert_eq!(fs::read(&receipt).unwrap(), data);
+    assert_eq!(fs::read_to_string(&intent).unwrap(), adjusted.to_string());
+
+    fs::write(&receipt, b"").unwrap();
+    let view = exports::list_exports(&session.projects, session.history).unwrap();
+    assert!(view.entries.is_empty());
+    assert_eq!(view.issues.len(), 2);
+    assert!(
+        view.issues
+            .iter()
+            .any(|issue| issue.reason == PendingUnreadable)
+    );
+    assert_eq!(fs::read(receipt).unwrap(), b"");
+    assert_eq!(fs::read_to_string(intent).unwrap(), adjusted.to_string());
+}
+
+#[test]
+fn files_that_are_not_receipts_are_not_reported() {
+    let session = Session::new();
+    let written = session.export("knight.png");
+    let id = written.export_id;
+    for name in [
+        format!("._{id}.json"),
+        format!("{id} 2.json"),
+        format!("._{id}.deferred"),
+    ] {
+        fs::write(session.record(name), b"").unwrap();
+    }
+
+    let view = exports::list_exports(&session.projects, session.history).unwrap();
+    assert!(view.issues.is_empty());
+    assert_eq!(session.listed(), [id]);
+}
+
+#[test]
+fn a_receipt_refused_after_publication_does_not_claim_that_nothing_was_written() {
+    let session = Session::new();
+    let locked = session.root.path().join("locked");
+    fs::create_dir(&locked).unwrap();
+    set_mode(&locked, 0o300);
+    let destination = locked.join("knight.png");
+    let result = session.try_export(&destination);
+    let written = destination.is_file();
+    set_mode(&locked, 0o700);
+
+    assert_eq!(result, Err(PngExportError::ReceiptUncertain));
+    assert!(written);
 }

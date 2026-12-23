@@ -234,7 +234,8 @@ function ledgerHeading({
   checks,
   writing,
   failed,
-  notWritten,
+  writeFailed,
+  receiptFailed,
   historical,
   reopened,
   matches,
@@ -244,7 +245,8 @@ function ledgerHeading({
   checks: CheckRow[];
   writing: boolean;
   failed: boolean;
-  notWritten: boolean;
+  writeFailed: boolean;
+  receiptFailed: boolean;
   historical: boolean;
   reopened: boolean;
   matches: boolean;
@@ -293,7 +295,15 @@ function ledgerHeading({
       column: "Read from file",
     };
   }
-  if (notWritten) {
+  if (receiptFailed) {
+    return {
+      title: "Export receipt could not be confirmed",
+      description: "Check the destination and export receipts before retrying",
+      count: "Unconfirmed",
+      column: "Read from file",
+    };
+  }
+  if (writeFailed) {
     return {
       title: "PNG was not written",
       description: "No file to verify · retry or choose another path",
@@ -324,6 +334,7 @@ export function ExportLedger({
   writing,
   verificationFailed,
   writeFailed = false,
+  receiptFailed = false,
   historical,
   reopened,
   showRecordedLenses,
@@ -335,14 +346,13 @@ export function ExportLedger({
   writing: boolean;
   verificationFailed: boolean;
   writeFailed?: boolean;
+  receiptFailed?: boolean;
   historical: boolean;
   reopened: boolean;
   showRecordedLenses: boolean;
   onLens: (lens: Lens) => void;
 }) {
   const failed = verificationFailed && receipt === undefined && !writing;
-  const notWritten =
-    writeFailed && !verificationFailed && receipt === undefined && !writing;
   const checks = rows(
     preparation,
     receipt,
@@ -358,7 +368,8 @@ export function ExportLedger({
     checks,
     writing,
     failed,
-    notWritten,
+    writeFailed,
+    receiptFailed,
     historical,
     reopened,
     // When reopened, the workspace passes the byte match as this flag.

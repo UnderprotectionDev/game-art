@@ -4,6 +4,7 @@ import type {
   ExportDestination,
   ExportDestinationInput,
   ExportHistoryEntry,
+  ExportHistoryIssue,
   PreparedPng,
 } from "@gameartcraft/contracts";
 import { Toaster } from "@gameartcraft/ui/components/sonner";
@@ -86,7 +87,8 @@ function setup(
   history: ExportHistoryEntry[] = [],
   revisionId = fixture.input.revisionId,
   start: "page" | "library" = "page",
-  preparation: Partial<PreparedPng> = {}
+  preparation: Partial<PreparedPng> = {},
+  issues: ExportHistoryIssue[] = []
 ) {
   onlineManager.setOnline(false);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
@@ -106,11 +108,19 @@ function setup(
   let receipts = history;
   const list = vi
     .fn<Commands["exports"]["list"]>()
-    .mockImplementation(async () => await Promise.resolve(receipts));
+    .mockImplementation(
+      async () => await Promise.resolve({ entries: receipts, issues })
+    );
   const writePng = vi
     .fn<Commands["exports"]["writePng"]>()
     .mockImplementation(async () => {
-      receipts = [{ receipt: fixture.result, replacedByExportId: null }];
+      receipts = [
+        {
+          receipt: fixture.result,
+          replacedByExportId: null,
+          orderUnknown: false,
+        },
+      ];
       return await Promise.resolve(fixture.result);
     });
   const openWrittenPng = vi
@@ -299,6 +309,14 @@ describe("Approved Revision export", () => {
       "DESTINATION_PERMISSION_DENIED",
       "Choose a writable folder when the Save dialog reopens.",
     ],
+    [
+      "RECEIPT_UNAVAILABLE",
+      "Check the project's png-exports folder before retrying.",
+    ],
+    [
+      "RECEIPT_PERMISSION_DENIED",
+      "Check the project's write access before retrying.",
+    ],
   ])("reopens Save on retry after %s", async (code, note) => {
     const { user, chooseDestination, writePng } = setup();
     const button = screen.getByRole("button", { name: "Export PNG" });
@@ -321,9 +339,86 @@ describe("Approved Revision export", () => {
     );
   });
 
+  it.each(["prepare", "comparison", "receipt"] as const)(
+    "names unreadable records and waiting destinations in %s",
+    async (surface) => {
+      const entries =
+        surface === "prepare"
+          ? []
+          : [
+              {
+                receipt: fixture.result,
+                replacedByExportId: null,
+                orderUnknown: false,
+              },
+            ];
+      setup(
+        entries,
+        surface === "comparison"
+          ? "4430e1c9-6d75-4e3c-92a9-6a7bbc85abfc"
+          : undefined,
+        "page",
+        {},
+        [
+          { reason: "RECEIPT_UNREADABLE", file: "png-exports/empty.json" },
+          { reason: "PENDING_UNREADABLE", file: "png-exports/pending.json" },
+          { reason: "DESTINATION_UNCONFIRMED", file: "/delivery/waiting.png" },
+        ]
+      );
+      await screen.findByRole("heading", {
+        name: {
+          prepare: "Export PNG",
+          comparison: "Previous export",
+          receipt: "Decoded from disk",
+        }[surface],
+      });
+      const notice = await screen.findByRole("status", {
+        name: "Export receipt issues",
+      });
+      expect(notice.textContent).toContain(
+        "Unreadable export records were left unchanged."
+      );
+      expect(notice.textContent).toContain("png-exports/empty.json");
+      expect(notice.textContent).toContain("png-exports/pending.json");
+      expect(notice.textContent).toContain("/delivery/waiting.png");
+      expect(notice.textContent).toContain(
+        "when its destination folder is accessible again"
+      );
+    }
+  );
+
+  it("shows both tied receipts as order unknown without the current-write tone", async () => {
+    setup([
+      { receipt: fixture.result, replacedByExportId: null, orderUnknown: true },
+      {
+        receipt: { ...fixture.result, exportId: fixture.replacedByExportId },
+        replacedByExportId: null,
+        orderUnknown: true,
+      },
+    ]);
+    const rows = await screen.findAllByRole("button", {
+      name: /^View receipt/u,
+    });
+    expect(
+      rows.map((row) => row.querySelector("small")?.textContent)
+    ).toStrictEqual(["Order unknown", "Order unknown"]);
+    for (const row of rows) {
+      expect(row.querySelector("[data-tone]")).toBeNull();
+    }
+    expect(
+      screen.queryByRole("status", { name: "Export receipt issues" })
+    ).toBeNull();
+  });
+
   it("stages a known path and preserves its receipt when replacement is cancelled", async () => {
     const { user, chooseDestination, writePng } = setup(
-      [{ receipt: fixture.result, replacedByExportId: null }],
+      [
+        {
+          receipt: fixture.result,
+          replacedByExportId: null,
+          orderUnknown: false,
+        },
+      ],
       "4430e1c9-6d75-4e3c-92a9-6a7bbc85abfc"
     );
     const button = await screen.findByRole("button", { name: "Re-export R2…" });
@@ -451,7 +546,13 @@ describe("Quick export", () => {
 
   it("rewrites the previous file without a new Save dialog name", async () => {
     const { user, chooseDestination, writePng } = setup(
-      [{ receipt: fixture.result, replacedByExportId: null }],
+      [
+        {
+          receipt: fixture.result,
+          replacedByExportId: null,
+          orderUnknown: false,
+        },
+      ],
       undefined,
       "library"
     );

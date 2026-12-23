@@ -256,13 +256,13 @@ read -r line
     assert!(
         drained,
         "worker did not drain: {statuses:?}, {submitted} turns submitted, usage gate {:?}",
-        jobs.usage_limit()
+        jobs.usage_limit().unwrap()
     );
     assert_eq!(
         statuses,
         [SlotStatus::Succeeded; 4],
         "{submitted} turns submitted, usage gate {:?}",
-        jobs.usage_limit()
+        jobs.usage_limit().unwrap()
     );
     assert_eq!(submitted, 4);
 }
@@ -396,7 +396,7 @@ fn real_acceptance(prompt: &str, count: u32, reference: bool) {
             break saved;
         }
         assert_eq!(
-            jobs.usage_limit(),
+            jobs.usage_limit().unwrap(),
             UsageLimitStatus::Available,
             "Quota stopped submissions"
         );

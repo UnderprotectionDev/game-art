@@ -40,6 +40,7 @@ Put new journeys in `journeys/<area>.verify.ts`. Start from [`journeys/png-expor
 | Call | Use |
 | --- | --- |
 | `launchApp({ codex })` | `codex: "offline"` (default) makes Codex unavailable. `"fake"` starts the e2e fake app-server; steer request `n` with `plan(n, mode, png)` and `release(n)` |
+| `launchApp({ root })` with `scratchRoot()` | launch on prepared app data (`user-data/`) or on the root an earlier session kept with `close({ keepRoot: true })`; delete that root yourself |
 | `pickPath(path)` / `saveTo(path, button)` | answer the next native open / save dialog (and the replace prompt) |
 | `activate(locator)` | focus and press Enter, the keyboard path the app supports |
 | `capture(label)` / `note(line)` | numbered screenshot / line in `notes.md`, both kept as evidence |

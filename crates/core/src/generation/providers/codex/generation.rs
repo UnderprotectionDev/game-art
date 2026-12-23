@@ -116,9 +116,11 @@ impl Connection {
             (jobs, diagnosis.observed_limit)
         {
             // A positive diagnostic observation can pause submissions, but
-            // reopening still requires the job owner's full scoped read.
-            jobs.observe_diagnostic_limit(reading)
-                .map_err(std::io::Error::other)?;
+            // reopening still requires the job owner's full scoped read. When
+            // the journal cannot store it, the gate keeps its own block.
+            if let Err(error) = jobs.observe_diagnostic_limit(reading) {
+                tracing::warn!(%error, "Diagnostic usage limit not saved");
+            }
         }
         state.diagnosis = Some(diagnosis.clone());
         Ok(diagnosis)

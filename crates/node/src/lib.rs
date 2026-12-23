@@ -144,10 +144,7 @@ impl Task for CreateProject {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
-            jobs().map_err(|_| ProjectError::JobRecoveryFailed)?;
-            projects.create(&self.folder, &self.input.name)
-        })
+        with_projects(|projects| projects.create(&self.folder, &self.input.name))
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -214,10 +211,9 @@ impl Task for OpenProject {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
-            jobs()
-                .map_err(|_| ProjectError::JobRecoveryFailed)?
-                .open_project(projects, &self.folder)
+        with_projects(|projects| match jobs() {
+            Ok(jobs) => jobs.open_project(projects, &self.folder),
+            Err(_) => projects.open(&self.folder),
         })
     }
 
@@ -240,10 +236,13 @@ impl Task for CloseProject {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
-            jobs()
-                .map_err(|_| ProjectError::JobCloseFailed)?
-                .close_project_session(projects, Jobs::CLOSE_DRAIN_TIMEOUT)
+        with_projects(|projects| match jobs() {
+            Ok(jobs) => jobs.close_project_session(projects, Jobs::CLOSE_DRAIN_TIMEOUT),
+            // No worker ever started, so nothing is running or unsaved.
+            Err(_) => {
+                projects.close();
+                Ok(())
+            }
         })
     }
 
@@ -259,7 +258,8 @@ pub fn close_project() -> AsyncTask<CloseProject> {
 }
 
 use gameartcraft_core::jobs::{
-    GenerationJobView, JobError, Jobs, QuitImpact, RetrySlot, StartJob, UsageLimitStatus,
+    GenerationJobView, JobError, Jobs, JournalSetAside, JournalStatus, ProjectJournal, QuitImpact,
+    RetrySlot, StartJob, UsageLimitStatus,
 };
 
 static JOURNAL_PATH: OnceLock<PathBuf> = OnceLock::new();
@@ -291,7 +291,7 @@ fn jobs() -> std::result::Result<&'static Jobs, JobError> {
 
 #[cfg(test)]
 #[test]
-fn jobs_retries_a_failed_initialization() {
+fn an_unreachable_journal_recovers_without_a_new_jobs_owner() {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -299,11 +299,11 @@ fn jobs_retries_a_failed_initialization() {
     let folder =
         std::env::temp_dir().join(format!("gac-native-jobs-{}-{unique}", std::process::id()));
     assert!(JOURNAL_PATH.set(folder.join("jobs.sqlite3")).is_ok());
-    assert!(matches!(jobs(), Err(JobError::JournalUnavailable)));
+    let initialized = jobs().unwrap();
+    assert_eq!(initialized.usage_limit(), Err(JobError::JournalUnavailable));
 
     std::fs::create_dir(&folder).unwrap();
-    let initialized = jobs().unwrap();
-    assert_eq!(initialized.usage_limit(), UsageLimitStatus::Available);
+    assert_eq!(initialized.usage_limit(), Ok(UsageLimitStatus::Available));
     assert!(std::ptr::eq(initialized, jobs().unwrap()));
     std::fs::remove_dir_all(folder).unwrap();
 }
@@ -388,6 +388,56 @@ impl Task for ListGenerationJobs {
 #[napi]
 pub fn list_generation_jobs(project_id: String) -> AsyncTask<ListGenerationJobs> {
     AsyncTask::new(ListGenerationJobs { project_id })
+}
+
+pub struct GenerationJournalStatus {
+    project_id: String,
+}
+impl Task for GenerationJournalStatus {
+    type Output = std::result::Result<JournalStatus, JobError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let journal = with_projects(|projects| prepare_journal(projects, &self.project_id))?;
+        Ok(journal.and_then(ProjectJournal::status))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Journal status encoding failed"))
+    }
+}
+#[napi]
+pub fn generation_journal_status(project_id: String) -> AsyncTask<GenerationJournalStatus> {
+    AsyncTask::new(GenerationJournalStatus { project_id })
+}
+
+pub struct SetGenerationJournalAside {
+    project_id: String,
+}
+impl Task for SetGenerationJournalAside {
+    type Output = std::result::Result<JournalSetAside, JobError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let journal = with_projects(|projects| prepare_journal(projects, &self.project_id))?;
+        Ok(journal.and_then(ProjectJournal::set_aside))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Journal set-aside encoding failed"))
+    }
+}
+#[napi]
+pub fn set_generation_journal_aside(project_id: String) -> AsyncTask<SetGenerationJournalAside> {
+    AsyncTask::new(SetGenerationJournalAside { project_id })
+}
+
+fn prepare_journal(
+    projects: &Projects,
+    project_id: &str,
+) -> std::result::Result<ProjectJournal<'static>, JobError> {
+    let project_id = project_id.parse().map_err(|_| JobError::InvalidRequest)?;
+    jobs()?.prepare_journal(projects, project_id)
 }
 
 pub struct InspectQuitImpact;
@@ -549,7 +599,7 @@ impl Task for GenerationUsageLimit {
 
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(match &self.0 {
-            UsageLimitOperation::Status => jobs().map(Jobs::usage_limit),
+            UsageLimitOperation::Status => jobs().and_then(Jobs::usage_limit),
             UsageLimitOperation::Recheck => {
                 jobs().and_then(|jobs| jobs.recheck_usage_limit(connection().provider()?.as_ref()))
             }
@@ -902,7 +952,9 @@ pub fn inspect_library_record(input: String) -> Result<AsyncTask<InspectLibraryR
     Ok(AsyncTask::new(InspectLibraryRecord(input)))
 }
 
-use gameartcraft_core::styles::{self, ListPalettesInput, Palette, PaletteError, SavePaletteInput};
+use gameartcraft_core::styles::{
+    self, ListPalettesInput, Palette, PaletteError, PaletteList, SavePaletteInput,
+};
 
 pub struct SavePalette(SavePaletteInput);
 impl Task for SavePalette {
@@ -925,7 +977,7 @@ pub fn save_palette(input: String) -> Result<AsyncTask<SavePalette>> {
 
 pub struct ListPalettes(ListPalettesInput);
 impl Task for ListPalettes {
-    type Output = std::result::Result<Vec<Palette>, PaletteError>;
+    type Output = std::result::Result<PaletteList, PaletteError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         with_projects(|projects| styles::list_palettes(projects, self.0))
@@ -1396,8 +1448,7 @@ pub fn open_written_png(input: String) -> Result<AsyncTask<InspectExportPng>> {
 pub struct ListExports(exports::ListExportsInput);
 
 impl Task for ListExports {
-    type Output =
-        std::result::Result<Vec<exports::ExportHistoryEntry>, exports::ExportHistoryError>;
+    type Output = std::result::Result<exports::ExportHistoryList, exports::ExportHistoryError>;
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {

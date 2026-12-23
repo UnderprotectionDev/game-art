@@ -1773,3 +1773,62 @@ fn verified_referenced_candidate_can_be_approved_as_correction_after_incomplete_
         approved.revision_id
     );
 }
+
+#[test]
+fn jobs_reject_a_damaged_palette_before_contacting_the_provider() {
+    use gameartcraft_core::styles::{self, SavePaletteInput};
+    use std::fs;
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Forest").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id: project.id,
+            name: "Ember".into(),
+            colors: vec!["#123ABC".into()],
+        },
+    )
+    .unwrap();
+    let broken = Uuid::new_v4();
+    let damaged = folder.join(format!("palettes/{broken}.json"));
+    fs::write(&damaged, b"{").unwrap();
+    let input = StartJob {
+        project_id: project.id,
+        request_id: Uuid::new_v4(),
+        prompt: "A knight".into(),
+        candidate_count: 1,
+        settings: Some(Default::default()),
+        reference_revision_id: None,
+        edit_revision_id: None,
+        style_profile_id: None,
+        palette_id: Some(broken),
+        palette_lock: true,
+    };
+
+    assert_eq!(
+        jobs.start_with_provider(&projects, input.clone(), || {
+            panic!("damaged palette reached the provider")
+        }),
+        Err(JobError::InvalidRequest)
+    );
+    assert!(jobs.list(&projects).unwrap().is_empty());
+
+    let job = jobs
+        .start(
+            &projects,
+            StartJob {
+                palette_id: Some(palette.id),
+                ..input
+            },
+            Arc::new(Provider(AtomicUsize::new(0))),
+        )
+        .unwrap();
+    assert_eq!(job.art_direction.unwrap().palette, Some(palette));
+    assert_eq!(fs::read(damaged).unwrap(), b"{");
+}

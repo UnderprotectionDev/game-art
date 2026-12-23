@@ -58,7 +58,8 @@ export interface JobsContext {
   jobs: JobsQueryUtils;
   editing: ReviewEditing;
   projectId: string;
-  /** New AI requests are allowed: connection ready and no usage limit. */
+  /** New AI requests are allowed: connection ready, job journal readable and
+   * no usage limit. */
   canGenerate: boolean;
   /** The connection allows usage-limit recheck and continuation. */
   connected: boolean;

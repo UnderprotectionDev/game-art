@@ -6,6 +6,7 @@ import type {
   CodexLoginStatus,
   contract,
 } from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionDiagnostics } from "../src/renderer/features/ai-connection/ui/connection-diagnostics";
 import { useConnection } from "../src/renderer/features/ai-connection/ui/use-connection";
 
-function renderDiagnostics(diagnosis: CodexDiagnosis) {
+function renderDiagnostics(diagnosis: CodexDiagnosis, usageError?: unknown) {
   const diagnose = vi
     .fn<() => Promise<CodexDiagnosis>>()
     .mockResolvedValue(diagnosis);
@@ -52,6 +53,7 @@ function renderDiagnostics(diagnosis: CodexDiagnosis) {
     return (
       <ConnectionDiagnostics
         state={state}
+        usageError={usageError}
         backLabel="Projects"
         onBack={() => {}}
       />
@@ -103,6 +105,27 @@ describe("AI Connection diagnostics", () => {
     expect(
       screen.getByText(/Image tool availability is not verified/u)
     ).toBeTruthy();
+  });
+
+  it("names an unreadable job journal instead of a usage limit", async () => {
+    renderDiagnostics(
+      {
+        diagnosticId: "11111111-1111-4111-8111-111111111111",
+        canSignIn: false,
+        capabilityCheckFailed: false,
+        status: "chatgptSession",
+        executable: "/fixture/codex",
+        version: "0.174.0",
+        imageGenerationCapability: true,
+        imageToolStatus: "verified",
+      },
+      new ORPCError("JOURNAL_UNAVAILABLE")
+    );
+    await screen.findAllByText("Connected");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Generation is off because the job journal can't be read."
+    );
+    expect(screen.queryByText(/usage limit reached/iu)).toBeNull();
   });
 
   it("shows technical details without another modal", async () => {

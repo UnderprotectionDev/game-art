@@ -13,6 +13,10 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import { useSavedResultImage } from "../../editor/ui/workspace/editor-current";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { BlockedApprove } from "../../editor/ui/workspace/editor-frame";
+import {
+  hasUnreadableExportRecords,
+  unrecordedExportLabel,
+} from "../../exports/ui/export-data";
 import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
 import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
@@ -179,26 +183,19 @@ function InspectorPreview({
   );
 }
 
-function revisionChipStatus(missing: boolean, exportId: string | undefined) {
-  if (missing) {
-    return "media missing";
-  }
-  return exportId === undefined ? "not exported" : shortId("E", exportId);
-}
-
 function RevisionChip({
   item,
   catalog,
   projectId,
   current,
-  exportId,
+  exportLabel,
   onClick,
 }: {
   item: RevisionItem;
   catalog: Catalog;
   projectId: string;
   current: boolean;
-  exportId?: string;
+  exportLabel: string;
   onClick: () => void;
 }) {
   const preview = useGalleryPreview(
@@ -227,7 +224,7 @@ function RevisionChip({
           R{item.ordinal ?? 1}
           {active && " · active"}
         </strong>
-        <small>{revisionChipStatus(missing, exportId)}</small>
+        <small>{missing ? "media missing" : exportLabel}</small>
       </span>
     </Button>
   );
@@ -360,7 +357,9 @@ function useInspectorData(
     retry: () => {
       void preview.refetch();
     },
-    exports: history.data ?? [],
+    exports: history.data?.entries ?? [],
+    hasExportIssues: (history.data?.issues.length ?? 0) > 0,
+    unreadable: hasUnreadableExportRecords(history.data?.issues),
   };
 }
 
@@ -405,16 +404,29 @@ function AssetDetails({
   data: ReturnType<typeof useInspectorData>;
   onRecord: () => void;
 }) {
-  const latest =
-    latestRevisionExport(
-      data.exports,
-      item.entry.approvedRevision.revisionId
-    ) ?? data.exports.at(0);
+  const saved = latestRevisionExport(
+    data.exports,
+    item.entry.approvedRevision.revisionId
+  );
+  const latest = saved ?? (data.unreadable ? undefined : data.exports.at(0));
   const latestRevision = revisions.find(
     (entry) =>
       entry.entry.approvedRevision.revisionId ===
       latest?.receipt.revision.revisionId
   );
+  let exportDescription = data.unreadable
+    ? "May be unreadable"
+    : "Not exported";
+  if (latest) {
+    exportDescription = [
+      latestRevision ? `R${latestRevision.ordinal ?? 1}` : null,
+      shortId("E", latest.receipt.exportId),
+      latest.receipt.path.split(/[\\/]/u).at(-1),
+      latest.orderUnknown ? "Order unknown" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const made = madeWith(data.record, item, revisions);
   return (
     <section className="library-inspector-details">
@@ -427,16 +439,16 @@ function AssetDetails({
         {(made !== null || data.recordPending) && (
           <DetailRow label="Made with">{made ?? "…"}</DetailRow>
         )}
-        <DetailRow label="Last export" tone="muted">
-          {latest
-            ? [
-                latestRevision ? `R${latestRevision.ordinal ?? 1}` : null,
-                shortId("E", latest.receipt.exportId),
-                latest.receipt.path.split(/[\\/]/u).at(-1),
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : "Not exported"}
+        <DetailRow
+          label={
+            latest?.orderUnknown === true ||
+            (latest === undefined && data.unreadable)
+              ? "Export receipt"
+              : "Last export"
+          }
+          tone="muted"
+        >
+          {exportDescription}
         </DetailRow>
       </dl>
       <Lineage
@@ -454,12 +466,14 @@ function AssetFooter({
   actions,
   handlers,
   active,
+  receiptAction,
 }: {
   item: RevisionItem;
   data: ReturnType<typeof useInspectorData>;
   actions?: LibraryDetailActions;
   handlers: InspectorActions;
   active: boolean;
+  receiptAction: ReactNode;
 }) {
   const { revisionId } = item.entry.approvedRevision;
   const saved = latestRevisionExport(data.exports, revisionId);
@@ -496,6 +510,7 @@ function AssetFooter({
             Open Record
           </Button>
         </div>
+        {receiptAction}
       </footer>
     );
   }
@@ -507,6 +522,7 @@ function AssetFooter({
         <Button disabled>Export PNG…</Button>
       )}
       {data.src !== undefined &&
+        saved?.orderUnknown === false &&
         saved?.replacedByExportId === null &&
         actions?.renderExportAgain(item.entry, saved.receipt)}
       <div>
@@ -537,6 +553,7 @@ function AssetFooter({
           Review export
         </Button>
       </div>
+      {receiptAction}
     </footer>
   );
 }
@@ -564,6 +581,16 @@ function AssetInspector({
   const exportOf = (id: string) =>
     latestRevisionExport(data.exports, id)?.receipt.exportId;
   const exported = exportOf(revisionId) !== undefined;
+  const receiptAction = actions && data.hasExportIssues && (
+    <Button
+      variant="quiet"
+      onClick={() => {
+        actions.onExportReceipts(revisionId);
+      }}
+    >
+      Export receipts
+    </Button>
+  );
   const active = item.entry.activeRevision === true;
   const handleRecord = () => {
     handlers.onRecord();
@@ -576,7 +603,7 @@ function AssetInspector({
       kind="Asset"
       chip={
         data.issue?.status ??
-        `${ordinal} ${exported ? "exported" : "not exported"}`
+        `${ordinal} ${exported ? "exported" : unrecordedExportLabel(data.unreadable)}`
       }
       tone={assetTone(data.missing, exported)}
       title={item.name}
@@ -591,6 +618,7 @@ function AssetInspector({
       <div className="library-inspector-body">
         {head}
         {handlers.renderPrevious()}
+        {receiptAction}
       </div>
     );
   }
@@ -613,19 +641,28 @@ function AssetInspector({
             <small>{revisions.length} · newest first</small>
           </h3>
           <div>
-            {revisions.map((entry) => (
-              <RevisionChip
-                key={entry.candidate.resultId}
-                item={entry}
-                catalog={catalog}
-                projectId={projectId}
-                current={entry.candidate.resultId === item.candidate.resultId}
-                exportId={exportOf(entry.entry.approvedRevision.revisionId)}
-                onClick={() => {
-                  handlers.onRevision(entry);
-                }}
-              />
-            ))}
+            {revisions.map((entry) => {
+              const exportId = exportOf(
+                entry.entry.approvedRevision.revisionId
+              );
+              return (
+                <RevisionChip
+                  key={entry.candidate.resultId}
+                  item={entry}
+                  catalog={catalog}
+                  projectId={projectId}
+                  current={entry.candidate.resultId === item.candidate.resultId}
+                  exportLabel={
+                    exportId === undefined
+                      ? unrecordedExportLabel(data.unreadable)
+                      : shortId("E", exportId)
+                  }
+                  onClick={() => {
+                    handlers.onRevision(entry);
+                  }}
+                />
+              );
+            })}
           </div>
         </section>
         <AssetDetails
@@ -649,6 +686,7 @@ function AssetInspector({
         actions={actions}
         handlers={handlers}
         active={active}
+        receiptAction={receiptAction}
       />
     </article>
   );

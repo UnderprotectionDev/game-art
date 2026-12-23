@@ -1191,7 +1191,7 @@ fn paused_waiting_slots_cancel_and_cannot_resurrect_after_explicit_quota_resume(
         .unwrap();
     assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
     assert_eq!(
-        jobs.usage_limit(),
+        jobs.usage_limit().unwrap(),
         UsageLimitStatus::Blocked { resets_at: None }
     );
     let cancelled = jobs.cancel(&projects, project.id, job.id).unwrap();
@@ -1346,30 +1346,35 @@ fn normal_timeout_interruption_is_not_a_user_cancel_or_a_false_terminal_result()
 
 #[cfg(unix)]
 #[test]
-fn core_open_does_not_leave_a_project_active_on_job_recovery_failure() {
-    use gameartcraft_core::projects::ProjectError;
+fn core_open_and_close_work_while_the_job_journal_is_missing() {
+    use gameartcraft_core::jobs::{JobError, JournalFault, JournalStatus};
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");
     std::fs::create_dir(&folder).unwrap();
     let mut projects = Projects::default();
-    projects.create(&folder, "Project").unwrap();
-    projects.close();
+    let project = projects.create(&folder, "Project").unwrap();
     let path = root.path().join("jobs.sqlite3");
     let jobs = Jobs::new(&path).unwrap();
+    assert!(jobs.list(&projects).unwrap().is_empty());
+    jobs.close_project_session(&mut projects, Duration::from_secs(5))
+        .unwrap();
     let backup = root.path().join("backup.sqlite3");
     std::fs::rename(&path, &backup).unwrap();
-    assert_eq!(
-        jobs.open_project(&mut projects, &folder),
-        Err(ProjectError::JobRecoveryFailed)
-    );
-    assert!(projects.current().is_none());
-    std::fs::remove_file(&path).unwrap();
-    std::fs::rename(backup, &path).unwrap();
+
     jobs.open_project(&mut projects, &folder).unwrap();
-    std::fs::rename(&path, root.path().join("backup-again.sqlite3")).unwrap();
+    assert_eq!(jobs.list(&projects), Err(JobError::JournalUnavailable));
     assert_eq!(
-        jobs.close_project_session(&mut projects, Duration::from_secs(5)),
-        Err(ProjectError::JobCloseFailed)
+        jobs.journal_status(&projects, project.id),
+        Ok(JournalStatus::Unavailable {
+            reason: JournalFault::Inaccessible
+        })
     );
+    jobs.close_project_session(&mut projects, Duration::from_secs(5))
+        .unwrap();
     assert!(projects.current().is_none());
+    assert!(!path.exists(), "a missing journal must not be replaced");
+
+    jobs.open_project(&mut projects, &folder).unwrap();
+    std::fs::rename(backup, &path).unwrap();
+    assert!(jobs.list(&projects).unwrap().is_empty());
 }

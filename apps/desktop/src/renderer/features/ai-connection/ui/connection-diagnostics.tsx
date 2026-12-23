@@ -23,6 +23,7 @@ import {
   allowsGeneration,
   generationAvailability,
 } from "../../generation/ui/generation-availability";
+import { jobErrorMessage } from "../../jobs/ui/job-queries";
 import { UsageLimitNotice } from "../../jobs/ui/usage-limit-notice";
 import { DiagnosticRows, StatusGlyph } from "./components/diagnostic-rows";
 import { PathValue } from "./components/path-value";
@@ -490,7 +491,7 @@ export function ConnectionDiagnostics({
   state,
   jobs,
   usage,
-  usageError = false,
+  usageError,
   project,
   backLabel,
   onBack,
@@ -498,7 +499,7 @@ export function ConnectionDiagnostics({
   state: ConnectionState;
   jobs?: CoreQueryUtils["jobs"];
   usage?: UsageLimit;
-  usageError?: boolean;
+  usageError?: unknown;
   project?: Project | null;
   backLabel: string;
   onBack: () => void;
@@ -577,7 +578,11 @@ export function ConnectionDiagnostics({
             refreshConnection={state.refreshObservation}
           />
         )}
-        {usageError && <p role="alert">Could not check submission status.</p>}
+        {usageError !== undefined && usageError !== null && (
+          <p role="alert">
+            {jobErrorMessage(usageError, "Could not check submission status.")}
+          </p>
+        )}
         <RuntimePanel state={state} choose={choose} />
       </div>
     </section>

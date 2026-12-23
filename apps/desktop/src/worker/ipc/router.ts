@@ -58,6 +58,8 @@ import type {
   CandidatePreviewInput,
   ReferencePreviewInput,
   UsageLimitResult,
+  JournalStatusResult,
+  JournalSetAsideResult,
   CancelJobInput,
   ProjectAssetsInput,
   ImportedSourceInput,
@@ -125,6 +127,8 @@ export function createRouter(
     start: (input: StartJob) => Promise<JobResult>;
     retry: (input: RetrySlot) => Promise<JobResult>;
     list: (projectId: string) => Promise<JobListResult>;
+    journal: (projectId: string) => Promise<JournalStatusResult>;
+    setJournalAside: (projectId: string) => Promise<JournalSetAsideResult>;
   },
   assets: {
     approvedRevisionPreview: (
@@ -787,6 +791,22 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      journal: os.jobs.journal.handler(async ({ input, errors }) => {
+        const result = await jobs.journal(input.projectId);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      setJournalAside: os.jobs.setJournalAside.handler(
+        async ({ input, errors }) => {
+          const result = await jobs.setJournalAside(input.projectId);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
     },
     projects: {
       inspectFolder: os.projects.inspectFolder.handler(async ({ errors }) => {

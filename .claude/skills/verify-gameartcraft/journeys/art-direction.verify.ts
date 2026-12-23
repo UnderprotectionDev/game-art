@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
@@ -276,12 +277,64 @@ test("a saved palette survives reopening and its lock carries into the grid resu
   }
 });
 
-test("Grid applies a saved palette to the corrected PNG", async () => {
+async function addDamagedPalettes(s: Session) {
+  const { page, projectFolder } = s;
+  const files = [
+    { path: `palettes/${randomUUID()}.json`, bytes: Buffer.from("{") },
+    {
+      path: `palettes/${randomUUID()}.json`,
+      bytes: Buffer.from(
+        JSON.stringify({ schemaVersion: 2, futureField: true })
+      ),
+    },
+  ];
+  await activate(page.getByRole("button", { name: "Project switcher" }));
+  await activate(page.getByRole("menuitem", { name: "Close Project" }));
+  await expect(
+    page.getByRole("heading", { name: "Game Art Craft" })
+  ).toBeVisible();
+  for (const { path, bytes } of files) {
+    writeFileSync(resolve(projectFolder, path), bytes);
+  }
+  await s.pickPath(projectFolder);
+  await activate(page.getByRole("button", { name: "Open Project" }));
+  await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+  const sidebar = page.getByRole("complementary", {
+    name: "Art Direction records",
+  });
+  await resize(s.app, page, [850, 860]);
+  const notice = sidebar.getByRole("status");
+  await expect(notice).toContainText("2 palettes unavailable");
+  await expect(notice).toContainText("Record file can't be read");
+  await expect(notice).toContainText(
+    "Saved by a newer version of GameArtCraft"
+  );
+  await expect(notice).toContainText("Files were left unchanged.");
+  await Promise.all(
+    files.map(async ({ path }) => {
+      await expect(notice.getByText(path, { exact: true })).toBeVisible();
+    })
+  );
+  expect(
+    await sidebar.evaluate((node) => node.scrollWidth - node.clientWidth)
+  ).toBe(0);
+  await activate(sidebar.getByRole("button", { name: /No profile/u }));
+  await activate(
+    sidebar.getByRole("button", { name: /Select palette Ember 16/u })
+  );
+  await expectSelectedPalette(page, colors);
+  await s.capture("damaged-palette-notice-and-healthy-selection");
+  await resize(s.app, page, [1440, 860]);
+  return files;
+}
+
+async function verifyGridWithSavedPalette(includeDamaged: boolean) {
   const s = await launchApp();
   try {
     const { page, projectFolder } = s;
     const { id: paletteId, path: palettePath } = await createProjectPalette(s);
     const paletteBytes = readFileSync(palettePath);
+    const damagedFiles = includeDamaged ? await addDamagedPalettes(s) : [];
     const fixture = resolve(fixtures, "pixel-grid-soft.png");
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await s.pickPath(fixture);
@@ -334,7 +387,135 @@ test("Grid applies a saved palette to the corrected PNG", async () => {
     s.note(
       `The 32 × 32 PNG in assets/${resultId}/ used Ember 16 for all opaque pixels. The grid sidecar recorded the saved palette and Source Candidate, and the Source and palette retained their bytes.`
     );
+    for (const { path, bytes } of damagedFiles) {
+      expect(readFileSync(resolve(projectFolder, path))).toEqual(bytes);
+    }
+    if (includeDamaged) {
+      s.note(
+        "The malformed and newer-version palette files retained their original bytes after Grid applied Ember 16."
+      );
+    }
     await s.capture("grid-saved-with-explicit-palette");
+  } finally {
+    await s.close();
+  }
+}
+
+test("Grid applies a saved palette to the corrected PNG", async () => {
+  await verifyGridWithSavedPalette(false);
+});
+
+test("Malformed and newer-version palettes leave a healthy palette selectable in Art Direction and Grid", async () => {
+  await verifyGridWithSavedPalette(true);
+});
+
+test("a palette damaged after selection stops the editor instead of switching palettes", async () => {
+  const s = await launchApp();
+  try {
+    const { page, projectFolder } = s;
+    const { path: palettePath } = await createProjectPalette(s);
+    const paletteBytes = readFileSync(palettePath);
+    await createPalette(page, "Backup", ["#000000", "#FFFFFF"]);
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await s.pickPath(resolve(fixtures, "pixel-grid-soft.png"));
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    const editor = page.getByRole("region", { name: "Image editor" });
+    const dock = editor.getByRole("toolbar", { name: "Editor tools" });
+    const panel = editor.locator(
+      ".editor-tool-mount:not([hidden]) .editor-inspector"
+    );
+    const openTool = async (name: string) => {
+      await dock.getByRole("button", { name, exact: true }).click();
+    };
+    const reopenWith = async (palette: Buffer | string) => {
+      await activate(page.getByRole("button", { name: "Project switcher" }));
+      await activate(page.getByRole("menuitem", { name: "Close Project" }));
+      await expect(
+        page.getByRole("heading", { name: "Game Art Craft" })
+      ).toBeVisible();
+      writeFileSync(palettePath, palette);
+      await s.pickPath(projectFolder);
+      await activate(page.getByRole("button", { name: "Open Project" }));
+      await page.getByRole("tab", { name: "Library", exact: true }).click();
+    };
+    const select = panel.getByRole("combobox", { name: "Palette" });
+    const alert = panel.getByRole("alert");
+    const remap = panel.getByRole("button", { name: "Preview remap" });
+    const ember = { label: "Ember 16 · 16 colors" };
+    const backup = { label: "Backup · 2 colors" };
+    await openTool("Palette");
+    await select.selectOption(ember);
+    await expect(remap).toBeEnabled();
+
+    // Opening Grid reads the palettes again.
+    writeFileSync(palettePath, "{");
+    await openTool("Grid");
+    await openTool("Palette");
+    await expect(alert).toContainText("Selected Palette unavailable");
+    await expect(
+      editor.getByRole("status", { name: "Editor status" })
+    ).toContainText("selected palette unavailable");
+    await expect(select.locator("option:checked")).toHaveText(
+      "Unavailable palette"
+    );
+    await expect(remap).toBeDisabled();
+    await expect(
+      panel.getByRole("button", { name: "Apply lock" })
+    ).toBeDisabled();
+    expect(readFileSync(palettePath, "utf-8")).toBe("{");
+    await s.capture("selected-palette-damaged");
+    await select.selectOption(backup);
+    await expect(alert).toHaveCount(0);
+    await expect(remap).toBeEnabled();
+
+    // A result locked to the palette keeps naming it once its file is damaged.
+    await reopenWith(paletteBytes);
+    await activate(page.getByRole("button", { name: "Open in Editor" }));
+    await openTool("Palette");
+    await select.selectOption(ember);
+    await panel.getByRole("switch", { name: /Palette Lock/u }).click();
+    await panel.getByRole("button", { name: "Apply lock" }).click();
+    await expect(
+      editor
+        .locator(".editor-tool-mount:not([hidden])")
+        .getByText(/Palette Lock · Ember 16 · saved/u)
+    ).toBeVisible();
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Locked gem");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await reopenWith("{");
+    await page
+      .getByRole("button", { name: "Locked gem", exact: true })
+      .press("Space");
+    await activate(
+      page
+        .getByRole("article")
+        .filter({ hasText: "Active Revision" })
+        .getByRole("button", { name: "Edit locally" })
+    );
+    await activate(editor.getByRole("button", { name: "Edit locally" }));
+    await openTool("Palette");
+    await expect(select.locator("option:checked")).toHaveText(ember.label);
+    await remap.click();
+    const stageAlert = editor
+      .getByRole("region", { name: "After image" })
+      .getByRole("alert");
+    await expect(stageAlert).toContainText("The saved palette is unavailable");
+    await s.capture("locked-palette-damaged-remap-stopped");
+    await select.selectOption(backup);
+    await expect(
+      panel.getByRole("list", { name: "Backup colors" })
+    ).toBeVisible();
+    await expect(stageAlert).toHaveCount(0);
+    s.note(
+      "A damaged selected palette stopped lock and remap. Backup was used only after it was chosen."
+    );
   } finally {
     await s.close();
   }

@@ -33,8 +33,14 @@ const records: Project["generationRecords"] = [
 ];
 const preview = "data:image/png;base64,aW1hZ2U=";
 
-function setup() {
-  let profile: StyleProfile | null = null;
+function setup(
+  initialProfile: StyleProfile | null = null,
+  listPalettes = vi.fn<Client["styles"]["listPalettes"]>().mockResolvedValue({
+    palettes: [palettes.palette],
+    damaged: [],
+  })
+) {
+  let profile = initialProfile;
   const saveStyleProfile = vi
     .fn<Client["styles"]["saveStyleProfile"]>()
     .mockImplementation(async () => {
@@ -52,9 +58,7 @@ function setup() {
       saveStyleProfile,
       savePalette: vi.fn<Client["styles"]["savePalette"]>(),
       getStyleProfile,
-      listPalettes: vi
-        .fn<Client["styles"]["listPalettes"]>()
-        .mockResolvedValue([palettes.palette]),
+      listPalettes,
     },
     jobs: {
       referencePreview,
@@ -89,6 +93,37 @@ describe("Style Profile art direction", () => {
   afterEach(() => {
     cleanup();
     onlineManager.setOnline(true);
+  });
+
+  it("flags a damaged profile palette after loading and lets it be cleared", async () => {
+    const listing =
+      Promise.withResolvers<
+        Awaited<ReturnType<Client["styles"]["listPalettes"]>>
+      >();
+    const listPalettes = vi
+      .fn<Client["styles"]["listPalettes"]>()
+      .mockReturnValue(listing.promise);
+    setup(saved, listPalettes);
+    const user = userEvent.setup();
+    await screen.findByRole("textbox", { name: "Profile name" });
+    expect(screen.queryByText(/Selected Palette unavailable/u)).toBeNull();
+    listing.resolve({
+      palettes: [],
+      damaged: [
+        {
+          paletteId: palettes.palette.id,
+          recordPath: `palettes/${palettes.palette.id}.json`,
+          reason: "invalidRecord",
+        },
+      ],
+    });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "Selected Palette unavailable. Choose another palette or clear the selection."
+    );
+    await user.click(screen.getByRole("combobox", { name: "Profile palette" }));
+    await user.click(await screen.findByRole("option", { name: "No palette" }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("saves a locked palette, rules and approved Revision offline and shows them after reopening", async () => {

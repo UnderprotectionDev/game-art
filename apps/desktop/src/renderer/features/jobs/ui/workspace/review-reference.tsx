@@ -12,7 +12,7 @@ import {
   usePreviewBox,
 } from "../../../image-viewer/ui/preview-scale";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
-import { jobPreviewErrorMessage } from "../job-queries";
+import { jobErrorMessage } from "../job-queries";
 import type { JobsContext } from "./types";
 
 export function comparisonReference(ctx: JobsContext, job: GenerationJob) {
@@ -120,10 +120,7 @@ export function ReferenceCard({
         )}
         {image.isError && (
           <span role="alert">
-            {jobPreviewErrorMessage(
-              image.error,
-              "Reference preview unavailable."
-            )}
+            {jobErrorMessage(image.error, "Reference preview unavailable.")}
           </span>
         )}
         {image.isPending && <output>Reading Revision…</output>}

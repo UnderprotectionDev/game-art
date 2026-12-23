@@ -8,6 +8,7 @@ import { paletteSchema } from "../styles/palette";
 import { styleProfileSchema } from "../styles/style-profile";
 import { trimUnicodeWhitespace } from "../text";
 import { artTypeSchema } from "./art-type";
+import { journalSetAsideSchema, journalStatusSchema } from "./journal";
 import { usageLimitSchema } from "./usage-limit";
 
 const targetDimension = z.number().int().positive().max(4_294_967_295);
@@ -182,8 +183,7 @@ export const jobErrors = {
       "The combined prompt, Style Profile and Palette exceed the generation record budget.",
   },
   JOURNAL_UNAVAILABLE: {
-    message:
-      "Generation job journal unavailable. Reopen the project and retry.",
+    message: "Generation is off because the job journal can't be read.",
   },
   ARTIFACT_UNAVAILABLE: {
     message: "Could not read or save a generation image or its record.",
@@ -223,6 +223,17 @@ export const usageLimitResultSchema = z.union([
   z.strictObject({ Err: jobErrorSchema }),
 ]);
 export type UsageLimitResult = z.infer<typeof usageLimitResultSchema>;
+
+export const journalStatusResultSchema = z.union([
+  z.strictObject({ Ok: journalStatusSchema }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+export type JournalStatusResult = z.infer<typeof journalStatusResultSchema>;
+export const journalSetAsideResultSchema = z.union([
+  z.strictObject({ Ok: journalSetAsideSchema }),
+  z.strictObject({ Err: jobErrorSchema }),
+]);
+export type JournalSetAsideResult = z.infer<typeof journalSetAsideResultSchema>;
 
 export type JobResult = z.infer<typeof jobResultSchema>;
 export type JobListResult = z.infer<typeof jobListResultSchema>;
@@ -266,4 +277,12 @@ export const jobsContract = {
     .errors(jobErrors)
     .input(z.strictObject({ projectId: z.uuid() }))
     .output(z.array(jobSchema)),
+  journal: oc
+    .errors(jobErrors)
+    .input(z.strictObject({ projectId: z.uuid() }))
+    .output(journalStatusSchema),
+  setJournalAside: oc
+    .errors(jobErrors)
+    .input(z.strictObject({ projectId: z.uuid() }))
+    .output(journalSetAsideSchema),
 };

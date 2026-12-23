@@ -1,5 +1,10 @@
-use super::{MAX_JSON_BYTES, read_bounded};
-use crate::styles::{Palette, PaletteError, validate_palette};
+use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
+use crate::{
+    projects::ProjectError,
+    styles::{
+        DamagedPalette, Palette, PaletteDamageReason, PaletteError, PaletteList, validate_palette,
+    },
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
@@ -81,42 +86,82 @@ pub(crate) fn save_palette(
     publish().map_err(|_| PaletteError::WriteFailed)
 }
 
-pub(crate) fn list_palettes(folder: &Path) -> Result<Vec<Palette>, PaletteError> {
-    let read = || -> io::Result<Vec<Palette>> {
-        let Some(directory) = directory(folder, false)? else {
-            return Ok(vec![]);
-        };
-        let mut palettes = Vec::new();
-        for entry in fs::read_dir(directory)? {
-            let entry = entry?;
-            let path = entry.path();
-            // Unrelated user files and incomplete staging writes are not records.
-            let Some(id) = path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .and_then(|stem| Uuid::parse_str(stem).ok())
-            else {
-                continue;
-            };
-            if path.file_name().and_then(|name| name.to_str()) != Some(&format!("{id}.json")) {
-                continue;
-            }
-            if !entry.file_type()?.is_file() {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            let record: PaletteRecord =
-                serde_json::from_slice(&read_bounded(&path, MAX_JSON_BYTES)?)?;
-            if record.schema_version != 1
-                || record.palette.id != id
-                || id.is_nil()
-                || validate_palette(&record.palette.name, &record.palette.colors).is_err()
-            {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            palettes.push(record.palette);
+fn read_palette(path: &Path, id: Uuid) -> Result<Option<Palette>, PaletteDamageReason> {
+    use PaletteDamageReason::{InvalidRecord, UnsupportedVersion};
+
+    let read = || {
+        if !fs::symlink_metadata(path)?.is_file() {
+            return Err(io::ErrorKind::InvalidData.into());
         }
-        palettes.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-        Ok(palettes)
+        read_bounded(path, MAX_JSON_BYTES)
     };
-    read().map_err(|_| PaletteError::ReadFailed)
+    let bytes = match read() {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(InvalidRecord),
+    };
+    check_schema_version(&bytes, ProjectError::RecordInvalid).map_err(|error| match error {
+        ProjectError::UnsupportedVersion => UnsupportedVersion,
+        _ => InvalidRecord,
+    })?;
+    let record: PaletteRecord = serde_json::from_slice(&bytes).map_err(|_| InvalidRecord)?;
+    if record.schema_version != 1
+        || record.palette.id != id
+        || id.is_nil()
+        || validate_palette(&record.palette.name, &record.palette.colors).is_err()
+    {
+        return Err(InvalidRecord);
+    }
+    Ok(Some(record.palette))
+}
+
+pub(crate) fn get_palette(folder: &Path, id: Uuid) -> Result<Option<Palette>, PaletteError> {
+    let Some(directory) = directory(folder, false).map_err(|_| PaletteError::ReadFailed)? else {
+        return Ok(None);
+    };
+    read_palette(&directory.join(format!("{id}.json")), id).map_err(|reason| {
+        tracing::warn!(palette_id = %id, ?reason, "Palette unavailable");
+        PaletteError::ReadFailed
+    })
+}
+
+pub(crate) fn list_palettes(folder: &Path) -> Result<PaletteList, PaletteError> {
+    let mut result = PaletteList {
+        palettes: Vec::new(),
+        damaged: Vec::new(),
+    };
+    let Some(directory) = directory(folder, false).map_err(|_| PaletteError::ReadFailed)? else {
+        return Ok(result);
+    };
+    for entry in fs::read_dir(directory).map_err(|_| PaletteError::ReadFailed)? {
+        let path = entry.map_err(|_| PaletteError::ReadFailed)?.path();
+        // Unrelated user files and incomplete staging writes are not records.
+        let Some(id) = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .and_then(|stem| Uuid::parse_str(stem).ok())
+        else {
+            continue;
+        };
+        if path.file_name().and_then(|name| name.to_str()) != Some(&format!("{id}.json")) {
+            continue;
+        }
+        match read_palette(&path, id) {
+            Ok(Some(palette)) => result.palettes.push(palette),
+            Ok(None) => {}
+            Err(reason) => {
+                tracing::warn!(palette_id = %id, ?reason, "Palette unavailable");
+                result.damaged.push(DamagedPalette {
+                    palette_id: id,
+                    record_path: PathBuf::from(format!("palettes/{id}.json")),
+                    reason,
+                });
+            }
+        }
+    }
+    result
+        .palettes
+        .sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+    result.damaged.sort_by_key(|damage| damage.palette_id);
+    Ok(result)
 }

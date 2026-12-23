@@ -1,7 +1,7 @@
 import type { CodexDiagnosis, Project } from "@gameartcraft/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore } from "@tanstack/react-store";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { useOnline } from "../../ai-connection/ui/use-online";
@@ -12,10 +12,17 @@ import {
   allowsGeneration,
   generationAvailability,
 } from "../../generation/ui/generation-availability";
-import { jobListOptions, usageLimitOptions } from "./job-queries";
+import {
+  jobListOptions,
+  journalStatusOptions,
+  refreshJournal,
+  usageLimitOptions,
+} from "./job-queries";
 import type { JobOpenRequest } from "./job-view-model";
+import { JournalNotice } from "./journal-notice";
 import { UsageLimitNotice } from "./usage-limit-notice";
 import { JobsWorkspace } from "./workspace/jobs-workspace";
+import type { ListingState } from "./workspace/jobs-workspace";
 import type {
   JobsQueryUtils,
   RenderCandidateApproval,
@@ -28,6 +35,31 @@ const emptyGenerationRecords: Project["generationRecords"] = [];
 
 function ignoreOpenJob(_jobId: string): void {
   // Review is unavailable without a handler.
+}
+
+function useJournal(jobs: JobsQueryUtils, projectId: string) {
+  const queries = useQueryClient();
+  const journal = useQuery(journalStatusOptions(jobs, projectId));
+  const usage = useQuery(usageLimitOptions(jobs));
+  const listing = useQuery(jobListOptions(jobs, projectId));
+  const available = journal.data?.state === "available";
+  const readFailed = usage.isError || listing.isError;
+  const refresh = useEffectEvent(() => {
+    void refreshJournal(queries, jobs, projectId);
+  });
+  // The three reads poll separately. When they disagree the journal just broke
+  // or just recovered, so read all of them again once.
+  useEffect(() => {
+    if (available && readFailed) {
+      refresh();
+    }
+  }, [available, readFailed]);
+  return {
+    status: journal.data,
+    unavailable: journal.data?.state === "unavailable",
+    usage,
+    listing,
+  };
 }
 
 export function JobQueue({
@@ -71,10 +103,21 @@ export function JobQueue({
   const online = useOnline();
   const availability = generationAvailability(diagnosis, online, codexEnabled);
   const canGenerate = allowsGeneration(diagnosis, online, codexEnabled);
-  const usage = useQuery(usageLimitOptions(jobs));
+  const journal = useJournal(jobs, projectId);
+  const { listing } = journal;
+  const usageError = journal.usage.isError;
+  // A closed journal can't confirm a usage limit it reported earlier.
+  const usage = journal.unavailable ? undefined : journal.usage.data;
   const generationAllowed =
-    canGenerate && usage.data?.state === "available" && !usage.isError;
-  const listing = useQuery(jobListOptions(jobs, projectId));
+    canGenerate && usage?.state === "available" && !usageError;
+  let listingState: ListingState = "loading";
+  if (listing.isError && !journal.unavailable) {
+    listingState = "failed";
+  } else if (listing.data !== undefined) {
+    listingState = "ready";
+  } else if (journal.unavailable) {
+    listingState = "off";
+  }
   const jobList = listing.data ?? [];
   const reviewJob = openJob ?? ignoreOpenJob;
   const reviewed = useCreateStore<ReviewedRequests>({});
@@ -114,11 +157,16 @@ export function JobQueue({
   }, [catalog, projectId, published, queries]);
   return (
     <div className="composer-workspace" data-view={view}>
+      <JournalNotice
+        jobs={jobs}
+        projectId={projectId}
+        status={journal.status}
+      />
       {view === "generate" && (
         <UsageLimitNotice
           jobs={jobs}
           projectId={projectId}
-          status={usage.data}
+          status={usage}
           canGenerate={canGenerate}
         />
       )}
@@ -135,7 +183,8 @@ export function JobQueue({
           listing={jobList}
           openJob={reviewJob}
           openConnection={openConnection}
-          usageError={usage.isError}
+          usageError={usageError}
+          journalUnavailable={journal.unavailable}
           renderStage={(draft, accepted) => (
             <GenerationStage
               draft={draft}
@@ -154,7 +203,7 @@ export function JobQueue({
               canGenerate={generationAllowed}
               openJob={reviewJob}
               openConnection={openConnection}
-              listingError={listing.isError}
+              listingError={listingState === "failed"}
               generationRecords={generationRecords}
             />
           )}
@@ -173,9 +222,8 @@ export function JobQueue({
             editing,
             projectId,
             canGenerate: generationAllowed,
-            connected: canGenerate,
-            paused:
-              usage.data !== undefined && usage.data.state !== "available",
+            connected: canGenerate && !journal.unavailable,
+            paused: usage !== undefined && usage.state !== "available",
             approved,
             revisions,
             generationRecords,
@@ -184,8 +232,8 @@ export function JobQueue({
             renderCandidateApproval,
           }}
           listing={listing.data}
-          listingError={listing.isError}
-          usage={usage.data}
+          listingState={listingState}
+          usage={usage}
           projectName={projectName}
           reviewRequest={reviewRequest}
           openComposer={openComposer}

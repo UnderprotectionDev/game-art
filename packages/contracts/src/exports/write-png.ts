@@ -75,12 +75,25 @@ export const writtenPngSchema = z.strictObject({
   path: z.string().min(1),
 });
 
-const exportHistorySchema = z.array(
-  z.strictObject({
-    receipt: writtenPngSchema,
-    replacedByExportId: z.uuid().nullable(),
-  })
-);
+const exportHistoryEntrySchema = z.strictObject({
+  receipt: writtenPngSchema,
+  replacedByExportId: z.uuid().nullable(),
+  orderUnknown: z.boolean(),
+});
+
+const exportHistoryIssueSchema = z.strictObject({
+  reason: z.enum([
+    "RECEIPT_UNREADABLE",
+    "PENDING_UNREADABLE",
+    "DESTINATION_UNCONFIRMED",
+  ]),
+  file: z.string().min(1),
+});
+
+const exportHistorySchema = z.strictObject({
+  entries: z.array(exportHistoryEntrySchema),
+  issues: z.array(exportHistoryIssueSchema),
+});
 
 const reopenedPngSchema = inspectedPngSchema.extend({
   matchesWrittenPng: z.boolean(),
@@ -119,7 +132,11 @@ export const pngExportErrors = {
   },
   RECEIPT_UNAVAILABLE: {
     message:
-      "Could not save the export receipt. Check Project write access and try again.",
+      "The receipt could not be saved in the project's png-exports folder, so the PNG was not written.",
+  },
+  RECEIPT_PERMISSION_DENIED: {
+    message:
+      "No write access to the project's png-exports folder, so the PNG was not written.",
   },
   RECEIPT_UNCERTAIN: {
     message:
@@ -144,6 +161,7 @@ export const pngExportErrorSchema = z.enum([
   "UNSUPPORTED_DESTINATION",
   "VALIDATION_FAILED",
   "RECEIPT_UNAVAILABLE",
+  "RECEIPT_PERMISSION_DENIED",
   "RECEIPT_UNCERTAIN",
 ]);
 const exportSaveFolderSchema = z.strictObject({
@@ -227,7 +245,8 @@ export type PreparePngResult = z.infer<typeof preparePngResultSchema>;
 export type ExportReceiptInput = z.infer<typeof exportReceiptInputSchema>;
 export type ListExportsInput = z.infer<typeof listExportsInputSchema>;
 export type ExportHistoryResult = z.infer<typeof exportHistoryResultSchema>;
-export type ExportHistoryEntry = z.infer<typeof exportHistorySchema>[number];
+export type ExportHistoryEntry = z.infer<typeof exportHistoryEntrySchema>;
+export type ExportHistoryIssue = z.infer<typeof exportHistoryIssueSchema>;
 export type WritePngInput = z.infer<typeof writePngInputSchema>;
 export type WritePngRequest = z.infer<typeof writePngRequestSchema>;
 export type WrittenPng = z.infer<typeof writtenPngSchema>;

@@ -49,7 +49,8 @@ const emptyStyles = createTanstackQueryUtils<
   >
 >({
   getStyleProfile: async () => await Promise.resolve(null),
-  listPalettes: async () => await Promise.resolve([]),
+  listPalettes: async () =>
+    await Promise.resolve({ palettes: [], damaged: [] }),
 });
 
 const verifiedDiagnosis: CodexDiagnosis = {
@@ -90,6 +91,12 @@ function generationQueue(
       preview:
         vi.fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>(),
       list: async () => await Promise.resolve([]),
+      journal: async () =>
+        await Promise.resolve({ state: "available", damagedJobIds: [] }),
+      setJournalAside:
+        vi.fn<
+          ContractRouterClient<typeof contract>["jobs"]["setJournalAside"]
+        >(),
     },
   };
   const utils = createTanstackQueryUtils(client);
@@ -136,6 +143,9 @@ function renderJobs(
         .fn<JobsClient["preview"]>()
         .mockResolvedValue("data:image/png;base64,AAAA"),
       list: async () => await Promise.resolve([]),
+      journal: async () =>
+        await Promise.resolve({ state: "available", damagedJobIds: [] }),
+      setJournalAside: vi.fn<JobsClient["setJournalAside"]>(),
       ...overrides,
     },
   };
@@ -326,7 +336,11 @@ describe("Job Queue", () => {
       >
     >({
       getStyleProfile: async () => await Promise.resolve(profile),
-      listPalettes: async () => await Promise.resolve([palette, independent]),
+      listPalettes: async () =>
+        await Promise.resolve({
+          palettes: [palette, independent],
+          damaged: [],
+        }),
     });
     const { start, view } = generationQueue(
       [
@@ -494,7 +508,8 @@ describe("Job Queue", () => {
       >
     >({
       getStyleProfile: async () => await Promise.resolve(profile),
-      listPalettes: async () => await Promise.resolve([palette]),
+      listPalettes: async () =>
+        await Promise.resolve({ palettes: [palette], damaged: [] }),
     });
     const { start, view } = generationQueue([], undefined, styles);
     start.mockResolvedValue(jobSchema.parse(examples.job));

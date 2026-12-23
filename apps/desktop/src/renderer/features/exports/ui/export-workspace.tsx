@@ -1,4 +1,7 @@
-import type { PngExportError } from "@gameartcraft/contracts";
+import type {
+  ExportHistoryIssue,
+  PngExportError,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
 import { formatPath } from "@gameartcraft/ui/lib/data-format";
@@ -133,7 +136,7 @@ function headingText({ props, revisions, flow, media }: SurfaceProps) {
       ];
     }
     return [
-      "Previous export",
+      comparison.orderUnknown ? "Recorded export" : "Previous export",
       `${revision} ${props.entry.activeRevision === true ? "active" : "selected"} · ${id} still belongs to ${previousRevision}`,
     ];
   }
@@ -244,6 +247,7 @@ function Ledger({ revisions, flow, media }: BenchProps) {
       writing={flow.writing}
       verificationFailed={flow.verificationFailed}
       writeFailed={flow.writeFailed}
+      receiptFailed={flow.writeErrorCode === "RECEIPT_UNCERTAIN"}
       historical={flow.replacementId !== null}
       reopened={flow.file.opened !== undefined}
       showRecordedLenses={flow.file.opened === undefined || media.matches}
@@ -251,6 +255,49 @@ function Ledger({ revisions, flow, media }: BenchProps) {
         flow.setLens(lens);
       }}
     />
+  );
+}
+
+function ReceiptIssues({ issues }: { issues?: ExportHistoryIssue[] }) {
+  if (issues === undefined || issues.length === 0) {
+    return null;
+  }
+  const unreadable = new Set<string>();
+  const waiting = new Set<string>();
+  for (const { file, reason } of issues) {
+    (reason === "DESTINATION_UNCONFIRMED" ? waiting : unreadable).add(file);
+  }
+  return (
+    <output
+      className="export-feedback block wrap-anywhere"
+      aria-label="Export receipt issues"
+    >
+      {unreadable.size > 0 && (
+        <>
+          <span className="block">
+            Unreadable export records were left unchanged.
+          </span>
+          {[...unreadable].map((file) => (
+            <code className="block" key={file}>
+              {file}
+            </code>
+          ))}
+        </>
+      )}
+      {waiting.size > 0 && (
+        <>
+          <span className="mt-2 block first:mt-0">
+            Each pending export completes when its destination folder is
+            accessible again and the written PNG can be verified.
+          </span>
+          {[...waiting].map((file) => (
+            <code className="block" key={file}>
+              {file}
+            </code>
+          ))}
+        </>
+      )}
+    </output>
   );
 }
 
@@ -268,6 +315,7 @@ function ExportBench({ props, flow, media, revisions }: SurfaceProps) {
         media={media}
         revisions={revisions}
       />
+      <ReceiptIssues issues={flow.history.data?.issues} />
       {flow.history.isError && (
         <p className="export-feedback" role="alert">
           Could not load export receipts.{" "}
@@ -387,6 +435,7 @@ function RailDetails({
     return (
       <ComparisonRail
         previous={comparison.receipt}
+        orderUnknown={comparison.orderUnknown}
         revision={media.revision}
         previousRevision={revisionLabel(
           revisions,
@@ -427,6 +476,7 @@ function ReceiptActions({
   if (file.opened) {
     primary =
       surface.kind === "history" &&
+      flow.receipt?.orderUnknown !== true &&
       flow.receipt?.receipt.revision.revisionId !==
         props.entry.approvedRevision.revisionId
         ? "Back to previous export"
@@ -517,7 +567,7 @@ function ComparisonActions({
     );
   }
   const reexport = () => {
-    if (comparison.replacedByExportId === null) {
+    if (!comparison.orderUnknown && comparison.replacedByExportId === null) {
       flow.selectPath({
         action: "previous",
         previousExportId: previous.exportId,
@@ -568,7 +618,10 @@ const retryNotes: Record<PngExportError, string> = {
     "Choose a folder on a different volume when the Save dialog reopens.",
   VALIDATION_FAILED:
     "Choose a save location to write and verify the PNG again.",
-  RECEIPT_UNAVAILABLE: "Check the project's write access before retrying.",
+  RECEIPT_UNAVAILABLE:
+    "Check the project's png-exports folder before retrying.",
+  RECEIPT_PERMISSION_DENIED:
+    "Check the project's write access before retrying.",
   RECEIPT_UNCERTAIN:
     "Check the destination and export receipts before retrying.",
 };

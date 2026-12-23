@@ -1,5 +1,6 @@
 use gameartcraft_core::jobs::{
-    CancelJobInput, CandidateSlot, GenerationJob, GenerationJobView, JobError, RetrySlot, StartJob,
+    CancelJobInput, CandidateSlot, GenerationJob, GenerationJobView, JobError, JournalSetAside,
+    JournalStatus, RetrySlot, StartJob,
 };
 use serde_json::Value;
 
@@ -50,6 +51,16 @@ fn job_view_matches_the_shared_contract_fixture() {
         let code: JobError = serde_json::from_value(error.clone()).unwrap();
         assert_eq!(serde_json::to_value(code).unwrap(), *error);
     }
+    for example in examples["journalStatuses"].as_array().unwrap() {
+        let status: JournalStatus = serde_json::from_value(example.clone()).unwrap();
+        assert_eq!(serde_json::to_value(status).unwrap(), *example);
+    }
+    let kept: JournalSetAside =
+        serde_json::from_value(examples["journalSetAside"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(kept).unwrap(),
+        examples["journalSetAside"]
+    );
 }
 
 #[test]
@@ -153,9 +164,23 @@ fn legacy_job_journal_migrates_project_scope_without_changing_job_identity() {
             ],
         )
         .unwrap();
+    // One malformed old row must not stop the migration of the others.
+    connection
+        .execute(
+            "INSERT INTO jobs VALUES (?1, ?2, 'request', 'malformed', '{')",
+            rusqlite::params![project.id.to_string(), project.folder.to_str()],
+        )
+        .unwrap();
     drop(connection);
     let jobs = Jobs::new(&path).unwrap();
+    assert_eq!(
+        jobs.journal_status(&projects, project.id),
+        Ok(JournalStatus::Available {
+            damaged_job_ids: vec!["malformed".into()]
+        })
+    );
     let saved = jobs.list(&projects).unwrap();
+    assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].id, id);
     assert_eq!(saved[0].request.request_id, request_id);
     assert_eq!(saved[0].request.project_id, project.id);

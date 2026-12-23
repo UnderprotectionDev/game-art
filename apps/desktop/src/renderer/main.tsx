@@ -848,7 +848,7 @@ function ProjectWorkspace({
           state={connection}
           jobs={orpc.jobs}
           usage={usageStatus}
-          usageError={usage.isError}
+          usageError={usage.error}
           project={project}
           backLabel={backLabel}
           onBack={onBack}

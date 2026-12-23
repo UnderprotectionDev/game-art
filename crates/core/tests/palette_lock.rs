@@ -49,7 +49,8 @@ fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
                 project_id: project.id
             }
         )
-        .unwrap(),
+        .unwrap()
+        .palettes,
         vec![saved.clone()]
     );
     let input = ApplyPaletteLockInput {
@@ -743,4 +744,95 @@ fn queued_remap_listing_retains_the_project_lease_and_is_cancelled_on_close() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn lock_and_remap_use_only_the_requested_palette() {
+    use gameartcraft_core::editing::{
+        ApplyPaletteRemapInput, PaletteRemapError, PaletteRemapInput,
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("colors.png");
+    fs::write(&external, include_bytes!("fixtures/palette-lock.png")).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Offline").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id: project.id,
+            name: "Ember".into(),
+            colors: vec!["#FF0000".into()],
+        },
+    )
+    .unwrap();
+    let broken = Uuid::new_v4();
+    let damaged_path = folder.join(format!("palettes/{broken}.json"));
+    let bytes = b"{";
+    fs::write(&damaged_path, bytes).unwrap();
+
+    let lock = ApplyPaletteLockInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        palette_id: Some(broken),
+    };
+    assert_eq!(
+        editing::apply_palette_lock(&projects, lock),
+        Err(PaletteLockError::PaletteUnavailable)
+    );
+    let remap = PaletteRemapInput {
+        project_id: project.id,
+        result_id: source.result_id,
+        palette_id: broken,
+    };
+    assert_eq!(
+        editing::preview_palette_remap(&projects, remap).unwrap_err(),
+        PaletteRemapError::PaletteUnavailable
+    );
+    assert_eq!(
+        editing::apply_palette_remap(
+            &projects,
+            ApplyPaletteRemapInput {
+                remap,
+                expected_sha256: "a".repeat(64),
+            }
+        ),
+        Err(PaletteRemapError::PaletteUnavailable)
+    );
+
+    let locked = editing::apply_palette_lock(
+        &projects,
+        ApplyPaletteLockInput {
+            palette_id: Some(palette.id),
+            ..lock
+        },
+    )
+    .unwrap();
+    assert_eq!(locked.palette.as_ref(), Some(&palette));
+    let remap = PaletteRemapInput {
+        palette_id: palette.id,
+        ..remap
+    };
+    let preview = editing::preview_palette_remap(&projects, remap).unwrap();
+    let remapped = editing::apply_palette_remap(
+        &projects,
+        ApplyPaletteRemapInput {
+            remap,
+            expected_sha256: preview.sha256,
+        },
+    )
+    .unwrap();
+    assert_eq!(remapped.palette, palette);
+    assert_eq!(fs::read(damaged_path).unwrap(), bytes);
 }

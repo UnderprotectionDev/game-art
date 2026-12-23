@@ -18,7 +18,7 @@ import {
   usePreviewBox,
 } from "../../../image-viewer/ui/preview-scale";
 import type { PreviewZoom } from "../../../image-viewer/ui/preview-scale";
-import { jobPreviewErrorMessage } from "../../../jobs/ui/job-queries";
+import { jobErrorMessage } from "../../../jobs/ui/job-queries";
 import { pixelTarget } from "../../../jobs/ui/job-view-model";
 import { usePreparedPreview } from "../../../jobs/ui/workspace/prepared-preview";
 import type { PreparedPreviewContext } from "../../../jobs/ui/workspace/prepared-preview";
@@ -165,7 +165,7 @@ function PreviewStatus({
 }) {
   const error = prepared
     ? "Prepared preview unavailable. Choose Source to inspect the saved image."
-    : jobPreviewErrorMessage(sourceError, "Candidate preview unavailable.");
+    : jobErrorMessage(sourceError, "Candidate preview unavailable.");
   return unavailable ? (
     <p role="alert">{error}</p>
   ) : (

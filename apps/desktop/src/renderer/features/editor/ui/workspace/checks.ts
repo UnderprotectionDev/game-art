@@ -144,7 +144,7 @@ export function useChecks() {
       networkMode: "always",
     })
   );
-  const palette = palettes.data?.[0];
+  const palette = palettes.data?.palettes[0];
   const rows: CheckRowProps[] = [];
   if (!env.hd && inspection.isSuccess) {
     rows.push(gridCheck(inspection.data?.detectedGrid));

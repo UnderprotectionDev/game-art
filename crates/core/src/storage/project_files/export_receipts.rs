@@ -59,6 +59,36 @@ pub(crate) struct ExportRecord {
     pub(crate) identity: Option<PublicationIdentity>,
 }
 
+pub(crate) struct PendingExportRecord {
+    pub(crate) record: ExportRecord,
+    pub(crate) file: PathBuf,
+}
+
+#[derive(Default)]
+pub(crate) struct ExportReceiptScan {
+    pub(crate) receipts: Vec<ExportRecord>,
+    pub(crate) intents: Vec<PendingExportRecord>,
+    pub(crate) unreadable: Vec<PathBuf>,
+}
+
+impl ExportReceiptScan {
+    pub(crate) fn sort_receipts(&mut self) {
+        self.receipts.sort_unstable_by_key(|record| {
+            (std::cmp::Reverse(record.sequence), record.receipt.export_id)
+        });
+    }
+
+    pub(crate) fn next_sequence(&self) -> u64 {
+        self.receipts
+            .iter()
+            .chain(self.intents.iter().map(|intent| &intent.record))
+            .map(|record| record.sequence)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1)
+    }
+}
+
 pub(crate) struct ExportReceipts {
     directory: PathBuf,
     project_id: Uuid,
@@ -81,125 +111,67 @@ impl ExportReceipts {
         }
     }
 
-    fn read(&self, path: &Path) -> io::Result<Option<ExportRecord>> {
-        match fs::symlink_metadata(path) {
-            Ok(metadata) if metadata.is_file() => {}
-            Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
+    fn read(&self, path: &Path) -> io::Result<ExportRecord> {
+        if !fs::symlink_metadata(path)?.is_file() {
+            return Err(io::ErrorKind::InvalidData.into());
         }
         let record: ExportRecord = serde_json::from_slice(&read_bounded(path, MAX_JSON_BYTES)?)?;
+        let file_id = Self::file_id(path);
         if record.schema_version != 1
             || record.project_id != self.project_id
             || record.sequence == 0
             || record.receipt.export_id.is_nil()
+            || file_id.is_some_and(|id| id != record.receipt.export_id)
             || !record.receipt.path.is_absolute()
-        {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        Ok(Some(record))
-    }
-
-    fn receipt_path(&self, export_id: Uuid) -> PathBuf {
-        self.directory.join(format!("{export_id}.json"))
-    }
-
-    fn pending_path(&self) -> PathBuf {
-        self.directory.join("pending.json")
-    }
-
-    pub(crate) fn pending(&self) -> io::Result<Option<ExportRecord>> {
-        if !self.directory_exists()? {
-            return Ok(None);
-        }
-        self.read(&self.pending_path())
-    }
-
-    fn deferred_path(&self, export_id: Uuid) -> PathBuf {
-        self.directory.join(format!("{export_id}.deferred"))
-    }
-
-    /// Intents whose destination could not be checked yet.
-    pub(crate) fn deferred(&self) -> io::Result<Vec<ExportRecord>> {
-        if !self.directory_exists()? {
-            return Ok(Vec::new());
-        }
-        let mut records = Vec::new();
-        for entry in fs::read_dir(&self.directory)? {
-            let path = entry?.path();
-            if path.extension().is_some_and(|value| value == "deferred") {
-                records.push(self.read(&path)?.ok_or(io::ErrorKind::InvalidData)?);
-            }
-        }
-        Ok(records)
-    }
-
-    /// Deferred intents keep their place in the write order.
-    pub(crate) fn next_sequence(&self) -> io::Result<u64> {
-        self.list()?
-            .iter()
-            .chain(&self.deferred()?)
-            .map(|record| record.sequence)
-            .max()
-            .unwrap_or(0)
-            .checked_add(1)
-            .ok_or_else(|| io::ErrorKind::InvalidData.into())
-    }
-
-    pub(crate) fn defer_pending(&self, export_id: Uuid) -> io::Result<()> {
-        fs::rename(self.pending_path(), self.deferred_path(export_id))?;
-        sync_directory(&self.directory)
-    }
-
-    pub(crate) fn commit_deferred(&self, export_id: Uuid) -> io::Result<()> {
-        fs::rename(self.deferred_path(export_id), self.receipt_path(export_id))?;
-        sync_directory(&self.directory)
-    }
-
-    pub(crate) fn discard_deferred(&self, export_id: Uuid) -> io::Result<()> {
-        fs::remove_file(self.deferred_path(export_id))?;
-        sync_directory(&self.directory)
-    }
-
-    pub(crate) fn get(&self, export_id: Uuid) -> io::Result<Option<ExportRecord>> {
-        if !self.directory_exists()? {
-            return Ok(None);
-        }
-        let record = self.read(&self.receipt_path(export_id))?;
-        if record
-            .as_ref()
-            .is_some_and(|record| record.receipt.export_id != export_id)
         {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok(record)
     }
 
-    pub(crate) fn list(&self) -> io::Result<Vec<ExportRecord>> {
+    pub(crate) fn scan(&self) -> io::Result<ExportReceiptScan> {
+        let mut scan = ExportReceiptScan::default();
         if !self.directory_exists()? {
-            return Ok(Vec::new());
+            return Ok(scan);
         }
-        let mut records = Vec::new();
-        for entry in fs::read_dir(&self.directory)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let Some(id) = name
-                .to_str()
-                .and_then(|name| name.strip_suffix(".json"))
-                .and_then(|name| Uuid::parse_str(name).ok())
-            else {
+        let entries = match fs::read_dir(&self.directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(scan),
+            Err(error) => return Err(error),
+        };
+        for entry in entries {
+            let path = entry?.path();
+            let pending = Self::is_intent(&path);
+            let receipt =
+                path.extension().is_some_and(|ext| ext == "json") && Self::file_id(&path).is_some();
+            if !pending && !receipt {
                 continue;
-            };
-            records.push(self.get(id)?.ok_or(io::ErrorKind::InvalidData)?);
+            }
+            match self.read(&path) {
+                Ok(record) if pending => scan
+                    .intents
+                    .push(PendingExportRecord { record, file: path }),
+                Ok(record) => scan.receipts.push(record),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => scan.unreadable.push(path),
+            }
         }
-        records.sort_unstable_by_key(|record| std::cmp::Reverse(record.sequence));
-        if records
-            .windows(2)
-            .any(|pair| pair[0].sequence == pair[1].sequence)
-        {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        Ok(records)
+        scan.intents.sort_unstable_by(|a, b| a.file.cmp(&b.file));
+        Ok(scan)
+    }
+
+    pub(crate) fn is_intent(path: &Path) -> bool {
+        path.file_name().is_some_and(|name| name == "pending.json")
+            || (path.extension().is_some_and(|ext| ext == "deferred")
+                && Self::file_id(path).is_some())
+    }
+
+    pub(crate) fn file_id(path: &Path) -> Option<Uuid> {
+        Uuid::parse_str(path.file_stem()?.to_str()?).ok()
+    }
+
+    pub(crate) fn intent_path(&self, export_id: Uuid) -> PathBuf {
+        self.directory.join(format!("{export_id}.deferred"))
     }
 
     pub(crate) fn stage(
@@ -225,23 +197,26 @@ impl ExportReceipts {
         let result = file
             .write_all(&bytes)
             .and_then(|_| file.sync_all())
-            .and_then(|_| fs::hard_link(&stage, self.pending_path()));
+            .and_then(|_| fs::rename(&stage, self.intent_path(receipt.export_id)));
         drop(file);
         let _ = fs::remove_file(stage);
         result?;
         sync_directory(&self.directory)
     }
 
-    pub(crate) fn commit(&self, export_id: Uuid) -> io::Result<()> {
-        fs::hard_link(self.pending_path(), self.receipt_path(export_id))?;
-        sync_directory(&self.directory)?;
-        self.clear_pending()
+    pub(crate) fn commit(&self, intent: &Path, export_id: Uuid) -> io::Result<()> {
+        let receipt = self.directory.join(format!("{export_id}.json"));
+        match fs::symlink_metadata(&receipt) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+            Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
+        }
+        fs::rename(intent, receipt)?;
+        sync_directory(&self.directory)
     }
 
-    pub(crate) fn clear_pending(&self) -> io::Result<()> {
-        // Also covers recovery after the final link was made but before it was synced.
-        sync_directory(&self.directory)?;
-        fs::remove_file(self.pending_path())?;
+    pub(crate) fn discard(&self, intent: &Path) -> io::Result<()> {
+        fs::remove_file(intent)?;
         sync_directory(&self.directory)
     }
 }

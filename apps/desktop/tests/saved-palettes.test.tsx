@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import type { Palette, contract } from "@gameartcraft/contracts";
+import { listPalettesResultSchema } from "@gameartcraft/contracts";
+import type {
+  DamagedPalette,
+  Palette,
+  contract,
+} from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -19,12 +24,15 @@ type Client = ContractRouterClient<typeof contract>;
 
 function setup(
   initialPalettes: Palette[] = [],
-  listError?: ORPCError<string, unknown>
+  listError?: ORPCError<string, unknown>,
+  damaged: DamagedPalette[] = []
 ) {
   let palettes = initialPalettes;
   const listPalettes = vi
     .fn<Client["styles"]["listPalettes"]>()
-    .mockImplementation(async () => await Promise.resolve(palettes));
+    .mockImplementation(
+      async () => await Promise.resolve({ palettes, damaged })
+    );
   if (listError) {
     listPalettes.mockRejectedValueOnce(listError);
   }
@@ -82,6 +90,36 @@ describe("Saved palettes", () => {
   afterEach(() => {
     cleanup();
     onlineManager.setOnline(true);
+  });
+
+  it("reports damaged palette files alongside a selectable healthy palette", async () => {
+    const listing = listPalettesResultSchema.parse(examples.listResult);
+    if ("Err" in listing) {
+      throw new Error("Expected a palette listing");
+    }
+    const { damaged } = listing.Ok;
+    setup([examples.palette], undefined, damaged);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: /Select palette Ember 16/u })
+    );
+    expect(
+      screen
+        .getByRole("button", { name: /Select palette Ember 16/u })
+        .getAttribute("aria-pressed")
+    ).toBe("true");
+    const notice = within(
+      screen.getByRole("complementary", { name: "Art Direction records" })
+    ).getByRole("status");
+    expect(within(notice).getByText("2 palettes unavailable")).toBeTruthy();
+    expect(within(notice).getByText("Record file can't be read")).toBeTruthy();
+    expect(
+      within(notice).getByText("Saved by a newer version of GameArtCraft")
+    ).toBeTruthy();
+    for (const item of damaged) {
+      expect(within(notice).getByText(item.recordPath)).toBeTruthy();
+    }
+    expect(within(notice).getByText("Files were left unchanged.")).toBeTruthy();
   });
 
   it("saves a named sixteen-colour palette offline and selects the same colours after reopening", async () => {

@@ -49,7 +49,8 @@ const emptyStyles = createTanstackQueryUtils<
   >
 >({
   getStyleProfile: async () => await Promise.resolve(null),
-  listPalettes: async () => await Promise.resolve([]),
+  listPalettes: async () =>
+    await Promise.resolve({ palettes: [], damaged: [] }),
 });
 
 const verifiedDiagnosis: CodexDiagnosis = {
@@ -326,7 +327,11 @@ describe("Job Queue", () => {
       >
     >({
       getStyleProfile: async () => await Promise.resolve(profile),
-      listPalettes: async () => await Promise.resolve([palette, independent]),
+      listPalettes: async () =>
+        await Promise.resolve({
+          palettes: [palette, independent],
+          damaged: [],
+        }),
     });
     const { start, view } = generationQueue(
       [
@@ -494,7 +499,8 @@ describe("Job Queue", () => {
       >
     >({
       getStyleProfile: async () => await Promise.resolve(profile),
-      listPalettes: async () => await Promise.resolve([palette]),
+      listPalettes: async () =>
+        await Promise.resolve({ palettes: [palette], damaged: [] }),
     });
     const { start, view } = generationQueue([], undefined, styles);
     start.mockResolvedValue(jobSchema.parse(examples.job));

@@ -902,7 +902,9 @@ pub fn inspect_library_record(input: String) -> Result<AsyncTask<InspectLibraryR
     Ok(AsyncTask::new(InspectLibraryRecord(input)))
 }
 
-use gameartcraft_core::styles::{self, ListPalettesInput, Palette, PaletteError, SavePaletteInput};
+use gameartcraft_core::styles::{
+    self, ListPalettesInput, Palette, PaletteError, PaletteList, SavePaletteInput,
+};
 
 pub struct SavePalette(SavePaletteInput);
 impl Task for SavePalette {
@@ -925,7 +927,7 @@ pub fn save_palette(input: String) -> Result<AsyncTask<SavePalette>> {
 
 pub struct ListPalettes(ListPalettesInput);
 impl Task for ListPalettes {
-    type Output = std::result::Result<Vec<Palette>, PaletteError>;
+    type Output = std::result::Result<PaletteList, PaletteError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         with_projects(|projects| styles::list_palettes(projects, self.0))

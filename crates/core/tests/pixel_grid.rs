@@ -348,24 +348,33 @@ fn grid_preparation_optionally_applies_saved_palette_and_alpha_threshold() {
         },
     )
     .unwrap();
-    let result = editing::apply_pixel_grid(
-        &projects,
-        ApplyPixelGridInput {
-            sampling: None,
-            guide_revision_id: None,
-            project_id: project.id,
-            result_id: source.result_id,
-            target_size: TargetSize {
-                width: 16,
-                height: 16,
-            },
-            manual_grid: None,
-            fit: GridFit::Pad,
-            palette_id: Some(palette.id),
-            alpha_threshold: Some(128),
+    let broken = uuid::Uuid::new_v4();
+    let damaged_path = folder.join(format!("palettes/{broken}.json"));
+    fs::write(&damaged_path, b"{").unwrap();
+    let input = ApplyPixelGridInput {
+        sampling: None,
+        guide_revision_id: None,
+        project_id: project.id,
+        result_id: source.result_id,
+        target_size: TargetSize {
+            width: 16,
+            height: 16,
         },
-    )
-    .unwrap();
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: Some(palette.id),
+        alpha_threshold: Some(128),
+    };
+    let damaged_input = ApplyPixelGridInput {
+        palette_id: Some(broken),
+        ..input
+    };
+    assert_eq!(
+        editing::apply_pixel_grid(&projects, damaged_input).unwrap_err(),
+        editing::PixelGridError::PaletteUnavailable
+    );
+    let result = editing::apply_pixel_grid(&projects, input).unwrap();
+    assert_eq!(fs::read(damaged_path).unwrap(), b"{");
     assert_eq!(result.settings.palette, Some(palette));
     let decoded = image::open(folder.join(&result.candidate.image_path))
         .unwrap()

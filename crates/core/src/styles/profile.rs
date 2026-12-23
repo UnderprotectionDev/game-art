@@ -144,7 +144,7 @@ pub fn save_style_profile(
             .palette_id
             .map(|id| {
                 super::palette_for_project(project, id)
-                    .map_err(|_| StyleProfileError::ReadFailed)?
+                    .map_err(|_| StyleProfileError::InvalidPalette)?
                     .ok_or(StyleProfileError::InvalidPalette)
             })
             .transpose()?;

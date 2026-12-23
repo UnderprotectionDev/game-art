@@ -626,12 +626,14 @@ function ProfileRules({
   values,
   palette,
   palettes,
+  paletteUnavailable,
   reference,
   draft,
 }: {
   values: ProfileValues;
   palette?: Palette;
   palettes: Palette[];
+  paletteUnavailable: boolean;
   reference?: Records[number];
   draft: ProfileDraft;
 }) {
@@ -718,9 +720,10 @@ function ProfileRules({
           {draft.error}
         </p>
       )}
-      {values.paletteId !== null && !palette && (
+      {paletteUnavailable && (
         <p role="alert" className="ad-error">
-          Saved profile palette unavailable.
+          Selected Palette unavailable. Choose another palette or clear the
+          selection.
         </p>
       )}
     </div>
@@ -729,7 +732,7 @@ function ProfileRules({
 
 function ProfileWorkspace({
   values,
-  palettes,
+  palettes: savedPalettes,
   jobs,
   projectId,
   records,
@@ -739,7 +742,7 @@ function ProfileWorkspace({
   madeWith,
 }: {
   values: ProfileValues;
-  palettes: Palette[];
+  palettes: Palette[] | undefined;
   jobs: Jobs;
   projectId: string;
   records: Records;
@@ -754,6 +757,7 @@ function ProfileWorkspace({
   );
   const revisionId = referenceValid ? values.referenceRevisionId : null;
   const preview = useReferencePreview(jobs, projectId, revisionId);
+  const palettes = savedPalettes ?? [];
   const palette = palettes.find(({ id }) => id === values.paletteId);
   const canSave = Boolean(
     !draft.saved &&
@@ -802,6 +806,9 @@ function ProfileWorkspace({
           values={values}
           palette={palette}
           palettes={palettes}
+          paletteUnavailable={
+            savedPalettes !== undefined && values.paletteId !== null && !palette
+          }
           reference={referenceValid ? reference : undefined}
           draft={draft}
         />
@@ -824,7 +831,7 @@ export function ProfileEditor({
 }: {
   draft: ProfileDraft;
   profile: StyleProfile | null;
-  palettes: Palette[];
+  palettes: Palette[] | undefined;
   jobs: Jobs;
   projectId: string;
   records: Records;

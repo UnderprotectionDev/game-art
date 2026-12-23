@@ -116,6 +116,8 @@ export {
 } from "./styles/palette";
 export type {
   Palette,
+  DamagedPalette,
+  PaletteList,
   ListPalettesInput,
   SavePaletteInput,
   SavePaletteResult,

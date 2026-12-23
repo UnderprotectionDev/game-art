@@ -506,9 +506,12 @@ function ComposerPalette({
   const direction = directionField(draft.mode);
   const values = draft[direction];
   const settings = selection.profile ? values.profileSettings : values.settings;
+  const missingOption =
+    values.paletteId !== undefined &&
+    !palettes.some(({ id }) => id === values.paletteId);
   return (
     <>
-      {palettes.length > 0 &&
+      {(palettes.length > 0 || values.paletteId !== undefined) &&
         (profilePalette === null || selection.paletteConflict) && (
           <ComposerRow
             label={<label htmlFor="generation-palette">Palette</label>}
@@ -529,6 +532,11 @@ function ComposerPalette({
               <NativeSelectOption value="">
                 {profilePalette === null ? "No palette" : "Use profile palette"}
               </NativeSelectOption>
+              {missingOption && (
+                <NativeSelectOption value={values.paletteId}>
+                  Unavailable palette
+                </NativeSelectOption>
+              )}
               {palettes.map((palette) => (
                 <NativeSelectOption key={palette.id} value={palette.id}>
                   {palette.name}
@@ -670,7 +678,10 @@ function ComposerDirection({
         </p>
       )}
       {selection.paletteUnavailable && (
-        <p role="alert">Selected Palette unavailable.</p>
+        <p role="alert">
+          Selected Palette unavailable. Choose another palette or clear the
+          selection.
+        </p>
       )}
     </section>
   );

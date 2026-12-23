@@ -62,13 +62,24 @@ export const savePaletteResultSchema = z.union([
   z.strictObject({ Ok: paletteSchema }),
   z.strictObject({ Err: paletteErrorSchema }),
 ]);
+const damagedPaletteSchema = z.strictObject({
+  paletteId: z.uuid(),
+  recordPath: z.string().min(1),
+  reason: z.enum(["invalidRecord", "unsupportedVersion"]),
+});
+const paletteListSchema = z.strictObject({
+  palettes: z.array(paletteSchema),
+  damaged: z.array(damagedPaletteSchema),
+});
 export const listPalettesResultSchema = z.union([
-  z.strictObject({ Ok: z.array(paletteSchema) }),
+  z.strictObject({ Ok: paletteListSchema }),
   z.strictObject({ Err: paletteErrorSchema }),
 ]);
 export type ListPalettesInput = z.infer<typeof listPalettesInputSchema>;
 export type SavePaletteInput = z.infer<typeof savePaletteInputSchema>;
 export type Palette = z.infer<typeof paletteSchema>;
+export type DamagedPalette = z.infer<typeof damagedPaletteSchema>;
+export type PaletteList = z.infer<typeof paletteListSchema>;
 export type SavePaletteResult = z.infer<typeof savePaletteResultSchema>;
 export type ListPalettesResult = z.infer<typeof listPalettesResultSchema>;
 
@@ -80,5 +91,5 @@ export const stylesContract = {
   listPalettes: oc
     .errors(paletteErrors)
     .input(listPalettesInputSchema)
-    .output(z.array(paletteSchema)),
+    .output(paletteListSchema),
 };

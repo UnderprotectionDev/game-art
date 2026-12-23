@@ -629,6 +629,7 @@ function TrueSize({
 interface DetailProps {
   item: LibraryItem;
   catalog: CoreQueryUtils["library"];
+  jobs?: Pick<CoreQueryUtils["jobs"], "list">;
   projectId: string;
   initialTab?: "record";
   actions?: LibraryDetailActions;
@@ -1731,6 +1732,7 @@ export function LibraryDetail(props: DetailProps) {
         <TabsContent value="record">
           <RecordPanel
             catalog={catalog}
+            jobs={props.jobs}
             projectId={projectId}
             resultId={item.candidate.resultId}
             expanded

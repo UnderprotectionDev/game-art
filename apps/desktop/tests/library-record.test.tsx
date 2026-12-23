@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { libraryRecordResultSchema } from "@gameartcraft/contracts";
+import { jobSchema, libraryRecordResultSchema } from "@gameartcraft/contracts";
 import type { Gallery, contract } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
@@ -8,20 +8,24 @@ import {
   onlineManager,
   QueryClient,
   QueryClientProvider,
+  useQuery,
 } from "@tanstack/react-query";
 import {
   cleanup,
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import jobExamples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import examples from "../../../packages/contracts/tests/fixtures/library-record.json";
 import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
 import { createLibraryStore } from "../src/renderer/features/library/ui/library-state";
+import type { CoreQueryUtils } from "../src/renderer/ipc/client";
 
 type Client = ContractRouterClient<typeof contract>;
 const parsed = libraryRecordResultSchema.parse({ Ok: examples.detail });
@@ -45,11 +49,24 @@ const gallery: Gallery = {
   ],
 };
 
+/** Stands in for the workspace, which polls the open Project's jobs. */
+function JobPolling({ jobs }: { jobs: Pick<CoreQueryUtils["jobs"], "list"> }) {
+  useQuery(
+    jobs.list.queryOptions({
+      input: { projectId: examples.input.projectId },
+      refetchInterval: 20,
+    })
+  );
+  return null;
+}
+
 function openLibrary(
   record: Client["library"]["record"],
-  preview = vi.fn<Client["library"]["preview"]>().mockResolvedValue(png)
+  preview = vi.fn<Client["library"]["preview"]>().mockResolvedValue(png),
+  list: Client["jobs"]["list"] = async () => await Promise.resolve([])
 ) {
   const client = createTanstackQueryUtils({
+    jobs: { list },
     assets: {
       importPng: vi.fn<Client["assets"]["importPng"]>(),
       inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
@@ -68,7 +85,9 @@ function openLibrary(
   });
   render(
     <QueryClientProvider client={new QueryClient()}>
+      <JobPolling jobs={client.jobs} />
       <PngImport
+        jobs={client.jobs}
         library={createLibraryStore()}
         assets={client.assets}
         catalog={client.library}
@@ -87,6 +106,54 @@ async function openRecord() {
   });
   fireEvent.click(
     await within(inspector).findByRole("button", { name: /Record$/u })
+  );
+}
+
+type Turn = "completed" | null;
+
+function recordWithTurn(turnStatus: Turn) {
+  if (detail.generation === null) {
+    throw new Error("Missing AI generation fixture");
+  }
+  return {
+    ...detail,
+    generation: { ...detail.generation, turnStatus, errorReason: null },
+  };
+}
+
+function jobWithTurn(
+  terminal: Turn,
+  attemptId = examples.detail.generation.attemptId
+) {
+  const job = jobSchema.parse(jobExamples.job);
+  return {
+    ...job,
+    slots: job.slots.map((slot) => ({
+      ...slot,
+      attempts: slot.attempts.map((attempt) => ({
+        ...attempt,
+        id: attemptId,
+        terminal,
+      })),
+    })),
+  };
+}
+
+function shownTurn() {
+  const inspector = within(
+    screen.getByRole("complementary", { name: "Record inspector" })
+  );
+  return inspector.getByText("Turn").nextElementSibling?.textContent;
+}
+
+async function openRecordWithPendingTurn() {
+  await openRecord();
+  await userEvent.click(await screen.findByRole("tab", { name: "Record" }));
+  await waitFor(
+    () => {
+      expect(shownTurn()).toBe("Unknown");
+    },
+    { timeout: 3000 }
   );
 }
 
@@ -183,5 +250,82 @@ describe("Library Record inspector", () => {
         { name: "Approved Revision preview" }
       )
     ).not.toHaveLength(0);
+  });
+
+  it("replaces Unknown with the final status when the AI turn ends while the Record is open", async () => {
+    let turn: Turn = null;
+    openLibrary(
+      async () => await Promise.resolve(recordWithTurn(turn)),
+      undefined,
+      async () => await Promise.resolve([jobWithTurn(turn)])
+    );
+    await openRecordWithPendingTurn();
+    turn = "completed";
+    await waitFor(
+      () => {
+        expect(shownTurn()).toBe("Completed");
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it("reaches the final status when the portable Record is updated after the job journal", async () => {
+    let journalTurn: Turn = null;
+    let recordTurn: Turn = null;
+    const record = vi
+      .fn<Client["library"]["record"]>()
+      .mockImplementation(
+        async () => await Promise.resolve(recordWithTurn(recordTurn))
+      );
+    openLibrary(
+      record,
+      undefined,
+      async () => await Promise.resolve([jobWithTurn(journalTurn)])
+    );
+    await openRecordWithPendingTurn();
+    const opened = record.mock.calls.length;
+    journalTurn = "completed";
+    await waitFor(
+      () => {
+        expect(record.mock.calls.length).toBeGreaterThan(opened);
+      },
+      { timeout: 3000 }
+    );
+    expect(shownTurn()).toBe("Unknown");
+    recordTurn = "completed";
+    await waitFor(
+      () => {
+        expect(shownTurn()).toBe("Completed");
+      },
+      { timeout: 3000 }
+    );
+  });
+
+  it("does not read the open Record again when only another AI turn ends", async () => {
+    let otherTurn: Turn = null;
+    const record = vi
+      .fn<Client["library"]["record"]>()
+      .mockResolvedValue(recordWithTurn(null));
+    const list = vi
+      .fn<Client["jobs"]["list"]>()
+      .mockImplementation(
+        async () =>
+          await Promise.resolve([
+            jobWithTurn(null),
+            jobWithTurn(otherTurn, "44444444-4444-4444-8444-444444444444"),
+          ])
+      );
+    openLibrary(record, undefined, list);
+    await openRecordWithPendingTurn();
+    const opened = record.mock.calls.length;
+    otherTurn = "completed";
+    const polled = list.mock.calls.length;
+    await waitFor(
+      () => {
+        expect(list.mock.calls.length).toBeGreaterThan(polled + 30);
+      },
+      { timeout: 4000 }
+    );
+    expect(record).toHaveBeenCalledTimes(opened);
   });
 });

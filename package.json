@@ -125,7 +125,7 @@
     {
       "path": "apps/web/dist/client/assets/*.js",
       "name": "Web JS including all Lab demos",
-      "limit": "400 kB"
+      "limit": "450 kB"
     }
   ],
   "engines": {

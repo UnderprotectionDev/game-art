@@ -1,0 +1,91 @@
+import type { BeatId } from "./beats";
+
+/** Everything the app does, listed at the stop that shows it. */
+export const features: Record<BeatId, string[]> = {
+  plan: [
+    "Design document",
+    "Asset list",
+    "Project canvas",
+    "Rules and memory",
+    "Linked archive folders",
+  ],
+  colours: [
+    "Locked palettes",
+    "Style profiles",
+    "Several styles in one project",
+    "Reference sets",
+  ],
+  familiar: [
+    "Characters and props",
+    "Backgrounds",
+    "Portraits and expressions",
+    "From a sketch",
+    "First-person hands",
+    "A whole pack from one brief",
+  ],
+  jobs: [
+    "Runs in the background",
+    "Four candidates",
+    "Retry one slot",
+    "Cancel",
+    "Pick up after a restart",
+  ],
+  grid: [
+    "Pixel grid and exact size",
+    "Cut-out",
+    "Upscale and repair",
+    "Slice a sheet",
+  ],
+  change: [
+    "Colour variants",
+    "Masked AI edit",
+    "Outline, shadow, dither",
+    "Extend a picture",
+    "Relight",
+  ],
+  turns: [
+    "4 or 8 views",
+    "Character card",
+    "Equipment layers",
+    "Outfit variants",
+  ],
+  flight: [
+    "Clip from one still",
+    "Frame timeline",
+    "Onion skin",
+    "Same clip, new character",
+    "Sheet from a video",
+  ],
+  tiles: ["Tilesets with edges", "Room kits", "Layers and parallax"],
+  hud: [
+    "Text-free panels",
+    "Nine-slice borders",
+    "Button states",
+    "Pixel font",
+    "Interface animation",
+  ],
+  effects: ["Transparent effect sheets", "Two-ground check", "Reusable parts"],
+  library: [
+    "Search and tags",
+    "Prompt and source kept",
+    "Version history",
+    "Use in another project",
+    "Trash",
+  ],
+  batch: [
+    "Saved steps",
+    "Node editor",
+    "Approval at each step",
+    "Assistant fills the form",
+    "MCP, CLI and SDK",
+  ],
+  export: [
+    "PNG and PNG sequence",
+    "Sheet or atlas with JSON",
+    "GIF, WebP, video",
+    "Aseprite and PSD",
+    "Godot 4 resources",
+    "Naming templates",
+    "Out-of-date check",
+  ],
+};

@@ -94,6 +94,9 @@ fn reconcile_attempt(
         }
         attempt.artifact_invalid = false;
         attempt.preparation = recovered.preparation;
+        attempt.thread_id = recovered.thread_id;
+        attempt.turn_id = recovered.turn_id;
+        attempt.tool_id = recovered.tool_id;
         if recovered.preparation == Some(Preparation::Pending) {
             project_files::mark_preparation(
                 &project.folder,

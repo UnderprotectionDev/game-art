@@ -299,6 +299,52 @@ test("find a tagged approved knight after reopening and inspect its Generation R
   }
 });
 
+test("an open Record shows the final turn status when the AI turn ends", async () => {
+  const s = await launchApp({ codex: "fake" });
+  try {
+    const { page, projectFolder } = s;
+    s.plan(1, "hold");
+    await s.pickPath(projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Create project", exact: true })
+    );
+    await page.getByRole("textbox", { name: "Project name" }).fill("Turn");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByLabel("Candidate count (1–4)").fill("1");
+    await page.getByLabel("Prompt", { exact: true }).fill(prompt);
+    await activate(page.getByRole("button", { name: "Generate 1 candidate" }));
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await activate(page.getByRole("button", { name: /^Candidates 1$/u }));
+    await page.locator(".library-candidate-tile").dblclick();
+    const detail = page.getByRole("region", {
+      name: "Candidate detail",
+      exact: true,
+    });
+    await activate(detail.getByRole("tab", { name: "Record", exact: true }));
+    const record = detail.getByRole("tabpanel", { name: "Record" });
+    const evidence = record.getByRole("complementary", {
+      name: "Record inspector",
+    });
+    await expect(evidence).toContainText(/Turn\s*Unknown/u);
+    await evidence.getByText("Turn", { exact: true }).scrollIntoViewIfNeeded();
+    await s.capture("record-open-while-turn-runs");
+
+    s.release(1);
+    await expect(evidence).toContainText(/Turn\s*Completed/u);
+    await s.capture("same-record-after-turn-ends");
+    s.note("The open Record changed from Unknown to Completed by itself.");
+    await openJob(page, prompt);
+    await expect(
+      page.getByText("1/1 done", { exact: true }).first()
+    ).toBeVisible();
+    await s.capture("jobs-shows-the-same-result");
+  } finally {
+    await s.close();
+  }
+});
+
 test("large Candidate fits on open and pans to the corners without scrollbars", async () => {
   const s = await launchApp();
   try {

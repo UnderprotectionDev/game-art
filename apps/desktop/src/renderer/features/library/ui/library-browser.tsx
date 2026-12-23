@@ -1376,6 +1376,7 @@ function OpenedResult({
     <LibraryDetail
       item={opened}
       catalog={catalog}
+      jobs={props.jobs}
       projectId={projectId}
       initialTab={state.detail?.tab}
       actions={detailActions}

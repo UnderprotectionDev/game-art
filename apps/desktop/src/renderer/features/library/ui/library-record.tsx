@@ -1,5 +1,5 @@
 import { colorVariantInputSchema } from "@gameartcraft/contracts";
-import type { LibraryRecord } from "@gameartcraft/contracts";
+import type { GenerationJob, LibraryRecord } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   Collapsible,
@@ -16,12 +16,13 @@ import {
   TableRow,
 } from "@gameartcraft/ui/components/table";
 import { ORPCError } from "@orpc/client";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { ArrowRightIcon, FileWarningIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { dims, shortId } from "../../editor/ui/workspace/editor-env";
+import { jobListOptions } from "../../jobs/ui/job-queries";
 import { useGalleryPreview } from "./gallery-preview";
 import { LibraryCard } from "./library-card";
 
@@ -1020,18 +1021,48 @@ function ExpandedRecord({
   );
 }
 
+function endedAttemptIds(jobs: GenerationJob[]) {
+  return jobs.flatMap((job) =>
+    job.slots.flatMap((slot) =>
+      slot.attempts.flatMap((attempt) =>
+        attempt.terminal === null ? [] : [attempt.id]
+      )
+    )
+  );
+}
+
 export function RecordPanel({
   catalog,
+  jobs,
   projectId,
   resultId,
   expanded = false,
   ...actions
-}: ProjectProps & RecordActions & { resultId: string; expanded?: boolean }) {
+}: ProjectProps &
+  RecordActions & {
+    jobs?: Pick<CoreQueryUtils["jobs"], "list">;
+    resultId: string;
+    expanded?: boolean;
+  }) {
+  const { data: endedAttempts } = useQuery(
+    jobs
+      ? { ...jobListOptions(jobs, projectId), select: endedAttemptIds }
+      : { queryKey: ["library-record", "no-journal"], queryFn: skipToken }
+  );
   const query = useQuery(
     catalog.record.queryOptions({
       input: { projectId, resultId },
       networkMode: "always",
       retry: false,
+      // A read scans every record in the Project, so wait for the journal to
+      // report the end of the turn before reading this one again.
+      refetchInterval: ({ state }) => {
+        const generation = state.data?.generation;
+        return generation?.turnStatus === null &&
+          endedAttempts?.includes(generation.attemptId) === true
+          ? 500
+          : false;
+      },
     })
   );
   if (expanded) {

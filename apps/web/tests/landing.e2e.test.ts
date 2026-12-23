@@ -67,6 +67,38 @@ test("recolour, clean alpha and save a PNG", async ({ page }) => {
   );
 });
 
+test("the potion palette opens when a busy page batches observer records", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const Native = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Native {
+      constructor(
+        notify: IntersectionObserverCallback,
+        options?: IntersectionObserverInit
+      ) {
+        let batch: IntersectionObserverEntry[] = [];
+        super((entries, observer) => {
+          if (batch.length === 0) {
+            setTimeout(() => {
+              const records = batch;
+              batch = [];
+              notify(records, observer);
+            }, 1000);
+          }
+          batch.push(...entries);
+        }, options);
+      }
+    };
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.locator("#colour .specimen").scrollIntoViewIfNeeded();
+  await expect(
+    page.getByRole("group", { name: "Potion colour" })
+  ).toBeVisible();
+});
+
 test("stop all motion, navigate the mobile page and reach downloads", async ({
   page,
 }) => {

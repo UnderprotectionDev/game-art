@@ -7,8 +7,9 @@ export function useNearViewport(ref: RefObject<Element | null>) {
   useEffect(() => {
     const element = ref.current;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) {
+      (entries) => {
+        // A busy page can deliver "far" and "near" in one batch.
+        if (entries.some((entry) => entry.isIntersecting)) {
           observer.disconnect();
           setHasApproached(true);
         }

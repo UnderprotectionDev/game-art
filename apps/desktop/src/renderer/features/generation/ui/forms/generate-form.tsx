@@ -76,6 +76,7 @@ interface ComposerProps extends DraftProps {
     accepted?: GenerationJob
   ) => ReactNode;
   usageError: boolean;
+  journalUnavailable: boolean;
 }
 
 function submitLabel(
@@ -109,8 +110,13 @@ function submitHint(
   usageError: boolean,
   canGenerate: boolean,
   verifying: boolean,
+  journalUnavailable: boolean,
   openConnection?: () => void
 ) {
+  // Fixing the connection would not turn generation back on.
+  if (journalUnavailable) {
+    return "Generation is off: the job journal can't be read. Draft kept.";
+  }
   if (
     availability === "disabled" ||
     availability === "offline" ||
@@ -757,6 +763,7 @@ export function GenerateForm(props: ComposerProps) {
     openConnection,
     renderStage,
     usageError,
+    journalUnavailable,
     editLaunch,
   } = props;
   const {
@@ -919,6 +926,7 @@ export function GenerateForm(props: ComposerProps) {
               usageError,
               canGenerate,
               verifying,
+              journalUnavailable,
               openConnection
             )}
           </p>

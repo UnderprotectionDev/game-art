@@ -3,6 +3,7 @@
 mod art_direction;
 pub use art_direction::ArtDirection;
 mod usage_limit;
+pub use crate::storage::job_journal::JournalFault;
 use usage_limit::UsageLimitGate;
 pub use usage_limit::{RateLimitReading, UsageLimitStatus};
 
@@ -240,6 +241,26 @@ pub struct GenerationJobView {
     pub persistence_failure: Option<PersistenceFailure>,
 }
 
+/// Whether the device's journal can serve this Project. Damaged rows stay out
+/// of every job list; only their ids can be shown.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(
+    tag = "state",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum JournalStatus {
+    Available { damaged_job_ids: Vec<String> },
+    Unavailable { reason: JournalFault },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JournalSetAside {
+    /// None when the journal was already readable and nothing moved.
+    pub kept_file: Option<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuitImpact {
@@ -258,7 +279,7 @@ pub struct CandidateSlotView {
 }
 
 impl GenerationJob {
-    fn art_direction_matches_request(&self) -> bool {
+    pub(crate) fn art_direction_matches_request(&self) -> bool {
         ArtDirection::matches_request(
             &self.request,
             self.art_direction.as_ref(),
@@ -567,7 +588,13 @@ pub struct Jobs {
 struct ActiveJobs {
     entries: Mutex<HashMap<Uuid, ActiveEntry>>,
     drained: Condvar,
-    failures: Mutex<HashMap<Uuid, PersistenceFailure>>,
+    failures: Mutex<HashMap<Uuid, JobFailure>>,
+}
+
+/// Names its Project so that closing can report it without the journal.
+struct JobFailure {
+    project_id: Uuid,
+    failure: PersistenceFailure,
 }
 
 struct ActiveEntry {
@@ -599,6 +626,37 @@ impl ProjectJobList<'_> {
             return Err(JobError::ProjectRequired);
         }
         result
+    }
+}
+
+/// Leases the Project so journal IO runs without the native Projects mutex.
+pub struct ProjectJournal<'a> {
+    jobs: &'a Jobs,
+    project: Arc<OwnedProject>,
+}
+
+impl ProjectJournal<'_> {
+    pub fn status(self) -> Result<JournalStatus, JobError> {
+        let status = match self.jobs.journal.diagnose(&self.project.project) {
+            Ok(damaged_job_ids) => JournalStatus::Available { damaged_job_ids },
+            Err(reason) => JournalStatus::Unavailable { reason },
+        };
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        Ok(status)
+    }
+
+    pub fn set_aside(self) -> Result<JournalSetAside, JobError> {
+        let mut recovered = self.project.recovered_jobs.lock().unwrap();
+        if self.project.cancellation.is_cancelled() {
+            return Err(JobError::ProjectRequired);
+        }
+        let kept_file = self.jobs.journal.set_aside(&self.project.project)?;
+        if kept_file.is_some() {
+            *recovered = false;
+        }
+        Ok(JournalSetAside { kept_file })
     }
 }
 
@@ -637,9 +695,6 @@ impl CandidatePreview {
             .journal
             .find_job(project, self.job_id)?
             .ok_or(JobError::ArtifactUnavailable)?;
-        if !job.art_direction_matches_request() {
-            return Err(JobError::ArtifactUnavailable);
-        }
         let (slot, attempt, candidate) = job
             .slots
             .iter()
@@ -682,13 +737,15 @@ impl CandidatePreview {
 }
 
 impl Jobs {
+    /// Fails only when the worker cannot start. The journal reports its own
+    /// faults on use.
     pub fn new(path: &Path) -> Result<Self, JobError> {
-        let journal = Arc::new(JobJournal::new(path)?);
+        let journal = Arc::new(JobJournal::new(path));
         let (dispatch, queued) = mpsc::channel::<QueuedJob>();
         let worker_journal = journal.clone();
         let active = Arc::new(ActiveJobs::default());
         let worker_active = active.clone();
-        let gate = Arc::new(UsageLimitGate::new(journal.clone())?);
+        let gate = Arc::new(UsageLimitGate::new(journal.clone()));
         let worker_gate = gate.clone();
         std::thread::Builder::new()
             .name("generation-jobs".into())
@@ -696,6 +753,7 @@ impl Jobs {
                 for queued in queued {
                     let job_id = queued.job.id;
                     let project = queued.project.clone();
+                    let project_id = project.project.id;
                     let failed = worker_active.failures.lock().unwrap().contains_key(&job_id);
                     let result = if failed { Ok(()) } else if let Some(retry) = queued.retry {
                         Self::run_retry(
@@ -718,7 +776,7 @@ impl Jobs {
                     };
                     if let Err(failure) = result {
                         tracing::error!(%job_id, slot_id = ?failure.slot_id, attempt_id = ?failure.attempt_id, error = %failure.error, "Generation Job persistence failed");
-                        worker_active.failures.lock().unwrap().insert(job_id, failure);
+                        worker_active.failures.lock().unwrap().insert(job_id, JobFailure { project_id, failure });
                     }
                     let mut entries = worker_active.entries.lock().unwrap();
                     if let Some(entry) = entries.get_mut(&job_id) {
@@ -735,7 +793,7 @@ impl Jobs {
                             })()
                         {
                             tracing::error!(%job_id, %error, "Generation Job cancellation persistence failed");
-                            worker_active.failures.lock().unwrap().entry(job_id).or_insert(error.into());
+                            worker_active.failures.lock().unwrap().entry(job_id).or_insert(JobFailure { project_id, failure: error.into() });
                         }
                         entry.queued -= 1;
                         if entry.queued == 0 {
@@ -763,7 +821,13 @@ impl Jobs {
             view.can_cancel = true;
             view.cancel_requested = entry.cancellation.is_cancelled();
         }
-        view.persistence_failure = self.active.failures.lock().unwrap().get(&job.id).copied();
+        view.persistence_failure = self
+            .active
+            .failures
+            .lock()
+            .unwrap()
+            .get(&job.id)
+            .map(|failed| failed.failure);
         if view.persistence_failure.is_some() {
             view.can_cancel = true;
             for slot in &mut view.slots {
@@ -773,7 +837,8 @@ impl Jobs {
         view
     }
 
-    /// The core owns the combined project open/recovery transaction.
+    /// Local work never depends on the journal: when recovery fails the
+    /// Project still opens and the next job operation tries again.
     pub fn open_project(
         &self,
         projects: &mut Projects,
@@ -781,9 +846,7 @@ impl Jobs {
     ) -> Result<Project, ProjectError> {
         let project = projects.open(folder)?;
         if let Err(error) = self.reconcile(projects) {
-            tracing::error!(project_id = %project.id, %error, "Project job recovery failed");
-            projects.close();
-            return Err(ProjectError::JobRecoveryFailed);
+            tracing::warn!(project_id = %project.id, %error, "Project opened without job recovery");
         }
         Ok(project)
     }
@@ -818,10 +881,10 @@ impl Jobs {
             recovery::reconcile(
                 &self.journal,
                 &project.project,
-                self.gate.status() == UsageLimitStatus::Available,
+                self.gate.status() == Ok(UsageLimitStatus::Available),
             )?;
             let mut failures = self.active.failures.lock().unwrap();
-            for job in self.journal.list(&project.project)? {
+            for job in self.journal.list(&project.project)?.jobs {
                 failures.remove(&job.id);
             }
             *recovered = true;
@@ -859,7 +922,9 @@ impl Jobs {
     }
 
     /// Close the Project session immediately to future submissions, then drain
-    /// queued and active work before releasing its final ownership lease.
+    /// queued and active work before releasing its final ownership lease. An
+    /// unusable journal alone does not fail the close; work of this session
+    /// that could not be saved does.
     pub fn close_project(
         &self,
         projects: &mut Projects,
@@ -872,7 +937,7 @@ impl Jobs {
         let result = (|| {
             self.reconcile(projects)?;
             let entries = self.active.entries.lock().unwrap();
-            for mut job in self.journal.list(&project.project)? {
+            for mut job in self.journal.list(&project.project)?.jobs {
                 if !entries.contains_key(&job.id) {
                     let before = job.clone();
                     recovery::reconcile_job(&mut job, &project.project, true, false)?;
@@ -885,21 +950,25 @@ impl Jobs {
             Ok(())
         })();
         let id = project.project.id;
-        let scope = project.project.clone();
         drop(project);
         projects.close();
         let drained = self.wait_for_project(id, timeout);
-        result?;
+        let mut unsaved = false;
         if drained {
-            let failures = self.active.failures.lock().unwrap();
-            if self
-                .journal
-                .list(&scope)?
-                .iter()
-                .any(|job| failures.contains_key(&job.id))
-            {
-                return Err(JobError::JournalUnavailable);
+            self.active.failures.lock().unwrap().retain(|_, failed| {
+                let reported = failed.project_id == id;
+                unsaved |= reported;
+                !reported
+            });
+        }
+        match result {
+            Err(JobError::JournalUnavailable) if !unsaved => {
+                tracing::warn!(project_id = %id, "Project closed without a usable job journal");
             }
+            result => result?,
+        }
+        if unsaved {
+            return Err(JobError::JournalUnavailable);
         }
         Ok(drained)
     }
@@ -929,7 +998,8 @@ impl Jobs {
         Ok(())
     }
 
-    pub fn usage_limit(&self) -> UsageLimitStatus {
+    /// An unreadable journal is an error, not a usage limit.
+    pub fn usage_limit(&self) -> Result<UsageLimitStatus, JobError> {
         self.gate.status()
     }
 
@@ -958,7 +1028,7 @@ impl Jobs {
             .filter(|project| project.project.id == project_id)
             .ok_or(JobError::ProjectRequired)?;
         self.reconcile(projects)?;
-        let mut waiting = self.journal.list(&project.project)?;
+        let mut waiting = self.journal.list(&project.project)?.jobs;
         waiting.retain(|job| {
             job.slots
                 .iter()
@@ -983,22 +1053,30 @@ impl Jobs {
 
     fn list_owned(&self, project: &OwnedProject) -> Result<Vec<GenerationJob>, JobError> {
         self.reconcile_owned(project)?;
-        self.journal.list(&project.project)
+        Ok(self.journal.list(&project.project)?.jobs)
     }
 
     /// Closing depends on the open session and job state, even when portable
-    /// Project files can no longer be read.
+    /// Project files or the journal can no longer be read.
     pub fn quit_impact(&self, projects: &Projects) -> QuitImpact {
         let project_name = projects.current().map(|project| project.name.clone());
-        let active_job_ids = self.list(projects).ok().map(|jobs| {
-            jobs.iter()
-                .filter(|job| self.view(job).can_cancel)
-                .map(|job| job.id)
-                .collect()
-        });
+        let mut active_job_ids: Vec<Uuid> = self
+            .list(projects)
+            .unwrap_or_default()
+            .iter()
+            .filter(|job| self.view(job).can_cancel)
+            .map(|job| job.id)
+            .collect();
+        // The journal cannot name running work once it is damaged or set aside.
+        let project_id = projects.current().map(|project| project.id);
+        for (job_id, entry) in self.active.entries.lock().unwrap().iter() {
+            if Some(entry.project_id) == project_id && !active_job_ids.contains(job_id) {
+                active_job_ids.push(*job_id);
+            }
+        }
         QuitImpact {
             project_name,
-            active_job_ids,
+            active_job_ids: Some(active_job_ids),
         }
     }
 
@@ -1022,6 +1100,39 @@ impl Jobs {
             .filter(|owned| owned.project.id == project_id)
             .ok_or(JobError::ProjectRequired)?;
         Ok(ProjectJobList {
+            jobs: self,
+            project,
+        })
+    }
+
+    pub fn journal_status(
+        &self,
+        projects: &Projects,
+        project_id: Uuid,
+    ) -> Result<JournalStatus, JobError> {
+        self.prepare_journal(projects, project_id)?.status()
+    }
+
+    /// Keep a damaged journal under a new name and continue with an empty one.
+    pub fn set_journal_aside(
+        &self,
+        projects: &Projects,
+        project_id: Uuid,
+    ) -> Result<JournalSetAside, JobError> {
+        self.prepare_journal(projects, project_id)?.set_aside()
+    }
+
+    /// Validate and lease the open Project before touching the journal file.
+    pub fn prepare_journal(
+        &self,
+        projects: &Projects,
+        project_id: Uuid,
+    ) -> Result<ProjectJournal<'_>, JobError> {
+        let project = projects
+            .lease()
+            .filter(|owned| owned.project.id == project_id)
+            .ok_or(JobError::ProjectRequired)?;
+        Ok(ProjectJournal {
             jobs: self,
             project,
         })
@@ -1238,9 +1349,6 @@ impl Jobs {
             });
             // Persist the intent before the provider can receive a request.
             journal.save(project, job)?;
-            if !job.art_direction_matches_request() {
-                return Err(JobError::ArtifactUnavailable);
-            }
             let source_is_active = match job.edit_source_is_active(owned) {
                 Ok(active) => active,
                 Err(error) => {

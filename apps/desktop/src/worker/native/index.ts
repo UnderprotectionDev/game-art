@@ -58,6 +58,8 @@ import {
   importedCandidatesResultSchema,
   jobListResultSchema,
   usageLimitResultSchema,
+  journalStatusResultSchema,
+  journalSetAsideResultSchema,
   projectResultSchema,
   folderInspectionResultSchema,
   projectCloseResultSchema,
@@ -234,6 +236,8 @@ export const loadCore = (directory: string, appData: string) => {
       "startGenerationJob",
       "retryGenerationSlot",
       "listGenerationJobs",
+      "generationJournalStatus",
+      "setGenerationJournalAside",
       "inspectQuitImpact",
       "importPng",
       "inspectImportPng",
@@ -316,6 +320,8 @@ export const loadCore = (directory: string, appData: string) => {
     approvedRevisionPreview,
     cancelGenerationJob,
     listGenerationJobs,
+    generationJournalStatus,
+    setGenerationJournalAside,
     inspectQuitImpact,
     currentCodexDiagnosis,
     clearCodexDiagnosis,
@@ -826,6 +832,16 @@ export const loadCore = (directory: string, appData: string) => {
     async listJobs(projectId: string) {
       return jobListResultSchema.parse(
         decode(await listGenerationJobs(projectId))
+      );
+    },
+    async journalStatus(projectId: string) {
+      return journalStatusResultSchema.parse(
+        decode(await generationJournalStatus(projectId))
+      );
+    },
+    async setJournalAside(projectId: string) {
+      return journalSetAsideResultSchema.parse(
+        decode(await setGenerationJournalAside(projectId))
       );
     },
     async quitImpact() {

@@ -259,7 +259,7 @@ fn real_background_pairs() {
     .skip(start)
     .enumerate()
     {
-        assert_eq!(jobs.usage_limit(), UsageLimitStatus::Available);
+        assert_eq!(jobs.usage_limit().unwrap(), UsageLimitStatus::Available);
         let case = output.join(name);
         fs::create_dir(&case).unwrap();
         let reference_path = fixtures.join(input);
@@ -376,7 +376,7 @@ fn real_background_pairs() {
             SlotStatus::Succeeded,
             "Provider/terminal failure; stop without retry"
         );
-        assert_eq!(jobs.usage_limit(), UsageLimitStatus::Available);
+        assert_eq!(jobs.usage_limit().unwrap(), UsageLimitStatus::Available);
     }
 }
 

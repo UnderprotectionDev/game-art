@@ -568,6 +568,8 @@ pub struct PersistenceFailure {
     pub error: JobError,
     pub slot_id: Option<Uuid>,
     pub attempt_id: Option<Uuid>,
+    /// The app saves the job by itself once the journal is writable.
+    pub retrying: bool,
 }
 impl From<JobError> for PersistenceFailure {
     fn from(error: JobError) -> Self {
@@ -575,6 +577,7 @@ impl From<JobError> for PersistenceFailure {
             error,
             slot_id: None,
             attempt_id: None,
+            retrying: false,
         }
     }
 }
@@ -781,6 +784,9 @@ impl Jobs {
                     if let Err(failure) = result {
                         tracing::error!(%job_id, slot_id = ?failure.slot_id, attempt_id = ?failure.attempt_id, error = %failure.error, "Generation Job persistence failed");
                         worker_active.failures.lock().unwrap().insert(job_id, JobFailure { project_id, failure });
+                        if let Err(error) = Self::settle(&worker_journal, &project, job_id) {
+                            tracing::warn!(%job_id, %error, "Generation Job snapshot could not be saved");
+                        }
                     }
                     let mut entries = worker_active.entries.lock().unwrap();
                     if let Some(entry) = entries.get_mut(&job_id) {
@@ -789,7 +795,7 @@ impl Jobs {
                                 if let Some(mut saved) = worker_journal.find_job(&project.project, job_id)? {
                                     let before = saved.clone();
                                     recovery::cancel_waiting(&mut saved);
-                                    if before != saved {
+                                    if before != saved || worker_journal.unsaved(&project.project, job_id).is_some() {
                                         worker_journal.save(&project.project, &saved)?;
                                     }
                                 }
@@ -825,13 +831,23 @@ impl Jobs {
             view.can_cancel = true;
             view.cancel_requested = entry.cancellation.is_cancelled();
         }
-        view.persistence_failure = self
+        let failure = self
             .active
             .failures
             .lock()
             .unwrap()
             .get(&job.id)
             .map(|failed| failed.failure);
+        view.persistence_failure = failure.or_else(|| {
+            self.journal
+                .unsaved_for_job(job.request.project_id, job.id)
+                .map(|(slot_id, attempt_id)| PersistenceFailure {
+                    error: JobError::JournalUnavailable,
+                    slot_id: Some(slot_id),
+                    attempt_id: Some(attempt_id),
+                    retrying: true,
+                })
+        });
         if view.persistence_failure.is_some() {
             view.can_cancel = true;
             for slot in &mut view.slots {
@@ -882,13 +898,15 @@ impl Jobs {
     fn reconcile_owned(&self, project: &OwnedProject) -> Result<(), JobError> {
         let mut recovered = project.recovered_jobs.lock().unwrap();
         if !*recovered {
+            self.journal.forget(&project.project);
             recovery::reconcile(
                 &self.journal,
                 &project.project,
                 self.gate.status() == Ok(UsageLimitStatus::Available),
             )?;
+            let rows = self.journal.list(&project.project)?;
             let mut failures = self.active.failures.lock().unwrap();
-            for job in self.journal.list(&project.project)?.jobs {
+            for job in rows.jobs {
                 failures.remove(&job.id);
             }
             *recovered = true;
@@ -954,11 +972,11 @@ impl Jobs {
             Ok(())
         })();
         let id = project.project.id;
-        drop(project);
         projects.close();
         let drained = self.wait_for_project(id, timeout);
         let mut unsaved = false;
         if drained {
+            unsaved = self.journal.forget(&project.project);
             self.active.failures.lock().unwrap().retain(|_, failed| {
                 let reported = failed.project_id == id;
                 unsaved |= reported;
@@ -1294,7 +1312,7 @@ impl Jobs {
             if job.slots[index].status() != SlotStatus::Waiting {
                 continue;
             }
-            if !gate.can_submit(provider, cancellation) {
+            if journal.has_unsaved() || !gate.can_submit(provider, cancellation) {
                 break;
             }
             if !provider.accepts_submissions() {
@@ -1312,11 +1330,33 @@ impl Jobs {
                 provider,
                 cancellation,
             )?;
+            if !Self::settle(journal, &project, job.id)? {
+                return Ok(());
+            }
             if job.slots[index].status() == SlotStatus::Waiting {
                 break;
             }
         }
         Ok(())
+    }
+
+    /// Nothing may be submitted before the last snapshot is durable. False means
+    /// that the Project closed first. Every job shares this journal, so blocking
+    /// the FIFO worker holds back nothing that could run.
+    fn settle(
+        journal: &JobJournal,
+        project: &OwnedProject,
+        job_id: Uuid,
+    ) -> Result<bool, JobError> {
+        loop {
+            if journal.flush(&project.project, job_id)? {
+                return Ok(true);
+            }
+            if project.cancellation.is_cancelled() {
+                return Ok(false);
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
     }
 
     fn run_slot(
@@ -1390,6 +1430,7 @@ impl Jobs {
             let mut binary_version = String::new();
             let mut persistence_failed = None;
             let mut submission_blocked = false;
+            let mut submitted = false;
             tracing::info!(job_id = %job.id, %slot_id, %attempt_id, "Generation Attempt intent persisted");
             if cancellation.is_cancelled() {
                 job.slots[index].attempts.pop();
@@ -1399,12 +1440,15 @@ impl Jobs {
             let account = provider.rate_limit_account();
             let terminal = provider.generate(&request, &mut |event| {
                 if matches!(event, ProviderEvent::BeforeSubmission) {
-                    submission_blocked = gate.ensure_allowed(Some(provider)).is_err();
+                    submission_blocked = journal.has_unsaved() || gate.ensure_allowed(Some(provider)).is_err();
+                    submitted |= !submission_blocked;
                     return !submission_blocked;
                 }
                 if let ProviderEvent::RateLimits(reading) = event {
                     if gate.observe(account.as_ref(), reading, provider.rate_limit_scope()).is_err() {
-                        persistence_failed = Some(JobError::JournalUnavailable);
+                        if !submitted {
+                            persistence_failed = Some(JobError::JournalUnavailable);
+                        }
                         return false;
                     }
                     return gate.ensure_allowed(Some(provider)).is_ok();
@@ -1424,6 +1468,7 @@ impl Jobs {
                         artifact_root: root,
                         binary_version: version,
                     } if attempt.thread_id.is_none() => {
+                        submitted = true;
                         attempt.thread_id = Some(thread_id);
                         attempt.turn_id = Some(turn_id);
                         artifact_root = Some(root);
@@ -1476,7 +1521,9 @@ impl Jobs {
                     _ => return false,
                 }
                 let verified = attempt.candidate.is_some();
-                if journal.save(project, job).is_err() {
+                if submitted {
+                    let _ = journal.save_or_keep(project, job, (slot_id, attempt_id));
+                } else if journal.save(project, job).is_err() {
                     persistence_failed = Some(JobError::JournalUnavailable);
                     return false;
                 }
@@ -1486,11 +1533,15 @@ impl Jobs {
                 job.slots[index].attempts.pop();
                 return journal.save(project, job);
             }
-            if terminal == TerminalOutcome::UsageLimit {
-                gate.terminal_limit(account.as_ref())?;
+            if terminal == TerminalOutcome::UsageLimit
+                && let Err(error) = gate.terminal_limit(account.as_ref())
+            {
+                if !submitted {
+                    return Err(error);
+                }
+                tracing::warn!(job_id = %job.id, %slot_id, %attempt_id, %error, "Generation Attempt usage limit could not be saved");
             }
-            if let Some(error) = persistence_failed {
-                tracing::error!(job_id = %job.id, %slot_id, %attempt_id, "Generation Attempt persistence failed");
+            if !submitted && let Some(error) = persistence_failed {
                 return Err(error);
             }
             let attempt = job.slots[index].attempts.last_mut().unwrap();
@@ -1505,7 +1556,15 @@ impl Jobs {
                 project_files::finish_candidate(&project.folder, candidate, attempt_id, terminal)
                     .map_err(|_| JobError::ArtifactUnavailable)?;
             }
-            journal.save(project, job)?;
+            let saved = if submitted {
+                journal.save_or_keep(project, job, (slot_id, attempt_id))
+            } else {
+                journal.save(project, job)
+            };
+            if let Some(error) = persistence_failed {
+                return Err(error);
+            }
+            saved?;
             tracing::info!(job_id = %job.id, %slot_id, %attempt_id, ?terminal, "Generation Attempt finished");
             Ok(())
         })();
@@ -1513,6 +1572,7 @@ impl Jobs {
             error,
             slot_id: Some(slot_id),
             attempt_id: Some(attempt_id),
+            retrying: false,
         })
     }
 }

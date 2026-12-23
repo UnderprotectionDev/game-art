@@ -1081,7 +1081,7 @@ fn terminal_artifact_persistence_failure_is_correlated_and_cancel_reconciles_wit
     terminal_persistence_failure(false);
 }
 #[test]
-fn terminal_journal_persistence_failure_is_correlated_and_cancel_reconciles_without_resubmission() {
+fn terminal_journal_persistence_failure_is_correlated_and_saved_without_cancel() {
     terminal_persistence_failure(true);
 }
 fn terminal_persistence_failure(journal_failure: bool) {
@@ -1127,38 +1127,84 @@ fn terminal_persistence_failure(journal_failure: bool) {
     let candidate = attempt.candidate.clone().unwrap();
     let record = folder.join(&candidate.record_path);
     let backup = root.path().join("record-backup");
-    let error = if journal_failure {
+    if journal_failure {
         let connection = rusqlite::Connection::open(&path).unwrap();
         connection.execute_batch("CREATE TRIGGER fail_terminal_save BEFORE UPDATE ON jobs BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END;").unwrap();
-        JobError::JournalUnavailable
     } else {
         std::fs::rename(&record, &backup).unwrap();
-        JobError::ArtifactUnavailable
-    };
+    }
     resume.send(()).unwrap();
+    if journal_failure {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let locked = loop {
+            let view = jobs.view(&jobs.list(&projects).unwrap()[0]);
+            if view.persistence_failure.is_some() {
+                break view;
+            }
+            assert!(std::time::Instant::now() < deadline, "{view:#?}");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let failure = locked.persistence_failure.unwrap();
+        assert_eq!(failure.error, JobError::JournalUnavailable);
+        assert_eq!(failure.slot_id, Some(slot.id));
+        assert_eq!(failure.attempt_id, Some(attempt.id));
+        assert!(failure.retrying);
+        assert!(locked.can_cancel);
+        assert!(!locked.slots[0].retry_eligible);
+        assert_eq!(locked.slots[0].status, SlotStatus::CandidateTurnIncomplete);
+        assert_eq!(
+            locked.slots[0].attempts[0].terminal,
+            Some(TerminalOutcome::Failed)
+        );
+        assert_eq!(
+            locked.slots[0].attempts[0].candidate.as_ref(),
+            Some(&candidate)
+        );
+        assert!(locked.slots[1].attempts.is_empty());
+        assert!(!jobs.wait_for_project(project.id, Duration::from_millis(300)));
+        assert!(matches!(
+            ready.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+        ));
+
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch("DROP TRIGGER fail_terminal_save;")
+            .unwrap();
+        ready.recv_timeout(Duration::from_secs(5)).unwrap();
+        resume.send(()).unwrap();
+        assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+        let saved = jobs.view(&jobs.list(&projects).unwrap()[0]);
+        assert!(saved.persistence_failure.is_none());
+        assert!(!saved.can_cancel);
+        assert_eq!(saved.slots[0].attempts, locked.slots[0].attempts);
+        assert_eq!(saved.slots[1].attempts.len(), 1);
+        assert_eq!(
+            std::fs::read(folder.join(&candidate.image_path)).unwrap(),
+            original
+        );
+        return;
+    }
     assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
     let saved = jobs.list(&projects).unwrap();
     let view = jobs.view(&saved[0]);
     let failure = view.persistence_failure.unwrap();
-    assert_eq!(failure.error, error);
+    assert_eq!(failure.error, JobError::ArtifactUnavailable);
+    assert!(!failure.retrying);
     assert_eq!(failure.slot_id, Some(slot.id));
     assert_eq!(failure.attempt_id, Some(attempt.id));
     assert!(view.can_cancel);
     assert!(!view.slots[0].retry_eligible);
-    assert_eq!(jobs.cancel(&projects, project.id, job.id), Err(error));
+    assert_eq!(
+        jobs.cancel(&projects, project.id, job.id),
+        Err(JobError::ArtifactUnavailable)
+    );
     assert!(
         jobs.view(&jobs.list(&projects).unwrap()[0])
             .persistence_failure
             .is_some()
     );
-    if journal_failure {
-        rusqlite::Connection::open(&path)
-            .unwrap()
-            .execute_batch("DROP TRIGGER fail_terminal_save;")
-            .unwrap();
-    } else {
-        std::fs::rename(&backup, &record).unwrap();
-    }
+    std::fs::rename(&backup, &record).unwrap();
     let reconciled = jobs.cancel(&projects, project.id, job.id).unwrap();
     assert_eq!(
         reconciled.slots[0].status(),
@@ -1166,11 +1212,7 @@ fn terminal_persistence_failure(journal_failure: bool) {
     );
     assert_eq!(
         reconciled.slots[0].attempts[0].terminal,
-        Some(if journal_failure {
-            TerminalOutcome::Failed
-        } else {
-            TerminalOutcome::Unknown
-        })
+        Some(TerminalOutcome::Unknown)
     );
     assert_eq!(
         reconciled.slots[0].attempts[0].candidate.as_ref(),

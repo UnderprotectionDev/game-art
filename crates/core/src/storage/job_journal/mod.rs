@@ -9,14 +9,19 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, TransactionB
 use rusqlite_migration::{M, MigrationDefinitionError, Migrations};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     fs::{self, File, OpenOptions},
     io::{Read, Seek, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, MutexGuard},
     time::Duration,
 };
 use time::OffsetDateTime;
+use uuid::Uuid;
+
+type ProjectScope = (Uuid, PathBuf);
+type AttemptIds = (Uuid, Uuid);
+const RETRY_TIMEOUT: Duration = Duration::from_millis(250);
 
 /// Why the whole journal cannot be used. Only `Damaged` may be set aside: the
 /// other two can still hold a good journal.
@@ -66,6 +71,7 @@ impl From<rusqlite_migration::Error> for JournalFault {
 
 /// The readable jobs of one Project, newest first, and the ids of its rows
 /// that cannot be trusted. Those rows are never written or deleted.
+#[derive(Clone, Default)]
 pub(crate) struct JournalRows {
     pub jobs: Vec<GenerationJob>,
     pub damaged: Vec<String>,
@@ -99,12 +105,49 @@ struct UsageLimitRecovery {
     account: Option<AccountScope>,
 }
 
+/// What this process last read or wrote for one Project. It answers reads while
+/// a snapshot is unsaved: an owned Project has no other writer.
+#[derive(Default)]
+struct Known {
+    rows: JournalRows,
+    unsaved: HashMap<Uuid, AttemptIds>,
+}
+
+impl Known {
+    fn remember(&mut self, job: &GenerationJob) {
+        if let Some(row) = self.rows.jobs.iter_mut().find(|row| row.id == job.id) {
+            row.clone_from(job);
+        } else {
+            self.rows.jobs.insert(0, job.clone());
+        }
+    }
+
+    fn saved(&mut self, job: &GenerationJob) {
+        self.remember(job);
+        self.unsaved.remove(&job.id);
+    }
+}
+
+#[derive(Default)]
+struct Access {
+    migrated: bool,
+    known: HashMap<ProjectScope, Known>,
+}
+
+impl Access {
+    fn pending(&self, key: &ProjectScope) -> Option<&Known> {
+        self.known
+            .get(key)
+            .filter(|known| !known.unsaved.is_empty())
+    }
+}
+
 pub(crate) struct JobJournal {
     path: PathBuf,
     // True once this process has migrated the file. Lock order: the
     // usage-limit file lock, then `access`. A second handle on that file lock
     // deadlocks its own process, so call `prepare` before taking it.
-    access: Mutex<bool>,
+    access: Mutex<Access>,
     volatile_recovery: Mutex<Vec<u8>>,
 }
 
@@ -142,12 +185,16 @@ fn scope(project: &Project) -> Result<(String, &str), JobError> {
     ))
 }
 
+fn project_scope(project: &Project) -> ProjectScope {
+    (project.id, project.folder.clone())
+}
+
 impl JobJournal {
     /// Does no IO, so an unusable journal cannot stop the app or a Project.
     pub(crate) fn new(path: &Path) -> Self {
         Self {
             path: path.to_path_buf(),
-            access: Mutex::new(false),
+            access: Mutex::default(),
             volatile_recovery: Mutex::new(Vec::new()),
         }
     }
@@ -155,13 +202,13 @@ impl JobJournal {
     /// Migrate before the first use. A failure is retried by the next
     /// operation, so a repaired file recovers without a restart.
     fn prepare(&self) -> Result<(), JournalFault> {
-        if *self.access.lock().map_err(inaccessible)? {
+        if self.access.lock().map_err(inaccessible)?.migrated {
             return Ok(());
         }
         // The migration library reads user_version before starting its SQL
         // transaction. Serialize that read and the migration across processes.
         let _guard = self.lock_usage_limit().map_err(inaccessible)?;
-        self.migrate(&mut *self.access.lock().map_err(inaccessible)?)
+        self.migrate(&mut self.access.lock().map_err(inaccessible)?.migrated)
             .inspect_err(|fault| tracing::warn!(?fault, "Generation job journal unavailable"))
     }
 
@@ -260,8 +307,8 @@ impl JobJournal {
         &self,
         operation: impl FnOnce(&mut Connection) -> Result<T, JobError>,
     ) -> Result<T, JobError> {
-        let migrated = self.access.lock().map_err(unavailable)?;
-        if !*migrated {
+        let access = self.access.lock().map_err(unavailable)?;
+        if !access.migrated {
             return Err(JobError::JournalUnavailable);
         }
         operation(&mut self.connect_existing()?)
@@ -469,8 +516,23 @@ impl JobJournal {
         column: &'static str,
         id: uuid::Uuid,
     ) -> Result<Option<GenerationJob>, JobError> {
-        self.prepare()?;
-        self.with_connection(|connection| Self::read_one(connection, project, column, id))
+        let key = project_scope(project);
+        let access = self.read_access(&key)?;
+        if let Some(known) = access.pending(&key) {
+            return Ok(known
+                .rows
+                .jobs
+                .iter()
+                .find(|job| {
+                    if column == "job_id" {
+                        job.id == id
+                    } else {
+                        job.request.request_id == id
+                    }
+                })
+                .cloned());
+        }
+        Self::read_one(&self.job_connection(&access, &key)?, project, column, id)
     }
 
     fn read_one(
@@ -500,38 +562,192 @@ impl JobJournal {
         let (project_id, folder) = scope(project)?;
         let snapshot = serde_json::to_string(&job).map_err(unavailable)?;
         self.prepare()?;
-        self.with_connection(|connection| {
-            let inserted = connection.execute("INSERT INTO jobs (project_id, folder, request_id, job_id, snapshot) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(project_id, folder, request_id) DO NOTHING",
+        let key = project_scope(project);
+        let mut access = self.access.lock().map_err(unavailable)?;
+        let connection = self.job_connection(&access, &key)?;
+        let inserted = connection.execute("INSERT INTO jobs (project_id, folder, request_id, job_id, snapshot) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(project_id, folder, request_id) DO NOTHING",
             params![project_id, folder, job.request.request_id.to_string(), job.id.to_string(), snapshot]).map_err(unavailable)?;
-            if inserted == 1 {
-                return Ok((job, true));
-            }
-            let saved = Self::read_one(connection, project, "request_id", job.request.request_id)?
-                .ok_or(JobError::JournalUnavailable)?;
-            if saved.request != job.request {
-                return Err(JobError::InvalidRequest);
-            }
-            Ok((saved, false))
-        })
+        if inserted == 1 {
+            access.known.entry(key).or_default().saved(&job);
+            return Ok((job, true));
+        }
+        let saved = Self::read_one(&connection, project, "request_id", job.request.request_id)?
+            .ok_or(JobError::JournalUnavailable)?;
+        if saved.request != job.request {
+            return Err(JobError::InvalidRequest);
+        }
+        Ok((saved, false))
     }
 
     pub(crate) fn save(&self, project: &Project, job: &GenerationJob) -> Result<(), JobError> {
+        self.prepare()?;
+        let key = project_scope(project);
+        let mut access = self.access.lock().map_err(unavailable)?;
+        if !Self::write(&self.job_connection(&access, &key)?, project, job)? {
+            return Err(JobError::JournalUnavailable);
+        }
+        access.known.entry(key).or_default().saved(job);
+        Ok(())
+    }
+
+    fn job_connection(&self, access: &Access, key: &ProjectScope) -> Result<Connection, JobError> {
+        if !access.migrated {
+            return Err(JobError::JournalUnavailable);
+        }
+        let connection = self.connect_existing()?;
+        if access.pending(key).is_some() {
+            connection
+                .busy_timeout(RETRY_TIMEOUT)
+                .map_err(unavailable)?;
+        }
+        Ok(connection)
+    }
+
+    fn write(
+        connection: &Connection,
+        project: &Project,
+        job: &GenerationJob,
+    ) -> Result<bool, JobError> {
         let (project_id, folder) = scope(project)?;
         let snapshot = serde_json::to_string(job).map_err(unavailable)?;
-        self.prepare()?;
-        let changed = self.with_connection(|connection| {
-            connection.execute("UPDATE jobs SET snapshot = ?4 WHERE project_id = ?1 AND folder = ?2 AND job_id = ?3", params![project_id, folder, job.id.to_string(), snapshot]).map_err(unavailable)
-        })?;
-        if changed == 1 {
-            Ok(())
+        let changed = connection.execute("UPDATE jobs SET snapshot = ?4 WHERE project_id = ?1 AND folder = ?2 AND job_id = ?3", params![project_id, folder, job.id.to_string(), snapshot]).map_err(unavailable)?;
+        Ok(changed == 1)
+    }
+
+    /// For an Attempt whose request was already sent: an unwritable journal
+    /// keeps the snapshot in memory for `flush`. Fails only when the row is gone.
+    pub(crate) fn save_or_keep(
+        &self,
+        project: &Project,
+        job: &GenerationJob,
+        ids: AttemptIds,
+    ) -> Result<(), JobError> {
+        let key = project_scope(project);
+        let mut access = self.access.lock().map_err(unavailable)?;
+        if let Some(known) = access
+            .known
+            .get_mut(&key)
+            .filter(|known| known.unsaved.contains_key(&job.id))
+        {
+            known.remember(job);
+            return Ok(());
+        }
+        // The intent was saved before calling the provider.
+        match self
+            .job_connection(&access, &key)
+            .and_then(|connection| Self::write(&connection, project, job))
+        {
+            Ok(true) => access.known.entry(key).or_default().saved(job),
+            Ok(false) => {
+                if let Some(known) = access.known.get_mut(&key) {
+                    known.rows.jobs.retain(|row| row.id != job.id);
+                }
+                return Err(JobError::JournalUnavailable);
+            }
+            Err(_) => {
+                let known = access.known.entry(key).or_default();
+                known.remember(job);
+                known.unsaved.insert(job.id, ids);
+                let (slot_id, attempt_id) = ids;
+                tracing::warn!(job_id = %job.id, %slot_id, %attempt_id, "Generation Job snapshot kept in memory");
+            }
+        }
+        Ok(())
+    }
+
+    /// False while the journal is still unwritable.
+    pub(crate) fn flush(&self, project: &Project, job_id: Uuid) -> Result<bool, JobError> {
+        let key = project_scope(project);
+        if self.unsaved(project, job_id).is_none() {
+            return Ok(true);
+        }
+        if self.prepare().is_err() {
+            return Ok(false);
+        }
+        let mut access = self.access.lock().map_err(unavailable)?;
+        let Some(job) = access
+            .known
+            .get(&key)
+            .filter(|known| known.unsaved.contains_key(&job_id))
+            .and_then(|known| known.rows.jobs.iter().find(|job| job.id == job_id))
+        else {
+            return Ok(true);
+        };
+        let written = match self
+            .job_connection(&access, &key)
+            .and_then(|connection| Self::write(&connection, project, job))
+        {
+            Ok(written) => written,
+            Err(_) => return Ok(false),
+        };
+        let known = access.known.get_mut(&key).unwrap();
+        known.unsaved.remove(&job_id);
+        if written {
+            Ok(true)
         } else {
+            known.rows.jobs.retain(|row| row.id != job_id);
             Err(JobError::JournalUnavailable)
         }
     }
 
+    pub(crate) fn unsaved(&self, project: &Project, job_id: Uuid) -> Option<AttemptIds> {
+        let access = self.access.lock().unwrap();
+        access
+            .known
+            .get(&project_scope(project))?
+            .unsaved
+            .get(&job_id)
+            .copied()
+    }
+
+    pub(crate) fn unsaved_for_job(&self, project_id: Uuid, job_id: Uuid) -> Option<AttemptIds> {
+        // A view has the Project ID but no folder. Job IDs are journal-wide.
+        let access = self.access.lock().unwrap();
+        access
+            .known
+            .iter()
+            .filter(|((id, _), _)| *id == project_id)
+            .find_map(|(_, known)| known.unsaved.get(&job_id).copied())
+    }
+
+    pub(crate) fn has_unsaved(&self) -> bool {
+        self.access
+            .lock()
+            .unwrap()
+            .known
+            .values()
+            .any(|known| !known.unsaved.is_empty())
+    }
+
+    /// True when a snapshot was still unsaved.
+    pub(crate) fn forget(&self, project: &Project) -> bool {
+        self.access
+            .lock()
+            .unwrap()
+            .known
+            .remove(&project_scope(project))
+            .is_some_and(|known| !known.unsaved.is_empty())
+    }
+
     pub(crate) fn list(&self, project: &Project) -> Result<JournalRows, JobError> {
+        let key = project_scope(project);
+        let mut access = self.read_access(&key)?;
+        if let Some(known) = access.pending(&key) {
+            return Ok(known.rows.clone());
+        }
+        let rows = Self::read_rows(&self.job_connection(&access, &key)?, project)?;
+        access.known.entry(key).or_default().rows.clone_from(&rows);
+        Ok(rows)
+    }
+
+    fn read_access(&self, key: &ProjectScope) -> Result<MutexGuard<'_, Access>, JobError> {
+        let access = self.access.lock().map_err(unavailable)?;
+        if access.migrated || access.pending(key).is_some() {
+            return Ok(access);
+        }
+        drop(access);
         self.prepare()?;
-        self.with_connection(|connection| Ok(Self::read_rows(connection, project)?))
+        self.access.lock().map_err(unavailable)
     }
 
     fn read_rows(connection: &Connection, project: &Project) -> Result<JournalRows, JournalFault> {
@@ -571,9 +787,9 @@ impl JobJournal {
     /// usage-limit marker stays, so an unresolved limit still blocks.
     pub(crate) fn set_aside(&self, project: &Project) -> Result<Option<String>, JobError> {
         let _guard = self.lock_usage_limit()?;
-        let mut migrated = self.access.lock().map_err(unavailable)?;
+        let mut access = self.access.lock().map_err(unavailable)?;
         match self
-            .migrate(&mut migrated)
+            .migrate(&mut access.migrated)
             .and_then(|()| self.inspect(project))
         {
             Ok(_) => return Ok(None),
@@ -582,8 +798,9 @@ impl JobJournal {
         }
         let kept = self.keep_damaged_files().map_err(unavailable)?;
         tracing::warn!(kept_file = %kept, "Damaged generation job journal set aside");
-        *migrated = false;
-        self.migrate(&mut migrated)?;
+        *access = Access::default();
+        sync_directory(self.directory()).map_err(unavailable)?;
+        self.migrate(&mut access.migrated)?;
         Ok(Some(kept))
     }
 
@@ -628,7 +845,6 @@ impl JobJournal {
                 moved => moved?,
             }
         }
-        sync_directory(self.directory())?;
         Ok(kept)
     }
 }

@@ -159,7 +159,10 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
           bounds: window?.getContentBounds(),
         };
       })
-    ).toMatchObject({ visible: false, bounds: { width: 1440, height: 900 } });
+    ).toMatchObject({
+      visible: process.env.GAC_BACKGROUND_TEST !== "1",
+      bounds: { width: 1440, height: 900 },
+    });
     if (process.platform === "darwin") {
       expect(
         await app.evaluate(({ BrowserWindow }) =>

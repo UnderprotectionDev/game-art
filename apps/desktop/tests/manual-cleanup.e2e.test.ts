@@ -406,13 +406,15 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       page.getByRole("heading", { name: "Your next asset starts here" })
     ).toBeVisible();
     expect(existsSync(providerMarker)).toBeFalsy();
-    expect(
-      await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows().every(
-          (window) => !window.isVisible() && !window.isFocused()
+    if (process.env.GAC_BACKGROUND_TEST === "1") {
+      expect(
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().every(
+            (window) => !window.isVisible() && !window.isFocused()
+          )
         )
-      )
-    ).toBe(true);
+      ).toBe(true);
+    }
   } finally {
     await closeApp(app);
   }

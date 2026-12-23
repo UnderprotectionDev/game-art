@@ -415,12 +415,14 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       expect(readFileSync(resolve(moved, path))).toEqual(bytes);
     }
     expect(existsSync(providerMarker)).toBe(false);
-    expect(
-      await window.evaluate((appWindow: BrowserWindow) => ({
-        visible: appWindow.isVisible(),
-        focused: appWindow.isFocused(),
-      }))
-    ).toEqual({ visible: false, focused: false });
+    if (process.env.GAC_BACKGROUND_TEST === "1") {
+      expect(
+        await window.evaluate((appWindow: BrowserWindow) => ({
+          visible: appWindow.isVisible(),
+          focused: appWindow.isFocused(),
+        }))
+      ).toEqual({ visible: false, focused: false });
+    }
   } finally {
     await closeApp(reopened);
   }

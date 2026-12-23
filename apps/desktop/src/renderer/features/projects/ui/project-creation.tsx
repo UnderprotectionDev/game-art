@@ -297,7 +297,7 @@ function TitlebarTools({
             drafts.request(() => {
               library.actions.submitSearch();
               onNavigate("library");
-            });
+            }, "library");
           }}
         >
           <Search size={14} aria-hidden="true" />
@@ -826,11 +826,19 @@ function useWorkspaceNavigation(
     job?: JobOpenRequest;
     projectId?: string;
   }>({ view: "library" });
+  const drafts = useDraftBoundary();
   const navigate: Navigate = (view, job) => {
-    if (connectionOpen) {
-      exitConnection();
+    const proceed = () => {
+      if (connectionOpen) {
+        exitConnection();
+      }
+      setNavigation({ view, job, projectId: project?.id });
+    };
+    if (job === undefined) {
+      proceed();
+    } else {
+      drafts.request(proceed, "jobs");
     }
-    setNavigation({ view, job, projectId: project?.id });
   };
   return {
     view: navigation.view,

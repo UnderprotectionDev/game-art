@@ -9,6 +9,7 @@ import type { EditorTool } from "../../store/editor-store";
 import { AlphaTool } from "./alpha-tool";
 import { CutoutTool } from "./cutout-tool";
 import { useDraftBoundary } from "./draft-guard";
+import type { EditorSurface } from "./draft-guard";
 import { EditorEnvProvider } from "./editor-env";
 import type { EditorEnv } from "./editor-env";
 import { EraserTool } from "./eraser-tool";
@@ -43,11 +44,16 @@ export type EditorWorkspaceProps = Omit<
   | "hdResizeResultId"
   | "hdSource"
 > & {
+  surface: EditorSurface;
   hd?: boolean;
   initialTool?: EditorTool;
 };
 
-function useEditorLeave(store: EditorEnv["store"], back: () => void) {
+function useEditorLeave(
+  store: EditorEnv["store"],
+  back: () => void,
+  surface: EditorSurface
+) {
   const dirty = useSelector(store, (state) => Boolean(state.drafts?.length));
   const boundary = useDraftBoundary();
   const pending = useRef<(() => void) | undefined>(undefined);
@@ -64,14 +70,19 @@ function useEditorLeave(store: EditorEnv["store"], back: () => void) {
         leaveRequested: true,
         nextTool: undefined,
       }));
-    });
-  }, [boundary, dirty, store]);
+    }, surface);
+  }, [boundary, dirty, store, surface]);
 
   const finishLeave = () => {
     const { nextTool } = store.get();
     const proceed = pending.current;
     pending.current = undefined;
-    if (nextTool || proceed) {
+    if (proceed) {
+      // Keep the draft registered until navigation commits. Closing a project
+      // can still be cancelled at another editor's prompt.
+      store.setState((state) => ({ ...state, leaveRequested: false }));
+      proceed();
+    } else if (nextTool) {
       // Remount the discarded tool. A saved step already has a new result key.
       store.setState((state) =>
         selectTool(
@@ -80,12 +91,11 @@ function useEditorLeave(store: EditorEnv["store"], back: () => void) {
             drafts: [],
             leaveRequested: false,
             nextTool: undefined,
-            visited: nextTool ? [nextTool] : [state.tool],
+            visited: [nextTool],
           },
-          nextTool ?? state.tool
+          nextTool
         )
       );
-      proceed?.();
     } else {
       back();
     }
@@ -105,6 +115,7 @@ function useEditorLeave(store: EditorEnv["store"], back: () => void) {
  * shown; a tool restarts from the newest saved result when one is added. */
 export function EditorWorkspace({
   initialTool = "inspect",
+  surface,
   ...props
 }: EditorWorkspaceProps) {
   const store = useCreateStore(
@@ -115,7 +126,11 @@ export function EditorWorkspace({
   );
   const tool = useSelector(store, (state) => state.tool);
   const visited = useSelector(store, (state) => state.visited);
-  const { finishLeave, cancelLeave } = useEditorLeave(store, props.onBack);
+  const { finishLeave, cancelLeave } = useEditorLeave(
+    store,
+    props.onBack,
+    surface
+  );
   const last = useSelector(store, (state) => state.steps.at(-1));
   const current = last?.result.resultId ?? props.input.resultId;
   const pixelGridApplied = useSelector(store, (state) =>

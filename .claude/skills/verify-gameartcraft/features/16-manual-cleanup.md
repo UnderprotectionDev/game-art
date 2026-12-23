@@ -6,6 +6,7 @@ Spec folder `docs/specs/mvp-01-single-image-production/16-manual-cleanup/` · Jo
 
 - Erase a pixel with a 1 px brush and undo the stroke.
 - Save the edited draft as a Candidate while preserving the approved Revision.
+- Switch from the Jobs editor to Library and back to resume the same draft. **Leave without saving?** asks before navigation replaces an editor with unsaved work, including opening a specific job or using approval receipt actions that replace the Library editor. Close Project and Quit also check drafts on hidden tabs. If a later prompt cancels Close Project, drafts on both tabs stay editable.
 
 ## How to get to it (user POV)
 
@@ -15,6 +16,8 @@ Choose an approved Asset in **Library** and click **Edit locally**. Click **Edit
 
 - Wait for **Eraser draft canvas** to accept input, then sample the same pixel before erasing, after erasing, and after undo. Look for the stroke count to return to zero and check that no Candidate was written.
 - Save and decode `assets/<candidate-id>/result.png` to verify zero alpha at the erased pixel. Check the `manualCleanup` record links to the existing Revision. Compare the approved PNG and sidecar bytes and check **Jobs** is empty.
+
+- The [generation journey](../journeys/generation.verify.ts) checks the Jobs tab round trip using the stroke count and the erased pixel, then uses the editor breadcrumb to check the leave dialog.
 
 ## Gotchas
 

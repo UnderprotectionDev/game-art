@@ -1,8 +1,12 @@
 import { targetSizeSchema } from "@gameartcraft/contracts";
-import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
+import type {
+  Candidate,
+  GenerationJob,
+  UsageLimit,
+} from "@gameartcraft/contracts";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
@@ -40,10 +44,11 @@ interface WorkspaceState {
   page: number;
   attemptId?: string;
   /** The full-surface image editor opened from a slot, if any. */
-  editor?: EditorRequest;
+  editor?: EditorRequest & { input: Candidate };
   /** The slot whose approval panel opens next. Taken back once it opens, and
    * dropped by any other navigation so a panel never opens on its own. */
   approvalSlotId?: string;
+  consumedRequest?: JobOpenRequest;
 }
 
 const initialState: WorkspaceState = {
@@ -130,7 +135,7 @@ function JobsEditor({
 }: {
   ctx: JobsContext;
   job: GenerationJob;
-  request: EditorRequest;
+  request: NonNullable<WorkspaceState["editor"]>;
   onBack: () => void;
 }) {
   const slot = job.slots.find((candidate) => candidate.id === request.slotId);
@@ -138,11 +143,7 @@ function JobsEditor({
   if (slot === undefined || attempt === undefined) {
     return null;
   }
-  const { candidate, selection } = request;
-  const input =
-    ctx.revisions.get(candidate.resultId) ??
-    selection?.preview.inputCandidate ??
-    candidate;
+  const { candidate, input, selection } = request;
   const label = shortCandidateId(input);
   const editRevision = job.request.editRevisionId;
   const parent =
@@ -227,7 +228,7 @@ export function JobsWorkspace({
   const store = useCreateStore<WorkspaceState>(initialState);
   const state = useSelector(store);
   // Moving anywhere else drops a pending request to open an approval panel.
-  const navigate = (
+  const setWorkspace = (
     change: (current: WorkspaceState) => Partial<WorkspaceState>
   ) => {
     store.setState((current) => ({
@@ -236,18 +237,30 @@ export function JobsWorkspace({
       ...change(current),
     }));
   };
+  const navigate = (change: Parameters<typeof setWorkspace>[0]) => {
+    setWorkspace((current) => ({
+      ...change(current),
+      consumedRequest: reviewRequest ?? current.consumedRequest,
+    }));
+  };
   const ctx: JobsContext = {
     ...baseCtx,
     openEditor: (editor) => {
-      navigate(() => ({ editor }));
+      const { candidate, selection } = editor;
+      // Approval can publish a different result while this editor is open.
+      const input =
+        baseCtx.revisions.get(candidate.resultId) ??
+        selection?.preview.inputCandidate ??
+        candidate;
+      navigate(() => ({ editor: { ...editor, input } }));
     },
   };
   useEffect(() => {
     if (!active) {
       store.setState((current) =>
-        current.editor === undefined && current.approvalSlotId === undefined
+        current.approvalSlotId === undefined
           ? current
-          : { ...current, editor: undefined, approvalSlotId: undefined }
+          : { ...current, approvalSlotId: undefined }
       );
     }
   }, [active, store]);
@@ -255,7 +268,6 @@ export function JobsWorkspace({
     image: "prepared",
     zoom: "fit",
   });
-  const consumedRequest = useRef<JobOpenRequest>(undefined);
   const openRequestedJob = useEffectEvent(
     (request: JobOpenRequest, job: GenerationJob | undefined) => {
       const counts =
@@ -266,7 +278,11 @@ export function JobsWorkspace({
         counts?.unapproved.find(canApprove) ??
         counts?.unapproved[0] ??
         counts?.candidates[0];
-      navigate(() => ({
+      setWorkspace((current) => ({
+        consumedRequest:
+          job !== undefined || request.mode === "detail"
+            ? request
+            : current.consumedRequest,
         jobId: request.jobId,
         attemptId: undefined,
         slotId: slot?.id ?? null,
@@ -283,16 +299,13 @@ export function JobsWorkspace({
   useEffect(() => {
     if (
       reviewRequest === undefined ||
-      reviewRequest === consumedRequest.current
+      reviewRequest === store.state.consumedRequest
     ) {
       return;
     }
     const requestedJob = listing?.find((job) => job.id === reviewRequest.jobId);
-    if (requestedJob !== undefined || reviewRequest.mode === "detail") {
-      consumedRequest.current = reviewRequest;
-    }
     openRequestedJob(reviewRequest, requestedJob);
-  }, [listing, reviewRequest]);
+  }, [listing, reviewRequest, store]);
   const entries: RailEntry[] = (listing ?? []).map((job) => ({
     job,
     counts: jobCounts(job, ctx.approved),
@@ -490,7 +503,7 @@ export function JobsWorkspace({
           job={original}
           request={editor}
           onBack={() => {
-            store.setState((current) => ({ ...current, editor: undefined }));
+            navigate(() => ({ editor: undefined }));
           }}
         />
       )}

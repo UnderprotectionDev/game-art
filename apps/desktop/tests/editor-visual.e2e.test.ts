@@ -312,6 +312,11 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     // J-2 · 06.4 Cutout on Paper's opaque green Source with a separated gem.
     plan(2, images.greenKnight);
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await expect(editor(page)).toBeVisible();
+    await editor(page)
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Jobs" })
+      .click();
     await expect(editor(page)).toBeHidden();
     await generate(page, "Kılıçlı şövalye yeşil");
     await openJob(page, "Kılıçlı şövalye yeşil");

@@ -5,6 +5,7 @@ import {
 } from "@gameartcraft/contracts";
 import type {
   ApplyPixelGridInput,
+  Palette,
   PixelGridInspection,
 } from "@gameartcraft/contracts";
 import {
@@ -679,26 +680,46 @@ function PitchSection({
   );
 }
 
-function PaletteSection({
-  value,
-  inherited,
-  disabled,
-  onChange,
-}: {
-  value: string;
-  inherited: string | undefined;
-  disabled: boolean;
-  onChange: (paletteId: string) => void;
-}) {
-  const { styles, projectId } = useEditorEnv();
-  const id = useId();
-  const palettes = useQuery(
+function useGridPalette(paletteId: string) {
+  const { projectId, styles } = useEditorEnv();
+  const query = useQuery(
     styles.listPalettes.queryOptions({
       input: { projectId },
       retry: false,
       networkMode: "always",
     })
   );
+  const entries = query.data?.palettes ?? [];
+  return {
+    entries,
+    pending: query.isPending,
+    readFailed: query.isError,
+    valid:
+      paletteId === "" ||
+      (query.isSuccess && entries.some(({ id }) => id === paletteId)),
+  };
+}
+
+function PaletteSection({
+  value,
+  inherited,
+  disabled,
+  onChange,
+  palettes,
+  pending,
+  readFailed,
+}: {
+  value: string;
+  inherited: string | undefined;
+  disabled: boolean;
+  onChange: (paletteId: string) => void;
+  palettes: Palette[];
+  pending: boolean;
+  readFailed: boolean;
+}) {
+  const id = useId();
+  const missingOption =
+    value !== "" && !palettes.some((palette) => palette.id === value);
   return (
     <InspectorSection>
       <div className="editor-inline-field">
@@ -720,16 +741,26 @@ function PaletteSection({
               ? "No palette constraint"
               : `Keep ${inherited} lock`}
           </NativeSelectOption>
-          {(palettes.data ?? []).map((palette) => (
+          {missingOption && (
+            <NativeSelectOption value={value}>
+              {pending ? "Reading selected palette…" : "Unavailable palette"}
+            </NativeSelectOption>
+          )}
+          {palettes.map((palette) => (
             <NativeSelectOption key={palette.id} value={palette.id}>
               {palette.name}
             </NativeSelectOption>
           ))}
         </NativeSelect>
       </div>
-      {palettes.isError && (
+      {readFailed && (
         <Notice tone="danger" title="Palettes unavailable" role="alert">
           Could not read saved palettes.
+        </Notice>
+      )}
+      {missingOption && !pending && (
+        <Notice tone="danger" title="Selected Palette unavailable" role="alert">
+          Choose another palette or clear the selection before applying Grid.
         </Notice>
       )}
     </InspectorSection>
@@ -970,6 +1001,7 @@ function GridEditor({
   const settings = useSelector(grid);
   const draft = useSelector(target);
   const { projectId } = env;
+  const palette = useGridPalette(draft.paletteId);
   const { resultId } = result;
   const request = useMemo(
     () => gridRequest(projectId, resultId, inspection, settings, draft),
@@ -1025,12 +1057,14 @@ function GridEditor({
   const crop = data?.settings.silhouetteCropped === true;
   const previewError = request === settled ? preview.error : null;
   const pending = request !== settled || preview.isFetching;
-  const canApply =
-    request !== undefined &&
-    preview.isSuccess &&
-    !preview.isPlaceholderData &&
-    !pending &&
-    !apply.isPending;
+  const canApply = [
+    palette.valid,
+    request !== undefined,
+    preview.isSuccess,
+    !preview.isPlaceholderData,
+    !pending,
+    !apply.isPending,
+  ].every(Boolean);
   const savedId = savedGridId({
     saved: apply.data,
     applied,
@@ -1125,6 +1159,9 @@ function GridEditor({
           <PaletteSection
             value={draft.paletteId}
             inherited={inspection.inheritedPalette?.name}
+            palettes={palette.entries}
+            pending={palette.pending}
+            readFailed={palette.readFailed}
             disabled={apply.isPending}
             onChange={(paletteId) => {
               setTarget({ paletteId });

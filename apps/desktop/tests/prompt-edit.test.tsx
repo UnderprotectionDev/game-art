@@ -62,7 +62,7 @@ function setup(
         .mockResolvedValue(null),
       listPalettes: vi
         .fn<Client["styles"]["listPalettes"]>()
-        .mockResolvedValue([]),
+        .mockResolvedValue({ palettes: [], damaged: [] }),
     },
     library: {
       record: vi.fn<Client["library"]["record"]>().mockResolvedValue({

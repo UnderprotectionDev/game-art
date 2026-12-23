@@ -31,7 +31,8 @@ const emptyStyles = createTanstackQueryUtils<
   >
 >({
   getStyleProfile: async () => await Promise.resolve(null),
-  listPalettes: async () => await Promise.resolve([]),
+  listPalettes: async () =>
+    await Promise.resolve({ palettes: [], damaged: [] }),
 });
 
 const verifiedDiagnosis: CodexDiagnosis = {

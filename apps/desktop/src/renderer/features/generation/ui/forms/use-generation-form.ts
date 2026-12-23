@@ -206,7 +206,7 @@ function useSavedArtDirection(
     readFailed: profileQuery.isError,
     palettes:
       palettesQuery.isFetchedAfterMount && palettesQuery.isSuccess
-        ? palettesQuery.data
+        ? palettesQuery.data.palettes
         : [],
   };
 }

@@ -112,3 +112,5 @@ export function AssetTagInput({
     </>
   );
 }
+
+// Temporary: measures the short macOS CI scope.

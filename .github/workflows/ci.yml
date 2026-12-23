@@ -156,7 +156,7 @@ jobs:
     env:
       # Omit debug symbols while keeping test assertions and overflow checks.
       CARGO_PROFILE_DEV_DEBUG: "0"
-    steps: &macos-steps
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -173,7 +173,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: v2-rust-no-dev-symbols
-          # Every request reuses the same cache.
           shared-key: package-smoke
       - run: test "$(uname -m)" = arm64
       # Linux coverage runs the full suite, including the jsdom component tests.
@@ -242,28 +241,60 @@ jobs:
           name: unsigned-macos-smoke
           overwrite: true
           path: apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
-  # GitHub reports `abandoned` when it found no runner within 15 minutes and no
-  # step ran. Only that result earns another request; a failure never does.
-  package-smoke-2:
-    needs: [changes, package-smoke]
-    if: ${{ !cancelled() && needs.package-smoke.result == 'abandoned' }}
-    name: macOS quality and package smoke (second runner request)
-    runs-on: macos-26
+  # Hosted macOS runners are not always available. This job runs every Electron
+  # scenario on Linux, so a desktop change is always tested before it merges.
+  desktop-e2e:
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
+    name: desktop-e2e (ubuntu-latest, ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
-      # Omit debug symbols while keeping test assertions and overflow checks.
       CARGO_PROFILE_DEV_DEBUG: "0"
-    steps: *macos-steps
-  package-smoke-3:
-    needs: [changes, package-smoke-2]
-    if: ${{ !cancelled() && needs.package-smoke-2.result == 'abandoned' }}
-    name: macOS quality and package smoke (third runner request)
-    runs-on: macos-15
-    timeout-minutes: 30
-    env:
-      # Omit debug symbols while keeping test assertions and overflow checks.
-      CARGO_PROFILE_DEV_DEBUG: "0"
-    steps: *macos-steps
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.5-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: desktop-e2e
+          save-if: ${{ matrix.shard == 1 }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-45.8.2-${{ hashFiles('bun.lock') }}
+      - run: node apps/desktop/node_modules/electron/install.js
+      - run: bun run build:desktop
+      # Ubuntu blocks the user namespaces that the Chromium sandbox needs.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Test Electron app
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1200x24" bun run test:electron --shard="$SHARD/3" --reporter=list --trace=retain-on-failure
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: desktop-e2e-failures-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
+            test-results/**/trace.zip
+            test-results/**/error-context.md
+          if-no-files-found: ignore
   audit:
     runs-on: ubuntu-latest
     steps:
@@ -355,7 +386,7 @@ jobs:
           key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.5-${{ hashFiles('bun.lock') }}
       - run: git ls-files --error-unmatch bun.lock Cargo.lock
       - run: bun install --frozen-lockfile
-      # Desktop Axe and keyboard checks run in the packaged suite.
+      # Desktop Axe and keyboard checks run in desktop-e2e and the packaged suite.
       - run: bunx --no-install playwright install --with-deps chromium
       - run: bun run build:web
       - run: bun run test:web
@@ -411,8 +442,7 @@ jobs:
         changes,
         quality,
         package-smoke,
-        package-smoke-2,
-        package-smoke-3,
+        desktop-e2e,
         audit,
         accessibility,
         coverage,
@@ -426,7 +456,7 @@ jobs:
       - name: Require successful applicable checks
         env:
           CHANGES: ${{ needs.changes.result }}
-          MACOS: ${{ needs.changes.outputs.package }}:${{ needs.package-smoke.result }}:${{ needs.package-smoke-2.result }}:${{ needs.package-smoke-3.result }}
+          DESKTOP: ${{ needs.changes.outputs.package }}:${{ needs.desktop-e2e.result }}:${{ needs.package-smoke.result }}
           QUALITY: ${{ needs.quality.result }}
           AUDIT: ${{ needs.audit.result }}
           ACCESSIBILITY: ${{ needs.accessibility.result }}
@@ -458,9 +488,17 @@ jobs:
           else
             test "$PIXEL_REGRESSION" = skipped || test "$PIXEL_REGRESSION" = success
           fi
-          # required : first : second : third runner request
-          case "$MACOS" in
-            true:success:skipped:skipped | true:abandoned:success:skipped | true:abandoned:abandoned:success) ;;
-            false:skipped:skipped:skipped) ;;
-            *) echo "Unexpected macOS result: $MACOS" >&2; exit 1 ;;
+          # required : Linux Electron tests : macOS package
+          case "$DESKTOP" in
+            true:success:success | false:skipped:skipped) ;;
+            true:success:abandoned)
+              # GitHub reports `abandoned` when it found no macOS runner and no
+              # step ran. Manual and release runs still need the macOS result.
+              if [ "$EVENT" = workflow_dispatch ] || [ "$FORCE_PACKAGE" = true ]; then
+                echo "This run needs the macOS package result" >&2
+                exit 1
+              fi
+              echo "::warning title=macOS package not tested::GitHub had no macOS runner. The Electron tests passed on Linux."
+              ;;
+            *) echo "Unexpected desktop result: $DESKTOP" >&2; exit 1 ;;
           esac

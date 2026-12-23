@@ -38,7 +38,7 @@ const passing = {
   RECOVERY_CHANGED: "true",
   EVENT: "pull_request",
   FORCE_PACKAGE: "",
-  MACOS: "true:success:skipped:skipped",
+  DESKTOP: "true:success:success",
 };
 
 /** Runs the shell from the workflow itself, so the test cannot drift from it. */
@@ -51,43 +51,51 @@ function passes(results: Partial<typeof passing>) {
 }
 
 describe("ci-pass", () => {
-  test("waits for every macOS runner request", () => {
-    for (const job of ["package-smoke", "package-smoke-2", "package-smoke-3"]) {
-      expect(ciPass.needs).toContain(job);
-    }
+  test("waits for the Linux and macOS desktop jobs", () => {
+    expect(ciPass.needs).toContain("desktop-e2e");
+    expect(ciPass.needs).toContain("package-smoke");
   });
 
   test.each([
-    "true:success:skipped:skipped",
-    "true:abandoned:success:skipped",
-    "true:abandoned:abandoned:success",
-    // The change does not need macOS.
-    "false:skipped:skipped:skipped",
+    "true:success:success",
+    // GitHub had no macOS runner, but the Electron tests passed on Linux.
+    "true:success:abandoned",
+    // The change does not touch the desktop app.
+    "false:skipped:skipped",
   ])("accepts %s", (result) => {
-    expect(passes({ MACOS: result })).toBe(true);
+    expect(passes({ DESKTOP: result })).toBe(true);
   });
 
   test.each([
-    "true:skipped:skipped:skipped",
-    "true:failure:skipped:skipped",
-    "true:cancelled:skipped:skipped",
-    "true:abandoned:skipped:skipped",
-    "true:abandoned:failure:skipped",
-    "true:abandoned:cancelled:skipped",
-    "true:abandoned:abandoned:abandoned",
-    "true:abandoned:abandoned:skipped",
-    // A failure stays a failure even if a later request would succeed.
-    "true:failure:success:skipped",
-    "true:abandoned:failure:success",
-    "true:cancelled:success:skipped",
-    "true:unknown:success:skipped",
-    "true:::",
+    // A macOS job that ran and failed still blocks.
+    "true:success:failure",
+    "true:success:cancelled",
+    "true:success:skipped",
+    "true:success:unknown",
+    "true:success:",
+    // Without the Linux result nothing proves the desktop app works.
+    "true:failure:success",
+    "true:failure:abandoned",
+    "true:cancelled:abandoned",
+    "true:skipped:abandoned",
+    "true:abandoned:abandoned",
+    "true:abandoned:success",
+    "true::",
+    "false:success:abandoned",
     // An empty scope means the changes job gave no answer.
-    ":skipped:skipped:skipped",
-    ":::",
+    ":skipped:skipped",
+    "::",
   ])("rejects %s", (result) => {
-    expect(passes({ MACOS: result })).toBe(false);
+    expect(passes({ DESKTOP: result })).toBe(false);
   });
+
+  test.each([{ EVENT: "workflow_dispatch" }, { FORCE_PACKAGE: "true" }])(
+    "needs the macOS result for a manual or release run: %o",
+    (run) => {
+      expect(passes({ ...run, DESKTOP: "true:success:abandoned" })).toBe(false);
+      expect(passes({ ...run, DESKTOP: "true:success:success" })).toBe(true);
+    }
+  );
 
   test("rejects a failed scope check", () => {
     expect(passes({ CHANGES: "failure" })).toBe(false);

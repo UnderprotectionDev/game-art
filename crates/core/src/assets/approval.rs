@@ -275,8 +275,9 @@ impl ApprovalOperation {
             return Err(ApprovalError::StalePreview);
         }
         let folder = &self.project.project.folder;
+        let records = project_files::RecordLookup::disk(folder);
         let selected = project_files::load_approval_candidate(
-            folder,
+            &records,
             self.input.result_id,
             &self.project.cancellation,
         )
@@ -289,7 +290,7 @@ impl ApprovalOperation {
         }
         if preview.is_none()
             && selected
-                .preparation_lineage(folder, &self.project.cancellation)
+                .preparation_lineage(&records, &self.project.cancellation)
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?
                 .facts()
                 .requires_grid(selected.identity().width, selected.identity().height)
@@ -299,15 +300,12 @@ impl ApprovalOperation {
         let candidate = selected.identity();
         if selected.target_size().is_some_and(|target| {
             (target.width, target.height) != (candidate.width, candidate.height)
-        }) && project_files::origin_art_type(
-            folder,
-            candidate.result_id,
-            &self.project.cancellation,
-        )
-        .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        }) && records
+            .origin_art_type(candidate.result_id, &self.project.cancellation)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
             == Some(ArtType::Hd)
             && !project_files::approved_at_current_size(
-                folder,
+                &records,
                 candidate.result_id,
                 &self.project.cancellation,
             )
@@ -317,7 +315,7 @@ impl ApprovalOperation {
         }
         let parent = self.input.correction_parent;
         let lineage = selected
-            .local_input(folder, &self.project.cancellation)
+            .local_input(&records, &self.project.cancellation)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         if !lineage.matches_approval_parent(
             parent.as_ref(),
@@ -355,9 +353,13 @@ impl ApprovalOperation {
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         // Repeated confirmation or a lost response returns the previous
         // identity only for the same exact reviewed content and recipe.
-        if let Some(existing) =
-            project_files::existing_approval(folder, &entries, &content, &self.project.cancellation)
-                .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        if let Some(existing) = project_files::existing_approval(
+            &records,
+            &entries,
+            &content,
+            &self.project.cancellation,
+        )
+        .map_err(|_| ApprovalError::ArtifactUnavailable)?
         {
             return if existing.content == content.revision_content() {
                 Ok(existing.approval)
@@ -383,6 +385,7 @@ impl ApprovalOperation {
                 normalize_tags(&self.input.tags).map_err(|_| ApprovalError::TagsInvalid)?,
             )
         };
+        drop(records);
         // Tags first: the Asset must never be visible without them. A crash in
         // between leaves a tag file that no Revision references.
         if !tags.is_empty() {

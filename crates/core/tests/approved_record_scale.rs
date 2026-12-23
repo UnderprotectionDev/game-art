@@ -1,6 +1,6 @@
 #![cfg(unix)]
 //! Measures how reads that validate every approved Revision grow with the
-//! Project. Run it by hand in release, with the limiter's output visible:
+//! Project. Run it by hand in release:
 //! `cargo test --release -p gameartcraft-core --test approved_record_scale -- --ignored --nocapture`
 
 use gameartcraft_core::{
@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 const SOFT_PNG: &[u8] = include_bytes!("fixtures/pixel-grid-soft.png");
 const REVISIONS: usize = 3;
+const RUNS: usize = 9;
 
 fn approve(
     projects: &Projects,
@@ -131,8 +132,10 @@ fn copy_asset(from: &Path, to: &Path, ids: &mut HashMap<Uuid, Uuid>) {
     }
 }
 
-fn median(runs: usize, mut operation: impl FnMut()) -> Duration {
-    let mut times: Vec<_> = (0..runs)
+/// Other processes only ever add time, so the fastest run is the closest to
+/// the work itself.
+fn fastest(mut operation: impl FnMut()) -> Duration {
+    let mut times: Vec<_> = (0..RUNS)
         .map(|_| {
             let started = Instant::now();
             operation();
@@ -141,12 +144,11 @@ fn median(runs: usize, mut operation: impl FnMut()) -> Duration {
         .collect();
     times.sort_unstable();
     println!("    {times:?}");
-    times[runs / 2]
+    times[0]
 }
 
-/// Median time of each read in a Project with this many Assets.
+/// Fastest time of each read in a Project with this many Assets.
 fn measure(root: &Path, count: usize) -> [(&'static str, Duration); 3] {
-    const RUNS: usize = 3;
     let folder = root.join(format!("{count}-assets"));
     fs::create_dir(&folder).unwrap();
     let manifest = "gameartcraft.json";
@@ -172,7 +174,7 @@ fn measure(root: &Path, count: usize) -> [(&'static str, Duration); 3] {
         .collect();
 
     println!("  {count} Assets with {REVISIONS} Revisions each");
-    let current = median(RUNS, || {
+    let current = fastest(|| {
         let project = projects.current_snapshot().unwrap().unwrap();
         let approved = project
             .generation_records
@@ -182,14 +184,14 @@ fn measure(root: &Path, count: usize) -> [(&'static str, Duration); 3] {
     });
     let mut next = candidates.iter();
     let mut newest = None;
-    let approval = median(RUNS, || {
+    let approval = fastest(|| {
         newest = Some(approve(&projects, project.id, next.next().unwrap(), None));
     });
     let input = WritePngInput {
         project_id: project.id,
         revision_id: newest.unwrap().revision_id,
     };
-    let export = median(RUNS, || {
+    let export = fastest(|| {
         exports::prepare_png_export(&projects, input)
             .unwrap()
             .preparation()
@@ -205,7 +207,11 @@ fn measure(root: &Path, count: usize) -> [(&'static str, Duration); 3] {
 #[test]
 #[ignore = "timing measurement; run alone in release"]
 fn doubling_the_project_does_not_quadruple_approved_reads() {
-    let root = tempfile::tempdir().unwrap();
+    // Spotlight would index the new files while they are being measured.
+    let root = tempfile::Builder::new()
+        .suffix(".noindex")
+        .tempdir()
+        .unwrap();
     template(root.path());
     let base = std::env::var("GAC_SCALE_ASSETS").map_or(100, |count| count.parse().unwrap());
     let small = measure(root.path(), base);

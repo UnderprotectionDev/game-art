@@ -507,6 +507,22 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
     );
     assert!(assets::approve(&projects, stale.clone()).is_err());
     fs::write(&latest_png, &bytes).unwrap();
+    let mut changed = rgba.clone();
+    changed.get_pixel_mut(0, 0).0[0] ^= 1;
+    changed.save(&latest_png).unwrap();
+    assert_eq!(
+        projects.current_snapshot(),
+        Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
+    );
+    fs::write(&latest_png, &bytes).unwrap();
+    let parent_record = folder.join(&correction.record_path);
+    let parent_bytes = fs::read(&parent_record).unwrap();
+    fs::write(&parent_record, b"broken candidate record").unwrap();
+    assert_eq!(
+        projects.current_snapshot(),
+        Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
+    );
+    fs::write(&parent_record, parent_bytes).unwrap();
     let latest_directory = latest_png.parent().unwrap();
     let moved = root.path().join("removed-revision");
     fs::rename(latest_directory, &moved).unwrap();

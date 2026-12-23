@@ -4,8 +4,10 @@ pub mod login;
 pub use generation::Connection;
 mod rate_limits;
 mod timing;
+use crate::jobs::AccountScope;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
     env, fs,
@@ -76,6 +78,8 @@ pub struct Diagnosis {
     observed_limit: Option<crate::jobs::RateLimitReading>,
     #[serde(skip)]
     account_identity: Option<[u8; 32]>,
+    #[serde(skip)]
+    quota_account: Option<AccountScope>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -266,6 +270,7 @@ struct AppServer {
     max_rpc_line: u64,
     codex_home: Option<PathBuf>,
     account_identity: Option<[u8; 32]>,
+    quota_account: Option<AccountScope>,
     account_plan: Option<String>,
     account_email: Option<String>,
     stderr: JoinHandle<(u64, bool)>,
@@ -319,6 +324,7 @@ impl AppServer {
             max_rpc_line: MAX_RPC_LINE,
             codex_home: None,
             account_identity: None,
+            quota_account: None,
             account_plan: None,
             account_email: None,
             stderr,
@@ -514,7 +520,6 @@ impl AppServer {
             },
         };
         self.account_identity = if status == DiagnosisStatus::ChatgptSession {
-            use sha2::{Digest, Sha256};
             let account = &response["account"];
             Some(
                 Sha256::digest(
@@ -528,6 +533,20 @@ impl AppServer {
         } else {
             None
         };
+        self.quota_account = None;
+        if status == DiagnosisStatus::ChatgptSession {
+            let account = &response["account"];
+            let identity_field = |key| account[key].as_str().filter(|value| !value.is_empty());
+            let email = identity_field("email");
+            let workspace = identity_field("workspaceName");
+            if email.is_some() || workspace.is_some() {
+                let identity = json!({"email": email, "workspaceName": workspace});
+                let mut digest = Sha256::new();
+                digest.update(b"gameartcraft/quota-account/v1\0");
+                digest.update(identity.to_string());
+                self.quota_account = Some(AccountScope::from_digest(digest.finalize().into()));
+            }
+        }
         self.account_plan = (status == DiagnosisStatus::ChatgptSession)
             .then(|| response["account"]["planType"].as_str().map(str::to_owned))
             .flatten();
@@ -657,6 +676,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
         image_generation_capability: None,
         image_tool_status: ImageToolStatus::Unknown,
         account_identity: None,
+        quota_account: None,
         runtime: Some(RuntimeDetails {
             selected_executable: selected.is_some(),
             codex_home: None,
@@ -676,6 +696,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                         let mut status = match server.check_connection(true, false).await {
                             Ok((status, image_generation)) => {
                                 result.account_identity = server.account_identity;
+                                result.quota_account = server.quota_account.clone();
                                 result.image_generation_capability = image_generation;
                                 result.capability_check_failed = image_generation.is_none();
                                 if image_generation == Some(false) {
@@ -728,6 +749,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                                     runtime.account_email = None;
                                     runtime.account_plan = None;
                                     result.account_identity = None;
+                                    result.quota_account = None;
                                     result.image_generation_capability = None;
                                     result.image_tool_status = ImageToolStatus::Unknown;
                                     status = DiagnosisStatus::AccountCheckFailed;

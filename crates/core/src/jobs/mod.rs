@@ -5,7 +5,7 @@ pub use art_direction::ArtDirection;
 mod usage_limit;
 pub use crate::storage::job_journal::JournalFault;
 use usage_limit::UsageLimitGate;
-pub use usage_limit::{RateLimitReading, UsageLimitStatus};
+pub use usage_limit::{AccountScope, RateLimitReading, UsageLimitStatus};
 
 use crate::{
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
@@ -517,6 +517,10 @@ pub enum ProviderEvent {
 }
 
 pub trait GenerationProvider: Send + Sync + 'static {
+    fn rate_limit_account(&self) -> Option<AccountScope> {
+        None
+    }
+
     /// A provider may identify a specific image-generation quota bucket.
     /// The gate persists that scope alongside confirmed exhaustion.
     fn rate_limit_scope(&self) -> Option<String> {
@@ -1004,16 +1008,12 @@ impl Jobs {
             .unwrap();
         !entries.values().any(|entry| entry.project_id == project_id)
     }
-    /// Only positive diagnostic exhaustion is actionable; a scoped recheck
-    /// is required to reopen an existing gate.
-    pub(crate) fn observe_diagnostic_limit(
+    pub(crate) fn diagnose_usage_limit(
         &self,
-        reading: RateLimitReading,
+        account: Option<&AccountScope>,
+        reading: Option<RateLimitReading>,
     ) -> Result<(), JobError> {
-        if matches!(reading, RateLimitReading::Exhausted { .. }) {
-            self.gate.observe(reading, None)?;
-        }
-        Ok(())
+        self.gate.diagnose(account, reading)
     }
 
     /// An unreadable journal is an error, not a usage limit.
@@ -1023,7 +1023,7 @@ impl Jobs {
 
     /// Retry and every new Job must use this check before enqueueing.
     pub fn ensure_submission_allowed(&self) -> Result<(), JobError> {
-        self.gate.ensure_allowed()
+        self.gate.ensure_allowed(None)
     }
 
     pub fn recheck_usage_limit(
@@ -1437,20 +1437,21 @@ impl Jobs {
                 recovery::cancel_waiting(job);
                 return journal.save(project, job);
             }
+            let account = provider.rate_limit_account();
             let terminal = provider.generate(&request, &mut |event| {
                 if matches!(event, ProviderEvent::BeforeSubmission) {
-                    submission_blocked = journal.has_unsaved() || gate.ensure_allowed().is_err();
+                    submission_blocked = journal.has_unsaved() || gate.ensure_allowed(Some(provider)).is_err();
                     submitted |= !submission_blocked;
                     return !submission_blocked;
                 }
                 if let ProviderEvent::RateLimits(reading) = event {
-                    if gate.observe(reading, provider.rate_limit_scope()).is_err() {
+                    if gate.observe(account.as_ref(), reading, provider.rate_limit_scope()).is_err() {
                         if !submitted {
                             persistence_failed = Some(JobError::JournalUnavailable);
                         }
                         return false;
                     }
-                    return gate.ensure_allowed().is_ok();
+                    return gate.ensure_allowed(Some(provider)).is_ok();
                 }
                 if persistence_failed.is_some() {
                     return false;
@@ -1533,7 +1534,7 @@ impl Jobs {
                 return journal.save(project, job);
             }
             if terminal == TerminalOutcome::UsageLimit
-                && let Err(error) = gate.terminal_limit()
+                && let Err(error) = gate.terminal_limit(account.as_ref())
             {
                 if !submitted {
                     return Err(error);

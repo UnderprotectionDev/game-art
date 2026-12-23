@@ -148,11 +148,12 @@ jobs:
       - run: bun run build:storybook
       - run: bun run knip
   # Each part installs, packages and tests on its own, so neither waits for a
-  # second runner after a build. Part 1 adds the Node and Rust tests, part 2 the
-  # user journeys. A renderer-only change needs part 2 alone.
+  # second runner after a build. The first Playwright shard is the longer one, so
+  # part 1 adds the short user journeys and part 2 the longer Node and Rust tests.
+  # A renderer-only change needs part 1 alone.
   macos-1:
     needs: changes
-    if: needs.changes.outputs.full-package == 'true'
+    if: needs.changes.outputs.package == 'true'
     name: macOS package and quality (1/2)
     runs-on: ${{ inputs.macos_image || 'macos-15' }}
     timeout-minutes: 20
@@ -177,17 +178,17 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: v2-rust-no-dev-symbols
-          # Part 1 also compiles the tests. A second request reuses the same cache.
+          # Part 2 also compiles the tests. A second request reuses the same cache.
           shared-key: macos-${{ env.PART }}
       - run: test "$(uname -m)" = arm64
       # Linux coverage runs the full suite, including the jsdom component tests.
       - name: Test Node, filesystem and packaging behavior on macOS
-        if: env.PART == '1'
+        if: env.PART == '2'
         run: |
           bunx --no-install vitest run --exclude 'apps/desktop/tests/*.test.tsx' --exclude 'packages/ui/tests/*.test.tsx'
           bun test scripts/check-report.test.ts
       - name: Run Rust workspace tests including macOS pixel regressions
-        if: env.PART == '1'
+        if: env.PART == '2'
         run: cargo test --workspace --locked
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -197,7 +198,7 @@ jobs:
           key: electron-${{ runner.os }}-${{ runner.arch }}-45.8.2-${{ hashFiles('bun.lock') }}
       - run: node apps/desktop/node_modules/electron/install.js
       - name: Validate patched node-gyp header download and checksum
-        if: env.PART == '1'
+        if: env.PART == '2'
         run: |
           set -euo pipefail
           scratch="$(mktemp -d)"
@@ -209,7 +210,7 @@ jobs:
       - name: Check the packaged renderer and native binary
         run: bash scripts/check-macos.sh apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
       - name: Exercise the minimum window, candidate review and MVP journey
-        if: env.PART == '2'
+        if: env.PART == '1'
         env:
           GAC_VERIFY_PACKAGED: "1"
         run: bunx playwright test -c .claude/skills/verify-gameartcraft/playwright.config.ts viewport-overflow candidate-review mvp.verify --output=coverage/desktop-journeys
@@ -234,7 +235,7 @@ jobs:
             test-results/**/error-context.md
             coverage/desktop-journeys/
           if-no-files-found: ignore
-      - if: env.PART == '2'
+      - if: env.PART == '1'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-smoke-evidence-${{ github.run_attempt }}
@@ -242,7 +243,7 @@ jobs:
             apps/desktop/dist/inventory/
             coverage/desktop-journeys/
       # PR checks read the inventory. The 250 MB app is kept for main and manual runs.
-      - if: env.PART == '2' && github.event_name != 'pull_request'
+      - if: env.PART == '1' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-macos-smoke
@@ -250,7 +251,7 @@ jobs:
           path: apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
   macos-2:
     needs: changes
-    if: needs.changes.outputs.package == 'true'
+    if: needs.changes.outputs.full-package == 'true'
     name: macOS package and quality (2/2)
     runs-on: ${{ inputs.macos_image || 'macos-15' }}
     timeout-minutes: 20
@@ -399,7 +400,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test -p gameartcraft-core --locked --test generation_jobs --test codex_generation --test job_contract --test job_recovery --test usage_limits --test reference_generation
-      # Fails when the median recovery of 500 Assets reaches 10 seconds.
+      # Fails when recovery or search of 500 Assets passes its limit in tech-stack.md.
       - run: cargo test --release --locked -p gameartcraft-core --test library_catalog benchmark_library_catalog -- --ignored --nocapture
   pixel-regression:
     name: pixel-regression (ubuntu-latest)
@@ -446,8 +447,8 @@ jobs:
       - name: Require successful applicable checks
         env:
           CHANGES: ${{ needs.changes.result }}
-          MACOS_1: ${{ needs.changes.outputs.full-package }}:${{ needs.macos-1.result }}:${{ needs.macos-1-retry.result }}
-          MACOS_2: ${{ needs.changes.outputs.package }}:${{ needs.macos-2.result }}:${{ needs.macos-2-retry.result }}
+          MACOS_1: ${{ needs.changes.outputs.package }}:${{ needs.macos-1.result }}:${{ needs.macos-1-retry.result }}
+          MACOS_2: ${{ needs.changes.outputs.full-package }}:${{ needs.macos-2.result }}:${{ needs.macos-2-retry.result }}
           QUALITY: ${{ needs.quality.result }}
           AUDIT: ${{ needs.audit.result }}
           ACCESSIBILITY: ${{ needs.accessibility.result }}

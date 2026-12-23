@@ -70,7 +70,7 @@ describe("ci-pass", () => {
   });
 
   test("accepts a skipped part only when the change does not need it", () => {
-    expect(passes({ MACOS_1: "false:skipped:skipped" })).toBe(true);
+    expect(passes({ MACOS_2: "false:skipped:skipped" })).toBe(true);
     expect(
       passes({
         MACOS_1: "false:skipped:skipped",

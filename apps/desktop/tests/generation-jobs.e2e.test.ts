@@ -12,7 +12,7 @@ import {
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { z } from "zod";
@@ -24,6 +24,7 @@ import {
   createProfile,
   selectProfilePalette,
 } from "./art-direction-helpers";
+import { closeApp, test } from "./close-app";
 import {
   approveButton,
   drawnScale,
@@ -1109,7 +1110,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       })
       .toEqual(afterAdjustment);
   } finally {
-    await desktopApp.close();
+    await closeApp(desktopApp);
   }
 });
 
@@ -1546,7 +1547,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     expect(delivered.data).toEqual(source.data);
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("2");
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });
 
@@ -1747,7 +1748,7 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     await expect(jobsOffline).toBeVisible();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });
 
@@ -2351,7 +2352,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     ).toBeVisible();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });
 
@@ -2673,6 +2674,6 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     expect(readFileSync(savedSource)).toEqual(sourcePng);
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("2");
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

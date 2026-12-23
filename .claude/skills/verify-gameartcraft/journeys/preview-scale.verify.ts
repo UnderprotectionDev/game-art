@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 
 import {
@@ -9,7 +9,7 @@ import {
   openJob,
   reviewSelected,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, test } from "../harness";
 
 const fixtures = resolve(
   import.meta.dirname,

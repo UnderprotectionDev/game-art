@@ -1,7 +1,7 @@
 import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import {
@@ -9,7 +9,7 @@ import {
   reviewSelected,
   slotCard,
 } from "../../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp } from "../../harness";
+import { activate, launchApp, test } from "../../harness";
 import type { Session } from "../../harness";
 import { sprite } from "../fix-layout-shift/fixture";
 import { measure, resize } from "./measure";

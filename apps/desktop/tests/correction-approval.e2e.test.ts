@@ -8,11 +8,12 @@ import {
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { captureApproval } from "./approval-evidence";
 import { createPalette, onlyPaletteId } from "./art-direction-helpers";
+import { closeApp, test } from "./close-app";
 
 const fixture = resolve(
   import.meta.dirname,
@@ -309,7 +310,7 @@ async function checkLargeRevision(pixelArt: boolean) {
       ).toHaveCount(0);
     }
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 }
 
@@ -639,6 +640,6 @@ test("offline correction keeps the earlier Revision active until approval succee
       page.getByRole("button", { name: "Generate 1 edit" })
     ).toBeDisabled();
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

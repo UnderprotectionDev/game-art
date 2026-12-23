@@ -6,11 +6,11 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
 
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, test } from "../harness";
 import type { Session } from "../harness";
 
 const knight = resolve(

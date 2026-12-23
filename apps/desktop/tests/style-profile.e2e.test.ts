@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import { z } from "zod";
 
 import examples from "../../../packages/contracts/tests/fixtures/palettes.json" with { type: "json" };
@@ -23,6 +23,7 @@ import {
   createProfile,
   selectProfilePalette,
 } from "./art-direction-helpers";
+import { closeApp, test } from "./close-app";
 
 test("Alevli with a locked sixteen-color palette and immutable Revision is available after moving and reopening offline", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -316,6 +317,6 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
       .analyze();
     expect(accessibility.violations).toEqual([]);
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

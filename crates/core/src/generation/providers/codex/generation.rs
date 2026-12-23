@@ -6,12 +6,12 @@ use super::{
     diagnose_blocking, rate_limits, version,
 };
 use crate::jobs::{
-    AttemptRequest, CleanupReason, GenerationProvider, JobError, ObservedInputImage, ProviderEvent,
-    RateLimitReading, TerminalOutcome,
+    AccountScope, AttemptRequest, CleanupReason, GenerationProvider, JobError, ObservedInputImage,
+    ProviderEvent, RateLimitReading, TerminalOutcome,
 };
 use serde_json::{Value, json};
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };
@@ -37,7 +37,7 @@ struct ConnectionState {
     /// Counts switch-offs, so work queued before one stays withdrawn.
     disables: u64,
     diagnosis: Option<Diagnosis>,
-    image_limit_id: Option<String>,
+    image_limit_ids: BTreeMap<Option<AccountScope>, String>,
 }
 
 impl Connection {
@@ -112,15 +112,12 @@ impl Connection {
         state.diagnosing = false;
         self.diagnosis_changed.notify_waiters();
         let diagnosis = diagnosis?;
-        if let (Some(jobs), Some(reading @ RateLimitReading::Exhausted { .. })) =
-            (jobs, diagnosis.observed_limit)
+        if diagnosis.status == DiagnosisStatus::ChatgptSession
+            && let Some(jobs) = jobs
+            && let Err(error) = jobs
+                .diagnose_usage_limit(diagnosis.quota_account.as_ref(), diagnosis.observed_limit)
         {
-            // A positive diagnostic observation can pause submissions, but
-            // reopening still requires the job owner's full scoped read. When
-            // the journal cannot store it, the gate keeps its own block.
-            if let Err(error) = jobs.observe_diagnostic_limit(reading) {
-                tracing::warn!(%error, "Diagnostic usage limit not saved");
-            }
+            tracing::warn!(%error, "Diagnostic usage limit not saved");
         }
         state.diagnosis = Some(diagnosis.clone());
         Ok(diagnosis)
@@ -183,6 +180,7 @@ impl Connection {
             disables: state.disables,
             diagnostic_id: diagnosis.diagnostic_id,
             account_identity: diagnosis.account_identity,
+            quota_account: diagnosis.quota_account.clone(),
             executable,
             timing,
         }))
@@ -202,6 +200,7 @@ struct CodexProvider {
     disables: u64,
     diagnostic_id: Uuid,
     account_identity: Option<[u8; 32]>,
+    quota_account: Option<AccountScope>,
     executable: PathBuf,
     timing: ProviderTiming,
 }
@@ -221,16 +220,28 @@ fn generation_runtime() -> Option<&'static tokio::runtime::Runtime> {
 }
 
 impl GenerationProvider for CodexProvider {
+    fn rate_limit_account(&self) -> Option<AccountScope> {
+        self.quota_account.clone()
+    }
+
     fn rate_limit_scope(&self) -> Option<String> {
-        self.connection.state.lock().unwrap().image_limit_id.clone()
+        self.connection
+            .state
+            .lock()
+            .unwrap()
+            .image_limit_ids
+            .get(&self.quota_account)
+            .cloned()
     }
 
     fn restore_rate_limit_scope(&self, scope: Option<&str>) {
+        let mut state = self.connection.state.lock().unwrap();
         if let Some(scope) = scope {
-            let mut state = self.connection.state.lock().unwrap();
-            if state.image_limit_id.as_deref() != Some(scope) {
-                state.image_limit_id = Some(scope.to_owned());
-            }
+            state
+                .image_limit_ids
+                .insert(self.quota_account.clone(), scope.to_owned());
+        } else {
+            state.image_limit_ids.remove(&self.quota_account);
         }
     }
 
@@ -259,6 +270,7 @@ impl GenerationProvider for CodexProvider {
                 checked,
                 Some(Ok((DiagnosisStatus::ChatgptSession, _)))
             ) && server.account_identity == self.account_identity
+                && server.quota_account == self.quota_account
             {
                 let response = tokio::select! {
                     biased;
@@ -282,6 +294,7 @@ impl GenerationProvider for CodexProvider {
                         state.diagnosis = None;
                         None
                     } else {
+                        let image_limit_id = state.image_limit_ids.get(&self.quota_account).map(String::as_str);
                         // A sparse exhausted update received during the read
                         // is positive evidence, even if the response omits it.
                         let observed = queue
@@ -291,12 +304,12 @@ impl GenerationProvider for CodexProvider {
                             .find_map(|message| {
                                 rate_limits::update(
                                     &message["params"],
-                                    state.image_limit_id.as_deref(),
+                                    image_limit_id,
                                 )
                             });
                         let reading = observed.or_else(|| {
                             response.as_ref().and_then(|value| {
-                                rate_limits::read(value, state.image_limit_id.as_deref())
+                                rate_limits::read(value, image_limit_id)
                             })
                         });
                         if let Some(diagnosis) = state.diagnosis.as_mut() {
@@ -427,12 +440,14 @@ impl CodexProvider {
                     let diagnosis = state.diagnosis.as_ref().filter(|diagnosis| {
                         allows_generation(diagnosis)
                             && diagnosis.account_identity == self.account_identity
+                            && diagnosis.quota_account == self.quota_account
                     })?;
                     return Some(Self {
                         connection: self.connection.clone(),
                         disables: self.disables,
                         diagnostic_id: diagnosis.diagnostic_id,
                         account_identity: self.account_identity,
+                        quota_account: self.quota_account.clone(),
                         executable: diagnosis.executable.clone()?,
                         timing: self.timing,
                     });
@@ -448,12 +463,18 @@ impl CodexProvider {
 
     fn quota_update(&self, params: &Value) -> Option<RateLimitReading> {
         let mut state = self.connection.state.lock().unwrap();
-        let diagnosis = state.diagnosis.as_mut()?;
-        if diagnosis.diagnostic_id != self.diagnostic_id {
-            return None;
+        if let Some(diagnosis) = state
+            .diagnosis
+            .as_mut()
+            .filter(|diagnosis| diagnosis.diagnostic_id == self.diagnostic_id)
+        {
+            rate_limits::merge_update(&mut diagnosis.usage, params);
         }
-        rate_limits::merge_update(&mut diagnosis.usage, params);
-        rate_limits::update(params, state.image_limit_id.as_deref())
+        let image_limit_id = state
+            .image_limit_ids
+            .get(&self.quota_account)
+            .map(String::as_str);
+        rate_limits::update(params, image_limit_id)
     }
 
     async fn run(
@@ -509,6 +530,7 @@ impl CodexProvider {
         };
         if !matches!(checked, Ok((DiagnosisStatus::ChatgptSession, Some(true))))
             || server.account_identity != self.account_identity
+            || server.quota_account != self.quota_account
         {
             self.connection.clear_if(self.diagnostic_id);
             return TerminalOutcome::Failed;
@@ -675,18 +697,12 @@ impl CodexProvider {
                     if message["method"] == "item/completed"
                         && item["failure"]["type"] == "usageLimitExceeded"
                     {
-                        let mut state = self.connection.state.lock().unwrap();
-                        if state
-                            .diagnosis
-                            .as_ref()
-                            .is_some_and(|diagnosis| diagnosis.diagnostic_id == self.diagnostic_id)
-                            && let Some(limit_id) = item["failure"]["limitId"]
-                                .as_str()
-                                .filter(|id| !id.is_empty())
+                        if let Some(limit_id) = item["failure"]["limitId"]
+                            .as_str()
+                            .filter(|id| !id.is_empty())
                         {
-                            state.image_limit_id = Some(limit_id.to_owned());
+                            self.restore_rate_limit_scope(Some(limit_id));
                         }
-                        drop(state);
                         observe(ProviderEvent::RateLimits(RateLimitReading::Exhausted {
                             resets_at: rate_limits::reset(&item["failure"]),
                         }));

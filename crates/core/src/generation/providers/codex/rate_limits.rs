@@ -69,9 +69,12 @@ pub(super) fn merge_update(windows: &mut Option<UsageWindows>, params: &Value) {
 
 pub(super) fn read(result: &Value, image_limit_id: Option<&str>) -> Option<RateLimitReading> {
     let by_id = &result["rateLimitsByLimitId"];
-    let mut reading = codex_quota(result).and_then(|quota| snapshot(quota, false));
+    let mut reading = codex_quota(result)
+        .and_then(|quota| snapshot(quota, false, result["ordinaryUsageAllowed"] == true));
     if let Some(id) = image_limit_id.filter(|id| *id != "codex") {
-        let image = by_id.get(id).and_then(|value| snapshot(value, false));
+        let image = by_id
+            .get(id)
+            .and_then(|value| snapshot(value, false, false));
         reading = match (reading, image) {
             (
                 Some(RateLimitReading::Exhausted { resets_at }),
@@ -100,10 +103,13 @@ pub(super) fn update(params: &Value, image_limit_id: Option<&str>) -> Option<Rat
     }
     // The protocol describes notifications as sparse. Positive exhaustion is
     // actionable, but omitted windows must not be interpreted as reopening.
-    snapshot(quota, true)
+    snapshot(quota, true, false)
 }
 
-fn snapshot(value: &Value, sparse: bool) -> Option<RateLimitReading> {
+fn snapshot(value: &Value, sparse: bool, ordinary_usage_allowed: bool) -> Option<RateLimitReading> {
+    if !value.is_object() {
+        return None;
+    }
     let mut exhausted = Vec::new();
     let mut valid_window = false;
     let mut malformed_window = false;
@@ -148,7 +154,7 @@ fn snapshot(value: &Value, sparse: bool) -> Option<RateLimitReading> {
     }
     (!sparse
         && !malformed_window
-        && valid_window
+        && (valid_window || value["spendControlReached"] == false || ordinary_usage_allowed)
         && value["rateLimitReachedType"].is_null()
         && value["spendControlReached"] != true)
         .then_some(RateLimitReading::Available)

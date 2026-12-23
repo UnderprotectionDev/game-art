@@ -201,7 +201,10 @@ while read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   case "$line" in
     *'"method":"initialize"'*) printf '{"id":%s,"result":{"codexHome":"%s","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}\n' "$id" "$home";;
-    *'"method":"account/read"'*) printf '{"id":%s,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","email":null,"planType":"pro"}}}\n' "$id";;
+    *'"method":"account/read"'*)
+      account='{"type":"chatgpt","email":"a@example.invalid","planType":"pro"}'
+      if [ -f "$home/account" ]; then account=$(cat "$home/account"); fi
+      printf '{"id":%s,"result":{"requiresOpenaiAuth":true,"account":%s}}\n' "$id" "$account";;
     *'"method":"modelProvider/capabilities/read"'*)
       if [ -f "$home/account-update" ]; then
         printf '{"method":"account/updated","params":%s}\n' "$(cat "$home/account-update")"
@@ -234,6 +237,7 @@ while read -r line; do
         continue
       fi
       printf '{"id":%s,"result":{"turn":{"id":"turn","status":"inProgress"}}}\n' "$id"
+      while [ -f "$home/hold-turn" ]; do sleep 0.02; done
       if [ -f "$home/image-limit" ]; then
         echo '{"method":"item/started","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"in_progress"}}}'
         echo '{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"failed","failure":{"type":"usageLimitExceeded","limitId":"image-bucket","resetsAt":1900000000}}}}'
@@ -663,6 +667,298 @@ done
             assert_eq!(jobs.list(&projects).unwrap()[0].view().verified_count, 4);
         }
     }
+
+    const ACCOUNT_A: &str = r#"{"type":"chatgpt","email":"a@example.invalid","planType":"pro"}"#;
+    const ACCOUNT_B: &str = r#"{"type":"chatgpt","email":"b@example.invalid","planType":"pro"}"#;
+    const CODEX_ONLY: &str = r#"{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":0}}}}"#;
+    const BLOCKED: UsageLimitStatus = UsageLimitStatus::Blocked {
+        resets_at: Some(1_900_000_000),
+    };
+
+    /// One device with a signed-in fake Codex account and an open Project.
+    struct Desk {
+        root: tempfile::TempDir,
+        executable: PathBuf,
+        connection: Connection,
+        jobs: Jobs,
+        projects: Projects,
+    }
+
+    impl Desk {
+        fn new() -> Self {
+            let root = tempfile::tempdir().unwrap();
+            let folder = root.path().join("project");
+            fs::create_dir(&folder).unwrap();
+            fs::write(
+                root.path().join("source.png"),
+                include_bytes!("fixtures/populated-project/assets/knight/source.png"),
+            )
+            .unwrap();
+            let mut projects = Projects::default();
+            projects.create(&folder, "Project").unwrap();
+            Self {
+                executable: executable(root.path()),
+                connection: Connection::default(),
+                jobs: Jobs::new(&root.path().join("jobs.sqlite3")).unwrap(),
+                projects,
+                root,
+            }
+        }
+
+        fn write(&self, name: &str, content: &str) {
+            fs::write(self.root.path().join(name), content).unwrap();
+        }
+
+        /// The user signs in elsewhere and rechecks the AI Connection.
+        fn sign_in(&self, account: &str) {
+            self.write("account", account);
+            self.connection
+                .diagnose_with_jobs(Some(&self.executable), Some(&self.jobs))
+                .unwrap();
+        }
+
+        fn restart(&mut self) {
+            self.projects.close();
+            self.jobs = Jobs::new(&self.root.path().join("jobs.sqlite3")).unwrap();
+            self.connection = Connection::default();
+            self.jobs
+                .open_project(&mut self.projects, &self.root.path().join("project"))
+                .unwrap();
+        }
+
+        fn provider(&self) -> Arc<dyn GenerationProvider> {
+            self.connection.provider().unwrap()
+        }
+
+        fn recheck(&self) -> Result<UsageLimitStatus, JobError> {
+            self.jobs.recheck_usage_limit(self.provider().as_ref())
+        }
+
+        fn generate(&self, count: u32) {
+            self.jobs
+                .start(
+                    &self.projects,
+                    input(&self.projects, count),
+                    self.provider(),
+                )
+                .unwrap();
+            self.settle();
+        }
+
+        fn settle(&self) {
+            assert!(
+                self.jobs
+                    .wait_for_project(self.projects.current().unwrap().id, Duration::from_secs(10))
+            );
+        }
+
+        fn submissions(&self) -> usize {
+            fs::read_to_string(self.root.path().join("submissions"))
+                .unwrap_or_default()
+                .lines()
+                .count()
+        }
+    }
+
+    #[test]
+    fn an_exhausted_account_does_not_block_another_account_and_keeps_its_own_limit() {
+        for restart in [false, true] {
+            let mut desk = Desk::new();
+            desk.sign_in(ACCOUNT_A);
+            desk.write("image-limit", "");
+            desk.generate(2);
+            assert_eq!(desk.jobs.usage_limit(), Ok(BLOCKED));
+            assert_eq!(desk.submissions(), 1);
+            // The same account must still prove that its image bucket reopened.
+            desk.write("read-response", CODEX_ONLY);
+            assert_eq!(desk.recheck(), Err(JobError::RateLimitUnavailable));
+
+            if restart {
+                desk.restart();
+            }
+            desk.sign_in(ACCOUNT_B);
+            // An unverified account never inherits an open gate or A's reset.
+            assert_eq!(
+                desk.jobs.usage_limit(),
+                Ok(UsageLimitStatus::Blocked { resets_at: None })
+            );
+            assert_eq!(desk.recheck(), Ok(UsageLimitStatus::AwaitingContinuation));
+            assert_eq!(desk.submissions(), 1);
+            if restart {
+                desk.restart();
+                desk.sign_in(ACCOUNT_B);
+            }
+            assert_eq!(
+                desk.jobs.usage_limit(),
+                Ok(UsageLimitStatus::AwaitingContinuation)
+            );
+            let project = desk.projects.current().unwrap().id;
+            desk.jobs
+                .continue_after_limit(&desk.projects, project, desk.provider())
+                .unwrap();
+            desk.settle();
+            desk.generate(1);
+            assert_eq!(desk.submissions(), 3);
+
+            if restart {
+                desk.restart();
+            }
+            desk.sign_in(ACCOUNT_A);
+            assert_eq!(desk.jobs.usage_limit(), Ok(BLOCKED));
+            assert_eq!(desk.recheck(), Err(JobError::RateLimitUnavailable));
+            assert_eq!(desk.jobs.usage_limit(), Ok(BLOCKED));
+            assert_eq!(
+                desk.jobs.ensure_submission_allowed(),
+                Err(JobError::UsageLimitReached)
+            );
+            desk.write("read-response", r#"{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":0}},"image-bucket":{"primary":{"usedPercent":0}}}}"#);
+            assert_eq!(desk.recheck(), Ok(UsageLimitStatus::AwaitingContinuation));
+            assert_eq!(desk.submissions(), 3);
+
+            for file in ["jobs.sqlite3", "jobs.sqlite3.usage-limit"] {
+                let bytes = fs::read(desk.root.path().join(file)).unwrap();
+                assert!(
+                    !bytes.windows(15).any(|part| part == b"example.invalid"),
+                    "{file}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_late_turn_limit_is_saved_for_its_account_without_blocking_the_new_account() {
+        let desk = Desk::new();
+        desk.sign_in(ACCOUNT_A);
+        desk.write("hold-turn", "");
+        desk.write("image-limit", "");
+        desk.jobs
+            .start(&desk.projects, input(&desk.projects, 1), desk.provider())
+            .unwrap();
+        wait_for(|| desk.submissions() == 1);
+
+        let another_workspace = ACCOUNT_A.replace('}', r#","workspaceName":"Team"}"#);
+        desk.sign_in(&another_workspace);
+        fs::remove_file(desk.root.path().join("hold-turn")).unwrap();
+        desk.settle();
+
+        assert_eq!(desk.jobs.usage_limit(), Ok(UsageLimitStatus::Available));
+        desk.generate(1);
+        assert_eq!(desk.submissions(), 2);
+
+        desk.sign_in(ACCOUNT_A);
+        assert_eq!(desk.jobs.usage_limit(), Ok(BLOCKED));
+        assert_eq!(desk.recheck(), Err(JobError::RateLimitUnavailable));
+    }
+
+    #[test]
+    fn a_plan_upgrade_keeps_the_limit_of_the_same_account() {
+        let desk = Desk::new();
+        desk.sign_in(ACCOUNT_A);
+        desk.write("image-limit", "");
+        desk.generate(1);
+        desk.sign_in(&ACCOUNT_A.replace("pro", "promax"));
+        assert_eq!(desk.jobs.usage_limit(), Ok(BLOCKED));
+        desk.write("read-response", r#"{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":0}},"image-bucket":{"primary":{"usedPercent":100,"resetsAt":1900000000}}}}"#);
+        assert_eq!(desk.recheck(), Ok(BLOCKED));
+    }
+
+    #[test]
+    fn a_plan_without_windows_reopens_only_on_an_explicit_answer() {
+        for explicit in [
+            r#"{"rateLimits":{"limitId":"codex","spendControlReached":false}}"#,
+            r#"{"ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex"}}"#,
+        ] {
+            let desk = Desk::new();
+            desk.write(
+                "read-response",
+                r#"{"rateLimits":{"limitId":"codex","spendControlReached":true,"individualLimit":{"limit":"10","used":"10","remainingPercent":0,"resetsAt":1900000000}}}"#,
+            );
+            desk.sign_in(ACCOUNT_A);
+            assert_eq!(desk.jobs.usage_limit(), Ok(BLOCKED));
+            for partial in [
+                r#"{}"#,
+                r#"{"rateLimits":{"limitId":"codex"}}"#,
+                r#"{"ordinaryUsageAllowed":null,"rateLimits":{"limitId":"codex","spendControlReached":null,"individualLimit":{"limit":"20","used":"10","remainingPercent":50,"resetsAt":1900000000}}}"#,
+                r#"{"rateLimits":{"limitId":"codex","spendControlReached":false,"primary":{"usedPercent":"?"}}}"#,
+            ] {
+                desk.write("read-response", partial);
+                assert_eq!(
+                    desk.recheck(),
+                    Err(JobError::RateLimitUnavailable),
+                    "{partial}"
+                );
+            }
+            assert_eq!(desk.jobs.usage_limit(), Ok(BLOCKED));
+            desk.write("read-response", explicit);
+            assert_eq!(
+                desk.recheck(),
+                Ok(UsageLimitStatus::AwaitingContinuation),
+                "{explicit}"
+            );
+            assert_eq!(
+                desk.jobs.ensure_submission_allowed(),
+                Err(JobError::UsageLimitReached)
+            );
+        }
+    }
+
+    #[test]
+    fn a_record_without_an_owner_cannot_block_forever() {
+        for account in [
+            ACCOUNT_B,
+            r#"{"type":"chatgpt","email":null,"planType":"pro"}"#,
+        ] {
+            let mut desk = Desk::new();
+            let db = rusqlite::Connection::open(desk.root.path().join("jobs.sqlite3")).unwrap();
+            db.execute_batch(r#"
+                CREATE TABLE jobs (project_id TEXT NOT NULL, folder TEXT NOT NULL, request_id TEXT NOT NULL,
+                    job_id TEXT NOT NULL UNIQUE, snapshot TEXT NOT NULL, UNIQUE(project_id, folder, request_id));
+                CREATE TABLE usage_limit (id INTEGER PRIMARY KEY CHECK(id = 1), status TEXT NOT NULL,
+                    image_limit_id TEXT, epoch INTEGER NOT NULL DEFAULT 0);
+                INSERT INTO usage_limit VALUES (1, '{"state":"blocked","resetsAt":1900000000}', 'image-bucket', 1);
+                PRAGMA user_version = 3;
+            "#).unwrap();
+            drop(db);
+            desk.sign_in(account);
+            assert_eq!(desk.jobs.usage_limit(), Ok(BLOCKED));
+            // A bucket this account does have still counts.
+            desk.write("read-response", r#"{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":0}},"image-bucket":{"primary":{"usedPercent":100,"resetsAt":1900000000}}}}"#);
+            assert_eq!(desk.recheck(), Ok(BLOCKED));
+            desk.write("read-response", CODEX_ONLY);
+            assert_eq!(desk.recheck(), Ok(UsageLimitStatus::AwaitingContinuation));
+            desk.restart();
+            assert_eq!(
+                desk.jobs.usage_limit(),
+                Ok(UsageLimitStatus::AwaitingContinuation)
+            );
+        }
+    }
+
+    #[test]
+    fn an_interrupted_write_of_one_account_does_not_block_another_forever() {
+        let mut desk = Desk::new();
+        desk.sign_in(ACCOUNT_A);
+        desk.write("image-limit", "");
+        desk.jobs.usage_limit().unwrap();
+        let db = rusqlite::Connection::open(desk.root.path().join("jobs.sqlite3")).unwrap();
+        db.execute_batch("CREATE TRIGGER deny_write BEFORE INSERT ON usage_limit WHEN NEW.status LIKE '%blocked%' BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
+        desk.generate(1);
+        db.execute_batch("DROP TRIGGER deny_write;").unwrap();
+        desk.restart();
+        desk.write("read-response", CODEX_ONLY);
+        desk.sign_in(ACCOUNT_B);
+        assert_eq!(
+            desk.jobs.usage_limit(),
+            Ok(UsageLimitStatus::Blocked { resets_at: None })
+        );
+        assert_eq!(desk.recheck(), Ok(UsageLimitStatus::AwaitingContinuation));
+        desk.sign_in(ACCOUNT_A);
+        assert_eq!(
+            desk.jobs.usage_limit(),
+            Ok(UsageLimitStatus::Blocked { resets_at: None })
+        );
+        assert_eq!(desk.recheck(), Err(JobError::RateLimitUnavailable));
+    }
 }
 
 #[test]
@@ -889,7 +1185,7 @@ fn version_two_journal_retains_the_block_and_its_image_bucket() {
     let version: i64 = db
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
     for jobs in &engines {
         assert_eq!(
             jobs.usage_limit().unwrap(),
@@ -1156,7 +1452,7 @@ fn readonly_stale_marker_allows_local_open_and_cannot_mask_a_newer_bucket() {
     std::fs::set_permissions(&marker, std::fs::Permissions::from_mode(0o400)).unwrap();
     let db = rusqlite::Connection::open(&path).unwrap();
     db.execute_batch(
-        r#"INSERT INTO usage_limit VALUES(1,'{"state":"blocked","resetsAt":null}','new-bucket',1)"#,
+        r#"INSERT INTO usage_limit (id, status, image_limit_id, epoch) VALUES(1,'{"state":"blocked","resetsAt":null}','new-bucket',1)"#,
     )
     .unwrap();
     let jobs = Jobs::new(&path).unwrap();
@@ -1214,7 +1510,7 @@ fn unversioned_recovery_requires_both_possible_quota_scopes() {
     .unwrap();
     let db = rusqlite::Connection::open(&path).unwrap();
     db.execute_batch(
-        r#"INSERT INTO usage_limit VALUES(1,'{"state":"blocked","resetsAt":null}','B',1)"#,
+        r#"INSERT INTO usage_limit (id, status, image_limit_id, epoch) VALUES(1,'{"state":"blocked","resetsAt":null}','B',1)"#,
     )
     .unwrap();
     let provider = Quotas::default();

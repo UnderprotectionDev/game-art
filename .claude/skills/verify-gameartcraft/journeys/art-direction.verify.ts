@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import {
@@ -13,7 +13,7 @@ import {
   selectProfilePalette,
 } from "../../../../apps/desktop/tests/art-direction-helpers";
 import { jobStatus } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp, resize } from "../harness";
+import { activate, launchApp, resize, test } from "../harness";
 import type { Session } from "../harness";
 
 const fixtures = resolve(

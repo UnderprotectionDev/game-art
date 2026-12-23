@@ -107,28 +107,38 @@ function ChangedPixels({
       const context =
         canvas?.getContext("2d", { willReadFrequently: true }) ?? null;
       let current = true;
-      const announce = (visiblePixels: number | null) => {
-        if (current) {
+      const bounds = { width, height };
+      let images: [HTMLImageElement, HTMLImageElement] | undefined;
+      const draw = () => {
+        if (
+          current &&
+          images !== undefined &&
+          context !== null &&
+          !context.isContextLost()
+        ) {
+          const visiblePixels = paintChanges(context, ...images, bounds);
           comparison.setState(() => ({ count: visiblePixels }));
         }
       };
-      const bounds = { width, height };
       if (context === null) {
-        announce(null);
+        comparison.setState(() => ({ count: null }));
       } else {
+        canvas?.addEventListener("contextrestored", draw);
         void Promise.all([readImage(before, bounds), readImage(after, bounds)])
-          .then(([previous, next]) => {
-            if (current) {
-              announce(paintChanges(context, previous, next, bounds));
-            }
+          .then((decoded) => {
+            images = decoded;
+            draw();
             return null;
           })
           .catch(() => {
-            announce(null);
+            if (current) {
+              comparison.setState(() => ({ count: null }));
+            }
           });
       }
       return () => {
         current = false;
+        canvas?.removeEventListener("contextrestored", draw);
       };
     },
     [before, after, width, height, comparison]

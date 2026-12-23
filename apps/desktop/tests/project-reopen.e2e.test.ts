@@ -13,9 +13,10 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 
+import { closeApp, test } from "./close-app";
 import { tabTo } from "./jobs-ui-helpers";
 
 const fixture = resolve(
@@ -187,7 +188,7 @@ test("close and reopen a populated project from a moved folder", async () => {
       .analyze();
     expect(accessibility.violations).toEqual([]);
   } finally {
-    await desktopApp.close();
+    await closeApp(desktopApp);
   }
 });
 
@@ -247,6 +248,6 @@ test("open a project with a missing Source and show the recovery path in a narro
       .analyze();
     expect(accessibility.violations).toEqual([]);
   } finally {
-    await desktopApp.close();
+    await closeApp(desktopApp);
   }
 });

@@ -46,7 +46,7 @@ lines.on("line", line => {
       response(request.id, {codexHome: home, platformFamily: "unix", platformOs: "macos", userAgent: "fixture"});
       break;
     case "account/read":
-      response(request.id, {requiresOpenaiAuth: true, account: {type: "chatgpt", email: null, planType: "pro"}});
+      response(request.id, {requiresOpenaiAuth: true, account: {type: "chatgpt", email: read("account") ?? null, planType: "pro"}});
       break;
     case "modelProvider/capabilities/read":
       notify("account/updated", {authMode: "chatgpt", planType: "pro", reason: "workspaceRoutingReady"});
@@ -102,6 +102,11 @@ lines.on("line", line => {
             break;
           case "pending":
             waitFor("release-" + n, () => finish(read("plan-" + n) ?? "ok"));
+            break;
+          case "image-limit":
+            notify("item/started", {threadId: thread, turnId: turn, item: {type: "imageGeneration", id: "image", status: "in_progress"}});
+            notify("item/completed", {threadId: thread, turnId: turn, item: {type: "imageGeneration", id: "image", status: "failed", failure: {type: "usageLimitExceeded", limitId: "image-bucket", resetsAt: Math.floor(Date.now() / 1000) + 4980}}});
+            terminal("failed", {message: "Quota exhausted", codexErrorInfo: "usageLimitExceeded"});
             break;
           case "quota":
             image();

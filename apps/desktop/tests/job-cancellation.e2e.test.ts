@@ -10,10 +10,11 @@ import {
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 
 import { captureApproval } from "./approval-evidence";
+import { closeApp, test } from "./close-app";
 import {
   inSequence,
   jobStatus,
@@ -399,6 +400,6 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     expect(sourceHashes()).toEqual(savedSources);
     expect(readFileSync(requestCountPath, "utf-8")).toBe("6");
   } finally {
-    await reopened.close();
+    await closeApp(reopened);
   }
 });

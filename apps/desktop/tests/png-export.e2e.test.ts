@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { basename, resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import type { BaseWindow, MessageBoxOptions } from "electron";
 import { PNG } from "pngjs";
@@ -20,6 +20,7 @@ import { z } from "zod";
 
 import { captureApproval } from "./approval-evidence";
 import { createPalette, onlyPaletteId } from "./art-direction-helpers";
+import { closeApp, test } from "./close-app";
 
 const sword = resolve(
   import.meta.dirname,
@@ -418,6 +419,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await activate(approveCurrent);
       const correction = page.getByRole("dialog", {
         name: "Approve new Revision",
+        includeHidden: true,
       });
       await activate(
         correction.getByRole("button", { name: "Approve new Revision" })
@@ -428,6 +430,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await activate(
         correction.getByRole("button", { name: "Close", exact: true }).last()
       );
+      await expect(correction).toHaveCount(0);
       await activate(
         workspace
           .getByRole("navigation", { name: "Editor location" })
@@ -550,7 +553,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       const axe = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
       expect(axe.violations).toEqual([]);
     } finally {
-      await app.close();
+      await closeApp(app);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

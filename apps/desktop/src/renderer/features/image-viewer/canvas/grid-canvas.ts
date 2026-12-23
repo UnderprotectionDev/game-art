@@ -340,6 +340,7 @@ export function connectImageCanvas(
   const pointerEnd = () => {
     drag = undefined;
   };
+  canvas.addEventListener("contextrestored", schedule);
   canvas.addEventListener("pointerdown", pointerDown);
   canvas.addEventListener("pointermove", pointerMove);
   canvas.addEventListener("lostpointercapture", pointerEnd);
@@ -361,6 +362,7 @@ export function connectImageCanvas(
     stopObservingScale();
     window.removeEventListener("resize", onResize);
     observer?.disconnect();
+    canvas.removeEventListener("contextrestored", schedule);
     canvas.removeEventListener("pointerdown", pointerDown);
     canvas.removeEventListener("pointermove", pointerMove);
     canvas.removeEventListener("lostpointercapture", pointerEnd);

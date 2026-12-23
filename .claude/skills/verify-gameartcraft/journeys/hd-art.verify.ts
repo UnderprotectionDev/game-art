@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import {
   createPalette,
@@ -19,7 +19,7 @@ import {
   reviewSelected,
   slotFacts,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, test } from "../harness";
 
 // The 4 × 2 source from the HD generation e2e test has gradated alpha.
 const sourcePng = Buffer.from(

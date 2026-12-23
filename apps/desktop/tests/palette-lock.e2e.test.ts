@@ -9,11 +9,12 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import examples from "../../../packages/contracts/tests/fixtures/palette-lock.json" with { type: "json" };
 import { createPalette } from "./art-direction-helpers";
+import { closeApp, test } from "./close-app";
 
 const editor = (page: Page) =>
   page.getByRole("region", { name: "Image editor" });
@@ -228,6 +229,6 @@ test("an offline imported PNG uses a reopened named palette and publishes a lock
       .analyze();
     expect(accessibility.violations).toEqual([]);
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

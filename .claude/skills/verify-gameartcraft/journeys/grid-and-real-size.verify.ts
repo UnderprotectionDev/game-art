@@ -1,11 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { PNG } from "pngjs";
 
-import { activate, launchApp, resize } from "../harness";
+import { activate, launchApp, resize, test } from "../harness";
 import type { Session } from "../harness";
 
 const fixtures = resolve(

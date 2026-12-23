@@ -38,8 +38,7 @@ const passing = {
   RECOVERY_CHANGED: "true",
   EVENT: "pull_request",
   FORCE_PACKAGE: "",
-  MACOS_1: "true:success:skipped",
-  MACOS_2: "true:success:skipped",
+  MACOS: "true:success:skipped:skipped",
 };
 
 /** Runs the shell from the workflow itself, so the test cannot drift from it. */
@@ -52,52 +51,42 @@ function passes(results: Partial<typeof passing>) {
 }
 
 describe("ci-pass", () => {
-  test("waits for both macOS parts and their second requests", () => {
-    for (const job of [
-      "macos-1",
-      "macos-1-retry",
-      "macos-2",
-      "macos-2-retry",
-    ]) {
+  test("waits for every macOS runner request", () => {
+    for (const job of ["package-smoke", "package-smoke-2", "package-smoke-3"]) {
       expect(ciPass.needs).toContain(job);
     }
   });
 
-  test("accepts each required part that succeeded on some runner", () => {
-    expect(passes({})).toBe(true);
-    expect(passes({ MACOS_1: "true:abandoned:success" })).toBe(true);
-    expect(passes({ MACOS_2: "true:abandoned:success" })).toBe(true);
-  });
-
-  test("accepts a skipped part only when the change does not need it", () => {
-    expect(passes({ MACOS_2: "false:skipped:skipped" })).toBe(true);
-    expect(
-      passes({
-        MACOS_1: "false:skipped:skipped",
-        MACOS_2: "false:skipped:skipped",
-      })
-    ).toBe(true);
-    expect(passes({ MACOS_1: "true:skipped:skipped" })).toBe(false);
+  test.each([
+    "true:success:skipped:skipped",
+    "true:abandoned:success:skipped",
+    "true:abandoned:abandoned:success",
+    // The change does not need macOS.
+    "false:skipped:skipped:skipped",
+  ])("accepts %s", (result) => {
+    expect(passes({ MACOS: result })).toBe(true);
   });
 
   test.each([
-    "true:failure:skipped",
-    "true:cancelled:skipped",
-    "true:abandoned:skipped",
-    "true:abandoned:abandoned",
-    "true:abandoned:failure",
-    "true:abandoned:cancelled",
-    // A failure stays a failure even if a later run would succeed.
-    "true:failure:success",
-    "true:cancelled:success",
-    "true:unknown:success",
-    "true::",
+    "true:skipped:skipped:skipped",
+    "true:failure:skipped:skipped",
+    "true:cancelled:skipped:skipped",
+    "true:abandoned:skipped:skipped",
+    "true:abandoned:failure:skipped",
+    "true:abandoned:cancelled:skipped",
+    "true:abandoned:abandoned:abandoned",
+    "true:abandoned:abandoned:skipped",
+    // A failure stays a failure even if a later request would succeed.
+    "true:failure:success:skipped",
+    "true:abandoned:failure:success",
+    "true:cancelled:success:skipped",
+    "true:unknown:success:skipped",
+    "true:::",
     // An empty scope means the changes job gave no answer.
-    ":skipped:skipped",
-    "::",
-  ])("rejects %s for either part", (result) => {
-    expect(passes({ MACOS_1: result })).toBe(false);
-    expect(passes({ MACOS_2: result })).toBe(false);
+    ":skipped:skipped:skipped",
+    ":::",
+  ])("rejects %s", (result) => {
+    expect(passes({ MACOS: result })).toBe(false);
   });
 
   test("rejects a failed scope check", () => {

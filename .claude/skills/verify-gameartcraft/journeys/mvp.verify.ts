@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { PNG } from "pngjs";
 
 import {
@@ -18,7 +18,7 @@ import {
   reviewSelected,
   slotCard,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, test } from "../harness";
 import type { Session } from "../harness";
 import {
   activeTool,

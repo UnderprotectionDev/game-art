@@ -10,10 +10,11 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { _electron as electron, expect, test } from "@playwright/test";
+import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import { captureApproval } from "./approval-evidence";
+import { closeApp, test } from "./close-app";
 
 async function launchOwner(label: string, fixtures: string) {
   const desktop = resolve(import.meta.dirname, "..");
@@ -227,15 +228,17 @@ for (const release of ["application close", "worker crash"] as const) {
       ]);
     } finally {
       try {
-        await third?.close();
+        if (third !== undefined) {
+          await closeApp(third);
+        }
       } finally {
         try {
           if (second && second !== closed) {
-            await second.close();
+            await closeApp(second);
           }
         } finally {
           if (first !== closed) {
-            await first.close();
+            await closeApp(first);
           }
         }
       }

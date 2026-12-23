@@ -11,10 +11,11 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json" with { type: "json" };
+import { closeApp, test } from "./close-app";
 
 const fixture = resolve(
   import.meta.dirname,
@@ -395,6 +396,6 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       .click();
     await expect(page.locator(".library-tile")).toHaveCount(2);
   } finally {
-    await desktopApp.close();
+    await closeApp(desktopApp);
   }
 });

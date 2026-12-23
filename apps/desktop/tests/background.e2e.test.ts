@@ -9,9 +9,11 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
+
+import { closeApp, test } from "./close-app";
 
 const nativeFixture = resolve(
   import.meta.dirname,
@@ -249,7 +251,7 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
     ).toBeVisible();
     expect(existsSync(marker)).toBeFalsy();
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });
 
@@ -578,7 +580,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
     ).toBeVisible();
     expect(existsSync(marker)).toBeFalsy();
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });
 
@@ -726,6 +728,6 @@ test("erasing the stray pixels of a rejected sprite leads back to a saved cutout
       }
     }
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

@@ -2,8 +2,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 
+import { closeApp, test } from "./close-app";
 // Real desktop IPC with a deterministic local provider. No network, login or
 // image generation against a real account is needed for visual acceptance.
 const fixture = `#!/bin/sh
@@ -295,6 +296,6 @@ test("AI Connection Paper variants use real IPC data and preserve the project wo
       "Connection confirmation fixture"
     );
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

@@ -12,12 +12,13 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { _electron as electron, expect, test } from "@playwright/test";
+import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 
 import savedAi from "../../../crates/core/tests/fixtures/populated-project/assets/knight/source.generation.json" with { type: "json" };
 import examples from "../../../packages/contracts/tests/fixtures/library-record.json" with { type: "json" };
+import { closeApp, test } from "./close-app";
 
 const desktop = resolve(import.meta.dirname, "..");
 const fixture = resolve(
@@ -212,7 +213,7 @@ test("reopens an approved variant's saved AI Record and verified reference offli
   try {
     await openProject(first, folder);
   } finally {
-    await first.close();
+    await closeApp(first);
   }
   rmSync(resolve(data, "catalog"), { recursive: true });
   rmSync(resolve(data, "jobs.sqlite3"));
@@ -381,6 +382,6 @@ test("reopens an approved variant's saved AI Record and verified reference offli
       }))
     ).toEqual({ visible: false, focused: false });
   } finally {
-    await reopened.close();
+    await closeApp(reopened);
   }
 });

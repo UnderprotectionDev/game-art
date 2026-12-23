@@ -137,7 +137,7 @@ jobs:
           bun run format:check
           bun run lint
           bun run typecheck
-          bun test scripts/check-report.test.ts
+          bun test scripts/check-report.test.ts scripts/ci-pass.test.ts
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --exclude gameartcraft-core --locked
@@ -151,12 +151,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.package == 'true'
     name: macOS quality and package smoke
-    runs-on: ${{ inputs.macos_image == 'macos-26' && 'macos-26' || 'macos-15' }}
+    runs-on: ${{ inputs.macos_image || 'macos-15' }}
     timeout-minutes: 30
     env:
       # Omit debug symbols while keeping test assertions and overflow checks.
       CARGO_PROFILE_DEV_DEBUG: "0"
-    steps:
+    steps: &macos-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -166,10 +166,6 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.5-${{ hashFiles('bun.lock') }}
       - run: git ls-files --error-unmatch bun.lock Cargo.lock
       - run: bun install --frozen-lockfile
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
@@ -177,6 +173,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: v2-rust-no-dev-symbols
+          # Every request reuses the same cache.
+          shared-key: package-smoke
       - run: test "$(uname -m)" = arm64
       # Linux coverage runs the full suite, including the jsdom component tests.
       - name: Test Node, filesystem and packaging behavior on macOS
@@ -210,25 +208,22 @@ jobs:
         env:
           GAC_VERIFY_PACKAGED: "1"
         run: bunx playwright test -c .claude/skills/verify-gameartcraft/playwright.config.ts viewport-overflow candidate-review mvp.verify --output=coverage/desktop-journeys
-      - name: Measure recovery before catalog queries
-        if: needs.changes.outputs.full-package == 'true'
-        run: cargo test --release --locked -p gameartcraft-core --test library_catalog benchmark_library_catalog -- --ignored --nocapture
       # Each scenario owns its user data, project, fake CLI and Electron app.
       - if: needs.changes.outputs.full-package == 'true' && inputs.packaged_workers == 'compare'
         name: Measure packaged Electron baseline (2 workers)
-        run: bun run test:packaged --workers=2 --trace=retain-on-failure
+        run: bun run test:packaged --workers=2 --reporter=list --trace=retain-on-failure
       - name: Test packaged Electron app
         if: needs.changes.outputs.full-package == 'true'
         env:
           WORKERS: ${{ (inputs.packaged_workers == '3' || inputs.packaged_workers == 'compare') && '3' || '2' }}
-        run: bun run test:packaged --workers="$WORKERS" --trace=retain-on-failure
+        run: bun run test:packaged --workers="$WORKERS" --reporter=list --trace=retain-on-failure
       - name: Verify packaged desktop UI
         if: needs.changes.outputs.full-package != 'true'
-        run: bun run test:packaged apps/desktop/tests/job-cancellation.e2e.test.ts apps/desktop/tests/project-reopen.e2e.test.ts apps/desktop/tests/approval-visual.e2e.test.ts apps/desktop/tests/png-export.e2e.test.ts --workers=2 --trace=retain-on-failure
+        run: bun run test:packaged apps/desktop/tests/job-cancellation.e2e.test.ts apps/desktop/tests/project-reopen.e2e.test.ts apps/desktop/tests/approval-visual.e2e.test.ts apps/desktop/tests/png-export.e2e.test.ts --workers=2 --reporter=list --trace=retain-on-failure
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: packaged-electron-failures
+          name: packaged-electron-failures-${{ github.job }}-${{ github.run_attempt }}
           path: |
             test-results/**/trace.zip
             test-results/**/error-context.md
@@ -236,11 +231,39 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unsigned-macos-smoke
+          name: macos-smoke-evidence-${{ github.run_attempt }}
           path: |
-            apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
             apps/desktop/dist/inventory/
             coverage/desktop-journeys/
+      # PR checks read the inventory. The 250 MB app is kept for main and manual runs.
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-macos-smoke
+          overwrite: true
+          path: apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
+  # GitHub reports `abandoned` when it found no runner within 15 minutes and no
+  # step ran. Only that result earns another request; a failure never does.
+  package-smoke-2:
+    needs: [changes, package-smoke]
+    if: ${{ !cancelled() && needs.package-smoke.result == 'abandoned' }}
+    name: macOS quality and package smoke (second runner request)
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      # Omit debug symbols while keeping test assertions and overflow checks.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps: *macos-steps
+  package-smoke-3:
+    needs: [changes, package-smoke-2]
+    if: ${{ !cancelled() && needs.package-smoke-2.result == 'abandoned' }}
+    name: macOS quality and package smoke (third runner request)
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      # Omit debug symbols while keeping test assertions and overflow checks.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps: *macos-steps
   audit:
     runs-on: ubuntu-latest
     steps:
@@ -357,6 +380,8 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test -p gameartcraft-core --locked --test generation_jobs --test codex_generation --test job_contract --test job_recovery --test usage_limits --test reference_generation
+      # Fails when recovery or search of 500 Assets passes its limit in tech-stack.md.
+      - run: cargo test --release --locked -p gameartcraft-core --test library_catalog benchmark_library_catalog -- --ignored --nocapture
   pixel-regression:
     name: pixel-regression (ubuntu-latest)
     needs: changes
@@ -386,6 +411,8 @@ jobs:
         changes,
         quality,
         package-smoke,
+        package-smoke-2,
+        package-smoke-3,
         audit,
         accessibility,
         coverage,
@@ -399,8 +426,7 @@ jobs:
       - name: Require successful applicable checks
         env:
           CHANGES: ${{ needs.changes.result }}
-          PACKAGE: ${{ needs.package-smoke.result }}
-          PACKAGE_REQUIRED: ${{ needs.changes.outputs.package }}
+          MACOS: ${{ needs.changes.outputs.package }}:${{ needs.package-smoke.result }}:${{ needs.package-smoke-2.result }}:${{ needs.package-smoke-3.result }}
           QUALITY: ${{ needs.quality.result }}
           AUDIT: ${{ needs.audit.result }}
           ACCESSIBILITY: ${{ needs.accessibility.result }}
@@ -432,7 +458,9 @@ jobs:
           else
             test "$PIXEL_REGRESSION" = skipped || test "$PIXEL_REGRESSION" = success
           fi
-          case "$PACKAGE_REQUIRED:$PACKAGE" in
-            true:success|false:skipped) ;;
-            *) echo "Unexpected package-smoke result: $PACKAGE (required=$PACKAGE_REQUIRED)" >&2; exit 1 ;;
+          # required : first : second : third runner request
+          case "$MACOS" in
+            true:success:skipped:skipped | true:abandoned:success:skipped | true:abandoned:abandoned:success) ;;
+            false:skipped:skipped:skipped) ;;
+            *) echo "Unexpected macOS result: $MACOS" >&2; exit 1 ;;
           esac

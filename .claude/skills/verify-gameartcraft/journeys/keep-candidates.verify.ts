@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 
@@ -9,7 +9,7 @@ import {
   inSequence,
   reviewedResultId,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp, resize } from "../harness";
+import { activate, launchApp, resize, test } from "../harness";
 import type { Session } from "../harness";
 
 const fixtures = resolve(

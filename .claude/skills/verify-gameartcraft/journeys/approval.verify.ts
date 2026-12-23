@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 
@@ -9,7 +9,7 @@ import {
   createPalette,
   onlyPaletteId,
 } from "../../../../apps/desktop/tests/art-direction-helpers";
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, test } from "../harness";
 
 const fixture = resolve(
   import.meta.dirname,

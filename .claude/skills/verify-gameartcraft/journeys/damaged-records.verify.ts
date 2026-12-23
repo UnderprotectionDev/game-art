@@ -10,9 +10,9 @@ import {
 } from "node:fs";
 import { relative, resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
-import { activate, launchApp, resize } from "../harness";
+import { activate, launchApp, resize, test } from "../harness";
 
 /**
  * A project folder with damaged records, for example a copy of a user's

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import {
@@ -11,7 +11,7 @@ import {
   reviewSelected,
   slotCard,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp, resize } from "../harness";
+import { activate, launchApp, resize, test } from "../harness";
 
 // Guards the viewport-audit fixes: at the smallest window (760 × 550), just
 // past the old 900px title-bar breakpoint and on a wide desktop, each checked

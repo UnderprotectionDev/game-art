@@ -4,8 +4,9 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 
+import { closeApp, test } from "./close-app";
 import { offlineCodexEnvironment } from "./offline-codex-environment";
 
 const ember = [
@@ -353,6 +354,6 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
       )
       .toBe(true);
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

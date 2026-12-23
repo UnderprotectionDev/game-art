@@ -3,9 +3,10 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 
+import { closeApp, test } from "./close-app";
 import { offlineCodexEnvironment } from "./offline-codex-environment";
 
 async function activate(button: Locator) {
@@ -165,6 +166,6 @@ test("reopens current delivery PNG at actual size without creating an imported C
       manifest
     );
   } finally {
-    await desktopApp.close();
+    await closeApp(desktopApp);
   }
 });

@@ -9,11 +9,14 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
-import { _electron as electron, expect, test } from "@playwright/test";
+import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 
+import { closeApp, test } from "../../../apps/desktop/tests/close-app";
 import { fakeCodexProvider } from "../../../apps/desktop/tests/fake-codex";
+
+export { test } from "../../../apps/desktop/tests/close-app";
 
 const repo = resolve(import.meta.dirname, "../../..");
 const desktop = resolve(repo, "apps/desktop");
@@ -248,25 +251,12 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
       writeFileSync(resolve(home, `release-${n}`), "yes");
     },
     close: async ({ keepRoot = false } = {}) => {
-      const child = app.process();
-      let forced = false;
-      const deadline = setTimeout(() => {
-        if (child.exitCode === null && child.signalCode === null) {
-          forced = child.kill("SIGKILL");
-        }
-      }, 10_000);
       try {
-        await app.close();
+        await closeApp(app);
       } finally {
-        clearTimeout(deadline);
         if (!keepRoot) {
           rmSync(root, { recursive: true, force: true });
         }
-      }
-      if (forced) {
-        throw new Error(
-          "The test Electron process failed to exit within 10 seconds"
-        );
       }
     },
   };

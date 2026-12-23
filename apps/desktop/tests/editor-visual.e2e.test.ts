@@ -3,11 +3,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { expect, test, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { captureApproval } from "./approval-evidence";
 import { createPalette } from "./art-direction-helpers";
+import { closeApp, test } from "./close-app";
 import { fakeCodexProvider } from "./fake-codex";
 import { openJob } from "./jobs-ui-helpers";
 
@@ -511,6 +512,6 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
       variantApproval.getByText("Approved", { exact: true })
     ).toBeVisible();
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

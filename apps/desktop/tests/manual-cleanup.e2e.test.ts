@@ -9,10 +9,11 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { captureApproval } from "./approval-evidence";
+import { closeApp, test } from "./close-app";
 
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel.
@@ -150,7 +151,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
           throw new Error("No drawing surface");
         }
         if (ctx.isContextLost()) {
-          throw new Error("Eraser canvas lost its drawing context");
+          return null;
         }
         const { width, height } = element;
         const { data } = ctx.getImageData(0, 0, width, height);
@@ -162,9 +163,18 @@ test("offline eraser groups a drag into one undo and saves a correction without 
         });
       });
     await expect(canvas).toHaveAttribute("data-interactive", "true");
-    const originalPixels = await pixels();
-    expect(originalPixels[0]?.[3]).toBe(255);
-    expect(originalPixels[1]?.[3]).toBe(255);
+    const samples: { original?: number[][] } = {};
+    await expect
+      .poll(async () => {
+        const sample = await pixels();
+        samples.original = sample ?? undefined;
+        return [sample?.[0]?.[3], sample?.[1]?.[3]];
+      })
+      .toEqual([255, 255]);
+    const originalPixels = samples.original;
+    if (originalPixels === undefined) {
+      throw new Error("Eraser canvas did not provide its original pixels");
+    }
     await inspector(page).getByRole("button", { name: "1 px" }).click();
     await expect(
       inspector(page).getByRole("button", { name: "1 px" })
@@ -404,7 +414,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
       )
     ).toBe(true);
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });
 
@@ -528,6 +538,9 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         if (ctx === null) {
           throw new Error("No drawing surface");
         }
+        if (ctx.isContextLost()) {
+          return null;
+        }
         return [
           ...ctx
             .getImageData(600, 400, 30, 30)
@@ -595,6 +608,9 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         const ctx = element.getContext("2d");
         if (ctx === null) {
           throw new Error("No drawing surface");
+        }
+        if (ctx.isContextLost()) {
+          return null;
         }
         return [
           [600, 400, 30, 30],
@@ -665,6 +681,9 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
           const ctx = element.getContext("2d");
           if (ctx === null) {
             throw new Error("No drawing surface");
+          }
+          if (ctx.isContextLost()) {
+            return null;
           }
           const hidden = ctx.getImageData(0, hiddenY, element.width, 1).data;
           return [
@@ -743,6 +762,6 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       .toBe(savedBefore.length + 1);
     expect(readFileSync(external)).toEqual(Buffer.from(png, "base64"));
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

@@ -10,7 +10,9 @@ import { resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
+
+import { closeApp, test } from "./close-app";
 
 const fixture = resolve(
   import.meta.dirname,
@@ -642,6 +644,6 @@ test("offline grid correction and integer scale preserve the Source and remount 
       page.getByRole("heading", { name: "Your next asset starts here" })
     ).toBeVisible();
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

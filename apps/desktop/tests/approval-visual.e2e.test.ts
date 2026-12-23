@@ -12,12 +12,13 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 import { z } from "zod";
 
 import { captureApproval } from "./approval-evidence";
+import { closeApp, test } from "./close-app";
 import { fakeCodexProvider } from "./fake-codex";
 import { showJobHistory } from "./jobs-ui-helpers";
 
@@ -412,6 +413,6 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     await expect(recovery).toContainText(/interrupted/u);
     await reviewSeparatePose(page, home, referenceId);
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

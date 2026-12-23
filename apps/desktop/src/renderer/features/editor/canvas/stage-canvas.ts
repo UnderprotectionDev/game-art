@@ -351,6 +351,7 @@ export function connectStageCanvas(
   const sourceSubscription = sourceStore.subscribe(loadSource);
   const presentationSubscription = presentation.subscribe(schedule);
   const gridSubscription = overlay?.store.subscribe(schedule);
+  canvas.addEventListener("contextrestored", schedule);
   canvas.addEventListener("pointerdown", pointerDown);
   canvas.addEventListener("pointermove", pointerMove);
   canvas.addEventListener("pointerleave", pointerLeave);
@@ -372,6 +373,7 @@ export function connectStageCanvas(
     gridSubscription?.unsubscribe();
     stopObservingScale();
     window.removeEventListener("resize", schedule);
+    canvas.removeEventListener("contextrestored", schedule);
     canvas.removeEventListener("pointerdown", pointerDown);
     canvas.removeEventListener("pointermove", pointerMove);
     canvas.removeEventListener("pointerleave", pointerLeave);

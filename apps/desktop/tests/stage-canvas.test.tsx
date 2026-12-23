@@ -71,7 +71,7 @@ function setupCanvas() {
       draw(0);
     }
   };
-  return { draws, frames, flushFrames };
+  return { draws, drawImage: context.drawImage, frames, flushFrames };
 }
 
 function stage(scale: number) {
@@ -119,6 +119,29 @@ describe("stage canvas", () => {
     window.dispatchEvent(new Event("resize"));
     expect(frames.size).toBe(0);
     expect(draws).not.toHaveBeenCalled();
+  });
+
+  it("repaints the decoded image when the 2D context is restored", () => {
+    const { drawImage, flushFrames } = setupCanvas();
+    const view = render(stage(4));
+    const canvas = screen.getByRole("img", { name: "Candidate preview" });
+    drawImage.mockClear();
+
+    canvas.dispatchEvent(new Event("contextrestored"));
+    flushFrames();
+    expect(drawImage).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Image),
+      0,
+      0,
+      8,
+      8
+    );
+
+    view.unmount();
+    drawImage.mockClear();
+    canvas.dispatchEvent(new Event("contextrestored"));
+    flushFrames();
+    expect(drawImage).not.toHaveBeenCalled();
   });
 
   it("reconnects after close and draws once per interaction", () => {

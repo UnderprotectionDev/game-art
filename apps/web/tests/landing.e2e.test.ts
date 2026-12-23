@@ -808,7 +808,9 @@ test("pixel trail samples long moves, clears on idle and skips the editor", asyn
   await page.getByRole("button", { name: "Skip", exact: true }).click();
   const trail = page.locator(".pointer-trail canvas");
   await expect(trail).toBeVisible();
-  await page.clock.install();
+  // A running clock can fade the trail before a slow machine reads it.
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
   async function stroke(selector: string) {
     await page
       .locator(selector)

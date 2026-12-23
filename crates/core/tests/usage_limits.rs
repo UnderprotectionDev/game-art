@@ -237,6 +237,7 @@ while read -r line; do
         continue
       fi
       printf '{"id":%s,"result":{"turn":{"id":"turn","status":"inProgress"}}}\n' "$id"
+      while [ -f "$home/hold-turn" ]; do sleep 0.02; done
       if [ -f "$home/image-limit" ]; then
         echo '{"method":"item/started","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"in_progress"}}}'
         echo '{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"type":"imageGeneration","id":"image","status":"failed","failure":{"type":"usageLimitExceeded","limitId":"image-bucket","resetsAt":1900000000}}}}'
@@ -825,6 +826,31 @@ done
     }
 
     #[test]
+    fn a_late_turn_limit_is_saved_for_its_account_without_blocking_the_new_account() {
+        let desk = Desk::new();
+        desk.sign_in(ACCOUNT_A);
+        desk.write("hold-turn", "");
+        desk.write("image-limit", "");
+        desk.jobs
+            .start(&desk.projects, input(&desk.projects, 1), desk.provider())
+            .unwrap();
+        wait_for(|| desk.submissions() == 1);
+
+        let another_workspace = ACCOUNT_A.replace('}', r#","workspaceName":"Team"}"#);
+        desk.sign_in(&another_workspace);
+        fs::remove_file(desk.root.path().join("hold-turn")).unwrap();
+        desk.settle();
+
+        assert_eq!(desk.jobs.usage_limit(), Ok(UsageLimitStatus::Available));
+        desk.generate(1);
+        assert_eq!(desk.submissions(), 2);
+
+        desk.sign_in(ACCOUNT_A);
+        assert_eq!(desk.jobs.usage_limit(), Ok(BLOCKED));
+        assert_eq!(desk.recheck(), Err(JobError::RateLimitUnavailable));
+    }
+
+    #[test]
     fn a_plan_upgrade_keeps_the_limit_of_the_same_account() {
         let desk = Desk::new();
         desk.sign_in(ACCOUNT_A);
@@ -1159,7 +1185,7 @@ fn version_two_journal_retains_the_block_and_its_image_bucket() {
     let version: i64 = db
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
     for jobs in &engines {
         assert_eq!(
             jobs.usage_limit().unwrap(),
@@ -1426,7 +1452,7 @@ fn readonly_stale_marker_allows_local_open_and_cannot_mask_a_newer_bucket() {
     std::fs::set_permissions(&marker, std::fs::Permissions::from_mode(0o400)).unwrap();
     let db = rusqlite::Connection::open(&path).unwrap();
     db.execute_batch(
-        r#"INSERT INTO usage_limit VALUES(1,'{"state":"blocked","resetsAt":null}','new-bucket',1)"#,
+        r#"INSERT INTO usage_limit (id, status, image_limit_id, epoch) VALUES(1,'{"state":"blocked","resetsAt":null}','new-bucket',1)"#,
     )
     .unwrap();
     let jobs = Jobs::new(&path).unwrap();
@@ -1484,7 +1510,7 @@ fn unversioned_recovery_requires_both_possible_quota_scopes() {
     .unwrap();
     let db = rusqlite::Connection::open(&path).unwrap();
     db.execute_batch(
-        r#"INSERT INTO usage_limit VALUES(1,'{"state":"blocked","resetsAt":null}','B',1)"#,
+        r#"INSERT INTO usage_limit (id, status, image_limit_id, epoch) VALUES(1,'{"state":"blocked","resetsAt":null}','B',1)"#,
     )
     .unwrap();
     let provider = Quotas::default();

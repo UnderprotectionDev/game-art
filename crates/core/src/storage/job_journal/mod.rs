@@ -2,13 +2,14 @@
 //! different folder from accidentally inheriting the original's queue.
 use super::project_files::sync_directory;
 use crate::{
-    jobs::{GenerationJob, JobError, UsageLimitStatus},
+    jobs::{AccountScope, GenerationJob, JobError, UsageLimitStatus},
     projects::Project,
 };
 use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use rusqlite_migration::{M, MigrationDefinitionError, Migrations};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs::{self, File, OpenOptions},
     io::{Read, Seek, Write},
     path::{Path, PathBuf},
@@ -77,6 +78,15 @@ pub(crate) struct UsageLimitSnapshot {
     pub image_limit_id: Option<String>,
     pub recovery: Vec<u8>,
     pub unversioned_scope: Option<String>,
+    pub account: Option<AccountScope>,
+    pub parked: BTreeMap<AccountScope, ParkedUsageLimit>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ParkedUsageLimit {
+    pub resets_at: Option<i64>,
+    pub image_limit_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -85,6 +95,8 @@ struct UsageLimitRecovery {
     observation_id: uuid::Uuid,
     base_epoch: Option<i64>,
     image_limit_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    account: Option<AccountScope>,
 }
 
 pub(crate) struct JobJournal {
@@ -177,6 +189,10 @@ impl JobJournal {
                 WHERE json_valid(snapshot);",
             ),
             M::up("ALTER TABLE usage_limit ADD COLUMN epoch INTEGER NOT NULL DEFAULT 0;"),
+            M::up(
+                "ALTER TABLE usage_limit ADD COLUMN account TEXT;
+                ALTER TABLE usage_limit ADD COLUMN parked TEXT NOT NULL DEFAULT '{}';",
+            ),
         ])
         .to_latest(&mut connection)?;
         *migrated = true;
@@ -216,6 +232,7 @@ impl JobJournal {
     }
 
     fn recovery_record(
+        account: Option<AccountScope>,
         image_limit_id: Option<String>,
         base_epoch: Option<i64>,
     ) -> Result<Vec<u8>, JobError> {
@@ -223,6 +240,7 @@ impl JobJournal {
             observation_id: uuid::Uuid::new_v4(),
             base_epoch,
             image_limit_id,
+            account,
         })
         .map_err(unavailable)
     }
@@ -253,44 +271,53 @@ impl JobJournal {
         connection: &Connection,
         recovery: Vec<u8>,
     ) -> Result<UsageLimitSnapshot, JournalFault> {
-        let saved: Option<(String, i64, Option<String>)> = connection
+        let saved = connection
             .query_row(
-                "SELECT status, epoch, image_limit_id FROM usage_limit WHERE id = 1",
+                "SELECT status, epoch, image_limit_id, account, parked FROM usage_limit WHERE id = 1",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?, row.get::<_, Option<String>>(3)?, row.get::<_, String>(4)?)),
             )
             .optional()?;
         let mut state = match saved {
             None => UsageLimitSnapshot::default(),
-            Some((status, epoch, image_limit_id)) => UsageLimitSnapshot {
+            Some((status, epoch, image_limit_id, account, parked)) => UsageLimitSnapshot {
                 status: serde_json::from_str(&status).map_err(|_| JournalFault::Damaged)?,
                 epoch,
                 image_limit_id,
                 recovery: Vec::new(),
                 unversioned_scope: None,
+                account: account.map(AccountScope::from_hex),
+                parked: serde_json::from_str(&parked).map_err(|_| JournalFault::Damaged)?,
             },
         };
         if !recovery.is_empty() {
-            if let Ok(record) = serde_json::from_slice::<UsageLimitRecovery>(&recovery) {
-                match record.base_epoch {
-                    None if state.image_limit_id.is_some() => {
+            if let Ok(record) = serde_json::from_slice::<UsageLimitRecovery>(&recovery)
+                && record.base_epoch.is_none_or(|base| base >= state.epoch)
+            {
+                if record.account == state.account {
+                    if !state.status.requires_recheck() {
+                        state.status = UsageLimitStatus::Blocked { resets_at: None };
+                    }
+                    if record.base_epoch.is_none() && state.image_limit_id.is_some() {
                         state.unversioned_scope = record
                             .image_limit_id
                             .filter(|id| Some(id) != state.image_limit_id.as_ref());
+                    } else {
+                        state.image_limit_id = record.image_limit_id.or(state.image_limit_id);
                     }
-                    Some(base) if base < state.epoch => {}
-                    _ => state.image_limit_id = record.image_limit_id.or(state.image_limit_id),
+                } else if let Some(account) = record.account {
+                    state.parked.insert(
+                        account,
+                        ParkedUsageLimit {
+                            resets_at: None,
+                            image_limit_id: record.image_limit_id,
+                        },
+                    );
                 }
             }
             state.recovery = recovery;
         }
         Ok(state)
-    }
-
-    fn recovery_scope(recovery: &[u8]) -> Option<String> {
-        serde_json::from_slice::<UsageLimitRecovery>(recovery)
-            .ok()
-            .and_then(|record| record.image_limit_id)
     }
 
     pub(crate) fn usage_limit(&self) -> Result<UsageLimitSnapshot, JobError> {
@@ -307,7 +334,7 @@ impl JobJournal {
 
     pub(crate) fn update_usage_limit(
         &self,
-        observed_scope: Option<&str>,
+        exhaustion: Option<(Option<&AccountScope>, Option<&str>)>,
         verified_reopening: bool,
         update: impl FnOnce(&mut UsageLimitSnapshot) -> Result<bool, JobError>,
     ) -> Result<UsageLimitStatus, JobError> {
@@ -326,51 +353,94 @@ impl JobJournal {
         if !volatile.is_empty() {
             recovery.clone_from(&volatile);
         }
-        let mut recovery_scope = observed_scope
-            .map(str::to_owned)
-            .or_else(|| Self::recovery_scope(&recovery));
-        let mut base_epoch = None;
+        let previous = serde_json::from_slice::<UsageLimitRecovery>(&recovery).ok();
+        let mut pending = if let Some((account, scope)) = exhaustion {
+            let scope = scope.map(str::to_owned).or_else(|| {
+                previous
+                    .as_ref()
+                    .filter(|record| record.account.as_ref() == account)
+                    .and_then(|record| record.image_limit_id.clone())
+            });
+            Some(Self::recovery_record(account.cloned(), scope, None)?)
+        } else {
+            None
+        };
         let mut recovery_synced = false;
-        let result = self.with_connection(|connection| {
-            let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(unavailable)?;
-            let mut state = Self::read_usage_limit(&transaction, recovery)?;
-            let keep_recovery = !state.recovery.is_empty() && !verified_reopening;
-            if let Some(unversioned) = &state.unversioned_scope {
-                recovery_scope = Some(unversioned.clone());
-            } else {
-                base_epoch = Some(state.epoch);
-                recovery_scope = observed_scope.map(str::to_owned).or_else(|| state.image_limit_id.clone());
-            }
-            if !update(&mut state)? {
-                return Ok(state.status);
-            }
-            let record = Self::recovery_record(recovery_scope.clone(), base_epoch)?;
-            recovery_synced = guard.as_mut().is_some_and(|file| Self::sync_usage_limit_recovery(file, &record).is_ok());
-            if !recovery_synced && !state.status.requires_recheck() {
-                return Err(JobError::JournalUnavailable);
-            }
-            transaction.execute(
-                "INSERT INTO usage_limit (id, status, image_limit_id, epoch) VALUES (1, ?1, ?2, 1)
+        let result =
+            self.with_connection(|connection| {
+                let transaction = connection
+                    .transaction_with_behavior(TransactionBehavior::Immediate)
+                    .map_err(unavailable)?;
+                let mut state = Self::read_usage_limit(&transaction, recovery)?;
+                let keep_recovery = !state.recovery.is_empty() && !verified_reopening;
+                if !update(&mut state)? {
+                    return Ok(state.status);
+                }
+                let record = if !state.recovery.is_empty() && exhaustion.is_none() {
+                    state.recovery
+                } else {
+                    let account = exhaustion.map_or(state.account.as_ref(), |(account, _)| account);
+                    let (scope, base) = if account == state.account.as_ref() {
+                        if let Some(scope) = &state.unversioned_scope {
+                            (Some(scope.clone()), None)
+                        } else {
+                            (state.image_limit_id.clone(), Some(state.epoch))
+                        }
+                    } else {
+                        let bucket = exhaustion
+                            .and_then(|(_, scope)| scope)
+                            .map(str::to_owned)
+                            .or_else(|| {
+                                account
+                                    .and_then(|account| state.parked.get(account))
+                                    .and_then(|limit| limit.image_limit_id.clone())
+                            });
+                        (bucket, Some(state.epoch))
+                    };
+                    Self::recovery_record(account.cloned(), scope, base)?
+                };
+                recovery_synced = guard
+                    .as_mut()
+                    .is_some_and(|file| Self::sync_usage_limit_recovery(file, &record).is_ok());
+                pending = Some(record);
+                if recovery_synced {
+                    volatile.clear();
+                }
+                if !recovery_synced && exhaustion.is_none() && !state.status.requires_recheck() {
+                    return Err(JobError::JournalUnavailable);
+                }
+                transaction.execute(
+                "INSERT INTO usage_limit (id, status, image_limit_id, account, parked, epoch)
+                VALUES (1, ?1, ?2, ?3, ?4, 1)
                 ON CONFLICT(id) DO UPDATE SET status = excluded.status,
-                image_limit_id = excluded.image_limit_id, epoch = usage_limit.epoch + 1",
-                params![serde_json::to_string(&state.status).map_err(unavailable)?, state.image_limit_id],
+                image_limit_id = excluded.image_limit_id, account = excluded.account,
+                parked = excluded.parked, epoch = usage_limit.epoch + 1",
+                params![
+                    serde_json::to_string(&state.status).map_err(unavailable)?,
+                    state.image_limit_id,
+                    state.account.as_ref().map(AccountScope::as_str),
+                    serde_json::to_string(&state.parked).map_err(unavailable)?,
+                ],
             ).map_err(unavailable)?;
-            transaction.commit().map_err(unavailable)?;
-            if !keep_recovery && recovery_synced {
-                let file = guard.as_mut().ok_or(JobError::JournalUnavailable)?;
-                file.set_len(0).map_err(unavailable)?;
-                recovery_synced = false;
-                file.sync_all().map_err(unavailable)?;
-                volatile.clear();
-            }
-            Ok(state.status)
-        });
-        if matches!(result, Err(JobError::JournalUnavailable)) && !recovery_synced {
-            let record = Self::recovery_record(recovery_scope, base_epoch)?;
-            if !guard
+                transaction.commit().map_err(unavailable)?;
+                if !keep_recovery && recovery_synced {
+                    let file = guard.as_mut().ok_or(JobError::JournalUnavailable)?;
+                    file.set_len(0).map_err(unavailable)?;
+                    recovery_synced = false;
+                    file.sync_all().map_err(unavailable)?;
+                }
+                Ok(state.status)
+            });
+        if matches!(result, Err(JobError::JournalUnavailable))
+            && !recovery_synced
+            && let Some(record) = pending
+        {
+            if guard
                 .as_mut()
                 .is_some_and(|file| Self::sync_usage_limit_recovery(file, &record).is_ok())
             {
+                volatile.clear();
+            } else {
                 *volatile = record;
             }
         }

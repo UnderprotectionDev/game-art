@@ -281,7 +281,7 @@ export class Scene {
   private raised = 0;
   private raisedAt = 0;
   private readonly effects = new Effects();
-  private readonly water: Point[];
+  private water: Point[] = [];
   private readonly chimneys: Point[] = [];
   private readonly kinds = new Map<string, Cut & { x: number; y: number }>();
   /** The look on screen, and the one it replaces. */
@@ -329,7 +329,6 @@ export class Scene {
     this.data = data;
     this.images = images;
     this.route = route;
-    this.water = findWater(images.terrain);
     for (const { kind, u, v, w, h, x, y } of data.props) {
       // The map edge cuts some pieces, so the largest one stands for its kind.
       const known = this.kinds.get(kind);
@@ -360,10 +359,12 @@ export class Scene {
   }
 
   /**
-   * Paints every palette and feather ahead of time.
+   * Finds the water, then paints every palette and feather ahead of time.
    * @yields {void} After every band, so the caller can wait for a free frame.
    */
   public *prepare() {
+    this.water = findWater(this.images.terrain);
+    yield;
     for (const palette of INKS) {
       if (palette && !this.inked.has(palette)) {
         const colours = paletteColours(palette);

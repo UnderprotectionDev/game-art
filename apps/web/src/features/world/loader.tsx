@@ -17,8 +17,8 @@ const SHORTEST = 1500;
 const OPENING = 900;
 
 interface Art {
-  hero: HTMLImageElement;
-  tiles: HTMLImageElement;
+  hero: ImageBitmap;
+  tiles: ImageBitmap;
 }
 
 function drawRoad(

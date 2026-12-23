@@ -28,10 +28,10 @@ export function pinOf(beat: number): Point {
   return [(x / WIDTH) * 100, (y / HEIGHT) * 100];
 }
 
-const fogs = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+const fogs = new WeakMap<ImageBitmap, HTMLCanvasElement>();
 
 /** Ground nobody has walked yet: the same relief under a night-blue haze. */
-function fogOf(atlas: HTMLImageElement) {
+function fogOf(atlas: ImageBitmap) {
   const known = fogs.get(atlas);
   if (known) {
     return known;
@@ -106,7 +106,7 @@ function drawMarker(
 /** Draws the part of the atlas that starts at `left`, `top`. */
 export function drawMap(
   context: CanvasRenderingContext2D,
-  atlas: HTMLImageElement,
+  atlas: ImageBitmap,
   passed: number,
   left: number,
   top: number

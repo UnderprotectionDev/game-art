@@ -1,14 +1,16 @@
 import type { Recolour } from "./colour";
 
-export type Picture = HTMLImageElement | HTMLCanvasElement;
+export type Picture = ImageBitmap | HTMLCanvasElement;
 
-const images = new Map<string, Promise<HTMLImageElement>>();
+const images = new Map<string, Promise<ImageBitmap>>();
 
 async function decode(src: string) {
-  const image = new Image();
-  image.src = src;
-  await image.decode();
-  return image;
+  const response = await fetch(src);
+  if (!response.ok) {
+    throw new Error(`${src} did not load.`);
+  }
+  // Opened off the main thread; an <img> would hold up its first frame.
+  return await createImageBitmap(await response.blob());
 }
 
 /** Loads each world image once, for the map and the panels. */

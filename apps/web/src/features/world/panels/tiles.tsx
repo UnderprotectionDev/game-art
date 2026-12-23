@@ -79,7 +79,7 @@ const ROADS: { name: string; path: number[] }[] = [
 
 function drawBoard(
   context: CanvasRenderingContext2D,
-  tiles: HTMLImageElement,
+  tiles: ImageBitmap,
   painted: ReadonlySet<number>,
   terrain: number
 ) {

@@ -56,11 +56,17 @@ export function createRoute(road: Point[]): Route {
   }
   const length = marks.at(-1) ?? 0;
   const segment = (distance: number) => {
-    let i = 1;
-    while (i < road.length - 1 && (marks[i] ?? 0) < distance) {
-      i += 1;
+    let low = 1;
+    let high = road.length - 1;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if ((marks[middle] ?? 0) < distance) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
     }
-    return i;
+    return low;
   };
   const place = (distance: number) => {
     const d = Math.min(length, Math.max(0, distance));

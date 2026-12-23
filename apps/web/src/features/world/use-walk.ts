@@ -28,6 +28,7 @@ import {
 } from "./choices";
 import type { Look, Shown } from "./choices";
 import { dipAt, inkAt } from "./dips";
+import { firstSign } from "./first-sign";
 import { loadImage } from "./images";
 import { createRoute } from "./route";
 import type { WorldData } from "./route";
@@ -101,10 +102,9 @@ export function pixelSize() {
   return innerWidth < 700 ? 2 : Math.max(3, Math.ceil(innerWidth / 640));
 }
 
-function startWalk({ data, route }: Loaded): Walk {
-  const [first = [0, 0]] = data.stops;
+function startWalk({ marks }: Loaded): Walk {
   return {
-    distance: route.near(first),
+    distance: marks[0] ?? 0,
     front: -60,
     // Beside the title, not behind it.
     focus: innerWidth < 900 ? 0.5 : 0.8,
@@ -131,13 +131,12 @@ function buildTimeline(
   walk: Walk,
   onUpdate: () => void
 ): gsap.core.Timeline {
-  const { data, route, scene } = loaded;
+  const { marks, route, scene } = loaded;
   const isNarrow = innerWidth < 900;
   const timeline = gsap.timeline({ defaults: { ease: "none" }, onUpdate });
   for (const [index, beat] of beats.entries()) {
     const start = HERO_LENGTH + BEAT_LENGTH * index;
-    const stop = data.stops[index + 1] ?? [0, 0];
-    const distance = route.near(stop);
+    const distance = marks[index + 1] ?? 0;
     if (beat.id === "familiar") {
       scene.joinAt = distance;
     }
@@ -397,6 +396,8 @@ export function useWalk(
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [progress, setProgress] = useState(0);
   const [hasFailed, setHasFailed] = useState(false);
+  // The later stops are set up when the visitor is about to go there.
+  const [isLeaving, setIsLeaving] = useState(false);
   const walk = useRef<Walk | null>(null);
   const lastView = useRef({ x: 0, y: 0, size: 1 });
 
@@ -424,7 +425,21 @@ export function useWalk(
   }, []);
 
   useEffect(() => {
-    if (!loaded) {
+    let isActive = true;
+    const wait = async () => {
+      await firstSign();
+      if (isActive) {
+        setIsLeaving(true);
+      }
+    };
+    void wait();
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!loaded || !isLeaving) {
       return () => null;
     }
     const steps = loaded.scene.prepare();
@@ -438,7 +453,7 @@ export function useWalk(
     return () => {
       window.clearTimeout(timer);
     };
-  }, [loaded]);
+  }, [loaded, isLeaving]);
 
   const pointer = useRef<{ x: number; y: number; at: number } | null>(null);
   useEffect(() => {
@@ -483,7 +498,7 @@ export function useWalk(
 
   // The action bar talks to the map through the cue.
   useEffect(() => {
-    const { unsubscribe } = cue.subscribe(({ act }) => {
+    const listening = cue.subscribe(({ act }) => {
       if (!loaded || !walk.current || isStill) {
         return;
       }
@@ -495,7 +510,9 @@ export function useWalk(
         loaded.scene.cast(x, y, now, act);
       }
     });
-    return unsubscribe;
+    return () => {
+      listening.unsubscribe();
+    };
   }, [loaded, isStill]);
 
   const paint = (time: number) => {
@@ -578,7 +595,7 @@ export function useWalk(
   );
 
   useGSAP(
-    (context) => {
+    () => {
       if (!loaded || !root.current) {
         return null;
       }
@@ -586,9 +603,40 @@ export function useWalk(
         paintRef.current(performance.now());
       };
       walk.current = startWalk(loaded);
+      ScrollTrigger.create({
+        trigger: root.current,
+        // One pixel early, so the very top of the page counts too.
+        start: "top 1px",
+        end: () => `+=${innerHeight * 1.2}`,
+        toggleClass: "is-opening",
+      });
+      if (!isStill) {
+        return null;
+      }
+      repaint();
+      const subscriptions = [
+        picked.subscribe(repaint),
+        play.subscribe(repaint),
+      ];
+      window.addEventListener("resize", repaint);
+      return () => {
+        for (const { unsubscribe } of subscriptions) {
+          unsubscribe();
+        }
+        window.removeEventListener("resize", repaint);
+      };
+    },
+    { dependencies: [loaded, isStill], revertOnUpdate: true }
+  );
+
+  useGSAP(
+    (context) => {
+      if (!loaded || !isLeaving || !walk.current || !root.current) {
+        return null;
+      }
       const animation = buildTimeline(loaded, walk.current, () => {
         if (isStill) {
-          repaint();
+          paintRef.current(performance.now());
         }
       });
       ScrollTrigger.create({
@@ -598,36 +646,13 @@ export function useWalk(
         scrub: isStill ? true : 0.6,
         animation,
       });
-      ScrollTrigger.create({
-        trigger: root.current,
-        // One pixel early, so the very top of the page counts too.
-        start: "top 1px",
-        end: () => `+=${innerHeight * 1.2}`,
-        toggleClass: "is-opening",
-      });
-      const stop = eachStop(root.current, (section) => {
+      return eachStop(root.current, (section) => {
         context.add(() => {
           animateText(section, isStill);
         });
       });
-      if (!isStill) {
-        return stop;
-      }
-      repaint();
-      const subscriptions = [
-        picked.subscribe(repaint),
-        play.subscribe(repaint),
-      ];
-      window.addEventListener("resize", repaint);
-      return () => {
-        stop();
-        for (const { unsubscribe } of subscriptions) {
-          unsubscribe();
-        }
-        window.removeEventListener("resize", repaint);
-      };
     },
-    { dependencies: [loaded, isStill], revertOnUpdate: true }
+    { dependencies: [loaded, isLeaving, isStill], revertOnUpdate: true }
   );
 
   // Only a panel that works may be moved; before that React still owns it.

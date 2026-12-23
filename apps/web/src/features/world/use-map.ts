@@ -7,14 +7,14 @@ import { loadImage } from "./images";
 /** Keeps a map canvas in step with the walk. */
 export function useMap(
   canvas: RefObject<HTMLCanvasElement | null>,
-  paint: (context: CanvasRenderingContext2D, atlas: HTMLImageElement) => void
+  paint: (context: CanvasRenderingContext2D, atlas: ImageBitmap) => void
 ) {
   const paintRef = useRef(paint);
   useEffect(() => {
     paintRef.current = paint;
   });
   useEffect(() => {
-    let atlas: HTMLImageElement | null = null;
+    let atlas: ImageBitmap | null = null;
     const draw = () => {
       const context = canvas.current?.getContext("2d");
       if (context && atlas) {
@@ -27,7 +27,9 @@ export function useMap(
     };
     // oxlint-disable-next-line promise/prefer-await-to-then -- The frame stays empty.
     load().catch(() => null);
-    const { unsubscribe } = travel.subscribe(draw);
-    return unsubscribe;
+    const listening = travel.subscribe(draw);
+    return () => {
+      listening.unsubscribe();
+    };
   }, [canvas]);
 }

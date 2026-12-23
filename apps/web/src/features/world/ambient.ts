@@ -21,8 +21,12 @@ export function findWater(terrain: Picture): Point[] {
   const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
   const isWater = (column: number, row: number) => {
     const i = (row * canvas.width + column) * 4;
-    const [r = 0, g = 0, b = 0, a = 0] = data.subarray(i, i + 4);
-    return a > 0 && b > r + 45 && g > r + 25;
+    const r = data[i] ?? 0;
+    return (
+      (data[i + 3] ?? 0) > 0 &&
+      (data[i + 2] ?? 0) > r + 45 &&
+      (data[i + 1] ?? 0) > r + 25
+    );
   };
   const water: Point[] = [];
   for (let row = 0; row < canvas.height; row += 1) {

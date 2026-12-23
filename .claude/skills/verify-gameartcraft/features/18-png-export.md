@@ -9,7 +9,8 @@ Spec: `docs/specs/mvp-01-single-image-production/18-png-export/`. Journey: `jour
 - The **PNG export** page reviews the prepared result, shows receipts, and takes over when a quick export fails.
 - Read-back: the written file is decoded from disk and checked for size, alpha, pixel grid, palette and aspect.
 - Replace prompt when the target file exists; cancelling keeps the old file.
-- Export receipts per Asset, each bound to the Revision it came from.
+- **Export receipts** lists deliveries per Asset, each bound to its approved Revision. Open it from Asset detail, or from the Library inspector when receipt issues are present. Tied writes to the same path or for the same Asset show **Order unknown**.
+- The **Export receipt issues** notice names unreadable records and destinations whose pending writes could not be confirmed. Unreadable records stay unchanged. A waiting write is checked again on the next history load.
 
 ## How to get to it (user POV)
 
@@ -26,6 +27,7 @@ Full page: **Review export** in the same article or in the Asset detail's **Expo
 - A failed quick export: save into a folder with mode `0o500`; the page opens with **Export failed** and the retry note, and no file exists.
 - Before writing, the page has no table, only the header **Will verify written PNG**, and **Preparation** reads `Grid 32×32 from … source`.
 - Proof on the receipt: heading **Decoded from disk**, text `32 × 32 px · decoded`, and the **Verified written PNG** table rows passing.
+- Receipt recovery journey: empty a receipt JSON after the first export. **Export receipts** names that file, a second export writes identical PNG bytes, and the damaged file stays empty. Move the second receipt to its `.deferred` name and set the destination folder to mode `0o000`. Open **Export receipts** again to see the waiting destination. Restore permissions and reopen history to see the completed receipt. The journey captures both states and restores permissions during cleanup.
 - Proof on disk: the file exists only after export, starts with the PNG signature, and its IHDR says 32 × 32 (`pngSize`). The journey copies it into the evidence folder as `knight-32.png`.
 
 ## Gotchas

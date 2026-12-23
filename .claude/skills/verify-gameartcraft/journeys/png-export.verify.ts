@@ -5,11 +5,15 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
+  renameSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { activate, launchApp } from "../harness";
 
@@ -26,6 +30,14 @@ function pngSize(bytes: Buffer) {
     return null;
   }
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
+async function closeProject(page: Page) {
+  await activate(page.getByRole("button", { name: "Project switcher" }));
+  await activate(page.getByRole("menuitem", { name: "Close Project" }));
+  await expect(
+    page.getByRole("heading", { name: "Game Art Craft" })
+  ).toBeVisible();
 }
 
 test("a user creates a project, imports a PNG, approves it and exports a 32 × 32 PNG", async () => {
@@ -349,6 +361,142 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
       `export written and decoded as a ${size?.width} × ${size?.height} PNG (copy: knight-32.png)`
     );
   } finally {
+    await s.close();
+  }
+});
+
+test("damaged receipts and temporarily inaccessible destinations leave other PNG exports usable", async () => {
+  const s = await launchApp();
+  const delivery = resolve(s.root, "delivery");
+  mkdirSync(delivery, { mode: 0o700 });
+  try {
+    const { page } = s;
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Create project", exact: true })
+    );
+    await page
+      .getByRole("textbox", { name: "Project name" })
+      .fill("Receipt recovery");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await s.pickPath(sword);
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Recovery knight");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await activate(
+      editor
+        .getByRole("navigation", { name: "Editor location" })
+        .getByRole("button", { name: "Library" })
+    );
+    await activate(page.getByRole("button", { name: /^All assets/u }));
+    await page.getByRole("button", { name: "Recovery knight" }).press("Space");
+
+    const inspector = page.getByRole("complementary", {
+      name: "Selected result",
+    });
+    const panel = page.getByRole("region", { name: "PNG export" });
+    const back = panel.getByRole("button", { name: "Library", exact: true });
+    const receiptButton = inspector.getByRole("button", {
+      name: "Export receipts",
+    });
+    const notice = panel.getByRole("status", { name: "Export receipt issues" });
+    const decoded = panel.getByRole("heading", { name: "Decoded from disk" });
+    const exportPng = panel.getByRole("button", {
+      name: "Export PNG",
+      exact: true,
+    });
+    await activate(inspector.getByRole("button", { name: "Review export" }));
+    const original = resolve(s.root, "original.png");
+    await s.saveTo(original);
+    await activate(exportPng);
+    await expect(decoded).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    const records = resolve(s.projectFolder, "png-exports");
+    const [damagedName] = readdirSync(records);
+    expect(damagedName).toMatch(/\.json$/u);
+    const damaged = resolve(records, damagedName ?? "");
+    await closeProject(page);
+    writeFileSync(damaged, "");
+
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Open project…", exact: true })
+    );
+    await activate(page.getByRole("button", { name: /^All assets/u }));
+    await page.getByRole("button", { name: "Recovery knight" }).press("Space");
+    await expect(
+      inspector.getByText("May be unreadable", { exact: true })
+    ).toBeVisible();
+    await expect(receiptButton).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth
+      )
+    ).toBe(true);
+    await s.capture("library-receipt-recovery");
+    await activate(receiptButton);
+    await expect(notice).toContainText(`png-exports/${damagedName}`);
+    await expect(notice).toContainText(
+      "Unreadable export records were left unchanged."
+    );
+    await s.capture("damaged-receipt");
+
+    const later = resolve(delivery, "second-delivery.png");
+    await s.saveTo(later);
+    await activate(exportPng);
+    await expect(decoded).toBeVisible();
+    await expect(notice).toContainText(`png-exports/${damagedName}`);
+    expect(readFileSync(later).equals(readFileSync(original))).toBe(true);
+    expect(statSync(damaged).size).toBe(0);
+    await s.capture("export-after-damaged-receipt");
+
+    const secondName = readdirSync(records).find(
+      (name) => name !== damagedName
+    );
+    expect(secondName).toMatch(/\.json$/u);
+    const second = resolve(records, secondName ?? "");
+    const pending = second.replace(/\.json$/u, ".deferred");
+    const canonical = realpathSync(later);
+    renameSync(second, pending);
+    chmodSync(delivery, 0o000);
+    await activate(back);
+    await activate(receiptButton);
+    await expect(notice).toContainText(canonical);
+    await expect(notice).toContainText(
+      "when its destination folder is accessible again"
+    );
+    expect(existsSync(pending)).toBe(true);
+    expect(existsSync(second)).toBe(false);
+    await s.capture("destination-waiting");
+
+    chmodSync(delivery, 0o700);
+    await activate(back);
+    await activate(receiptButton);
+    await expect(decoded).toBeVisible();
+    await expect(notice).not.toContainText(canonical);
+    expect(existsSync(pending)).toBe(false);
+    expect(existsSync(second)).toBe(true);
+    expect(statSync(damaged).size).toBe(0);
+    await s.capture("destination-recovered");
+    copyFileSync(later, test.info().outputPath("second-delivery.png"));
+    s.note(`Unreadable receipt stayed empty: png-exports/${damagedName}`);
+    s.note(
+      `Second delivery stayed intact and its receipt was restored: png-exports/${secondName}`
+    );
+    await closeProject(page);
+  } finally {
+    chmodSync(delivery, 0o700);
     await s.close();
   }
 });

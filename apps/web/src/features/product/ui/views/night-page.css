@@ -1,0 +1,63 @@
+@import "@gameartcraft/ui/styles.css";
+
+/* The small pages stand in the valley of the home page, at night. */
+.night-page {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 20px;
+  box-sizing: border-box;
+  min-height: 100svh;
+  padding: 28px clamp(20px, 5vw, 96px) 360px;
+  background:
+    url(/art/world/near.webp) 50% calc(100% + 60px) / 2160px auto repeat-x,
+    url(/art/world/academy.webp) 50% calc(100% - 40px) / 2160px auto repeat-x,
+    url(/art/world/far.webp) 50% calc(100% - 60px) / 2160px auto repeat-x,
+    url(/art/world/sky-night.webp) 50% 100% / auto max(100%, 1080px) #0c0a24;
+  color: #f2efe6;
+  font-family: Mitr, sans-serif;
+  image-rendering: pixelated;
+
+  & h1 {
+    max-width: 12ch;
+    margin-top: clamp(32px, 9svh, 96px);
+    text-shadow: 0 0.05em 0 #191919;
+    font-size: clamp(44px, 6vw, 92px);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+  & p {
+    max-width: 46ch;
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  & :focus-visible {
+    outline: 3px solid #ffd45e;
+    outline-offset: 4px;
+  }
+}
+.night-mark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.night-action {
+  padding: 9px 18px 11px;
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-button);
+  background: var(--color-workbench-action);
+  box-shadow: var(--shadow-button-action);
+  color: var(--color-workbench-on-action);
+  font-size: var(--text-action);
+  font-weight: 600;
+
+  &:hover {
+    background: var(--color-workbench-action-hover);
+  }
+}
+.night-game {
+  width: min(100%, 760px);
+}

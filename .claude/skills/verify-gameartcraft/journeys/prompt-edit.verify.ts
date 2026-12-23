@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import {
   approveButton,
@@ -11,7 +11,7 @@ import {
   reviewedResultId,
   reviewSelected,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, test } from "../harness";
 
 const knight = resolve(
   import.meta.dirname,

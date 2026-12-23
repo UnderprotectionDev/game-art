@@ -46,12 +46,16 @@ export async function findKnight(s: Session) {
   await selectAsset(page, `${knight} R2`);
   await knightTile.dblclick();
   await activate(detail.getByRole("button", { name: "Edit tags" }));
-  const tags = page.getByRole("dialog", { name: "Edit Asset tags" });
+  const tags = page.getByRole("dialog", {
+    name: "Edit Asset tags",
+    includeHidden: true,
+  });
   await tags.getByRole("textbox", { name: "New tag" }).fill("Characters");
   await activate(tags.getByRole("button", { name: "Save tags" }));
   await expect(
     detail.getByRole("region", { name: "Asset tags" }).getByText("Characters")
   ).toBeVisible();
+  await expect(tags).toHaveCount(0);
 
   await reopenProject(s);
   await activate(page.getByRole("button", { name: /^All assets \d+$/u }));

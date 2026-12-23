@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 
 import examples from "../../../packages/contracts/tests/fixtures/palettes.json" with { type: "json" };
 import {
@@ -18,6 +18,7 @@ import {
   expectSelectedPalette,
   onlyPaletteId,
 } from "./art-direction-helpers";
+import { closeApp, test } from "./close-app";
 
 test("a named sixteen-color palette is saved and selectable after moving and reopening an offline project", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -172,6 +173,6 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
       .analyze();
     expect(accessibility.violations).toEqual([]);
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

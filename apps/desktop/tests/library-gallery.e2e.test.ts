@@ -14,12 +14,13 @@ import {
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 import { PNG } from "pngjs";
 
 import { captureApproval } from "./approval-evidence";
+import { closeApp, test } from "./close-app";
 import { offlineCodexEnvironment } from "./offline-codex-environment";
 
 const desktop = resolve(import.meta.dirname, "..");
@@ -206,7 +207,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       page.getByRole("button", { name: "Open Project" })
     ).toBeEnabled();
   } finally {
-    await first.close();
+    await closeApp(first);
   }
 
   const revisionDirectory = readdirSync(resolve(folder, "assets")).find(
@@ -421,7 +422,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       }))
     ).toEqual({ visible: false, focused: false });
   } finally {
-    await reopened.close();
+    await closeApp(reopened);
   }
 });
 
@@ -629,6 +630,6 @@ test("keeps large Shelves and List viewport-sized and restores keyboard focus", 
     await expect(last).toBeFocused();
     await expect(last).not.toHaveAttribute("title", lastId ?? "");
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

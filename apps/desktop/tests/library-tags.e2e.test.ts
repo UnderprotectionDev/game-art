@@ -10,9 +10,11 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { _electron as electron, expect, test } from "@playwright/test";
+import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 import type { BrowserWindow } from "electron";
+
+import { closeApp, test } from "./close-app";
 
 const desktop = resolve(import.meta.dirname, "..");
 const fixture = resolve(
@@ -222,7 +224,7 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
       page.getByRole("button", { name: "Open Project" })
     ).toBeEnabled();
   } finally {
-    await first.close();
+    await closeApp(first);
   }
 
   rmSync(resolve(userData, "catalog"), { recursive: true });
@@ -257,6 +259,6 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
       }))
     ).toEqual({ visible: false, focused: false });
   } finally {
-    await reopened.close();
+    await closeApp(reopened);
   }
 });

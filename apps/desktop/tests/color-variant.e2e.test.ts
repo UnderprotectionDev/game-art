@@ -9,9 +9,10 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
+import { closeApp, test } from "./close-app";
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel (same fixture as the core seam).
 const potion = Buffer.from(
@@ -395,6 +396,6 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     ).toBeVisible();
     expect(existsSync(providerMarker)).toBeFalsy();
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 });

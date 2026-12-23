@@ -10,8 +10,10 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
+
+import { closeApp, test } from "./close-app";
 
 const fixture = (account: string) => `#!/bin/sh
 if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
@@ -331,7 +333,7 @@ test("compiled Electron round trip and worker recovery", async () => {
       });
     }
   } finally {
-    await desktopApp.close();
+    await closeApp(desktopApp);
   }
 });
 
@@ -404,7 +406,7 @@ test("development renderer origin connects automatically", async () => {
           .getByTitle(selected)
       ).toBeVisible();
     } finally {
-      await desktopApp.close();
+      await closeApp(desktopApp);
     }
   } finally {
     await server.close();

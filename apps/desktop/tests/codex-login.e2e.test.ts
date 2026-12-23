@@ -3,7 +3,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
+
+import { closeApp, test } from "./close-app";
 
 const fixture = `#!/bin/sh
 if [ "$1" = "login" ]; then touch "$0.signed-in"; exit $?; fi
@@ -112,6 +114,6 @@ test("signed-out Codex shows codex login and a recheck detects the new session",
       .click();
     await expect(page.getByText(/ChatGPT session detected/u)).toBeVisible();
   } finally {
-    await desktopApp.close();
+    await closeApp(desktopApp);
   }
 });

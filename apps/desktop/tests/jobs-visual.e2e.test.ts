@@ -3,9 +3,10 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { expect, test, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { closeApp, test } from "./close-app";
 import { fakeCodexProvider as provider } from "./fake-codex";
 import { showJobHistory, slotFacts } from "./jobs-ui-helpers";
 
@@ -465,16 +466,6 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
       page.getByRole("button", { name: "Open Project" })
     ).toBeEnabled();
   } finally {
-    const child = app.process();
-    const deadline = setTimeout(() => {
-      if (child.exitCode === null && child.signalCode === null) {
-        child.kill("SIGKILL");
-      }
-    }, 10_000);
-    try {
-      await app.close();
-    } finally {
-      clearTimeout(deadline);
-    }
+    await closeApp(app);
   }
 });

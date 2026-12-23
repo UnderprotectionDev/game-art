@@ -9,10 +9,11 @@ import {
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import { PNG } from "pngjs";
 
+import { closeApp, test } from "./close-app";
 import { offlineCodexEnvironment } from "./offline-codex-environment";
 
 async function choosePath(app: ElectronApplication, path: string) {
@@ -417,7 +418,7 @@ async function deliverOffline(background: "chroma" | "alpha") {
     await expectEmptyJournal(page);
     expect(existsSync(marker)).toBe(false);
   } finally {
-    await app.close();
+    await closeApp(app);
   }
 }
 

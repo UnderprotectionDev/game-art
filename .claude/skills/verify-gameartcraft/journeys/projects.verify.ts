@@ -6,9 +6,9 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
-import { activate, launchApp } from "../harness";
+import { activate, launchApp, test } from "../harness";
 
 const fixture = resolve(
   import.meta.dirname,

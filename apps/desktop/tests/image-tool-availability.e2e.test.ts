@@ -2,7 +2,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { test, expect, _electron as electron } from "@playwright/test";
+import { expect, _electron as electron } from "@playwright/test";
+
+import { closeApp, test } from "./close-app";
 
 function fixture(capability: boolean) {
   return `#!/bin/sh
@@ -80,6 +82,6 @@ test("diagnosis distinguishes general image capability from tool verification", 
       page.getByText(/verified with your first generation/u)
     ).toHaveCount(0);
   } finally {
-    await desktopApp.close();
+    await closeApp(desktopApp);
   }
 });

@@ -1,11 +1,11 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import { inSequence } from "../../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp } from "../../harness";
+import { activate, launchApp, test } from "../../harness";
 import { hdName, seedProject, spriteName } from "./seed";
 
 // Captures the Image Editor tool dock in every variant (`#__variant=<id>`)

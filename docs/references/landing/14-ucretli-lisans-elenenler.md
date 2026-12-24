@@ -36,16 +36,16 @@ Kod kapalı ücretli öğelerin yeniden yazılacak olanları, kütüphane lisans
 | uselayouts | MIT | Evet |
 | Cult UI | MIT (github.com/nolly-studio/cult-ui); blokları AI SDK Agents'ta (ücretli, incelenmedi) | Evet (bileşenler) |
 | NyxUI | Bileşenler MIT; bloklar/şablonlar Pro ($129) | Bileşenler: evet; Pro: hayır |
-| OriginKit | Ücretli, kapalı kaynak (kredi/abonelik); yalnız görünüş referansı | Hayır |
-| dither-kit (tripwire.sh) | Açık kaynak ama lisans metni doğrulanmadı; Bayer dither algoritması yeniden yazılır | ? |
+| OriginKit | Lisans mevcut (ürün sahibi beyanı, 22.12.2026) | Evet |
+| dither-kit (tripwire.sh) | Lisans mevcut (ürün sahibi beyanı, 22.12.2026) | Evet |
 | Spectrum UI | Apache-2.0 | Evet |
 | UI TripleD | Açık kaynak, lisans alanı doğrulanmadı | ? |
 | ForgeUI | Ücretsiz bileşenler CLI ile; Pro ücretli; lisans metni okunmadı | Kısmen / ? |
-| Groot Studio | Lisans/repo bakılmadı | ? |
+| Groot Studio | Lisans mevcut (ürün sahibi beyanı, 22.12.2026) | Evet |
 | Efferd | Ücretsiz bloklar kopyalanabilir, Pro ücretli | Ücretsiz: evet; Pro: hayır |
-| Componentry | Açık, lisans doğrulanmadı | ? |
+| Componentry | Lisans mevcut (ürün sahibi beyanı, 22.12.2026) | Evet |
 | Animata | MIT | Evet |
-| UICapsule | Kod lisansı doğrulanmadı (Download/Pro ayrımı var) | ? |
+| UICapsule | Lisans mevcut (ürün sahibi beyanı, 22.12.2026) | Evet |
 | Vengence UI | Açık, lisans doğrulanmadı | ? |
 | Kairo UI | Şablonlar MIT-tarzı açık kaynak | Evet |
 | BillingSDK | Önceki turda GPL olarak işaretlenmişti, bu turda MIT-tarzı yazılıydı: çelişki var; yalnız referans | Hayır (referans) |

@@ -28,12 +28,12 @@ async function openGrid(session: Awaited<ReturnType<typeof launchApp>>) {
     .getByRole("textbox", { name: "Project name" })
     .fill("Editor saves");
   await pickPath(projectFolder);
-  await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-  await page.getByRole("button", { name: "Create Project" }).press("Enter");
+  await activate(page.getByRole("button", { name: "Choose folder" }));
+  await activate(page.getByRole("button", { name: "Create Project" }));
   await tab("Library").click();
   await pickPath(fixture);
   await activate(page.getByRole("button", { name: "Import PNG" }).first());
-  await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+  await activate(page.getByRole("button", { name: "Import and edit" }));
   const editor = page.getByRole("region", { name: "Image editor" });
   const active = editor.locator(".editor-tool-mount:not([hidden])");
   const tool = async (name: string) => {
@@ -176,11 +176,9 @@ test("editing a Grid palette refreshes the visible preview and saves those pixel
     await expect.poll(firstPixel).toEqual([255, 0, 0, 255]);
 
     await tab("Art Direction").click();
-    await page
-      .getByRole("button", { name: "Colour 1: #FF0000" })
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Colour 1: #FF0000" }));
     await page.getByRole("textbox", { name: "Hex" }).fill("0000FF");
-    await page.getByRole("button", { name: "Save palette" }).press("Enter");
+    await activate(page.getByRole("button", { name: "Save palette" }));
     await expect(
       page.getByRole("button", { name: "Colour 1: #0000FF" })
     ).toBeVisible();

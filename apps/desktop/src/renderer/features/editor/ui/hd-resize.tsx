@@ -2,6 +2,8 @@ import {
   applyHdResizeInputSchema,
   hdResizeErrorSchema,
   hdResizeErrors,
+  hdResizeFits,
+  hdTargetSizeSchema,
 } from "@gameartcraft/contracts";
 import type { Candidate, HdFit, HdResizeRecipe } from "@gameartcraft/contracts";
 import { Toggle } from "@gameartcraft/ui/components/toggle";
@@ -91,6 +93,9 @@ export function useHdResize({
     targetSize: targetFor(draft),
     fit: draft.fit,
   });
+  const target = targetFor(draft) ?? sourceSize;
+  const valid = request.success && hdTargetSizeSchema.safeParse(target).success;
+  const overLimit = valid && !hdResizeFits(candidate, target, draft.fit);
   const errorCode = hdResizeErrorSchema.safeParse(
     apply.error instanceof ORPCError ? apply.error.code : undefined
   );
@@ -100,7 +105,7 @@ export function useHdResize({
       : hdResizeErrors[errorCode.data].message;
   return {
     submit: () => {
-      if (request.success) {
+      if (request.success && valid && !overLimit) {
         apply.mutate(request.data);
       }
     },
@@ -111,10 +116,11 @@ export function useHdResize({
       onDraftChange(undefined);
     },
     draft,
-    target: targetFor(draft) ?? sourceSize,
+    target,
     sourceSize,
     changed: JSON.stringify(draft) !== JSON.stringify(defaults),
-    valid: request.success,
+    valid,
+    overLimit,
     pending: apply.isPending,
     saving: apply.saving,
     error: apply.isError ? errorMessage : undefined,
@@ -227,6 +233,7 @@ export function HdResizeControls({
     sourceSize,
     changed,
     valid,
+    overLimit,
     pending,
     error,
   } = resize;
@@ -297,6 +304,11 @@ export function HdResizeControls({
             {hdResizeErrors.INVALID_TARGET.message}
           </Notice>
         )}
+        {overLimit && (
+          <Notice title="Too large to prepare" tone="warning" role="alert">
+            {hdResizeErrors.PROCESSING_LIMIT.message}
+          </Notice>
+        )}
         {error !== undefined && (
           <Notice title="HD delivery unavailable" tone="danger" role="alert">
             {error}
@@ -313,7 +325,7 @@ export function HdResizeControls({
         >
           Reset
         </ActionButton>
-        <ActionButton type="submit" disabled={disabled || !valid}>
+        <ActionButton type="submit" disabled={disabled || !valid || overLimit}>
           {pending ? "Preparing HD delivery…" : "Prepare HD delivery"}
         </ActionButton>
       </InspectorActions>

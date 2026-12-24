@@ -1,6 +1,6 @@
 //! Product-level local background preparation. PNG and recipe publication is
 //! delegated to project storage; no generation job is created.
-use super::background::{SeparatePieces, border, separate_background};
+use super::background::{SeparatePieces, border, exceeds_processing_limit, separate_background};
 use super::threshold_lineage::{
     requires_gradients, threshold_ancestor, threshold_grid_recipe, threshold_input_eligible,
     threshold_target,
@@ -176,6 +176,9 @@ pub struct BackgroundInspection {
     pub threshold: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sample_color: Option<[u8; 3]>,
+    /// Background separation and cutoffs would refuse this image.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exceeds_processing_limit: bool,
 }
 
 pub struct BackgroundRead {
@@ -263,6 +266,7 @@ impl BackgroundRead {
             background_prepared: ancestor.is_some(),
             threshold: ancestor.and_then(|recipe| recipe.threshold),
             sample_color,
+            exceeds_processing_limit: exceeds_processing_limit(&image),
         })
     }
     pub fn preview(self) -> Result<Vec<u8>, Error> {

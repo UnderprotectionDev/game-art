@@ -78,6 +78,13 @@
     "backgroundPrepared": true,
     "threshold": 32
   },
+  "overLimitInspection": {
+    "hasTransparency": false,
+    "hasPartialAlpha": false,
+    "hasVisiblePixels": true,
+    "sampleColor": [30, 210, 80],
+    "exceedsProcessingLimit": true
+  },
   "errors": [
     "PROJECT_REQUIRED",
     "ARTIFACT_UNAVAILABLE",

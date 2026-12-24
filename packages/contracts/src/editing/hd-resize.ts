@@ -15,6 +15,43 @@ export const hdTargetSizeSchema = dimensionsSchema.refine(
   "Target Size exceeds the local PNG limit."
 );
 export const hdFitSchema = z.enum(["contain", "cover"]);
+
+type Size = z.infer<typeof dimensionsSchema>;
+
+function rounded(scaled: number, divisor: number) {
+  return Math.max(1, Math.floor((scaled + Math.floor(divisor / 2)) / divisor));
+}
+
+/** The sampled artwork before transparent padding or center crop. */
+function fittedSize(input: Size, target: Size, fit: HdFit): Size {
+  const byWidth = target.width * input.height;
+  const byHeight = target.height * input.width;
+  const fitWidth =
+    fit === "contain" ? byWidth <= byHeight : byWidth >= byHeight;
+  return fitWidth
+    ? { width: target.width, height: rounded(byWidth, input.width) }
+    : { width: rounded(byHeight, input.height), height: target.height };
+}
+
+/** Whether HD delivery can process this combination. Mirrors
+ * `fits_processing_budget` in the Rust core, which stays the authority; both
+ * read the same cases from `tests/fixtures/hd-resize.json`. */
+export function hdResizeFits(input: Size, target: Size, fit: HdFit) {
+  const fitted = fittedSize(input, target, fit);
+  const unscaled =
+    fitted.width === input.width && fitted.height === input.height;
+  const croppedUpscale =
+    fit === "cover" &&
+    (fitted.width !== target.width || fitted.height !== target.height) &&
+    fitted.width >= input.width &&
+    fitted.height >= input.height;
+  return (
+    unscaled ||
+    croppedUpscale ||
+    (input.width + fitted.width) * fitted.height <= 2 * 4096 * 4096
+  );
+}
+
 export const applyHdResizeInputSchema = importedSourceInputSchema.extend({
   actionId: optionalActionId,
   targetSize: hdTargetSizeSchema.nullable(),
@@ -61,7 +98,7 @@ export const hdResizeErrors = {
   },
   PROCESSING_LIMIT: {
     message:
-      "This fit exceeds the local processing budget. Try a smaller target or use Contain.",
+      "This Target Size and fit exceed the local processing budget for the current image. Choose a smaller Target Size.",
   },
   WRITE_FAILED: { message: "Could not save and verify the HD Candidate." },
 };

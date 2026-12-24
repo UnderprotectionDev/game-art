@@ -26,6 +26,92 @@
   "processingLimit": {
     "Err": "PROCESSING_LIMIT"
   },
+  "processingBudget": [
+    {
+      "inputSize": { "width": 4096, "height": 2304 },
+      "targetSize": { "width": 3840, "height": 2160 },
+      "fit": "contain",
+      "fittedSize": { "width": 3840, "height": 2160 },
+      "fits": true
+    },
+    {
+      "inputSize": { "width": 4096, "height": 4096 },
+      "targetSize": { "width": 2048, "height": 2048 },
+      "fit": "contain",
+      "fittedSize": { "width": 2048, "height": 2048 },
+      "fits": true
+    },
+    {
+      "inputSize": { "width": 4096, "height": 4096 },
+      "targetSize": { "width": 4095, "height": 4095 },
+      "fit": "contain",
+      "fittedSize": { "width": 4095, "height": 4095 },
+      "fits": true
+    },
+    {
+      "inputSize": { "width": 8192, "height": 4096 },
+      "targetSize": { "width": 4096, "height": 2048 },
+      "fit": "contain",
+      "fittedSize": { "width": 4096, "height": 2048 },
+      "fits": true
+    },
+    {
+      "inputSize": { "width": 8192, "height": 4096 },
+      "targetSize": { "width": 5792, "height": 2896 },
+      "fit": "contain",
+      "fittedSize": { "width": 5792, "height": 2896 },
+      "fits": false
+    },
+    {
+      "inputSize": { "width": 12288, "height": 6144 },
+      "targetSize": { "width": 4096, "height": 2048 },
+      "fit": "contain",
+      "fittedSize": { "width": 4096, "height": 2048 },
+      "fits": true
+    },
+    {
+      "inputSize": { "width": 12288, "height": 6144 },
+      "targetSize": { "width": 4097, "height": 2049 },
+      "fit": "contain",
+      "fittedSize": { "width": 4097, "height": 2049 },
+      "fits": false
+    },
+    {
+      "inputSize": { "width": 8192, "height": 8192 },
+      "targetSize": { "width": 4096, "height": 2048 },
+      "fit": "cover",
+      "fittedSize": { "width": 4096, "height": 4096 },
+      "fits": false
+    },
+    {
+      "inputSize": { "width": 8192, "height": 8192 },
+      "targetSize": { "width": 4096, "height": 2048 },
+      "fit": "contain",
+      "fittedSize": { "width": 2048, "height": 2048 },
+      "fits": true
+    },
+    {
+      "inputSize": { "width": 16384, "height": 1024 },
+      "targetSize": { "width": 4096, "height": 4096 },
+      "fit": "cover",
+      "fittedSize": { "width": 65536, "height": 4096 },
+      "fits": true
+    },
+    {
+      "inputSize": { "width": 16384, "height": 8192 },
+      "targetSize": { "width": 1024, "height": 8192 },
+      "fit": "cover",
+      "fittedSize": { "width": 16384, "height": 8192 },
+      "fits": true
+    },
+    {
+      "inputSize": { "width": 4096, "height": 1 },
+      "targetSize": { "width": 10, "height": 10 },
+      "fit": "contain",
+      "fittedSize": { "width": 10, "height": 1 },
+      "fits": true
+    }
+  ],
   "prepared4K": {
     "Ok": {
       "candidate": {

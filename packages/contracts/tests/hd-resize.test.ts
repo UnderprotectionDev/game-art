@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { applyHdResizeInputSchema, hdResizeResultSchema } from "../src";
+import {
+  applyHdResizeInputSchema,
+  hdFitSchema,
+  hdResizeFits,
+  hdResizeResultSchema,
+} from "../src";
 import fixture from "./fixtures/hd-resize.json";
 
 describe("HD Resize contract", () => {
@@ -36,4 +41,13 @@ describe("HD Resize contract", () => {
       }).success
     ).toBeFalsy();
   });
+
+  it.each(fixture.processingBudget)(
+    "predicts whether Rust can process $inputSize.width × $inputSize.height with $fit to $targetSize.width × $targetSize.height",
+    ({ inputSize, targetSize, fit, fits }) => {
+      expect(hdResizeFits(inputSize, targetSize, hdFitSchema.parse(fit))).toBe(
+        fits
+      );
+    }
+  );
 });

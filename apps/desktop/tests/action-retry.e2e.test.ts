@@ -104,14 +104,17 @@ for (const operation of ["import", "palette lock", "save palette"] as const) {
         name: "Art Direction",
         exact: true,
       });
+      // Clicks wait for animation frames, which can stall for seconds on a cold
+      // CI display. Use activate() here, not click().
       const browseLibrary = async () => {
         if (await editor.isVisible()) {
-          await editor
-            .getByRole("navigation", { name: "Editor location" })
-            .getByTitle("Back to Library")
-            .click();
+          await activate(
+            editor
+              .getByRole("navigation", { name: "Editor location" })
+              .getByTitle("Back to Library")
+          );
         }
-        await library.click();
+        await activate(library);
       };
       const prepareImport = async () => {
         await browseLibrary();
@@ -127,7 +130,7 @@ for (const operation of ["import", "palette lock", "save palette"] as const) {
 
       let sourceId = "";
       if (operation === "palette lock") {
-        await artDirection.click();
+        await activate(artDirection);
         await createPalette(page, "Retry palette", ["#000000", "#FF0000"]);
         const confirm = await prepareImport();
         await confirm.press("Enter");
@@ -139,11 +142,12 @@ for (const operation of ["import", "palette lock", "save palette"] as const) {
           return await prepareImport();
         }
         if (operation === "save palette") {
-          await artDirection.click();
-          await page
-            .getByRole("complementary", { name: "Art Direction records" })
-            .getByRole("button", { name: "New palette", exact: true })
-            .click();
+          await activate(artDirection);
+          await activate(
+            page
+              .getByRole("complementary", { name: "Art Direction records" })
+              .getByRole("button", { name: "New palette", exact: true })
+          );
           await page
             .getByRole("textbox", { name: "Palette name" })
             .fill("Retry palette");
@@ -155,16 +159,18 @@ for (const operation of ["import", "palette lock", "save palette"] as const) {
           (await editor.getAttribute("data-result-id")) !== sourceId
         ) {
           await browseLibrary();
-          await page
-            .getByRole("complementary", { name: "Selected result" })
-            .getByRole("button", { name: "Open in Editor" })
-            .click();
+          await activate(
+            page
+              .getByRole("complementary", { name: "Selected result" })
+              .getByRole("button", { name: "Open in Editor" })
+          );
           await expect(editor).toHaveAttribute("data-result-id", sourceId);
         }
-        await editor
-          .getByRole("toolbar", { name: "Editor tools" })
-          .getByRole("button", { name: "Palette", exact: true })
-          .click();
+        await activate(
+          editor
+            .getByRole("toolbar", { name: "Editor tools" })
+            .getByRole("button", { name: "Palette", exact: true })
+        );
         const inspector = page.locator(
           ".editor-tool-mount:not([hidden]) .editor-inspector"
         );
@@ -174,7 +180,7 @@ for (const operation of ["import", "palette lock", "save palette"] as const) {
             label: "Retry palette · 2 colors",
           });
         const lock = inspector.getByRole("switch", { name: /Palette Lock/u });
-        await lock.click();
+        await activate(lock);
         return inspector.getByRole("button", { name: "Apply lock" });
       };
       const initial = records();

@@ -117,6 +117,37 @@ const CHATGPT: &str = r#"{"id":2,"result":{"requiresOpenaiAuth":true,"account":{
 const CAPABILITIES: &str = r#"{"id":3,"result":{"imageGeneration":true,"webSearch":true}}"#;
 
 #[tokio::test]
+async fn recognizes_healthcare_legal_and_financial_services_plans() {
+    for plan in ["hc_consumption", "law", "finserv"] {
+        let folder = tempdir().unwrap();
+        let account = CHATGPT.replace("\"pro\"", &format!("\"{plan}\""));
+        let binary = fake_server(folder.path(), INIT, &account, CAPABILITIES);
+        let result = diagnose(Some(&binary)).await;
+        assert_eq!(result.status, DiagnosisStatus::ChatgptSession, "{plan}");
+        let snapshot = serde_json::to_value(result).unwrap();
+        assert_eq!(snapshot["runtime"]["accountPlan"], plan);
+    }
+}
+
+#[tokio::test]
+async fn rejects_unknown_missing_and_non_string_plan_types() {
+    for account in [
+        CHATGPT.replace("\"pro\"", "\"future_plan\""),
+        CHATGPT.replace(",\"planType\":\"pro\"", ""),
+        CHATGPT.replace("\"pro\"", "42"),
+    ] {
+        let folder = tempdir().unwrap();
+        let binary = fake_server(folder.path(), INIT, &account, CAPABILITIES);
+        let result = diagnose(Some(&binary)).await;
+        assert_eq!(
+            result.status,
+            DiagnosisStatus::IncompatibleProtocol,
+            "{account}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn reports_only_provider_supplied_runtime_and_usage_metadata() {
     let folder = tempdir().unwrap();
     let binary = fake_server(folder.path(), INIT, CHATGPT, CAPABILITIES);

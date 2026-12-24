@@ -1,7 +1,12 @@
 import type { PaletteId } from "./colour";
 
 /** Palettes and feather hues the scroll goes through; `null` is as drawn. */
-export const INKS: (PaletteId | null)[] = [null, "ember", "frost", "moss"];
+export const INKS: (PaletteId | null)[] = [
+  null,
+  "harvest",
+  "snowfall",
+  "moonlit",
+];
 export const DIPS = [null, 268, 188, 350];
 
 /** Palette the scroll shows at a point in the lane. */

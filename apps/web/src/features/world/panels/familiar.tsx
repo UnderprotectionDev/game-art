@@ -7,36 +7,19 @@ import { Typed } from "../typed";
 
 const slots = ["Tawny courier", "Snow owl", "Horned scholar", "Grey owlet"];
 
-/** The composer over its tray of four slots, as Generate and Jobs show them. */
+/** The request and its four candidates on one card. */
 export function Familiar() {
   const owl = useLook("owl");
   const isCarried = useShared(shown, ({ zone }) => zone !== "lane");
   return (
-    <>
-      <div className="surface composer">
-        <h3>Describe it</h3>
-        <p className="well prompt">
-          <Typed text="A courier owl with heavy brows and a small leather bag, facing the viewer" />
-        </p>
-        <dl className="facts">
-          <div>
-            <dt>Art type</dt>
-            <dd>Pixel art</dd>
-          </div>
-          <div>
-            <dt>Target size</dt>
-            <dd>64 × 64</dd>
-          </div>
-          <div>
-            <dt>Background</dt>
-            <dd>Transparent</dd>
-          </div>
-          <div>
-            <dt>Candidates</dt>
-            <dd>4</dd>
-          </div>
-        </dl>
-      </div>
+    <div className="surface candidates">
+      <header>
+        <h3>Choose your courier</h3>
+        <span className="data">64 × 64</span>
+      </header>
+      <p className="well prompt">
+        <Typed text="A young courier owl facing forward, with a travel accessory. Pixel art, transparent background." />
+      </p>
       <ul className="slots" data-arrive="deal">
         {slots.map((name, index) => (
           <li key={name}>
@@ -48,25 +31,18 @@ export function Familiar() {
               }}
               type="button"
             >
-              <span className="checker">
-                <Sprite cell={64} row={index * 2} scale={2} sheet="owls" />
-              </span>
-              <span className="sr-only">{name}</span>
-              <code>S{index + 1}</code>
-              <b data-kept={owl === index}>
-                {owl === index ? (
-                  <>
-                    <Check aria-hidden="true" size={14} strokeWidth={3} />
-                    {isCarried ? "Approved" : "Selected"}
-                  </>
-                ) : (
-                  "To review"
-                )}
-              </b>
+              <Sprite cell={64} row={index * 2} scale={2} sheet="owls" />
+              <span>{name}</span>
+              {owl === index ? (
+                <b>
+                  <Check aria-hidden="true" size={12} strokeWidth={3.5} />
+                  {isCarried ? "Approved" : "Selected"}
+                </b>
+              ) : null}
             </button>
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }

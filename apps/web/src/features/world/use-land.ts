@@ -32,7 +32,7 @@ export function useLand(
     const paint = (event: MouseEvent) => {
       const spot = lakeSpot(event, view.current);
       if (spot !== null) {
-        isRaising ??= !land.state.corners.has(spot);
+        isRaising ??= !land.state.erasing && !land.state.corners.has(spot);
         raise(spot, isRaising);
       }
       return spot !== null;
@@ -72,12 +72,14 @@ export function useLand(
     };
     window.addEventListener("pointerdown", press);
     window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("blur", rest);
     window.addEventListener("pointerup", rest);
     window.addEventListener("pointercancel", rest);
     window.addEventListener("click", tap);
     return () => {
       window.removeEventListener("pointerdown", press);
       window.removeEventListener("pointermove", move);
+      window.removeEventListener("blur", rest);
       window.removeEventListener("pointerup", rest);
       window.removeEventListener("pointercancel", rest);
       window.removeEventListener("click", tap);

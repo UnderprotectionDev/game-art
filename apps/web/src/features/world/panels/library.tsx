@@ -3,20 +3,20 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import { change, cuts, useLook } from "../choices";
+import { change, useLook } from "../choices";
 import type { OnShow } from "../choices";
 import { owlColours } from "../colour";
-import { Cutout, ORIGINALS, Sprite } from "../sprite";
-import { useShared } from "../state";
+import { ORIGINALS, Sprite } from "../sprite";
 
 interface Asset {
   name: string;
   tag: string;
+  rarity: "rare" | "epic" | "legendary";
   prompt: string;
   size: string;
-  /** Row of a character sheet, or a kind in the prop atlas. */
+  /** Cell of the exhibits, or of the owl that came along. */
   art: OnShow;
 }
 
@@ -24,6 +24,7 @@ const assets: Asset[] = [
   {
     name: "Courier owl",
     tag: "Characters",
+    rarity: "legendary",
     prompt: "A courier owl with heavy brows and a small leather bag",
     size: "64 × 64",
     art: { sheet: "owls", row: 0 },
@@ -31,87 +32,93 @@ const assets: Asset[] = [
   {
     name: "Phoenix egg",
     tag: "Treasure",
+    rarity: "legendary",
     prompt: "A cracked phoenix egg with fire inside, in a nest of thorns",
-    size: "56 × 60",
-    art: { kind: "phoenix-egg" },
+    size: "65 × 58",
+    art: { sheet: "exhibits", row: 0 },
   },
   {
     name: "Orrery",
     tag: "Treasure",
+    rarity: "epic",
     prompt: "A brass orrery with rings around a blue crystal planet",
-    size: "80 × 88",
-    art: { kind: "orrery" },
+    size: "57 × 59",
+    art: { sheet: "exhibits", row: 1 },
   },
   {
-    name: "Magma boulder",
+    name: "Molten heart",
     tag: "Nature",
-    prompt: "A dark boulder split by glowing lava, small rocks at its foot",
-    size: "84 × 64",
-    art: { kind: "magma-boulder" },
+    rarity: "epic",
+    prompt: "A dark geode split open, a glowing heart of lava inside",
+    size: "63 × 55",
+    art: { sheet: "exhibits", row: 2 },
   },
   {
     name: "Rune sword",
     tag: "Treasure",
-    prompt: "A glowing blade standing in a stone with carved runes",
-    size: "52 × 84",
-    art: { kind: "rune-sword" },
+    rarity: "legendary",
+    prompt: "A glowing blade with carved runes, stuck in a mossy stone",
+    size: "59 × 63",
+    art: { sheet: "exhibits", row: 3 },
   },
   {
     name: "Star shield",
     tag: "Treasure",
-    prompt: "A blue enamel shield with a gold star on a small stand",
-    size: "56 × 68",
-    art: { kind: "shield" },
+    rarity: "rare",
+    prompt: "A blue enamel shield with a gold star and two small wings",
+    size: "68 × 48",
+    art: { sheet: "exhibits", row: 4 },
   },
   {
     name: "Astronomer",
     tag: "Characters",
-    prompt: "A tall astronomer in a midnight robe with a fur collar",
-    size: "64 × 64",
-    art: { sheet: "people", row: 2 },
+    rarity: "rare",
+    prompt: "A tall astronomer in a midnight cloak with a fur collar",
+    size: "48 × 62",
+    art: { sheet: "exhibits", row: 9 },
   },
   {
     name: "Treasure chest",
     tag: "Treasure",
-    prompt: "An open chest full of gold, with a pearl chain over the edge",
-    size: "72 × 60",
-    art: { kind: "chest" },
+    rarity: "epic",
+    prompt: "An open chest full of gold and gems, a silk scarf over the edge",
+    size: "65 × 57",
+    art: { sheet: "exhibits", row: 5 },
   },
   {
     name: "Frost crystal",
     tag: "Nature",
-    prompt: "A tall ice crystal held by a small gold crown",
-    size: "60 × 72",
-    art: { kind: "frost-crystal" },
+    rarity: "rare",
+    prompt: "A cluster of ice crystals held by a gold crown",
+    size: "53 × 59",
+    art: { sheet: "exhibits", row: 6 },
   },
   {
     name: "Moon harp",
     tag: "Treasure",
+    rarity: "epic",
     prompt: "A harp shaped like a crescent moon with violet strings",
-    size: "56 × 76",
-    art: { kind: "moon-harp" },
+    size: "57 × 59",
+    art: { sheet: "exhibits", row: 7 },
   },
   {
     name: "Herbalist",
     tag: "Characters",
-    prompt: "A herbalist in a wide straw hat holding a potted sprout",
-    size: "64 × 64",
-    art: { sheet: "people", row: 3 },
+    rarity: "rare",
+    prompt: "A cheerful herbalist in a wide straw hat with a potted sprout",
+    size: "53 × 63",
+    art: { sheet: "exhibits", row: 10 },
   },
   {
-    name: "Obsidian",
+    name: "Obsidian dragon",
     tag: "Nature",
-    prompt: "Black glass shards with embers glowing between them",
-    size: "56 × 60",
-    art: { kind: "obsidian" },
+    rarity: "legendary",
+    prompt: "The skull of a black glass dragon with glowing ember eyes",
+    size: "65 × 57",
+    art: { sheet: "exhibits", row: 8 },
   },
 ];
 const tags = ["All", "Characters", "Treasure", "Nature"];
-
-/** Pieces taller than the case are shown a size smaller. */
-function isTall({ size }: Asset) {
-  return Number(size.split(" × ").at(-1)) > 64;
-}
 
 /** Search, pick an asset, read how it was made; the plinth outside shows it. */
 export function Library() {
@@ -119,7 +126,6 @@ export function Library() {
   const [tag, setTag] = useState("All");
   const [open, setOpen] = useState("Courier owl");
   const [version, setVersion] = useState<string | null>(null);
-  const isLoaded = useShared(cuts, (state) => "orrery" in state);
   const feather = useLook("feather");
   const bag = useLook("bag");
   const owl = useLook("owl");
@@ -133,16 +139,18 @@ export function Library() {
       (tag === "All" || asset.tag === tag) &&
       `${asset.name} ${asset.tag} ${asset.prompt}`.toLowerCase().includes(word)
   );
-  const record = assets.find(({ name }) => name === open) ?? assets.at(0);
+  const record = found.find(({ name }) => name === open) ?? found.at(0);
+  useEffect(() => {
+    if (record) {
+      change({ onShow: record.art });
+    }
+  }, [record]);
   const isOwl = record?.name === "Courier owl";
   const draw = ({ art }: Asset, scale: number, isPlain = false) => {
-    if ("kind" in art) {
-      return isLoaded ? <Cutout kind={art.kind} scale={scale} /> : null;
-    }
     const isBird = art.sheet === "owls";
     return (
       <Sprite
-        cell={64}
+        cell={isBird ? 64 : 80}
         recolour={isBird && !isPlain ? recolour : undefined}
         row={isBird ? owl * 2 : art.row}
         scale={scale}
@@ -176,7 +184,7 @@ export function Library() {
           onChange={(event) => {
             setQuery(event.currentTarget.value);
           }}
-          placeholder="Search by name, tag or prompt"
+          placeholder="Search assets"
           type="search"
           value={query}
         />
@@ -196,10 +204,8 @@ export function Library() {
       </header>
       {record ? (
         <div aria-live="polite" className="showcase">
-          <div className="vitrine">
-            <div key={`${record.name}${shown}`}>
-              {drawVersion(shown, isTall(record) ? 2 : 3)}
-            </div>
+          <div className="vitrine" data-rarity={record.rarity}>
+            <div key={`${record.name}${shown}`}>{drawVersion(shown, 2)}</div>
             {versions.length > 1 ? (
               <ul aria-label="Versions">
                 {versions.map((name) => (
@@ -221,6 +227,7 @@ export function Library() {
           </div>
           <div className="plaque">
             <h3>{record.name}</h3>
+            <b data-rarity={record.rarity}>{record.rarity}</b>
             <p>“{record.prompt}”</p>
             <dl>
               <div>
@@ -232,7 +239,7 @@ export function Library() {
                 <dd>{record.tag}</dd>
               </div>
               <div>
-                <dt>Shown</dt>
+                <dt>Version</dt>
                 <dd>{shown}</dd>
               </div>
             </dl>
@@ -244,11 +251,11 @@ export function Library() {
           <li key={asset.name}>
             <button
               aria-label={asset.name}
-              aria-pressed={open === asset.name}
+              aria-pressed={record === asset}
+              data-rarity={asset.rarity}
               onClick={() => {
                 setOpen(asset.name);
                 setVersion(null);
-                change({ onShow: asset.art });
               }}
               title={asset.name}
               type="button"

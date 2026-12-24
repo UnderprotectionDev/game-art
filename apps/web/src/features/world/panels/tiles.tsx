@@ -3,6 +3,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
+import { Eraser, Paintbrush } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useStaticMotion } from "@/features/product/ui/motion/motion-control";
@@ -35,13 +36,18 @@ const SHAPES = [
 ];
 
 function clear() {
-  land.setState((current) => ({ ...current, corners: new Set() }));
+  land.setState((current) => ({
+    ...current,
+    erasing: false,
+    corners: new Set(),
+  }));
 }
 
 /** The land lies on the map itself; the panel holds the paints. */
 export function Tiles() {
   const isStill = useStaticMotion();
   const isHere = useShared(here, (state) => state === "tiles");
+  const erasing = useShared(land, (state) => state.erasing);
   const terrain = useShared(land, (state) => state.terrain);
   const corners = useShared(land, (state) => state.corners);
   /** Corners of a ready-made shape that are still to be raised. */
@@ -89,6 +95,32 @@ export function Tiles() {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+      <div className="brush-tools">
+        <ToggleGroup
+          aria-label="Lake tools"
+          value={[erasing ? "erase" : "draw"]}
+          onValueChange={([tool]) => {
+            if (!tool) {
+              return;
+            }
+            setWaiting([]);
+            land.setState((current) => ({
+              ...current,
+              erasing: tool === "erase",
+            }));
+          }}
+        >
+          <ToggleGroupItem value="draw">
+            <Paintbrush size={16} />
+            Draw
+          </ToggleGroupItem>
+          <ToggleGroupItem value="erase">
+            <Eraser size={16} />
+            Erase
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <output>{count === 0 ? "Open water" : `${count} tiles`}</output>
+      </div>
       <div className="options">
         {SHAPES.map(({ name, path }) => (
           <Button
@@ -113,7 +145,6 @@ export function Tiles() {
         >
           Clear
         </Button>
-        <output>{count === 0 ? "Open water" : `${count} tiles`}</output>
       </div>
     </div>
   );

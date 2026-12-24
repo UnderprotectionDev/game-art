@@ -3,7 +3,8 @@ import { useState } from "react";
 
 import { beats } from "../beats";
 import type { BeatId } from "../beats";
-import { reached } from "../choices";
+import { mapTarget, reached } from "../choices";
+import { Sprite } from "../sprite";
 import { useShared } from "../state";
 
 interface Need {
@@ -11,7 +12,7 @@ interface Need {
   words: string;
   art: string;
   /** Stop where the piece is made. */
-  stop: BeatId;
+  stop: "turns" | "flight" | "familiar" | "jobs" | "effects" | "tiles" | "hud";
 }
 
 export const needs: Need[] = [
@@ -21,7 +22,7 @@ export const needs: Need[] = [
   { words: "four kilns", art: "Dragonet", stop: "jobs" },
   { words: "a flooded road", art: "Marsh tiles", stop: "tiles" },
   { words: "spells", art: "Spell buttons", stop: "hud" },
-  { words: "freeze and burn", art: "Two effects", stop: "effects" },
+  { words: "summon storms and spirits", art: "Spell effects", stop: "effects" },
 ];
 
 export const orderOf = (stop: BeatId) =>
@@ -34,39 +35,93 @@ function useProgress() {
   return { done, total: needs.length, furthest };
 }
 
-/** The design document, and the list of art that comes out of it. */
+function Illustration({ stop }: { stop: Need["stop"] }) {
+  switch (stop) {
+    case "turns": {
+      return <Sprite sheet="hero" row={0} cell={80} scale={1} />;
+    }
+    case "flight": {
+      return <Sprite sheet="owls" row={1} cell={64} scale={1} />;
+    }
+    case "familiar": {
+      return <Sprite sheet="owls" row={0} cell={64} scale={1} />;
+    }
+    case "jobs": {
+      return <Sprite sheet="familiars" row={5} cell={64} scale={1} />;
+    }
+    case "effects": {
+      return <Sprite sheet="vfx" row={3} column={5} cell={144} scale={1} />;
+    }
+    case "tiles": {
+      return <i className="island" />;
+    }
+    case "hud": {
+      return (
+        <img
+          alt=""
+          width={36}
+          height={36}
+          src="/art/world/hud/icon-briar.webp"
+        />
+      );
+    }
+    default: {
+      return null;
+    }
+  }
+}
+
+/** The words and their destinations share the same highlight. */
 export function Plan() {
   const { done, total, furthest } = useProgress();
   const [open, setOpen] = useState<string | null>(null);
   const word = (index: number) => {
     const need = needs[index];
     return need === undefined ? null : (
-      <mark data-open={open === need.stop}>{need.words}</mark>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        data-open={open === need.stop}
+        onPointerEnter={() => {
+          setOpen(need.stop);
+        }}
+        onPointerLeave={() => {
+          setOpen(null);
+        }}
+        onFocus={() => {
+          setOpen(need.stop);
+        }}
+        onBlur={() => {
+          setOpen(null);
+        }}
+        onClick={() => {
+          mapTarget.setState(() => need.stop);
+        }}
+      >
+        {need.words}
+      </button>
     );
   };
   return (
     <div className="surface plan">
       <header>
-        <h3>Design document</h3>
-        <span className="data">Version 3</span>
+        <h3>Adventure journal</h3>
+        <output>
+          {done} / {total} visited
+        </output>
       </header>
-      <p className="well notes">
+      <p className="notes">
         You are {word(0)} on the road to the academy, with {word(1)} that{" "}
         {word(2)} of you. In the hills {word(3)} hatch your first dragon. Past{" "}
         {word(4)} you learn {word(5)} that {word(6)}.
       </p>
-      <header>
-        <h3>Asset list</h3>
-        <output className="data">
-          {done} of {total} approved
-        </output>
-      </header>
       <ul className="needs" data-arrive="roll">
         {needs.map(({ art, stop }) => {
           const isDone = orderOf(stop) < furthest;
           return (
             <li key={stop}>
               <a
+                data-open={open === stop}
                 data-done={isDone}
                 href={`#${stop}`}
                 onBlur={() => {
@@ -82,15 +137,34 @@ export function Plan() {
                   setOpen(null);
                 }}
               >
-                <i aria-hidden="true">
-                  {isDone ? <Check size={13} strokeWidth={3.5} /> : null}
-                </i>
+                <span className="journal-icon">
+                  <Illustration stop={stop} />
+                </span>
                 {art}
-                <span>{isDone ? "Approved" : "Open"}</span>
+                {isDone ? <Check aria-label="Visited" size={15} /> : null}
               </a>
             </li>
           );
         })}
+        <li>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              mapTarget.setState(() => true);
+            }}
+          >
+            <span className="journal-icon">
+              <img
+                alt=""
+                src="/art/world/items/map-piece.webp"
+                width={44}
+                height={44}
+              />
+            </span>
+            World map
+          </button>
+        </li>
       </ul>
     </div>
   );

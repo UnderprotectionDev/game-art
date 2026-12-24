@@ -28,12 +28,17 @@ const POP = 420;
 const GROWTH = [0, 2, 2, 0];
 
 export interface Land {
+  erasing: boolean;
   terrain: number;
   corners: ReadonlySet<number>;
 }
 
 /** What the visitor painted on the lake, as raised corners of tiles. */
-export const land = createState<Land>({ terrain: 0, corners: new Set() });
+export const land = createState<Land>({
+  erasing: false,
+  terrain: 0,
+  corners: new Set(),
+});
 
 /** The visitor's brush on the screen, in art pixels. */
 export const brush = createState<Point | null>(null);
@@ -262,6 +267,14 @@ export class Lake {
     }
     const left = (spot % WIDE) * TILE - TILE / 2 - view.x;
     const top = TOP + Math.floor(spot / WIDE) * TILE - TILE / 2 - view.y;
+    if (land.state.erasing) {
+      outline(context, left, top, TILE, TILE, "#ff9e9a");
+      context.fillStyle = "#661934";
+      context.fillRect(left + 8, top + 13, 16, 6);
+      context.fillStyle = "#fff2cf";
+      context.fillRect(left + 9, top + 14, 14, 3);
+      return;
+    }
     outline(context, left, top, TILE, TILE, "#fff0a0");
     const { u, v, size } = BRUSH;
     context.drawImage(

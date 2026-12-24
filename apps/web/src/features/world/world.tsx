@@ -128,7 +128,7 @@ export function World() {
             </div>
             <div className="beat-text">
               <div className="panel">
-                <p className="panel-note">{body}</p>
+                {id === "plan" ? null : <p className="panel-note">{body}</p>}
                 {panels[index]}
               </div>
             </div>

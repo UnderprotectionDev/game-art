@@ -53,14 +53,17 @@ const PACE = BEAT_LENGTH / 180;
 const SHEETS = [
   "ground",
   "terrain",
+  "crossing",
+  "wagon",
   "props",
   "hero",
   "spell",
   "owls",
   "familiars",
   "people",
+  "exhibits",
+  "critters",
   "vfx",
-  "runes",
   "blades",
   "growth",
 ] as const;
@@ -221,7 +224,7 @@ function report({ dye, wish, ink, batch, kilns, dial, kit }: Walk) {
   const next: Look = {
     owl: 0,
     feather: dipAt(dye),
-    bag: wish > 0 ? 138 : null,
+    bag: wish > 0 ? 42 : null,
     palette: inkAt(ink),
     approved: batch > 0.3,
     retried: kilns > 0.74,
@@ -483,47 +486,6 @@ export function useWalk(
   }, [loaded, isLeaving]);
 
   const pointer = useRef<{ x: number; y: number; at: number } | null>(null);
-  useEffect(() => {
-    const follow = ({ clientX, clientY, pointerType }: PointerEvent) => {
-      if (pointerType === "mouse") {
-        pointer.current = { x: clientX, y: clientY, at: performance.now() };
-      }
-    };
-    // The wizard answers a click on open ground with a spell.
-    const act = (event: MouseEvent) => {
-      const { clientX, clientY, target } = event;
-      const isMap =
-        target instanceof Element &&
-        target.closest(".walk") !== null &&
-        target.closest("a, button, .panel, .map-list") === null;
-      if (!loaded || !walk.current || !isMap) {
-        return;
-      }
-      const { size, x, y } = lastView.current;
-      const mapX = x + clientX / size;
-      const mapY = y + clientY / size;
-      if (walk.current.sheet > 0) {
-        return;
-      }
-      if (isStill || lakeSpot(event, lastView.current) !== null) {
-        return;
-      }
-      const now = performance.now();
-      const { spell } = play.state;
-      if (!currentLook().kit) {
-        loaded.scene.cast(mapX, mapY, now);
-      } else if (spend(spell, now)) {
-        loaded.scene.cast(mapX, mapY, now, spell);
-      }
-    };
-    window.addEventListener("pointermove", follow, { passive: true });
-    window.addEventListener("click", act);
-    return () => {
-      window.removeEventListener("pointermove", follow);
-      window.removeEventListener("click", act);
-    };
-  }, [loaded, isStill]);
-
   useLand(root, lastView);
 
   // The action bar talks to the map through the cue.
@@ -615,6 +577,50 @@ export function useWalk(
   useLayoutEffect(() => {
     paintRef.current = paint;
   });
+
+  useEffect(() => {
+    const follow = ({ clientX, clientY, pointerType }: PointerEvent) => {
+      if (pointerType === "mouse") {
+        pointer.current = { x: clientX, y: clientY, at: performance.now() };
+        if (isStill && (walk.current?.sheet ?? 0) > 0) {
+          paintRef.current(performance.now());
+        }
+      }
+    };
+    // The wizard answers a click on open ground with a spell.
+    const act = (event: MouseEvent) => {
+      const { clientX, clientY, target } = event;
+      const isMap =
+        target instanceof Element &&
+        target.closest(".walk") !== null &&
+        target.closest("a, button, .panel, .map-list") === null;
+      if (!loaded || !walk.current || !isMap) {
+        return;
+      }
+      const { size, x, y } = lastView.current;
+      const mapX = x + clientX / size;
+      const mapY = y + clientY / size;
+      if (walk.current.sheet > 0) {
+        return;
+      }
+      if (isStill || lakeSpot(event, lastView.current) !== null) {
+        return;
+      }
+      const now = performance.now();
+      const { spell } = play.state;
+      if (!currentLook().kit) {
+        loaded.scene.cast(mapX, mapY, now);
+      } else if (spend(spell, now)) {
+        loaded.scene.cast(mapX, mapY, now, spell);
+      }
+    };
+    window.addEventListener("pointermove", follow, { passive: true });
+    window.addEventListener("click", act);
+    return () => {
+      window.removeEventListener("pointermove", follow);
+      window.removeEventListener("click", act);
+    };
+  }, [loaded, isStill]);
 
   useFrameLoop(
     (time) => {

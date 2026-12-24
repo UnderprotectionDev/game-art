@@ -2,9 +2,9 @@ import { useEffect, useRef } from "react";
 
 import { drawMap, placeAt } from "./atlas";
 import { beats } from "./beats";
-import { here, isLive, isMapOpen, travel, useLook } from "./choices";
+import { here, isLive, mapTarget, travel, useLook } from "./choices";
 import { Chrome } from "./frame";
-import { Dock, Tracker, UnitFrame } from "./hud";
+import { Dock, Satchel, Tracker, UnitFrame } from "./hud";
 import { useShared } from "./state";
 import { useMap } from "./use-map";
 import { WorldMap } from "./world-map";
@@ -24,6 +24,9 @@ function MiniMap() {
   return <canvas aria-hidden="true" height={88} ref={canvas} width={88} />;
 }
 
+/** Past the magic, the road needs the screen: the kit folds into a bag. */
+const FOLDED = new Set(["library", "batch", "export"]);
+
 /** The game's own HUD: a bare map first, then the kit made on the way. */
 export function Overlay() {
   const hasKit = useLook("kit");
@@ -36,7 +39,8 @@ export function Overlay() {
   }, []);
   const current = useShared(here, (state) => state);
   const side = beats.find(({ id }) => id === current)?.side ?? "wide";
-  const isShow = current === "hud" && hasKit;
+  const isFolded = FOLDED.has(current);
+  const isShow = hasKit && !isFolded;
   return (
     <div
       className="overlay"
@@ -50,7 +54,7 @@ export function Overlay() {
         className="minimap"
         data-part="map"
         onClick={() => {
-          isMapOpen.setState(() => true);
+          mapTarget.setState(() => true);
         }}
         type="button"
       >
@@ -58,8 +62,9 @@ export function Overlay() {
         {hasKit ? <Chrome part="map" /> : null}
       </button>
       {isShow ? <UnitFrame /> : null}
-      {isShow ? <Tracker /> : null}
-      {hasKit ? <Dock /> : null}
+      {isShow && current !== "effects" ? <Tracker /> : null}
+      {isShow ? <Dock /> : null}
+      {hasKit && isFolded ? <Satchel /> : null}
       <WorldMap />
     </div>
   );

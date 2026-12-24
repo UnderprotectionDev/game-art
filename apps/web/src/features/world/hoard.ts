@@ -6,39 +6,48 @@ export interface HoardImages {
   cave: Picture;
   dragon: Picture;
   coins: Picture;
+  /** Large pieces made for this cave, one per cell. */
+  riches: Picture;
   props: Picture;
   items: Picture[];
 }
 
 /** Finds that lie in the hoard, in the order they fall. */
 export const LOOT = [
+  "phoenix-feather",
   "crystal",
   "potion-red",
-  "moonstone",
   "dragon-scale",
+  "moonstone",
   "ring",
   "tome",
   "ember-ore",
-  "potion-blue",
   "key",
   "amulet",
-  "phoenix-feather",
+  "potion-blue",
   "rune",
   "elixir",
   "scroll",
   "wand",
   "hat",
 ];
-/** Large pieces, with the radius of the ball each one rolls as. */
-const LARGE = [
-  { kind: "chest", radius: 29 },
+/** Side of a cell in `riches.webp`. */
+const RICH = 80;
+/** Large pieces, with the radius of the ball each one rolls as. A number is
+    a cell of `riches.webp`, a name comes from the props of the road. */
+const LARGE: { kind: string | number; radius: number }[] = [
+  { kind: 0, radius: 28 },
   { kind: "phoenix-egg", radius: 25 },
+  { kind: 7, radius: 24 },
+  { kind: 5, radius: 20 },
+  { kind: "chest", radius: 29 },
+  { kind: 2, radius: 24 },
   { kind: "frost-crystal", radius: 27 },
+  { kind: 1, radius: 20 },
+  { kind: 3, radius: 25 },
   { kind: "shield", radius: 28 },
-  { kind: "ember-lantern", radius: 20 },
-  { kind: "crystals", radius: 25 },
-  { kind: "rune-sword", radius: 27 },
-  { kind: "magma-boulder", radius: 32 },
+  { kind: 6, radius: 25 },
+  { kind: 4, radius: 26 },
 ];
 
 const CAVE = { width: 720, height: 260, roof: 80 };
@@ -54,6 +63,7 @@ const POP_EVERY = 55;
 /** Art pixels of ground for every treasure on it. */
 const ROOM = 16;
 const BREATH = 1100;
+const STIR_EVERY = 3400;
 /** Rows of a coin at every quarter turn: half its width, top to bottom. */
 const COIN = [
   [3, 4, 5, 5, 5, 5, 5, 5, 4, 3],
@@ -74,7 +84,7 @@ interface Ball {
   look:
     | { kind: "coin"; turn: number }
     | { kind: "item"; image: Picture }
-    | { kind: "large"; cut: Cut };
+    | { kind: "large"; image: Picture; cut: Cut };
 }
 interface Spark {
   x: number;
@@ -125,6 +135,47 @@ function isOnPicture({ x, y, radius, look }: Ball, atX: number, atY: number) {
   return Math.abs(atX - x) < radius + 4 && up > -6 && up < tall + 4;
 }
 
+function drawBall(context: CanvasRenderingContext2D, ball: Ball) {
+  const { look, radius } = ball;
+  const x = Math.round(ball.x);
+  const foot = Math.round(ball.y + radius);
+  if (look.kind === "large") {
+    const { u, v, w, h } = look.cut;
+    context.drawImage(
+      look.image,
+      u,
+      v,
+      w,
+      h,
+      x - Math.round(w / 2),
+      foot - h + 9,
+      w,
+      h
+    );
+    return;
+  }
+  if (look.kind === "item") {
+    context.drawImage(look.image, x - 14, foot - 22);
+    return;
+  }
+  // A coin turns as it rolls.
+  const turn = Math.abs(Math.round((ball.x + ball.y) / 5 + look.turn) % 4);
+  const rows = COIN.at(turn) ?? [];
+  for (const [row, half] of rows.entries()) {
+    const y = foot - 10 + row;
+    const isRim = row === 0 || row === 9;
+    // Seen on its edge a coin is one bright line.
+    context.fillStyle = half > 1 ? "#5b2f14" : "#e8a03e";
+    context.fillRect(x - half, y, half * 2, 1);
+    if (!isRim && half > 1) {
+      context.fillStyle = row < 5 ? "#ffd45e" : "#e8a03e";
+      context.fillRect(x - half + 1, y, half * 2 - 2, 1);
+      context.fillStyle = row < 4 ? "#fff0b0" : "#c47a24";
+      context.fillRect(row < 4 ? x - half + 2 : x + half - 2, y, 1, 1);
+    }
+  }
+}
+
 /** The dragon's treasure: it springs from the gold and can be thrown. */
 export class Hoard {
   private readonly images: HoardImages;
@@ -149,6 +200,7 @@ export class Hoard {
   private held: Hold | null = null;
   private wokeAt = -1e6;
   private breathAt = -1e6;
+  private stirredAt = 0;
 
   public constructor(
     images: HoardImages,
@@ -239,20 +291,48 @@ export class Hoard {
     return 16 + ((this.count * 0.618) % 1) * (this.wall - 32);
   }
 
+  private largeOf(kind: string | number) {
+    if (typeof kind === "number") {
+      const cut = {
+        u: (kind % 4) * RICH,
+        v: Math.floor(kind / 4) * RICH,
+        w: RICH,
+        h: RICH,
+      };
+      return { image: this.images.riches, cut };
+    }
+    const cut = this.cutOf(kind);
+    return cut && { image: this.images.props, cut };
+  }
+
+  /** Something digs under the gold: a few pieces jump by themselves. */
+  private stir(time: number) {
+    this.stirredAt = time;
+    const at = 40 + noise(Math.floor(time), 3) * (this.wall - 80);
+    for (const ball of this.balls) {
+      const near = Math.abs(ball.x - at);
+      if (near < 46 && ball !== this.held?.ball) {
+        const force = (1 - near / 46) * (ball.radius > 12 ? 2.2 : 5);
+        ball.lastY = ball.y + force;
+        ball.lastX = ball.x - ((ball.x - at) / 46) * 1.6;
+      }
+    }
+  }
+
   /** Sends the next treasure up out of the gold. */
   private pop(x: number, force: number) {
     this.waiting -= 1;
     this.count += 1;
-    const large = LARGE.at(Math.floor(this.count / 9) % LARGE.length);
-    const place = large && this.cutOf(large.kind);
+    const large = LARGE.at(Math.floor(this.count / 6) % LARGE.length);
+    const place = large && this.largeOf(large.kind);
     let radius = 5;
     let look: Ball["look"] = { kind: "coin", turn: this.count };
     const image = this.images.items.at(
       (this.count * 3) % this.images.items.length
     );
-    if (this.count % 9 === 2 && large && place) {
+    if (this.count % 6 === 2 && large && place) {
       ({ radius } = large);
-      look = { kind: "large", cut: place };
+      look = { kind: "large", ...place };
     } else if (this.count % 9 < 5 && image) {
       radius = 12;
       look = { kind: "item", image };
@@ -448,6 +528,22 @@ export class Hoard {
         });
       }
     }
+    if (this.waiting === 0 && time - this.stirredAt > STIR_EVERY) {
+      this.stir(time);
+    }
+    // Gold dust hangs in the warm air over the heap.
+    if (Math.random() < 0.16) {
+      const x = Math.random() * this.wall;
+      this.sparks.push({
+        x,
+        y: this.floor - this.hill(x) - 8,
+        vx: (Math.random() - 0.5) * 8,
+        vy: -9 - Math.random() * 14,
+        born: time,
+        life: 2600 + Math.random() * 2600,
+        colour: EMBERS[1 + Math.floor(Math.random() * 3)] ?? "",
+      });
+    }
     if (Math.random() < 0.12) {
       const ball = this.balls.at(Math.floor(Math.random() * this.balls.length));
       if (ball) {
@@ -525,47 +621,6 @@ export class Hoard {
     );
   }
 
-  private drawBall(context: CanvasRenderingContext2D, ball: Ball) {
-    const { look, radius } = ball;
-    const x = Math.round(ball.x);
-    const foot = Math.round(ball.y + radius);
-    if (look.kind === "large") {
-      const { u, v, w, h } = look.cut;
-      context.drawImage(
-        this.images.props,
-        u,
-        v,
-        w,
-        h,
-        x - Math.round(w / 2),
-        foot - h + 9,
-        w,
-        h
-      );
-      return;
-    }
-    if (look.kind === "item") {
-      context.drawImage(look.image, x - 14, foot - 22);
-      return;
-    }
-    // A coin turns as it rolls.
-    const turn = Math.abs(Math.round((ball.x + ball.y) / 5 + look.turn) % 4);
-    const rows = COIN.at(turn) ?? [];
-    for (const [row, half] of rows.entries()) {
-      const y = foot - 10 + row;
-      const isRim = row === 0 || row === 9;
-      // Seen on its edge a coin is one bright line.
-      context.fillStyle = half > 1 ? "#5b2f14" : "#e8a03e";
-      context.fillRect(x - half, y, half * 2, 1);
-      if (!isRim && half > 1) {
-        context.fillStyle = row < 5 ? "#ffd45e" : "#e8a03e";
-        context.fillRect(x - half + 1, y, half * 2 - 2, 1);
-        context.fillStyle = row < 4 ? "#fff0b0" : "#c47a24";
-        context.fillRect(row < 4 ? x - half + 2 : x + half - 2, y, 1, 1);
-      }
-    }
-  }
-
   public draw(context: CanvasRenderingContext2D, time: number, still: boolean) {
     const past = Math.min(50, Math.max(0, time - this.last));
     this.last = time;
@@ -587,7 +642,7 @@ export class Hoard {
     for (const kind of ["coin", "large", "item"] as const) {
       for (const ball of this.balls) {
         if (ball.look.kind === kind && ball !== this.held?.ball) {
-          this.drawBall(context, ball);
+          drawBall(context, ball);
         }
       }
     }
@@ -599,7 +654,7 @@ export class Hoard {
       }
     }
     if (this.held) {
-      this.drawBall(context, this.held.ball);
+      drawBall(context, this.held.ball);
     }
     this.sparks = this.sparks.filter(({ born, life }) => time - born < life);
     for (const spark of this.sparks) {

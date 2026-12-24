@@ -33,35 +33,38 @@ export function Hud() {
           {hasKit ? parts.length : 0} of {parts.length} approved
         </output>
       </header>
-      <ul className="parts">
-        {parts.map(({ id, name, size }) => (
-          <li key={id}>
-            <button
-              disabled={!hasKit}
-              onBlur={() => {
-                point(null);
-              }}
-              onClick={() => {
-                point(id);
-              }}
-              onFocus={() => {
-                point(id);
-              }}
-              onPointerEnter={() => {
-                point(id);
-              }}
-              onPointerLeave={() => {
-                point(null);
-              }}
-              type="button"
-            >
-              <Check aria-hidden="true" size={13} strokeWidth={3.5} />
-              {name}
-              <code>{size}</code>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <details>
+        <summary>Inspect the eight parts</summary>
+        <ul className="parts">
+          {parts.map(({ id, name, size }) => (
+            <li key={id}>
+              <button
+                disabled={!hasKit}
+                onBlur={() => {
+                  point(null);
+                }}
+                onClick={() => {
+                  point(id);
+                }}
+                onFocus={() => {
+                  point(id);
+                }}
+                onPointerEnter={() => {
+                  point(id);
+                }}
+                onPointerLeave={() => {
+                  point(null);
+                }}
+                type="button"
+              >
+                <Check aria-hidden="true" size={13} strokeWidth={3.5} />
+                {name}
+                <code>{size}</code>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
       <ul className="states">
         {states.map((state) => (
           <li data-state={state} key={state}>
@@ -70,7 +73,7 @@ export function Hud() {
               <img
                 alt=""
                 height={56}
-                src="/art/world/hud/icon-frost.webp"
+                src="/art/world/hud/icon-briar.webp"
                 width={56}
               />
             </span>

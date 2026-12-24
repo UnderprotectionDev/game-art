@@ -43,12 +43,11 @@ import {
   InspectorSection,
   Notice,
 } from "./inspector-kit";
+import { useToolSettings } from "./tool-settings";
 
 import "./palette-variant.css";
 
 interface PaletteDraft {
-  /** null follows the first saved palette. */
-  paletteId: string | null;
   lock: boolean;
   view: "audit" | "remap";
   /** Outline off-palette pixels on the After canvas. */
@@ -284,13 +283,14 @@ function usePaletteTool() {
   const { editing, styles, assets, projectId } = env;
   const { result } = useEditorCurrent();
   const cache = useQueryClient();
+  const [paletteId, setPaletteId] = useToolSettings("palette");
   const draft = useCreateStore<PaletteDraft>({
-    paletteId: null,
     lock: false,
     view: "audit",
     showPixels: false,
   });
-  const state = useSelector(draft);
+  const local = useSelector(draft);
+  const state = { ...local, paletteId: paletteId ?? null };
   const palettes = useQuery(
     styles.listPalettes.queryOptions({
       input: { projectId },
@@ -335,8 +335,8 @@ function usePaletteTool() {
     queryKey: [...remapOptions.queryKey, palette?.colors],
   });
   const resetDraft = () => {
-    draft.setState((previous) => ({
-      ...previous,
+    setPaletteId(undefined);
+    draft.setState(() => ({
       lock: false,
       view: "audit",
       showPixels: false,
@@ -400,7 +400,6 @@ function usePaletteTool() {
   return {
     env,
     result,
-    draft,
     state,
     palettes,
     available,
@@ -422,9 +421,12 @@ function usePaletteTool() {
     pending: applyLock.saving,
     resultLabel: shortId("C", result.resultId),
     paletteName: palette?.name ?? "No palette",
-    set: (patch: Partial<PaletteDraft>) => {
+    set: ({ paletteId: nextPaletteId, ...patch }: Partial<typeof state>) => {
       applyLock.reset();
       applyRemap.reset();
+      if (nextPaletteId !== undefined) {
+        setPaletteId(nextPaletteId ?? undefined);
+      }
       draft.setState((previous) => ({ ...previous, ...patch }));
     },
     handleShowPixels: () => {

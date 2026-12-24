@@ -50,22 +50,37 @@ export function fringed(image: Picture) {
   return canvas;
 }
 
+/** A band of a larger picture. */
+export interface Rows {
+  top: number;
+  height: number;
+}
+
 /** Rows repainted between two pauses, short enough to fit in a frame. */
 const BAND = 220;
 
 /**
- * Copies an image with every distinct colour passed through `recolour`.
+ * Copies an image, or some rows of it, with every distinct colour passed
+ * through `recolour`.
  * @yields {void} After every band, so a large map never holds up a frame.
  */
-export function* repaintInBands(image: Picture, recolour: Recolour) {
+export function* repaintInBands(
+  image: Picture,
+  recolour: Recolour,
+  rows?: Rows
+) {
+  const { top: first, height: tall } = rows ?? {
+    top: 0,
+    height: image.height,
+  };
   const canvas = document.createElement("canvas");
   canvas.width = image.width;
-  canvas.height = image.height;
+  canvas.height = tall;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) {
     return canvas;
   }
-  context.drawImage(image, 0, 0);
+  context.drawImage(image, 0, -first);
   const known = new Map<number, number[]>();
   for (let top = 0; top < canvas.height; top += BAND) {
     const height = Math.min(BAND, canvas.height - top);
@@ -95,8 +110,8 @@ export function* repaintInBands(image: Picture, recolour: Recolour) {
 }
 
 /** The same in one go, for small sheets or when there is no time to wait. */
-export function repaint(image: Picture, recolour: Recolour) {
-  const bands = repaintInBands(image, recolour);
+export function repaint(image: Picture, recolour: Recolour, rows?: Rows) {
+  const bands = repaintInBands(image, recolour, rows);
   let step = bands.next();
   while (step.done !== true) {
     step = bands.next();

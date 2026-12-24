@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { actionConflict, optionalActionId } from "../action-id";
 import { resultMetadataSchema } from "../assets/candidate";
 import { importedSourceInputSchema } from "../assets/import-png";
 
@@ -38,6 +39,7 @@ export const cleanupInputSchema = importedSourceInputSchema.extend({
   strokes: z.array(stroke).max(256).refine(cleanupDraftWithinLimits),
 });
 export const saveCleanupInputSchema = z.strictObject({
+  actionId: optionalActionId,
   input: cleanupInputSchema,
   expectedSha256: resultMetadataSchema.shape.sha256,
 });
@@ -52,6 +54,7 @@ const preview = metadata.extend({
   png: z.string().startsWith("data:image/png;base64,"),
 });
 export const cleanupErrors = {
+  ACTION_CONFLICT: actionConflict,
   PROJECT_REQUIRED: { message: "Open the project first." },
   ARTIFACT_UNAVAILABLE: {
     message:
@@ -68,6 +71,7 @@ export const cleanupErrors = {
   WRITE_FAILED: { message: "Could not save the cleanup result." },
 };
 export const cleanupErrorSchema = z.enum([
+  "ACTION_CONFLICT",
   "PROJECT_REQUIRED",
   "ARTIFACT_UNAVAILABLE",
   "INVALID_STROKE",

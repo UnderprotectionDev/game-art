@@ -5,7 +5,6 @@ import {
   setMotionStopped,
   useMotionStopped,
 } from "@/features/product/ui/motion/motion-control";
-import { cn } from "@/lib/utils";
 
 // Global motion stop (17 plan 1.2): a native toggle bound to the shared
 // motion store. Pressing it pauses the GSAP global timeline and flips
@@ -41,10 +40,13 @@ export function MotionStopButton({
         typeof text === "string" && text !== label ? label : undefined
       }
       aria-pressed={isStopped}
-      className={cn(
+      // On the first load, so it joins the classes without the class merger.
+      className={[
         "inline-flex items-center gap-1.5 rounded border border-neutral-600 px-2 py-1 text-neutral-100 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-200 aria-pressed:border-neutral-300 aria-pressed:bg-neutral-800",
-        className
-      )}
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       onClick={() => {
         setMotionStopped(!isStopped);
         onStoppedChange?.(!isStopped);

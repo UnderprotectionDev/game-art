@@ -103,56 +103,148 @@ export const palettes: Record<PaletteId, { name: string; colours: string[] }> =
     academy: {
       name: "Academy 16",
       colours:
-        "#0d0b18 #2e2041 #43355c #7c7089 #a99aa5 #f5dcb2 #60242a #a45128 #f59639 #ffc435 #22357c #3868c9 #76abf9 #136378 #34b9a1 #9958bf".split(
+        "#0d0b18 #352d48 #63587a #978ca6 #d2cad2 #f5dcb2 #60242a #a45128 #f59639 #ffc435 #2b5c4f #4d8459 #86b26a #3868c9 #c42a6e #34b9a1".split(
           " "
         ),
     },
     ember: {
       name: "Ember 16",
       colours:
-        "#1a1010 #342020 #563232 #784343 #9a5454 #bc6565 #de7676 #ffb385 #2a1408 #5c2a10 #8f4418 #c96224 #ff7b38 #ffc93c #ffe9a8 #fff6e0".split(
+        "#1c1424 #3a2436 #8c2a3c #b8452a #e8782e #f8b048 #ffe9c0 #7a4630 #6a642e #a2923a #d2b654 #54465a #857484 #b9aaa6 #24606c #58b0a4".split(
           " "
         ),
     },
     frost: {
       name: "Frost 16",
       colours:
-        "#0c1220 #16233c #22395c #30527e #4370a0 #5f92bf #86b4d8 #b4d5ea #e2f3fb #ffffff #3b3560 #5d5490 #8a80c0 #bdb4e6 #3ccbea #aef2ff".split(
+        "#141a2e #1f3d4a #2f6560 #5f9a88 #9abcdc #c0d8ec #e0eefa #ffffff #47506e #7782a2 #58304a #9a6246 #f2b24a #ffe7a6 #3558a0 #b8405e".split(
           " "
         ),
     },
     moss: {
-      name: "Moss 8",
+      name: "Moss 16",
       colours:
-        "#10180f #20301c #38502a #587238 #84984a #b6bc6a #e2dc9c #fbf6d8".split(
+        "#17201f #1f4a3a #2f7a48 #5a9c44 #84bc50 #c2dc6a #565a58 #8a8c80 #c2bfa6 #5c3826 #a0683a #f0b040 #fff0c0 #8a3428 #c85c3c #2e8a84".split(
           " "
         ),
     },
   };
 
-/** Maps every colour to the closest one the palette allows. */
-export function paletteColours(id: PaletteId): Recolour {
+type Material =
+  | "leaf"
+  | "land"
+  | "stone"
+  | "wall"
+  | "wood"
+  | "gold"
+  | "violet"
+  | "rose"
+  | "water";
+
+/** Darkest and lightest shade each material is drawn in, 0–1. */
+const SHADES: Record<Material, [number, number]> = {
+  leaf: [0.08, 0.6],
+  land: [0.24, 0.73],
+  stone: [0.19, 0.82],
+  wall: [0.12, 0.88],
+  wood: [0.07, 0.58],
+  gold: [0.3, 0.88],
+  violet: [0.09, 0.56],
+  rose: [0.1, 0.58],
+  water: [0.15, 0.85],
+};
+
+/**
+ * Seven steps from shade to light for every material, each a colour of the
+ * palette by its index in base 16. Stone stays stone and a roof stays one
+ * roof, which picking the nearest colour cannot promise.
+ */
+const RAMPS: Record<Exclude<PaletteId, "academy">, Record<Material, string>> = {
+  ember: {
+    leaf: "0123345",
+    land: "8899aaa",
+    stone: "01bbccd",
+    wall: "01bcdd6",
+    wood: "0117734",
+    gold: "1734556",
+    violet: "01eeeff",
+    rose: "0122334",
+    water: "0eeff66",
+  },
+  frost: {
+    leaf: "0112236",
+    land: "4445567",
+    stone: "0889945",
+    wall: "0889567",
+    wood: "00aabbc",
+    gold: "abbccdd",
+    violet: "008ee44",
+    rose: "00aafff",
+    water: "0ee4467",
+  },
+  moss: {
+    leaf: "0112235",
+    land: "1223445",
+    stone: "0666778",
+    wall: "066788c",
+    wood: "0099aab",
+    gold: "9aabbcc",
+    violet: "011fff8",
+    rose: "00dddee",
+    water: "01fffcc",
+  },
+};
+
+const shade = (r: number, g: number, b: number) =>
+  (r * 0.3 + g * 0.59 + b * 0.11) / 255;
+
+/** Gold, wood and plaster share their hues and differ in strength. */
+function warmOf(hue: number, saturation: number, light: number): Material {
+  if (hue >= 64 && hue < 350) {
+    return "wall";
+  }
+  if (hue > 28 && hue < 64 && saturation > 0.62 && light > 0.42) {
+    return "gold";
+  }
+  return saturation > 0.34 && light < 0.66 ? "wood" : "wall";
+}
+
+/** What a drawn colour stands for, going by its hue. */
+function materialOf([hue, saturation]: Hsl, light: number): Material {
+  if (hue > 64 && hue < 200 && saturation > 0.1) {
+    return hue > 158 && saturation > 0.42 && light > 0.34 ? "water" : "leaf";
+  }
+  if (hue >= 200 && hue < 240 && saturation > 0.3) {
+    return "water";
+  }
+  if (hue >= 240 && hue < 306 && saturation > 0.26) {
+    return "violet";
+  }
+  if (hue >= 306 && hue < 350 && saturation > 0.34) {
+    return "rose";
+  }
+  return warmOf(hue, saturation, light);
+}
+
+/** Repaints the lane in a palette, with only the colours it allows. */
+export function paletteColours(id: PaletteId, isLand = false): Recolour {
   const allowed = palettes[id].colours.map((colour) =>
     split(Number.parseInt(colour.slice(1), 16))
   );
   return (r, g, b) => {
-    let best = allowed[0] ?? [r, g, b];
-    let closest = Infinity;
-    for (const colour of allowed) {
-      const [red = 0, green = 0, blue = 0] = colour;
-      // Brightness carries the shape of pixel art, so it weighs the most.
-      const light = 0.3 * (r - red) + 0.59 * (g - green) + 0.11 * (b - blue);
-      const gap =
-        light ** 2 * 3 +
-        (r - red) ** 2 * 0.3 +
-        (g - green) ** 2 * 0.3 +
-        (b - blue) ** 2 * 0.3;
-      if (gap < closest) {
-        closest = gap;
-        best = colour;
-      }
+    if (id === "academy") {
+      return [r, g, b];
     }
-    return best;
+    const drawn = toHsl(r, g, b);
+    const light = shade(r, g, b);
+    let material = materialOf(drawn, light);
+    if (isLand) {
+      material = material === "leaf" ? "land" : "stone";
+    }
+    const [low, high] = SHADES[material];
+    const step = Math.round(((light - low) / (high - low)) * 6);
+    const index = RAMPS[id][material][Math.min(6, Math.max(0, step))] ?? "0";
+    return allowed[Number.parseInt(index, 16)] ?? [r, g, b];
   };
 }
 

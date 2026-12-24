@@ -1,3 +1,4 @@
+import { Button } from "@gameartcraft/ui/components/button";
 import {
   ToggleGroup,
   ToggleGroupItem,
@@ -5,7 +6,7 @@ import {
 import { useGSAP } from "@gsap/react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { Eye, EyeOff } from "lucide-react";
+import { Layers, Layers2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FocusEvent } from "react";
 
@@ -16,20 +17,11 @@ import {
 
 import { useLook } from "./choices";
 import { owlColours } from "./colour";
-import { noise } from "./draw";
 import { loadImage, repaint } from "./images";
 import type { Picture } from "./images";
 import { Lair } from "./lair";
-import { Cutout, Sprite } from "./sprite";
 import { Constellations } from "./stars";
-
-const layers = [
-  { id: "sky", name: "Sky" },
-  { id: "far", name: "Mountains" },
-  { id: "academy", name: "Academy" },
-  { id: "forest", name: "Forest" },
-  { id: "near", name: "Ground" },
-] as const;
+import { LAYERS, MOODS, Paints, useMoods, Village, Weather } from "./valley";
 
 /** The visitor's own owl, on its way over the valley. */
 function Courier() {
@@ -86,32 +78,6 @@ function Courier() {
   return <canvas className="courier" height={64} ref={canvas} width={64} />;
 }
 
-/** What stands on the ridge, back to front. */
-const VILLAGE = [
-  { kind: "potion-shop", left: 33 },
-  { kind: "maple", left: 76 },
-  { kind: "fountain", left: 71 },
-  { kind: "street-lamp", left: 52 },
-  { kind: "well", left: 14 },
-  { kind: "chest", left: 43 },
-];
-
-const PANES = 14;
-
-/** Lamps come on behind the windows, a few rooms at a time. */
-function Windows() {
-  return Array.from({ length: PANES }, (_, index) => (
-    <i
-      key={index}
-      style={{
-        clipPath: `inset(0 ${100 - ((index + 1) * 100) / PANES}% 0 ${(index * 100) / PANES}%)`,
-        transitionDelay: `${Math.round(noise(index, 3) * 2600)}ms`,
-        animationDelay: `${Math.round(noise(index, 9) * -7000)}ms`,
-      }}
-    />
-  ));
-}
-
 /** Tabbing in from the shelves lands on the finished view, not mid-fade. */
 function settle({ currentTarget, target }: FocusEvent<HTMLElement>) {
   const valley = currentTarget.parentElement;
@@ -128,11 +94,23 @@ export function Ending() {
   const root = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const isStill = useStaticMotion();
-  const [hidden, setHidden] = useState<string[]>([]);
-  const [sky, setSky] = useState("Night");
+  const [isNear, setIsNear] = useState(false);
+  const [isApart, setIsApart] = useState(false);
+  const { mood, setMood, shown } = useMoods(isNear);
 
   useGSAP(
     () => {
+      // The drawings come in while the visitor is still a few screens away.
+      ScrollTrigger.create({
+        trigger: root.current,
+        start: "top bottom+=250%",
+        end: () => ScrollTrigger.maxScroll(window) + 1000,
+        onToggle: ({ isActive }) => {
+          if (isActive) {
+            setIsNear(true);
+          }
+        },
+      });
       // An end past the page keeps both on at the very last pixel.
       ScrollTrigger.create({
         trigger: root.current,
@@ -231,85 +209,74 @@ export function Ending() {
     { dependencies: [isStill], revertOnUpdate: true }
   );
 
-  const isShown = (id: string) => !hidden.includes(id);
   return (
     <footer className="ending" ref={root}>
       <div className="valley">
-        <div className="stage-deep" onFocus={settle} ref={stage}>
-          {layers.map(({ id }) => (
+        <div
+          className="stage-deep"
+          data-apart={isApart}
+          data-mood={shown.at(-1)}
+          onFocus={settle}
+          ref={stage}
+        >
+          {LAYERS.map(({ id, name }, index) => (
             <div
               aria-hidden="true"
-              className={`depth depth-${id}`}
-              data-hidden={!isShown(id)}
-              data-sky={sky}
+              className="sheet"
               key={id}
+              style={{ ["--n" as string]: index }}
             >
-              {id === "far" ? <p className="wordmark">GameArtCraft</p> : null}
-              {id === "sky" ? (
-                <>
-                  <Constellations stage={stage} />
-                  <i className="comet" />
-                  <Courier />
-                </>
-              ) : null}
-              {id === "academy" ? <Windows /> : null}
-              {id === "near" ? (
-                <div className="ridge">
-                  {VILLAGE.map(({ kind, left }) => (
-                    <span key={kind} style={{ left: `${left}%` }}>
-                      <Cutout kind={kind} />
-                    </span>
-                  ))}
-                  <span className="ridge-wizard">
-                    <Sprite
-                      cell={80}
-                      column={2}
-                      row={5}
-                      scale={1}
-                      sheet="hero"
-                    />
-                  </span>
-                </div>
-              ) : null}
+              <div className={`depth depth-${id}`}>
+                <Paints layer={id} moods={shown} />
+                {id === "far" ? <p className="wordmark">GameArtCraft</p> : null}
+                {id === "sky" ? (
+                  <>
+                    <Constellations stage={stage} />
+                    <i className="comet" />
+                    <Courier />
+                  </>
+                ) : null}
+                {id === "near" ? <Village moods={shown} /> : null}
+              </div>
+              <b>{name}</b>
             </div>
           ))}
+          <Weather mood={shown.at(-1)} />
           <div className="surface layers">
-            <p>Click the sky to hang a star. Drag to pull the layers apart.</p>
-            <ul>
-              {layers.map(({ id, name }) => (
-                <li key={id}>
-                  <button
-                    aria-pressed={isShown(id)}
-                    onClick={() => {
-                      setHidden((current) =>
-                        current.includes(id)
-                          ? current.filter((other) => other !== id)
-                          : [...current, id]
-                      );
-                    }}
-                    type="button"
-                  >
-                    {isShown(id) ? <Eye size={16} /> : <EyeOff size={16} />}
-                    {name}
-                  </button>
-                </li>
-              ))}
-            </ul>
             <ToggleGroup
-              aria-label="Sky"
+              aria-label="Light over the valley"
               onValueChange={([next]) => {
-                if (typeof next === "string") {
-                  setSky(next);
+                const chosen = MOODS.find((name) => name === next);
+                if (chosen) {
+                  setMood(chosen);
                 }
               }}
-              value={[sky]}
+              value={[mood]}
             >
-              {["Night", "Dawn"].map((name) => (
+              {MOODS.map((name) => (
                 <ToggleGroupItem key={name} value={name}>
+                  <i aria-hidden="true" />
                   {name}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
+            <div>
+              <Button
+                aria-pressed={isApart}
+                onClick={() => {
+                  setIsApart(!isApart);
+                }}
+                variant="secondary"
+              >
+                {isApart ? <Layers2 /> : <Layers />}
+                {isApart ? "Put it back together" : "Pull the layers apart"}
+              </Button>
+              <p>
+                {isApart
+                  ? "Five drawings make this one picture."
+                  : "Click the sky to hang a star."}
+              </p>
+            </div>
           </div>
         </div>
       </div>

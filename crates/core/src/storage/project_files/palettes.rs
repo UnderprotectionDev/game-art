@@ -41,7 +41,22 @@ pub(crate) fn save_palette(
     folder: &Path,
     palette: &Palette,
     replace: bool,
-) -> Result<(), PaletteError> {
+) -> Result<Palette, PaletteError> {
+    let write_failed = |_| PaletteError::WriteFailed;
+    let directory = directory(folder, true)
+        .map_err(write_failed)?
+        .ok_or(PaletteError::WriteFailed)?;
+    let target = directory.join(format!("{}.json", palette.id));
+    let existing = || {
+        read_palette(&target, palette.id)
+            .ok()
+            .flatten()
+            .filter(|stored| stored == palette)
+            .ok_or(PaletteError::ActionConflict)
+    };
+    if !replace && fs::symlink_metadata(&target).is_ok() {
+        return existing();
+    }
     let publish = || -> io::Result<()> {
         let bytes = serde_json::to_vec_pretty(&PaletteRecord {
             schema_version: 1,
@@ -50,8 +65,6 @@ pub(crate) fn save_palette(
         if bytes.len() as u64 > MAX_JSON_BYTES {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        let directory = directory(folder, true)?.ok_or(io::ErrorKind::NotFound)?;
-        let target = directory.join(format!("{}.json", palette.id));
         let stage = directory.join(format!(".{}.tmp", Uuid::new_v4()));
         let mut file = fs::OpenOptions::new()
             .write(true)
@@ -64,9 +77,9 @@ pub(crate) fn save_palette(
                 if !fs::symlink_metadata(&target)?.is_file() {
                     return Err(io::ErrorKind::InvalidData.into());
                 }
-                fs::rename(&stage, target)
+                fs::rename(&stage, &target)
             } else {
-                fs::hard_link(&stage, target)
+                fs::hard_link(&stage, &target)
             }
         })();
         drop(file);
@@ -78,12 +91,16 @@ pub(crate) fn save_palette(
         result?;
         // A visible publication is successful; don't encourage duplicate saves
         // if a post-publication durability check fails.
-        if let Err(error) = fs::File::open(directory).and_then(|dir| dir.sync_all()) {
+        if let Err(error) = fs::File::open(&directory).and_then(|dir| dir.sync_all()) {
             tracing::warn!(palette_id = %palette.id, kind = ?error.kind(), "Palette directory sync failed");
         }
         Ok(())
     };
-    publish().map_err(|_| PaletteError::WriteFailed)
+    match publish() {
+        Ok(()) => Ok(palette.clone()),
+        Err(error) if !replace && error.kind() == io::ErrorKind::AlreadyExists => existing(),
+        Err(_) => Err(PaletteError::WriteFailed),
+    }
 }
 
 fn read_palette(path: &Path, id: Uuid) -> Result<Option<Palette>, PaletteDamageReason> {

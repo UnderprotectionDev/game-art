@@ -18,6 +18,7 @@ import {
   cuts,
   here,
   isLive,
+  leave,
   picked,
   play,
   reached,
@@ -30,10 +31,12 @@ import type { Look, Shown } from "./choices";
 import { dipAt, inkAt } from "./dips";
 import { firstSign } from "./first-sign";
 import { loadImage } from "./images";
+import { land } from "./land";
 import { createRoute } from "./route";
 import type { WorldData } from "./route";
 import type { Scene, SceneImages, Walk } from "./scene";
 import { useShared } from "./state";
+import { lakeSpot, useLand } from "./use-land";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText);
 
@@ -58,6 +61,8 @@ const SHEETS = [
   "people",
   "vfx",
   "runes",
+  "blades",
+  "growth",
 ] as const;
 
 /** Lets the browser draw and answer input between two pieces of work. */
@@ -278,17 +283,34 @@ const ARRIVALS: Partial<Record<string, gsap.TweenVars>> = {
   },
 };
 
+/** Finds the stop on the screen; past the last one it stays the last. */
+function locate({ parentElement }: HTMLElement) {
+  const stops = [...(parentElement?.querySelectorAll(".beat") ?? [])];
+  const line = innerHeight * 0.6 + 1;
+  const current = stops.findLast(
+    (stop) => stop.getBoundingClientRect().top <= line
+  );
+  here.setState(() => current?.id ?? "");
+}
+
 /** Titles land letter by letter, like the props, and clear the way for the next. */
 function animateText(section: HTMLElement, isStill: boolean) {
+  const go = () => {
+    leave(section.id);
+    locate(section);
+  };
+  const come = () => {
+    locate(section);
+  };
+  // A jump can pass a stop without ever being inside it, so every edge counts.
   ScrollTrigger.create({
     trigger: section,
     start: "top 60%",
     end: "bottom 60%",
-    onToggle: ({ isActive }) => {
-      if (isActive) {
-        here.setState(() => section.id);
-      }
-    },
+    onEnter: come,
+    onEnterBack: come,
+    onLeave: go,
+    onLeaveBack: go,
   });
   // The last stop stays on screen until the footer.
   if (section.nextElementSibling?.matches("section") === true) {
@@ -468,7 +490,8 @@ export function useWalk(
       }
     };
     // The wizard answers a click on open ground with a spell.
-    const act = ({ clientX, clientY, target }: MouseEvent) => {
+    const act = (event: MouseEvent) => {
+      const { clientX, clientY, target } = event;
       const isMap =
         target instanceof Element &&
         target.closest(".walk") !== null &&
@@ -482,7 +505,7 @@ export function useWalk(
       if (walk.current.sheet > 0) {
         return;
       }
-      if (isStill) {
+      if (isStill || lakeSpot(event, lastView.current) !== null) {
         return;
       }
       const now = performance.now();
@@ -500,6 +523,8 @@ export function useWalk(
       window.removeEventListener("click", act);
     };
   }, [loaded, isStill]);
+
+  useLand(root, lastView);
 
   // The action bar talks to the map through the cue.
   useEffect(() => {
@@ -622,6 +647,7 @@ export function useWalk(
       const subscriptions = [
         picked.subscribe(repaint),
         play.subscribe(repaint),
+        land.subscribe(repaint),
       ];
       window.addEventListener("resize", repaint);
       return () => {

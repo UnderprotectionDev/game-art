@@ -12,7 +12,7 @@ export function estimateSquareGrid(source: Size, target: Size): PixelGrid {
 }
 
 /** Only the grid measurement the canvas overlay shares with the inputs; the
- * remaining apply fields are TanStack Form drafts. */
+ * remaining apply fields belong to the surrounding workspace. */
 export interface GridSettings {
   manual: boolean;
   pitchX: string;

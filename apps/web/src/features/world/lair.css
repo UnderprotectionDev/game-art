@@ -1,38 +1,11 @@
 /* The sky over the valley and the hoard below it. */
-.stage-deep {
-  --sink: 44;
-}
-.depth-academy > i {
-  position: absolute;
-  inset: 0;
-  background: url(/art/world/lair/lights.webp) repeat-x 50% 100% /
-    calc(720 * var(--px)) auto;
-  opacity: 0;
-  transition: opacity 0.3s steps(3);
-  animation: lamp 7s steps(1) infinite;
-
-  .is-ending .stage-deep:not(:has([data-sky="Dawn"])) & {
-    opacity: 1;
-  }
-}
-@keyframes lamp {
-  0%,
-  88%,
-  94% {
-    filter: none;
-  }
-  86%,
-  91% {
-    filter: brightness(0.62) saturate(1.6);
-  }
-}
 .stars {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 
-  [data-sky="Dawn"] > & {
+  [data-mood="Dawn"] & {
     opacity: 0.4;
   }
 }
@@ -55,6 +28,10 @@
   background: url(/art/world/lair/comet.webp) 0 0 / 100% 100%;
   opacity: 0;
   animation: comet 11s 2s linear infinite;
+
+  [data-mood="Dawn"] & {
+    display: none;
+  }
 }
 @keyframes comet {
   0% {

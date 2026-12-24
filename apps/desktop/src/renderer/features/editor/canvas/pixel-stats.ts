@@ -152,6 +152,35 @@ export function pixelStats(pixels: StraightPixels): PixelStats {
   };
 }
 
+/** Whether a chroma-key sample still matches an opaque border pixel. */
+export function matchesOpaqueBorder(
+  { width, height, data }: StraightPixels,
+  color: readonly [number, number, number],
+  tolerance: number
+) {
+  const matches = (x: number, y: number) => {
+    const offset = (y * width + x) * 4;
+    return (
+      data[offset + 3] === 255 &&
+      color.every(
+        (channel, index) =>
+          Math.abs(data[offset + index] - channel) <= tolerance
+      )
+    );
+  };
+  for (let x = 0; x < width; x += 1) {
+    if (matches(x, 0) || matches(x, height - 1)) {
+      return true;
+    }
+  }
+  for (let y = 1; y < height - 1; y += 1) {
+    if (matches(0, y) || matches(width - 1, y)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Pixels a threshold would clear: visible but below the cutoff. */
 export function clearedBelow(stats: PixelStats, cutoff: number) {
   let count = 0;

@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { actionConflict, optionalActionId } from "../action-id";
+
 const paletteNameSchema = z
   .string()
   .refine((name) => name.trim().length > 0, "Enter a palette name.");
@@ -21,6 +23,7 @@ const paletteColorsSchema = z
 
 export const listPalettesInputSchema = z.strictObject({ projectId: z.uuid() });
 export const savePaletteInputSchema = listPalettesInputSchema.extend({
+  actionId: optionalActionId,
   editingId: z.uuid().optional(),
   name: paletteNameSchema,
   colors: paletteColorsSchema,
@@ -31,6 +34,7 @@ export const paletteSchema = z.strictObject({
   colors: paletteColorsSchema,
 });
 export const paletteErrorSchema = z.enum([
+  "ACTION_CONFLICT",
   "PROJECT_REQUIRED",
   "INVALID_NAME",
   "INVALID_COLORS",
@@ -40,6 +44,7 @@ export const paletteErrorSchema = z.enum([
   "READ_FAILED",
 ]);
 export const paletteErrors = {
+  ACTION_CONFLICT: actionConflict,
   PROJECT_REQUIRED: { message: "Open the project first." },
   INVALID_NAME: { message: "Enter a palette name." },
   INVALID_COLORS: {

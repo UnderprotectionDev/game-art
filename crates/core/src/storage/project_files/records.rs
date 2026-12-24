@@ -7,6 +7,7 @@ use super::{MAX_JSON_BYTES, check_schema_version, leftovers, read_bounded, relat
 use crate::library::{CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord};
 use crate::storage::thumbnails::ThumbnailCache;
 use crate::{
+    ActionId,
     assets::{
         Approval, Candidate, ImportError, LocalInput, LocalInputStep, LocalOperation,
         ResultMetadata, RevisionContent,
@@ -1325,6 +1326,7 @@ pub(crate) fn import_png(
     path: &Path,
     expected_hash: Option<&str>,
     art_type: Option<ArtType>,
+    action_id: ActionId,
 ) -> Result<Candidate, ImportError> {
     let bytes = read_import_png(path)?;
     // Validate the exact bytes that will be published, not a separate read.
@@ -1332,13 +1334,13 @@ pub(crate) fn import_png(
         return Err(ImportError::FileChanged);
     }
     inspect_png(&bytes).map_err(|_| ImportError::InvalidPng)?;
-    let result_id = Uuid::new_v4();
-    publish_result(
+    let result_id = action_id.get();
+    publish(
         &project.project.folder,
         result_id,
         result_id,
         &bytes,
-        Publication::WhileOpen(project),
+        Publication::Action(project),
         ResultSource::Original,
         |candidate| {
             Ok(GenerationRecord {
@@ -1368,9 +1370,11 @@ pub(crate) fn import_png(
         },
     )
     .map_err(|error| {
-        if project.cancellation.is_cancelled() {
+        if error == PublishError::ActionConflict {
+            ImportError::ActionConflict
+        } else if project.cancellation.is_cancelled() {
             ImportError::ProjectRequired
-        } else if error == ProjectError::RecordInvalid {
+        } else if error == PublishError::Project(ProjectError::RecordInvalid) {
             ImportError::InvalidPng
         } else {
             ImportError::CopyFailed
@@ -1385,15 +1389,16 @@ pub(crate) fn publish_local_result(
     source: &Candidate,
     bytes: &[u8],
     local: LocalGeneration,
-) -> Result<Candidate, ProjectError> {
+    action_id: ActionId,
+) -> Result<Candidate, PublishError> {
     publish_derived_result(
-        &project.project.folder,
+        project,
         &GridSource::from(source.clone()),
         source.result_id,
         bytes,
         local,
         None,
-        Publication::WhileOpen(project),
+        action_id,
     )
 }
 
@@ -1402,7 +1407,8 @@ pub(crate) fn publish_palette_remap(
     input: &Candidate,
     bytes: &[u8],
     recipe: &PaletteRemapRecipe,
-) -> Result<Candidate, ProjectError> {
+    action_id: ActionId,
+) -> Result<Candidate, PublishError> {
     let folder = &project.project.folder;
     let records = RecordLookup::disk(folder);
     let parent = load_approval_candidate(&records, input.result_id, &project.cancellation)?;
@@ -1410,18 +1416,18 @@ pub(crate) fn publish_palette_remap(
         || !prepared_edit_eligible(&records, &parent.record, &project.cancellation)?
         || recipe.input_result_id != input.result_id
     {
-        return Err(ProjectError::RecordInvalid);
+        return Err(ProjectError::RecordInvalid.into());
     }
     let (source, _) = grid_source_for_record(folder, &parent.record)?;
     drop(records);
     publish_derived_result(
-        folder,
+        project,
         &source,
         input.result_id,
         bytes,
         recipe.to_record(),
         parent.record.target_size,
-        Publication::WhileOpen(project),
+        action_id,
     )
 }
 
@@ -1432,41 +1438,42 @@ pub(crate) fn publish_grid_result(
     bytes: &[u8],
     local: LocalGeneration,
     target: TargetSize,
-) -> Result<Candidate, ProjectError> {
+    action_id: ActionId,
+) -> Result<Candidate, PublishError> {
     if input.source_id != source.source_id {
-        return Err(ProjectError::RecordInvalid);
+        return Err(ProjectError::RecordInvalid.into());
     }
     let folder = &project.project.folder;
     let record = RecordLookup::disk(folder).get(input.result_id)?;
     let (original, _) = grid_source_for_record(folder, &record)?;
     publish_derived_result(
-        folder,
+        project,
         &original,
         input.result_id,
         bytes,
         local,
         Some(target),
-        Publication::WhileOpen(project),
+        action_id,
     )
 }
 
 fn publish_derived_result(
-    folder: &Path,
+    project: &OwnedProject,
     source: &GridSource,
     input_result_id: Uuid,
     bytes: &[u8],
     local: LocalGeneration,
     target_size: Option<TargetSize>,
-    publication: Publication<'_>,
-) -> Result<Candidate, ProjectError> {
+    action_id: ActionId,
+) -> Result<Candidate, PublishError> {
     let expected_hash = png_hash(bytes);
-    let id = Uuid::new_v4();
-    publish_result(
-        folder,
+    let id = action_id.get();
+    publish(
+        &project.project.folder,
         id,
         id,
         bytes,
-        publication,
+        Publication::Action(project),
         ResultSource::Local(source.source_id),
         |candidate| {
             if candidate.sha256 != expected_hash {
@@ -1615,8 +1622,9 @@ pub(crate) fn publish_background_result(
     bytes: &[u8],
     preserved: &[u8],
     alpha: AlphaInspection,
-) -> Result<StoredBackground, ProjectError> {
-    publish_background(project, input, None, bytes, preserved, alpha)
+    action_id: ActionId,
+) -> Result<StoredBackground, PublishError> {
+    publish_background(project, input, None, bytes, preserved, alpha, action_id)
 }
 
 pub(crate) fn publish_threshold_result(
@@ -1626,7 +1634,8 @@ pub(crate) fn publish_threshold_result(
     bytes: &[u8],
     preserved: &[u8],
     alpha: AlphaInspection,
-) -> Result<StoredBackground, ProjectError> {
+    action_id: ActionId,
+) -> Result<StoredBackground, PublishError> {
     publish_background(
         project,
         ApplyBackgroundInput {
@@ -1639,6 +1648,7 @@ pub(crate) fn publish_threshold_result(
         bytes,
         preserved,
         alpha,
+        action_id,
     )
 }
 
@@ -1649,7 +1659,8 @@ fn publish_background(
     bytes: &[u8],
     preserved: &[u8],
     alpha: AlphaInspection,
-) -> Result<StoredBackground, ProjectError> {
+    action_id: ActionId,
+) -> Result<StoredBackground, PublishError> {
     let folder = &project.project.folder;
     let cancellation = &project.cancellation;
     let records = RecordLookup::disk(folder);
@@ -1658,11 +1669,11 @@ fn publish_background(
         input: lineage_steps(&records, parent.result_id, cancellation)?,
         threshold: threshold.is_some(),
     };
-    let id = Uuid::new_v4();
+    let id = action_id.get();
     let decoder = bounded_png_decoder(preserved)?;
     let dimensions = decoder.dimensions();
     if threshold.is_none() && dimensions != (parent.width, parent.height) {
-        return Err(ProjectError::RecordInvalid);
+        return Err(ProjectError::RecordInvalid.into());
     }
     let settings = BackgroundRecipe {
         input_result_id: input.result_id,
@@ -1675,15 +1686,15 @@ fn publish_background(
         preserved_sha256: png_hash(preserved),
     };
     if cancellation.is_cancelled() {
-        return Err(ProjectError::RecordInvalid);
+        return Err(ProjectError::RecordInvalid.into());
     }
     drop(records);
-    let candidate = publish_result(
+    let candidate = publish(
         folder,
         id,
         id,
         bytes,
-        Publication::WhileOpen(project),
+        Publication::Action(project),
         ResultSource::Background(parent.source_id, preserved),
         |candidate| {
             if candidate.sha256 != png_hash(bytes)
@@ -2521,7 +2532,8 @@ pub(crate) fn publish_scaled_result(
     bytes: &[u8],
     local: LocalGeneration,
     target: TargetSize,
-) -> Result<Candidate, ProjectError> {
+    action_id: ActionId,
+) -> Result<Candidate, PublishError> {
     let folder = &project.project.folder;
     let cancellation = &project.cancellation;
     let lineage = scale_input_lineage(
@@ -2532,17 +2544,17 @@ pub(crate) fn publish_scaled_result(
     )?;
     let record = &lineage[0];
     if result_metadata(record) != *input {
-        return Err(ProjectError::RecordInvalid);
+        return Err(ProjectError::RecordInvalid.into());
     }
     let (source, _) = grid_source_for_record(folder, record)?;
     publish_derived_result(
-        folder,
+        project,
         &source,
         input.result_id,
         bytes,
         local,
         Some(target),
-        Publication::WhileOpen(project),
+        action_id,
     )
 }
 
@@ -2628,15 +2640,16 @@ pub(crate) fn publish_hd_resize(
     source: &GridSource,
     bytes: &[u8],
     recipe: HdResizeRecipe,
-) -> Result<Candidate, ProjectError> {
+    action_id: ActionId,
+) -> Result<Candidate, PublishError> {
     publish_derived_result(
-        &project.project.folder,
+        project,
         source,
         recipe.input_result_id,
         bytes,
         recipe.to_record(),
         Some(recipe.target_size),
-        Publication::WhileOpen(project),
+        action_id,
     )
 }
 
@@ -3056,6 +3069,7 @@ enum Publication<'a> {
     Fail,
     /// A local result commits only while its Project session is open.
     WhileOpen(&'a OwnedProject),
+    Action(&'a OwnedProject),
 }
 
 /// Resolve only a regular, bounded PNG reported within the provider output directory.
@@ -3394,13 +3408,122 @@ fn publish_result(
     source: ResultSource<'_>,
     record: impl FnOnce(&ResultMetadata) -> Result<GenerationRecord, ProjectError>,
 ) -> Result<ResultMetadata, ProjectError> {
+    publish(
+        folder,
+        directory_id,
+        result_id,
+        bytes,
+        publication,
+        source,
+        record,
+    )
+    .map_err(|error| match error {
+        PublishError::Project(error) => error,
+        PublishError::ActionConflict => ProjectError::WriteFailed,
+    })
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum PublishError {
+    #[error(transparent)]
+    Project(#[from] ProjectError),
+    #[error("Action already published with different content")]
+    ActionConflict,
+}
+
+fn replay_result(
+    project: &OwnedProject,
+    metadata: &ResultMetadata,
+    expected: &[u8],
+    import: bool,
+) -> Result<ResultMetadata, PublishError> {
+    let read = || -> Result<ResultMetadata, ProjectError> {
+        let folder = &project.project.folder;
+        let path = project_file(folder, &metadata.record_path)?;
+        let bytes = read_bounded(&path, MAX_JSON_BYTES).map_err(record_error)?;
+        let comparable = |bytes: &[u8]| {
+            let mut value: serde_json::Map<String, serde_json::Value> =
+                serde_json::from_slice(bytes).map_err(record_error)?;
+            value.remove("createdAt");
+            if import {
+                value.remove("sourceId");
+            }
+            Ok::<_, ProjectError>(value)
+        };
+        // Parse both serialized records the same way, including recipe floats.
+        if comparable(&bytes)? != comparable(expected)? {
+            return Err(ProjectError::RecordInvalid);
+        }
+        let stored = parse_record_metadata(folder, &path, &bytes)?;
+        validate_record_with_media(
+            &RecordLookup::disk(folder),
+            &stored,
+            &project.cancellation,
+            RecordMedia::Required,
+        )?;
+        Ok(result_metadata(&stored))
+    };
+    read().map_err(|_| PublishError::ActionConflict)
+}
+
+fn publish(
+    folder: &Path,
+    directory_id: Uuid,
+    result_id: Uuid,
+    bytes: &[u8],
+    publication: Publication<'_>,
+    source: ResultSource<'_>,
+    record: impl FnOnce(&ResultMetadata) -> Result<GenerationRecord, ProjectError>,
+) -> Result<ResultMetadata, PublishError> {
+    let directory_name = match source {
+        ResultSource::Revision(_) => format!("revision-{directory_id}"),
+        _ => directory_id.to_string(),
+    };
+    let relative_directory = PathBuf::from("assets").join(directory_name);
+    let final_directory = folder.join(&relative_directory);
+    let (filename, source_id) = match source {
+        ResultSource::Original => ("source.png", Uuid::new_v4()),
+        ResultSource::Local(id) | ResultSource::Revision(id) | ResultSource::Background(id, _) => {
+            ("result.png", id)
+        }
+    };
+    let (width, height, has_alpha, sha256) = inspect_png(bytes)?;
+    let image_path = relative_directory.join(filename);
+    let metadata = ResultMetadata {
+        result_id,
+        source_id,
+        record_path: image_path.with_extension("generation.json"),
+        image_path,
+        sha256,
+        width,
+        height,
+        has_alpha,
+    };
+    let mut record = record(&metadata)?;
+    record.created_at = Some(OffsetDateTime::now_utc());
+    let record_bytes = serde_json::to_vec_pretty(&record).map_err(record_error)?;
+    if record_bytes.len() as u64 > MAX_JSON_BYTES {
+        return Err(ProjectError::WriteFailed.into());
+    }
+    let replay = |metadata: &ResultMetadata| match publication {
+        Publication::Action(project) => replay_result(
+            project,
+            metadata,
+            &record_bytes,
+            matches!(source, ResultSource::Original),
+        ),
+        _ => Err(ProjectError::WriteFailed.into()),
+    };
+    if fs::symlink_metadata(&final_directory).is_ok() {
+        return replay(&metadata);
+    }
     let assets = folder.join("assets");
     match fs::create_dir(&assets) {
         Ok(()) => {}
         Err(error)
             if error.kind() == std::io::ErrorKind::AlreadyExists
                 && fs::symlink_metadata(&assets).is_ok_and(|metadata| metadata.is_dir()) => {}
-        Err(_) => return Err(ProjectError::WriteFailed),
+        Err(_) => return Err(ProjectError::WriteFailed.into()),
     }
     // Open both parent directories before publication, and persist the assets
     // directory entry before publishing an image result in it.
@@ -3409,51 +3532,24 @@ fn publish_result(
     project_directory
         .sync_all()
         .map_err(|_| ProjectError::WriteFailed)?;
-    let directory_name = match source {
-        ResultSource::Revision(_) => format!("revision-{directory_id}"),
-        _ => directory_id.to_string(),
-    };
-    let relative_directory = PathBuf::from("assets").join(directory_name);
-    let final_directory = folder.join(&relative_directory);
     let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
     fs::create_dir(&staging).map_err(|_| ProjectError::WriteFailed)?;
     let result = (|| {
-        let (filename, source_id) = match source {
-            ResultSource::Original => ("source.png", Uuid::new_v4()),
-            ResultSource::Local(id)
-            | ResultSource::Revision(id)
-            | ResultSource::Background(id, _) => ("result.png", id),
-        };
         let temporary_png = staging.join(filename);
         write_new(&temporary_png, bytes)?;
-        let (width, height, has_alpha, sha256) = inspect_png(
-            &read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?,
-        )?;
-        let image_path = relative_directory.join(filename);
-        let metadata = ResultMetadata {
-            result_id,
-            source_id,
-            record_path: image_path.with_extension("generation.json"),
-            image_path,
-            sha256,
-            width,
-            height,
-            has_alpha,
-        };
+        if read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?
+            != bytes
+        {
+            return Err(ProjectError::RecordInvalid.into());
+        }
         if let ResultSource::Background(_, preserved) = source {
             let path = staging.join("pre-threshold.png");
             write_new(&path, preserved)?;
             let verified = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
             let (w, h, alpha, hash) = inspect_png(&verified)?;
             if (w, h, alpha) != (width, height, true) || hash != png_hash(preserved) {
-                return Err(ProjectError::RecordInvalid);
+                return Err(ProjectError::RecordInvalid.into());
             }
-        }
-        let mut record = record(&metadata)?;
-        record.created_at = Some(OffsetDateTime::now_utc());
-        let record_bytes = serde_json::to_vec_pretty(&record).map_err(record_error)?;
-        if record_bytes.len() as u64 > MAX_JSON_BYTES {
-            return Err(ProjectError::WriteFailed);
         }
         write_new(
             &temporary_png.with_extension("generation.json"),
@@ -3462,15 +3558,24 @@ fn publish_result(
         fs::File::open(&staging)
             .and_then(|file| file.sync_all())
             .map_err(|_| ProjectError::WriteFailed)?;
-        // The OS Project lock serializes all writers. Never replace an entry.
-        if fs::symlink_metadata(&final_directory).is_ok() {
-            return Err(ProjectError::WriteFailed);
-        }
-        let rename =
-            || fs::rename(&staging, &final_directory).map_err(|_| ProjectError::WriteFailed);
-        match publication {
-            Publication::WhileOpen(project) => project.commit_publication(rename)?,
+        let rename = || {
+            if fs::symlink_metadata(&final_directory).is_ok() {
+                return Ok(false);
+            }
+            match fs::rename(&staging, &final_directory) {
+                Ok(()) => Ok(true),
+                Err(_) if fs::symlink_metadata(&final_directory).is_ok() => Ok(false),
+                Err(_) => Err(ProjectError::WriteFailed),
+            }
+        };
+        let committed = match publication {
+            Publication::WhileOpen(project) | Publication::Action(project) => {
+                project.commit_publication(rename)?
+            }
             Publication::Fail => rename()?,
+        };
+        if !committed {
+            return replay(&metadata);
         }
         // Rename is the visibility/commit point: both validated files are now
         // published together. A later sync error leaves durability uncertain.
@@ -3478,7 +3583,7 @@ fn publish_result(
             Publication::Fail => asset_directory
                 .sync_all()
                 .map_err(|_| ProjectError::WriteFailed)?,
-            Publication::WhileOpen(_) => {
+            Publication::WhileOpen(_) | Publication::Action(_) => {
                 for (directory, parent) in [
                     (&asset_directory, "assets"),
                     (&project_directory, "project"),
@@ -3497,9 +3602,7 @@ fn publish_result(
         }
         Ok(metadata)
     })();
-    if result.is_err()
-        && let Err(error) = leftovers::clean_publish_stage(&staging)
-    {
+    if let Err(error) = leftovers::clean_publish_stage(&staging) {
         leftovers::warn(error);
     }
     result
@@ -4240,7 +4343,8 @@ pub(crate) fn publish_color_variant(
     input: &Candidate,
     bytes: &[u8],
     local: LocalGeneration,
-) -> Result<Candidate, ProjectError> {
+    action_id: ActionId,
+) -> Result<Candidate, PublishError> {
     let folder = &project.project.folder;
     let cancellation = &project.cancellation;
     let records = RecordLookup::disk(folder);
@@ -4252,23 +4356,23 @@ pub(crate) fn publish_color_variant(
         || recipe.input_sha256 != input.sha256
         || (recipe.width, recipe.height) != (input.width, input.height)
     {
-        return Err(ProjectError::RecordInvalid);
+        return Err(ProjectError::RecordInvalid.into());
     }
     // Validate the same parent bytes and preserved original before publishing.
     validate_record_with_media(&records, &parent, cancellation, RecordMedia::Required)?;
     let (source, _) = grid_source_for_record(folder, &parent)?;
     if cancellation.is_cancelled() {
-        return Err(ProjectError::RecordInvalid);
+        return Err(ProjectError::RecordInvalid.into());
     }
     drop(records);
     publish_derived_result(
-        folder,
+        project,
         &source,
         input.result_id,
         bytes,
         local,
         parent.target_size,
-        Publication::WhileOpen(project),
+        action_id,
     )
 }
 
@@ -4403,7 +4507,8 @@ pub(crate) fn publish_cleanup(
     input: &Candidate,
     bytes: &[u8],
     local: LocalGeneration,
-) -> Result<Candidate, ProjectError> {
+    action_id: ActionId,
+) -> Result<Candidate, PublishError> {
     let folder = &project.project.folder;
     let cancellation = &project.cancellation;
     let records = RecordLookup::disk(folder);
@@ -4415,18 +4520,18 @@ pub(crate) fn publish_cleanup(
         || recipe.input_sha256 != input.sha256
         || !recipe.valid_for(input.width, input.height)
     {
-        return Err(ProjectError::RecordInvalid);
+        return Err(ProjectError::RecordInvalid.into());
     }
     let (source, _) = grid_source_for_record(folder, &parent.record)?;
     drop(records);
     publish_derived_result(
-        folder,
+        project,
         &source,
         input.result_id,
         bytes,
         local,
         parent.record.target_size,
-        Publication::WhileOpen(project),
+        action_id,
     )
 }
 

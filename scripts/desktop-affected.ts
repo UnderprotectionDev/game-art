@@ -20,6 +20,7 @@ const suitesByFeature = new Map<string, readonly string[]>([
       "background",
       "color-variant",
       "correction-approval",
+      "editor-settings",
       "editor-visual",
       "generation-jobs",
       "jobs-visual",

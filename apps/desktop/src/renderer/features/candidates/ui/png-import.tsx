@@ -1,7 +1,9 @@
+import type { ConfirmImportInput } from "@gameartcraft/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useCallback } from "react";
 
+import { submitAction } from "../../../ipc/action-id";
 import { CandidateEditor, RevisionEditor } from "../../editor/ui/import-editor";
 import { LibraryBrowser } from "../../library/ui/library-browser";
 import type { LibraryStore } from "../../library/ui/library-state";
@@ -74,17 +76,25 @@ export function PngImport({
       editorOpenedAt: library.state.browseVersion,
     }));
   };
-  const importPng = useMutation(
-    assets.importPng.mutationOptions({
-      networkMode: "always",
-      onSuccess: async () => {
-        await queries.invalidateQueries({
-          queryKey: catalog.list.queryKey({ input }),
-        });
-        await onImported?.();
-      },
-    })
-  );
+  const importPng = useMutation({
+    networkMode: "always",
+    mutationFn: async ({
+      sha256,
+      ...request
+    }: Omit<ConfirmImportInput, "actionId"> & { sha256: string }) =>
+      await submitAction(
+        ["assets", "importPng"],
+        { projectId: request.projectId, sha256, artType: request.artType },
+        async (actionId) =>
+          await assets.importPng.call({ ...request, actionId })
+      ),
+    onSuccess: async () => {
+      await queries.invalidateQueries({
+        queryKey: catalog.list.queryKey({ input }),
+      });
+      await onImported?.();
+    },
+  });
   const chooser = useMutation({
     networkMode: "always",
     mutationFn: async (): Promise<ImportDraft | undefined> => {
@@ -173,6 +183,7 @@ export function PngImport({
             importPng.mutate({
               projectId,
               selectionId: draft.inspection.selectionId,
+              sha256: draft.inspection.sha256,
               ...(next.artType === "hd" && { artType: next.artType }),
             });
           }

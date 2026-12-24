@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { optionalActionId } from "../action-id";
 import { resultMetadataSchema } from "../assets/candidate";
 import {
   importedSourceInputSchema,
@@ -15,6 +16,7 @@ export const paletteRemapInputSchema = importedSourceInputSchema.extend({
   paletteId: z.uuid(),
 });
 export const applyPaletteRemapInputSchema = z.strictObject({
+  actionId: optionalActionId,
   remap: paletteRemapInputSchema,
   expectedSha256: sha256Schema,
 });
@@ -32,6 +34,7 @@ const previewSchema = previewMetadataSchema.extend({
   afterPng: pngSchema,
 });
 export const paletteRemapErrorSchema = z.enum([
+  "ACTION_CONFLICT",
   "PROJECT_REQUIRED",
   "PALETTE_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",

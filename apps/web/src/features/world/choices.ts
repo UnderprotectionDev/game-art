@@ -144,6 +144,24 @@ export function pick(next: Partial<Look>) {
   picked.setState((current) => ({ ...current, ...next }));
 }
 
+/** Walking on takes a try-out back, so the world keeps its own look. */
+export function leave(section: string) {
+  const { palette, feather, bag, ...rest } = picked.state;
+  if (section === "colours" && palette !== undefined) {
+    picked.setState(() => ({
+      ...rest,
+      ...(feather === undefined ? {} : { feather }),
+      ...(bag === undefined ? {} : { bag }),
+    }));
+  }
+  if (section === "change" && (feather !== undefined || bag !== undefined)) {
+    picked.setState(() => ({
+      ...rest,
+      ...(palette === undefined ? {} : { palette }),
+    }));
+  }
+}
+
 export function change(next: Partial<Play>) {
   play.setState((current) => ({ ...current, ...next }));
 }

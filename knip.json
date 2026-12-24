@@ -33,7 +33,6 @@
     "packages/ui": {
       "entry": [
         "src/components/*.tsx",
-        "src/lib/utils.ts",
         "src/hooks/use-highlighted-code.ts",
         ".storybook/*.ts",
         "tests/*.tsx",

@@ -6,7 +6,7 @@ import {
   sameSize,
   sizeLabel,
 } from "../../../image-viewer/ui/hd-delivery-summary";
-import { HdResizeControls, useHdResizeForm } from "../hd-resize";
+import { HdResizeControls, useHdResize } from "../hd-resize";
 import { useEditorCurrent, useResultImage } from "./editor-current";
 import { dims, shortId, useEditorEnv } from "./editor-env";
 import { EditorFrame } from "./editor-frame";
@@ -19,6 +19,7 @@ import {
   InspectorSection,
   Notice,
 } from "./inspector-kit";
+import { useToolSettings } from "./tool-settings";
 
 import "./eraser-scale.css";
 
@@ -62,13 +63,19 @@ export function HdSizeTool() {
   const sourceSize = hdDelivery?.sourceSize ?? result;
   const initialTarget = target ?? sourceSize;
   const initialFit = recipe?.fit ?? "contain";
-  const resize = useHdResizeForm({
+  const [draft, setDraft] = useToolSettings("hd");
+  const resize = useHdResize({
     editing,
     projectId,
     candidate: result,
     sourceSize,
     initialTarget,
     initialFit,
+    draft,
+    onDraftChange: setDraft,
+    onPrepared: () => {
+      setDraft(undefined);
+    },
   });
   const locked =
     hdDelivery === undefined ||

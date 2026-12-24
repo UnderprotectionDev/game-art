@@ -7,6 +7,7 @@
     "./components/*": "./src/components/*.tsx",
     "./components/button-variants": "./src/components/button-variants.ts",
     "./lib/data-format": "./src/lib/data-format.ts",
+    "./lib/utils": "./src/lib/utils.ts",
     "./styles.css": "./src/styles/globals.css"
   },
   "scripts": {

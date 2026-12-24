@@ -312,23 +312,29 @@ fn jobs() -> std::result::Result<&'static Jobs, JobError> {
     Ok(JOBS.get_or_init(|| jobs))
 }
 
+/// The journal belongs to the process, so tests share it. Its first use covers a
+/// folder that does not exist yet.
+#[cfg(test)]
+fn use_test_journal() -> &'static Jobs {
+    static FOLDER: OnceLock<tempfile::TempDir> = OnceLock::new();
+    FOLDER.get_or_init(|| {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("device");
+        assert!(JOURNAL_PATH.set(folder.join("jobs.sqlite3")).is_ok());
+        let initialized = jobs().unwrap();
+        assert_eq!(initialized.usage_limit(), Err(JobError::JournalUnavailable));
+        std::fs::create_dir(folder).unwrap();
+        root
+    });
+    jobs().unwrap()
+}
+
 #[cfg(test)]
 #[test]
 fn an_unreachable_journal_recovers_without_a_new_jobs_owner() {
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let folder =
-        std::env::temp_dir().join(format!("gac-native-jobs-{}-{unique}", std::process::id()));
-    assert!(JOURNAL_PATH.set(folder.join("jobs.sqlite3")).is_ok());
-    let initialized = jobs().unwrap();
-    assert_eq!(initialized.usage_limit(), Err(JobError::JournalUnavailable));
-
-    std::fs::create_dir(&folder).unwrap();
+    let initialized = use_test_journal();
     assert_eq!(initialized.usage_limit(), Ok(UsageLimitStatus::Available));
     assert!(std::ptr::eq(initialized, jobs().unwrap()));
-    std::fs::remove_dir_all(folder).unwrap();
 }
 
 pub struct StartGenerationJob {
@@ -2204,3 +2210,6 @@ pub fn list_cleanup_results(input: String) -> Result<AsyncTask<ListCleanupResult
         .map_err(|_| Error::from_reason("Invalid cleanup list input"))?;
     Ok(AsyncTask::new(ListCleanupResults(input)))
 }
+
+#[cfg(test)]
+mod project_lock_tests;

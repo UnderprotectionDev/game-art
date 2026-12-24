@@ -1,4 +1,8 @@
-import type { ApplyBackgroundInput, Candidate } from "@gameartcraft/contracts";
+import type {
+  ApplyBackgroundInput,
+  BackgroundInspection,
+  Candidate,
+} from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -11,7 +15,11 @@ import { pickColorInteraction } from "../../canvas/pick-color";
 import { drawPixelOutline } from "../../canvas/pixel-outline";
 import { matchesOpaqueBorder } from "../../canvas/pixel-stats";
 import { selectTool } from "../../store/editor-store";
-import { backgroundErrorMessage } from "./background-errors";
+import {
+  backgroundErrorMessage,
+  TOO_LARGE_DETAIL,
+  TOO_LARGE_TITLE,
+} from "./background-errors";
 import {
   useEditorSave,
   useEditorCurrent,
@@ -804,8 +812,13 @@ function DraftView({
   );
 }
 
+/** The sample chroma-key starts from, when this image supports it. */
+function chromaKeySample(data: BackgroundInspection | undefined, hd: boolean) {
+  return !hd && data?.hasVisiblePixels === true ? data.sampleColor : undefined;
+}
+
 function cutoutAvailability(
-  data: { hasTransparency: boolean; hasVisiblePixels: boolean } | undefined,
+  data: BackgroundInspection | undefined,
   error: unknown,
   hd: boolean
 ): StageStatus {
@@ -828,6 +841,16 @@ function cutoutAvailability(
       tone: "warning",
       title: "No visible pixels",
       detail: "The image is fully transparent.",
+    };
+  }
+  if (
+    data.exceedsProcessingLimit === true &&
+    chromaKeySample(data, hd) !== undefined
+  ) {
+    return {
+      tone: "warning",
+      title: TOO_LARGE_TITLE,
+      detail: TOO_LARGE_DETAIL,
     };
   }
   if (data.hasTransparency) {
@@ -854,10 +877,7 @@ function UnavailableCutout({
 }: {
   input: Candidate;
   opacity: string;
-  inspection: UseQueryResult<{
-    hasTransparency: boolean;
-    hasVisiblePixels: boolean;
-  }>;
+  inspection: UseQueryResult<BackgroundInspection>;
 }) {
   const { hd } = useEditorEnv();
   const { data } = inspection;
@@ -892,11 +912,13 @@ function UnavailableCutout({
               </ActionButton>
             </InspectorActions>
           )}
-          {data?.hasTransparency === true && data.hasVisiblePixels && (
-            <InspectorActions>
-              <OpenAlpha label="Open Alpha" primary />
-            </InspectorActions>
-          )}
+          {data?.hasTransparency === true &&
+            data.hasVisiblePixels &&
+            chromaKeySample(data, hd) === undefined && (
+              <InspectorActions>
+                <OpenAlpha label="Open Alpha" primary />
+              </InspectorActions>
+            )}
         </InspectorPanel>
       }
     />
@@ -957,16 +979,13 @@ export function CutoutTool() {
     );
   }
   const { data } = inspection;
-  if (
-    !env.hd &&
-    data?.hasVisiblePixels === true &&
-    data.sampleColor !== undefined
-  ) {
+  const sample = chromaKeySample(data, env.hd);
+  if (sample !== undefined && data?.exceedsProcessingLimit !== true) {
     return (
       <DraftView
         key={input.resultId}
         input={input}
-        sample={data.sampleColor}
+        sample={sample}
         opacity={opacity}
       />
     );

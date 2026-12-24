@@ -8,7 +8,10 @@ use crate::{
     projects::{OwnedProject, Projects},
     storage::project_files,
 };
-use image::{DynamicImage, GenericImage, ImageBuffer, Pixel, Rgba32FImage, imageops};
+use image::{
+    DynamicImage, GenericImage, GenericImageView, ImageBuffer, Pixel, Primitive, Rgba,
+    Rgba32FImage, imageops,
+};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -113,17 +116,15 @@ impl HdResizeRecipe {
     }
 
     fn fits_processing_budget(self) -> bool {
-        const MAX_WORK_PIXELS: u64 = 24 * 1024 * 1024;
-        if self.input_size == self.fitted_size {
+        // Two 4096x4096 f32 images (512 MiB): every resize of an input up to
+        // that size fits. hdResizeFits in packages/contracts mirrors this rule.
+        const MAX_WORK_PIXELS: u64 = 2 * 4096 * 4096;
+        if self.input_size == self.fitted_size || self.cropped_upscale() {
             return true;
         }
-        let input = pixels(self.input_size);
-        if self.cropped_upscale() {
-            return input + pixels(self.target_size) <= MAX_WORK_PIXELS;
-        }
-        // image::resize holds the f32 input, vertical pass and output.
+        // image::resize holds the vertical pass and the output together.
         let vertical_pass = u64::from(self.input_size.width) * u64::from(self.fitted_size.height);
-        input + vertical_pass + pixels(self.fitted_size) <= MAX_WORK_PIXELS
+        vertical_pass + pixels(self.fitted_size) <= MAX_WORK_PIXELS
     }
 
     pub(crate) fn to_record(self) -> project_files::LocalGeneration {
@@ -263,6 +264,7 @@ impl HdResizeOperation {
                 .map_err(|_| HdResizeError::ArtifactUnavailable)?;
             let image = DynamicImage::from_decoder(decoder)
                 .map_err(|_| HdResizeError::ArtifactUnavailable)?;
+            drop(input.bytes);
             let output = resize(image, settings, token)?;
             let output = if let Some(palette) = palette {
                 constrain_colors(output, palette, token)
@@ -343,8 +345,53 @@ fn fitted_size(input: TargetSize, target: TargetSize, fit: HdFit) -> TargetSize 
     }
 }
 
+/// Premultiplied samples converted on demand. Transparent RGB must contribute
+/// zero color to the filter, and an f32 copy of the input would add 16 bytes
+/// per pixel to the peak memory.
+struct Premultiplied<'a, P: Pixel>(&'a ImageBuffer<P, Vec<P::Subpixel>>);
+
+impl<S: Primitive, P: Pixel<Subpixel = S>> GenericImageView for Premultiplied<'_, P> {
+    type Pixel = Rgba<f32>;
+
+    fn dimensions(&self) -> (u32, u32) {
+        self.0.dimensions()
+    }
+
+    fn get_pixel(&self, x: u32, y: u32) -> Self::Pixel {
+        let max = S::DEFAULT_MAX_VALUE.to_f32().expect("finite channel range");
+        let [r, g, b, a] = self.0.get_pixel(x, y).to_rgba().0.map(|value| {
+            let value = value.to_f32().expect("finite channel");
+            // Recipe version 1 used image's into_rgba32f, which rounds gray
+            // and color samples differently.
+            if P::CHANNEL_COUNT < 3 {
+                value * (1.0 / max)
+            } else {
+                value / max
+            }
+        });
+        Rgba([r * a, g * a, b * a, a])
+    }
+}
+
+fn sample<S: Primitive, P: Pixel<Subpixel = S>>(
+    input: &ImageBuffer<P, Vec<S>>,
+    settings: HdResizeRecipe,
+    token: &CancellationToken,
+) -> Result<Rgba32FImage, HdResizeError> {
+    let input = Premultiplied(input);
+    if settings.cropped_upscale() {
+        return sample_cover(&input, settings, token);
+    }
+    Ok(imageops::resize(
+        &input,
+        settings.fitted_size.width,
+        settings.fitted_size.height,
+        imageops::FilterType::Triangle,
+    ))
+}
+
 fn sample_cover(
-    input: &Rgba32FImage,
+    input: &impl GenericImageView<Pixel = Rgba<f32>>,
     settings: HdResizeRecipe,
     token: &CancellationToken,
 ) -> Result<Rgba32FImage, HdResizeError> {
@@ -373,27 +420,22 @@ fn resize(
     let sampled = if settings.input_size == settings.fitted_size {
         image
     } else {
-        let mut pixels = image.into_rgba32f();
-        // Transparent RGB must contribute zero color to the filter. Keep full
-        // precision until unpremultiplication so faint alpha remains useful.
-        for (x, _, pixel) in pixels.enumerate_pixels_mut() {
-            if x == 0 {
-                ensure_open(token)?;
-            }
-            let [r, g, b, a] = pixel.0;
-            pixel.0 = [r * a, g * a, b * a, a];
-        }
-        let mut filtered = if settings.cropped_upscale() {
-            sample_cover(&pixels, settings, token)?
-        } else {
-            imageops::resize(
-                &pixels,
-                settings.fitted_size.width,
-                settings.fitted_size.height,
-                imageops::FilterType::Triangle,
-            )
-        };
-        drop(pixels);
+        // Keep full precision until unpremultiplication so faint alpha remains
+        // useful.
+        let mut filtered = match &image {
+            DynamicImage::ImageLuma8(input) => sample(input, settings, token),
+            DynamicImage::ImageLumaA8(input) => sample(input, settings, token),
+            DynamicImage::ImageRgb8(input) => sample(input, settings, token),
+            DynamicImage::ImageRgba8(input) => sample(input, settings, token),
+            DynamicImage::ImageLuma16(input) => sample(input, settings, token),
+            DynamicImage::ImageLumaA16(input) => sample(input, settings, token),
+            DynamicImage::ImageRgb16(input) => sample(input, settings, token),
+            DynamicImage::ImageRgba16(input) => sample(input, settings, token),
+            // PNG decodes to one of the types above.
+            other => sample(&other.to_rgba32f(), settings, token),
+        }?;
+        drop(image);
+        ensure_open(token)?;
         // Crop downsampled pixels before converting channels.
         if settings.fit == HdFit::Cover
             && filtered.dimensions() != (settings.target_size.width, settings.target_size.height)
@@ -458,5 +500,43 @@ fn frame<P: Pixel + 'static>(
             target.height,
         )
         .to_image(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct BudgetCase {
+        input_size: TargetSize,
+        target_size: TargetSize,
+        fit: HdFit,
+        fitted_size: TargetSize,
+        fits: bool,
+    }
+
+    #[test]
+    fn processing_budget_agrees_with_the_shared_cases() {
+        let mut fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../packages/contracts/tests/fixtures/hd-resize.json"
+        ))
+        .unwrap();
+        let cases: Vec<BudgetCase> =
+            serde_json::from_value(fixture["processingBudget"].take()).unwrap();
+        for case in cases {
+            let fitted = fitted_size(case.input_size, case.target_size, case.fit);
+            assert_eq!(fitted, case.fitted_size, "{:?}", case.input_size);
+            let recipe = HdResizeRecipe {
+                input_result_id: Uuid::nil(),
+                source_size: case.input_size,
+                input_size: case.input_size,
+                target_size: case.target_size,
+                fitted_size: fitted,
+                fit: case.fit,
+            };
+            assert_eq!(recipe.fits_processing_budget(), case.fits, "{recipe:?}");
+        }
     }
 }

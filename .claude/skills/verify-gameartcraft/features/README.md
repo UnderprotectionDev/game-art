@@ -15,13 +15,13 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/`. Each say
 | 11 Real-size view | [11-real-size-view.md](11-real-size-view.md) | `journeys/grid-and-real-size.verify.ts`, `journeys/preview-scale.verify.ts` |
 | 12 Target-size candidate review | [12-target-size-candidate-review.md](12-target-size-candidate-review.md) | `journeys/candidate-review.verify.ts` |
 | 13 Candidate approval | [13-candidate-approval.md](13-candidate-approval.md) | `journeys/approval.verify.ts`, `journeys/keep-candidates.verify.ts` |
-| 14 Background transparency | [14-background-transparency.md](14-background-transparency.md) | `journeys/transparency-and-cleanup.verify.ts` |
+| 14 Background transparency | [14-background-transparency.md](14-background-transparency.md) | `journeys/transparency-and-cleanup.verify.ts`, `journeys/large-images.verify.ts` |
 | 15 Palette colour tools | [15-palette-color-tools.md](15-palette-color-tools.md) | `journeys/color-tools.verify.ts` |
 | 16 Manual cleanup | [16-manual-cleanup.md](16-manual-cleanup.md) | `journeys/transparency-and-cleanup.verify.ts` |
 | 17 Library | [17-library.md](17-library.md) | `journeys/library.verify.ts` |
 | 18 PNG export | [18-png-export.md](18-png-export.md) | `journeys/png-export.verify.ts` |
 | 19 AI prompt edit | [19-ai-prompt-edit.md](19-ai-prompt-edit.md) | `journeys/prompt-edit.verify.ts` |
-| 20 HD art | [20-hd-art.md](20-hd-art.md) | `journeys/hd-art.verify.ts` |
+| 20 HD art | [20-hd-art.md](20-hd-art.md) | `journeys/hd-art.verify.ts`, `journeys/large-images.verify.ts` |
 | 21 Offline local work | [21-offline-local-work.md](21-offline-local-work.md) | `journeys/offline.verify.ts` |
 
 AI-backed areas (05, 06, 09, 12, 19) run against the fake Codex app-server (`launchApp({ codex: "fake" })`), never a real account. Real-provider acceptance stays with the spec's own tickets.

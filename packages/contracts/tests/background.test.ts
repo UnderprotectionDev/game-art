@@ -117,6 +117,14 @@ describe("local background contract", () => {
     ).toStrictEqual({ Ok: fixture.revisionInspection });
   });
 
+  it("carries the processing limit only when an image exceeds it", () => {
+    expect(
+      backgroundInspectionResultSchema.parse({
+        Ok: fixture.overLimitInspection,
+      })
+    ).toStrictEqual({ Ok: fixture.overLimitInspection });
+  });
+
   it("rejects invalid RGB or unsupported method", () => {
     expect(
       applyBackgroundInputSchema.safeParse({

@@ -1,6 +1,6 @@
 # Background transparency
 
-Spec folder `docs/specs/mvp-01-single-image-production/14-background-transparency/` · Journey `journeys/transparency-and-cleanup.verify.ts`.
+Spec folder `docs/specs/mvp-01-single-image-production/14-background-transparency/` · Journeys `journeys/transparency-and-cleanup.verify.ts`, `journeys/large-images.verify.ts`.
 
 ## Sub-features
 
@@ -8,6 +8,7 @@ Spec folder `docs/specs/mvp-01-single-image-production/14-background-transparenc
 - Review highlighted separate pieces in **After** and explicitly include their removal.
 - Open **Eraser** when the border does not match. After saving local erasures, **Alpha** offers **Remove background**.
 - Apply the cutout to save a Candidate and preserve the PNG used for later alpha adjustments.
+- See **Image too large** as soon as **Cutout** opens on an image above 16,777,216 pixels (4096 × 4096). No preview runs and **Apply cutout** is absent. **Alpha** shows the same notice and disables **Set threshold** for native alpha. HD **Preserve native alpha** stays available.
 
 ## How to get to it (user POV)
 

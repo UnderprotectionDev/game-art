@@ -33,4 +33,8 @@ Jobs kartı içerik yüksekliğini korur ve çalışma alanı kaydırmayı üstl
 
 **Revision'ı tekrar düzenleme:** Library'den açılan Revision'ın araçları kayıtlı HD hazırlama bilgisine göre seçilir. Paketli test 160×160'a büyütülmüş pixel art'ı tekrar açıp pixel art araçlarının kullanılabilirliğini doğrular. [Paketli düzenleme testi](../../../../../apps/desktop/tests/correction-approval.e2e.test.ts)
 
+### Büyük görseller — 24 Aralık 2026 (#170)
+
+4096×2304 ve 4096×4096 girdilerde alfa koruma ve HD boyutlandırma çalışır. Bütçeyi aşan birleşim **HD size** içinde gönderimden önce bildirilir. Sınırlar ve bellek ölçümü [Tech Stack kaydındadır](../../../../tech-stack.md#buyuk-gorsel-butcesi).
+
 [Phase Specification](../spec.md)

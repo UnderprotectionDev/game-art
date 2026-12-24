@@ -155,6 +155,7 @@
 │   │   │   └── main.rs
 │   │   └── Cargo.toml
 │   ├── core/
+│   │   ├── examples/
 │   │   ├── src/
 │   │   │   ├── animations/
 │   │   │   ├── asset_tasks/

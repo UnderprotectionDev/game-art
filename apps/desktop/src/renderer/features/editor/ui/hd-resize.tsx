@@ -7,8 +7,6 @@ import type { Candidate, HdFit, HdResizeRecipe } from "@gameartcraft/contracts";
 import { Toggle } from "@gameartcraft/ui/components/toggle";
 import { ToggleGroup } from "@gameartcraft/ui/components/toggle-group";
 import { ORPCError } from "@orpc/client";
-import { useForm } from "@tanstack/react-form";
-import { useSelector } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
@@ -16,6 +14,7 @@ import {
   hdTargetPresets,
   sameSize,
 } from "../../image-viewer/ui/hd-delivery-summary";
+import type { HdResizeDraft } from "../store/editor-store";
 import { useEditorSave } from "./workspace/editor-current";
 import {
   ActionButton,
@@ -27,13 +26,7 @@ import {
 } from "./workspace/inspector-kit";
 
 type Size = HdResizeRecipe["targetSize"];
-type Profile = "source" | "2k" | "4k" | "custom";
-
-interface Draft {
-  profile: Profile;
-  size: { width: string; height: string };
-  fit: HdFit;
-}
+type Profile = HdResizeDraft["profile"];
 
 function deliveryProfile(target: Size, source: Size): Profile {
   if (sameSize(target, source)) {
@@ -45,7 +38,7 @@ function deliveryProfile(target: Size, source: Size): Profile {
   return sameSize(target, hdTargetPresets["4k"]) ? "4k" : "custom";
 }
 
-function targetFor({ profile, size }: Draft) {
+function targetFor({ profile, size }: HdResizeDraft) {
   if (profile === "source") {
     return null;
   }
@@ -54,13 +47,15 @@ function targetFor({ profile, size }: Draft) {
     : hdTargetPresets[profile];
 }
 
-export function useHdResizeForm({
+export function useHdResize({
   editing,
   projectId,
   candidate,
   sourceSize,
   initialTarget = sourceSize,
   initialFit = "contain",
+  draft: keptDraft,
+  onDraftChange,
   onPrepared,
 }: {
   editing: Pick<CoreQueryUtils["editing"], "applyHdResize">;
@@ -69,6 +64,8 @@ export function useHdResizeForm({
   sourceSize: Size;
   initialTarget?: Size;
   initialFit?: HdFit;
+  draft: HdResizeDraft | undefined;
+  onDraftChange: (next: HdResizeDraft | undefined) => void;
   onPrepared?: (candidate: Candidate) => void;
 }) {
   const apply = useEditorSave(
@@ -79,7 +76,7 @@ export function useHdResizeForm({
     ({ candidate: result }) => ({ tool: "hd", label: "HD delivery", result }),
     ({ candidate: result }) => onPrepared?.(result)
   );
-  const defaults: Draft = {
+  const defaults: HdResizeDraft = {
     profile: deliveryProfile(initialTarget, sourceSize),
     size: {
       width: String(initialTarget.width),
@@ -87,23 +84,13 @@ export function useHdResizeForm({
     },
     fit: initialFit,
   };
-  const parse = (draft: Draft) =>
-    applyHdResizeInputSchema.safeParse({
-      projectId,
-      resultId: candidate.resultId,
-      targetSize: targetFor(draft),
-      fit: draft.fit,
-    });
-  const form = useForm({
-    defaultValues: defaults,
-    onSubmit: ({ value }) => {
-      const request = parse(value);
-      if (request.success) {
-        apply.mutate(request.data);
-      }
-    },
+  const draft = keptDraft ?? defaults;
+  const request = applyHdResizeInputSchema.safeParse({
+    projectId,
+    resultId: candidate.resultId,
+    targetSize: targetFor(draft),
+    fit: draft.fit,
   });
-  const draft = useSelector(form.store, (state) => state.values);
   const errorCode = hdResizeErrorSchema.safeParse(
     apply.error instanceof ORPCError ? apply.error.code : undefined
   );
@@ -112,12 +99,22 @@ export function useHdResizeForm({
       ? "Could not prepare HD delivery. Try again."
       : hdResizeErrors[errorCode.data].message;
   return {
-    form,
+    submit: () => {
+      if (request.success) {
+        apply.mutate(request.data);
+      }
+    },
+    change: (patch: Partial<HdResizeDraft>) => {
+      onDraftChange({ ...draft, ...patch });
+    },
+    reset: () => {
+      onDraftChange(undefined);
+    },
     draft,
     target: targetFor(draft) ?? sourceSize,
     sourceSize,
     changed: JSON.stringify(draft) !== JSON.stringify(defaults),
-    valid: parse(draft).success,
+    valid: request.success,
     pending: apply.isPending,
     saving: apply.saving,
     error: apply.isError ? errorMessage : undefined,
@@ -216,20 +213,30 @@ export function HdResizeControls({
   locked,
   children,
 }: {
-  resize: ReturnType<typeof useHdResizeForm>;
+  resize: ReturnType<typeof useHdResize>;
   locked: boolean;
   /** Shown after the settings, above the action row. */
   children?: ReactNode;
 }) {
-  const { form, draft, target, sourceSize, changed, valid, pending, error } =
-    resize;
+  const {
+    submit,
+    change,
+    reset,
+    draft,
+    target,
+    sourceSize,
+    changed,
+    valid,
+    pending,
+    error,
+  } = resize;
   const disabled = locked || resize.saving;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         if (!disabled) {
-          void form.handleSubmit();
+          submit();
         }
       }}
     >
@@ -248,10 +255,7 @@ export function HdResizeControls({
               inputMode="numeric"
               disabled={disabled || draft.profile !== "custom"}
               onChange={(value) => {
-                form.setFieldValue("size", {
-                  ...draft.size,
-                  [dimension]: value,
-                });
+                change({ size: { ...draft.size, [dimension]: value } });
               }}
             />
           ))}
@@ -262,7 +266,7 @@ export function HdResizeControls({
           options={presets}
           disabled={disabled}
           onChange={(profile) => {
-            form.setFieldValue("profile", profile);
+            change({ profile });
           }}
         />
       </InspectorSection>
@@ -274,7 +278,7 @@ export function HdResizeControls({
             target={target}
             disabled={disabled}
             onChange={(fit) => {
-              form.setFieldValue("fit", fit);
+              change({ fit });
             }}
           />
         ) : (
@@ -284,7 +288,7 @@ export function HdResizeControls({
             options={fits}
             disabled={disabled}
             onChange={(fit) => {
-              form.setFieldValue("fit", fit);
+              change({ fit });
             }}
           />
         )}
@@ -305,9 +309,7 @@ export function HdResizeControls({
           type="button"
           variant="secondary"
           disabled={disabled || !changed}
-          onClick={() => {
-            form.reset();
-          }}
+          onClick={reset}
         >
           Reset
         </ActionButton>

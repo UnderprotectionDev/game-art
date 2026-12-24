@@ -23,7 +23,7 @@ import {
 } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
-import { useId, useMemo } from "react";
+import { useId, useLayoutEffect, useMemo } from "react";
 
 import {
   estimateSquareGrid,
@@ -33,6 +33,7 @@ import {
   numericValue,
 } from "../../../image-viewer/store/grid-settings";
 import type { GridSettings } from "../../../image-viewer/store/grid-settings";
+import type { TargetDraft } from "../../store/editor-store";
 import { useEditorSave, useEditorCurrent } from "./editor-current";
 import { dims, shortId, useEditorEnv } from "./editor-env";
 import type { GridStart } from "./editor-env";
@@ -50,21 +51,11 @@ import {
 } from "./inspector-kit";
 import type { Tone } from "./inspector-kit";
 import { PitchIcon } from "./tool-icons";
+import { useToolSettings } from "./tool-settings";
 import { useSettledPreviewInput } from "./use-settled-preview-input";
 
 type Fit = ApplyPixelGridInput["fit"];
-type TargetPreset = "16" | "32" | "64" | "128" | "custom";
-
-interface TargetDraft {
-  sampling?: GridStart["sampling"];
-  preset: TargetPreset;
-  width: string;
-  height: string;
-  fit: Fit;
-  /** Saved palette locked in the same step; "" keeps colors. */
-  paletteId: string;
-  guideRevisionId: string;
-}
+type TargetPreset = TargetDraft["preset"];
 
 const presets: readonly (readonly [TargetPreset, string])[] = [
   ["16", "16"],
@@ -264,6 +255,10 @@ function startingGrid(
     pitchX: pitchText(Number(settings.pitchX)),
     pitchY: pitchText(Number(settings.pitchY)),
   };
+}
+
+function sameDimensions(a: Size, b: Size) {
+  return a.width === b.width && a.height === b.height;
 }
 
 function aspectDiffers(
@@ -617,10 +612,12 @@ function PitchHint({
 function PitchSection({
   settings,
   uncertain,
+  manualReset,
   onEdit,
 }: {
   settings: GridSettings;
   uncertain: boolean;
+  manualReset: boolean;
   onEdit: (patch: Partial<GridSettings>) => void;
 }) {
   const { manual } = settings;
@@ -658,7 +655,13 @@ function PitchSection({
           }}
         />
       </div>
-      <PitchHint uncertain={uncertain} manual={manual} />
+      {manualReset ? (
+        <Hint tone="warning">
+          Manual grid reset because the input dimensions changed.
+        </Hint>
+      ) : (
+        <PitchHint uncertain={uncertain} manual={manual} />
+      )}
       <div className="editor-section-head">
         <h3>PHASE</h3>
       </div>
@@ -990,6 +993,63 @@ function gridPresentation(
         : format(numericValue(settings.pitchX)),
   };
 }
+
+function useGridMeasurement(
+  inspection: PixelGridInspection,
+  resultId: string,
+  start: GridStart | undefined,
+  applied: boolean
+) {
+  const env = useEditorEnv();
+  const { store } = env;
+  const input = inspection.preparationInput ?? inspection.source;
+  const previous = store.get().gridMeasurement;
+  const previousSettings = previous?.grid.get();
+  const sameSize = previous !== undefined && sameDimensions(previous, input);
+  const keepManual = sameSize && previousSettings?.manual === true;
+  const dropJobsGrid =
+    !applied &&
+    Boolean(env.gridStart?.manualGrid) &&
+    resultId !== env.input.resultId &&
+    !sameDimensions(input, env.input);
+  const defaults = startingGrid(
+    inspection,
+    env.target,
+    dropJobsGrid ? gridStart(inspection, undefined) : start
+  );
+  const grid = useCreateStore(keepManual ? previousSettings : defaults);
+  const settings = useSelector(grid);
+  const outstandingReset =
+    previous?.resetBaseline !== undefined &&
+    previousSettings === previous.resetBaseline;
+  const manualReset =
+    !applied &&
+    (outstandingReset ||
+      (!sameSize && (dropJobsGrid || previousSettings?.manual === true)));
+  const measurement = useCreateStore({
+    width: input.width,
+    height: input.height,
+    grid,
+    // Editing, dragging or resetting replaces this snapshot.
+    resetBaseline: manualReset ? settings : undefined,
+  }).get();
+
+  // Canvas drags write directly to this store, so retain the store itself.
+  useLayoutEffect(() => {
+    store.setState((state) => ({
+      ...state,
+      gridMeasurement: measurement,
+    }));
+  }, [store, measurement]);
+
+  return {
+    grid,
+    settings,
+    defaults,
+    manualReset: settings === measurement.resetBaseline,
+  };
+}
+
 function GridEditor({
   inspection,
   png,
@@ -1001,14 +1061,24 @@ function GridEditor({
   const result = useGridBase();
   const queries = useQueryClient();
   const applied = useAppliedGrid();
-  const start = startOf(applied, inspection, env.gridStart);
-  const grid = useCreateStore(startingGrid(inspection, env.target, start));
-  const target = useCreateStore(initialTarget(env.target, start));
-  const settings = useSelector(grid);
-  const draft = useSelector(target);
+  const start = useMemo(
+    () => startOf(applied, inspection, env.gridStart),
+    [applied, inspection, env.gridStart]
+  );
+  const { resultId } = result;
+  const { grid, settings, defaults, manualReset } = useGridMeasurement(
+    inspection,
+    resultId,
+    start,
+    applied !== undefined
+  );
+  const [keptTarget, setKeptTarget] = useToolSettings("grid");
+  const draft = useMemo(
+    () => keptTarget ?? initialTarget(env.target, start),
+    [keptTarget, env.target, start]
+  );
   const { projectId } = env;
   const palette = useGridPalette(draft.paletteId);
-  const { resultId } = result;
   const request = useMemo(
     () => gridRequest(projectId, resultId, inspection, settings, draft),
     [projectId, resultId, inspection, settings, draft]
@@ -1059,7 +1129,7 @@ function GridEditor({
   };
   const setTarget = (patch: Partial<TargetDraft>) => {
     apply.reset();
-    target.setState((state) => ({ ...state, ...patch }));
+    setKeptTarget({ ...draft, ...patch });
   };
   const { manual } = settings;
   const { uncertain, header, dockHint } = gridPresentation(
@@ -1161,6 +1231,7 @@ function GridEditor({
               <PitchSection
                 settings={settings}
                 uncertain={uncertain}
+                manualReset={manualReset}
                 onEdit={edit}
               />
               <GridGuideSection
@@ -1204,10 +1275,8 @@ function GridEditor({
               disabled={apply.saving}
               onClick={() => {
                 apply.reset();
-                grid.setState(() =>
-                  startingGrid(inspection, env.target, start)
-                );
-                target.setState(() => initialTarget(env.target, start));
+                grid.setState(() => ({ ...defaults }));
+                setKeptTarget(undefined);
               }}
             >
               Reset

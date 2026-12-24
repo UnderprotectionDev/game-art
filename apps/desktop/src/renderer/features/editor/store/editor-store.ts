@@ -1,4 +1,11 @@
-import type { ApplyPixelGridInput, Candidate } from "@gameartcraft/contracts";
+import type {
+  ApplyPixelGridInput,
+  Candidate,
+  HdFit,
+} from "@gameartcraft/contracts";
+import type { Store } from "@tanstack/react-store";
+
+import type { GridSettings } from "../../image-viewer/store/grid-settings";
 
 export type EditorTool =
   | "inspect"
@@ -36,6 +43,32 @@ export type GridStart = Pick<
   | "guideRevisionId"
 >;
 
+export interface TargetDraft {
+  sampling?: GridStart["sampling"];
+  preset: "16" | "32" | "64" | "128" | "custom";
+  width: string;
+  height: string;
+  fit: ApplyPixelGridInput["fit"];
+  /** Saved palette locked in the same step; "" keeps colors. */
+  paletteId: string;
+  guideRevisionId: string;
+}
+
+export interface HdResizeDraft {
+  profile: "source" | "2k" | "4k" | "custom";
+  size: { width: string; height: string };
+  fit: HdFit;
+}
+
+export interface ToolSettings {
+  scale: { factor: number };
+  alpha: string;
+  palette: string;
+  hd: HdResizeDraft;
+  cutout: { tolerance?: string; color?: string; resultId: string };
+  grid: TargetDraft;
+}
+
 /** Transient UI of one open editor: the Store does not own pixels, edit
  * history or results, which stay in the Rust core. */
 export interface EditorState {
@@ -44,6 +77,14 @@ export interface EditorState {
   compare: CompareMode;
   zoom: StageZoom;
   steps: readonly EditorStep[];
+  /** Missing entries follow the current image's defaults. */
+  settings: Partial<ToolSettings>;
+  gridMeasurement?: {
+    width: number;
+    height: number;
+    grid: Store<GridSettings>;
+    resetBaseline?: GridSettings;
+  };
   leaveRequested?: boolean;
   /** Resume only after the current tool has saved or discarded its draft. */
   nextTool?: EditorTool;
@@ -78,6 +119,7 @@ export function initialEditorState(
     compare: preferredCompare[tool],
     zoom: "fit",
     steps: [],
+    settings: {},
     matte: "checker",
   };
 }

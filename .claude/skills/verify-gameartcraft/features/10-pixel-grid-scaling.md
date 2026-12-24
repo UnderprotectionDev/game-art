@@ -8,6 +8,7 @@ Spec [10-pixel-grid-scaling](../../../../docs/specs/mvp-01-single-image-producti
 - Scale the corrected Candidate to 64 × 64 with identical 2 × 2 pixel blocks.
 - Editing the selected Palette refreshes Grid. Apply saves the colors shown on the canvas.
 - While a local save is in progress, other tools and approval wait for the saved Candidate.
+- Settings chosen in other tools stay when a tool saves a new image. **Manual grid reset** appears when the new image has other dimensions. The [editor settings tests](../../../../apps/desktop/tests/editor-settings.e2e.test.ts) cover Grid, Scale, Cutout, Alpha, Palette and HD size.
 
 ## How to get to it (user POV)
 

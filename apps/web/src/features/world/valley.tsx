@@ -48,7 +48,6 @@ export function useMoods(isNear: boolean) {
       return () => null;
     }
     let isActive = true;
-    let timer = 0;
     const show = async () => {
       await loadMood(mood);
       if (isActive) {
@@ -56,18 +55,26 @@ export function useMoods(isNear: boolean) {
           ...current.filter((other) => other !== mood).slice(-1),
           mood,
         ]);
-        timer = window.setTimeout(() => {
-          setShown([mood]);
-        }, FADE);
       }
     };
     // oxlint-disable-next-line promise/prefer-await-to-then -- The old light stays.
     show().catch(() => null);
     return () => {
       isActive = false;
-      window.clearTimeout(timer);
     };
   }, [isNear, mood]);
+  // The covered light goes once the new one is fully up.
+  useEffect(() => {
+    if (shown.length < 2) {
+      return () => null;
+    }
+    const timer = window.setTimeout(() => {
+      setShown((current) => current.slice(-1));
+    }, FADE);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [shown]);
   return { mood, setMood, shown };
 }
 

@@ -1,7 +1,2 @@
-import { clsx } from "clsx";
-import type { ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+// The UI kit's merge, so the site ships one class merger instead of two.
+export { cn } from "@gameartcraft/ui/lib/utils";

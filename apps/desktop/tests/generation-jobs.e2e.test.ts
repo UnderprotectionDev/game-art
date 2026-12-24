@@ -17,6 +17,7 @@ import type { Locator, Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { z } from "zod";
 
+import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { captureApproval } from "./approval-evidence";
 import {
   createPalette,
@@ -1896,10 +1897,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await expect(
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     // The imported Source opens in the editor; approving its unedited input
     // replaces the old "Review original" action.

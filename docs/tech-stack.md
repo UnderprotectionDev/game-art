@@ -131,6 +131,14 @@ Kurulumda `apps/desktop/tests/ui-sdk.test.tsx` UI SDK core controller, React Tog
 
 Örneğin silgi seçimi Store’a yazılır. Kullanıcı sürüklerken ara noktalar canvas denetleyicisinde birikir. Hareket bittiğinde çekirdek tek bir geri alınabilir düzenleme kaydeder. Saydamlık eşiği her değiştiğinde işlem korunmuş eşik öncesi kaynaktan hesaplanır. Tam boy RGBA tamponları her karede oRPC üzerinden taşınmaz. 1:1 önizleme, ekran ölçeği hesaba katılarak çizilir. Otomatik arka plan ayırma yöntemi örnek görsellerle doğrulanacak bir ürün kararıdır; belirsiz grid tespitinin MVP ölçütü [12.03 kararındadır](specs/mvp-01-single-image-production/12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md). Renderer feature’ları kullanıcının iş akışlarını ve geçici UI durumunu taşır; route veya ekran kompozisyonu UX kararına göre eklenir. Ayrı `forms/` sınırı yalnız bağımsız form davranışı gerektiğinde açılır. [MVP senaryosu](prd/mvp-01-single-image-production.md) · [TanStack Store](https://tanstack.com/store/latest) · [React callback ref](https://react.dev/reference/react-dom/components/common)
 
+**PNG rengi ve yönü (#169, 24.12.2026).** GameArtCraft bir PNG'nin kayıtlı RGBA örneklerini sRGB sayar ve satırları dosyadaki sırayla gösterir. `gAMA`, `cHRM`, `sRGB`, `iCCP`, `cICP`, `mDCV`, `cLLI` ve `eXIf` parçaları önizlemeyi, ölçüyü, koordinatı ve düzenlemeyi etkilemez. Ölçü her yerde PNG başlığındaki genişlik ve yüksekliktir.
+
+- **Sahibi.** Rust core örnekleri dönüştürmeden okur ve yazar. Core, renderer'a giden baytlardan bu parçaları piksel verisine dokunmadan çıkarır; `crates/node` bunu görsel baytlarını JS'e aktardığı tek noktada çağırır. Renderer renk veya yön dönüşümü yapmaz.
+- **Dosyalar.** Source, onaylı Revision, hash ve değiştirilmeden dışa aktarılan PNG bayt düzeyinde aynı kalır. Yerel düzenleme sonucu bu parçaları taşımaz. 16 bit örnekler 16 bit kalır.
+- **İmleç.** Editör, düz alfalı RGBA değerini WebGL üzerinden okur. Canvas 2D ön çarpımlı alfa kullandığı için yarı saydam renkleri yuvarlar; yalnız WebGL yoksa kullanılır. 16 bit örnekler imleçte 8 bit gösterilir.
+- **Gerekçe.** Palette ve renk araçları kayıtlı örnekleri karşılaştırır, imleç de aynı değeri gösterir. İçe almada sRGB'ye dönüştürmek Source'u veya 16 bit değerleri değiştirirdi. Etiketi düzenleme sonucuna taşımak, Palette'ten yazılan `#RRGGBB` rengini ekranda farklı gösterirdi.
+- **Sınır.** Etiketleri uygulayan başka bir program, etiketli bir Source'u GameArtCraft'tan farklı gösterebilir. Display P3 bir görsel uygulamada daha az doygun görünür.
+
 ## Yerel veri ve arka plan işleri
 
 | Veri | Kalıcı kaynak ve kurtarma davranışı |

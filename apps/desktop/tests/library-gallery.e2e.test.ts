@@ -19,6 +19,7 @@ import type { ElectronApplication } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 import { PNG } from "pngjs";
 
+import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { captureApproval } from "./approval-evidence";
 import { closeApp, test } from "./close-app";
 import { offlineCodexEnvironment } from "./offline-codex-environment";
@@ -152,10 +153,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     await expect(
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("button", { name: "HD", exact: true }).click();
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await page

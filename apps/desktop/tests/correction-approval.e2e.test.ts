@@ -11,6 +11,7 @@ import { resolve } from "node:path";
 import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { captureApproval } from "./approval-evidence";
 import { createPalette, onlyPaletteId } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
@@ -353,10 +354,7 @@ test("offline correction keeps the earlier Revision active until approval succee
     await expect(
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
     await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");

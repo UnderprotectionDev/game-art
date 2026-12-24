@@ -12,6 +12,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import examples from "../../../packages/contracts/tests/fixtures/palette-lock.json" with { type: "json" };
 import { createPalette } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
@@ -104,10 +105,7 @@ test("an offline imported PNG uses a reopened named palette and publishes a lock
     await expect(
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
     const [sourceId] = readdirSync(resolve(folder, "assets"));

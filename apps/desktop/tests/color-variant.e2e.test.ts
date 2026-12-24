@@ -12,6 +12,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, _electron as electron } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
+import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel (same fixture as the core seam).
@@ -125,10 +126,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     await expect(
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
     await editor(page)

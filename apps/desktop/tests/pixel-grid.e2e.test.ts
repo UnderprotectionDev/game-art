@@ -12,6 +12,7 @@ import { setTimeout } from "node:timers/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, _electron as electron } from "@playwright/test";
 
+import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
 
 const fixture = resolve(
@@ -177,10 +178,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
     await expect(
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     const editor = page.getByRole("region", { name: "Image editor" });
     const tool = async (name: string) => {

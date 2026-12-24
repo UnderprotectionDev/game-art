@@ -13,6 +13,7 @@ import { expect, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import { PNG } from "pngjs";
 
+import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
 import { offlineCodexEnvironment } from "./offline-codex-environment";
 
@@ -155,10 +156,7 @@ async function deliverOffline(background: "chroma" | "alpha") {
     await expect(
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     const editor = page.getByRole("region", { name: "Image editor" });
     await expect(editor).toBeVisible();

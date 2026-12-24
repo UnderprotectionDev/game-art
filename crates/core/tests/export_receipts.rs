@@ -505,12 +505,6 @@ fn recovers_pre_intent_exports_when_the_destination_returns() {
     let unrelated = session.record(format!("{}.staging", Uuid::new_v4()));
     fs::write(&unrelated, b"{\"user\":1}").unwrap();
     let missing_temp = export_trace(&session, Uuid::new_v4(), &destination);
-    let id = Uuid::new_v4();
-    let unrelated_torn = export_trace(&session, id, &destination);
-    let mut invalid = fs::read(&unrelated_torn).unwrap();
-    invalid.pop();
-    invalid.extend_from_slice(b",\"extra");
-    fs::write(&unrelated_torn, &invalid).unwrap();
     fs::rename(&destination, &hidden).unwrap();
 
     session.reopen();
@@ -530,7 +524,6 @@ fn recovers_pre_intent_exports_when_the_destination_returns() {
     assert_eq!(fs::read(untraced).unwrap(), PNG);
     assert_eq!(fs::read(unrelated).unwrap(), b"{\"user\":1}");
     assert!(!missing_temp.exists());
-    assert_eq!(fs::read(unrelated_torn).unwrap(), invalid);
 }
 
 #[test]

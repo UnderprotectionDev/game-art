@@ -31,12 +31,11 @@ impl StagedPng {
                 return Err(write_error(error));
             }
         };
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::Error(error)) if error.kind() == io::ErrorKind::Unsupported => {}
-            // Another process may have opened a copied Project during creation.
-            Err(TryLockError::WouldBlock) => return Err(PngExportError::WriteFailed),
-            Err(TryLockError::Error(error)) => return Err(write_error(error)),
+        // A copied Project may be recovering this file in another process. A
+        // destination without lock support still exports; recovery then keeps
+        // its temp because it cannot prove that the writer is gone.
+        if let Err(TryLockError::WouldBlock) = file.try_lock() {
+            return Err(PngExportError::WriteFailed);
         }
         Ok(Self { path, file, trace })
     }
@@ -79,5 +78,27 @@ pub(super) fn remove_opened(path: &Path, file: &File) -> io::Result<()> {
 pub(super) fn same_open_file(path: &fs::Metadata, opened: &fs::Metadata) -> bool {
     PublicationIdentity::of(path)
         .zip(PublicationIdentity::of(opened))
-        .is_some_and(|(path, opened)| path == opened)
+        .is_none_or(|(path, opened)| path == opened)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_live_export_holds_its_temp_lock_until_temp_and_trace_are_gone() {
+        let root = tempfile::tempdir().unwrap();
+        let trace = root.path().join("trace");
+        fs::write(&trace, []).unwrap();
+        let staged = StagedPng::begin(root.path(), Uuid::new_v4(), trace.clone()).unwrap();
+        let contender = File::open(&staged.path).unwrap();
+        assert!(matches!(
+            contender.try_lock(),
+            Err(TryLockError::WouldBlock)
+        ));
+        let path = staged.path.clone();
+        drop(staged);
+        assert!(!path.exists() && !trace.exists());
+        contender.try_lock().unwrap();
+    }
 }

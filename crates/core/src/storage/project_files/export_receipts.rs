@@ -319,51 +319,13 @@ impl ExportReceipts {
     }
 }
 
+/// The temp is created only after its trace is durable, so a torn trace names
+/// no temp file.
 fn torn_trace(bytes: &[u8], project_id: Uuid, export_id: Uuid) -> bool {
     let head = format!(
-        "{{\"schemaVersion\":1,\"projectId\":\"{project_id}\",\"exportId\":\"{export_id}\",\"destinationFolder\":"
+        "{{\"schemaVersion\":1,\"projectId\":\"{project_id}\",\"exportId\":\"{export_id}\",\"destinationFolder\":\""
     );
-    if head.as_bytes().starts_with(bytes) {
-        return true;
-    }
-    let Some(tail) = bytes.strip_prefix(head.as_bytes()) else {
-        return false;
-    };
-    let Some((folder, tail)) = trace_string(tail) else {
-        return false;
-    };
-    let Some(folder) = folder else {
-        return true;
-    };
-    if !Path::new(&folder).is_absolute() {
-        return false;
-    }
-    let image_field = b",\"revisionImagePath\":";
-    if image_field.starts_with(tail) {
-        return true;
-    }
-    let Some(tail) = tail.strip_prefix(image_field) else {
-        return false;
-    };
-    trace_string(tail).is_some_and(|(image, tail)| match image {
-        None => true,
-        Some(image) => tail.is_empty() && relative_path::is_valid(Path::new(&image)),
-    })
-}
-
-fn trace_string(bytes: &[u8]) -> Option<(Option<String>, &[u8])> {
-    if !bytes.starts_with(b"\"") {
-        return None;
-    }
-    let mut parser = serde_json::Deserializer::from_slice(bytes).into_iter::<String>();
-    match parser.next()? {
-        Ok(value) => {
-            let (encoded, tail) = bytes.split_at(parser.byte_offset());
-            (serde_json::to_vec(&value).ok()?.as_slice() == encoded).then_some((Some(value), tail))
-        }
-        Err(error) if error.is_eof() => Some((None, &[])),
-        Err(_) => None,
-    }
+    leftovers::agrees_with_head(bytes, head.as_bytes())
 }
 
 #[cfg(unix)]

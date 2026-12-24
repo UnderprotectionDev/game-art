@@ -159,11 +159,8 @@ impl FirstApprovalTags {
                 return Err(error);
             }
         };
-        let linked = fs::hard_link(&staging, &pending.target);
-        if let Err(error) = fs::remove_file(&staging) {
-            leftovers::warn(error);
-        }
-        if let Err(error) = linked {
+        if let Err(error) = fs::rename(&staging, &pending.target) {
+            let _ = fs::remove_file(&staging);
             pending.finish(true);
             return Err(error);
         }

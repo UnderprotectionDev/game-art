@@ -166,6 +166,14 @@ const AIR: Partial<
     { colours: string[]; x: number; y: number; w: number; h: number; n: number }
   >
 > = {
+  meadow: {
+    colours: ["#c6de78", "#8cb24c", "#fff6e0"],
+    x: 30,
+    y: 11,
+    w: 2,
+    h: 1,
+    n: 20,
+  },
   lane: { colours: ["#ffbe3e", "#ffe9a8"], x: 3, y: -9, w: 1, h: 1, n: 26 },
   snow: {
     colours: ["#ffffff", "#ffffff", "#c6d8ea"],
@@ -203,7 +211,7 @@ const AIR: Partial<
     n: 60,
   },
   night: { colours: ["#c3aeff", "#fff0a0"], x: 2, y: -7, w: 1, h: 1, n: 50 },
-  dawn: { colours: ["#fff3e0", "#f7a8c4"], x: 22, y: 9, w: 3, h: 1, n: 30 },
+  dawn: { colours: ["#fff3e0", "#f7a8c4"], x: 26, y: 13, w: 3, h: 1, n: 46 },
 };
 
 const wrap = (value: number, size: number) => ((value % size) + size) % size;

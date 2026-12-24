@@ -1,3 +1,5 @@
+import type { Skirt } from "./wind";
+
 export type Point = [x: number, y: number];
 
 interface WorldProp {
@@ -35,6 +37,8 @@ export interface WorldData {
   dial: Point;
   /** Atlas pieces the map does not place itself. */
   spare: { kind: string; u: number; v: number; w: number; h: number }[];
+  /** Tufts that grow against the foot of a prop. */
+  skirts: Skirt[];
   /** The maps along the road, each with its first row. */
   regions: { id: string; top: number }[];
 }

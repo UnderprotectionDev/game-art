@@ -14,11 +14,20 @@ import { DIPS, INKS } from "./dips";
 import { CELL, disc, drawCell, noise, outline } from "./draw";
 import type { Land, View } from "./draw";
 import { Effects } from "./effects";
-import { fringed, repaint, repaintInBands } from "./images";
-import type { Picture } from "./images";
+import { fringed, loadImage, repaint, repaintInBands } from "./images";
+import type { Picture, Rows } from "./images";
+import { brush, Lake, land as painted } from "./land";
 import type { Point, Route, WorldData } from "./route";
 import { Showcase } from "./showcase";
-import type { Piece, Stock } from "./showcase";
+import {
+  drawLeaves,
+  drawPlant,
+  drawSkirt,
+  Grass,
+  isPlant,
+  leavesOf,
+} from "./wind";
+import type { Skirt, Tree } from "./wind";
 
 /** Everything the scroll timeline drives. */
 export interface Walk {
@@ -69,6 +78,15 @@ export interface SceneImages {
   people: Picture;
   vfx: Picture;
   runes: Picture;
+  blades: Picture;
+  growth: Picture;
+}
+
+/** The lane in one palette: its rows of the map, and its grass. */
+interface Lane {
+  ground: Picture;
+  terrain: Picture;
+  blades: Picture;
 }
 
 /** A spell effect that plays once. */
@@ -99,45 +117,6 @@ interface Touch {
   since: number;
   until: number;
 }
-/** Shelf of small finds; the big ones stand among the buildings. */
-const TREASURES = [
-  "magma-boulder",
-  "phoenix-egg",
-  "frost-crystal",
-  "shield",
-  "chest",
-  "ember-lantern",
-  "crucible",
-  "grimoire",
-  "obsidian",
-  "potions",
-  "crystals",
-  "cauldron",
-  "book-stack",
-  "crystal-tall",
-  "glow-plant",
-  "well",
-  "lava-rock",
-];
-const PLACES = [
-  "potion-shop",
-  "orrery",
-  "fountain",
-  "idol",
-  "ember-forge",
-  "greenhouse",
-  "rune-sword",
-  "golem",
-  "tent",
-  "moon-harp",
-  "maple",
-  "griffin",
-  "mushroom",
-  "scry",
-  "topiary",
-  "hourglass",
-];
-
 /** Where the owl is, and which cell shows it. */
 interface Perch {
   x: number;
@@ -187,6 +166,8 @@ const ARENA: Point = [244, 4630];
 const PLINTH: Point = [472, 5070];
 /** World pixels per millisecond that a new palette travels. */
 const WAVE = 0.5;
+/** Rows around the lane in which its colours mix with the neighbours. */
+const SEAM = 60;
 const DYE_TIME = 460;
 const DUST = ["#e0b070", "#c48a4c", "#f0d0a0"];
 const MAGIC = ["#fff0a0", "#ffbe3e", "#f0861c"];
@@ -200,19 +181,6 @@ export const FAMILIARS = [
   "Dragonet",
   "Spell book",
 ];
-const PEOPLE = [
-  "Ink seller",
-  "Apprentice",
-  "Astronomer",
-  "Herbalist",
-  "Student",
-  "Librarian",
-];
-function label(kind: string) {
-  const words = kind.replaceAll("-", " ").replace(" 2", "");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 const limit = (value: number, max: number) =>
   Math.min(Math.max(0, max), Math.max(0, value));
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
@@ -249,33 +217,24 @@ function slotStates(progress: number, isRetried: boolean, refire: number) {
   });
 }
 
-/** One row of a figure sheet, standing and breathing. */
-function figure(image: Picture, name: string, row: number): Piece {
-  return {
-    name,
-    image,
-    u: 4,
-    v: row * BIRD + 4,
-    w: 56,
-    h: 58,
-    cell: BIRD,
-    frames: 4,
-  };
-}
-
 export class Scene {
   private readonly data: WorldData;
   private readonly images: SceneImages;
   private readonly route: Route;
   private readonly inked = new Map<PaletteId, Picture>();
+  private readonly lanes = new Map<PaletteId, Lane>();
+  private readonly laneRows: Rows;
+  private readonly grass: Grass;
+  private readonly trees: Tree[] = [];
+  private readonly skirts: Skirt[][] = [];
   private readonly dyed = new Map<string, Picture>();
   private readonly brewed = new Map<number, Picture>();
   private last = 0;
   private movedAt = -1000;
   private uphill = false;
   private readonly showcase = new Showcase();
-  private stock: Stock | null = null;
-  private stockKey = "";
+  private readonly lake = new Lake();
+  private shapes: Picture | null = null;
   /** Cells the pointer uncovered, with the time it did. */
   private readonly touched = new Map<string, Touch>();
   private raised = 0;
@@ -329,6 +288,20 @@ export class Scene {
     this.data = data;
     this.images = images;
     this.route = route;
+    this.grass = new Grass(images.growth);
+    const lane = data.regions.findIndex(({ id }) => id === "lane");
+    const top = (data.regions[lane]?.top ?? 0) - SEAM;
+    const end = (data.regions[lane + 1]?.top ?? data.height) + SEAM;
+    this.laneRows = { top, height: end - top };
+    for (const skirt of data.skirts) {
+      (this.skirts[skirt[0]] ??= []).push(skirt);
+    }
+    for (const prop of data.props) {
+      const leaves = leavesOf(prop.kind, this.region(prop.base).id);
+      if (leaves) {
+        this.trees.push({ ...prop, leaves });
+      }
+    }
     for (const { kind, u, v, w, h, x, y } of data.props) {
       // The map edge cuts some pieces, so the largest one stands for its kind.
       const known = this.kinds.get(kind);
@@ -363,6 +336,12 @@ export class Scene {
    * @yields {void} After every band, so the caller can wait for a free frame.
    */
   public *prepare() {
+    this.showcase.load();
+    const loadLand = async () => {
+      this.shapes = await loadImage("land");
+    };
+    // oxlint-disable-next-line promise/prefer-await-to-then -- The lake stays open.
+    loadLand().catch(() => null);
     this.water = findWater(this.images.terrain);
     yield;
     for (const palette of INKS) {
@@ -372,6 +351,7 @@ export class Scene {
           palette,
           yield* repaintInBands(this.images.props, colours)
         );
+        yield* this.paintLane(palette);
       }
     }
     for (const feather of DIPS) {
@@ -391,6 +371,155 @@ export class Scene {
     const next = repaint(this.images.props, paletteColours(palette));
     this.inked.set(palette, next);
     return next;
+  }
+
+  /**
+   * Paints the ground of the lane. Its seams with the next regions are ragged,
+   * so only colours that the middle of the lane holds change.
+   * @yields {void} After every band.
+   */
+  private *paintLane(palette: PaletteId) {
+    const { ground, terrain, blades } = this.images;
+    const colours = paletteColours(palette, true);
+    const { top, height } = this.laneRows;
+    const middle = { top: top + SEAM * 2, height: height - SEAM * 4 };
+    const seen = new Set<number>();
+    const collect = (r: number, g: number, b: number) => {
+      seen.add(r * 65_536 + g * 256 + b);
+      return [r, g, b];
+    };
+    yield* repaintInBands(ground, collect, middle);
+    yield* repaintInBands(terrain, collect, middle);
+    const recolour = (r: number, g: number, b: number) =>
+      seen.has(r * 65_536 + g * 256 + b) ? colours(r, g, b) : [r, g, b];
+    const lane = {
+      ground: yield* repaintInBands(ground, recolour, this.laneRows),
+      terrain: yield* repaintInBands(terrain, recolour, this.laneRows),
+      blades: repaint(blades, recolour),
+    };
+    this.lanes.set(palette, lane);
+    return lane;
+  }
+
+  private lane(palette: PaletteId): Lane {
+    const known = this.lanes.get(palette);
+    if (known) {
+      return known;
+    }
+    const steps = this.paintLane(palette);
+    let step = steps.next();
+    while (step.done !== true) {
+      step = steps.next();
+    }
+    return step.value;
+  }
+
+  /** Whether a new palette has already run down the lane to a place. */
+  private isInked(x: number, y: number, time: number) {
+    const [wellX, wellY] = this.well();
+    return Math.hypot(x - wellX, y - wellY) < (time - this.inkedAt) * WAVE;
+  }
+
+  /** The ground of the lane in its palette, over the ground as drawn. */
+  private drawLane(
+    context: CanvasRenderingContext2D,
+    walk: Walk,
+    view: View,
+    time: number,
+    still: boolean
+  ) {
+    const { top, height } = this.laneRows;
+    if (view.y > top + height || view.y + view.height < top) {
+      return;
+    }
+    const radius = (time - this.inkedAt) * WAVE;
+    const isDone = radius > height * 1.2;
+    const paint = (palette: PaletteId | null) => {
+      if (palette === null) {
+        Scene.drawGround(context, this.images, walk, view, still);
+        return;
+      }
+      Scene.drawGround(context, this.lane(palette), walk, view, still, top);
+    };
+    if (isDone) {
+      if (this.look.palette !== null) {
+        paint(this.look.palette);
+      }
+      return;
+    }
+    if (this.before.palette !== null) {
+      paint(this.before.palette);
+    }
+    const [wellX, wellY] = this.well();
+    context.save();
+    context.beginPath();
+    for (let row = -Math.floor(radius); row < radius; row += 4) {
+      const half = Math.round(Math.sqrt(radius ** 2 - row ** 2) / 4) * 4;
+      context.rect(
+        Math.round(wellX - view.x) - half,
+        Math.round(wellY - view.y) + row,
+        half * 2,
+        4
+      );
+    }
+    context.clip();
+    paint(this.look.palette);
+    context.restore();
+  }
+
+  /** The land the visitor painted, with a splash where it changes. */
+  private drawLand(
+    context: CanvasRenderingContext2D,
+    view: View,
+    time: number,
+    still: boolean
+  ) {
+    if (!this.shapes) {
+      return;
+    }
+    const { shapes, lake } = this;
+    const changed = lake.draw(
+      context,
+      shapes,
+      view,
+      painted.state,
+      time,
+      still
+    );
+    for (const [x, y] of still ? [] : changed.slice(0, 12)) {
+      this.effects.burst(x, y, time, {
+        count: 12,
+        colours: ["#ffffff", "#a8e4f0", "#4fb0c2"],
+        speed: 46,
+        lift: 46,
+        life: 620,
+        spread: [12, 8],
+      });
+    }
+    if (brush.state) {
+      Lake.drawBrush(context, shapes, view, brush.state);
+    }
+  }
+
+  private drawGrass(
+    context: CanvasRenderingContext2D,
+    walk: Walk,
+    view: View,
+    time: number,
+    still: boolean
+  ) {
+    const sheetAt = (x: number, y: number) => this.bladesAt(x, y, time);
+    this.grass.draw(context, sheetAt, view, walk.front, time, still);
+  }
+
+  /** The grass sheet for a place: the lane grows in its palette. */
+  private bladesAt(x: number, y: number, time: number) {
+    const { top, height } = this.laneRows;
+    if (y < top || y > top + height) {
+      return this.images.blades;
+    }
+    const { palette } = this.isInked(x, y, time) ? this.look : this.before;
+    return palette === null ? this.images.blades : this.lane(palette).blades;
   }
 
   private owls({ owl, feather, bag }: Pick<Look, "owl" | "feather" | "bag">) {
@@ -454,15 +583,19 @@ export class Scene {
     front.imageSmoothingEnabled = false;
     front.clearRect(0, 0, view.width, view.height);
     Scene.drawGround(back, this.images, walk, view, still);
+    this.drawLane(back, walk, view, time, still);
+    this.drawGrass(back, walk, view, time, still);
     this.drawRunes(back, view, time);
     if (!still) {
       drawWater(back, this.water, view, walk.front, time);
       this.drawTouched(back, front, this.images, walk, view, time);
     }
+    this.drawLand(back, view, time, still);
     if (walk.sheet < 1) {
       this.drawStanding(front, walk, play, view, time, still);
     }
     if (!still && walk.sheet === 0) {
+      drawLeaves(front, this.trees, view, walk.front, time);
       drawSmoke(front, this.chimneys, view, walk.front, time);
       drawClouds([back, front], view, time);
       if (region.id === "meadow" || region.id === "garden") {
@@ -471,24 +604,17 @@ export class Scene {
     }
     this.shown.piece = null;
     if (walk.sheet > 0) {
-      const piece = this.showcase.draw(
-        {
-          back,
-          front,
-          view,
-          amount: walk.sheet,
-          time,
-          still,
-          hover: this.hover,
-          sent: play.sent,
-          vfx: this.images.vfx,
-        },
-        this.stockUp()
-      );
-      if (piece) {
-        const { name, w, h, x, y } = piece;
-        this.shown.piece = { name, w, h, x, y };
-      }
+      const piece = this.showcase.draw({
+        back,
+        front,
+        view,
+        amount: walk.sheet,
+        time,
+        still,
+        hover: this.hover,
+        sent: play.sent,
+      });
+      this.shown.piece = piece;
     }
     this.drawNight(back, front, walk, view, time, still);
     if (!still) {
@@ -1026,16 +1152,29 @@ export class Scene {
     land: { ground: Picture; terrain: Picture },
     walk: Walk,
     view: View,
-    still: boolean
+    still: boolean,
+    /** World row the pictures start at. */
+    start = 0
   ) {
     const { x, y, width, height } = view;
     context.globalCompositeOperation = "source-over";
-    context.drawImage(land.ground, x, y, width, height, 0, 0, width, height);
+    const first = y - start;
+    context.drawImage(
+      land.ground,
+      x,
+      first,
+      width,
+      height,
+      0,
+      0,
+      width,
+      height
+    );
     // Rows far behind the front are finished: copy them in one go.
     const done = still ? height : Math.floor(walk.front - 150 - y);
     if (done > 0) {
       const rows = Math.min(height, done);
-      context.drawImage(land.terrain, x, y, width, rows, 0, 0, width, rows);
+      context.drawImage(land.terrain, x, first, width, rows, 0, 0, width, rows);
     }
     if (still) {
       return;
@@ -1075,7 +1214,7 @@ export class Scene {
         context.drawImage(
           land.terrain,
           left,
-          from,
+          from - start,
           CELL,
           size,
           cellX,
@@ -1131,19 +1270,20 @@ export class Scene {
                 time - born < BLOOM_FRAME * 6
             );
           const from = isHit ? (this.kinds.get("idol-hit") ?? cut) : cut;
-          target.drawImage(
-            image,
-            from.u,
-            from.v,
-            w,
-            h,
-            Math.round(x - view.x) + sway,
-            Math.round(y - view.y) - lift,
-            w,
-            h
-          );
+          const left = Math.round(x - view.x) + sway;
+          const top = Math.round(y - view.y) - lift;
+          if (!still && isPlant(kind)) {
+            drawPlant(target, image, prop, left, top, time);
+          } else {
+            target.drawImage(image, from.u, from.v, w, h, left, top, w, h);
+          }
           if (kind === "scry" && t === 1) {
             this.drawLens(target, x - view.x, y - view.y);
+          }
+          const skirts = this.skirts[index];
+          if (skirts !== undefined && t === 1) {
+            const blades = this.bladesAt(x + w / 2, base, time);
+            drawSkirt(target, blades, skirts, prop, view, time, still);
           }
         },
       });
@@ -1197,9 +1337,7 @@ export class Scene {
     const { feather } = this.look;
     if (this.region(base).id === "lane") {
       // The new palette runs down the lane from the ink bottle.
-      const [wellX, wellY] = this.well();
-      const away = Math.hypot(x + w / 2 - wellX, base - wellY);
-      const isReached = away < (time - this.inkedAt) * WAVE;
+      const isReached = this.isInked(x + w / 2, base, time);
       return this.props((isReached ? this.look : this.before).palette);
     }
     return kind === "cauldron" && feather !== null
@@ -1678,57 +1816,6 @@ export class Scene {
       };
     }
     return { x, y, base, row: own + 1, frame: Math.floor(time / 85) % 8 };
-  }
-
-  /** One of each cut-out the visitor walked past, by shelf. */
-  private stockUp(): Stock {
-    const { owl, feather, bag } = this.look;
-    const key = `${owl}/${feather}/${bag}`;
-    if (this.stock && key === this.stockKey) {
-      return this.stock;
-    }
-    this.stockKey = key;
-    const { hero, people, familiars, props } = this.images;
-    const find = (kinds: string[]) =>
-      kinds.flatMap((kind): Piece[] => {
-        const place = this.kinds.get(kind);
-        if (!place) {
-          return [];
-        }
-        const { u, v, w, h } = place;
-        return [{ name: label(kind), image: props, u, v, w, h }];
-      });
-    const wizard: Piece = {
-      name: "Wizard",
-      image: hero,
-      u: 8,
-      v: HERO * 3 + 8,
-      w: 64,
-      h: 64,
-      cell: HERO,
-      frames: 8,
-    };
-    const courier: Piece = {
-      ...figure(this.owls(this.look), "Courier owl", owl * 2 + 1),
-      frames: 8,
-    };
-    const crowd = [
-      ...PEOPLE.map((name, row) => figure(people, name, row)),
-      ...FAMILIARS.map((name, row) => figure(familiars, name, row)),
-    ];
-    // People and familiars take turns, with the wizard and his owl between.
-    const half = PEOPLE.length;
-    const cast = PEOPLE.flatMap((_, index) => [
-      ...(index % 3 === 0 ? [wizard, courier] : []),
-      ...crowd.slice(index, index + 1),
-      ...crowd.slice(half + index, half + index + 1),
-    ]);
-    this.stock = {
-      treasures: find(TREASURES),
-      cast: [...cast, ...crowd.slice(-1)],
-      places: find(PLACES),
-    };
-    return this.stock;
   }
 
   private drawNight(

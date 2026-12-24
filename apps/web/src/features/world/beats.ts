@@ -112,9 +112,9 @@ export const beats: Beat[] = [
     tab: "Tiles",
     side: "right",
     focus: 0.27,
-    narrow: 0.5,
+    narrow: -0.5,
     title: "Paint the ground.",
-    body: "Drag to lay a path. Every edge picks its own tile, so the map never shows a seam.",
+    body: "Drag on the lake to raise land. Click land to sink it. Every edge finds its own tile.",
   },
   {
     id: "hud",
@@ -159,7 +159,7 @@ export const beats: Beat[] = [
     focus: 0.45,
     narrow: 0.1,
     title: "Off to your engine.",
-    body: "Everything drawn on the way leaves as transparent PNGs, sprite sheets and Godot 4 resources. Point at a piece to see its size.",
+    body: "Everything you draw leaves as PNGs, sprite sheets and Godot 4 resources. Point at a piece to see its size.",
   },
 ];
 

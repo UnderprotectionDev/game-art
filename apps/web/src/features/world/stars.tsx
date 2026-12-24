@@ -93,12 +93,12 @@ export function Constellations({
     context.clearRect(0, 0, width, height);
     const side = innerWidth / SIZE;
     const left = (width - side) / 2;
-    // The sheet is taller than the window and stands on its lower edge.
     const seen = innerHeight / SIZE;
     const top = height - seen;
+    const isNarrow = innerWidth < 900;
     const hat = HAT.map(([x, y], index) => ({
       at: [
-        Math.round(left + (innerWidth < 900 ? x * 2.6 - 0.5 : x) * side),
+        Math.round(left + (isNarrow ? x * 2.6 - 0.5 : x) * side),
         Math.round(top + y * seen),
       ] as Point,
       born: index * -900,
@@ -145,7 +145,8 @@ export function Constellations({
       const isPanel =
         target instanceof Element && target.closest(".layers") !== null;
       const isDrag = Math.hypot(clientX - from[0], clientY - from[1]) > 6;
-      if (!box || isPanel || isDrag) {
+      const isApart = node.dataset.apart === "true";
+      if (!box || isPanel || isDrag || isApart) {
         return;
       }
       const at: Point = [

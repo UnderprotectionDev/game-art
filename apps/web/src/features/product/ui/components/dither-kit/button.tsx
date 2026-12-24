@@ -1,5 +1,5 @@
 import { type ComponentProps, useEffect, useRef } from "react"
-import { cn } from "./lib"
+import { cn } from "@/lib/utils"
 import { rgb } from "./palette"
 import {
   BAYER4,

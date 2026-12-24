@@ -223,13 +223,12 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
       .getByRole("contentinfo")
       .getByRole("link", { name: "Download for macOS" })
       .click({ trial: true });
-    const sky = page.getByRole("button", { name: "Sky", exact: true });
-    await sky.click();
-    await expect(sky).toHaveAttribute("aria-pressed", "false");
-    await expect(page.locator(".depth-sky")).toHaveAttribute(
-      "data-hidden",
-      "true"
-    );
+    // The scene comes apart into its drawings and goes back together.
+    const valley = page.locator(".stage-deep");
+    await page.getByRole("button", { name: "Pull the layers apart" }).click();
+    await expect(valley).toHaveAttribute("data-apart", "true");
+    await page.getByRole("button", { name: "Put it back together" }).click();
+    await expect(valley).toHaveAttribute("data-apart", "false");
   });
 }
 
@@ -254,8 +253,12 @@ test("the valley takes over from the shelves without an empty screen", async ({
   await expect(valley).toHaveCSS("opacity", "1");
   // Its box runs past the right edge of the page; the letters do not.
   await expect(page.locator(".wordmark")).toBeInViewport({ ratio: 0.8 });
+  // A new light replaces all drawings at once, and the old ones leave.
   await page.getByRole("button", { name: "Dawn" }).click();
-  await expect(page.locator(".depth-sky")).toHaveAttribute("data-sky", "Dawn");
+  await expect(valley).toHaveAttribute("data-mood", "Dawn");
+  const sky = page.locator(".depth-sky > .paint");
+  await expect(sky).toHaveCount(1);
+  await expect(sky).toHaveCSS("background-image", /dawn-sky/u);
 });
 
 test("a treasure can be picked up from the hoard", async ({ page }) => {
@@ -316,7 +319,7 @@ test("a map that cannot load still leaves a readable page", async ({
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
-test("a piece on the export shelves tells its name and size", async ({
+test("a piece on the export fleet tells its name and size", async ({
   page,
 }) => {
   await open(page);
@@ -325,28 +328,38 @@ test("a piece on the export shelves tells its name and size", async ({
   await expect(tag).toHaveCount(0);
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   let turn = 0;
-  // The shelves move, so the pointer waits for a piece to come by.
+  // The fleet moves, so the pointer goes along it until it meets a piece.
   await expect(async () => {
     turn += 1;
-    await page.mouse.move(width * 0.8 + (turn % 5) * 12, height * 0.88);
+    await page.mouse.move(width * (0.5 + (turn % 5) * 0.1), height * 0.66);
     await expect(tag).toHaveText(/\d+ × \d+/u, { timeout: 200 });
   }).toPass({ timeout: 10_000 });
 });
 
-test("the road board lays a road and takes paint", async ({ page }) => {
+test("the lake takes land from the brush and loses it again", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
   await visit(page, "tiles");
-  const board = page.getByRole("img", { name: /paint a road/u });
-  const read = async () =>
-    await board.evaluate((canvas) =>
-      canvas instanceof HTMLCanvasElement ? canvas.toDataURL() : ""
-    );
+  const count = page.locator("#tiles output");
+  await expect(count).toHaveText(/\d+ tiles/u);
   await page.getByRole("button", { name: "Clear" }).click();
-  await page.waitForTimeout(200);
-  const empty = await read();
-  await board.click();
-  await expect.poll(read).not.toBe(empty);
+  await expect(count).toHaveText("Open water");
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const x = width * 0.7;
+  const y = height * 0.45;
+  await page.mouse.click(x, y);
+  await expect(count).toHaveText("4 tiles");
+  await page.mouse.click(x, y);
+  await expect(count).toHaveText("Open water");
+  // A stroke raises everything it passes.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 100, y);
+  await page.mouse.move(x + 200, y);
+  await page.mouse.up();
+  await expect(count).toHaveText(/^(?:8|10) tiles$/u);
 });
 
 test("the page fits a phone and never scrolls sideways", async ({ page }) => {

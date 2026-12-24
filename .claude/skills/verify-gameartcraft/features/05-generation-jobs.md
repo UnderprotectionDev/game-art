@@ -1,6 +1,6 @@
 # Background Generation Jobs and Retries
 
-Spec [05-generation-jobs](../../../../docs/specs/mvp-01-single-image-production/05-generation-jobs/spec.md) · Journeys [generation.verify.ts](../journeys/generation.verify.ts), [job-journal.verify.ts](../journeys/job-journal.verify.ts), [usage-limit-accounts.verify.ts](../journeys/usage-limit-accounts.verify.ts)
+Spec [05-generation-jobs](../../../../docs/specs/mvp-01-single-image-production/05-generation-jobs/spec.md) · Journeys [generation.verify.ts](../journeys/generation.verify.ts), [job-journal.verify.ts](../journeys/job-journal.verify.ts), [usage-limit-accounts.verify.ts](../journeys/usage-limit-accounts.verify.ts), [unsent-slots.verify.ts](../journeys/unsent-slots.verify.ts)
 
 ## Sub-features
 
@@ -11,6 +11,7 @@ Spec [05-generation-jobs](../../../../docs/specs/mvp-01-single-image-production/
 - A damaged, newer or inaccessible job journal turns off generation only. A damaged journal can be set aside after confirmation.
 - A PNG that arrives while the journal is locked shows as a Candidate. The app saves the job by itself later and sends no new request until then.
 - A full image limit stays with its account. Another account can generate after **Recheck usage limit** and **Continue generation**.
+- Slots that were never sent wait without an error. One **Continue** sends them all, also when another process already reopened the usage limit.
 - One damaged job row is reported and left unchanged while the other jobs work.
 
 ## How to get to it (user POV)
@@ -30,6 +31,8 @@ For a damaged journal, write garbage to `user-data/jobs.sqlite3` under a `scratc
 For a locked journal, hold request 1 with `plan(1, "pending")` in a two-Candidate job. Open `jobs.sqlite3` with `node:sqlite`, run `BEGIN IMMEDIATE` and release request 1. Check the Candidate, the notice and the request count, then close the connection and wait for **2/2 done**.
 
 For two accounts, write an email to `codex-home/account`, end request 1 with `plan(1, "image-limit")` and keep the root. Change the email, relaunch, then recheck and continue from **AI Connection**. Change it back and use the connection **Recheck** to see the first limit again.
+
+For a lost connection, hold request 1 with `plan(1, "pending")` in a four-Candidate job, write another email to `codex-home/account` and release request 1. Check **3 slots were not sent** and the disabled **Continue · send 3 requests**. Restore the email, use **Recheck** in **AI Connection**, then choose **Continue** once and check four requests in total.
 
 ## Gotchas
 

@@ -4,7 +4,7 @@
 
 **Blocked by:**
 
-- Sağlayıcıdan bağımsız iskelet ve [başlangıç kurulumu](../../../../tech-stack.md#başlangıç-kurulum-envanteri) izin kapısından önce yapılabilir. Ürün geliştirmesi, gerçek AI bağlantısı ve dağıtım için [Ürün kararları — Hesap](../../../../prd/decisions.md) koşulu korunur.
+- Sağlayıcıdan bağımsız iskelet ve [başlangıç kurulumu](../../../../tech-stack.md#başlangıç-kurulum-envanteri) izin kapısından önce yapılabilir. Yerel ürün geliştirmesi ve gerçek AI bağlantısı 05.12.2026’da onaylandı. Dağıtım kapalıdır. [Ürün kararları — Hesap](../../../../prd/decisions.md)
 
 **Status:** completed
 

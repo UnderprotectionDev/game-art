@@ -47,7 +47,7 @@ J-104 girdileri salt okunur. Dört sıralı slot (S1–S4), son attempt ve önce
 
 ### Kanonik slot durumları
 
-Sekiz domain durumundan başarısızlık iki ayrı görünüm varyantı taşır; yeni domain durumu eklenmez. Terminal başarı + geçersiz/eksik PNG hiçbir zaman başarılı slot değildir.
+Dokuz domain durumu vardır. Başarısızlık iki ayrı görünüm varyantı taşır. Terminal başarı + geçersiz/eksik PNG hiçbir zaman başarılı slot değildir.
 
 | Slot durumu (05 spec) / UI varyantı | Görsel / iş sonucu | Eylem |
 | --- | --- | --- |
@@ -60,12 +60,13 @@ Sekiz domain durumundan başarısızlık iki ayrı görünüm varyantı taşır;
 | Başarısız · Attempt failed | PNG yok, kesin Attempt hatası; terminal başarı yok | Gerçek hata nedeni; uygun ise yalnız bu slotu Retry |
 | Sonucu belirsiz | PNG yok, sağlayıcıya teslim/sonuç bilinmiyor | Uzlaştırma; otomatik retry yok; sonra açık kullanıcı denemesi |
 | İptal edildi | PNG yok, iptal | Durum ve neden; yeni üretim açık kullanıcı eylemi |
+| Yerel hazırlık tamamlanamadı (`preparationFailed`) | Source kayıtlı, Palette Lock bitmedi; AI sonucu ayrı tutulur | Open in Editor ile paleti uygula; Retry yok, yeni AI isteği gerekmez |
 
-Attempt terminal bilgisi ve artifact doğrulaması iki ayrı alan. Candidate'nin approval pending/approved sonucu üçüncü alan; onay job sonucunu değiştirmez. Revision aktifliği burada iş başarısı olarak kullanılmaz. Aynı artifact/olay ikinci aday oluşturmaz. S4 yeni Attempt alırken S1–S3 ve J-104 kimlikleri korunur; başarılı slotlar tekrar edilmez, tamamen yeni üretim ayrı Job. Otomatik retry yalnız kesin hata ve ürünün izin verdiği koşulda; limit, belirsiz gönderim ve mevcut PNG'de otomatik yok. Retry'nin yeni AI isteği olduğu anlaşılır.
+Attempt terminal bilgisi ve artifact doğrulaması iki ayrı alan. Candidate'nin approval pending/approved sonucu üçüncü alan; onay job sonucunu değiştirmez. Revision aktifliği burada iş başarısı olarak kullanılmaz. Aynı artifact/olay ikinci aday oluşturmaz. S4 yeni Attempt alırken S1–S3 ve J-104 kimlikleri korunur; başarılı slotlar tekrar edilmez, tamamen yeni üretim ayrı Job. MVP 1’de otomatik retry yoktur, her retry’ı kullanıcı başlatır. Retry'nin yeni AI isteği olduğu anlaşılır.
 
 ### Durumlar
 
-- Kanonik tablodaki sekiz durum ve başarısızlığın iki görünüm varyantı; retry pending/uzlaştırma ve log detayları.
+- Kanonik tablodaki dokuz durum ve başarısızlığın iki görünüm varyantı; retry pending/uzlaştırma ve log detayları.
 
 **İlgili ticket’lar:** [03.03](../../../specs/mvp-01-single-image-production/03-codex-connection/tickets/03-verify-image-tool-availability.md) · [05.01](../../../specs/mvp-01-single-image-production/05-generation-jobs/tickets/01-track-queue-and-candidate-slot-progress.md) · [05.02](../../../specs/mvp-01-single-image-production/05-generation-jobs/tickets/02-retry-a-failed-candidate-slot.md) · [05.03](../../../specs/mvp-01-single-image-production/05-generation-jobs/tickets/03-handle-cancellation-shutdown-and-logging.md) · [06.02](../../../specs/mvp-01-single-image-production/06-generation/tickets/02-generate-multiple-candidates-from-text.md) · [19.01](../../../specs/mvp-01-single-image-production/19-ai-prompt-edit/tickets/01-prompt-based-image-editing.md) · [21.03](../../../specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
 
@@ -84,7 +85,7 @@ Attempt terminal bilgisi ve artifact doğrulaması iki ayrı alan. Candidate'nin
 
 05.2 ile aynı seçili Job/Slot/Attempt bağlamı korunur; job özeti, retry/cancel ve hata durumu aynı 05.2 bileşenlerinden gelir. CSS Grid karşılaştırma önerisi: her kart aynı Candidate kimliği altında büyük Original Source (gerçek ölçü), Prepared (Target Size, gerçek hazırlanmış ölçü), 1:1 ve nearest büyütülmüş hedef sonucu. Küçük 32×32 görüntüyü kart dolduracak şekilde büyütüp 1:1 yazma. İş sırası/attempt uyarısı, seçili kart, teknik grid/palet/alfa kontrolü; estetik skor yok. Slot henüz Candidate üretmediyse placeholder 05.2 durumuyla gösterilir; seçim/approval yalnız doğrulanmış adayda. C-102'de kayıp kılıç ucu, C-103'te bulanık grid uyarısı; kullanıcı okunabilirliğe göre seçim yapar.
 
-C-103 seç → spec 10 ve 12’nin ortak grid aracı olan [06.2](06-image-editor.md#062--pixel-grid-ve-boyut) ile aynı X/Y pitch, phase ve pad/crop kontrolleri; yalnız bu adayın korunmuş Source'undan yerel önizleme yeniden hesaplanır. Diğer kartlar ve job değişmez. Preview pending iken eski görüntü yeni değer gibi sunulmaz; güncel önizleme onaya bağlanır. Grid belirsizliği teknik uyarıdır; elle ayar ve gerçek görüntü incelemesi, otomatik başarı/onay yok. 12.03 güven ölçütü açık; sahte confidence puanı yok.
+C-103 seç → spec 10 ve 12’nin ortak grid aracı olan [06.2](06-image-editor.md#062--pixel-grid-ve-boyut) ile aynı X/Y pitch, phase ve pad/crop kontrolleri; yalnız bu adayın korunmuş Source'undan yerel önizleme yeniden hesaplanır. Diğer kartlar ve job değişmez. Preview pending iken eski görüntü yeni değer gibi sunulmaz; güncel önizleme onaya bağlanır. Grid belirsizliği teknik uyarıdır; elle ayar ve gerçek görüntü incelemesi, otomatik başarı/onay yok. Belirsizlik [12.03’te kararlaştırılan güven ölçütüyle](../../../specs/mvp-01-single-image-production/12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md) işaretlenir; sahte confidence puanı yok.
 
 Seç → Approve ([07](07-approval.md)) veya Open in Editor ([06](06-image-editor.md)); gösterilen tam hazırlanmış sonuç ve ayarlar taşınır, ham Source'a sessiz dönüş yok. İlk onaydan sonra aynı sonuç yeni yerel düzeltmenin başlangıcı. Slotta başka Attempt'ten korunmuş bir Candidate varsa seçilen Candidate ID açık. HD kartında Source/Target/Actual, aspect/pad/crop ve yerel resample; grid uyarısı/nearest blok zorlaması yok.
 
@@ -108,7 +109,7 @@ Yerel review çevrimdışı devam eder; yeni AI işi açmaz. Dar ekranda kart al
 
 ### İçerik ve eylemler
 
-Limit: yeni gönderimler ve otomatik retry durur; hazır adaylar inceleme/onaya açık kalır. Gerçek reset zamanı varsa göster; yoksa uydurma yok. Recheck, doğrulanmış blok kalkışı, sonra kullanıcı açıkça devam eder. Bağlantısızlık/kota dolması/sonucu bilinmeyen istek ayrı mesaj.
+Limit: yeni gönderimler durur. Kota durumu ChatGPT hesabına aittir, başka hesaba geçince önceki hesabın durumu saklanır; hazır adaylar inceleme/onaya açık kalır. Gerçek reset zamanı varsa göster; yoksa uydurma yok. Recheck, doğrulanmış blok kalkışı, sonra kullanıcı açıkça devam eder. Hiç gönderilmemiş slotlar proje yeniden açıldığında Waiting kalır ve kota açıkken de tek bir Continue ile sürer. Bağlantısızlık/kota dolması/sonucu bilinmeyen istek ayrı mesaj.
 
 Cancel pending → sonuç: doğrulanmış adaylar korunur; henüz sonuç yoksa iptal/belirsiz durum gerçek günlüğe göre. Close ve restart sonrası uzlaştırma; doğrulanmış artifact varsa terminal bilinmiyorsa "Candidate available / turn incomplete"; kayıtlı terminal başarı korunur. Hash doğrulanmamış geçici dosya aday değil. Belirsiz gönderim tekrar edilmez, diğer cihazın pending işleri başlamaz. Worker recovery [10.4](10-shared-dialogs-and-states.md#104--worker-ve-veri-kurtarma). PNG hazırken bekleme/interrupt protokolünün ilk 5+5+5 sn üst sınırı core kararı; normal üretim için 15 sn countdown tasarlama. Hata/iptal/kota ayrı gerekçe ve log. Tamamlanmış adaylar hiçbirinde otomatik silinmez.
 

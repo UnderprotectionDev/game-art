@@ -19,7 +19,14 @@ GameArtCraft, 2D oyun geliştiricileri için AI destekli, local-first bir masaü
 
 ## Geliştirme durumu
 
-Sağlayıcıdan bağımsız Desktop Walking Skeleton ve [başlangıç kurulum envanteri](docs/tech-stack.md#başlangıç-kurulum-envanteri) yerelde hazırlandı. [Doğrulama kaydı ve açık CI kontrolleri](docs/references/bootstrap-validation.md). Gerçek Codex bağlantısı, MVP ürün özellikleri ve dağıtım AI kullanım izni kapısına bağlıdır.
+MVP 1 yerelde geliştiriliyor. Codex bağlantısı, üretim işleri, Candidate onayı, yerel düzenleme araçları, Library ve PNG Export kodda var. Kabul kanıtları ve açık kalan kriterler [MVP 1 ticket’larında](docs/specs/mvp-01-single-image-production) tutulur. MVP 2’ye geçiş kararı [21.03 kaydında](docs/specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md#mvp-2-geçiş-kararı--19-aralık-2026) **Geçilemedi** olarak duruyor.
+
+[AI kullanım izni](docs/references/ai-access-validation.md#kullanım-izni) iki ayrı konudur:
+
+- **Yerel geliştirme:** 05.12.2026’da onaylandı (GO).
+- **Dağıtım:** Kapalı. Dağıtılacak ürün için abonelikle kullanım izni doğrulanmadı.
+
+İlk kurulumun [doğrulama kaydı](docs/references/bootstrap-validation.md) tarihli bir belgedir.
 
 ## Yerel geliştirme
 

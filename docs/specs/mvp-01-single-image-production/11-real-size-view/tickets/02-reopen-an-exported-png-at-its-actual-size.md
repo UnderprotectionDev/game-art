@@ -6,7 +6,7 @@
 
 - [11.01 View at 1:1 While Editing](01-view-at-1-1-while-editing.md) — gerçek piksel ölçüsünde önizleme.
 
-**Status:** partial — fixture ve uygulama üretimi teslim kabulü tamamlandı; fiziksel ekran kabulü (11.01) açık
+**Status:** completed — fixture ve uygulama teslimleri doğrulandı. Fiziksel ekran kabulü 11.01’de izlenir.
 
 - [x] Kabul örnekleri olarak kullanılan 32×32 ve 64×64 PNG dosyaları yeniden açılır ve gerçek ölçüleri gösterilir.
 - [x] Yakınlaştırmadan 1:1’e dönen kullanıcı kaynak ve hedef ölçüleri ayrı görür.

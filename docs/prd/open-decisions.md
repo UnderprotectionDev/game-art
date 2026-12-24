@@ -62,5 +62,5 @@ Burada bekleyen ürün kararları ve deneyle doğrulanacak konular yer alır. Ke
 
 ## Risk
 
-- **AI erişimi:** App-server teknik olarak doğrulandı; dağıtılacak ürünün abonelik temelli kullanım izni belirsiz. [Teknik deneyler](../references/ai-access-validation.md) No-Go.
+- **AI erişimi:** App-server teknik olarak doğrulandı; yerel MVP geliştirmesi 05.12.2026’da onaylandı (GO). Dağıtım kapalı (No-Go), çünkü dağıtılacak ürünün abonelik temelli kullanım izni belirsiz. [Kullanım izni](../references/ai-access-validation.md#kullanım-izni)
 - **B planı:** Kullanıcı ayrı ücretli API/API anahtarı istemiyor. Uygun Pro/Business aboneliklerine dahil [API kredileri](https://developers.openai.com/api/docs/guides/chatgpt-api-credits) araştırıldı; hesap uygunluğu/bakiye doğrulanmadı ve yol seçilmedi. Ürün kararı değişmedikçe anahtar, kredi aktivasyonu veya ayrı API çağrısı yoktur.

@@ -6,14 +6,16 @@
 
 - [05.01 Track Queue and Candidate Slot Progress](01-track-queue-and-candidate-slot-progress.md) — iş, aday sırası ve gönderim günlüğü.
 
-**Status:** implemented — automatic retry permission path not defined or verified
+**Status:** completed — MVP 1’de otomatik yeniden deneme yok (24 Aralık 2026)
 
 - [x] Yalnız başarısız sıra için aynı işte yeni deneme açılır; sonucu belirsiz istek otomatik tekrarlanmaz.
 - [x] Sahte sağlayıcı dört sıradan üçünü tamamlar. Yeniden denemede yalnız eksik sıra için yeni istek gözlenir.
-- [ ] Kesin başarısız sıra kullanıcı yeniden denediğinde veya otomatik denemeye izin verildiğinde yeni Generation Attempt alır. İzin yokken kendiliğinden gönderim yapılmaz.
+- [x] Kesin başarısız sıra yalnız kullanıcı yeniden denediğinde yeni Generation Attempt alır. MVP 1’de otomatik yeniden deneme yoktur, kendiliğinden gönderim yapılmaz.
 - [x] Aday mevcut ancak turn tamamlanamadı durumunda otomatik retry yok; uzlaştırmadan yeni deneme yok. Kullanıcının açık yeni denemesi aynı slota bağlanır, ilk aday ve hash’i korunur.
 
 **Açık kabul kutusu (7 Aralık 2026 review):** Kullanıcının açık yeniden denemesi ve izinsiz otomatik gönderim yapılmaması doğrulandı. Otomatik denemeye izin veren bir politika tanımlı olmadığı için maddenin bu yarısı doğrulanmadı.
+
+**Güncel durum (24 Aralık 2026):** [Ürün kararı](../../../../prd/decisions.md) MVP 1’de otomatik yeniden deneme olmadığını yazıyor. Kriterin tanımsız otomatik yarısı bu yüzden kaldırıldı. Kalan yarısını [`generation_jobs.rs`](../../../../../crates/core/tests/generation_jobs.rs) `retries_only_the_explicit_failed_slot_in_the_same_job` testi sınar.
 
 ## Yerel uygulama ve doğrulama (5 Aralık 2026, macOS arm64)
 

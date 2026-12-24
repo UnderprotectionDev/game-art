@@ -24,10 +24,14 @@
 - `d7653b1e` macOS arm64 koşusunda `bun run verify`, `bun run workflow:lint`, `bun run knip` ve `bun run package:smoke` geçti. Rust ve ortak sözleşme testleri, Source size, 2048×2048 contain, 3840×2160 cover, 16 bit alfa ve açık Palette Lock ile PNG teslimini sınadı. `pixel-regression` yeni Rust senaryosunu içerir.
 - Arka planda çalışan paketli Playwright koşusunda sahte sağlayıcıyla Style Profile Off → saydamlık → silgi → 1:1 hazırlık → onay → 4K PNG yazma ve yeniden açma geçti. Source baytları, PNG’nin kademeli alfası ve önceki pixel art tercihlerinin ayrıldığı doğrulandı. Gerçek sağlayıcı ve imzalı dağıtım çalıştırılmadı.
 - 14.02’nin doğrulanmış yerel alfa yolu kullanıldı. 14.01 ve 14.03’ün açık arka plan ayırma kalite kriterleri kendi ticket’larında izlenir.
+- **Opak HD görsel:** Yerel araç yalnız var olan alfayı korur. Tamamen opak bir HD PNG’yi saydamlaştırmaz ve bunu desteklenmeyen profil olarak bildirir. Kullanıcı silgiyi elle kullanır veya yeni bir AI isteği başlatır. Opak yumuşak kenarların otomatik ayrılması [açık karardır](../../../../prd/open-decisions.md#teknik).
+- **Güncel durum (24 Aralık 2026, #160):** HD size seçimini artık TanStack Form değil editör Store’u tutar.
 
 ### Jobs gezinme düzeltmesi — 14 Aralık 2026
 
 Daha önce **Review candidates** ile açılan iş, doğrudan **Jobs** sekmesine dönüldüğünde tekrar odağa alınıyor ve yeni HD işi görünür alanın dışında kalıyordu. İnceleme isteği bir kez tüketilir. Sekmeden girişte kuyruk en yeni işten başlar. Paketli regresyon, önce eski pixel art işini inceleyip sonra yeni HD işini açtığında yeni iş başlığının görünür alanda olduğunu ve mevcut Candidate ile 4K teslimin tamamlandığını doğrular.
+
+**Güncel durum (24 Aralık 2026, #154):** Jobs içinde açık bir editör varsa sekmeye dönüş aynı editörü gösterir. Kuyruk, editörden çıkınca görünür.
 
 Jobs kartı içerik yüksekliğini korur ve çalışma alanı kaydırmayı üstlenir. 1155 × 797 pencereyle yapılan paketli regresyonda, arka plan sonucu geldikten sonra fare tekerleği **Manual cleanup** düğmesini görünür alana getirdi ve **Page Down** çalışma alanını kaydırdı.
 

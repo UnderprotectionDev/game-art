@@ -11,7 +11,7 @@
 - [04.03 Close and Reopen a Project](../../04-projects/tickets/03-close-and-reopen-a-project.md) — tekrar açılabilen proje kayıtları.
 - [14.02 Adjust the Alpha Threshold from the Preserved Source](../../14-background-transparency/tickets/02-adjust-the-alpha-threshold-from-the-preserved-source.md) — yerel chroma-key ile temizlenmiş görsel ve çevrimdışı eşik ayarı.
 
-**Status:** partially verified — yerel kabul ölçütleri doğrulandı, 14.02 bağımlılığı açık (14 Aralık 2026)
+**Status:** partially verified — yerel kabul ölçütleri ve 14.02’nin yerel kabulü doğrulandı. 14.01 ve 14.03’ün deneysel koşulları açık (24 Aralık 2026)
 
 - [x] İçe aktarılan PNG yerel araçlarla düzeltilip onaylanır ve dışa aktarılır; yeniden açılışta erişilebilir kalır.
 - [x] Bağlantı kesikken proje açılır, galeri kullanılır, harici PNG içe alınır; grid, chroma-key, eşik, renk, silgi/geri alma, tam sayı ölçek, onay ve dışa aktarım tamamlanır. Yeniden açıldığında kaynak ve sonuç erişilir, AI iş günlüğünde yeni gönderim yoktur.

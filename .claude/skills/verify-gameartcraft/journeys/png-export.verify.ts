@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
@@ -497,6 +498,101 @@ test("damaged receipts and temporarily inaccessible destinations leave other PNG
     await closeProject(page);
   } finally {
     chmodSync(delivery, 0o700);
+    await s.close();
+  }
+});
+
+test("files left by an interrupted export and import are gone after reopening, and similar user files stay", async () => {
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Create project", exact: true })
+    );
+    await page.getByRole("textbox", { name: "Project name" }).fill("Leftovers");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await s.pickPath(sword);
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    const editor = page.getByRole("region", { name: "Image editor" });
+    await activate(editor.getByRole("button", { name: /^Keep C-/u }));
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await approval.getByLabel("Asset name").fill("Leftover knight");
+    await activate(approval.getByRole("button", { name: "Approve new Asset" }));
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await activate(
+      approval.getByRole("button", { name: "Close", exact: true }).last()
+    );
+    await activate(
+      editor
+        .getByRole("navigation", { name: "Editor location" })
+        .getByRole("button", { name: "Library" })
+    );
+    const manifest = readFileSync(
+      resolve(s.projectFolder, "gameartcraft.json"),
+      "utf-8"
+    );
+    const projectId = /"id": "(?<id>[^"]+)"/u.exec(manifest)?.groups?.id;
+    await closeProject(page);
+
+    // The states a killed import and a killed export leave behind.
+    const delivery = resolve(realpathSync(s.root), "delivery");
+    mkdirSync(delivery);
+    const png = readFileSync(sword);
+    const stage = resolve(s.projectFolder, `.gameartcraft-${randomUUID()}.tmp`);
+    mkdirSync(stage);
+    writeFileSync(resolve(stage, "source.png"), png.subarray(0, 40));
+    const revision = readdirSync(resolve(s.projectFolder, "assets")).find(
+      (name) => name.startsWith("revision-")
+    );
+    const exportId = randomUUID();
+    const records = resolve(s.projectFolder, "png-exports");
+    mkdirSync(records);
+    const trace = resolve(records, `${exportId}.staging`);
+    writeFileSync(
+      trace,
+      JSON.stringify({
+        schemaVersion: 1,
+        projectId,
+        exportId,
+        destinationFolder: delivery,
+        revisionImagePath: `assets/${revision}/result.png`,
+      })
+    );
+    const approved = readFileSync(
+      resolve(s.projectFolder, "assets", revision ?? "", "result.png")
+    );
+    const temp = resolve(delivery, `.gac-export-${exportId}.tmp`);
+    writeFileSync(temp, approved.subarray(0, 60));
+    const userFiles = [
+      resolve(s.projectFolder, ".gameartcraft-notes.tmp"),
+      resolve(delivery, `.gac-export-${randomUUID()}.tmp`),
+    ];
+    for (const file of userFiles) {
+      writeFileSync(file, png);
+    }
+
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Open project…", exact: true })
+    );
+    await activate(page.getByRole("button", { name: /^All assets/u }));
+    expect(existsSync(stage)).toBe(false);
+    await page.getByRole("button", { name: "Leftover knight" }).press("Space");
+    await expect.poll(() => existsSync(temp)).toBe(false);
+    await expect.poll(() => existsSync(trace)).toBe(false);
+    for (const file of userFiles) {
+      expect(readFileSync(file).equals(png)).toBe(true);
+    }
+    await s.capture("reopened-without-leftovers");
+    s.note(
+      "Staging folder removed at open; export temp and trace removed when the Asset was selected."
+    );
+    s.note("Similarly named user files kept byte for byte.");
+    await closeProject(page);
+  } finally {
     await s.close();
   }
 });

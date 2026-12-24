@@ -28,6 +28,7 @@ Full page: **Review export** in the same article or in the Asset detail's **Expo
 - Before writing, the page has no table, only the header **Will verify written PNG**, and **Preparation** reads `Grid 32×32 from … source`.
 - Proof on the receipt: heading **Decoded from disk**, text `32 × 32 px · decoded`, and the **Verified written PNG** table rows passing.
 - Receipt recovery journey: empty a receipt JSON after the first export. **Export receipts** names that file, a second export writes identical PNG bytes, and the damaged file stays empty. Move the second receipt to its `.deferred` name and set the destination folder to mode `0o000`. Open **Export receipts** again to see the waiting destination. Restore permissions and reopen history to see the completed receipt. The journey captures both states and restores permissions during cleanup.
+- Interrupted work journey: with the project closed, plant a staging folder, an export trace with its partial `.gac-export-<id>.tmp`, and similarly named user files. Opening the project removes the staging folder. Selecting the Asset loads the export history, which removes the export temp and its trace. The user files keep their bytes.
 - Proof on disk: the file exists only after export, starts with the PNG signature, and its IHDR says 32 × 32 (`pngSize`). The journey copies it into the evidence folder as `knight-32.png`.
 
 ## Gotchas

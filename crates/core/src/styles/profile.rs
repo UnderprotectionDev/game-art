@@ -1,6 +1,7 @@
+use super::{ProjectStyles, prepare_styles};
 use crate::{
     generation::{ArtType, RevisionReference},
-    projects::{Project, Projects},
+    projects::Projects,
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
@@ -77,13 +78,6 @@ pub enum StyleProfileError {
     ReadFailed,
 }
 
-fn active(projects: &Projects, project_id: Uuid) -> Result<&Project, StyleProfileError> {
-    projects
-        .current()
-        .filter(|project| project.id == project_id)
-        .ok_or(StyleProfileError::ProjectRequired)
-}
-
 impl StyleProfile {
     pub(crate) fn valid(&self) -> bool {
         !self.id.is_nil()
@@ -112,106 +106,140 @@ pub fn save_style_profile(
     projects: &Projects,
     input: SaveStyleProfileInput,
 ) -> Result<StyleProfile, StyleProfileError> {
-    let result = (|| {
-        let project = active(projects, input.project_id)?;
-        let current = super::style_profile_for_project(project)?;
-        let id = match (input.editing_id, current.as_ref()) {
-            (Some(id), Some(profile)) if profile.id == id => id,
-            (Some(_), _) => return Err(StyleProfileError::RecordNotFound),
-            (None, Some(_)) => return Err(StyleProfileError::AlreadyExists),
-            (None, None) => Uuid::new_v4(),
-        };
-        if input.name.trim().is_empty() {
-            return Err(StyleProfileError::InvalidName);
-        }
-        // Existing profiles can retain rules saved before the limit was introduced.
-        if current
-            .as_ref()
-            .is_none_or(|profile| profile.rules != input.rules)
-            && input
-                .rules
-                .encode_utf16()
-                .take(STYLE_PROFILE_RULES_LIMIT + 1)
-                .count()
-                > STYLE_PROFILE_RULES_LIMIT
-        {
-            return Err(StyleProfileError::RulesTooLong);
-        }
-        if input.palette_lock && input.palette_id.is_none() {
-            return Err(StyleProfileError::InvalidPalette);
-        }
-        let palette = input
-            .palette_id
-            .map(|id| {
-                super::palette_for_project(project, id)
-                    .map_err(|_| StyleProfileError::InvalidPalette)?
-                    .ok_or(StyleProfileError::InvalidPalette)
-            })
-            .transpose()?;
-        let reference = input
-            .reference_revision_id
-            .map(|id| {
-                project_files::resolve_reference(project, id)
-                    .map(|reference| reference.identity)
-                    .map_err(|_| StyleProfileError::InvalidReference)
-            })
-            .transpose()?;
-        let reference_names = match input.reference_names {
-            Some(names) => names
-                .into_iter()
-                .map(|(id, name)| {
-                    let name = name.trim();
-                    let already_named = current
-                        .as_ref()
-                        .and_then(|profile| profile.reference_names.get(&id))
-                        .is_some_and(|existing| existing == name);
-                    if name.is_empty() || name.encode_utf16().count() > REFERENCE_NAME_LIMIT {
-                        return Err(StyleProfileError::InvalidReferenceName);
-                    }
-                    if !already_named
-                        && !reference
-                            .as_ref()
-                            .is_some_and(|reference| reference.revision_id == id)
-                        && project_files::resolve_reference(project, id).is_err()
-                    {
-                        return Err(StyleProfileError::InvalidReferenceName);
-                    }
-                    Ok((id, name.to_owned()))
-                })
-                .collect::<Result<_, _>>()?,
-            None => current
-                .map(|profile| profile.reference_names)
-                .unwrap_or_default(),
-        };
-        let profile = StyleProfile {
-            id,
-            name: input.name.trim().to_owned(),
-            rules: input.rules,
-            art_type: input.art_type,
-            palette_id: input.palette_id,
-            palette_lock: input.palette_lock,
-            reference,
-            reference_names,
-        };
-        project_files::save_style_profile(
-            &project.folder,
-            &profile,
-            palette.as_ref(),
-            input.editing_id.is_some(),
-        )?;
-        tracing::info!(project_id = %project.id, style_profile_id = %profile.id, "Style Profile saved");
-        Ok(profile)
-    })();
-    result.inspect_err(
-        |error| tracing::warn!(project_id = %input.project_id, ?error, "Style Profile save failed"),
-    )
+    prepare_styles(projects).save_style_profile(input)
 }
 
 pub fn get_style_profile(
     projects: &Projects,
     input: GetStyleProfileInput,
 ) -> Result<Option<StyleProfile>, StyleProfileError> {
-    active(projects, input.project_id)
-        .and_then(super::style_profile_for_project)
-        .inspect_err(|error| tracing::warn!(project_id = %input.project_id, ?error, "Style Profile read failed"))
+    prepare_styles(projects).get_style_profile(input)
+}
+
+impl ProjectStyles {
+    pub fn save_style_profile(
+        &self,
+        input: SaveStyleProfileInput,
+    ) -> Result<StyleProfile, StyleProfileError> {
+        let result = (|| {
+            let owned = self
+                .active(input.project_id)
+                .ok_or(StyleProfileError::ProjectRequired)?;
+            let _write = owned
+                .style_writes
+                .lock()
+                .map_err(|_| StyleProfileError::WriteFailed)?;
+            if owned.cancellation.is_cancelled() {
+                return Err(StyleProfileError::ProjectRequired);
+            }
+            let project = &owned.project;
+            let current = super::style_profile_for_project(project)?;
+            let id = match (input.editing_id, current.as_ref()) {
+                (Some(id), Some(profile)) if profile.id == id => id,
+                (Some(_), _) => return Err(StyleProfileError::RecordNotFound),
+                (None, Some(_)) => return Err(StyleProfileError::AlreadyExists),
+                (None, None) => Uuid::new_v4(),
+            };
+            if input.name.trim().is_empty() {
+                return Err(StyleProfileError::InvalidName);
+            }
+            // Existing profiles can retain rules saved before the limit was introduced.
+            if current
+                .as_ref()
+                .is_none_or(|profile| profile.rules != input.rules)
+                && input
+                    .rules
+                    .encode_utf16()
+                    .take(STYLE_PROFILE_RULES_LIMIT + 1)
+                    .count()
+                    > STYLE_PROFILE_RULES_LIMIT
+            {
+                return Err(StyleProfileError::RulesTooLong);
+            }
+            if input.palette_lock && input.palette_id.is_none() {
+                return Err(StyleProfileError::InvalidPalette);
+            }
+            let palette = input
+                .palette_id
+                .map(|id| {
+                    super::palette_for_project(project, id)
+                        .map_err(|_| StyleProfileError::InvalidPalette)?
+                        .ok_or(StyleProfileError::InvalidPalette)
+                })
+                .transpose()?;
+            let reference = input
+                .reference_revision_id
+                .map(|id| {
+                    project_files::resolve_reference(project, id)
+                        .map(|reference| reference.identity)
+                        .map_err(|_| StyleProfileError::InvalidReference)
+                })
+                .transpose()?;
+            let reference_names = match input.reference_names {
+                Some(names) => names
+                    .into_iter()
+                    .map(|(id, name)| {
+                        let name = name.trim();
+                        let already_named = current
+                            .as_ref()
+                            .and_then(|profile| profile.reference_names.get(&id))
+                            .is_some_and(|existing| existing == name);
+                        if name.is_empty() || name.encode_utf16().count() > REFERENCE_NAME_LIMIT {
+                            return Err(StyleProfileError::InvalidReferenceName);
+                        }
+                        if !already_named
+                            && !reference
+                                .as_ref()
+                                .is_some_and(|reference| reference.revision_id == id)
+                            && project_files::resolve_reference(project, id).is_err()
+                        {
+                            return Err(StyleProfileError::InvalidReferenceName);
+                        }
+                        Ok((id, name.to_owned()))
+                    })
+                    .collect::<Result<_, _>>()?,
+                None => current
+                    .map(|profile| profile.reference_names)
+                    .unwrap_or_default(),
+            };
+            let profile = StyleProfile {
+                id,
+                name: input.name.trim().to_owned(),
+                rules: input.rules,
+                art_type: input.art_type,
+                palette_id: input.palette_id,
+                palette_lock: input.palette_lock,
+                reference,
+                reference_names,
+            };
+            project_files::save_style_profile(
+                owned,
+                &profile,
+                palette.as_ref(),
+                input.editing_id.is_some(),
+            )?;
+            tracing::info!(project_id = %project.id, style_profile_id = %profile.id, "Style Profile saved");
+            Ok(profile)
+        })();
+        result.inspect_err(|error| {
+            tracing::warn!(project_id = %input.project_id, ?error, "Style Profile save failed");
+        })
+    }
+
+    pub fn get_style_profile(
+        &self,
+        input: GetStyleProfileInput,
+    ) -> Result<Option<StyleProfile>, StyleProfileError> {
+        let result = (|| {
+            let project = self
+                .active(input.project_id)
+                .ok_or(StyleProfileError::ProjectRequired)?;
+            let result = super::style_profile_for_project(&project.project);
+            if project.cancellation.is_cancelled() {
+                return Err(StyleProfileError::ProjectRequired);
+            }
+            result
+        })();
+        result.inspect_err(|error| tracing::warn!(project_id = %input.project_id, ?error, "Style Profile read failed"))
+    }
 }

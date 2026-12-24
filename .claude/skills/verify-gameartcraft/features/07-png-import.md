@@ -7,6 +7,7 @@ Spec [07-png-import](../../../../docs/specs/mvp-01-single-image-production/07-pn
 - Preview one external PNG before importing it.
 - Preserve the original while creating a project Source and an approval-pending Candidate.
 - Recover and edit the same Candidate after moving the external PNG.
+- Close the Project while a large PNG is still being imported. Nothing from that import is saved.
 
 ## How to get to it (user POV)
 
@@ -21,3 +22,5 @@ Use `pickPath` for the file and project folder. **Selected PNG preview** appears
 The external file picker only prepares a preview. Wait for **Import and edit** to open **Image editor** before reading the saved files.
 
 The import header shortens long file paths with `~` and a middle ellipsis. Match the full external path with `getByTitle`, not `getByText`.
+
+The Close journey writes a PNG of about 100 MB made of noise. A smaller or compressible file is imported before Close is pressed, so the journey would prove nothing.

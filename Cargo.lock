@@ -418,10 +418,12 @@ name = "gameartcraft-native"
 version = "0.1.0"
 dependencies = [
  "gameartcraft-core",
+ "image",
  "napi",
  "napi-build",
  "napi-derive",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

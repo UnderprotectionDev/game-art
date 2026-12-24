@@ -1,21 +1,27 @@
 #![cfg(unix)]
 
 use gameartcraft_core::{
+    ActionId,
     assets::{self, ApprovalInput, Candidate, ConfirmImportInput, ProjectAssetsInput},
     editing::{
         self, AlphaProfile, AlphaThresholdInput, ApplyBackgroundInput, ApplyHdResizeInput,
         ApplyIntegerScaleInput, ApplyPixelGridInput, BackgroundMethod, GridFit, HdFit, PixelGrid,
     },
     exports::{self, ListExportsInput, WritePngInput},
-    generation::{RevisionReference, TargetSize},
+    generation::{ArtType, RevisionReference, TargetSize},
     library::Library,
     projects::{Project, Projects},
+    styles::{
+        self, GetStyleProfileInput, ListPalettesInput, PaletteError, SavePaletteInput,
+        SaveStyleProfileInput, StyleProfileError,
+    },
 };
 use std::{
     collections::BTreeSet,
     fmt::Debug,
     fs,
     path::{Path, PathBuf},
+    sync::Barrier,
     thread,
     time::Duration,
 };
@@ -458,4 +464,113 @@ fn waiter_tracks_ownership_until_the_last_operation_drops() {
     drop(operation);
     assert!(waiter.wait(Duration::ZERO));
     fixture.verify_reopened(None);
+}
+
+#[test]
+fn style_saves_publish_before_close_or_leave_no_record() {
+    for close_first in [true, false] {
+        let mut fixture = Fixture::new();
+        let project_id = fixture.scope.project_id;
+        let styles = styles::prepare_styles(&fixture.projects);
+        let start = Barrier::new(3);
+        thread::scope(|scope| {
+            let palette = scope.spawn(|| {
+                start.wait();
+                styles.save_palette(
+                    SavePaletteInput {
+                        editing_id: None,
+                        project_id,
+                        name: "Warm".into(),
+                        colors: vec!["#ff0000".into()],
+                    },
+                    ActionId::new(),
+                )
+            });
+            let profile = scope.spawn(|| {
+                start.wait();
+                styles.save_style_profile(SaveStyleProfileInput {
+                    editing_id: None,
+                    project_id,
+                    name: "Portraits".into(),
+                    rules: "Use large shapes".into(),
+                    art_type: ArtType::PixelArt,
+                    palette_id: None,
+                    palette_lock: false,
+                    reference_revision_id: None,
+                    reference_names: None,
+                })
+            });
+            if close_first {
+                fixture.projects.close();
+                start.wait();
+            } else {
+                start.wait();
+                fixture.projects.close();
+            }
+            let palette_files = || {
+                entries(&fixture.folder.join("palettes"))
+                    .into_iter()
+                    .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+                    .collect::<BTreeSet<_>>()
+            };
+            let profile_path = fixture.folder.join("style-profile.json");
+            let at_close = (palette_files(), profile_path.exists());
+            let palette = palette.join().unwrap();
+            let profile = profile.join().unwrap();
+
+            assert_eq!(at_close, (palette_files(), profile_path.exists()));
+            match palette {
+                Ok(palette) => {
+                    assert!(!close_first);
+                    assert_eq!(
+                        palette_files(),
+                        BTreeSet::from([fixture
+                            .folder
+                            .join(format!("palettes/{}.json", palette.id))])
+                    );
+                }
+                Err(error) => {
+                    assert_eq!(error, PaletteError::ProjectRequired);
+                    assert!(palette_files().is_empty());
+                }
+            }
+            match profile {
+                Ok(_) => {
+                    assert!(!close_first);
+                    assert!(profile_path.is_file());
+                }
+                Err(error) => {
+                    assert_eq!(error, StyleProfileError::ProjectRequired);
+                    assert!(!profile_path.exists());
+                }
+            }
+            assert_no_staging(&fixture.folder);
+        });
+    }
+}
+
+#[test]
+fn prepared_reads_reject_a_closed_project() {
+    let mut fixture = Fixture::new();
+    let project_id = fixture.scope.project_id;
+    let imports = assets::prepare_import_list(&fixture.projects, fixture.scope).unwrap();
+    let palette_lock =
+        editing::prepare_palette_lock_list(&fixture.projects, fixture.scope).unwrap();
+    let styles = styles::prepare_styles(&fixture.projects);
+
+    fixture.projects.close();
+
+    assert_eq!(imports.run(), Err(assets::ImportError::ProjectRequired));
+    assert_eq!(
+        palette_lock.run(),
+        Err(editing::PaletteLockError::ProjectRequired)
+    );
+    assert_eq!(
+        styles.list_palettes(ListPalettesInput { project_id }),
+        Err(PaletteError::ProjectRequired)
+    );
+    assert_eq!(
+        styles.get_style_profile(GetStyleProfileInput { project_id }),
+        Err(StyleProfileError::ProjectRequired)
+    );
 }

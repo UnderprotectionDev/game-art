@@ -1,6 +1,6 @@
 use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
 use crate::{
-    projects::ProjectError,
+    projects::{OwnedProject, ProjectError},
     styles::{
         DamagedPalette, Palette, PaletteDamageReason, PaletteError, PaletteList, validate_palette,
     },
@@ -38,13 +38,14 @@ fn directory(folder: &Path, create: bool) -> io::Result<Option<PathBuf>> {
 }
 
 pub(crate) fn save_palette(
-    folder: &Path,
+    project: &OwnedProject,
     palette: &Palette,
     replace: bool,
 ) -> Result<Palette, PaletteError> {
-    let write_failed = |_| PaletteError::WriteFailed;
+    let folder = &project.project.folder;
+    let write_error = |_| PaletteError::WriteFailed;
     let directory = directory(folder, true)
-        .map_err(write_failed)?
+        .map_err(write_error)?
         .ok_or(PaletteError::WriteFailed)?;
     let target = directory.join(format!("{}.json", palette.id));
     let existing = || {
@@ -57,50 +58,66 @@ pub(crate) fn save_palette(
     if !replace && fs::symlink_metadata(&target).is_ok() {
         return existing();
     }
-    let publish = || -> io::Result<()> {
-        let bytes = serde_json::to_vec_pretty(&PaletteRecord {
-            schema_version: 1,
-            palette: palette.clone(),
-        })?;
-        if bytes.len() as u64 > MAX_JSON_BYTES {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        let stage = directory.join(format!(".{}.tmp", Uuid::new_v4()));
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&stage)?;
-        let result = (|| {
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-            if replace {
-                if !fs::symlink_metadata(&target)?.is_file() {
-                    return Err(io::ErrorKind::InvalidData.into());
-                }
-                fs::rename(&stage, &target)
-            } else {
-                fs::hard_link(&stage, &target)
-            }
-        })();
-        drop(file);
-        if let Err(error) = fs::remove_file(stage)
-            && error.kind() != io::ErrorKind::NotFound
-        {
-            tracing::warn!(kind = ?error.kind(), "Palette staging cleanup failed");
-        }
-        result?;
-        // A visible publication is successful; don't encourage duplicate saves
-        // if a post-publication durability check fails.
-        if let Err(error) = fs::File::open(&directory).and_then(|dir| dir.sync_all()) {
-            tracing::warn!(palette_id = %palette.id, kind = ?error.kind(), "Palette directory sync failed");
-        }
-        Ok(())
-    };
-    match publish() {
-        Ok(()) => Ok(palette.clone()),
-        Err(error) if !replace && error.kind() == io::ErrorKind::AlreadyExists => existing(),
-        Err(_) => Err(PaletteError::WriteFailed),
+    let bytes = serde_json::to_vec_pretty(&PaletteRecord {
+        schema_version: 1,
+        palette: palette.clone(),
+    })
+    .map_err(|_| PaletteError::WriteFailed)?;
+    if bytes.len() as u64 > MAX_JSON_BYTES {
+        return Err(PaletteError::WriteFailed);
     }
+    let stage = directory.join(format!(".{}.tmp", Uuid::new_v4()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&stage)
+        .map_err(write_error)?;
+    let result = (|| {
+        file.write_all(&bytes).map_err(write_error)?;
+        file.sync_all().map_err(write_error)?;
+        if replace
+            && !fs::symlink_metadata(&target)
+                .map_err(write_error)?
+                .is_file()
+        {
+            return Err(PaletteError::WriteFailed);
+        }
+        project
+            .commit_publication(|| {
+                Ok(if replace {
+                    fs::rename(&stage, &target)
+                } else {
+                    fs::hard_link(&stage, &target)
+                })
+            })
+            .map_err(|error| match error {
+                ProjectError::RecordInvalid => PaletteError::ProjectRequired,
+                _ => PaletteError::WriteFailed,
+            })?
+            .map_err(|error| {
+                if !replace && error.kind() == io::ErrorKind::AlreadyExists {
+                    PaletteError::ActionConflict
+                } else {
+                    PaletteError::WriteFailed
+                }
+            })
+    })();
+    drop(file);
+    if let Err(error) = fs::remove_file(stage)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        tracing::warn!(kind = ?error.kind(), "Palette staging cleanup failed");
+    }
+    match result {
+        Err(PaletteError::ActionConflict) => return existing(),
+        result => result?,
+    }
+    // A visible publication is successful; don't encourage duplicate saves
+    // if a post-publication durability check fails.
+    if let Err(error) = fs::File::open(&directory).and_then(|dir| dir.sync_all()) {
+        tracing::warn!(palette_id = %palette.id, kind = ?error.kind(), "Palette directory sync failed");
+    }
+    Ok(palette.clone())
 }
 
 fn read_palette(path: &Path, id: Uuid) -> Result<Option<Palette>, PaletteDamageReason> {

@@ -131,10 +131,10 @@ async fn recognizes_healthcare_legal_and_financial_services_plans() {
 
 #[tokio::test]
 async fn rejects_unknown_missing_and_non_string_plan_types() {
-    for account in [
-        CHATGPT.replace("\"pro\"", "\"future_plan\""),
-        CHATGPT.replace(",\"planType\":\"pro\"", ""),
-        CHATGPT.replace("\"pro\"", "42"),
+    for (case, account) in [
+        ("unknown", CHATGPT.replace("\"pro\"", "\"future_plan\"")),
+        ("missing", CHATGPT.replace(",\"planType\":\"pro\"", "")),
+        ("non-string", CHATGPT.replace("\"pro\"", "42")),
     ] {
         let folder = tempdir().unwrap();
         let binary = fake_server(folder.path(), INIT, &account, CAPABILITIES);
@@ -142,7 +142,7 @@ async fn rejects_unknown_missing_and_non_string_plan_types() {
         assert_eq!(
             result.status,
             DiagnosisStatus::IncompatibleProtocol,
-            "{account}"
+            "{case}"
         );
     }
 }

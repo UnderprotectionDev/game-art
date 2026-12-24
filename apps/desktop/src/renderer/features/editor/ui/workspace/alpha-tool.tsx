@@ -4,7 +4,6 @@ import { ORPCError } from "@orpc/client";
 import {
   keepPreviousData,
   skipToken,
-  useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -16,7 +15,7 @@ import type { AlphaStats, PixelStats } from "../../canvas/pixel-stats";
 import { selectTool } from "../../store/editor-store";
 import { backgroundErrorMessage } from "./background-errors";
 import {
-  useAddStep,
+  useEditorSave,
   useEditorCurrent,
   usePixelStats,
   useResultImage,
@@ -225,28 +224,23 @@ function NativeAlpha({
   prepared?: boolean;
 }) {
   const { editing, projectId, hd, store } = useEditorEnv();
-  const addStep = useAddStep();
   const queries = useQueryClient();
   const png = useResultImage(input);
   const stats = usePixelStats(png.data, hd);
   const label = useInputLabel(input);
-  const adopt = useMutation(
+  const adopt = useEditorSave(
     editing.applyBackground.mutationOptions({
       networkMode: "always",
       retry: false,
-      onSuccess: async (saved) => {
-        await queries.invalidateQueries({
-          queryKey: editing.listBackgroundResults.queryOptions({
-            input: { projectId },
-          }).queryKey,
-        });
-        addStep({
-          tool: "alpha",
-          label: "Native alpha",
-          result: saved.candidate,
-        });
-      },
-    })
+    }),
+    async (saved) => {
+      await queries.invalidateQueries({
+        queryKey: editing.listBackgroundResults.queryOptions({
+          input: { projectId },
+        }).queryKey,
+      });
+      return { tool: "alpha", label: "Native alpha", result: saved.candidate };
+    }
   );
   const opacity = inputOpacity(alpha, hd);
   const native = opacity === "native";
@@ -316,7 +310,7 @@ function NativeAlpha({
             </ActionButton>
             {native && !prepared && (
               <ActionButton
-                disabled={adopt.isPending || !alpha.hasVisiblePixels}
+                disabled={adopt.saving || !alpha.hasVisiblePixels}
                 onClick={() => {
                   adopt.mutate({
                     projectId,
@@ -598,6 +592,7 @@ function ThresholdInspector({
   previewError,
   applyError,
   pending,
+  saving,
   ready,
   onChange,
   onApply,
@@ -611,6 +606,7 @@ function ThresholdInspector({
   previewError: unknown;
   applyError: unknown;
   pending: boolean;
+  saving: boolean;
   ready: boolean;
   onChange: (value: string) => void;
   onApply: () => void;
@@ -632,7 +628,7 @@ function ThresholdInspector({
         value={value}
         threshold={threshold}
         initial={initial}
-        disabled={pending}
+        disabled={saving}
         stats={stats}
         onChange={onChange}
       />
@@ -655,7 +651,7 @@ function ThresholdInspector({
       <InspectorActions>
         <ActionButton
           variant="secondary"
-          disabled={pending || threshold === initial}
+          disabled={saving || threshold === initial}
           onClick={() => {
             onChange(String(initial));
           }}
@@ -771,7 +767,6 @@ function Threshold({
 }) {
   const initial = savedThreshold ?? DEFAULT_THRESHOLD;
   const { editing, projectId, hd, target } = useEditorEnv();
-  const addStep = useAddStep();
   const queries = useQueryClient();
   const label = useInputLabel(input);
   const draft = useCreateStore({ value: String(initial) });
@@ -805,23 +800,23 @@ function Threshold({
         : async () => await previewAlphaThreshold.call(settled),
     placeholderData: keepPreviousData,
   });
-  const apply = useMutation(
+  const apply = useEditorSave(
     editing.applyAlphaThreshold.mutationOptions({
       networkMode: "always",
       retry: false,
-      onSuccess: async (saved) => {
-        await queries.invalidateQueries({
-          queryKey: editing.listBackgroundResults.queryOptions({
-            input: { projectId },
-          }).queryKey,
-        });
-        addStep({
-          tool: "alpha",
-          label: `Alpha ${saved.settings.threshold ?? ""}`.trim(),
-          result: saved.candidate,
-        });
-      },
-    })
+    }),
+    async (saved) => {
+      await queries.invalidateQueries({
+        queryKey: editing.listBackgroundResults.queryOptions({
+          input: { projectId },
+        }).queryKey,
+      });
+      return {
+        tool: "alpha",
+        label: `Alpha ${saved.settings.threshold ?? ""}`.trim(),
+        result: saved.candidate,
+      };
+    }
   );
   const change = (next: string) => {
     draft.setState(() => ({ value: next }));
@@ -832,7 +827,7 @@ function Threshold({
   const blocked = thresholdNotice(previewError);
   const shown = blocked === null && !showingSaved ? preview.data : undefined;
   const ready =
-    threshold !== null && !waiting && usablePreview(preview, apply.isPending);
+    threshold !== null && !waiting && usablePreview(preview, apply.saving);
   return (
     <EditorFrame
       tool="alpha"
@@ -879,6 +874,7 @@ function Threshold({
           previewError={blocked === null ? previewError : null}
           applyError={apply.error}
           pending={apply.isPending}
+          saving={apply.saving}
           ready={ready}
           onChange={change}
           onApply={() => {

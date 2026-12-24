@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { hdDeliveryOf } from "../../../image-viewer/ui/hd-delivery-summary";
@@ -39,6 +39,8 @@ export type EditorWorkspaceProps = Omit<
   EditorEnv,
   | "cancelLeave"
   | "store"
+  | "editorId"
+  | "isOpen"
   | "hd"
   | "hdDelivery"
   | "hdResizeResultId"
@@ -118,6 +120,14 @@ export function EditorWorkspace({
   surface,
   ...props
 }: EditorWorkspaceProps) {
+  const editorId = useId();
+  const open = useRef(false);
+  useLayoutEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const store = useCreateStore(
     initialEditorState(
       initialTool,
@@ -160,6 +170,8 @@ export function EditorWorkspace({
       ...props,
       onBack: finishLeave,
       cancelLeave,
+      editorId,
+      isOpen: () => open.current,
       store,
       hd,
       hdDelivery,
@@ -171,6 +183,7 @@ export function EditorWorkspace({
       props,
       finishLeave,
       cancelLeave,
+      editorId,
       store,
       hd,
       hdDelivery,

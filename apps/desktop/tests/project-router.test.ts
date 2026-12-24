@@ -15,6 +15,7 @@ import {
   approvalInputSchema,
   pixelGridResultSchema,
   pixelGridErrorSchema,
+  savePixelGridInputSchema,
   integerScaleResultSchema,
   integerScaleErrorSchema,
 } from "@gameartcraft/contracts";
@@ -331,7 +332,10 @@ describe("Pixel grid oRPC commands", () => {
       call(router.editing.inspectPixelGrid, sourceInput)
     ).resolves.toStrictEqual(gridExamples.inspection);
     await expect(
-      call(router.editing.applyPixelGrid, gridExamples.saveInput)
+      call(
+        router.editing.applyPixelGrid,
+        savePixelGridInputSchema.parse(gridExamples.saveInput)
+      )
     ).resolves.toStrictEqual(gridExamples.result);
     await expect(
       call(router.editing.listPixelGridResults, {
@@ -356,7 +360,10 @@ describe("Pixel grid oRPC commands", () => {
       applyPixelGrid,
     });
     await expect(
-      call(router.editing.applyPixelGrid, { grid: gridExamples.input } as never)
+      // @ts-expect-error Exercise runtime validation with a missing required field.
+      call(router.editing.applyPixelGrid, {
+        grid: { ...gridExamples.input, fit: "pad" },
+      })
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(applyPixelGrid).not.toHaveBeenCalled();
   });
@@ -371,7 +378,10 @@ describe("Pixel grid oRPC commands", () => {
           .mockResolvedValue({ Err: code }),
       });
       await expect(
-        call(router.editing.applyPixelGrid, gridExamples.saveInput)
+        call(
+          router.editing.applyPixelGrid,
+          savePixelGridInputSchema.parse(gridExamples.saveInput)
+        )
       ).rejects.toMatchObject({ code, defined: true });
     }
   );

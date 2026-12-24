@@ -8,7 +8,6 @@ import { Toggle } from "@gameartcraft/ui/components/toggle";
 import { ToggleGroup } from "@gameartcraft/ui/components/toggle-group";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
@@ -17,6 +16,7 @@ import {
   hdTargetPresets,
   sameSize,
 } from "../../image-viewer/ui/hd-delivery-summary";
+import { useEditorSave } from "./workspace/editor-current";
 import {
   ActionButton,
   InspectorActions,
@@ -69,16 +69,15 @@ export function useHdResizeForm({
   sourceSize: Size;
   initialTarget?: Size;
   initialFit?: HdFit;
-  onPrepared: (candidate: Candidate) => void;
+  onPrepared?: (candidate: Candidate) => void;
 }) {
-  const apply = useMutation(
+  const apply = useEditorSave(
     editing.applyHdResize.mutationOptions({
       networkMode: "always",
       retry: false,
-      onSuccess: ({ candidate: result }) => {
-        onPrepared(result);
-      },
-    })
+    }),
+    ({ candidate: result }) => ({ tool: "hd", label: "HD delivery", result }),
+    ({ candidate: result }) => onPrepared?.(result)
   );
   const defaults: Draft = {
     profile: deliveryProfile(initialTarget, sourceSize),
@@ -99,7 +98,7 @@ export function useHdResizeForm({
     defaultValues: defaults,
     onSubmit: ({ value }) => {
       const request = parse(value);
-      if (request.success && !apply.isPending) {
+      if (request.success) {
         apply.mutate(request.data);
       }
     },
@@ -120,6 +119,7 @@ export function useHdResizeForm({
     changed: JSON.stringify(draft) !== JSON.stringify(defaults),
     valid: parse(draft).success,
     pending: apply.isPending,
+    saving: apply.saving,
     error: apply.isError ? errorMessage : undefined,
   };
 }
@@ -223,7 +223,7 @@ export function HdResizeControls({
 }) {
   const { form, draft, target, sourceSize, changed, valid, pending, error } =
     resize;
-  const disabled = locked || pending;
+  const disabled = locked || resize.saving;
   return (
     <form
       onSubmit={(event) => {

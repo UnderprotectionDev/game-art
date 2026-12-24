@@ -33,6 +33,10 @@ export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   alphaThreshold: thresholdSchema,
   guideRevisionId: z.uuid().optional(),
 });
+export const savePixelGridInputSchema = z.strictObject({
+  grid: applyPixelGridInputSchema,
+  expectedPalette: paletteSchema.nullable(),
+});
 const sourceSchema = resultMetadataSchema.omit({
   resultId: true,
   recordPath: true,
@@ -109,6 +113,7 @@ export const pixelGridErrorSchema = z.enum([
   "ARTIFACT_UNAVAILABLE",
   "INVALID_GRID",
   "PROCESSING_LIMIT",
+  "STALE_PREVIEW",
   "PALETTE_UNAVAILABLE",
   "GUIDE_UNAVAILABLE",
   "HD_UNSUPPORTED",
@@ -130,6 +135,10 @@ export const pixelGridErrors = {
   },
   PROCESSING_LIMIT: {
     message: "The Source exceeds the local processing budget.",
+  },
+  STALE_PREVIEW: {
+    message:
+      "The palette changed after this preview. Review the new preview, then apply again.",
   },
   PALETTE_UNAVAILABLE: {
     message: "The saved palette is unavailable. Choose another palette.",
@@ -171,6 +180,7 @@ export const pixelGridListResultSchema = z.union([
   z.strictObject({ Ok: z.array(resultSchema) }),
   errorSchema,
 ]);
+export type SavePixelGridInput = z.infer<typeof savePixelGridInputSchema>;
 export type ApplyPixelGridInput = z.infer<typeof applyPixelGridInputSchema>;
 export type PixelGridInspection = z.infer<typeof inspectionSchema>;
 export type PixelGridResult = z.infer<typeof resultSchema>;
@@ -197,7 +207,7 @@ export const pixelGridContract = {
     .output(gridPreviewSchema),
   applyPixelGrid: oc
     .errors(pixelGridErrors)
-    .input(applyPixelGridInputSchema)
+    .input(savePixelGridInputSchema)
     .output(resultSchema),
   listPixelGridResults: oc
     .errors(pixelGridErrors)

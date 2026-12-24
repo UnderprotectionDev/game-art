@@ -63,6 +63,14 @@ pub struct ApplyPixelGridInput {
     pub guide_revision_id: Option<Uuid>,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavePixelGridInput {
+    pub grid: ApplyPixelGridInput,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub expected_palette: Option<Palette>,
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum GridSampling {
@@ -174,6 +182,8 @@ pub enum PixelGridError {
     ProcessingLimit,
     #[error("The saved palette is unavailable")]
     PaletteUnavailable,
+    #[error("The palette changed after this preview")]
+    StalePreview,
     #[error("The saved logical grid guide is unavailable")]
     GuideUnavailable,
     #[error("HD artwork is not grid-corrected")]
@@ -498,6 +508,13 @@ pub fn apply_pixel_grid(
     prepare_pixel_grid(projects, input)?.run()
 }
 
+pub fn save_pixel_grid(
+    projects: &Projects,
+    input: SavePixelGridInput,
+) -> Result<PixelGridResult, PixelGridError> {
+    prepare_pixel_grid(projects, input.grid)?.run_checked(input.expected_palette.as_ref())
+}
+
 pub fn preview_pixel_grid(
     projects: &Projects,
     input: ApplyPixelGridInput,
@@ -507,7 +524,28 @@ pub fn preview_pixel_grid(
 
 impl PixelGridOperation {
     pub fn run(self) -> Result<PixelGridResult, PixelGridError> {
-        let result = self.apply();
+        self.save_prepared(self.prepare(false))
+    }
+
+    pub fn run_checked(
+        self,
+        expected_palette: Option<&Palette>,
+    ) -> Result<PixelGridResult, PixelGridError> {
+        let preview = self.prepare(true).and_then(|preview| {
+            if preview.metadata.settings.palette.as_ref() == expected_palette {
+                Ok(preview)
+            } else {
+                Err(PixelGridError::StalePreview)
+            }
+        });
+        self.save_prepared(preview)
+    }
+
+    fn save_prepared(
+        &self,
+        preview: Result<GridPreview, PixelGridError>,
+    ) -> Result<PixelGridResult, PixelGridError> {
+        let result = preview.and_then(|preview| self.publish(preview));
         match &result {
             Ok(result) => {
                 tracing::info!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, result_id = %result.candidate.result_id, "Pixel grid result saved")
@@ -519,8 +557,7 @@ impl PixelGridOperation {
         result
     }
 
-    fn apply(&self) -> Result<PixelGridResult, PixelGridError> {
-        let preview = self.prepare(false)?;
+    fn publish(&self, preview: GridPreview) -> Result<PixelGridResult, PixelGridError> {
         let GridPreviewMetadata {
             input_candidate,
             source,

@@ -7,7 +7,7 @@ import {
   sizeLabel,
 } from "../../../image-viewer/ui/hd-delivery-summary";
 import { HdResizeControls, useHdResizeForm } from "../hd-resize";
-import { useAddStep, useEditorCurrent, useResultImage } from "./editor-current";
+import { useEditorCurrent, useResultImage } from "./editor-current";
 import { dims, shortId, useEditorEnv } from "./editor-env";
 import { EditorFrame } from "./editor-frame";
 import type { StagePane } from "./editor-frame";
@@ -57,7 +57,6 @@ export function HdSizeTool() {
     useEditorEnv();
   const { result, edited } = useEditorCurrent();
   const readOnly = useSelector(store, (state) => state.readOnly);
-  const addStep = useAddStep();
   const image = useResultImage(result);
   const recipe = hdDelivery?.resize;
   const sourceSize = hdDelivery?.sourceSize ?? result;
@@ -70,9 +69,6 @@ export function HdSizeTool() {
     sourceSize,
     initialTarget,
     initialFit,
-    onPrepared: (saved) => {
-      addStep({ tool: "hd", label: "HD delivery", result: saved });
-    },
   });
   const locked =
     hdDelivery === undefined ||

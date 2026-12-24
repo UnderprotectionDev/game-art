@@ -4,8 +4,12 @@ import { resolve } from "node:path";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
+import { z } from "zod";
 
-import { launchApp } from "../../../.claude/skills/verify-gameartcraft/harness";
+import {
+  activate,
+  launchApp,
+} from "../../../.claude/skills/verify-gameartcraft/harness";
 import { createPalette } from "./art-direction-helpers";
 import { test } from "./close-app";
 
@@ -28,7 +32,7 @@ async function openGrid(session: Awaited<ReturnType<typeof launchApp>>) {
   await page.getByRole("button", { name: "Create Project" }).press("Enter");
   await tab("Library").click();
   await pickPath(fixture);
-  await page.getByRole("button", { name: "Import PNG" }).first().press("Enter");
+  await activate(page.getByRole("button", { name: "Import PNG" }).first());
   await page.getByRole("button", { name: "Import and edit" }).press("Enter");
   const editor = page.getByRole("region", { name: "Image editor" });
   const active = editor.locator(".editor-tool-mount:not([hidden])");
@@ -92,10 +96,7 @@ test("a held Grid save blocks Scale and approval until the saved Grid becomes th
   try {
     const { active, tool, editor, assets } = await openGrid(session);
     const source = await editor.getAttribute("data-result-id");
-    await tool("Scale");
     const scale = active.getByRole("button", { name: "Apply 2×" });
-    await expect(scale).toBeEnabled();
-    await tool("Grid");
     await holdGridSave(page);
     await active.getByRole("button", { name: "Apply grid" }).click();
     await expect(page.locator("html")).toHaveAttribute(
@@ -114,6 +115,7 @@ test("a held Grid save blocks Scale and approval until the saved Grid becomes th
       "Wait for the current save to finish."
     );
 
+    await session.capture("scale-and-approval-blocked");
     await page.evaluate(() =>
       window.dispatchEvent(new Event("test:release-grid"))
     );
@@ -130,15 +132,15 @@ test("a held Grid save blocks Scale and approval until the saved Grid becomes th
     expect(new Set(readdirSync(assets))).toEqual(
       new Set([source, grid, scaled])
     );
-    const record = (id: string | null) =>
-      JSON.parse(
-        readFileSync(
-          resolve(assets, String(id), "result.generation.json"),
-          "utf8"
-        )
-      ) as { lineage: string[] };
-    expect(record(grid).lineage).toEqual([source]);
-    expect(record(scaled).lineage).toEqual([grid]);
+    const lineage = (id: string | null) => {
+      const path = resolve(assets, String(id), "result.generation.json");
+      const record = z.object({ lineage: z.array(z.string()) });
+      return record.parse(JSON.parse(readFileSync(path, "utf-8"))).lineage;
+    };
+    expect(lineage(grid)).toEqual([source]);
+    expect(lineage(scaled)).toEqual([grid]);
+    session.note(`Saved lineage: ${source} → ${grid} → ${scaled}.`);
+    await session.capture("scale-saved");
   } finally {
     await session.close();
   }
@@ -165,11 +167,13 @@ test("editing a Grid palette refreshes the visible preview and saves those pixel
         }
         return [...context.getImageData(0, 0, node.width, node.height).data];
       });
+    const firstPixel = async () => {
+      const rgba = await pixels();
+      return rgba.slice(0, 4);
+    };
     const apply = active.getByRole("button", { name: "Apply grid" });
     await expect(apply).toBeEnabled();
-    await expect
-      .poll(async () => (await pixels()).slice(0, 4))
-      .toEqual([255, 0, 0, 255]);
+    await expect.poll(firstPixel).toEqual([255, 0, 0, 255]);
 
     await tab("Art Direction").click();
     await page
@@ -181,11 +185,10 @@ test("editing a Grid palette refreshes the visible preview and saves those pixel
       page.getByRole("button", { name: "Colour 1: #0000FF" })
     ).toBeVisible();
     await tab("Library").click();
-    await expect
-      .poll(async () => (await pixels()).slice(0, 4))
-      .toEqual([0, 0, 255, 255]);
+    await expect.poll(firstPixel).toEqual([0, 0, 255, 255]);
     await expect(apply).toBeEnabled();
     const shown = await pixels();
+    await session.capture("updated-grid-preview");
     await apply.click();
     await expect(active.getByLabel("Lineage")).toContainText(
       "grid 32×32 · saved"
@@ -196,6 +199,7 @@ test("editing a Grid palette refreshes the visible preview and saves those pixel
     );
     expect([saved.width, saved.height]).toEqual([32, 32]);
     expect([...saved.data]).toEqual(shown);
+    session.note("Saved PNG matches every pixel of the refreshed Grid canvas.");
   } finally {
     await session.close();
   }

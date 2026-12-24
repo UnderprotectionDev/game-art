@@ -4,12 +4,12 @@ import {
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 
 import { selectTool } from "../../store/editor-store";
 import {
-  useAddStep,
+  useEditorSave,
   useEditorCurrent,
   useResultImage,
   useSourceImage,
@@ -236,7 +236,6 @@ export function ScaleTool() {
   const env = useEditorEnv();
   const current = useEditorCurrent();
   const { result } = current;
-  const addStep = useAddStep();
   const image = useResultImage(result);
   const { size: source, prepared } = useSourceImage(result);
   const settings = useCreateStore({ factor: 2 });
@@ -258,16 +257,12 @@ export function ScaleTool() {
     env.identity.kind === "revision" && !current.edited
       ? "Revision"
       : candidateLabel;
-  const apply = useMutation(
-    env.editing.applyIntegerScale.mutationOptions({
-      networkMode: "always",
-      onSuccess: (scaled) => {
-        addStep({
-          tool: "scale",
-          label: `${scaled.settings.factor}× scale`,
-          result: scaled.candidate,
-        });
-      },
+  const apply = useEditorSave(
+    env.editing.applyIntegerScale.mutationOptions({ networkMode: "always" }),
+    (scaled) => ({
+      tool: "scale",
+      label: `${scaled.settings.factor}× scale`,
+      result: scaled.candidate,
     })
   );
   const output = {
@@ -316,7 +311,7 @@ export function ScaleTool() {
         <FactorStepper
           factor={factor}
           max={Math.max(2, max)}
-          disabled={!supported || readOnly || apply.isPending}
+          disabled={!supported || readOnly || apply.saving}
           onChange={(next) => {
             apply.reset();
             settings.setState(() => ({ factor: next }));
@@ -357,7 +352,7 @@ export function ScaleTool() {
         )}
         <ActionButton
           variant="secondary"
-          disabled={factor === 2 || apply.isPending}
+          disabled={factor === 2 || apply.saving}
           onClick={() => {
             apply.reset();
             settings.setState(() => ({ factor: 2 }));
@@ -366,7 +361,7 @@ export function ScaleTool() {
           Reset
         </ActionButton>
         <ActionButton
-          disabled={!supported || readOnly || apply.isPending}
+          disabled={!supported || readOnly || apply.saving}
           onClick={() => {
             apply.mutate({
               projectId: env.projectId,

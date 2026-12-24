@@ -39,7 +39,11 @@ import type {
   StageZoom,
 } from "../../store/editor-store";
 import { useChecks } from "./checks";
-import { useResultImage, useSourceImage } from "./editor-current";
+import {
+  useEditorSaving,
+  useResultImage,
+  useSourceImage,
+} from "./editor-current";
 import { dims, shortId, useEditorEnv } from "./editor-env";
 import { ActionButton, Notice } from "./inspector-kit";
 import type { Tone } from "./inspector-kit";
@@ -183,14 +187,28 @@ function IdentityApproval({
   result,
   last,
   readOnly,
+  actions,
 }: {
   png: ReturnType<typeof useResultImage>;
   result: Candidate;
   last: EditorStep | undefined;
   readOnly: boolean;
-}) {
+  actions?: ReactNode;
+}): ReactNode {
   const { identity, store, renderApproval, hd, target, correctionUnavailable } =
     useEditorEnv();
+  const saving = useEditorSaving();
+  if (saving) {
+    return (
+      <BlockedApprove
+        label={`Keep ${shortId("C", result.resultId)}`}
+        reason="Wait for the current save to finish."
+      />
+    );
+  }
+  if (actions !== undefined && actions !== null) {
+    return actions;
+  }
   if (readOnly) {
     if (correctionUnavailable?.kind === "replaced") {
       const { active } = correctionUnavailable;
@@ -409,14 +427,13 @@ function IdentityBar({
         )}
       </div>
       <div className="editor-identity-actions">
-        {actions ?? (
-          <IdentityApproval
-            png={png}
-            result={result}
-            last={last}
-            readOnly={readOnly}
-          />
-        )}
+        <IdentityApproval
+          png={png}
+          result={result}
+          last={last}
+          readOnly={readOnly}
+          actions={actions}
+        />
       </div>
     </header>
   );

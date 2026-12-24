@@ -49,6 +49,8 @@ export interface EditorEnv {
   catalog: Pick<CoreQueryUtils["library"], "preview" | "list" | "record">;
   projectId: string;
   store: Store<EditorState>;
+  editorId: string;
+  isOpen: () => boolean;
   input: Candidate;
   identity: EditorIdentity;
   hd: boolean;
@@ -73,8 +75,12 @@ export interface EditorEnv {
 const Env = createContext<EditorEnv | null>(null);
 export const EditorEnvProvider = Env.Provider;
 
+export function useOptionalEditorEnv() {
+  return useContext(Env);
+}
+
 export function useEditorEnv() {
-  const env = useContext(Env);
+  const env = useOptionalEditorEnv();
   if (env === null) {
     throw new Error("Editor tools must render inside the image editor");
   }

@@ -10,12 +10,18 @@ ipcRenderer.on("core:port", (event) => {
 ipcRenderer.on("core:disconnected", () => {
   window.postMessage("core:disconnected", "*");
 });
+ipcRenderer.on("core:failed", () => {
+  window.postMessage("core:failed", "*");
+});
 ipcRenderer.on("app:confirm-quit", (event, impact: unknown) => {
   window.postMessage({ type: "app:confirm-quit", impact }, "*", event.ports);
 });
-window.addEventListener("message", (event) => {
-  if (event.source === window && event.data === "core:connect") {
-    ipcRenderer.send("core:connect");
+window.addEventListener("message", (event: MessageEvent<unknown>) => {
+  if (
+    event.source === window &&
+    (event.data === "core:connect" || event.data === "core:connected")
+  ) {
+    ipcRenderer.send(event.data);
   }
 });
 

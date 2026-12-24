@@ -21,7 +21,7 @@ function useRealCore() {
     let unsubscribe: (() => void) | undefined;
     const restore = withoutHash(() => {
       unsubscribe = subscribeToCore((next) => {
-        if (next !== undefined) {
+        if (typeof next !== "string") {
           restore();
           setOrpc(next);
         }

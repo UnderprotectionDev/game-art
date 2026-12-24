@@ -12,7 +12,7 @@ export type CoreQueryUtils = RouterUtils<ContractRouterClient<typeof contract>>;
 // Each port gets its own key prefix, so a reconnected worker never reuses
 // cached results from the previous connection.
 export function subscribeToCore(
-  listener: (orpc: CoreQueryUtils | undefined) => void
+  listener: (status: CoreQueryUtils | "disconnected" | "failed") => void
 ) {
   let currentPort: MessagePort | undefined;
   let connection = 0;
@@ -20,8 +20,10 @@ export function subscribeToCore(
     if (event.source !== window) {
       return;
     }
-    if (event.data === "core:disconnected") {
-      listener(undefined);
+    if (event.data === "core:disconnected" || event.data === "core:failed") {
+      currentPort?.close();
+      currentPort = undefined;
+      listener(event.data === "core:failed" ? "failed" : "disconnected");
       return;
     }
     const [port] = event.ports;
@@ -30,6 +32,14 @@ export function subscribeToCore(
     }
     currentPort?.close();
     currentPort = port;
+    // Registered before RPCLink rejects its pending calls, so a worker exit
+    // reads as a disconnect and never as a failed check.
+    port.addEventListener("close", () => {
+      if (port === currentPort) {
+        currentPort = undefined;
+        listener("disconnected");
+      }
+    });
     currentPort.start();
     connection += 1;
     const client: ContractRouterClient<typeof contract> = createORPCClient(

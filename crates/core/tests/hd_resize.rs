@@ -743,3 +743,198 @@ fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
     .unwrap();
     assert!(hd_delivery(grid.candidate.result_id).is_none());
 }
+
+/// The same samples in every PNG color type an import accepts.
+#[cfg(unix)]
+fn sample_images(width: u32, height: u32) -> [(&'static str, image::DynamicImage); 8] {
+    use image::{DynamicImage, ImageBuffer};
+
+    let samples = ImageBuffer::from_fn(width, height, |x, y| {
+        let mix = (x * 7919 + y * 104_729 + x * y * 31).wrapping_mul(2_654_435_761);
+        let alpha = match mix % 5 {
+            0 => 0,
+            1 => u16::MAX,
+            _ => (mix >> 9) as u16,
+        };
+        Rgba([mix as u16, (mix >> 5) as u16, (mix >> 13) as u16, alpha])
+    });
+    let image = DynamicImage::ImageRgba16(samples);
+    [
+        ("rgba8", image.to_rgba8().into()),
+        ("rgb8", image.to_rgb8().into()),
+        ("gray8", image.to_luma8().into()),
+        ("gray-alpha8", image.to_luma_alpha8().into()),
+        ("rgb16", image.to_rgb16().into()),
+        ("gray16", image.to_luma16().into()),
+        ("gray-alpha16", image.to_luma_alpha16().into()),
+        ("rgba16", image),
+    ]
+}
+
+#[cfg(unix)]
+struct HdProject {
+    projects: Projects,
+    folder: PathBuf,
+    source: assets::Candidate,
+    _root: tempfile::TempDir,
+}
+
+#[cfg(unix)]
+impl HdProject {
+    fn import(image: &image::DynamicImage) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("project");
+        fs::create_dir(&folder).unwrap();
+        let path = root.path().join("source.png");
+        image.save(&path).unwrap();
+        let mut projects = Projects::default();
+        let project = projects.create(&folder, "HD source").unwrap();
+        let source = assets::import_png(
+            &projects,
+            assets::ProjectAssetsInput {
+                project_id: project.id,
+            },
+            &path,
+        )
+        .unwrap();
+        Self {
+            projects,
+            folder,
+            source,
+            _root: root,
+        }
+    }
+
+    fn input(&self, (width, height): (u32, u32), fit: HdFit) -> ApplyHdResizeInput {
+        ApplyHdResizeInput {
+            project_id: self.projects.current().unwrap().id,
+            result_id: self.source.result_id,
+            target_size: Some(TargetSize { width, height }),
+            fit,
+        }
+    }
+
+    fn resize(&self, target: (u32, u32), fit: HdFit) -> image::DynamicImage {
+        let result = editing::apply_hd_resize(&self.projects, self.input(target, fit)).unwrap();
+        image::open(self.folder.join(result.candidate.image_path)).unwrap()
+    }
+}
+
+/// Recorded from the implementation before the premultiplied input became a view.
+#[cfg(unix)]
+#[test]
+fn delivery_pixels_match_the_recorded_version_1_outputs() {
+    use sha2::{Digest, Sha256};
+
+    let recorded = [
+        (
+            "rgba8",
+            "7b93858b9ee9a1e24783016f420cc5c9fc57d6d4bc20189b4c5372fdac5a5edb",
+        ),
+        (
+            "rgb8",
+            "34c05c56657e6ccdb52a91a0d0fccda4b8558747d68942f36e180b80efa3f3b0",
+        ),
+        (
+            "gray8",
+            "e561ddb4b573fd60ff0de3f433c1d6c3ae7d1385fd6f1c7415690b022fdb1fff",
+        ),
+        (
+            "gray-alpha8",
+            "a042fcb4dd560c4727a279b2108395c1dbae432abc39962c1fc540c7784e0b6e",
+        ),
+        (
+            "rgb16",
+            "05e02dd316ff53604ca8836a9ea2d6086426c386a95605b6db32b03a330142ed",
+        ),
+        (
+            "gray16",
+            "6c14c4fd57d4fee5e7ccb4681819f800793f5c5a2cb6e5bc4c407d2982e64193",
+        ),
+        (
+            "gray-alpha16",
+            "99db11ce36b31b899639ffcbf44213b8d2868331a22006a976742bf8bee52597",
+        ),
+        (
+            "rgba16",
+            "cc149cc496318ca326953520c2cdd692ffaab34d8fd93df929fa6daebe4648c0",
+        ),
+    ];
+    let actual = sample_images(37, 23).map(|(name, image)| {
+        let project = HdProject::import(&image);
+        let mut digest = Sha256::new();
+        for (target, fit) in [
+            ((16, 16), HdFit::Contain),
+            ((90, 70), HdFit::Contain),
+            ((37, 40), HdFit::Contain),
+            ((20, 20), HdFit::Cover),
+            ((74, 46), HdFit::Cover),
+            ((64, 101), HdFit::Cover),
+            ((20, 23), HdFit::Cover),
+        ] {
+            let output = project.resize(target, fit);
+            digest.update(format!("{target:?}{fit:?}{:?}", output.color()));
+            digest.update(output.as_bytes());
+        }
+        let hash: String = digest
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        (name, hash)
+    });
+    assert_eq!(actual, recorded.map(|(name, hash)| (name, hash.to_owned())));
+}
+
+/// Opaque red, half-transparent blue and transparent white columns.
+#[cfg(unix)]
+fn striped(width: u32, height: u32) -> image::DynamicImage {
+    RgbaImage::from_fn(width, height, |x, _| match x * 4 / width {
+        0 | 1 => Rgba([230, 40, 20, 255]),
+        2 => Rgba([20, 40, 230, 128]),
+        _ => Rgba([255, 255, 255, 0]),
+    })
+    .into()
+}
+
+#[cfg(unix)]
+#[test]
+fn large_sources_are_reduced_to_uhd_and_half_size() {
+    for (source, target) in [((4096, 2304), (3840, 2160)), ((4096, 4096), (2048, 2048))] {
+        let project = HdProject::import(&striped(source.0, source.1));
+        let output = project.resize(target, HdFit::Contain).into_rgba8();
+        assert_eq!(output.dimensions(), target);
+        for y in [0, target.1 / 2, target.1 - 1] {
+            for (eighth, expected) in [
+                (1, [230, 40, 20, 255]),
+                (3, [230, 40, 20, 255]),
+                (5, [20, 40, 230, 128]),
+                (7, [0, 0, 0, 0]),
+            ] {
+                assert_eq!(output.get_pixel(target.0 * eighth / 8, y).0, expected);
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn closing_the_project_during_a_large_resize_saves_nothing() {
+    let mut project = HdProject::import(&striped(4096, 4096));
+    let saved = |folder: &PathBuf| fs::read_dir(folder.join("assets")).unwrap().count();
+    let before = saved(&project.folder);
+    let operation = editing::prepare_hd_resize(
+        &project.projects,
+        project.input((4095, 4095), HdFit::Contain),
+    )
+    .unwrap();
+    let (started, running) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        started.send(()).unwrap();
+        operation.run(gameartcraft_core::ActionId::new())
+    });
+    running.recv().unwrap();
+    project.projects.close();
+    assert_eq!(worker.join().unwrap(), Err(HdResizeError::ProjectRequired));
+    assert_eq!(saved(&project.folder), before);
+}

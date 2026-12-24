@@ -36,6 +36,7 @@ const inspection = alpha.extend({
   backgroundPrepared: z.literal(true).optional(),
   threshold: byte.optional(),
   sampleColor: z.tuple([byte, byte, byte]).optional(),
+  exceedsProcessingLimit: z.literal(true).optional(),
 });
 const settings = z
   .strictObject({
@@ -159,6 +160,7 @@ export type ApplyBackgroundWriteInput = z.infer<
   typeof applyBackgroundWriteInputSchema
 >;
 export type ApplyBackgroundInput = z.infer<typeof applyBackgroundInputSchema>;
+export type BackgroundInspection = z.infer<typeof inspection>;
 export type BackgroundInspectionResult = z.infer<
   typeof backgroundInspectionResultSchema
 >;

@@ -90,7 +90,7 @@ describe("HD delivery controls", () => {
     await user.keyboard("{Enter}");
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(
-      "This fit exceeds the local processing budget. Try a smaller target or use Contain."
+      "This Target Size and fit exceed the local processing budget for the current image. Choose a smaller Target Size."
     );
     expect(onPrepared).not.toHaveBeenCalled();
     prepare.focus();
@@ -106,5 +106,58 @@ describe("HD delivery controls", () => {
       fixture.cover4K,
       expect.anything()
     );
+  });
+
+  it("announces a combination the core cannot process before it is submitted", async () => {
+    const { projectId, resultId } = fixture.sourceSize;
+    const applyHdResize = vi
+      .fn<Editing["applyHdResize"]>()
+      .mockRejectedValue(new ORPCError("WRITE_FAILED"));
+    // The budget follows the current Candidate, not the smaller Source Size.
+    const candidate: Candidate = {
+      width: 8192,
+      height: 4096,
+      resultId,
+      sourceId: resultId,
+      hasAlpha: true,
+      imagePath: "assets/source.png",
+      recordPath: "assets/source.generation.json",
+      sha256: "a".repeat(64),
+    };
+    function Fixture() {
+      const [draft, setDraft] = useState<HdResizeDraft>();
+      const resize = useHdResize({
+        draft,
+        onDraftChange: setDraft,
+        projectId,
+        candidate,
+        sourceSize: { width: 1024, height: 512 },
+        initialTarget: { width: 5792, height: 2896 },
+        editing: createTanstackQueryUtils({ applyHdResize }),
+      });
+      return <HdResizeControls resize={resize} locked={false} />;
+    }
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Fixture />
+      </QueryClientProvider>
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Too large to prepare"
+    );
+    const prepare = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Prepare HD delivery",
+    });
+    expect(prepare.disabled).toBeTruthy();
+    await user.click(prepare);
+    expect(applyHdResize).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "2K" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(prepare);
+    await vi.waitFor(() => {
+      expect(applyHdResize).toHaveBeenCalledOnce();
+    });
   });
 });

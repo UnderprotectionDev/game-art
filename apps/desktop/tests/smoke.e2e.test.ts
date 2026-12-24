@@ -258,6 +258,38 @@ test("compiled Electron round trip and worker recovery", async () => {
       process: "undefined",
       buffer: "undefined",
     });
+    expect(
+      await page.evaluate(() => {
+        const bridge: unknown = Reflect.get(window, "gameArtCraftDesktop");
+        if (typeof bridge !== "object" || bridge === null) {
+          throw new Error("Preload API is unavailable");
+        }
+        return Object.getOwnPropertyNames(bridge)
+          .toSorted()
+          .map((key) => [key, typeof Reflect.get(bridge, key)]);
+      })
+    ).toEqual([
+      ["chooseCodexExecutable", "function"],
+      ["chooseExportDestination", "function"],
+      ["chooseExportPng", "function"],
+      ["chooseImportPng", "function"],
+      ["chooseProjectFolder", "function"],
+      ["showExportInFolder", "function"],
+      ["showProjectFolder", "function"],
+    ]);
+    expect(
+      await page.evaluate(() =>
+        Object.entries(Object.getOwnPropertyDescriptors(window))
+          .filter(
+            ([, descriptor]) =>
+              Object.hasOwn(descriptor, "value") &&
+              descriptor.writable === false &&
+              descriptor.configurable === false
+          )
+          .map(([key]) => key)
+          .toSorted()
+      )
+    ).toEqual(["Infinity", "NaN", "gameArtCraftDesktop", "undefined"]);
     if (packaged) {
       expect(page.url()).toBe("gac://desktop/index.html");
       expect(

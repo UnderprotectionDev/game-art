@@ -1,6 +1,6 @@
 //! Local background preparation and reproducible alpha preview (14.03).
 //! Callers own immutable PNG persistence; these operations never mutate their input.
-use crate::storage::project_files::MAX_PNG_DIMENSION;
+use crate::storage::project_files::{MAX_PNG_DIMENSION, MAX_PNG_OUTPUT_BYTES};
 use image::{DynamicImage, ImageBuffer, Rgba};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -8,9 +8,9 @@ use tokio_util::sync::CancellationToken;
 
 type Rgba16Image = ImageBuffer<Rgba<u16>, Vec<u16>>;
 
-// The RGBA16 working image, visitation mask and u32 pixel queue are bounded
-// independently of the encoded PNG size. No unbounded recursion.
-const MAX_PIXELS: u64 = 8 * 1024 * 1024;
+// Bounds the RGBA16 working image, component labels and u32 pixel queue of
+// flood fill and component analysis. No unbounded recursion.
+const MAX_PIXELS: u64 = 4096 * 4096;
 
 /// Version persisted by callers with local background and cutoff settings.
 pub const BACKGROUND_ALGORITHM_VERSION: &str = "2";
@@ -94,11 +94,20 @@ fn check(token: &CancellationToken) -> Result<(), BackgroundError> {
     }
 }
 
+fn pixels(image: &DynamicImage) -> u64 {
+    u64::from(image.width()) * u64::from(image.height())
+}
+
+/// Whether separation, component analysis and cutoffs refuse this image.
+/// Preserving gradual native alpha has no such limit.
+pub(super) fn exceeds_processing_limit(image: &DynamicImage) -> bool {
+    pixels(image) > MAX_PIXELS
+}
+
 fn validate(image: &DynamicImage, token: &CancellationToken) -> Result<(), BackgroundError> {
     check(token)?;
-    let count = u64::from(image.width()) * u64::from(image.height());
-    if count == 0
-        || count > MAX_PIXELS
+    if pixels(image) == 0
+        || exceeds_processing_limit(image)
         || image.width() > MAX_PNG_DIMENSION
         || image.height() > MAX_PNG_DIMENSION
     {
@@ -107,9 +116,26 @@ fn validate(image: &DynamicImage, token: &CancellationToken) -> Result<(), Backg
     Ok(())
 }
 
+fn is_sixteen_bit(image: &DynamicImage) -> bool {
+    image.color().bytes_per_pixel() > image.color().channel_count()
+}
+
+fn rgba_copy(image: &DynamicImage) -> DynamicImage {
+    let sixteen = is_sixteen_bit(image);
+    let rgba_bytes = pixels(image) * if sixteen { 8 } else { 4 };
+    if rgba_bytes > MAX_PNG_OUTPUT_BYTES {
+        // A large accepted gray PNG would no longer be readable as RGBA.
+        image.clone()
+    } else if sixteen {
+        DynamicImage::ImageRgba16(image.to_rgba16())
+    } else {
+        DynamicImage::ImageRgba8(image.to_rgba8())
+    }
+}
+
 fn rgba_output(image: Rgba16Image, input: &DynamicImage) -> DynamicImage {
     let image = DynamicImage::ImageRgba16(image);
-    if input.color().bytes_per_pixel() > input.color().channel_count() {
+    if is_sixteen_bit(input) {
         image
     } else {
         DynamicImage::ImageRgba8(image.into_rgba8())
@@ -142,18 +168,20 @@ pub(super) fn separate_background(
     profile: AlphaProfile,
     token: &CancellationToken,
 ) -> Result<(DynamicImage, Option<SeparatePieces>), BackgroundError> {
-    validate(input, token)?;
+    check(token)?;
     let inspection = inspect_background(input);
-    let mut image = input.to_rgba16();
     if matches!(method, BackgroundMethod::NativeAlpha)
         || (method == BackgroundMethod::Auto && inspection.has_transparency)
     {
         if !inspection.has_transparency {
             return Err(BackgroundError::NoNativeAlpha);
         }
-        if profile == AlphaProfile::SingleObject {
-            single_object(&mut image, false, token)?;
+        if profile == AlphaProfile::PreserveGradients {
+            return Ok((rgba_copy(input), None));
         }
+        validate(input, token)?;
+        let mut image = input.to_rgba16();
+        single_object(&mut image, false, token)?;
         check(token)?;
         return Ok((rgba_output(image, input), None));
     }
@@ -163,6 +191,8 @@ pub(super) fn separate_background(
     if inspection.has_partial_alpha {
         return Err(BackgroundError::AmbiguousBackground);
     }
+    validate(input, token)?;
+    let mut image = input.to_rgba16();
     let (color, tolerance, remove_pieces) = match method {
         BackgroundMethod::Auto => {
             let [r, g, b, _] = image.get_pixel(0, 0).0;
@@ -353,14 +383,17 @@ pub fn apply_alpha_threshold(
     profile: AlphaProfile,
     token: &CancellationToken,
 ) -> Result<DynamicImage, BackgroundError> {
+    if profile == AlphaProfile::PreserveGradients {
+        check(token)?;
+        return if threshold.is_some() {
+            Err(BackgroundError::UnsupportedProfile)
+        } else {
+            Ok(rgba_copy(preserved))
+        };
+    }
     validate(preserved, token)?;
-    if profile == AlphaProfile::PreserveGradients && threshold.is_some() {
-        return Err(BackgroundError::UnsupportedProfile);
-    }
     let mut result = preserved.to_rgba16();
-    if profile == AlphaProfile::SingleObject {
-        single_object(&mut result, true, token)?;
-    }
+    single_object(&mut result, true, token)?;
     if let Some(threshold) = threshold {
         let cutoff = u16::from(threshold) * 257;
         for (i, pixel) in result.pixels_mut().enumerate() {

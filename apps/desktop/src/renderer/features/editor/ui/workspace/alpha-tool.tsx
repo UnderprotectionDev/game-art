@@ -1,4 +1,4 @@
-import type { Candidate } from "@gameartcraft/contracts";
+import type { BackgroundInspection, Candidate } from "@gameartcraft/contracts";
 import { Slider } from "@gameartcraft/ui/components/slider";
 import { ORPCError } from "@orpc/client";
 import {
@@ -12,7 +12,11 @@ import { useMemo } from "react";
 import { clearedBelow } from "../../canvas/pixel-stats";
 import type { AlphaStats, PixelStats } from "../../canvas/pixel-stats";
 import { selectTool } from "../../store/editor-store";
-import { backgroundErrorMessage } from "./background-errors";
+import {
+  backgroundErrorMessage,
+  TOO_LARGE_DETAIL,
+  TOO_LARGE_TITLE,
+} from "./background-errors";
 import {
   useEditorSave,
   useEditorCurrent,
@@ -37,13 +41,6 @@ import { useSettledPreviewInput } from "./use-settled-preview-input";
 
 const UNAVAILABLE = "Alpha threshold preview unavailable.";
 const DEFAULT_THRESHOLD = 128;
-
-interface Alpha {
-  hasTransparency: boolean;
-  hasPartialAlpha: boolean;
-  hasVisiblePixels: boolean;
-  sampleColor?: readonly [number, number, number];
-}
 
 interface ThresholdPreview {
   png: string;
@@ -115,7 +112,7 @@ function DecodeFacts({
   alpha,
   stats,
 }: {
-  alpha: Alpha;
+  alpha: BackgroundInspection;
   stats: AlphaStats | undefined;
 }) {
   return (
@@ -139,7 +136,10 @@ function DecodeFacts({
   );
 }
 
-function nativeStatus(alpha: Alpha, error: unknown): StageStatus {
+function nativeStatus(
+  alpha: BackgroundInspection,
+  error: unknown
+): StageStatus {
   if (error !== null) {
     return {
       tone: "danger",
@@ -205,7 +205,7 @@ const alphaLabels = {
   opaque: "opaque",
 } as const;
 
-function inputOpacity(alpha: Alpha, hd: boolean) {
+function inputOpacity(alpha: BackgroundInspection, hd: boolean) {
   if (!alpha.hasTransparency) {
     return "opaque";
   }
@@ -220,7 +220,7 @@ function NativeAlpha({
   prepared = false,
 }: {
   input: Candidate;
-  alpha: Alpha;
+  alpha: BackgroundInspection;
   prepared?: boolean;
 }) {
   const { editing, projectId, hd, store } = useEditorEnv();
@@ -245,6 +245,9 @@ function NativeAlpha({
   const opacity = inputOpacity(alpha, hd);
   const native = opacity === "native";
   const alphaLabel = alphaLabels[opacity];
+  const canAdopt = native && !prepared;
+  // HD artwork keeps its gradual alpha without the component analysis limit.
+  const tooLarge = canAdopt && !hd && alpha.exceedsProcessingLimit === true;
   const adoptLabel = hd ? "Preserve native alpha" : "Set threshold";
   return (
     <EditorFrame
@@ -289,6 +292,11 @@ function NativeAlpha({
                 Manual review required.
               </Notice>
             )}
+            {tooLarge && (
+              <Notice tone="warning" title={TOO_LARGE_TITLE} role="alert">
+                {TOO_LARGE_DETAIL}
+              </Notice>
+            )}
             {adopt.isError && (
               <Notice tone="danger" title="Not saved" role="alert">
                 {backgroundErrorMessage(adopt.error, UNAVAILABLE)}
@@ -308,9 +316,9 @@ function NativeAlpha({
             >
               Inspect alpha
             </ActionButton>
-            {native && !prepared && (
+            {canAdopt && (
               <ActionButton
-                disabled={adopt.saving || !alpha.hasVisiblePixels}
+                disabled={adopt.saving || !alpha.hasVisiblePixels || tooLarge}
                 onClick={() => {
                   adopt.mutate({
                     projectId,

@@ -719,10 +719,26 @@ fn background_shared_contract_matches_rust() {
         background_prepared: true,
         threshold: Some(32),
         sample_color: None,
+        exceeds_processing_limit: false,
     };
     assert_eq!(
         serde_json::to_value(revision).unwrap(),
         fixture["revisionInspection"]
+    );
+    let over_limit = gameartcraft_core::editing::BackgroundInspection {
+        alpha: AlphaInspection {
+            has_transparency: false,
+            has_partial_alpha: false,
+            has_visible_pixels: true,
+        },
+        background_prepared: false,
+        threshold: None,
+        sample_color: Some([30, 210, 80]),
+        exceeds_processing_limit: true,
+    };
+    assert_eq!(
+        serde_json::to_value(over_limit).unwrap(),
+        fixture["overLimitInspection"]
     );
     for code in fixture["errors"].as_array().unwrap() {
         let error: BackgroundCandidateError = serde_json::from_value(code.clone()).unwrap();
@@ -1912,7 +1928,7 @@ fn erasing_stray_pixels_keeps_the_background_removable() {
 
 #[cfg(unix)]
 fn with_background_source(
-    sprite: image::RgbaImage,
+    sprite: impl Into<DynamicImage>,
     run: impl FnOnce(
         &gameartcraft_core::projects::Projects,
         &std::path::Path,
@@ -1925,7 +1941,7 @@ fn with_background_source(
     let folder = root.path().join("art");
     std::fs::create_dir(&folder).unwrap();
     let external = root.path().join("sprite.png");
-    sprite.save(&external).unwrap();
+    sprite.into().save(&external).unwrap();
     let mut projects = Projects::default();
     let project = projects.create(&folder, "Background separation").unwrap();
     let scope = assets::ProjectAssetsInput {
@@ -2131,4 +2147,160 @@ fn chroma_key_without_piece_removal_keeps_its_wire_format() {
     let legacy = r#"{"chromaKey":{"color":[30,210,80],"tolerance":0}}"#;
     let method: BackgroundMethod = serde_json::from_str(legacy).unwrap();
     assert_eq!(serde_json::to_string(&method).unwrap(), legacy);
+}
+
+/// Recorded before native alpha skipped the RGBA16 working image and the
+/// component analysis limit grew.
+#[test]
+fn background_pixels_match_the_recorded_version_2_outputs() {
+    use gameartcraft_core::editing::apply_alpha_threshold;
+    use image::ImageBuffer;
+    use sha2::{Digest, Sha256};
+
+    let token = CancellationToken::new();
+    let soft = DynamicImage::ImageRgba16(ImageBuffer::from_fn(41, 29, |x, y| {
+        let mix = (x * 7919 + y * 104_729 + x * y * 31).wrapping_mul(2_654_435_761);
+        let alpha = match mix % 5 {
+            0 => 0,
+            1 => u16::MAX,
+            _ => (mix >> 9) as u16,
+        };
+        Rgba([mix as u16, (mix >> 5) as u16, (mix >> 13) as u16, alpha])
+    }));
+    let keyed = DynamicImage::ImageRgba16(ImageBuffer::from_fn(41, 29, |x, y| {
+        let inside = (9..32).contains(&x) && (7..23).contains(&y);
+        let edge = inside && (x == 9 || y == 7);
+        Rgba(match (inside, edge) {
+            (false, _) => [257, 65_535, 514, 65_535],
+            (_, true) => [30_000, 34_000, 20_000, 65_535],
+            _ => [60_000, 2_570, 40_000, 65_535],
+        })
+    }));
+    let key = BackgroundMethod::ChromaKey {
+        color: [1, 255, 2],
+        tolerance: 0,
+        remove_pieces: false,
+    };
+    let mut native = Sha256::new();
+    let mut separated = Sha256::new();
+    let record = |digest: &mut Sha256, image: DynamicImage| {
+        digest.update(format!("{:?}", image.color()));
+        digest.update(image.as_bytes());
+    };
+    for image in [
+        soft.to_rgba8().into(),
+        soft.to_luma_alpha8().into(),
+        soft.to_luma_alpha16().into(),
+        soft.to_rgb8().into(),
+        soft.to_luma16().into(),
+        soft,
+    ] as [DynamicImage; 6]
+    {
+        if image.color().has_alpha() {
+            for method in [BackgroundMethod::Auto, BackgroundMethod::NativeAlpha] {
+                record(
+                    &mut native,
+                    prepare_background(&image, method, AlphaProfile::PreserveGradients, &token)
+                        .unwrap(),
+                );
+            }
+        }
+        record(
+            &mut native,
+            apply_alpha_threshold(&image, None, AlphaProfile::PreserveGradients, &token).unwrap(),
+        );
+    }
+    for image in [keyed.to_rgba8().into(), keyed.to_rgb8().into(), keyed] as [DynamicImage; 3] {
+        let cutout = prepare_background(&image, key, AlphaProfile::SingleObject, &token).unwrap();
+        for threshold in [None, Some(96)] {
+            record(
+                &mut separated,
+                apply_alpha_threshold(&cutout, threshold, AlphaProfile::SingleObject, &token)
+                    .unwrap(),
+            );
+        }
+        record(&mut separated, cutout);
+    }
+    let hex = |digest: Sha256| {
+        digest
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    assert_eq!(
+        hex(native),
+        "337484c795a5046dc980ccedbf5a6ad0a223e2ed44b6129ac53f71151bd62edf"
+    );
+    assert_eq!(
+        hex(separated),
+        "9b0b8f7597ce6de1c1441f229dfafe693e3e137490fc5a1e638e20824183f33a"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_4096x2304_source_keeps_its_native_alpha() {
+    let pixels = RgbaImage::from_fn(4096, 2304, |x, y| {
+        Rgba([x as u8, y as u8, (x / 16) as u8, (y / 9) as u8])
+    });
+    with_background_source(pixels.clone(), |projects, folder, mut input| {
+        input.method = BackgroundMethod::NativeAlpha;
+        input.profile = AlphaProfile::PreserveGradients;
+        let result = gameartcraft_core::editing::apply_background(projects, input).unwrap();
+        let saved = image::open(folder.join(result.candidate.image_path))
+            .unwrap()
+            .into_rgba8();
+        assert!(saved == pixels, "a pixel changed");
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn inspection_flags_an_image_above_the_separation_limit() {
+    use gameartcraft_core::{
+        assets::ImportedSourceInput,
+        editing::{
+            BackgroundCandidateError, inspect_candidate_background, prepare_background_operation,
+        },
+    };
+    use image::{GrayImage, Luma};
+
+    for (width, exceeds) in [(4096, false), (4097, true)] {
+        let image = GrayImage::from_fn(width, 4096, |x, y| {
+            Luma([if (8..64).contains(&x) && (8..64).contains(&y) {
+                200
+            } else {
+                20
+            }])
+        });
+        with_background_source(image, |projects, _, mut input| {
+            input.method = BackgroundMethod::Auto;
+            let inspection = inspect_candidate_background(
+                projects,
+                ImportedSourceInput {
+                    project_id: input.project_id,
+                    result_id: input.result_id,
+                },
+            )
+            .unwrap();
+            assert_eq!(inspection.sample_color, Some([20; 3]));
+            assert_eq!(inspection.exceeds_processing_limit, exceeds);
+            let preview = prepare_background_operation(projects, input)
+                .unwrap()
+                .preview();
+            if exceeds {
+                assert_eq!(
+                    preview.err(),
+                    Some(BackgroundCandidateError::ProcessingLimit)
+                );
+            } else {
+                let output = image::load_from_memory(&preview.unwrap().png)
+                    .unwrap()
+                    .into_rgba8();
+                assert_eq!(output.get_pixel(4095, 4095)[3], 0);
+                assert_eq!(output.get_pixel(32, 32).0, [200, 200, 200, 255]);
+            }
+        });
+    }
 }

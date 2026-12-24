@@ -18,8 +18,6 @@ import type {
 import type { UtilityProcess } from "electron";
 import { app, MessageChannelMain, utilityProcess } from "electron";
 
-import { installCodexLoginBrowser } from "../ipc/codex-login";
-
 const restartDelays = [250, 500, 1000, 2000];
 
 export const createCoreWorker = () => {
@@ -46,7 +44,6 @@ export const createCoreWorker = () => {
       [app.getVersion(), binary, app.getPath("userData")],
       { serviceName: "GameArtCraft Core" }
     );
-    installCodexLoginBrowser(child);
     child.once("spawn", () => {
       if (selectedExecutable !== undefined) {
         child.postMessage(

@@ -50,13 +50,3 @@ export const codexDiagnosisSchema = z.strictObject({
 });
 
 export type CodexDiagnosis = z.infer<typeof codexDiagnosisSchema>;
-
-export const codexLoginStatusSchema = z.enum([
-  "idle",
-  "pending",
-  "completed",
-  "cancelled",
-  "failed",
-]);
-
-export type CodexLoginStatus = z.infer<typeof codexLoginStatusSchema>;

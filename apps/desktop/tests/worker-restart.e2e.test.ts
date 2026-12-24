@@ -97,10 +97,15 @@ async function withWorkerTracking(
 function expectBackoff(forks: number[]) {
   const gaps = forks.slice(1).map((time, index) => time - forks[index]);
   expect(gaps).toHaveLength(4);
-  // The renderer's first connection request can bring forward the first restart.
-  for (const [index, minimum] of [500, 1000, 2000].entries()) {
-    expect(gaps[index + 1]).toBeGreaterThanOrEqual(minimum - 15);
-  }
+  // The renderer requests one connection when it loads. That request skips
+  // whichever delay is pending, and a slow load can reach a later one.
+  const shortened = [250, 500, 1000, 2000].filter(
+    (minimum, index) => gaps[index] < minimum - 15
+  );
+  expect(
+    shortened.length,
+    `only one restart may skip its delay, gaps: ${gaps.join(", ")} ms`
+  ).toBeLessThanOrEqual(1);
 }
 
 test("startup failures back off and stop, and Retry gets one attempt until ready", async () => {

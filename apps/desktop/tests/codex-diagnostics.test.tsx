@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 
 import { codexDiagnosisSchema } from "@gameartcraft/contracts";
-import type {
-  CodexDiagnosis,
-  CodexLoginStatus,
-  contract,
-} from "@gameartcraft/contracts";
+import type { CodexDiagnosis, contract } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -23,24 +19,12 @@ function renderDiagnostics(diagnosis: CodexDiagnosis, usageError?: unknown) {
   const chooseExecutable = vi
     .fn<() => Promise<boolean>>()
     .mockResolvedValue(true);
-  const startLogin = vi
-    .fn<() => Promise<CodexLoginStatus>>()
-    .mockResolvedValue("pending");
-  const loginStatus = vi
-    .fn<() => Promise<CodexLoginStatus>>()
-    .mockResolvedValue("idle");
-  const cancelLogin = vi
-    .fn<() => Promise<CodexLoginStatus>>()
-    .mockResolvedValue("cancelled");
   const queryClient = new QueryClient();
   const client: Pick<ContractRouterClient<typeof contract>, "codex"> = {
     codex: {
       enabled: async () => await Promise.resolve(true),
       setEnabled: async ({ enabled }) => await Promise.resolve(enabled),
       diagnose,
-      startLogin,
-      loginStatus,
-      cancelLogin,
       currentDiagnosis: async () => {
         const last: unknown = await diagnose.mock.results.at(-1)?.value;
         return last === undefined ? null : codexDiagnosisSchema.parse(last);
@@ -64,7 +48,7 @@ function renderDiagnostics(diagnosis: CodexDiagnosis, usageError?: unknown) {
       <Surface />
     </QueryClientProvider>
   );
-  return { container, diagnose, chooseExecutable, startLogin };
+  return { container, diagnose, chooseExecutable };
 }
 
 describe("AI Connection diagnostics", () => {
@@ -178,7 +162,7 @@ describe("AI Connection diagnostics", () => {
   });
 
   it("sends sign-in to Codex in Terminal and rechecks before claiming success", async () => {
-    const { diagnose, startLogin } = renderDiagnostics({
+    const { diagnose } = renderDiagnostics({
       diagnosticId: "11111111-1111-4111-8111-111111111111",
       canSignIn: true,
       capabilityCheckFailed: false,
@@ -192,7 +176,6 @@ describe("AI Connection diagnostics", () => {
     expect(screen.getByText("codex login", { selector: "code" })).toBeTruthy();
     expect(screen.getByText("codex login --device-auth")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Sign in/u })).toBeNull();
-    expect(startLogin).not.toHaveBeenCalled();
     diagnose.mockResolvedValue({
       diagnosticId: "11111111-1111-4111-8111-111111111111",
       canSignIn: false,

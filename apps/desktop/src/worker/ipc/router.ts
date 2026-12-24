@@ -49,7 +49,6 @@ import type {
   SavePaletteResult,
   ListPalettesInput,
   ListPalettesResult,
-  CodexLoginStatus,
   CurrentProjectResult,
   ProjectResult,
   FolderInspectionResult,
@@ -102,14 +101,6 @@ export function createRouter(
     setEnabled: (enabled: boolean) => boolean;
     diagnose: () => Promise<CodexDiagnosis>;
     current: () => CodexDiagnosis | null;
-  },
-  login: {
-    start: () => Promise<
-      | { browserOpened: true; status: CodexLoginStatus }
-      | { browserOpened: false }
-    >;
-    status: () => CodexLoginStatus;
-    cancel: () => CodexLoginStatus;
   },
   projects: {
     inspectFolder: () => Promise<FolderInspectionResult>;
@@ -855,15 +846,6 @@ export function createRouter(
       ),
       diagnose: os.codex.diagnose.handler(connection.diagnose),
       currentDiagnosis: os.codex.currentDiagnosis.handler(connection.current),
-      startLogin: os.codex.startLogin.handler(async ({ errors }) => {
-        const started = await login.start();
-        if (!started.browserOpened) {
-          throw errors.BROWSER_UNAVAILABLE();
-        }
-        return started.status;
-      }),
-      loginStatus: os.codex.loginStatus.handler(login.status),
-      cancelLogin: os.codex.cancelLogin.handler(login.cancel),
     },
     version: os.version.handler(() => ({
       appVersion,

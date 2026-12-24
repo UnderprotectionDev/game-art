@@ -1,19 +1,26 @@
 # 02 — Sign In with ChatGPT
 
-**What to build:** Giriş kullanıcı tarafından kendi ChatGPT hesabıyla başlatılır; bağlantı için yeni bir GameArtCraft hesabı veya API anahtarı istenmez.
+**What to build:** Kullanıcı Terminal'de `codex login` ile kendi ChatGPT hesabına giriş yapar; bağlantı için yeni bir GameArtCraft hesabı veya API anahtarı istenmez.
 
 **Blocked by:**
 
 - [03.01 Diagnose Installation, Version, and Session Issues](01-diagnose-installation-version-and-session-issues.md) — paketlenmiş masaüstü uygulaması ve Codex tanılama sonucu.
 
-**Status:** implemented — real Mac browser sign-in manual acceptance pending
+**Status:** implemented — real-account `codex login` manual acceptance pending
 
-- [ ] Oturum yoksa kullanıcı tarayıcıdan ChatGPT hesabıyla Codex oturumu açar. _Otomatik kanıt yalnız sahte sağlayıcı ve shell sınırıyla; gerçek tarayıcı girişi 3. kriterle birlikte manuel kabulde doğrulanacak._
+- [ ] Oturum yoksa uygulama kopyalanabilir `codex login` komutunu gösterir. Kullanıcı komutu Terminal'de çalıştırıp ChatGPT hesabıyla giriş yapar ve Recheck açık oturumu gösterir. _Otomatik kanıt sahte sağlayıcıyladır: [codex-login.e2e.test.ts](../../../../../apps/desktop/tests/codex-login.e2e.test.ts). Ölçüt gerçek hesap kanıtını bekler._
 - [x] Giriş sonrasında oturumun API anahtarıyla değil ChatGPT hesabıyla açık olduğu gösterilir; API anahtarlı oturumda kullanıcı ne yapacağını söyleyen mesaj görür.
-- [ ] Gerçek Mac’te giriş akışı denenir ve kullanıcı doğru ChatGPT oturumuna ulaşır.
+- [ ] Gerçek Mac’te gerçek ChatGPT hesabıyla `codex login` ve Recheck denenir. Uygulama doğru hesabı gösterir. Sonuç ekran görüntüsü ve kısa notla kaydedilir.
 
 [Phase Specification](../spec.md)
 
+
+## Tek giriş yolu (24 Aralık 2026, [#174](https://github.com/UnderprotectionDev/game-art/issues/174))
+
+- Giriş yalnız Terminal'deki `codex login` ile yapılır. [Ürün kararı](../../../../prd/decisions.md) ve [teknik sınır](../../../../tech-stack.md) günceldir.
+- Uygulama içi tarayıcı girişi contract, worker, main, native ve core katmanlarından kaldırıldı. `LoginAccount*`, `CancelLoginAccount*` ve `AccountLoginCompletedNotification` şema fixture'ları da silindi.
+- Aşağıdaki 5 ve 11 Aralık kayıtları kaldırılan akışın geçmişidir. Yeni akışın kabul kanıtı değildir.
+- Gerçek hesapla `codex login` denenmedi. İki ölçüt bu yüzden açık kalır.
 
 ## Yerel uygulama ve doğrulama (5 Aralık 2026)
 

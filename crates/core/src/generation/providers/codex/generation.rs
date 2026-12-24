@@ -1,6 +1,5 @@
 //! One owned App-server session/turn per Generation Attempt. The tool event
 //! supplies only a file path; the job owner independently verifies the PNG.
-use super::login::{Login, LoginStart};
 use super::{
     AppServer, Diagnosis, DiagnosisStatus, ImageToolStatus, ImageToolTurnOutcome,
     diagnose_blocking, rate_limits, version,
@@ -62,19 +61,6 @@ impl Connection {
             }
         }
         !state.disabled
-    }
-
-    /// Browser sign-in is new Codex use, so a disabled connection refuses it.
-    pub fn start_login(
-        &self,
-        login: &Login,
-        selected: Option<&Path>,
-    ) -> std::io::Result<LoginStart> {
-        if !self.enabled() {
-            return Err(std::io::Error::other("Codex connection disabled"));
-        }
-        self.clear();
-        Ok(login.start(selected))
     }
 
     pub fn clear(&self) {

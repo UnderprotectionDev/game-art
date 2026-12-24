@@ -37,7 +37,6 @@ import {
   saveStyleProfileResultSchema,
   getStyleProfileResultSchema,
   listPalettesResultSchema,
-  codexLoginStatusSchema,
   jobResultSchema,
   jobErrorSchema,
   catalogNeedsRebuildResultSchema,
@@ -221,9 +220,6 @@ export const loadCore = (directory: string, appData: string) => {
       "inspectLibraryRecord",
       "coreVersion",
       "diagnoseCodex",
-      "startCodexLogin",
-      "codexLoginStatus",
-      "cancelCodexLogin",
       "currentCodexDiagnosis",
       "clearCodexDiagnosis",
       "codexEnabled",
@@ -332,9 +328,6 @@ export const loadCore = (directory: string, appData: string) => {
     codexEnabled,
     setCodexEnabled,
     diagnoseCodex,
-    startCodexLogin,
-    codexLoginStatus,
-    cancelCodexLogin,
     importPng,
     inspectImportPng,
     approveCandidate,
@@ -908,28 +901,6 @@ export const loadCore = (directory: string, appData: string) => {
     },
     async currentProject() {
       return currentProjectResultSchema.parse(decode(await currentProject()));
-    },
-    async startCodexLogin(executable: string | undefined) {
-      const result = decode(await startCodexLogin(executable));
-      if (
-        typeof result !== "object" ||
-        result === null ||
-        !("status" in result) ||
-        !("authUrl" in result) ||
-        (result.authUrl !== null && typeof result.authUrl !== "string")
-      ) {
-        throw new TypeError("Invalid Codex sign-in result");
-      }
-      return {
-        status: codexLoginStatusSchema.parse(result.status),
-        authUrl: result.authUrl,
-      };
-    },
-    codexLoginStatus() {
-      return codexLoginStatusSchema.parse(decode(codexLoginStatus()));
-    },
-    cancelCodexLogin() {
-      return codexLoginStatusSchema.parse(decode(cancelCodexLogin()));
     },
     coreVersion: version,
     async diagnoseCodex(executable: string | undefined) {

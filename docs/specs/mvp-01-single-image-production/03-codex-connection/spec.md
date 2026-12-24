@@ -28,9 +28,9 @@ Kurulu değil, uyumsuz sürüm/protokol, API anahtarlı oturum ve süresi dolmu�
 
 ### Sign In with ChatGPT
 
-Giriş kullanıcı tarafından kendi ChatGPT hesabıyla başlatılır; bağlantı için yeni bir GameArtCraft hesabı veya API anahtarı istenmez.
+Girişi kullanıcı Terminal'de `codex login` ile kendi ChatGPT hesabıyla yapar; bağlantı için yeni bir GameArtCraft hesabı veya API anahtarı istenmez.
 
-Oturum yoksa kullanıcı tarayıcıdan ChatGPT hesabıyla Codex oturumu açar.
+Oturum yoksa uygulama kopyalanabilir `codex login` komutunu gösterir. Kullanıcı girişten sonra Recheck ile oturumu yeniden tanılar. Uygulama giriş başlatmaz ve tarayıcı açmaz.
 
 ### Verify Image Tool Availability
 

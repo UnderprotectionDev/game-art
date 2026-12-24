@@ -1,10 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import {
-  codexDiagnosisSchema,
-  codexLoginStatusSchema,
-} from "./ai-connection/codex";
+import { codexDiagnosisSchema } from "./ai-connection/codex";
 import { approvalContract } from "./assets/approval";
 import { assetsContract } from "./assets/import-png";
 import { backgroundContract } from "./editing/background";
@@ -25,11 +22,8 @@ import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
 
-export {
-  codexDiagnosisSchema,
-  codexLoginStatusSchema,
-} from "./ai-connection/codex";
-export type { CodexDiagnosis, CodexLoginStatus } from "./ai-connection/codex";
+export { codexDiagnosisSchema } from "./ai-connection/codex";
+export type { CodexDiagnosis } from "./ai-connection/codex";
 
 export {
   createProjectInputSchema,
@@ -295,16 +289,6 @@ export const contract = {
       .output(z.boolean()),
     diagnose: oc.output(codexDiagnosisSchema),
     currentDiagnosis: oc.output(codexDiagnosisSchema.nullable()),
-    // The utility worker cancels the attempt when Main cannot open the browser.
-    startLogin: oc
-      .errors({
-        BROWSER_UNAVAILABLE: {
-          message: "Could not open the browser for ChatGPT sign-in",
-        },
-      })
-      .output(codexLoginStatusSchema),
-    loginStatus: oc.output(codexLoginStatusSchema),
-    cancelLogin: oc.output(codexLoginStatusSchema),
   },
 };
 

@@ -4,9 +4,9 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10
 
 **Paper → ürün entegrasyonu (11 Aralık 2026):** [02 · AI Connection](https://app.paper.design/file/01M8Y5TRVMCHXS585A2RP9V05N/p-1-0) dosyasındaki 10 adet 1440 × 900 durum artboard'u ve 3 bölüm başlığı incelendi. Tam sayfa çalışma yüzeyi ortak native titlebar ve statusbar içinde açılır; Back düğmesi dönülecek yüzeyi adıyla söyler; düğme ve Escape ile dönülür, açık proje ve çalışma yüzeyi durumu korunur. Tek Codex sağlayıcısı, 288 px sağlayıcı sidebar'ı, durum kartı, altı tanı satırı, iki kullanım penceresi, Runtime & account ve ortak 05.4 limit bildirimi aynı tasarım token'larıyla uygulanır.
 
-- Paper'daki Antigravity satırı MVP ürün kapsamına ait değildir; ikinci sağlayıcı eklenmedi. Kullanıcının 11 Aralık 2026 düzeltme isteğiyle Codex aç/kapat anahtarı gerçek worker oturumu kapsamındaki AI kullanım kontrolüne bağlandı. Off yeni tanı, giriş ve AI işlerini engeller; kimlik doğrulamasını değiştirmez, başlanmış attempt'i iptal etmez, yerel proje çalışmasını etkilemez. On güncel tanı gerektirir; henüz gönderilmemiş sıralar "Failed" değil "Cancelled" olur ve kendiliğinden gönderilmez. Hesap giriş adımları Terminal'de login yerine mevcut Codex yönetimli native tarayıcı akışıyla çalışır; kurulum/güncelleme ve mevcut hesabı değiştirme komutları yalnız açık Copy eylemi ile kopyalanır, uygulama shell komutu çalıştırmaz.
+- Paper'daki Antigravity satırı MVP ürün kapsamına ait değildir; ikinci sağlayıcı eklenmedi. Kullanıcının 11 Aralık 2026 düzeltme isteğiyle Codex aç/kapat anahtarı gerçek worker oturumu kapsamındaki AI kullanım kontrolüne bağlandı. Off yeni tanıyı ve AI işlerini engeller; kimlik doğrulamasını değiştirmez, başlanmış attempt'i iptal etmez, yerel proje çalışmasını etkilemez. On güncel tanı gerektirir; henüz gönderilmemiş sıralar "Failed" değil "Cancelled" olur ve kendiliğinden gönderilmez. Giriş, kurulum, güncelleme ve hesap değiştirme komutları yalnız açık Copy eylemi ile kopyalanır, uygulama shell komutu çalıştırmaz.
 - Örnek kimlik, plan, yol, sürüm, kota yüzdesi, zaman ve iş sonucu gerçek core snapshot'ından gelir. E-posta yalnız kullanıcı Show seçtiğinde gösterilir; olmadığında DS veri biçimindeki `—` kullanılır. Sorgulanamayan kota Unknown; reset bilinmiyorsa tarih yok. Sürüm uyumluluğu sürüm numarasından çıkarılmaz. App-server tanı süreci kısa ömürlü olduğundan "Protocol verified" denir; sürekli çalışan süreç varsayılmaz. Tanı aşaması telemetrisi yokken Checking belirsiz ilerleme olarak çizilir, uydurma adım/süre gösterilmez.
-- Kabuğun, AI Connection'ın ve Generation Composer'ın durumları aynı Rust currentDiagnosis ve job usage gate bilgisini okur. Giriş beklerken, tanı yenilenirken, offline ve capability hatasında yeni AI gönderimi kapalı; açık yerel Project bağımsızdır. 05.4'ün kullanım limiti bildirimi AI Connection ve Jobs/Generate içinde aynı bileşendir ve açık Continue olmadan bekleyen işleri başlatmaz. AI Edit işlevinin kendisi 19.01 kapsamındadır.
+- Kabuğun, AI Connection'ın ve Generation Composer'ın durumları aynı Rust currentDiagnosis ve job usage gate bilgisini okur. Oturum yokken, tanı yenilenirken, offline ve capability hatasında yeni AI gönderimi kapalı; açık yerel Project bağımsızdır. 05.4'ün kullanım limiti bildirimi AI Connection ve Jobs/Generate içinde aynı bileşendir ve açık Continue olmadan bekleyen işleri başlatmaz. AI Edit işlevinin kendisi 19.01 kapsamındadır.
 
 **Görsel doğrulama:** [connection-surface Electron testi](../../../../apps/desktop/tests/connection-surface.e2e.test.ts) ile 1440 × 900 gerçek renderer ekran görüntüleri, [generation jobs testi](../../../../apps/desktop/tests/generation-jobs.e2e.test.ts) ile gerçek fixture PNG/turn kanıtı olan Connected ve araç yok durumu ile 700 px dar pencere varyantı alındı. Paper referanslarına karşı panel ölçüleri/boşlukları, Mitr ve Atkinson Mono, semantik renkler, ikonlar, sayaçlar ve satır hizaları gözden geçirildi. Uzun gerçek yollar ortadan kısaltılır, tam değer Runtime & account'ta seçilebilir. Arka plan test modunda native pencere kontrolleri ekran görüntüsüne dahil değildir. Örnek hesap/kota bilgisi yalnız izole test sağlayıcısının gerçek IPC yanıtıdır; üretim uygulamasında sabit fixture yoktur.
 
@@ -16,12 +16,12 @@ Ortak: [DS](../design-system.md) · [Shell](00-shared-shell.md) · [Durumlar](10
 
 **İlk iş doğrulaması (#134):** Geçerli ChatGPT oturumunda durum çubuğu ve AI Connection içindeki sağlayıcı satırı ile tanı kartı **Connected** gösterir. Görsel aracı henüz doğrulanmadığında Codex durum ipucu ile AI Connection tanı kartı aynı açıklamayı gösterir.
 
-**Yüzey sınırı:** 02.1–02.3 aynı AI Connection tanı yüzeyidir; sign in, capability ve bağlantı/kota durumu bu yüzeyi genişletir. Tarayıcı girişi native Codex akışına aittir. Limit içeriği 05.4, gönderim kontrolü 04.3, ortak kabuk göstergesi 00.3 tarafından tanımlanır.
+**Yüzey sınırı:** 02.1–02.3 aynı AI Connection tanı yüzeyidir; sign in, capability ve bağlantı/kota durumu bu yüzeyi genişletir. Giriş Terminal'deki `codex login` komutuna aittir ([karar](../../../prd/decisions.md)). Limit içeriği 05.4, gönderim kontrolü 04.3, ortak kabuk göstergesi 00.3 tarafından tanımlanır.
 
 | Ekran | Ne çizilir |
 | --- | --- |
 | 02.1 · Connection diagnostics | CLI, protocol, process, ChatGPT session, image tool |
-| 02.2 · Sign in & recover | Tarayıcı girişine geçiş, uygulanabilir hata yönlendirmesi |
+| 02.2 · Sign in & recover | Terminal'de `codex login` yönergesi, uygulanabilir hata yönlendirmesi |
 | 02.3 · Capability & limits | Genel yetenek, gerçek turn doğrulaması, kullanım limiti |
 
 ## 02.1 · Connection diagnostics
@@ -57,7 +57,7 @@ Kabuğun AI Connection girişinden açılan tek tanı paneli/sayfası. Kontrol l
 **Artboard’lar**
 
 - [x] `02.2 · Sign in · No session · 1440`
-- [x] `02.2 · Sign in · Browser pending · 1440`
+- [x] `02.2 · Sign in · Browser pending · 1440`. Uygulanmaz: uygulama tarayıcı girişini başlatmaz ve beklemez.
 - [x] `02.2 · Sign in · Wrong account type · 1440`
 - [x] `02.2 · Sign in · Expired or cancelled · 1440`
 
@@ -67,7 +67,7 @@ Uygulama içi giriş düğmesi yok: Terminal'de kopyalanabilir `codex login` kom
 
 ### Durumlar
 
-- No session, browser pending, yanlış hesap türü, expired/cancelled; giriş başarı iddiası Recheck sonucuna bağlı.
+- No session, yanlış hesap türü, expired; giriş başarı iddiası Recheck sonucuna bağlı.
 
 **İlgili ticket’lar:** [03.01](../../../specs/mvp-01-single-image-production/03-codex-connection/tickets/01-diagnose-installation-version-and-session-issues.md) · [03.02](../../../specs/mvp-01-single-image-production/03-codex-connection/tickets/02-sign-in-with-chatgpt.md)
 

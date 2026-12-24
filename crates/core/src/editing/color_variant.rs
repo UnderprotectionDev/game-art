@@ -1,5 +1,6 @@
 //! Deterministic local color changes of the selected result, never its Source.
 use crate::{
+    ActionId,
     assets::{Candidate, ImportedSourceInput, LocalOperation},
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -102,6 +103,10 @@ pub struct ColorVariantPreview {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ColorVariantError {
+    #[error(
+        "This action was already saved with different settings. Try again to save a new result."
+    )]
+    ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
     #[error("The saved input is unavailable")]
@@ -297,7 +302,7 @@ pub fn apply_color_variant(
     input: ColorVariantInput,
     expected_sha256: &str,
 ) -> Result<Candidate, ColorVariantError> {
-    prepare_color_variant(projects, input)?.run(expected_sha256)
+    prepare_color_variant(projects, input)?.run(expected_sha256, ActionId::new())
 }
 
 impl ColorVariantOperation {
@@ -422,7 +427,11 @@ impl ColorVariantOperation {
             tracing::warn!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, ?error, "Color variant preview failed"))
     }
 
-    pub fn run(self, expected_sha256: &str) -> Result<Candidate, ColorVariantError> {
+    pub fn run(
+        self,
+        expected_sha256: &str,
+        action_id: ActionId,
+    ) -> Result<Candidate, ColorVariantError> {
         let result = (|| {
             let (input, recipe, preview) = self.calculate(false)?;
             if preview.metadata.sha256 != expected_sha256 {
@@ -430,14 +439,22 @@ impl ColorVariantOperation {
             }
             ensure_open(&self.project.cancellation)?;
             let local = recipe.to_record(self.input.material.as_ref().map(|m| m.seed.clone()));
-            project_files::publish_color_variant(&self.project, &input, &preview.png, local)
-                .map_err(|_| {
-                    if self.project.cancellation.is_cancelled() {
-                        ColorVariantError::ProjectRequired
-                    } else {
-                        ColorVariantError::WriteFailed
-                    }
-                })
+            project_files::publish_color_variant(
+                &self.project,
+                &input,
+                &preview.png,
+                local,
+                action_id,
+            )
+            .map_err(|error| {
+                if error == project_files::PublishError::ActionConflict {
+                    ColorVariantError::ActionConflict
+                } else if self.project.cancellation.is_cancelled() {
+                    ColorVariantError::ProjectRequired
+                } else {
+                    ColorVariantError::WriteFailed
+                }
+            })
         })();
         match &result {
             Ok(saved) => {

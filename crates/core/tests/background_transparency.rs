@@ -1237,7 +1237,7 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
         .len();
     projects.close();
     assert_eq!(
-        pending.run(),
+        pending.run(gameartcraft_core::ActionId::new()),
         Err(BackgroundCandidateError::ProjectRequired)
     );
     projects.open(&folder).unwrap();

@@ -90,7 +90,8 @@ function createPngSelection() {
         const result = await run(current.file, current.hash);
         if (
           current === selected &&
-          ("Ok" in result || result.Err !== "COPY_FAILED")
+          ("Ok" in result ||
+            (result.Err !== "COPY_FAILED" && result.Err !== "ACTION_CONFLICT"))
         ) {
           clear();
         }
@@ -251,7 +252,8 @@ const handler = new RPCHandler(
                 await core.importPng(
                   { projectId: input.projectId, artType: input.artType },
                   file,
-                  hash
+                  hash,
+                  input.actionId
                 )
             ),
       listImports: async (input) => await core.listImports(input),

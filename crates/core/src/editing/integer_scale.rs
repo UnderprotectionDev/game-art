@@ -1,5 +1,6 @@
 //! Local enlargement of a corrected Candidate, not a resampling of its Source.
 use crate::{
+    ActionId,
     assets::{Candidate, ImportedSourceInput},
     generation::TargetSize,
     projects::{OwnedProject, Projects},
@@ -22,6 +23,10 @@ pub struct ApplyIntegerScaleInput {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum IntegerScaleError {
+    #[error(
+        "This action was already saved with different settings. Try again to save a new result."
+    )]
+    ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
     #[error("The corrected Candidate is unavailable")]
@@ -133,12 +138,12 @@ pub fn apply_integer_scale(
     projects: &Projects,
     input: ApplyIntegerScaleInput,
 ) -> Result<IntegerScaleResult, IntegerScaleError> {
-    prepare_integer_scale(projects, input)?.run()
+    prepare_integer_scale(projects, input)?.run(ActionId::new())
 }
 
 impl IntegerScaleOperation {
-    pub fn run(self) -> Result<IntegerScaleResult, IntegerScaleError> {
-        let result = self.apply();
+    pub fn run(self, action_id: ActionId) -> Result<IntegerScaleResult, IntegerScaleError> {
+        let result = self.apply(action_id);
         match &result {
             Ok(result) => {
                 tracing::info!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, result_id = %result.candidate.result_id, factor = self.input.factor, "Integer scale result saved")
@@ -150,7 +155,7 @@ impl IntegerScaleOperation {
         result
     }
 
-    fn apply(&self) -> Result<IntegerScaleResult, IntegerScaleError> {
+    fn apply(&self, action_id: ActionId) -> Result<IntegerScaleResult, IntegerScaleError> {
         let token = &self.project.cancellation;
         ensure_open(token)?;
         if !(2..=project_files::MAX_PNG_DIMENSION).contains(&self.input.factor) {
@@ -209,9 +214,12 @@ impl IntegerScaleOperation {
             &bytes,
             settings.to_record(),
             target,
+            action_id,
         )
-        .map_err(|_| {
-            if token.is_cancelled() {
+        .map_err(|error| {
+            if error == project_files::PublishError::ActionConflict {
+                IntegerScaleError::ActionConflict
+            } else if token.is_cancelled() {
                 IntegerScaleError::ProjectRequired
             } else {
                 IntegerScaleError::WriteFailed

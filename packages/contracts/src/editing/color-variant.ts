@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { actionConflict, optionalActionId } from "../action-id";
 import { resultMetadataSchema } from "../assets/candidate";
 import { importedSourceInputSchema } from "../assets/import-png";
 
@@ -41,6 +42,7 @@ export const colorVariantInputSchema = importedSourceInputSchema.extend({
     .nullable(),
 });
 export const saveColorVariantInputSchema = z.strictObject({
+  actionId: optionalActionId,
   input: colorVariantInputSchema,
   expectedSha256: resultMetadataSchema.shape.sha256,
 });
@@ -55,6 +57,7 @@ const png = z.string().startsWith("data:image/png;base64,");
 const preview = metadata.extend({ png, matchesPng: png });
 
 export const colorVariantErrors = {
+  ACTION_CONFLICT: actionConflict,
   PROJECT_REQUIRED: { message: "Open the project first." },
   ARTIFACT_UNAVAILABLE: {
     message: "The saved input or color variant is unavailable.",
@@ -70,6 +73,7 @@ export const colorVariantErrors = {
   WRITE_FAILED: { message: "Could not save the color variant." },
 };
 export const colorVariantErrorSchema = z.enum([
+  "ACTION_CONFLICT",
   "PROJECT_REQUIRED",
   "ARTIFACT_UNAVAILABLE",
   "INVALID_SELECTION",

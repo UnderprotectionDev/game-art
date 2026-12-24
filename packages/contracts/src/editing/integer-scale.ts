@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { actionConflict, optionalActionId } from "../action-id";
 import { resultMetadataSchema } from "../assets/candidate";
 import { importedSourceInputSchema } from "../assets/import-png";
 
@@ -10,6 +11,7 @@ const sizeSchema = z.strictObject({
   height: z.number().int().min(1).max(128),
 });
 export const applyIntegerScaleInputSchema = importedSourceInputSchema.extend({
+  actionId: optionalActionId,
   factor: factorSchema,
 });
 const resultSchema = z
@@ -31,6 +33,7 @@ const resultSchema = z
       candidate.height === settings.inputSize.height * settings.factor
   );
 export const integerScaleErrorSchema = z.enum([
+  "ACTION_CONFLICT",
   "PROJECT_REQUIRED",
   "ARTIFACT_UNAVAILABLE",
   "INVALID_FACTOR",
@@ -38,6 +41,7 @@ export const integerScaleErrorSchema = z.enum([
   "WRITE_FAILED",
 ]);
 export const integerScaleErrors = {
+  ACTION_CONFLICT: actionConflict,
   PROJECT_REQUIRED: { message: "Open the project first." },
   ARTIFACT_UNAVAILABLE: {
     message: "The corrected Candidate is unavailable. Check the project files.",

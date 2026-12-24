@@ -10,7 +10,9 @@ import type {
   ColorVariantResult,
   ColorVariantListResult,
   ApplyBackgroundInput,
+  ApplyBackgroundWriteInput,
   AlphaThresholdInput,
+  AlphaThresholdWriteInput,
   BackgroundCutoutPreviewResult,
   BackgroundImagePreviewResult,
   BackgroundInspectionResult,
@@ -179,7 +181,7 @@ export function createRouter(
       input: ImportedSourceInput
     ) => Promise<BackgroundInspectionResult>;
     applyBackground: (
-      input: ApplyBackgroundInput
+      input: ApplyBackgroundWriteInput
     ) => Promise<ApplyBackgroundResult>;
     previewBackgroundCutout: (
       input: ApplyBackgroundInput
@@ -188,7 +190,7 @@ export function createRouter(
       input: AlphaThresholdInput
     ) => Promise<BackgroundImagePreviewResult>;
     applyAlphaThreshold: (
-      input: AlphaThresholdInput
+      input: AlphaThresholdWriteInput
     ) => Promise<ApplyBackgroundResult>;
     listBackgroundResults: (
       input: ProjectAssetsInput

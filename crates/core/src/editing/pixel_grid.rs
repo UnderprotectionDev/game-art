@@ -1,6 +1,7 @@
 //! Local, repeatable preparation from the immutable Source. Detection is a
 //! conservative proposal; its real-candidate calibration belongs to 12.03.
 use crate::{
+    ActionId,
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput, ResultMetadata},
     generation::{Grid, RevisionReference, TargetSize},
     projects::{OwnedProject, Projects},
@@ -172,6 +173,10 @@ pub struct PixelGridResult {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum PixelGridError {
+    #[error(
+        "This action was already saved with different settings. Try again to save a new result."
+    )]
+    ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
     #[error("The saved Source is unavailable")]
@@ -505,14 +510,15 @@ pub fn apply_pixel_grid(
     projects: &Projects,
     input: ApplyPixelGridInput,
 ) -> Result<PixelGridResult, PixelGridError> {
-    prepare_pixel_grid(projects, input)?.run()
+    prepare_pixel_grid(projects, input)?.run(ActionId::new())
 }
 
 pub fn save_pixel_grid(
     projects: &Projects,
     input: SavePixelGridInput,
 ) -> Result<PixelGridResult, PixelGridError> {
-    prepare_pixel_grid(projects, input.grid)?.run_checked(input.expected_palette.as_ref())
+    prepare_pixel_grid(projects, input.grid)?
+        .run_checked(input.expected_palette.as_ref(), ActionId::new())
 }
 
 pub fn preview_pixel_grid(
@@ -523,13 +529,14 @@ pub fn preview_pixel_grid(
 }
 
 impl PixelGridOperation {
-    pub fn run(self) -> Result<PixelGridResult, PixelGridError> {
-        self.save_prepared(self.prepare(false))
+    pub fn run(self, action_id: ActionId) -> Result<PixelGridResult, PixelGridError> {
+        self.save_prepared(self.prepare(false), action_id)
     }
 
     pub fn run_checked(
         self,
         expected_palette: Option<&Palette>,
+        action_id: ActionId,
     ) -> Result<PixelGridResult, PixelGridError> {
         let preview = self.prepare(true).and_then(|preview| {
             if preview.metadata.settings.palette.as_ref() == expected_palette {
@@ -538,14 +545,15 @@ impl PixelGridOperation {
                 Err(PixelGridError::StalePreview)
             }
         });
-        self.save_prepared(preview)
+        self.save_prepared(preview, action_id)
     }
 
     fn save_prepared(
         &self,
         preview: Result<GridPreview, PixelGridError>,
+        action_id: ActionId,
     ) -> Result<PixelGridResult, PixelGridError> {
-        let result = preview.and_then(|preview| self.publish(preview));
+        let result = preview.and_then(|preview| self.publish(preview, action_id));
         match &result {
             Ok(result) => {
                 tracing::info!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, result_id = %result.candidate.result_id, "Pixel grid result saved")
@@ -557,7 +565,11 @@ impl PixelGridOperation {
         result
     }
 
-    fn publish(&self, preview: GridPreview) -> Result<PixelGridResult, PixelGridError> {
+    fn publish(
+        &self,
+        preview: GridPreview,
+        action_id: ActionId,
+    ) -> Result<PixelGridResult, PixelGridError> {
         let GridPreviewMetadata {
             input_candidate,
             source,
@@ -572,9 +584,12 @@ impl PixelGridOperation {
             &preview.target_png,
             settings.to_record(&preview.algorithm_version),
             settings.target_size,
+            action_id,
         )
-        .map_err(|_| {
-            if self.source.project.cancellation.is_cancelled() {
+        .map_err(|error| {
+            if error == project_files::PublishError::ActionConflict {
+                PixelGridError::ActionConflict
+            } else if self.source.project.cancellation.is_cancelled() {
                 PixelGridError::ProjectRequired
             } else {
                 PixelGridError::WriteFailed

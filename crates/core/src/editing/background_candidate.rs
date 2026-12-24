@@ -10,6 +10,7 @@ use super::{
     apply_alpha_threshold, encode_verified_png, inspect_background,
 };
 use crate::{
+    ActionId,
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -122,6 +123,10 @@ impl From<project_files::StoredBackground> for BackgroundResult {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum BackgroundCandidateError {
+    #[error(
+        "This action was already saved with different settings. Try again to save a new result."
+    )]
+    ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
     #[error("The saved Candidate or preserved PNG is unavailable")]
@@ -324,12 +329,12 @@ pub fn apply_background(
     projects: &Projects,
     input: ApplyBackgroundInput,
 ) -> Result<BackgroundResult, Error> {
-    prepare_background_operation(projects, input)?.run()
+    prepare_background_operation(projects, input)?.run(ActionId::new())
 }
 
 impl BackgroundOperation {
-    pub fn run(self) -> Result<BackgroundResult, Error> {
-        let result = self.apply();
+    pub fn run(self, action_id: ActionId) -> Result<BackgroundResult, Error> {
+        let result = self.apply(action_id);
         match &result {
             Ok(result) => {
                 tracing::info!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, result_id = %result.candidate.result_id, "Local background result saved")
@@ -400,7 +405,7 @@ impl BackgroundOperation {
         )?)
     }
 
-    fn apply(&self) -> Result<BackgroundResult, Error> {
+    fn apply(&self, action_id: ActionId) -> Result<BackgroundResult, Error> {
         let (preserved, pieces) = self.separate()?;
         if pieces.is_some() {
             return Err(Error::AmbiguousBackground);
@@ -415,10 +420,13 @@ impl BackgroundOperation {
             &bytes,
             &preserved,
             inspect_background(&result),
+            action_id,
         )
         .map(BackgroundResult::from)
-        .map_err(|_| {
-            if self.read.project.cancellation.is_cancelled() {
+        .map_err(|error| {
+            if error == project_files::PublishError::ActionConflict {
+                Error::ActionConflict
+            } else if self.read.project.cancellation.is_cancelled() {
                 Error::ProjectRequired
             } else {
                 Error::WriteFailed
@@ -501,7 +509,7 @@ pub fn apply_candidate_alpha_threshold(
     projects: &Projects,
     input: AlphaThresholdInput,
 ) -> Result<BackgroundResult, Error> {
-    prepare_alpha_threshold(projects, input)?.run()
+    prepare_alpha_threshold(projects, input)?.run(ActionId::new())
 }
 
 struct ThresholdCalculation {
@@ -577,8 +585,8 @@ impl AlphaThresholdOperation {
         BackgroundImagePreview::encode(&preview?, &self.read)
     }
 
-    pub fn run(self) -> Result<BackgroundResult, Error> {
-        let result = self.apply();
+    pub fn run(self, action_id: ActionId) -> Result<BackgroundResult, Error> {
+        let result = self.apply(action_id);
         match &result {
             Ok(saved) => {
                 tracing::info!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, result_id = %saved.candidate.result_id, threshold = self.input.threshold, "Local alpha threshold saved")
@@ -590,7 +598,7 @@ impl AlphaThresholdOperation {
         result
     }
 
-    fn apply(&self) -> Result<BackgroundResult, Error> {
+    fn apply(&self, action_id: ActionId) -> Result<BackgroundResult, Error> {
         let ThresholdCalculation {
             recipe,
             preserved,
@@ -606,10 +614,13 @@ impl AlphaThresholdOperation {
             &bytes,
             &preserved,
             inspect_background(&result),
+            action_id,
         )
         .map(BackgroundResult::from)
-        .map_err(|_| {
-            if self.read.project.cancellation.is_cancelled() {
+        .map_err(|error| {
+            if error == project_files::PublishError::ActionConflict {
+                Error::ActionConflict
+            } else if self.read.project.cancellation.is_cancelled() {
                 Error::ProjectRequired
             } else {
                 Error::WriteFailed

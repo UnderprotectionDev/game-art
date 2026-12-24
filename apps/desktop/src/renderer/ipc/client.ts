@@ -5,6 +5,8 @@ import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import type { RouterUtils } from "@orpc/tanstack-query";
 
+import { withActionIds } from "./action-id";
+
 export type CoreQueryUtils = RouterUtils<ContractRouterClient<typeof contract>>;
 
 // Each port gets its own key prefix, so a reconnected worker never reuses
@@ -31,7 +33,7 @@ export function subscribeToCore(
     currentPort.start();
     connection += 1;
     const client: ContractRouterClient<typeof contract> = createORPCClient(
-      new RPCLink({ port: currentPort })
+      withActionIds(new RPCLink({ port: currentPort }))
     );
     listener(
       createTanstackQueryUtils(client, { path: ["core", `${connection}`] })

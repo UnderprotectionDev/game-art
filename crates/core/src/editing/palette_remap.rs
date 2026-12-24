@@ -3,6 +3,7 @@ use super::{
     PaletteLockError, active_lease, ensure_open, lock_png_with_changes, verify_membership,
 };
 use crate::{
+    ActionId,
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -47,6 +48,10 @@ pub struct PaletteRemapPreview {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum PaletteRemapError {
+    #[error(
+        "This action was already saved with different settings. Try again to save a new result."
+    )]
+    ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
     #[error("The saved palette is unavailable")]
@@ -71,6 +76,7 @@ impl From<PaletteLockError> for PaletteRemapError {
             PaletteLockError::ArtifactUnavailable => Self::ArtifactUnavailable,
             PaletteLockError::ProcessingLimit => Self::ProcessingLimit,
             PaletteLockError::WriteFailed => Self::WriteFailed,
+            PaletteLockError::ActionConflict => Self::ActionConflict,
         }
     }
 }
@@ -101,7 +107,7 @@ pub fn apply_palette_remap(
     projects: &Projects,
     input: ApplyPaletteRemapInput,
 ) -> Result<PaletteRemapResult, PaletteRemapError> {
-    prepare_palette_remap(projects, input.remap)?.apply(&input.expected_sha256)
+    prepare_palette_remap(projects, input.remap)?.apply(&input.expected_sha256, ActionId::new())
 }
 
 struct ComputedRemap {
@@ -163,7 +169,11 @@ impl PaletteRemapOperation {
         result.inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, input_result_id = %self.input.result_id, palette_id = %self.input.palette_id, ?error, "Palette remap preview failed"))
     }
 
-    pub fn apply(self, expected_sha256: &str) -> Result<PaletteRemapResult, PaletteRemapError> {
+    pub fn apply(
+        self,
+        expected_sha256: &str,
+        action_id: ActionId,
+    ) -> Result<PaletteRemapResult, PaletteRemapError> {
         let result = (|| {
             let ComputedRemap {
                 source,
@@ -183,15 +193,22 @@ impl PaletteRemapOperation {
                 input_result_id: source.result_id,
                 palette,
             };
-            let candidate =
-                project_files::publish_palette_remap(&self.project, &source, &after, &recipe)
-                    .map_err(|_| {
-                        if self.project.cancellation.is_cancelled() {
-                            PaletteRemapError::ProjectRequired
-                        } else {
-                            PaletteRemapError::WriteFailed
-                        }
-                    })?;
+            let candidate = project_files::publish_palette_remap(
+                &self.project,
+                &source,
+                &after,
+                &recipe,
+                action_id,
+            )
+            .map_err(|error| {
+                if error == project_files::PublishError::ActionConflict {
+                    PaletteRemapError::ActionConflict
+                } else if self.project.cancellation.is_cancelled() {
+                    PaletteRemapError::ProjectRequired
+                } else {
+                    PaletteRemapError::WriteFailed
+                }
+            })?;
             Ok(PaletteRemapResult {
                 candidate,
                 input_result_id: recipe.input_result_id,

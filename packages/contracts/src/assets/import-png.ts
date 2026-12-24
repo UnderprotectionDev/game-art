@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { actionConflict, optionalActionId } from "../action-id";
 import { artTypeSchema } from "../jobs/art-type";
 import { resultMetadataSchema } from "./candidate";
 
@@ -12,6 +13,7 @@ export type ProjectAssetsInput = z.infer<typeof projectAssetsInputSchema>;
 export type ImportedSourceInput = z.infer<typeof importedSourceInputSchema>;
 
 export const importErrorSchema = z.enum([
+  "ACTION_CONFLICT",
   "PROJECT_REQUIRED",
   "FILE_REQUIRED",
   "FILE_UNREADABLE",
@@ -21,6 +23,7 @@ export const importErrorSchema = z.enum([
   "ARTIFACT_UNAVAILABLE",
 ]);
 export const importErrors = {
+  ACTION_CONFLICT: actionConflict,
   PROJECT_REQUIRED: { message: "Open the project before importing a PNG." },
   FILE_REQUIRED: { message: "Choose a PNG first." },
   FILE_UNREADABLE: {
@@ -76,6 +79,7 @@ export const importMetadataResultSchema = z.union([
   z.strictObject({ Err: importErrorSchema }),
 ]);
 export const confirmImportInputSchema = projectAssetsInputSchema.extend({
+  actionId: optionalActionId,
   selectionId: z.uuid(),
   artType: artTypeSchema.optional(),
 });

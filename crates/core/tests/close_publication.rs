@@ -135,7 +135,11 @@ impl Fixture {
                     Some(self.source.sha256.clone()),
                 )
                 .unwrap();
-                Box::new(move || saved(save.run(), |value| value.result_id))
+                Box::new(move || {
+                    saved(save.run(gameartcraft_core::ActionId::new()), |value| {
+                        value.result_id
+                    })
+                })
             }
             Operation::Scale => {
                 let grid =
@@ -150,7 +154,11 @@ impl Fixture {
                     },
                 )
                 .unwrap();
-                Box::new(move || saved(save.run(), |value| value.candidate.result_id))
+                Box::new(move || {
+                    saved(save.run(gameartcraft_core::ActionId::new()), |value| {
+                        value.candidate.result_id
+                    })
+                })
             }
             Operation::HdResize => {
                 let save = editing::prepare_hd_resize(
@@ -166,18 +174,30 @@ impl Fixture {
                     },
                 )
                 .unwrap();
-                Box::new(move || saved(save.run(), |value| value.candidate.result_id))
+                Box::new(move || {
+                    saved(save.run(gameartcraft_core::ActionId::new()), |value| {
+                        value.candidate.result_id
+                    })
+                })
             }
             Operation::Grid => {
                 let save =
                     editing::prepare_pixel_grid(&self.projects, self.grid(self.source.result_id))
                         .unwrap();
-                Box::new(move || saved(save.run(), |value| value.candidate.result_id))
+                Box::new(move || {
+                    saved(save.run(gameartcraft_core::ActionId::new()), |value| {
+                        value.candidate.result_id
+                    })
+                })
             }
             Operation::Background => {
                 let save = editing::prepare_background_operation(&self.projects, self.background())
                     .unwrap();
-                Box::new(move || saved(save.run(), |value| value.candidate.result_id))
+                Box::new(move || {
+                    saved(save.run(gameartcraft_core::ActionId::new()), |value| {
+                        value.candidate.result_id
+                    })
+                })
             }
             Operation::Threshold => {
                 let background =
@@ -191,7 +211,11 @@ impl Fixture {
                     },
                 )
                 .unwrap();
-                Box::new(move || saved(save.run(), |value| value.candidate.result_id))
+                Box::new(move || {
+                    saved(save.run(gameartcraft_core::ActionId::new()), |value| {
+                        value.candidate.result_id
+                    })
+                })
             }
             Operation::Approval | Operation::Correction => {
                 let input = if matches!(operation, Operation::Correction) {

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import * as pickColor from "../src/renderer/features/editor/canvas/pick-color";
+import type { StraightPixels } from "../src/renderer/features/editor/canvas/pick-color";
 import { StageCanvas } from "../src/renderer/features/editor/ui/workspace/stage-canvas";
 import type { StageImage } from "../src/renderer/features/editor/ui/workspace/stage-canvas";
 
@@ -19,17 +21,10 @@ const image: StageImage = {
 function setupCanvas() {
   // jsdom has no Canvas 2D implementation or image decoder. The fakes
   // observe the draw boundary and the frame queue the controller owns.
-  // Each stage paint clears the visible canvas once; the probe's scratch
-  // canvas only copies the decoded image.
   const draws = vi.fn<() => void>();
   const context = {
     clearRect: draws,
     drawImage: vi.fn<() => void>(),
-    getImageData: () => ({
-      width: 2,
-      height: 2,
-      data: new Uint8ClampedArray(16),
-    }),
     beginPath: vi.fn<() => void>(),
     moveTo: vi.fn<() => void>(),
     lineTo: vi.fn<() => void>(),
@@ -74,10 +69,10 @@ function setupCanvas() {
   return { draws, drawImage: context.drawImage, frames, flushFrames };
 }
 
-function stage(scale: number) {
+function stage(scale: number, frame = image) {
   return (
     <StrictMode>
-      <StageCanvas image={image} scale={scale} />
+      <StageCanvas image={frame} scale={scale} />
     </StrictMode>
   );
 }
@@ -162,5 +157,53 @@ describe("stage canvas", () => {
     flushFrames();
     expect(draws).toHaveBeenCalledTimes(repainted + 1);
     expect(canvas.style.width).toBe("12px");
+  });
+
+  it("keeps the shown color until the current frame reports the latest position", () => {
+    setupCanvas();
+    const pending = new Map<string, (pixels: StraightPixels) => void>();
+    vi.spyOn(pickColor, "loadStraightPixels").mockImplementation(
+      (src, onLoad) => {
+        pending.set(src, onLoad);
+      }
+    );
+    const finish = (frame: StageImage, rgba: number[], offset = 4) => {
+      const data = new Uint8ClampedArray(16);
+      data.set(rgba, offset);
+      const onLoad = pending.get(frame.src);
+      if (onLoad === undefined) {
+        throw new Error("No pixel decode requested for this frame");
+      }
+      act(() => {
+        onLoad({ width: 2, height: 2, data });
+      });
+    };
+    const superseded = { ...image, src: "data:image/png;base64,BBBB" };
+    const current = { ...image, src: "data:image/png;base64,CCCC" };
+    const view = render(stage(4));
+    const canvas = screen.getByRole("img", { name: "Candidate preview" });
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 8, 8)
+    );
+    const move = (clientX: number) => {
+      act(() => {
+        canvas.dispatchEvent(
+          new PointerEvent("pointermove", { clientX, clientY: 2 })
+        );
+      });
+    };
+    move(6);
+    finish(image, [13, 127, 221, 3]);
+    expect(screen.queryByText("#0D7FDD · α 3")).not.toBeNull();
+
+    view.rerender(stage(4, superseded));
+    view.rerender(stage(4, current));
+    finish(superseded, [255, 0, 0, 255]);
+    expect(screen.queryByText("#0D7FDD · α 3")).not.toBeNull();
+
+    move(2);
+    finish(current, [17, 34, 51, 4], 0);
+    expect(screen.queryByText("x 0 · y 0")).not.toBeNull();
+    expect(screen.queryByText("#112233 · α 4")).not.toBeNull();
   });
 });

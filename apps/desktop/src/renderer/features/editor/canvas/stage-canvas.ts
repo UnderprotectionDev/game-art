@@ -13,6 +13,8 @@ import {
   gridIsValid,
   manualGrid,
 } from "../../image-viewer/store/grid-settings";
+import { loadStraightPixels } from "./pick-color";
+import type { StraightPixels } from "./pick-color";
 
 export interface StageSource {
   src: string;
@@ -44,7 +46,6 @@ export interface PixelProbe {
 /** Longest magnified backing-store edge; enlarged pixel art is drawn with
  * CSS nearest-neighbour scaling above it. */
 const maxRasterEdge = 4096;
-const probeTileSize = 64;
 const pixelGridColor = "rgba(255, 255, 255, 0.1)";
 
 export function connectStageCanvas(
@@ -73,8 +74,8 @@ export function connectStageCanvas(
   }
   let source = sourceStore.get();
   let image: HTMLImageElement | undefined;
-  let probeContext: CanvasRenderingContext2D | null = null;
-  let probeTile: { x: number; y: number; pixels: ImageData } | undefined;
+  let probePixels: StraightPixels | null | undefined;
+  let pointer: { clientX: number; clientY: number } | undefined;
   let cancelLoad: (() => void) | undefined;
   let scheduled: number | undefined;
   let disposed = false;
@@ -153,47 +154,58 @@ export function connectStageCanvas(
   };
   const interaction = attachInteraction?.(canvas, schedule);
 
-  const samplePixel = (decoded: HTMLImageElement, x: number, y: number) => {
-    const left = Math.floor(x / probeTileSize) * probeTileSize;
-    const top = Math.floor(y / probeTileSize) * probeTileSize;
-    if (probeTile?.x !== left || probeTile.y !== top) {
-      if (probeContext === null) {
-        const scratch = document.createElement("canvas");
-        scratch.width = probeTileSize;
-        scratch.height = probeTileSize;
-        probeContext = scratch.getContext("2d", { willReadFrequently: true });
-      }
-      if (probeContext === null) {
-        return null;
-      }
-      probeContext.clearRect(0, 0, probeTileSize, probeTileSize);
-      const width = Math.min(probeTileSize, decoded.naturalWidth - left);
-      const height = Math.min(probeTileSize, decoded.naturalHeight - top);
-      probeContext.drawImage(
-        decoded,
-        left,
-        top,
-        width,
-        height,
-        0,
-        0,
-        width,
-        height
-      );
-      probeTile = {
-        x: left,
-        y: top,
-        pixels: probeContext.getImageData(0, 0, probeTileSize, probeTileSize),
-      };
+  const imageCoordinates = (position: NonNullable<typeof pointer>) => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      return null;
     }
-    const offset = ((y - top) * probeTileSize + x - left) * 4;
-    const { data } = probeTile.pixels;
-    return [
-      data[offset] ?? 0,
-      data[offset + 1] ?? 0,
-      data[offset + 2] ?? 0,
-      data[offset + 3] ?? 0,
-    ] satisfies PixelProbe["rgba"];
+    const x = Math.floor(
+      ((position.clientX - rect.left) * source.width) / rect.width
+    );
+    const y = Math.floor(
+      ((position.clientY - rect.top) * source.height) / rect.height
+    );
+    return x >= 0 && y >= 0 && x < source.width && y < source.height
+      ? { x, y }
+      : null;
+  };
+
+  const updateProbe = () => {
+    if (
+      disposed ||
+      onProbe === undefined ||
+      pointer === undefined ||
+      image === undefined
+    ) {
+      return;
+    }
+    const at = imageCoordinates(pointer);
+    if (at === null) {
+      onProbe(null);
+      return;
+    }
+    if (probePixels === undefined) {
+      const requestedImage = image;
+      probePixels = null;
+      loadStraightPixels(source.src, (pixels) => {
+        if (image === requestedImage) {
+          probePixels = pixels;
+          updateProbe();
+        }
+      });
+    } else if (probePixels !== null) {
+      const offset = (at.y * probePixels.width + at.x) * 4;
+      const { data } = probePixels;
+      onProbe({
+        ...at,
+        rgba: [
+          data[offset] ?? 0,
+          data[offset + 1] ?? 0,
+          data[offset + 2] ?? 0,
+          data[offset + 3] ?? 0,
+        ],
+      });
+    }
   };
 
   const loadSource = () => {
@@ -207,7 +219,6 @@ export function connectStageCanvas(
       next.height === source.height;
     if (!keep) {
       image = undefined;
-      probeTile = undefined;
     }
     setFrame({
       status: "loading",
@@ -242,7 +253,7 @@ export function connectStageCanvas(
       }
       source = next;
       image = incoming;
-      probeTile = undefined;
+      probePixels = undefined;
       if (scheduled !== undefined) {
         cancelAnimationFrame(scheduled);
       }
@@ -252,27 +263,12 @@ export function connectStageCanvas(
         status: "ready",
         frameVersion: source.frameVersion,
       });
+      updateProbe();
     };
     cancelLoad = cleanup;
     incoming.addEventListener("load", onLoad);
     incoming.addEventListener("error", onError);
     incoming.src = next.src;
-  };
-
-  const imageCoordinates = (event: PointerEvent) => {
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) {
-      return null;
-    }
-    const x = Math.floor(
-      ((event.clientX - rect.left) * source.width) / rect.width
-    );
-    const y = Math.floor(
-      ((event.clientY - rect.top) * source.height) / rect.height
-    );
-    return x >= 0 && y >= 0 && x < source.width && y < source.height
-      ? { x, y }
-      : null;
   };
 
   let drag:
@@ -302,10 +298,9 @@ export function connectStageCanvas(
     canvas.setPointerCapture(event.pointerId);
   };
   const pointerMove = (event: PointerEvent) => {
-    if (onProbe !== undefined && image !== undefined) {
-      const at = imageCoordinates(event);
-      const rgba = at === null ? null : samplePixel(image, at.x, at.y);
-      onProbe(at === null || rgba === null ? null : { ...at, rgba });
+    if (onProbe !== undefined) {
+      pointer = { clientX: event.clientX, clientY: event.clientY };
+      updateProbe();
     }
     const grid = overlayGrid();
     if (
@@ -340,6 +335,7 @@ export function connectStageCanvas(
     drag = undefined;
   };
   const pointerLeave = () => {
+    pointer = undefined;
     onProbe?.(null);
   };
 

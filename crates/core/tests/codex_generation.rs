@@ -266,6 +266,162 @@ read -r line
     assert_eq!(submitted, 4);
 }
 
+#[test]
+fn provider_secret_never_persists() {
+    const SECRET: &str = "GAC_FIXTURE_SECRET_9e640a11";
+    const PROMPT: &str = "A knight holding a lantern beside the gate";
+
+    let root = tempfile::tempdir().unwrap();
+    let logs = root.path().join("logs");
+    gameartcraft_core::diagnostics::initialize(&logs).unwrap();
+    fs::write(root.path().join("secret"), SECRET).unwrap();
+    fs::write(
+        root.path().join("fixture.png"),
+        include_bytes!("fixtures/target-review/sword-tip-kept.png"),
+    )
+    .unwrap();
+    let executable = fake_codex(
+        root.path(),
+        r#"set -e
+if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
+root=${0%/*}
+home="$root/codex-home"
+secret=$(cat "$root/secret")
+mkdir -p "$home/generated_images/thread"
+printf '{"tokens":{"access_token":"%s"}}\n' "$secret" > "$home/auth.json"
+printf '%s\n' "$secret" >&2
+read -r line
+printf '{"id":1,"result":{"codexHome":"%s","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}\n' "$home"
+read -r line
+read -r line
+printf '{"id":2,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","email":"%s@example.test","workspaceName":"%s","planType":"pro"}}}\n' "$secret" "$secret"
+read -r line
+echo '{"id":3,"result":{"imageGeneration":true,"webSearch":true}}'
+read -r line || exit 0
+case "$line" in
+    *'"method":"account/rateLimits/read"'*) echo '{"id":4,"result":{}}'; read -r line || exit 0; exit ;;
+    *'"method":"config/read"'*) echo '{"id":4,"result":{"config":{}}}' ;;
+    *) exit 1 ;;
+esac
+read -r line
+echo '{"id":5,"result":{"thread":{"id":"thread","environments":[]}}}'
+read -r line
+echo '{"id":6,"result":{"data":[],"nextCursor":null}}'
+read -r line
+case "$line" in *'"method":"turn/start"'*) ;; *) exit 1 ;; esac
+echo '{"id":7,"result":{"turn":{"id":"turn","status":"inProgress"}}}'
+printf '{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"agent","type":"agentMessage","text":"%s"}}}\n' "$secret"
+if [ ! -f "$root/emitted" ]; then
+    artifact="$home/generated_images/thread/image.png"
+    cp "$root/fixture.png" "$artifact"
+    echo '{"method":"item/started","params":{"threadId":"thread","turnId":"turn","item":{"id":"image","type":"imageGeneration","status":"in_progress"}}}'
+    printf '{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"image","type":"imageGeneration","status":"completed","savedPath":"%s","result":"%s","revisedPrompt":"%s"}}}\n' "$artifact" "$secret" "$secret"
+    echo '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"completed","error":null}}}'
+    echo 'auth stderr account agent image completed' >> "$root/emitted"
+else
+    printf '{"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"failed","error":{"message":"%s","additionalDetails":"%s","codexErrorInfo":null}}}}\n' "$secret" "$secret"
+    echo 'auth stderr account agent error failed' >> "$root/emitted"
+fi
+read -r line || exit 0
+"#,
+    );
+
+    let connection = Connection::default();
+    assert_eq!(
+        connection.diagnose(Some(&executable)).unwrap().status,
+        DiagnosisStatus::ChatgptSession
+    );
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    jobs.start(
+        &projects,
+        StartJob {
+            project_id: project.id,
+            request_id: Uuid::new_v4(),
+            prompt: PROMPT.into(),
+            candidate_count: 2,
+            settings: Some(Default::default()),
+            reference_revision_id: None,
+            edit_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
+        },
+        connection.provider().unwrap(),
+    )
+    .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(10)));
+    let saved = jobs.list(&projects).unwrap().remove(0);
+    assert_eq!(saved.slots[0].status(), SlotStatus::Succeeded);
+    assert_eq!(saved.slots[1].status(), SlotStatus::Failed);
+    assert_eq!(
+        fs::read_to_string(root.path().join("emitted")).unwrap(),
+        "auth stderr account agent image completed\nauth stderr account agent error failed\n"
+    );
+
+    assert!(
+        contains_bytes(
+            &fs::read(root.path().join("codex-home/auth.json")).unwrap(),
+            SECRET.as_bytes()
+        ),
+        "fixture auth.json missed the secret"
+    );
+
+    let candidate = saved.slots[0].attempts[0].candidate.as_ref().unwrap();
+    assert!(folder.join(&candidate.record_path).is_file());
+
+    let scan = |path: &Path| {
+        let bytes = fs::read(path).unwrap();
+        assert!(
+            !contains_bytes(&bytes, SECRET.as_bytes()),
+            "provider secret persisted in {}",
+            path.display()
+        );
+        bytes
+    };
+    let mut found_prompt = false;
+    for entry in fs::read_dir(root.path()).unwrap() {
+        let entry = entry.unwrap();
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("jobs.sqlite3")
+        {
+            found_prompt |= contains_bytes(&scan(&entry.path()), PROMPT.as_bytes());
+        }
+    }
+    assert!(found_prompt, "prompt absent from journal files");
+
+    let attempt_id = saved.slots[1].attempts[0].id.to_string();
+    let mut found_attempt = false;
+    visit_files(&logs, &mut |path| {
+        found_attempt |= contains_bytes(&scan(path), attempt_id.as_bytes());
+    });
+    assert!(found_attempt, "failed attempt ID absent from logs");
+
+    visit_files(&folder, &mut |path| {
+        scan(path);
+    });
+}
+
+fn contains_bytes(bytes: &[u8], needle: &[u8]) -> bool {
+    bytes.windows(needle.len()).any(|window| window == needle)
+}
+
+fn visit_files(folder: &Path, visit: &mut impl FnMut(&Path)) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            visit_files(&entry.path(), visit);
+        } else {
+            visit(&entry.path());
+        }
+    }
+}
+
 /// Explicitly opt in to spending image-generation quota. Each test creates a
 /// fresh retained evidence directory; normal CI never executes these tests.
 /// GAC_TEST_CODEX=/absolute/path/to/codex GAC_TEST_REAL_GENERATION=1 \

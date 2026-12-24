@@ -133,6 +133,7 @@ pub use history::{
     ListExportsInput, list_exports, open_written_png, prepare_export_history,
 };
 
+mod staging;
 mod write_png;
 pub use write_png::{
     ExportAlpha, ExportValidation, PngExport, PngExportError, PreparedPng, WritePngInput,

@@ -1,4 +1,4 @@
-use super::{MAX_JSON_BYTES, read_bounded};
+use super::{MAX_JSON_BYTES, leftovers, read_bounded, relative_path};
 use crate::exports::WrittenPng;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -62,6 +62,17 @@ pub(crate) struct ExportRecord {
 pub(crate) struct PendingExportRecord {
     pub(crate) record: ExportRecord,
     pub(crate) file: PathBuf,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ExportStaging {
+    schema_version: u32,
+    project_id: Uuid,
+    export_id: Uuid,
+    pub(crate) destination_folder: PathBuf,
+    #[serde(with = "relative_path")]
+    pub(crate) revision_image_path: PathBuf,
 }
 
 #[derive(Default)]
@@ -174,17 +185,104 @@ impl ExportReceipts {
         self.directory.join(format!("{export_id}.deferred"))
     }
 
+    pub(crate) fn stage_trace(
+        &self,
+        export_id: Uuid,
+        destination: &Path,
+        image: &Path,
+    ) -> io::Result<PathBuf> {
+        self.ensure_durable_directory()?;
+        let bytes = serde_json::to_vec(&ExportStaging {
+            schema_version: 1,
+            project_id: self.project_id,
+            export_id,
+            destination_folder: destination.to_path_buf(),
+            revision_image_path: image.to_path_buf(),
+        })?;
+        if bytes.len() as u64 > MAX_JSON_BYTES {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let path = self.directory.join(format!("{export_id}.staging"));
+        let mut file = File::create_new(&path)?;
+        let result = file
+            .write_all(&bytes)
+            .and_then(|()| file.sync_all())
+            .and_then(|()| sync_directory(&self.directory));
+        drop(file);
+        if result.is_err() {
+            let _ = Self::discard_trace(&path);
+        }
+        result.map(|()| path)
+    }
+
+    pub(crate) fn recover_staging(
+        &self,
+        active: Option<Uuid>,
+        mut clean: impl FnMut(Uuid, &ExportStaging) -> io::Result<bool>,
+    ) -> io::Result<()> {
+        if !self.directory_exists()? {
+            return Ok(());
+        }
+        for entry in fs::read_dir(&self.directory)? {
+            let result = entry.and_then(|entry| {
+                let Some(id) = entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| leftovers::named_id(name, "", ".staging"))
+                else {
+                    return Ok(());
+                };
+                if active == Some(id) || !entry.file_type()?.is_file() {
+                    return Ok(());
+                }
+                let path = entry.path();
+                let bytes = read_bounded(&path, MAX_JSON_BYTES)?;
+                let remove = match serde_json::from_slice::<ExportStaging>(&bytes) {
+                    Ok(trace)
+                        if trace.schema_version == 1
+                            && trace.project_id == self.project_id
+                            && trace.export_id == id
+                            && trace.destination_folder.is_absolute() =>
+                    {
+                        clean(id, &trace)?
+                    }
+                    Err(error) if error.is_eof() => torn_trace(&bytes, self.project_id, id),
+                    _ => false,
+                };
+                if remove {
+                    Self::discard_trace(&path)?;
+                }
+                Ok(())
+            });
+            if let Err(error) = result
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                tracing::warn!(kind = ?error.kind(), "PNG export staging recovery failed");
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn discard_trace(path: &Path) -> io::Result<()> {
+        fs::remove_file(path)?;
+        sync_directory(path.parent().ok_or(io::ErrorKind::InvalidData)?)
+    }
+
+    fn ensure_durable_directory(&self) -> io::Result<()> {
+        if !self.directory_exists()? {
+            fs::create_dir(&self.directory)?;
+        }
+        // Persist the directory entry before taking an external side effect.
+        sync_directory(self.directory.parent().ok_or(io::ErrorKind::InvalidData)?)
+    }
+
     pub(crate) fn stage(
         &self,
         receipt: &WrittenPng,
         sequence: u64,
         identity: Option<PublicationIdentity>,
     ) -> io::Result<()> {
-        if !self.directory_exists()? {
-            fs::create_dir(&self.directory)?;
-        }
-        // Persist the directory entry before taking an external side effect.
-        sync_directory(self.directory.parent().ok_or(io::ErrorKind::InvalidData)?)?;
+        self.ensure_durable_directory()?;
         let bytes = serde_json::to_vec(&ExportRecord {
             schema_version: 1,
             project_id: self.project_id,
@@ -218,6 +316,53 @@ impl ExportReceipts {
     pub(crate) fn discard(&self, intent: &Path) -> io::Result<()> {
         fs::remove_file(intent)?;
         sync_directory(&self.directory)
+    }
+}
+
+fn torn_trace(bytes: &[u8], project_id: Uuid, export_id: Uuid) -> bool {
+    let head = format!(
+        "{{\"schemaVersion\":1,\"projectId\":\"{project_id}\",\"exportId\":\"{export_id}\",\"destinationFolder\":"
+    );
+    if head.as_bytes().starts_with(bytes) {
+        return true;
+    }
+    let Some(tail) = bytes.strip_prefix(head.as_bytes()) else {
+        return false;
+    };
+    let Some((folder, tail)) = trace_string(tail) else {
+        return false;
+    };
+    let Some(folder) = folder else {
+        return true;
+    };
+    if !Path::new(&folder).is_absolute() {
+        return false;
+    }
+    let image_field = b",\"revisionImagePath\":";
+    if image_field.starts_with(tail) {
+        return true;
+    }
+    let Some(tail) = tail.strip_prefix(image_field) else {
+        return false;
+    };
+    trace_string(tail).is_some_and(|(image, tail)| match image {
+        None => true,
+        Some(image) => tail.is_empty() && relative_path::is_valid(Path::new(&image)),
+    })
+}
+
+fn trace_string(bytes: &[u8]) -> Option<(Option<String>, &[u8])> {
+    if !bytes.starts_with(b"\"") {
+        return None;
+    }
+    let mut parser = serde_json::Deserializer::from_slice(bytes).into_iter::<String>();
+    match parser.next()? {
+        Ok(value) => {
+            let (encoded, tail) = bytes.split_at(parser.byte_offset());
+            (serde_json::to_vec(&value).ok()?.as_slice() == encoded).then_some((Some(value), tail))
+        }
+        Err(error) if error.is_eof() => Some((None, &[])),
+        Err(_) => None,
     }
 }
 

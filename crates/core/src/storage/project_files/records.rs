@@ -3,7 +3,7 @@ pub(crate) use library_record::{library_record, library_source_preview};
 mod recovery;
 pub(crate) use recovery::{Quarantine, Recovery, recover};
 
-use super::{MAX_JSON_BYTES, check_schema_version, read_bounded, relative_path};
+use super::{MAX_JSON_BYTES, check_schema_version, leftovers, read_bounded, relative_path};
 use crate::library::{CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord};
 use crate::storage::thumbnails::ThumbnailCache;
 use crate::{
@@ -478,10 +478,18 @@ fn valid_png_hash(hash: &str) -> bool {
 
 fn read_record_metadata(folder: &Path, path: &Path) -> Result<GenerationRecord, ProjectError> {
     let bytes = read_bounded(path, MAX_JSON_BYTES).map_err(record_error)?;
-    let record: GenerationRecord = match serde_json::from_slice(&bytes) {
+    parse_record_metadata(folder, path, &bytes)
+}
+
+fn parse_record_metadata(
+    folder: &Path,
+    path: &Path,
+    bytes: &[u8],
+) -> Result<GenerationRecord, ProjectError> {
+    let record: GenerationRecord = match serde_json::from_slice(bytes) {
         Ok(record) => record,
         Err(_) => {
-            check_schema_version(&bytes, ProjectError::RecordInvalid)?;
+            check_schema_version(bytes, ProjectError::RecordInvalid)?;
             return Err(ProjectError::RecordInvalid);
         }
     };
@@ -3238,6 +3246,8 @@ pub(crate) fn publish_prepared_candidate(
     let directory = fs::File::open(parent).map_err(|_| ProjectError::WriteFailed)?;
     let png_temp = parent.join(format!(".{}.tmp", Uuid::new_v4()));
     let record_temp = parent.join(format!(".{}.tmp", Uuid::new_v4()));
+    let mut image_linked = false;
+    let mut record_linked = false;
     let result = (|| {
         write_new(&png_temp, bytes)?;
         let staged =
@@ -3251,10 +3261,12 @@ pub(crate) fn publish_prepared_candidate(
         }
         write_new(&record_temp, &record_bytes)?;
         fs::hard_link(&png_temp, &image_path).map_err(|_| ProjectError::WriteFailed)?;
+        image_linked = true;
         directory
             .sync_all()
             .map_err(|_| ProjectError::WriteFailed)?;
         fs::hard_link(&record_temp, &record_path).map_err(|_| ProjectError::WriteFailed)?;
+        record_linked = true;
         directory
             .sync_all()
             .map_err(|_| ProjectError::WriteFailed)?;
@@ -3275,8 +3287,78 @@ pub(crate) fn publish_prepared_candidate(
         })
     })();
     let _ = fs::remove_file(png_temp);
+    if image_linked
+        && !record_linked
+        && let Err(error) = fs::remove_file(&image_path).and_then(|()| directory.sync_all())
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        leftovers::warn(error);
+        return result;
+    }
     let _ = fs::remove_file(record_temp);
     result
+}
+
+pub(super) fn clean_unrecorded_preparation(
+    folder: &Path,
+    source_path: &Path,
+    image: &Path,
+) -> io::Result<()> {
+    match fs::symlink_metadata(image) {
+        Ok(metadata) if metadata.is_file() => {}
+        Ok(_) => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    }
+    if !fs::symlink_metadata(source_path)?.is_file() {
+        return Ok(());
+    }
+    let source_bytes = read_bounded(source_path, MAX_JSON_BYTES)?;
+    let Ok(source) = parse_record_metadata(folder, source_path, &source_bytes) else {
+        return Ok(());
+    };
+    let Some(attempt) = source
+        .generation
+        .filter(|ai| ai.preparation.is_some_and(Preparation::incomplete))
+    else {
+        return Ok(());
+    };
+    let relative = image.strip_prefix(folder).map_err(io::Error::other)?;
+    let directory = image.parent().ok_or(io::ErrorKind::InvalidData)?;
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let temp = entry.path();
+        if !leftovers::prepared_record_temp(&temp)?
+            || fs::symlink_metadata(&temp)?.len() > MAX_JSON_BYTES
+        {
+            continue;
+        }
+        let bytes = read_bounded(&temp, MAX_JSON_BYTES)?;
+        // The staged bytes describe the final record path.
+        let Ok(record) =
+            parse_record_metadata(folder, &image.with_extension("generation.json"), &bytes)
+        else {
+            continue;
+        };
+        if record.image_path == relative
+            && source.image_path == relative.with_file_name("source.png")
+            && record.source_path == source.image_path
+            && record.source_id == source.source_id
+            && record.source_sha256 == source.source_sha256
+            && record.result_id != source.result_id
+            && record.generation.is_some_and(|ai| {
+                ai.preparation == Some(Preparation::Locked)
+                    && ai.attempt_id == attempt.attempt_id
+                    && ai.job_id == attempt.job_id
+                    && ai.slot_id == attempt.slot_id
+            })
+            && png_hash(&read_bounded(image, MAX_PNG_BYTES)?) == record.sha256
+        {
+            fs::remove_file(image)?;
+            return super::sync_directory(directory);
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn mark_preparation(
@@ -3416,8 +3498,10 @@ fn publish_result(
         }
         Ok(metadata)
     })();
-    if result.is_err() {
-        let _ = fs::remove_dir_all(&staging);
+    if result.is_err()
+        && let Err(error) = leftovers::clean_publish_stage(&staging)
+    {
+        leftovers::warn(error);
     }
     result
 }
@@ -4485,10 +4569,24 @@ pub(crate) struct ExportRevision {
     pub(crate) target_size: Option<crate::exports::ExportDimensions>,
     pub(crate) approved_size: crate::exports::ExportDimensions,
     pub(crate) bytes: Vec<u8>,
+    pub(crate) image_path: PathBuf,
     pub(crate) palette: Option<Palette>,
     pub(crate) scale: Option<(u32, DynamicImage)>,
     pub(crate) hd: bool,
     pub(crate) hd_resize: Option<HdResizeRecipe>,
+}
+
+pub(crate) fn staged_export_source(folder: &Path, relative: &Path) -> io::Result<Vec<u8>> {
+    let record_path = checked_project_file(folder, &relative.with_extension("generation.json"))?;
+    let record = read_record_metadata(folder, &record_path).map_err(io::Error::other)?;
+    if record.image_path != relative || approved_revision(&record).is_none() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let bytes = read_bounded(&checked_project_file(folder, relative)?, MAX_PNG_BYTES)?;
+    if png_hash(&bytes) != record.sha256 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(bytes)
 }
 
 /// Supply verified immutable Revision data and the effective recipes used to
@@ -4560,6 +4658,7 @@ pub(crate) fn export_revision(
             height: record.height,
         },
         bytes,
+        image_path: record.image_path.clone(),
         palette,
         scale,
         hd: delivery.is_some(),

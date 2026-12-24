@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 
 import { expect, _electron as electron } from "@playwright/test";
 
+import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { createPalette } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
 import { offlineCodexEnvironment } from "./offline-codex-environment";
@@ -115,10 +116,9 @@ for (const operation of ["import", "palette lock", "save palette"] as const) {
       const prepareImport = async () => {
         await browseLibrary();
         await pick(png);
-        await page
-          .getByRole("button", { name: "Import PNG" })
-          .first()
-          .press("Enter");
+        await activate(
+          page.getByRole("button", { name: "Import PNG" }).first()
+        );
         await expect(
           page.getByRole("img", { name: "Selected PNG preview" })
         ).toBeVisible();

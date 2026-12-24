@@ -39,7 +39,6 @@ pub fn diagnose_codex(executable: Option<String>) -> AsyncTask<DiagnoseCodex> {
     })
 }
 
-use gameartcraft_core::generation::providers::codex::login::{Login, LoginStart};
 use std::sync::OnceLock;
 
 fn connection() -> &'static Connection {
@@ -66,50 +65,6 @@ pub fn set_codex_enabled(enabled: bool) -> bool {
 #[napi]
 pub fn clear_codex_diagnosis() {
     connection().clear();
-}
-
-fn login() -> &'static Login {
-    static LOGIN: OnceLock<Login> = OnceLock::new();
-    LOGIN.get_or_init(Login::default)
-}
-
-pub struct StartCodexLogin {
-    executable: Option<PathBuf>,
-}
-
-impl Task for StartCodexLogin {
-    type Output = LoginStart;
-    type JsValue = String;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        connection()
-            .start_login(login(), self.executable.as_deref())
-            .map_err(|error| Error::from_reason(error.to_string()))
-    }
-
-    fn resolve(&mut self, _env: Env, output: LoginStart) -> Result<String> {
-        serde_json::to_string(&output)
-            .map_err(|_| Error::from_reason("Codex sign-in encoding failed"))
-    }
-}
-
-#[napi]
-pub fn start_codex_login(executable: Option<String>) -> AsyncTask<StartCodexLogin> {
-    AsyncTask::new(StartCodexLogin {
-        executable: executable.map(PathBuf::from),
-    })
-}
-
-#[napi]
-pub fn codex_login_status() -> Result<String> {
-    serde_json::to_string(&login().status())
-        .map_err(|_| Error::from_reason("Codex sign-in status unavailable"))
-}
-
-#[napi]
-pub fn cancel_codex_login() -> Result<String> {
-    serde_json::to_string(&login().cancel())
-        .map_err(|_| Error::from_reason("Codex sign-in cancellation unavailable"))
 }
 
 /// The trusted Main process supplies the OS application log directory.

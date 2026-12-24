@@ -8,7 +8,6 @@ import type {
 import { RPCHandler } from "@orpc/server/message-port";
 
 import { createExportSelection } from "./export-selection";
-import { openCodexLoginBrowser } from "./ipc/codex-login-browser";
 import { createRouter } from "./ipc/router";
 import { loadCore } from "./native";
 
@@ -154,21 +153,6 @@ const handler = new RPCHandler(
       setEnabled: (value) => core.setCodexEnabled(value),
       diagnose: async () => await core.diagnoseCodex(selectedExecutable),
       current: () => core.currentDiagnosis(),
-    },
-    {
-      async start() {
-        const started = await core.startCodexLogin(selectedExecutable);
-        if (
-          started.authUrl !== null &&
-          !(await openCodexLoginBrowser(started.authUrl))
-        ) {
-          core.cancelCodexLogin();
-          return { browserOpened: false };
-        }
-        return { browserOpened: true, status: started.status };
-      },
-      status: () => core.codexLoginStatus(),
-      cancel: () => core.cancelCodexLogin(),
     },
     {
       inspectFolder: async () =>

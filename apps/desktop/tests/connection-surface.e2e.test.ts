@@ -38,10 +38,6 @@ while read -r line; do
       percent=38
       if [ "$mode" = "quota" ]; then percent=100; fi
       printf '{"id":%s,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":%s,"windowDurationMins":300,"resetsAt":1900000000},"secondary":{"usedPercent":61,"windowDurationMins":10080}}}}\\n' "$id" "$percent";;
-    *'"method":"account/login/start"'*)
-      printf '{"id":%s,"result":{"type":"chatgpt","loginId":"fixture","authUrl":"https://auth.openai.com/oauth/authorize?state=fixture"}}\\n' "$id";;
-    *'"method":"account/login/cancel"'*)
-      printf '{"id":%s,"result":{"status":"canceled"}}\\n' "$id"; exit;;
   esac
 done
 `;

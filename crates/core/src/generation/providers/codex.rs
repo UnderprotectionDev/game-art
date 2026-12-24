@@ -1,6 +1,5 @@
 //! Local Codex connection diagnostics and shared App-server transport.
 mod generation;
-pub mod login;
 pub use generation::Connection;
 mod rate_limits;
 mod timing;
@@ -265,7 +264,6 @@ struct AppServer {
     stdout: BufReader<ChildStdout>,
     next_id: u64,
     line: Vec<u8>,
-    login_notifications: VecDeque<Value>,
     generation_notifications: Option<VecDeque<Value>>,
     max_rpc_line: u64,
     codex_home: Option<PathBuf>,
@@ -319,7 +317,6 @@ impl AppServer {
             stdout,
             next_id: 1,
             line: Vec::new(),
-            login_notifications: VecDeque::new(),
             generation_notifications: None,
             max_rpc_line: MAX_RPC_LINE,
             codex_home: None,
@@ -429,13 +426,7 @@ impl AppServer {
                     if message.get("id").is_some() || !message["method"].is_string() {
                         return Err(RpcFailure::Incompatible);
                     }
-                    if message["method"] == "account/login/completed" {
-                        if self.login_notifications.len() >= 16 {
-                            return Err(RpcFailure::Incompatible);
-                        }
-                        self.login_notifications.push_back(message);
-                    }
-                    else if let Some(queue) = &mut self.generation_notifications
+                    if let Some(queue) = &mut self.generation_notifications
                         && let Some(event) = generation::compact_notification(message) {
                             if queue.len() >= 128 {
                                 return Err(RpcFailure::Incompatible);

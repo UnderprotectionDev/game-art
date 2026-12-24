@@ -180,11 +180,6 @@ fn disabling_connection_blocks_new_work_and_requires_fresh_diagnosis() {
     assert!(connection.current().is_none());
     assert!(connection.provider().is_err());
     assert!(connection.diagnose(Some(&binary)).is_err());
-    assert!(
-        connection
-            .start_login(&Default::default(), Some(&binary))
-            .is_err()
-    );
     assert!(connection.set_enabled(true));
     assert!(connection.current().is_none());
     assert!(connection.provider().is_err());

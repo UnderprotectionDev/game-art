@@ -32,6 +32,14 @@ export function subscribeToCore(
     }
     currentPort?.close();
     currentPort = port;
+    // Registered before RPCLink rejects its pending calls, so a worker exit
+    // reads as a disconnect and never as a failed check.
+    port.addEventListener("close", () => {
+      if (port === currentPort) {
+        currentPort = undefined;
+        listener("disconnected");
+      }
+    });
     currentPort.start();
     connection += 1;
     const client: ContractRouterClient<typeof contract> = createORPCClient(

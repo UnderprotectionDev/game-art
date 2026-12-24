@@ -134,10 +134,27 @@ test("startup failures back off and stop, and Retry gets one attempt until ready
 
 test("failure after connection stops reconnecting and Retry recovers", async () => {
   await withWorkerTracking(false, async (app, page, flag, forks) => {
+    const alerts = await page.evaluateHandle(() => {
+      const seen: string[] = [];
+      new MutationObserver(() => {
+        const alert = document.querySelector('.core-connection [role="alert"]');
+        const state = alert === null ? "waiting" : "failed";
+        if (seen.at(-1) !== state) {
+          seen.push(state);
+        }
+      }).observe(document.body, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+      return seen;
+    });
     writeFileSync(flag, "");
     await crashWorker(app);
-    await expect(unavailable(page)).toBeVisible({ timeout: 10_000 });
-    expect(forks()).toHaveLength(4);
+    await expect.poll(() => forks().length, { timeout: 10_000 }).toBe(4);
+    await expect(unavailable(page)).toBeVisible();
+    // An attempt that ends must not flash the failure while retries remain.
+    expect(await alerts.jsonValue()).toEqual(["waiting", "failed"]);
     await expect(
       page.getByText(/Reconnecting|Wait for the worker/u)
     ).toHaveCount(0);

@@ -1191,7 +1191,7 @@ body:has(.core-connection) .workbench-content {
     padding-top: 176px;
   }
 
-  body:has(.core-recovery-details) .jobs-inspector-actions {
+  body:has(.core-connection) .jobs-inspector-actions {
     visibility: hidden;
   }
 

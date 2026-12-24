@@ -724,7 +724,7 @@ export function slotExplanation(
       return "The verified PNG stays usable even though generation was interrupted. The Source is preserved.";
     }
     case "preparationFailed": {
-      return "The original Source is saved, but Palette Lock did not finish. Retry sends a new AI request.";
+      return "The original Source is saved, but Palette Lock did not finish. Open in Editor to apply the palette.";
     }
     case "running": {
       return slot.attempts.length > 1

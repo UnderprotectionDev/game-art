@@ -21,6 +21,8 @@ Launch with `codex: "fake"`. Use `pickPath()` to select a missing executable, th
 
 The local worker journey creates a project and makes replacement worker processes exit at launch. Capture **Local worker unavailable**. Restore worker startup, activate **Retry connection** with the keyboard, and capture the restored launcher before reopening the project. Check the application and core versions, write ownership and the saved manifest.
 
+Verify that Escape and Back return keyboard focus to the status bar's **AI Connection** and to **Open AI Connection** in **Generate**. Fixing the connection removes the Generate opener, so Back returns focus to the status bar.
+
 ## Gotchas
 
 The fake starts with a signed-in ChatGPT account. This journey covers executable selection and first-turn verification. The separate `codex-login.e2e.test.ts` exercises the Terminal command for a selected executable with spaces and an apostrophe in its path. Real sign-in and CLI compatibility require separate evidence.

@@ -15,18 +15,25 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import example from "../../../packages/contracts/tests/fixtures/projects.json";
 import { ProjectCreation } from "../src/renderer/features/projects/ui/project-creation";
 
-function setup() {
+function setup(
+  surfaces?: Pick<
+    Parameters<typeof ProjectCreation>[0],
+    "renderConnection" | "renderWorkspace"
+  >
+) {
   const create = vi
     .fn<ContractRouterClient<typeof contract>["projects"]["create"]>()
     .mockResolvedValue(example.project);
   const current = vi
     .fn<ContractRouterClient<typeof contract>["projects"]["current"]>()
-    .mockResolvedValue(null);
+    .mockResolvedValue(surfaces?.renderWorkspace ? example.project : null);
   const open = vi
     .fn<ContractRouterClient<typeof contract>["projects"]["open"]>()
     .mockResolvedValue(example.reopenedProject);
@@ -56,6 +63,7 @@ function setup() {
           ).projects
         }
         chooseFolder={chooseFolder}
+        {...surfaces}
       />
     </QueryClientProvider>
   );
@@ -72,6 +80,85 @@ function setup() {
 
 // The UI shows the home folder as `~`, like the approved Paper screens.
 const shownFolder = example.project.folder.replace(/^\/Users\/[^/]+/u, "~");
+
+function WorkspaceConnectionEntry({
+  open,
+  disappear,
+}: {
+  open: () => void;
+  disappear: boolean;
+}) {
+  const [opened, setOpened] = useState(false);
+  return disappear && opened ? null : (
+    <button
+      type="button"
+      onClick={() => {
+        open();
+        setOpened(true);
+      }}
+    >
+      Open AI Connection
+    </button>
+  );
+}
+
+function setupConnection(disappear = false) {
+  setup({
+    renderConnection: (_project, _backLabel, close) => (
+      <section aria-label="Connection">
+        <button type="button" onClick={close}>
+          Back
+        </button>
+      </section>
+    ),
+    renderWorkspace: (_project, _view, _library, _navigate, open) => (
+      <WorkspaceConnectionEntry open={open} disappear={disappear} />
+    ),
+  });
+}
+
+describe("AI Connection focus", () => {
+  afterEach(cleanup);
+
+  it.each([
+    ["Escape", "AI Connection", false, "AI Connection"],
+    ["Back", "AI Connection", false, "AI Connection"],
+    ["Escape", "Open AI Connection", false, "Open AI Connection"],
+    ["Back", "Open AI Connection", false, "Open AI Connection"],
+    ["Escape", "Open AI Connection", true, "AI Connection"],
+    ["Back", "Open AI Connection", true, "AI Connection"],
+  ] as const)(
+    "%s from %s (opener disappears: %s) focuses %s",
+    async (action, name, disappear, destination) => {
+      setupConnection(disappear);
+      const user = userEvent.setup();
+      const opener = await screen.findByRole("button", { name });
+      await user.click(opener);
+      const back = screen.getByRole("button", { name: "Back" });
+      expect(document.activeElement).toBe(back);
+      await (action === "Escape"
+        ? user.keyboard("{Escape}")
+        : user.click(back));
+      expect(screen.queryByRole("region", { name: "Connection" })).toBeNull();
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: destination })
+      );
+    }
+  );
+
+  it("closes AI Connection and keeps focus on the selected workspace tab", async () => {
+    setupConnection();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Open AI Connection" })
+    );
+    const tab = screen.getByRole("tab", { name: "Generate" });
+    await user.click(tab);
+    expect(screen.queryByRole("region", { name: "Connection" })).toBeNull();
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(tab);
+  });
+});
 
 describe("Create project", () => {
   afterEach(() => {

@@ -659,6 +659,7 @@ function StatusBar({
   codex,
   connection,
   connectionOpen,
+  connectionButton,
   version,
   blocked,
   closing,
@@ -669,6 +670,7 @@ function StatusBar({
   codex: ConnectionStatus;
   connection?: () => void;
   connectionOpen: boolean;
+  connectionButton: RefObject<HTMLButtonElement | null>;
   version?: Props["version"];
   blocked: boolean;
   closing: boolean;
@@ -717,6 +719,7 @@ function StatusBar({
             </span>
           ) : (
             <Button
+              ref={connectionButton}
               variant="ghost"
               className="workbench-connection-link"
               size="sm"
@@ -741,10 +744,12 @@ function StatusBar({
 function useConnectionNavigation() {
   const [connectionOpen, setConnectionOpen] = useState(false);
   const connectionRoot = useRef<HTMLDivElement>(null);
+  const connectionButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const restoreFocus = useRef(false);
   const exitConnection = useCallback(() => {
+    restoreFocus.current = true;
     setConnectionOpen(false);
-    returnFocus.current?.focus();
   }, []);
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
@@ -756,23 +761,38 @@ function useConnectionNavigation() {
     if (connectionOpen) {
       connectionRoot.current?.querySelector("button")?.focus();
       window.addEventListener("keydown", onEscape);
+    } else {
+      const opener = returnFocus.current;
+      returnFocus.current = null;
+      if (restoreFocus.current) {
+        restoreFocus.current = false;
+        opener?.focus();
+        if (document.activeElement !== opener) {
+          connectionButton.current?.focus();
+        }
+      }
     }
     return () => {
       window.removeEventListener("keydown", onEscape);
     };
   }, [connectionOpen, exitConnection]);
-  const toggleConnection = () => {
-    if (connectionOpen) {
-      exitConnection();
-    } else {
-      returnFocus.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      setConnectionOpen(true);
-    }
+  const openConnection = () => {
+    returnFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setConnectionOpen(true);
   };
-  return { connectionOpen, connectionRoot, exitConnection, toggleConnection };
+  return {
+    connectionOpen,
+    connectionRoot,
+    connectionButton,
+    exitConnection,
+    openConnection,
+    closeConnection: () => {
+      setConnectionOpen(false);
+    },
+  };
 }
 
 function projectOpening(launcher: ReturnType<typeof useProjectLauncher>) {
@@ -828,7 +848,7 @@ function ProjectReadFailure({
 function useWorkspaceNavigation(
   project: Project | null,
   connectionOpen: boolean,
-  exitConnection: () => void
+  closeConnection: () => void
 ) {
   const [navigation, setNavigation] = useState<{
     view: WorkspaceView;
@@ -839,7 +859,7 @@ function useWorkspaceNavigation(
   const navigate: Navigate = (view, job) => {
     const proceed = () => {
       if (connectionOpen) {
-        exitConnection();
+        closeConnection();
       }
       setNavigation({ view, job, projectId: project?.id });
     };
@@ -878,10 +898,16 @@ export function ProjectCreation({
   // Keep the open Project available if a refresh reports damaged saved media.
   const project = current.data ?? null;
   const library = useProjectLibraryStore(project?.id);
-  const { connectionOpen, connectionRoot, exitConnection, toggleConnection } =
-    useConnectionNavigation();
+  const {
+    connectionOpen,
+    connectionRoot,
+    connectionButton,
+    exitConnection,
+    openConnection,
+    closeConnection,
+  } = useConnectionNavigation();
   const { view, navigate, reviewRequest, resetNavigation } =
-    useWorkspaceNavigation(project, connectionOpen, exitConnection);
+    useWorkspaceNavigation(project, connectionOpen, closeConnection);
   const online = useOnline();
   const close = useMutation(
     projects.close.mutationOptions({
@@ -978,7 +1004,7 @@ export function ProjectCreation({
                 view,
                 library,
                 navigate,
-                toggleConnection,
+                openConnection,
                 reviewRequest
               ) ?? (
                 <p className="p-4">
@@ -1005,10 +1031,9 @@ export function ProjectCreation({
         status={status}
         coreStatus={coreStatus}
         codex={codex}
-        connection={
-          renderConnection === undefined ? undefined : toggleConnection
-        }
+        connection={renderConnection === undefined ? undefined : openConnection}
         connectionOpen={connectionOpen}
+        connectionButton={connectionButton}
         version={version}
         blocked={launcher.blocked}
         closing={close.isPending}

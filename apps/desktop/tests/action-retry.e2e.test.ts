@@ -71,9 +71,9 @@ for (const operation of ["import", "palette lock", "save palette"] as const) {
         }, path);
       };
       await pick(project);
-      await page
-        .getByRole("button", { name: "Create project", exact: true })
-        .click();
+      await activate(
+        page.getByRole("button", { name: "Create project", exact: true })
+      );
       await page
         .getByRole("textbox", { name: "Project name" })
         .fill("Action retry");

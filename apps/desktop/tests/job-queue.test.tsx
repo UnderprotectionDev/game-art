@@ -127,7 +127,10 @@ function renderJobs(
   editing = emptyEditing,
   options?: Pick<
     Parameters<typeof JobQueue>[0],
-    "reviewRequest" | "generationRecords" | "renderCandidateApproval"
+    | "reviewRequest"
+    | "generationRecords"
+    | "renderCandidateApproval"
+    | "renderCandidateTools"
   > & { view?: "generate" }
 ) {
   const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
@@ -1345,18 +1348,37 @@ describe("Job Queue", () => {
         verifiedCount: hasCandidate && !sourceOnly ? 1 : 0,
         succeededCount: status === "succeeded" ? 1 : 0,
       });
-      renderJobs({ list: async () => await Promise.resolve([job]) });
+      renderJobs(
+        { list: async () => await Promise.resolve([job]) },
+        undefined,
+        undefined,
+        undefined,
+        { renderCandidateTools: () => null }
+      );
       await openJob();
-      const facts = await screen.findByRole("list", { name: "Slot facts" });
+      await screen.findByRole("region", { name: "Job detail" });
+      const inspector = within(
+        screen.getByRole("complementary", { name: "Slot inspector" })
+      );
+      const facts = inspector.getByRole("list", { name: "Slot facts" });
       expect({
         facts: factValues(facts).slice(0, expected.length),
         lockIntent:
           screen.queryAllByText(/Ember 16 · Palette Lock/u).length > 0,
+        lockExplanation: inspector.queryByText(/Palette Lock did not finish/u)
+          ?.textContent,
+        openInEditor: inspector.queryByRole<HTMLButtonElement>("button", {
+          name: "Open in Editor",
+        })?.disabled,
         retryShown:
           screen.queryByRole("button", { name: /^Retry S1/u }) !== null,
       }).toStrictEqual({
         facts: [...expected],
         lockIntent: sourceOnly,
+        lockExplanation: sourceOnly
+          ? "The original Source is saved, but Palette Lock did not finish. Open in Editor to apply the palette."
+          : undefined,
+        openInEditor: hasCandidate ? false : undefined,
         retryShown: job.slots[0]?.retryEligible ?? false,
       });
     }

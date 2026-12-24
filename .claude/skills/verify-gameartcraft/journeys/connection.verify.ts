@@ -36,6 +36,9 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
     await expect(status.getByText(unverified)).toBeVisible();
     await expect(codexTooltip).toContainText("Connected");
     await s.capture("first-job-verification-pending");
+    await page.keyboard.press("Escape");
+    await expect(entry).toBeFocused();
+    await activate(entry);
 
     const choose = connection.getByRole("button", {
       name: "Choose Codex executable",
@@ -49,6 +52,24 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
     ).toBeEnabled();
     await s.capture("missing-executable-remediation");
 
+    await activate(connection.getByRole("button", { name: "Back to Library" }));
+    await expect(entry).toBeFocused();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    const workspaceEntry = page.getByRole("button", {
+      name: "Open AI Connection",
+      exact: true,
+    });
+    const backToGenerate = connection.getByRole("button", {
+      name: "Back to Generate",
+    });
+    await activate(workspaceEntry);
+    await page.keyboard.press("Escape");
+    await expect(workspaceEntry).toBeFocused();
+    await activate(workspaceEntry);
+    await activate(backToGenerate);
+    await expect(workspaceEntry).toBeFocused();
+    await activate(workspaceEntry);
+
     const executable = resolve(s.root, "bin/codex");
     await s.pickPath(executable);
     await activate(
@@ -61,8 +82,12 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
     await expect(diagnostics.getByText(/0\.174\.0/u).first()).toBeVisible();
     await s.capture("selected-cli-diagnosed");
 
-    await activate(connection.getByRole("button", { name: "Back to Library" }));
-    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await activate(backToGenerate);
+    await expect(workspaceEntry).toHaveCount(0);
+    await expect(entry).toBeFocused();
+    s.note(
+      "Escape and Back restored focus to the opener. After the Generate opener disappeared, Back focused the status bar entry."
+    );
     await page.getByLabel("Candidate count (1–4)").fill("1");
     await page.getByLabel("Prompt", { exact: true }).fill("A tiny knight icon");
     const generate = page.getByRole("button", {

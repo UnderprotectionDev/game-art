@@ -957,3 +957,6 @@ pub(super) fn compact_notification(message: Value) -> Option<Value> {
         _ => None,
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests;

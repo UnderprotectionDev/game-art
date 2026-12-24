@@ -5,7 +5,7 @@ import {
 import { Button } from "@gameartcraft/ui/components/button";
 import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
-import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useSelector } from "@tanstack/react-store";
 
 import { selectTool } from "../../store/editor-store";
 import {
@@ -25,6 +25,7 @@ import {
   InspectorSection,
   Notice,
 } from "./inspector-kit";
+import { useToolSettings } from "./tool-settings";
 
 import "./eraser-scale.css";
 
@@ -238,8 +239,8 @@ export function ScaleTool() {
   const { result } = current;
   const image = useResultImage(result);
   const { size: source, prepared } = useSourceImage(result);
-  const settings = useCreateStore({ factor: 2 });
-  const factor = useSelector(settings, (state) => state.factor);
+  const [settings, setSettings] = useToolSettings("scale");
+  const factor = settings?.factor ?? 2;
   const readOnly = useSelector(env.store, (state) => state.readOnly);
   const longest = Math.max(result.width, result.height);
   const max = Math.min(MAX_FACTOR, Math.floor(MAX_OUTPUT / longest));
@@ -314,7 +315,7 @@ export function ScaleTool() {
           disabled={!supported || readOnly || apply.saving}
           onChange={(next) => {
             apply.reset();
-            settings.setState(() => ({ factor: next }));
+            setSettings({ factor: next });
           }}
         />
         <Facts
@@ -355,7 +356,7 @@ export function ScaleTool() {
           disabled={factor === 2 || apply.saving}
           onClick={() => {
             apply.reset();
-            settings.setState(() => ({ factor: 2 }));
+            setSettings(undefined);
           }}
         >
           Reset

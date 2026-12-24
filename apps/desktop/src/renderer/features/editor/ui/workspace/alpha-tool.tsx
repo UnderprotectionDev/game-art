@@ -7,7 +7,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useMemo } from "react";
 
 import { clearedBelow } from "../../canvas/pixel-stats";
@@ -33,6 +32,7 @@ import {
   Notice,
   WellField,
 } from "./inspector-kit";
+import { useToolSettings } from "./tool-settings";
 import { useSettledPreviewInput } from "./use-settled-preview-input";
 
 const UNAVAILABLE = "Alpha threshold preview unavailable.";
@@ -481,7 +481,7 @@ function CutoffSection({
   initial: number;
   disabled: boolean;
   stats: PixelStats | undefined;
-  onChange: (value: string) => void;
+  onChange: (value: string | undefined) => void;
 }) {
   const cutoff = threshold ?? initial;
   const cleared = stats === undefined ? undefined : clearedBelow(stats, cutoff);
@@ -551,7 +551,7 @@ function CutoffSection({
                   variant="secondary"
                   disabled={disabled}
                   onClick={() => {
-                    onChange(String(initial));
+                    onChange(undefined);
                   }}
                 >
                   Set {initial}
@@ -608,7 +608,7 @@ function ThresholdInspector({
   pending: boolean;
   saving: boolean;
   ready: boolean;
-  onChange: (value: string) => void;
+  onChange: (value: string | undefined) => void;
   onApply: () => void;
 }) {
   if (blocked !== null) {
@@ -653,7 +653,7 @@ function ThresholdInspector({
           variant="secondary"
           disabled={saving || threshold === initial}
           onClick={() => {
-            onChange(String(initial));
+            onChange(undefined);
           }}
         >
           Reset
@@ -769,8 +769,8 @@ function Threshold({
   const { editing, projectId, hd, target } = useEditorEnv();
   const queries = useQueryClient();
   const label = useInputLabel(input);
-  const draft = useCreateStore({ value: String(initial) });
-  const value = useSelector(draft, (state) => state.value);
+  const [cutoff, setCutoff] = useToolSettings("alpha");
+  const value = cutoff ?? String(initial);
   const threshold = parseThreshold(value);
   const png = useResultImage(input);
   const stats = usePixelStats(png.data);
@@ -818,8 +818,8 @@ function Threshold({
       };
     }
   );
-  const change = (next: string) => {
-    draft.setState(() => ({ value: next }));
+  const change = (next: string | undefined) => {
+    setCutoff(next);
     apply.reset();
   };
   const waiting = request !== settled;

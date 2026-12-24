@@ -183,9 +183,12 @@ test("pixel tools keep their settings when another tool saves and reset only wha
     await session.capture("scale-kept-after-eraser");
     await tool(page, "Grid");
     await expect(target).toHaveAttribute("aria-pressed", "true");
-    // Four pixels of the 64 px image do not measure the 16 px one.
+    // The 16 px sprite's detected pitch also happens to be four.
     await expect(active(page).getByText(/Manual grid reset/u)).toBeVisible();
-    await expect(pitch).toHaveValue("1.0");
+    await expect(
+      active(page).getByText("detected", { exact: true })
+    ).toBeVisible();
+    await expect(pitch).toHaveValue("4.0");
     await session.capture("manual-grid-reset");
 
     await tool(page, "Palette");

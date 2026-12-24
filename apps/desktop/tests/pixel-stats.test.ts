@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { pixelStats } from "../src/renderer/features/editor/canvas/pixel-stats";
+import {
+  matchesOpaqueBorder,
+  pixelStats,
+} from "../src/renderer/features/editor/canvas/pixel-stats";
 
 /** Columns 0–199 clear, 200–399 at α 128, the rest opaque. */
 function alphaAt(x: number) {
@@ -29,5 +32,23 @@ describe("pixel stats", () => {
     });
     expect([...stats.colors]).toStrictEqual([["#c80000", 936 * height]]);
     expect([...stats.opaqueColors]).toStrictEqual([["#c80000", 736 * height]]);
+  });
+});
+
+describe("opaque border matching", () => {
+  it("uses inclusive per-channel distance and ignores interior and translucent pixels", () => {
+    const width = 3;
+    const height = 3;
+    const data = new Uint8ClampedArray(width * height * 4);
+    const sample = [10, 200, 40] as const;
+    data.set([...sample, 0], 0);
+    data.set([...sample, 254], 4);
+    data.set([...sample, 255], 16);
+    const pixels = { width, height, data };
+    expect(matchesOpaqueBorder(pixels, sample, 7)).toBeFalsy();
+
+    data.set([17, 193, 47, 255], 20);
+    expect(matchesOpaqueBorder(pixels, sample, 7)).toBeTruthy();
+    expect(matchesOpaqueBorder(pixels, sample, 6)).toBeFalsy();
   });
 });

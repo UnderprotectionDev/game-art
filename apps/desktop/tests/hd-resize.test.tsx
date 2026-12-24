@@ -10,12 +10,14 @@ import {
 } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import fixture from "../../../packages/contracts/tests/fixtures/hd-resize.json";
+import type { HdResizeDraft } from "../src/renderer/features/editor/store/editor-store";
 import {
   HdResizeControls,
-  useHdResizeForm,
+  useHdResize,
 } from "../src/renderer/features/editor/ui/hd-resize";
 
 type Editing = ContractRouterClient<typeof contract>["editing"];
@@ -62,7 +64,10 @@ describe("HD delivery controls", () => {
       });
     const onPrepared = vi.fn<(result: Candidate) => void>();
     function Fixture() {
-      const resize = useHdResizeForm({
+      const [draft, setDraft] = useState<HdResizeDraft>();
+      const resize = useHdResize({
+        draft,
+        onDraftChange: setDraft,
         projectId,
         candidate,
         sourceSize,

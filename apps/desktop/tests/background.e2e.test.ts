@@ -13,6 +13,7 @@ import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
 
+import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
 
 const nativeFixture = resolve(
@@ -104,10 +105,7 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
     await expect(
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
     await tool(page, "Cutout");
@@ -322,10 +320,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
     await expect(
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
     await tool(page, "Alpha");

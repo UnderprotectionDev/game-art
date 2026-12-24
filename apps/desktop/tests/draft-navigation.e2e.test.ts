@@ -13,6 +13,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 import { PNG } from "pngjs";
 
+import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { fakeCodexProvider } from "./fake-codex";
 import {
   approveButton,
@@ -215,10 +216,7 @@ test("Jobs keeps an eraser draft when hidden and asks before replacing it", asyn
     await expect(quit).toBeHidden();
 
     await chooseInput(app, source);
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     const expectLibraryDraft = await erase(page);
     await page.getByRole("button", { name: "Project switcher" }).click();
@@ -530,10 +528,7 @@ test("an unreadable parent preview offers Retry and keeps the draft", async () =
 
   await withProject(async (app, page, source) => {
     await chooseInput(app, source);
-    await page
-      .getByRole("button", { name: "Import PNG" })
-      .first()
-      .press("Enter");
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await approveButton(page).click();
     const approved = page.getByRole("dialog", { name: "Approve new Asset" });
